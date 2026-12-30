@@ -1,4 +1,3 @@
-import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   isNativeChatVisualImagePage,
@@ -7,7 +6,7 @@ import {
   readNativeChatVisualImages
 } from '#shared/native-chat/visuals/native-chat-visual-image-loading'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
-import { previewPairingRevision, takeDocPreviewReadIntent } from './doc-preview-read-intent'
+import { takeDocPreviewReadIntent } from './doc-preview-read-intent'
 import { translateMain } from '../../i18n/main-i18n'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
@@ -43,13 +42,13 @@ export async function nativeChatVisualPreviewResponse(
         return 'unreachable'
       }
       try {
-        const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
+        const response = await callRuntimeEnvironment(
           getRuntimeEnvironmentRegistryRoot(),
           environmentId,
           'agentSession.readVisualImage',
           { ...params, scratchFolder: worktreeSelector, sharedCopy: true },
           15_000,
-          await previewPairingRevision(grant, signal),
+          undefined,
           undefined,
           { ...takeDocPreviewReadIntent(grant, params.src), signal }
         )

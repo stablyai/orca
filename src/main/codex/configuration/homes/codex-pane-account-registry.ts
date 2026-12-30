@@ -112,7 +112,8 @@ function parseRegistry(parsed: unknown): CodexPaneAccountRegistryFile {
       empty.panes[ptyId] = {
         selectionKey: record.selectionKey,
         accountId: record.accountId,
-        ...(homeRoute ? { homeRoute } : {})
+        ...(homeRoute ? { homeRoute } : {}),
+        ...(record.fromLaunchEnv === true ? { fromLaunchEnv: true } : {})
       }
     }
   }
@@ -283,21 +284,13 @@ function wslSelectionKeysMatch(left: string, right: string): boolean {
 export const getCachedAuthoritativeCodexPaneRegistry = (): CodexPaneAccountRegistryFile | null =>
   cachedRegistry && cachedRegistryIsAuthoritative ? cachedRegistry : null
 
-export async function reconcileCodexPaneAccountsWithLivePtys(
-  listLive: () => Promise<string[] | null>
-): Promise<string[] | null> {
-  // Read again if the read at startup failed. A spawn during the read must keep its own account.
-  if (!cachedRegistry) {
-    await warmCodexPaneAccounts()
-  }
-  const registry = cachedRegistry
+/** livePtyIds must be authoritative daemon inventory. */
+export function reconcileCodexPaneAccountsWithLivePtys(livePtyIds: readonly string[]): void {
+  // Never persist an empty stand-in over a registry we could not read.
+  mutations.flush()
+  const registry = readRegistryOrNull()
   if (!registry) {
-    return null
-  }
-  const before = { ...registry.panes }
-  const livePtyIds = await listLive()
-  if (!livePtyIds || registry !== cachedRegistry) {
-    return null
+    return
   }
   const livePtyIdSet = new Set(livePtyIds)
   let changed = false
@@ -308,14 +301,13 @@ export async function reconcileCodexPaneAccountsWithLivePtys(
     delete registry.legacyWslAttributionUnknown
     changed = true
   }
-  for (const [ptyId, record] of Object.entries(before)) {
-    if (!livePtyIdSet.has(ptyId) && registry.panes[ptyId] === record) {
+  for (const ptyId of Object.keys(registry.panes)) {
+    if (!livePtyIdSet.has(ptyId)) {
       delete registry.panes[ptyId]
       changed = true
     }
   }
   mutations.persistReconciliation(registry, changed)
-  return livePtyIds.filter((id) => before[id] === registry.panes[id])
 }
 
 export const _internals = {

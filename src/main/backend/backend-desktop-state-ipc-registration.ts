@@ -1,8 +1,7 @@
-import { flushPluginSettings } from './backend-plugins-ipc-registration'
 import {
   isAgentStatusHooksEnabledForAgent,
   needsFullHookReconcile
-} from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
@@ -126,7 +125,7 @@ export async function registerBackendDesktopStateIpcHandlers(
     )
   const appliedLanguage = store.getSettings().uiLanguage
   await applyInitialUiLanguage(appliedLanguage)
-  registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender, true)
+  registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender)
   ensureChatUiLaunchTipCohort(store)
   registerOnboardingHandlers(store, registrar)
 
@@ -152,9 +151,6 @@ export async function registerBackendDesktopStateIpcHandlers(
     const edit = await handleSettingsSet(store, undefined, event, args, pendingRailSaves, {
       applySideEffects: applyBackendSettingsSideEffects
     })
-    if (args && Object.hasOwn(args, 'pluginSystemEnabled')) {
-      await flushPluginSettings(store)
-    }
     await deliverAgentHookSettingsEditNotice(store, event.sender, edit)
     return readSettledSettings()
   })

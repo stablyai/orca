@@ -1,6 +1,7 @@
 // Treat renderer payloads as untrusted; track validates event schemas, while consent handlers narrow inputs, cap writes and derive provenance.
 
 import type { IpcMainInvokeEvent } from 'electron'
+import { loginSaves } from '../telemetry/claude-login-save'
 import { unifiedSidebarMode } from '../telemetry/unified-sidebar-mode'
 import { consumeConsentMutationToken } from '../telemetry/burst-cap'
 import type { BrowserExtensionsBannerAssignmentReply } from '#shared/browser/extensions/browser-extensions-banner'
@@ -24,8 +25,10 @@ let storeRef: Store | null = null
 let bannerInitializedStore: Store | null = null
 
 const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
+  'sidebar_choice_snapshot',
   'agent_dashboard_enabled',
   'unified_sidebar_changed',
+  'new_agent_loader_changed',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',
   'browser_extension_installed',
@@ -57,7 +60,9 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'meaningful_activity_day',
   'native_chat_prompt_submitted',
   'native_chat_switch_outcome',
+  'opencode_account_removed_continued',
   'claude_added_model_refused',
+  'managed_agent_update',
   'plugin_installed',
   'ssh_remote_runtime_resolved',
   'ssh_host_server_decided',
@@ -79,8 +84,11 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
   'native_chat_early_continue',
+  'claude_login_save_on_close',
   'account_sign_in_result',
+  'antigravity_unreadable_usage_result',
   'codex_restart_result',
+  'codex_account_restore',
   'windows_claude_hook_helper_checked',
   'agent_hook_ran_long',
   'agent_started',
@@ -128,6 +136,7 @@ export function registerTelemetryHandlers(
     hasInstalledBrowserExtensions,
     loadHasInstalledBrowserExtensions
   } = options
+  loginSaves.track = (result) => track('claude_login_save_on_close', result)
   storeRef = store
   bannerInitializedStore = null
   const viewedThreads = new WeakSet<Electron.WebContents>()

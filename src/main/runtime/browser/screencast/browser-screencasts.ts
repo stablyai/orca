@@ -88,7 +88,6 @@ export class RuntimeBrowserScreencasts {
   async browserScreencast(
     params: BrowserScreencastParams,
     stream: {
-      signal?: AbortSignal
       sendBinary: RpcBinarySender
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void

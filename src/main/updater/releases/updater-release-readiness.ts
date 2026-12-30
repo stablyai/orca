@@ -1,3 +1,4 @@
+import { net } from 'electron'
 import { parse } from 'yaml'
 import {
   getUpdateManifestNamesForPlatform,
@@ -88,27 +89,9 @@ export function requestReleaseHead(
   if (signal?.aborted) {
     return Promise.resolve(null)
   }
-  const client = getMainHttpClient()
-  const requestHead = client.request
-  if (!requestHead) {
-    const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    return client
-      .fetch(assetUrl, {
-        method: 'HEAD',
-        redirect,
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout
-      })
-      .then(
-        (response) => ({
-          statusCode: response.status,
-          redirectUrl: response.headers.get('location') ?? undefined
-        }),
-        () => null
-      )
-  }
   return new Promise((resolve) => {
-    const request = requestHead({ method: 'HEAD', url: assetUrl, redirect })
-    const proxySession = client.proxySession()
+    const request = net.request({ method: 'HEAD', url: assetUrl, redirect })
+    const proxySession = getMainHttpClient().proxySession()
     if (proxySession) {
       answerProxyLoginOnce(request, proxySession)
     }

@@ -226,12 +226,13 @@ export function collectSymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
   symbolName: string,
-  cursorLine?: number
-): { definitionNodes: Node[]; importNodes: Node[] } | null {
+  cursor?: { grammarId: TreeSitterGrammarId; lineNumber: number }
+): { definitionNodes: Node[]; importNodes: Node[]; localFunctions?: Node[] } | null {
   const seenDefinitions = new Set<number>()
   const seenImports = new Set<number>()
   const definitionNodes: Node[] = []
   const importNodes: Node[] = []
+  const localFunctions: Node[] | undefined = cursor?.grammarId === 'csharp' ? [] : undefined
   let timedOut = false
   const queryDeadline = performance.now() + QUERY_TIMEOUT_MS
   // Why: query.matches honors progressCallback in @vscode/tree-sitter-wasm 0.3.1, whereas timeoutMicros on captures truncates silently.
@@ -253,6 +254,13 @@ export function collectSymbolCaptures(
         seenImports.add(node.startIndex)
         importNodes.push(node)
       } else if (
+        localFunctions &&
+        name === 'outline_name' &&
+        node.text === symbolName &&
+        node.parent?.type === 'local_function_statement'
+      ) {
+        localFunctions.push(node)
+      } else if (
         name === 'name' &&
         node.text === symbolName &&
         !seenDefinitions.has(node.startIndex) &&
@@ -268,7 +276,7 @@ export function collectSymbolCaptures(
   if (
     unconditional.length < definitionNodes.length &&
     importNodes.some(
-      (node) => bindsPythonName(node, symbolName) && isVisibleImport(node, cursorLine)
+      (node) => bindsPythonName(node, symbolName) && isVisibleImport(node, cursor?.lineNumber)
     )
   ) {
     return { definitionNodes: unconditional, importNodes }
@@ -277,6 +285,7 @@ export function collectSymbolCaptures(
   const declarations = definitionNodes.filter((node) => !isCommonJsExportName(node))
   return {
     definitionNodes: declarations.some(isModuleLevelDefinition) ? declarations : definitionNodes,
+    localFunctions,
     importNodes
   }
 }
@@ -329,7 +338,7 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
 }
 
 /** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */
-function bindsPythonName(statement: Node, symbolName: string): boolean {
+export function bindsPythonName(statement: Node, symbolName: string): boolean {
   return (
     statement.namedChildren.some((child) => child?.type === 'wildcard_import') ||
     pythonNamesBoundTo(statement, symbolName).length > 0

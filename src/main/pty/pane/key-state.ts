@@ -1,4 +1,3 @@
-import { notifyPtyDeliveryChanged } from './delivery-changed'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 // Retain spawn-time pane keys so teardown can release agent-hook caches.
@@ -61,6 +60,5 @@ export function rememberPaneKeyForPty(
   }
   ptyPaneKey.set(ptyId, normalizedPaneKey)
   paneKeyPtyId.set(normalizedPaneKey, ptyId)
-  notifyPtyDeliveryChanged({ paneKey: normalizedPaneKey })
   return normalizedPaneKey
 }

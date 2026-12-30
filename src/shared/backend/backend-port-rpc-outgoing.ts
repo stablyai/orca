@@ -25,15 +25,10 @@ type WaitingCall = {
   idleExempt?: true
   resolve(value: unknown): void
   reject(error: Error): void
-  dispatch?: BackendPortRpcCallOptions['dispatch']
   detachWait?: () => void
 }
 
-type WaitingQueue = {
-  visibility?: WaitingCall
-  items: Set<WaitingCall>
-  iterator: IterableIterator<WaitingCall>
-}
+type WaitingQueue = { items: Set<WaitingCall>; iterator: IterableIterator<WaitingCall> }
 
 type OutgoingHooks = {
   isClosed(): boolean
@@ -105,16 +100,7 @@ export class BackendRpcOutgoing {
     const idleExempt: true | undefined = options?.idleExempt === true ? true : undefined
     if (bucket !== null) {
       return new Promise((resolve, reject) => {
-        const call = {
-          bucket,
-          method,
-          params,
-          signal,
-          idleExempt,
-          resolve,
-          reject,
-          dispatch: options?.dispatch
-        }
+        const call = { bucket, method, params, signal, idleExempt, resolve, reject }
         if (!this.sendAcquired(call) && !this.hooks.isClosed()) {
           this.releaseOrDrain(bucket)
         }
@@ -125,14 +111,7 @@ export class BackendRpcOutgoing {
       return Promise.reject(tooManyRequests(channel))
     }
     let queue = this.waiting.get(channel)
-    if (options?.windowVisibility && queue?.visibility) {
-      const previous = queue.visibility
-      this.dequeueWaiter(queue, previous)
-      this.cleanupWaiter(previous)
-      previous.reject(cancelled())
-      queue = this.waiting.get(channel)
-    }
-    if (!options?.windowVisibility && queue && queue.items.size >= this.maxWaiting) {
+    if (queue && queue.items.size >= this.maxWaiting) {
       if (!this.fullWarned.has(channel)) {
         this.fullWarned.add(channel)
         const label = channel === DEFAULT_CHANNEL_BUCKET ? 'default' : channel
@@ -157,15 +136,6 @@ export class BackendRpcOutgoing {
         ...(idleExempt ? { idleExempt } : {}),
         resolve,
         reject
-      }
-      if (options?.windowVisibility) {
-        queue.visibility = entry
-      }
-      const dispatch = options?.dispatch
-      if (dispatch) {
-        dispatch.waiting ??= { count: 0, ...Promise.withResolvers<void>() }
-        dispatch.waiting.count++
-        entry.dispatch = dispatch
       }
       queue.items.add(entry)
       this.totalWaiting += 1
@@ -254,9 +224,6 @@ export class BackendRpcOutgoing {
       reject(error instanceof Error ? error : new Error(String(error)))
       return false
     }
-    if (req.dispatch) {
-      req.dispatch.sent = true
-    }
     if (signal) {
       const abort = (): void => {
         if (this.pending.get(id) !== call || call.settled) {
@@ -296,16 +263,14 @@ export class BackendRpcOutgoing {
         return
       }
       this.dequeueWaiter(queue, next)
-      const { method, params, signal, waitSignal, idleExempt, resolve, reject, dispatch } = next
+      const { method, params, signal, waitSignal, idleExempt, resolve, reject } = next
       const alreadyAborted = signal?.aborted === true || waitSignal?.aborted === true
       this.cleanupWaiter(next)
       if (alreadyAborted) {
         reject(cancelled())
         continue
       }
-      if (
-        this.sendAcquired({ bucket, method, params, signal, idleExempt, resolve, reject, dispatch })
-      ) {
+      if (this.sendAcquired({ bucket, method, params, signal, idleExempt, resolve, reject })) {
         return
       }
     }
@@ -314,9 +279,6 @@ export class BackendRpcOutgoing {
   private dequeueWaiter(queue: WaitingQueue, entry: WaitingCall): boolean {
     if (!queue.items.delete(entry)) {
       return false
-    }
-    if (queue.visibility === entry) {
-      queue.visibility = undefined
     }
     this.totalWaiting -= 1
     if (queue.items.size === 0) {
@@ -349,11 +311,6 @@ export class BackendRpcOutgoing {
   }
 
   private cleanupWaiter(entry: WaitingCall): void {
-    const dispatch = entry.dispatch
-    if (dispatch?.waiting && --dispatch.waiting.count === 0) {
-      dispatch.waiting.resolve()
-      dispatch.waiting = undefined
-    }
     entry.detachWait?.()
     entry.detachWait = entry.params = entry.signal = entry.waitSignal = undefined
   }

@@ -126,10 +126,9 @@ const ONE_PIXEL_PNG = Buffer.from(
 )
 
 function createWorkspaceStore(workspaceDir: string): Store {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Core calls use only this Store subset.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Authorization reads only these Store accessors.
   return {
     getSettings: () => ({ workspaceDir }),
-    onSettingsChanged: () => () => undefined,
     getRepos: () => [],
     getProjects: () => [],
     getProjectGroups: () => [],

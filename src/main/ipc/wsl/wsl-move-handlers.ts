@@ -3,8 +3,7 @@
  * move's desktop rewrite. Every channel answers empty / refuses while the internal WSL hosts gate
  * is closed, before it touches anything. Bringing a moved project back here is retired.
  */
-import type { WebContents } from 'electron'
-import type { WslMoveRegistrar } from './wsl-move-windows'
+import { ipcMain, type WebContents } from 'electron'
 import type {
   WslMovePendingRendererRewrite,
   WslMoveRecordStoreRewrittenResult
@@ -61,8 +60,7 @@ export const WSL_MOVE_HANDLER_CHANNELS = [
 type RendererEvent = { sender?: Pick<WebContents, 'id' | 'session'> }
 
 export function registerWslMoveHandlers(
-  registrar: WslMoveRegistrar,
-  userDataPath: string,
+  getUserDataPath: () => string,
   /** The renderer stores live in the main window's storage; another window's copy is not them. */
   isMainWindowRenderer: (senderId: number) => boolean,
   /** Built per call, only once the gate is open. */
@@ -71,12 +69,12 @@ export function registerWslMoveHandlers(
   readSettings: () => WslHostsSetting = () => ({ experimentalWslHosts: true })
 ): void {
   for (const channel of WSL_MOVE_HANDLER_CHANNELS) {
-    registrar.removeHandler(channel)
+    ipcMain.removeHandler(channel)
   }
-  registrar.handle('wslMove:listPendingRendererRewrites', (): WslMovePendingRendererRewrite[] =>
-    listPendingWslMoveRendererRewrites(userDataPath)
+  ipcMain.handle('wslMove:listPendingRendererRewrites', (): WslMovePendingRendererRewrite[] =>
+    listPendingWslMoveRendererRewrites(getUserDataPath())
   )
-  registrar.handle(
+  ipcMain.handle(
     'wslMove:recordStoreRewritten',
     (event: RendererEvent, request: unknown): WslMoveRecordStoreRewrittenResult => {
       // Renderer input: anything but two strings is an unknown store.
@@ -95,27 +93,20 @@ export function registerWslMoveHandlers(
         return { recorded: false, reason: 'not-main-window' }
       }
       return recordWslMoveRendererStoreRewritten(
-        userDataPath,
+        getUserDataPath(),
         { migrationId: request.migrationId, storeId: request.storeId },
-        () => sender.session?.flushStorageData()
+        () => sender.session.flushStorageData()
       )
     }
   )
-  registerWslMoveDriverHandlers(
-    registrar,
-    userDataPath,
-    isMainWindowRenderer,
-    driverDeps,
-    readSettings
-  )
+  registerWslMoveDriverHandlers(getUserDataPath, isMainWindowRenderer, driverDeps, readSettings)
 }
 
 const wholeDistro = ({ repoIds, folderWorkspaceIds }: WslMoveRequest): boolean =>
   repoIds === undefined && folderWorkspaceIds === undefined
 
 function registerWslMoveDriverHandlers(
-  registrar: WslMoveRegistrar,
-  userDataPath: string,
+  getUserDataPath: () => string,
   isMainWindowRenderer: (senderId: number) => boolean,
   driverDeps: (() => WslMoveDriverDeps) | undefined,
   readSettings: () => WslHostsSetting
@@ -140,7 +131,7 @@ function registerWslMoveDriverHandlers(
     (wslHostsOptedIn(readSettings())
       ? null
       : { outcome: 'refused', code: 'wsl_move_unavailable', detail: 'wsl-hosts-off' })
-  registrar.handle(
+  ipcMain.handle(
     'wslMove:preview',
     async (event: RendererEvent, request: unknown): Promise<WslMovePreview> => {
       const parsed = parseWslMoveRequest(request)
@@ -160,7 +151,7 @@ function registerWslMoveDriverHandlers(
       )
     }
   )
-  registrar.handle(
+  ipcMain.handle(
     'wslMove:start',
     async (event: RendererEvent, request: unknown): Promise<WslMoveResult> => {
       const parsed = parseWslMoveRequest(request)
@@ -183,12 +174,12 @@ function registerWslMoveDriverHandlers(
       )
     }
   )
-  registrar.handle('wslMove:listUnfinished', (): WslMoveUnfinished[] =>
-    wslHostsServing() ? listUnfinishedWslMoves(userDataPath) : []
+  ipcMain.handle('wslMove:listUnfinished', (): WslMoveUnfinished[] =>
+    wslHostsServing() ? listUnfinishedWslMoves(getUserDataPath()) : []
   )
   // The bridge cards' "is this distro registered": reg.exe only, one read per minute for all windows.
   // Serving, not new work: the cards still show in serve-only, as listUnfinished does.
-  registrar.handle('wslMove:distroRegistrations', (_event, request: unknown) =>
+  ipcMain.handle('wslMove:distroRegistrations', (_event, request: unknown) =>
     wslHostsServing()
       ? readWslBridgeDistroRegistrations({
           fresh:
@@ -200,8 +191,8 @@ function registerWslMoveDriverHandlers(
       : null
   )
   // The quit prompt's question; a quit now loses the run, which the next launch undoes.
-  registrar.handle('wslMove:isRunning', (): boolean => wslHostsGateOpen() && isAnyWslMoveRunning())
-  registrar.handle(
+  ipcMain.handle('wslMove:isRunning', (): boolean => wslHostsGateOpen() && isAnyWslMoveRunning())
+  ipcMain.handle(
     'wslMove:cancel',
     (event: RendererEvent, distro: unknown): boolean =>
       refuseUnlessOpen(event, wslHostsGateOpen) === null &&

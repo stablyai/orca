@@ -135,8 +135,9 @@ export function useNativeChatPtyComposerSend(args: {
       const delivery = backendChatDelivery(target.ptyId, () =>
         Boolean(pendingId && args.optimisticSendOutcome)
       )
+      // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
       const sendOptions =
-        args.agent === 'claude' || classification !== 'chat' || (delivery && route === 'message')
+        args.agent === 'claude' || classification !== 'chat' || delivery
           ? {
               ...launchSendOptions,
               ...delivery,
@@ -153,9 +154,7 @@ export function useNativeChatPtyComposerSend(args: {
                 }
               }
             }
-          : delivery
-            ? { ...launchSendOptions, ...delivery }
-            : launchSendOptions
+          : launchSendOptions
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
         pendingHandle =

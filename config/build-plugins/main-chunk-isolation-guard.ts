@@ -1,12 +1,5 @@
 import type { Rollup } from 'vite'
 import {
-  BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES,
-  BACKEND_BROWSER_HOST_ROOT_SUFFIXES,
-  BACKEND_BROWSER_ROOT_SUFFIXES,
-  BACKEND_ACTION_ROOT_SUFFIXES,
-  BACKEND_TOOL_ROOT_SUFFIXES,
-  BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
-  BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   FORBIDDEN_BACKEND_READY_DESKTOP_CORE_MODULE_SUFFIXES,
   FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES,
@@ -60,26 +53,6 @@ const DESKTOP_STARTUP_CHUNK_NAMES = new Set([
   'packed-backend-deferred'
 ])
 
-const BACKEND_AFTER_PAINT_CHUNKS = new Set([
-  `${PACKED_LAZY_CHUNK_PREFIX}backend-after-paint`,
-  'packed-backend-after-paint'
-])
-
-const BACKEND_ON_DEMAND_CHUNKS = new Set([
-  'main-lazy-backend-browser-host',
-  'packed-backend-browser-host',
-  'main-lazy-backend-browser-commands',
-  'packed-backend-browser-commands',
-  'main-lazy-backend-browser',
-  'packed-backend-browser',
-  `${PACKED_LAZY_CHUNK_PREFIX}backend-actions`,
-  `${PACKED_LAZY_CHUNK_PREFIX}backend-tools`,
-  'packed-backend-actions',
-  'packed-backend-tools',
-  'packed-backend-action-shared',
-  'packed-backend-tool-shared'
-])
-
 const PLUGIN_EXCLUDED_CHUNK_NAMES = new Set([
   ...DESKTOP_STARTUP_CHUNK_NAMES,
   'main-startup',
@@ -118,7 +91,6 @@ const isStartupForbiddenChunk = (name: string): boolean =>
 
 const PRE_READY_FORBIDDEN_CHUNKS = new Set([
   ...DESKTOP_STARTUP_CHUNK_NAMES,
-  ...BACKEND_AFTER_PAINT_CHUNKS,
   `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
   'packed-backend-ready'
 ])
@@ -164,61 +136,32 @@ function findStaticChunkPath(
   return [start.fileName, targetFileName]
 }
 
-export function describeImport(
-  root: OutputChunk,
-  target: OutputChunk,
-  byFileName: Map<string, OutputChunk>,
-  getModuleInfo: (id: string) => Rollup.ModuleInfo | null
-): string {
-  const path = findStaticChunkPath(root, target.fileName, byFileName)
-  const caller = byFileName.get(path.at(-2) ?? '')
-  const targetModules = new Set(Object.keys(target.modules))
-  const edges: string[] = []
-  if (caller) {
-    for (const id of Object.keys(caller.modules)) {
-      for (const depId of getModuleInfo(id)?.importedIds ?? []) {
-        if (targetModules.has(depId)) {
-          edges.push(`${id.split('/src/')[1] ?? id} -> ${depId.split('/src/')[1] ?? depId}`)
-        }
-      }
-    }
-  }
-  const imports = edges.length > 0 ? ` (${edges.slice(0, 5).join('; ')})` : ''
-  return `"${target.fileName}" via ${path.join(' -> ')}${imports}`
-}
-
-const ACTION_ROOTS = [
-  ...BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES,
-  ...BACKEND_BROWSER_HOST_ROOT_SUFFIXES,
-  ...BACKEND_ACTION_ROOT_SUFFIXES,
-  ...BACKEND_TOOL_ROOT_SUFFIXES
-]
-
 export function assertDeferredPluginAndBackendReadyIsolation(
   allMainChunks: readonly OutputChunk[],
   byFileName: Map<string, OutputChunk>,
   getModuleInfo: (id: string) => Rollup.ModuleInfo | null,
   guardedEntryChunks: readonly OutputChunk[] = []
-): { backendStartup: ReadonlySet<OutputChunk>; browserStartup: ReadonlySet<OutputChunk> } {
-  const browserStartup = new Set<OutputChunk>()
-  const backendStartup = new Set<OutputChunk>()
-  const includeBackendStartup = (closure: readonly OutputChunk[]): void => {
-    for (const dep of closure) {
-      if (dep.name === 'packed-workers-pdf' || BACKEND_ON_DEMAND_CHUNKS.has(dep.name)) {
-        throw new Error(
-          `[main-chunk-budget-guard] Backend startup loads ${describeImport(closure[0], dep, byFileName, getModuleInfo)} before first use. ` +
-            'Defer the import or add the required startup helper to BACKEND_READY_BOOT_ROOT_SUFFIXES in main-chunk-classification-rules.ts.'
-        )
-      }
-      backendStartup.add(dep)
-    }
-  }
-
+): void {
   const assertNoPluginLeak = (root: OutputChunk, staticClosure: readonly OutputChunk[]): void => {
     const leakedPlugin = staticClosure.find((dep) => PLUGIN_CHUNK_NAMES.has(dep.name))
     if (leakedPlugin) {
+      const path = findStaticChunkPath(root, leakedPlugin.fileName, byFileName)
+      const caller = byFileName.get(path.at(-2) ?? '')
+      const pluginModuleSet = new Set(Object.keys(leakedPlugin.modules))
+      const edges: string[] = []
+      if (caller) {
+        for (const id of Object.keys(caller.modules)) {
+          for (const depId of getModuleInfo(id)?.importedIds ?? []) {
+            if (pluginModuleSet.has(depId)) {
+              edges.push(`${id.split('/src/')[1] ?? id} -> ${depId.split('/src/')[1] ?? depId}`)
+            }
+          }
+        }
+      }
       throw new Error(
-        `[main-chunk-budget-guard] "${root.name}" statically reaches plugin chunk ${describeImport(root, leakedPlugin, byFileName, getModuleInfo)}. ` +
+        `[main-chunk-budget-guard] "${root.name}" statically reaches plugin chunk ` +
+          `"${leakedPlugin.fileName}" via ${path.join(' -> ')}` +
+          `${edges.length > 0 ? ` (${edges.slice(0, 5).join('; ')})` : ''}. ` +
           `Keep startup and misc chunks independent of plugins.`
       )
     }
@@ -259,21 +202,23 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  const assertBackendDesktopIsolated = (
+  const assertBackendReadyIsolated = (
     chunk: OutputChunk,
     staticClosure: readonly OutputChunk[]
   ) => {
     const leakedDesktopCore = staticClosure.find(
       (dep) =>
-        DESKTOP_STARTUP_CHUNK_NAMES.has(dep.name) ||
-        dep.name.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX) ||
-        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}browser` ||
+        dep.name === 'packed-backend' ||
+        dep.name === 'packed-backend-deferred' ||
+        dep.name.startsWith('packed-backend-lazy-') ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}boot` ||
+        dep.name === `${PACKED_LAZY_CHUNK_PREFIX}deferred` ||
         dep.name === `${PACKED_LAZY_CHUNK_PREFIX}misc`
     )
     if (leakedDesktopCore) {
       throw new Error(
         `[main-chunk-budget-guard] "${chunk.name}" statically reaches desktop-core chunk ` +
-          `"${leakedDesktopCore.fileName}". Keep backend-owned desktop code isolated from desktop core.`
+          `"${leakedDesktopCore.fileName}". Keep backend-owned boot isolated from desktop core.`
       )
     }
     const leakedDesktopModule = findForbiddenModuleInClosure(
@@ -284,7 +229,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       throw new Error(
         `[main-chunk-budget-guard] "${chunk.name}" statically contains desktop-core module ` +
           `"${leakedDesktopModule.moduleId.split('/src/')[1] ?? leakedDesktopModule.moduleId}" in ` +
-          `"${leakedDesktopModule.chunk.fileName}". Keep backend-owned desktop code isolated from desktop core.`
+          `"${leakedDesktopModule.chunk.fileName}". Keep backend-owned boot isolated from desktop core.`
       )
     }
   }
@@ -311,8 +256,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     }
   }
 
-  const windowRoots = [...DESKTOP_BOOT_ROOT_SUFFIXES, ...BACKEND_READY_BOOT_ROOT_SUFFIXES]
-  const backendRoots = [...BACKEND_READY_BOOT_ROOT_SUFFIXES, ...BACKEND_AFTER_PAINT_ROOT_SUFFIXES]
+  // Locate pre-ready leaf, backend-ready, and plugin-startup roots by module ID so folding into another chunk never escapes.
   for (const chunk of byFileName.values()) {
     const normalizedIds = Object.keys(chunk.modules).map(normalizeModulePath)
     for (const leafSuffix of PRE_READY_LEAF_ROOT_SUFFIXES) {
@@ -323,42 +267,21 @@ export function assertDeferredPluginAndBackendReadyIsolation(
               `"${PACKED_LAZY_CHUNK_PREFIX}pre-ready", found in "${chunk.fileName}".`
           )
         }
-        const closure = collectChunkClosure(chunk, byFileName, false)
-        assertPreReadyIsolated(chunk, closure)
-        includeBackendStartup(closure)
+        assertPreReadyIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
       }
     }
-    if (BACKEND_BROWSER_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
+    if (
+      normalizedIds.some((id) => id.endsWith('/src/main/startup/main-process-ready-backend.ts'))
+    ) {
       const closure = collectChunkClosure(chunk, byFileName, false)
-      assertBackendDesktopIsolated(chunk, closure)
-      assertNoPluginLeak(chunk, closure)
-      for (const dep of closure) {
-        browserStartup.add(dep)
-      }
-    }
-    if (ACTION_ROOTS.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
-      const closure = collectChunkClosure(chunk, byFileName, false)
-      assertBackendDesktopIsolated(chunk, closure)
-      assertNoPluginLeak(chunk, closure)
-    }
-    if (backendRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
-      const closure = collectChunkClosure(chunk, byFileName, false)
-      includeBackendStartup(closure)
-      assertBackendDesktopIsolated(chunk, closure)
+      assertBackendReadyIsolated(chunk, closure)
       assertNoPluginLeak(chunk, closure)
     }
     if (PLUGIN_STARTUP_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
       assertStartupIsolated(chunk, collectChunkClosure(chunk, byFileName, false))
     }
-    if (windowRoots.some((suffix) => normalizedIds.some((id) => id.endsWith(suffix)))) {
-      const closure = collectChunkClosure(chunk, byFileName, false)
-      assertNoPluginLeak(chunk, closure)
-      const early = closure.find((dep) => BACKEND_AFTER_PAINT_CHUNKS.has(dep.name))
-      if (early) {
-        throw new Error(
-          `[main-chunk-budget-guard] "${chunk.name}" loads "${early.fileName}" before paint`
-        )
-      }
+    if (DESKTOP_BOOT_ROOT_SUFFIXES.some((s) => normalizedIds.some((id) => id.endsWith(s)))) {
+      assertNoPluginLeak(chunk, collectChunkClosure(chunk, byFileName, false))
     }
   }
 
@@ -367,7 +290,6 @@ export function assertDeferredPluginAndBackendReadyIsolation(
     assertNoPluginLeak(entry, staticClosure)
     if (entry.name === 'index') {
       assertPreReadyIsolated(entry, staticClosure)
-      includeBackendStartup(staticClosure)
     }
   }
 
@@ -391,8 +313,7 @@ export function assertDeferredPluginAndBackendReadyIsolation(
       chunk.name === `${PACKED_LAZY_CHUNK_PREFIX}backend-ready` ||
       chunk.name === 'packed-backend-ready'
     ) {
-      assertBackendDesktopIsolated(chunk, staticClosure)
+      assertBackendReadyIsolated(chunk, staticClosure)
     }
   }
-  return { backendStartup, browserStartup }
 }

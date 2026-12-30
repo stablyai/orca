@@ -1,4 +1,6 @@
 import { createPortal } from 'react-dom'
+import { getMeasurablePaneFitDimensions } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
+import { claimRemoteDesktopViewport } from '../viewport/remote-desktop-viewport-claim'
 import { MobileDriverOverlay } from './MobileDriverOverlay'
 import { HeldPaneRemoteViewportChip } from './RemoteViewportHeldChip'
 import { OrcaAwayPaneLabel } from './OrcaAwayPaneLabel'
@@ -74,7 +76,13 @@ export function TerminalPaneMobileDriverPortals({
               pane={pane}
               ownerGrid={fitOverride}
               onFitHere={(grid) => {
-                transport?.claimViewport?.(grid.cols, grid.rows)
+                // The renderer can change without triggering the chip's ResizeObserver.
+                claimRemoteDesktopViewport(
+                  pane,
+                  transport,
+                  getMeasurablePaneFitDimensions(pane),
+                  grid
+                )
                 pane.terminal.focus()
               }}
             />,

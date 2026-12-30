@@ -72,16 +72,6 @@ const RelayHistoryEntrySchema = lazyZodSchema(() =>
 )
 type RelayHistoryEntry = z.infer<typeof RelayHistoryEntrySchema>
 
-export const RelayHistoryRecordSchema = lazyZodSchema(() =>
-  z.object({
-    type: z.literal('relay-history'),
-    status: z
-      .object({ code: z.string().transform(knownCode).optional(), since: z.iso.datetime() })
-      .nullable(),
-    entries: z.array(RelayHistoryEntrySchema).max(MAX_ENTRIES)
-  })
-)
-
 let entries: RelayHistoryEntry[] = []
 let filePath: string | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null

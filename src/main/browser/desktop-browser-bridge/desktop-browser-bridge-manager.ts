@@ -11,7 +11,6 @@ export type DesktopBrowserBridgeCandidate = {
   environmentId: string
   targetId: string
   hostLabel: string
-  canDisallow?: boolean
 }
 
 export type DesktopBrowserBridgeManagerDeps = {

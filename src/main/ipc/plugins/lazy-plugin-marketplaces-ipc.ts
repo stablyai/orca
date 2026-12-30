@@ -7,8 +7,27 @@ import type {
   PluginUpdateReviewNotice
 } from '#shared/plugins/catalog/plugin-update-policy'
 
-import { CATALOG_CHANNELS } from '#shared/backend/backend-plugin-ipc-channels'
-export { PLUGIN_MARKETPLACE_IPC_CHANNELS } from '#shared/backend/backend-plugin-ipc-channels'
+const CATALOG_CHANNELS = [
+  'plugins:suggestForFileType',
+  'plugins:listMarketplaces',
+  'plugins:addMarketplace',
+  'plugins:removeMarketplace',
+  'plugins:refreshMarketplaces',
+  'plugins:listMarketplacePlugins',
+  'plugins:previewMarketplacePlugin',
+  'plugins:installMarketplacePlugin',
+  'plugins:previewMarketplaceUpdate',
+  'plugins:getRollbackVersion',
+  'plugins:rollbackMarketplacePlugin'
+] as const
+
+export const PLUGIN_MARKETPLACE_IPC_CHANNELS = [
+  ...CATALOG_CHANNELS,
+  'plugins:getAutoUpdateState',
+  'plugins:takeUpdateReviewNotices',
+  'plugins:getInstallCounts'
+] as const
+
 export type PluginMarketplaceHandlerServicesSource = {
   load: () => Promise<PluginMarketplaceHandlerServices>
   getAutoUpdateState: () => PluginAutoUpdateState

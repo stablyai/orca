@@ -1,4 +1,3 @@
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -176,7 +175,7 @@ async function hydrateLocalPtyRegistry(
       }
       const { repo, paths } = result.value
       for (const path of paths) {
-        const worktreeId = `${repo.id}::${path}`
+        const worktreeId = composeWorktreeId(repo.id, path)
         const key = worktreeIdentityKey(worktreeId)
         const existing = liveGitWorktreeIdsByKey.get(key)
         liveGitWorktreeIdsByKey.set(
@@ -315,16 +314,4 @@ async function collectSessionInfos(
       results.every((result) => result.complete),
     sessions
   }
-}
-
-export function hydrateDesktopPtyRegistry(
-  store: Store,
-  runtime: OrcaRuntimeService
-): Promise<void> {
-  return hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
-    runtime.parts.window.windowOwnership.bindPty(
-      ptyId,
-      runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
-    )
-  )
 }

@@ -82,6 +82,7 @@ export function createRuntimeWindowOwnershipCatalog(
         rows,
         installationIdByStoreKey,
         pairedMetaByIdentity,
+        initialRowsAvailable,
         unavailableWorktrees,
         pairedSnapshot
       } = collectUnfilteredCatalogRows(deps, deps.membershipScan)
@@ -110,9 +111,7 @@ export function createRuntimeWindowOwnershipCatalog(
           }
           if (parseExecutionHostId(hostId)?.kind === 'runtime') {
             liveHosts ??= new Set(
-              pairedSnapshot?.servers
-                .filter((s) => s.freshness === 'live' && !s.truncated)
-                .map((s) => s.hostId)
+              pairedSnapshot?.servers.filter((s) => s.freshness === 'live').map((s) => s.hostId)
             )
             return liveHosts.has(hostId)
           }
@@ -136,6 +135,7 @@ export function createRuntimeWindowOwnershipCatalog(
           )
         },
         rows,
+        initialRowsAvailable,
         unavailableWorktrees,
         listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,

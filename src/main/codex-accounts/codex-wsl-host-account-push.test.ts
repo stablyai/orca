@@ -84,7 +84,7 @@ it.skipIf(platform === 'win32').each([
       activeCodexManagedAccountIdsByRuntime: { host: null, wsl: { [distro.toLowerCase()]: 'a' } }
     })
     rememberWslHome(distro, `\\\\wsl.localhost\\${distro}\\home\\dev`)
-    installWslOrcadAccountShim(store, mainProcessState.core)
+    installWslOrcadAccountShim(store)
     Object.defineProperty(process, 'platform', { value: 'win32' })
 
     wsl.running = [distro]

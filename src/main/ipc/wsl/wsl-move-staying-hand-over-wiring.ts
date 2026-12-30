@@ -1,4 +1,4 @@
-import type { WslMovePorts } from './wsl-move-windows'
+import { app } from 'electron'
 import { z } from 'zod'
 import type { OrcadStayedTabsImport } from '#shared/orcad-migration/orcad-stayed-tabs-import'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -43,12 +43,9 @@ const TabsAnswerSchema = lazyZodSchema(() =>
 
 let stopFollowing: (() => void) | null = null
 
-export function registerWslMoveStayingHandOver(
-  store: Store,
-  runtime: OrcaRuntimeService,
-  { registrar, windows, userDataPath }: WslMovePorts
-): void {
-  registerWslMoveStayedWorkspacesHandler(registrar, windows)
+export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntimeService): void {
+  registerWslMoveStayedWorkspacesHandler()
+  const userDataPath = app.getPath('userData')
   const callHost = (environmentId: string, method: string, params: unknown) =>
     callRuntimeEnvironment(
       userDataPath,
@@ -88,7 +85,7 @@ export function registerWslMoveStayingHandOver(
       }
       return TabsAnswerSchema.parse(response.result)
     },
-    noteStayedWorkspace: noteWslMoveStayedWorkspace.bind(null, windows)
+    noteStayedWorkspace: noteWslMoveStayedWorkspace
   }
   stopFollowing?.()
   const following = followStayingWorkspaces({

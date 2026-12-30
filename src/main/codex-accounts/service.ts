@@ -12,7 +12,11 @@ import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-p
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
-import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
+import {
+  buildCodexLoginProxyEnv,
+  runCodexLoginSession,
+  type CodexLoginChild
+} from './login/codex-login-session'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
@@ -179,12 +183,9 @@ export class CodexAccountService {
     return this.pendingLoginUrl
   }
 
-  /** Subscribe to pending sign-in link updates; returns a teardown function. */
-  onPendingLoginUrlChanged(listener: (url: string | null) => void): () => void {
+  /** Listeners live for the process lifetime; no teardown is returned. */
+  onPendingLoginUrlChanged(listener: (url: string | null) => void): void {
     this.pendingLoginUrlListeners.add(listener)
-    return () => {
-      this.pendingLoginUrlListeners.delete(listener)
-    }
   }
 
   /** The desktop supplies a WSL link opener; orcad leaves it unset. */
@@ -310,6 +311,7 @@ export class CodexAccountService {
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
       await runCodexLoginSession(managedHomePath, {
+        proxyEnv: buildCodexLoginProxyEnv(this.store.getSettings()),
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)

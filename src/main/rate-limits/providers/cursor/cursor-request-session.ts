@@ -68,8 +68,6 @@ async function clearCursorSessionCookies(cursorSession: Session): Promise<void> 
   await cursorSession.clearStorageData({ storages: ['cookies'] })
 }
 
-export type CursorUsageSession = Pick<CursorAuthSession, 'source' | 'token'>
-
 export type CursorDashboardResponse = {
   status: number
   retryAfter: string | null
@@ -173,12 +171,12 @@ export async function fetchCursorDashboard(
   }
 }
 
-export function cursorUsageSource(session: CursorUsageSession): UsageRateLimitSource {
+export function cursorUsageSource(session: CursorAuthSession): UsageRateLimitSource {
   return session.source === 'desktop' ? 'web' : 'cli'
 }
 
 /** Hash the account subject: renderer/mobile snapshots only need equality, not the raw identifier. */
-export function cursorAccountFingerprint(session: CursorUsageSession): string {
+export function cursorAccountFingerprint(session: CursorAuthSession): string {
   return createHash('sha256').update(session.token.subject).digest('hex').slice(0, 12)
 }
 
@@ -204,7 +202,7 @@ export type CursorDashboardJsonOutcome =
 
 export async function fetchCursorDashboardJson(
   url: string,
-  session: CursorUsageSession,
+  session: CursorAuthSession,
   signal: AbortSignal | undefined,
   networkProxySettings: NetworkProxySettings | undefined,
   method: 'GET' | 'POST' = 'GET'

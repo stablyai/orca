@@ -1,8 +1,3 @@
-import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
-import {
-  closePairedRuntimeBrowserClientHostEnvironment,
-  startPairedRuntimeBrowserClientHost
-} from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   BrowserClientHostPlacementPreparationRequest,
@@ -32,13 +27,7 @@ export function registerRuntimeEnvironmentBrowserClientHostHandler(
         const enabled = options.getSettings().browserClientHostedRemoteEnabled !== false
         // A view answers its own placement, as it answers its calls and streams.
         return await (isTeammateViewSelector(args.selector)
-          ? prepareTeammateViewBrowserPlacement({ ...args, enabled }, isHostWindowDocument(event), {
-              startHost: async (input) => {
-                await loadBrowserHub()
-                return startPairedRuntimeBrowserClientHost(input)
-              },
-              closeHost: closePairedRuntimeBrowserClientHostEnvironment
-            })
+          ? prepareTeammateViewBrowserPlacement({ ...args, enabled }, isHostWindowDocument(event))
           : prepareRuntimeEnvironmentBrowserPlacement(options.getUserDataPath(), {
               ...args,
               enabled

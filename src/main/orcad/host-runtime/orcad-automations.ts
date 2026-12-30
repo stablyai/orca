@@ -15,7 +15,6 @@ export function startOrcadAutomations(
   store: Store,
   usage: OrcadUsageClients,
   registerCleanup: (cleanup: () => void) => void,
-  allowRemoteHostScheduling: boolean,
   onTelemetryTick?: () => unknown
 ): AutomationService {
   // Loaded before this host built its runtime.
@@ -23,9 +22,9 @@ export function startOrcadAutomations(
     store,
     runtime,
     ...usage,
-    allowRemoteHostScheduling,
-    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit(),
-    ...(onTelemetryTick ? { onTelemetryTick } : {})
+    allowRemoteHostScheduling: true,
+    ...(onTelemetryTick ? { onTelemetryTick } : {}),
+    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit()
   })
   stopScheduler = () => service.stop()
   // Stop before final profile flush so runs cannot persist afterward.

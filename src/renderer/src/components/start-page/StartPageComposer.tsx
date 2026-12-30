@@ -15,10 +15,6 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { ComposerBaseRefPicker } from '../new-workspace/branch-selection/ComposerBaseRefPicker'
 import { ComposerBranchToggle } from '../new-workspace/branch-selection/ComposerBranchToggle'
 import { shouldShowComposerBaseRefPicker } from '../new-workspace/branch-selection/base-ref-picker-visibility'
-import {
-  PROPERTY_KEY_CLASS,
-  PROPERTY_ROW_CLASS
-} from '../new-workspace/composer/composer-property-row-classes'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
@@ -38,6 +34,7 @@ import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { useStartPageContactPicker } from './start-page-contact-choices'
 import { StartPageNotices } from './StartPageNotices'
+import { StartPageOptionsFields } from './StartPageOptionsPanel'
 import { StartPageQuickOpen } from './StartPageQuickOpen'
 import { MovableElementSlot, useMovableElement } from './MovableElementSlot'
 import { hostUpdateTakesSend, StartPageHostUpdateButton } from './StartPageHostUpdateButton'
@@ -172,6 +169,7 @@ export function StartPageComposer({
   draftScopeKey,
   host,
   projectErrorId,
+  onAddProject,
   disabledReason,
   ...props
 }: NewWorkspaceComposerCardProps &
@@ -280,7 +278,7 @@ export function StartPageComposer({
       <ComposerAgentPicker
         {...props}
         onPicked={focusOpenStartPage}
-        inline="chip"
+        chip
         disabled={uploading}
         modelPill={modelPill}
         stepEffortRef={stepEffortRef}
@@ -341,10 +339,10 @@ export function StartPageComposer({
     <NativeChatPaneFileDropSurface className="relative flex min-w-0 flex-col gap-2">
       <h1
         className={cn(
-          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
-          contact || props.projectLocked ? 'pb-7' : 'pb-8',
-          // A one-line menu or the dictation pill would cut the headline in half.
-          '[[data-dictation-open]_&]:opacity-0',
+          'text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-[opacity,translate] duration-150 motion-reduce:transition-opacity md:text-[1.75rem]',
+          // Without the project row, the dictation pill rises past pb-7; lift the headline clear of it.
+          contact || props.projectLocked ? 'pb-7 [[data-dictation-open]_&]:-translate-y-6' : 'pb-8',
+          // A one-line menu would cut the headline in half.
           source?.menu && 'opacity-0'
         )}
       >
@@ -393,6 +391,8 @@ export function StartPageComposer({
             agent: taskAgent,
             contactName: contact?.name,
             worktreeId: task.worktreeId,
+            skillHostId: task.skillHostId,
+            skillRepoId: task.skillRepoId,
             hostId: task.hostId,
             holdsFiles: task.holdsFiles,
             handle: task.box,
@@ -474,17 +474,13 @@ export function StartPageComposer({
                   changed: options.changed || disabledReason !== undefined,
                   onSubmit: createDisabled || busy ? null : submit,
                   content: (
-                    <>
-                      {basePicker ? (
-                        <div className={PROPERTY_ROW_CLASS}>
-                          <span className={PROPERTY_KEY_CLASS}>
-                            {t('startPage.startFrom', 'Start from')}
-                          </span>
-                          {basePicker}
-                        </div>
-                      ) : null}
+                    <StartPageOptionsFields
+                      name={props.name}
+                      onNameValueChange={props.onNameValueChange}
+                      basePicker={basePicker}
+                    >
                       {advancedSection}
-                    </>
+                    </StartPageOptionsFields>
                   )
                 })}
           </div>
@@ -505,6 +501,7 @@ export function StartPageComposer({
         startsThread={startsThread}
         host={host}
         projectErrorId={projectErrorId}
+        onAddProject={onAddProject}
         disabledReason={disabledReason}
         disabledReasonId={disabledReasonId}
       />

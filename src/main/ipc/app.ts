@@ -1,6 +1,6 @@
 import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
-import { registerFloatingWorkspaceReads } from '../backend/backend-desktop-groups-ipc-registration'
+import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import {
   announceRuntimeRelaunch,
   relaunchApp,
@@ -59,7 +59,7 @@ async function pickFloatingMarkdownDocument(
 
 async function pickFloatingWorkspaceDirectory(
   event: IpcMainInvokeEvent,
-  trustDirectory: (path: string) => Promise<void>
+  store: Store
 ): Promise<string | null> {
   const parentWindow = resolveSenderWindow(event.sender)
   const options = {
@@ -74,7 +74,9 @@ async function pickFloatingWorkspaceDirectory(
   }
   const selectedDir = result.filePaths[0]
   // Only picker-approved paths may become the floating terminal cwd.
-  await trustDirectory(selectedDir)
+  const { trustFloatingWorkspaceDirectory } =
+    await import('../workspaces/paths/floating-workspace-directory')
+  await trustFloatingWorkspaceDirectory(store, selectedDir)
   return selectedDir
 }
 
@@ -139,27 +141,31 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
 
   ipcMain.handle('app:restartAsAdministrator', async () => {
     const { prepareWindowsAdministratorRestart } =
-      await import('../windows/windows-administrator-restart')
+      await import('../startup/quit/windows-administrator-restart')
     relaunchApp('windows-administrator', undefined, prepareWindowsAdministratorRestart())
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()
     setTimeout(quitProcess, 150)
   })
 
-  registerFloatingWorkspaceReads(store, ipcMain)
-  registerFloatingWorkspacePickers(async (path) => {
-    const { trustFloatingWorkspaceDirectory } =
-      await import('../workspaces/paths/floating-workspace-directory')
-    await trustFloatingWorkspaceDirectory(store, path)
-  })
-}
+  ipcMain.handle(
+    'app:getFloatingTerminalCwd',
+    async (_event, args?: FloatingTerminalCwdRequest) => {
+      const { resolveFloatingTerminalCwd } =
+        await import('../workspaces/paths/floating-workspace-directory')
+      return resolveFloatingTerminalCwd(store, args)
+    }
+  )
 
-export function registerFloatingWorkspacePickers(
-  trustDirectory: (path: string) => Promise<void>
-): void {
+  ipcMain.handle('app:getFloatingMarkdownDirectory', async () => {
+    const { ensureDefaultFloatingWorkspacePath } =
+      await import('../workspaces/paths/floating-workspace-directory')
+    return ensureDefaultFloatingWorkspacePath()
+  })
+
   ipcMain.handle('app:pickFloatingMarkdownDocument', (event) => pickFloatingMarkdownDocument(event))
 
   ipcMain.handle('app:pickFloatingWorkspaceDirectory', (event) =>
-    pickFloatingWorkspaceDirectory(event, trustDirectory)
+    pickFloatingWorkspaceDirectory(event, store)
   )
 }

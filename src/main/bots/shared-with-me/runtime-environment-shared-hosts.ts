@@ -7,20 +7,14 @@ import type { SharedBotHosts } from './shared-bot-hosts'
 
 type SharedHosts = Pick<
   SharedBotHosts,
-  'refresh' | 'stop' | 'ready' | 'settled' | 'phones' | 'answerHere' | 'endedAnswer'
+  'ready' | 'settled' | 'phones' | 'answerHere' | 'endedAnswer'
 >
 
 let sharedHosts: SharedHosts | null = null
 
 /** Set once by the desktop's shared-agents owner; `orca serve` and the phone path have none. */
-export function setSharedHostsOwner(hosts: SharedHosts | null, lifetime?: AbortSignal): void {
+export function setSharedHostsOwner(hosts: SharedHosts | null): void {
   sharedHosts = hosts
-  // A fenced connector answers as signed out. Stop reads before it can erase the kept keys.
-  lifetime?.addEventListener('abort', () => hosts?.stop(), { once: true })
-}
-
-export function refreshSharedHosts(): void {
-  void sharedHosts?.refresh()
 }
 
 /**

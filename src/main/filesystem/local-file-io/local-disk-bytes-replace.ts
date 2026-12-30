@@ -69,8 +69,7 @@ async function missingFileWriteTarget(filePath: string): Promise<string | null> 
 export async function replaceLocalFileBytesIfUnchanged(
   requestedPath: string,
   writeTemp: (tempPath: string, createOptions: { mode?: number }) => Promise<void>,
-  precondition: FileBytesWritePrecondition,
-  beforeRename?: () => void
+  precondition: FileBytesWritePrecondition
 ): Promise<FileWriteResult> {
   const filePath = windowsFsPath(requestedPath)
   return runLocalEditorWrite(filePath, async () => {
@@ -114,11 +113,7 @@ export async function replaceLocalFileBytesIfUnchanged(
       let diskConflict: 'changed' | 'missing' | null = null
       await renameFileWithWindowsRetryAsync(temp, target, async () => {
         diskConflict = await byteWriteConflict(target, precondition)
-        if (diskConflict !== null) {
-          return false
-        }
-        beforeRename?.()
-        return true
+        return diskConflict === null
       })
       if (diskConflict) {
         return { ok: false, diskConflict }

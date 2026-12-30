@@ -1,7 +1,3 @@
-import {
-  flushWslMoveProfile,
-  flushWslMoveWindows
-} from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-main-rewrite-stores'
 /** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
@@ -28,7 +24,7 @@ import {
 } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-host-automations'
 import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
-import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
+import { isNoBootRefusal } from '../../wsl/orcad/connection/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -145,7 +141,7 @@ export function wslMoveAutomationsHere(store: NewHostStore): WslMoveHostAutomati
         store.parts.automations.advanceAutomationNextRuns(new Set(ids))
       }
     },
-    flushHere: () => flushWslMoveProfile(store)
+    flushHere: () => store.flushPendingOrThrowAsync()
   }
 }
 
@@ -213,7 +209,6 @@ export function releaseWslMovesForNewHostNow(
       ) {
         throw new Error('window_not_saved')
       }
-      return flushWslMoveWindows()
     },
     unlockWindow: unlockWslMoveWindows,
     reloadWindow: reloadWslMoveWindowsNow

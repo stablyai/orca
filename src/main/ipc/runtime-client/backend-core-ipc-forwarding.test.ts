@@ -9,7 +9,6 @@ const {
   browserWindows,
   webContentsById,
   trashItem,
-  openExternal,
   sendToAllFullWindows,
   ipcRendererListeners,
   ipcRendererInvoke
@@ -27,7 +26,6 @@ const {
       { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
     >(),
     trashItem: vi.fn(async (_path: string) => {}),
-    openExternal: vi.fn(async (_url: string) => {}),
     sendToAllFullWindows: vi.fn(),
     ipcRendererListeners: new Map<string, (...args: unknown[]) => void>(),
     ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
@@ -75,8 +73,7 @@ vi.mock('electron', () => ({
   },
   dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
   shell: {
-    trashItem,
-    openExternal
+    trashItem
   }
 }))
 
@@ -85,11 +82,9 @@ import {
   BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
-import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
-import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
+import { resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
-import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 
 function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame?: object }) {
   const emitter = new EventEmitter()
@@ -99,8 +94,6 @@ function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame
     id,
     mainFrame,
     isDestroyed: () => destroyed,
-    getType: () => 'window',
-    getURL: () => 'file:///app/index.html',
     send: vi.fn(),
     on: emitter.on.bind(emitter),
     once: emitter.once.bind(emitter),
@@ -121,9 +114,6 @@ describe('backend core IPC forwarding and host', () => {
     webContentsById.clear()
     trashItem.mockReset()
     trashItem.mockResolvedValue(undefined)
-    openExternal.mockReset()
-    openExternal.mockResolvedValue(undefined)
-    sendToAllFullWindows.mockReset()
   })
 
   afterEach(() => {
@@ -132,7 +122,12 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   it('rejects channels outside the Row 7a allow-list on both schema and backend host', async () => {
-    for (const forbidden of ['skills:list', 'agentStatus:unknownChannel']) {
+    for (const forbidden of [
+      'skills:list',
+      'plugins:list',
+      'sharedBotHosts:list',
+      'agentStatus:unknownChannel'
+    ]) {
       expect(
         BackendRuntimeCoreIpcInvokeParamsSchema.safeParse({
           channel: forbidden,
@@ -146,7 +141,7 @@ describe('backend core IPC forwarding and host', () => {
       BackendRuntimeCoreIpcHostParamsSchema.safeParse({
         op: 'send',
         senderId: null,
-        channel: 'sharedBotHosts:unknownChannel',
+        channel: 'sharedBotHosts:changed',
         args: []
       }).success
     ).toBe(false)
@@ -300,91 +295,5 @@ describe('backend core IPC forwarding and host', () => {
     })
     expect(callRuntimeControl).toHaveBeenCalledTimes(1)
     forwarder.dispose()
-  })
-
-  it('restricts account, key and rate-limit calls and pending login URL pushes to full-trust Orca windows', async () => {
-    const callRuntimeControl = vi.fn(async () => ({ accounts: [], activeAccountId: null }))
-    const forwarder = createBackendCoreIpcForwarder(
-      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
-      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
-    )
-    forwarder.register()
-
-    const fullSender = createFakeSender(101)
-    const companionSender = createFakeSender(102)
-    const fakeWindow = (sender: ReturnType<typeof createFakeSender>) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: App window registry only reads id, webContents, and lifecycle hooks.
-      ({
-        id: sender.id,
-        webContents: sender,
-        isDestroyed: () => false,
-        isFocused: () => false,
-        on: vi.fn(),
-        once: vi.fn()
-      }) as unknown as Electron.BrowserWindow
-    registerAppWindow(fakeWindow(fullSender), { kind: 'main', restore: 'none' })
-    registerAppWindow(fakeWindow(companionSender), { kind: 'dashboard', restore: 'none' })
-
-    const accountHandler = ipcHandles.get('claudeAccounts:list')!
-    await expect(
-      ipcHandles.get('rateLimits:get')!({
-        sender: companionSender,
-        senderFrame: companionSender.mainFrame
-      })
-    ).rejects.toThrow('full Orca window')
-    const keyHandler = ipcHandles.get('deepseekCredentials:saveApiKey')!
-    await expect(
-      accountHandler({ sender: companionSender, senderFrame: companionSender.mainFrame })
-    ).rejects.toThrow('full Orca window')
-    await expect(
-      keyHandler({ sender: companionSender, senderFrame: companionSender.mainFrame }, 'secret')
-    ).rejects.toThrow('full Orca window')
-    expect(callRuntimeControl).not.toHaveBeenCalled()
-
-    await expect(
-      accountHandler({ sender: fullSender, senderFrame: fullSender.mainFrame })
-    ).resolves.toEqual({ accounts: [], activeAccountId: null })
-    expect(callRuntimeControl).toHaveBeenCalledTimes(1)
-
-    const broadcastToWindows = vi.fn()
-    routeBackendHostSend(
-      {
-        op: 'send',
-        senderId: null,
-        channel: CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL,
-        args: ['https://auth.openai.com/oauth/authorize?state=secret-state']
-      },
-      {
-        broadcastToWindows,
-        noteAiVaultScanProgress: () => {},
-        translatePRRefreshEvent: (raw) => raw
-      }
-    )
-    expect(sendToAllFullWindows).toHaveBeenCalledWith(
-      CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL,
-      'https://auth.openai.com/oauth/authorize?state=secret-state'
-    )
-    expect(broadcastToWindows).not.toHaveBeenCalled()
-    forwarder.dispose()
-  })
-
-  it('validates WSL sign-in links in main before calling openExternal and omits query params from warnings', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await handleDesktopHostAction({
-      op: 'openAccountSignInLink',
-      provider: 'codex',
-      signInLink: 'https://evil.example/oauth?state=super-secret-token'
-    })
-    expect(openExternal).not.toHaveBeenCalled()
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn.mock.calls[0]?.join(' ')).not.toContain('super-secret-token')
-
-    const validCodexUrl = 'https://auth.openai.com/oauth/authorize?client_id=test'
-    await handleDesktopHostAction({
-      op: 'openAccountSignInLink',
-      provider: 'codex',
-      signInLink: validCodexUrl
-    })
-    expect(openExternal).toHaveBeenCalledWith(validCodexUrl)
   })
 })

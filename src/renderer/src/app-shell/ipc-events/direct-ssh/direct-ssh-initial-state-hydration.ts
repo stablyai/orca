@@ -9,8 +9,7 @@ export async function hydrateDirectSshInitialState(
   watermarkByTargetId: ReadonlyMap<string, number>,
   applySshConnectionStateChange: (targetId: string, state: SshConnectionState) => void,
   /** Every saved target, including ones that never publish a state. */
-  onTargetsListed?: (targetIds: string[]) => void,
-  onMissing?: (targetId: string) => void
+  onTargetsListed?: (targetIds: string[]) => void
 ): Promise<void> {
   try {
     const targets = await window.api.ssh.listTargets()
@@ -40,12 +39,12 @@ export async function hydrateDirectSshInitialState(
         const hydrationWatermark = watermarkByTargetId.get(target.id) ?? 0
         try {
           const state = await window.api.ssh.getState({ targetId: target.id })
-          if (!isStopped() && (watermarkByTargetId.get(target.id) ?? 0) === hydrationWatermark) {
-            if (state) {
-              applySshConnectionStateChange(target.id, state)
-            } else {
-              onMissing?.(target.id)
-            }
+          if (
+            !isStopped() &&
+            state &&
+            (watermarkByTargetId.get(target.id) ?? 0) === hydrationWatermark
+          ) {
+            applySshConnectionStateChange(target.id, state as SshConnectionState)
           }
         } catch (error) {
           // Thrown lookups prove no status; keep that target unverifiable and continue queued targets.

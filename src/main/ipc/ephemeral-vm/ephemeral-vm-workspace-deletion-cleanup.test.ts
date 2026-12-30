@@ -12,6 +12,7 @@ import type {
   EphemeralVmWorkspaceDeletion
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { addManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   closeEnvironmentStore,
   useInlineEnvironmentStoreForCli
@@ -30,7 +31,7 @@ import { registerEphemeralVmRuntimeHandlers } from './ephemeral-vm-runtime-handl
 
 const environment = vi.hoisted(() => ({
   userDataPath: '',
-  list: vi.fn<() => Promise<RuntimeRpcResponse<unknown>>>()
+  list: vi.fn<(root: string, selector: string) => Promise<RuntimeRpcResponse<unknown>>>()
 }))
 
 vi.mock('#shared/app-lifecycle/app-environment', () => ({
@@ -145,7 +146,13 @@ it('asks the managed server of a VM recorded only by its SSH target', async () =
   expect(await cleanup({ workspaceId: A })).toEqual({ destroyed: false, owner: B })
   expect(listEphemeralVmRuntimes(environment.userDataPath)[0]?.runtimeEnvironmentId).toBe('managed')
   seedVm('worktree', { sshTargetId: 'runtime-ssh-vm' })
-  vmLists([])
+  // Fails like the real call when the selector names no saved server, which kept a paid VM running.
+  environment.list.mockImplementationOnce(async (_root, selector) => ({
+    id: '1',
+    ok: true,
+    result: { worktrees: [] },
+    _meta: { runtimeId: (await resolveEnvironment(environment.userDataPath, selector)).id }
+  }))
   expect(await cleanup({ workspaceId: A })).toMatchObject({ destroyed: true })
 })
 

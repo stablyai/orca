@@ -1,16 +1,19 @@
 import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
 import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
-import { createBrowserAutomationRpc, dispatchBrowserAutomation } from './browser-automation-rpc'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
-  codexHookHomes,
-  startDesktopAgentHooks
-} from '../agent-hooks/installation/managed-agent-hook-startup'
+  DESKTOP_RPC_CALLER,
+  LOCAL_CLI_RPC_CALLER
+} from '../runtime/rpc/callers/rpc-caller-identity'
+import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
+import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
+import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
@@ -47,6 +50,8 @@ import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktr
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { bindCustomAcpAgentsStore } from '../acp/launch/custom-acp-launch-registry'
+import { bindCustomCliAgentsStore } from '../agent-launch/custom-cli-agent-registry'
 
 import type {
   DesktopCoreComposition,
@@ -118,13 +123,39 @@ function startBrowserAutomation(
     }
     return dispatcherPromise
   }
-  native.configureBrowserAutomation(
-    createBrowserAutomationRpc(async (call, signal, beforeInvoke) => {
-      const dispatcher = await getDispatcher()
-      beforeInvoke()
-      return dispatchBrowserAutomation(dispatcher, call, signal, beforeInvoke)
-    })
-  )
+  native.configureBrowserAutomation(async (method, params, agent, signal, beforeInvoke) => {
+    let guardError: unknown = null
+    const runGuard = (): void => {
+      try {
+        if (signal.aborted) {
+          throw new BrowserClientPageCommandError('browser_client_page_command_aborted')
+        }
+        beforeInvoke?.()
+      } catch (error) {
+        guardError = error
+        throw error
+      }
+    }
+    runGuard()
+    const dispatcher = await getDispatcher()
+    runGuard()
+    const response = await dispatcher.dispatch(
+      { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
+      // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.
+      { signal, caller: agent ? LOCAL_CLI_RPC_CALLER : DESKTOP_RPC_CALLER, beforeInvoke: runGuard }
+    )
+    if (guardError !== null) {
+      throw guardError
+    }
+    if (!response.ok) {
+      const mismatch = BrowserExpectedUrlMismatch.safeParse(response.error.data)
+      throw new BrowserClientPageCommandError(response.error.code, {
+        expectedUrlMismatch: mismatch.success ? mismatch.data : undefined,
+        detail: response.error.message
+      })
+    }
+    return response.result
+  })
   // Only Orca-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
   runtime.parts.browser.setEmulatorBridgeLoader(async () => {
     const { EmulatorBridge } = await import('../emulator/emulator-bridge')
@@ -140,6 +171,8 @@ export async function composeDesktopCore(
   deps: DesktopCoreComposition
 ): Promise<void> {
   const { store, paths, native } = deps
+  deps.registerCleanup(bindCustomAcpAgentsStore(store))
+  deps.registerCleanup(bindCustomCliAgentsStore(store))
   // Load interrupted deletion records before listings so first paint shows Deleting.
   await prepareWorktreeRemovalsForStore(store)
   native.startObservers()
@@ -204,7 +237,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
-  await setupMainProcessPlugins(core, store, native.loadPluginStartupHost)
+  await setupMainProcessPlugins(core, store)
   startBrowserAutomation(core, runtime, native, paths.userData)
   const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
     Promise.withResolvers<void>()
@@ -225,7 +258,14 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged,
     installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
     isQuitting: native.isQuitting,
-    ...codexHookHomes(() => core.codexRuntimeHome)
+    resolveCodexAccountHomes: () =>
+      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
+    resolveCodexLaunchHome: () => {
+      if (!core.codexRuntimeHome) {
+        throw new Error('Codex runtime home service is not initialized')
+      }
+      return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
+    }
   })
   bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
   native.startCrashObservers()

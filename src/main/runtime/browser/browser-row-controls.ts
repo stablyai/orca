@@ -20,7 +20,6 @@ type BrowserRowOwner = Pick<
   | 'hostLeases'
   | 'serveBrowserTabs'
 > & {
-  getRowBridge(): RuntimeBrowser['agentBrowserBridge']
   /** A page changed in this list and its rows do not show that yet. */
   hasPendingMetadata(list: string): boolean
 }
@@ -100,7 +99,7 @@ export function createBrowserRowControls(
           },
           ...tab
         ),
-      getAgentBridge: owner.getRowBridge,
+      getAgentBridge: () => browserHostBindings.agentBridge,
       getOffscreenBrowser: () => browserHostBindings.offscreenBackend,
       isHeadlessOwned: (...tab) => mobileBrowserTabs.isHeadlessOwned(...tab),
       getNotifier: () => window.notifier,
@@ -122,12 +121,12 @@ export function createBrowserRowControls(
 
 function createHeadlessRows(
   { window, host, sessions }: RuntimeBrowserDeps,
-  { browserHostBindings, hostLeases, serveBrowserTabs, getRowBridge }: BrowserRowOwner,
+  { browserHostBindings, hostLeases, serveBrowserTabs }: BrowserRowOwner,
   mobileBrowserTabs: MobileBrowserTabOwnership
 ): HeadlessBrowserTabRows {
   return new HeadlessBrowserTabRows({
     getOffscreenBackend: () => browserHostBindings.offscreenBackend,
-    getAgentBridge: getRowBridge,
+    getAgentBridge: () => browserHostBindings.agentBridge,
     hasAuthoritativeWindow: () => window.hasAuthoritativeWindow(),
     getRendererOwnedPageIds: (worktreeId) => mobileBrowserTabs.rendererOwnedPageIds(worktreeId),
     listUnstartedServeTabs: (worktreeId) => serveBrowserTabs.listUnstarted(worktreeId),
@@ -153,8 +152,7 @@ function createClientHostedRows(
     isOwnerDevice: (pairedDeviceId) => host.botShareDevices?.isOwnerDevice(pairedDeviceId) ?? false,
     getEmitter: () => {
       const { notifier } = window
-      const send = notifier?.clientHostedBrowserRowsChanged
-      return send ? (event) => send.call(notifier, event) : null
+      return notifier ? (event) => notifier.clientHostedBrowserRowsChanged(event) : null
     }
   })
 }

@@ -1,4 +1,3 @@
-import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
 import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
@@ -199,12 +198,10 @@ export async function startOrcadAgentSessionRecordStoreOpen(
 }
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
-export async function stopOrcadStructuredAgentSessions(
-  reason: AgentSessionResumeTrigger = 'quit'
-): Promise<void> {
+export async function stopOrcadStructuredAgentSessions(): Promise<void> {
   const { stopHostStructuredAgentSessionsWithRelayHandback } =
     await import('../../provider-relay/host-daemon-provider-relay-route')
-  await stopHostStructuredAgentSessionsWithRelayHandback(reason)
+  await stopHostStructuredAgentSessionsWithRelayHandback()
 }
 
 export async function startOrcadWithLifecycle<T extends object>(

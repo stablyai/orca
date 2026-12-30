@@ -19,7 +19,6 @@ const cleanedHides = new Set<number>()
 let nextHideId = 1
 /** The other windows' sets as main last sent them; this window's own live in `hides`. */
 let otherWindows: PendingVmCheckout[] = []
-let checkoutRevision = 0
 let hidden: PendingVmCheckoutIndex = indexPendingVmCheckouts([])
 let detachMain: (() => void) | null = null
 const listeners = new Set<() => void>()
@@ -57,26 +56,12 @@ export function attachHiddenVmCheckoutsToMain(): void {
     api.publishPendingCheckouts?.([])
   }
   detachMain = api.onPendingCheckoutsChanged((checkouts) => {
-    checkoutRevision++
     otherWindows = checkouts
     republish()
   })
-  readOtherCheckouts()
-}
-
-export function restoreHiddenVmCheckouts(): void {
-  window.api.ephemeralVm?.publishPendingCheckouts?.([...hides.values()])
-  readOtherCheckouts()
-}
-
-function readOtherCheckouts(): void {
-  const revision = ++checkoutRevision
-  void window.api.ephemeralVm
-    ?.listPendingCheckouts?.()
+  void api
+    .listPendingCheckouts?.()
     .then((checkouts) => {
-      if (revision !== checkoutRevision) {
-        return
-      }
       otherWindows = checkouts
       republish()
     })

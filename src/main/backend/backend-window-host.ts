@@ -23,12 +23,10 @@ import type {
   WindowOwnershipWindowPort
 } from '../runtime/window-ownership/window-ownership-ports'
 import { createNoopWindowOwnershipPorts } from '../runtime/window-ownership/window-ownership-validation'
-import { withMovedProjectsInSavedWindows } from '../startup/wsl-move-saved-windows'
 import { createBackendWindowReadyWaiters } from './backend-window-ready-waiters'
 import { createBackendWindowTitles, type BackendWindowTitlesStore } from './backend-window-titles'
 
 export type BackendWindowHostDeps = {
-  readonly userDataPath: string
   readonly windowRestore?: BackendWindowRestore
   readonly runtime: OrcaRuntimeService
   readonly store?: BackendWindowTitlesStore & {
@@ -42,12 +40,6 @@ export type BackendWindowHostDeps = {
   readonly onRestoreFinished?: () => void
 }
 export type BackendWindowHost = { readonly installed: Promise<unknown>; dispose(): void }
-
-const windowKeys = new WeakMap<OrcaRuntimeService, () => readonly string[]>()
-
-export function backendWindowKeys(runtime: OrcaRuntimeService): readonly string[] {
-  return windowKeys.get(runtime)?.() ?? []
-}
 
 const noop = () => {}
 
@@ -179,7 +171,6 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       send(buildWindowPayloadAction(windowKey, payload, opts)),
     clearWindowPayload: (windowKey) => send({ type: 'payload', windowKey })
   }
-  windowKeys.set(runtime, windows.listRegisteredWindowKeys)
   own.setPorts({ windows, persistence })
   const titles = createBackendWindowTitles({ runtime, store, send })
 
@@ -193,7 +184,6 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     for (const key of prevTable.keys()) {
       if (!table.has(key)) {
         cancelWaiters(key)
-        runtime.parts.layout.remoteServerLayouts.onWindowClosed(key)
         if (key !== MAIN_WINDOW_KEY && !own.isFrozenForQuit()) {
           void own.handleWindowUnregistered(key).catch(noop)
         }
@@ -235,9 +225,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     }
     if (call === 'restore') {
       if (!deps.windowRestore) {
-        void own
-          .beginRestore(withMovedProjectsInSavedWindows(req.args.records, deps.userDataPath))
-          .catch(noop)
+        void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
       }
       await own.claimsReady
       const restorable: BackendWindowRestoreResult['restorable'] = []
@@ -260,7 +248,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
         if (own.isFrozenForQuit()) {
           return false
         }
-        await own.finishRestore(new Set(req.args.registeredWindowKeys))
+        if (!(await own.finishRestore(new Set(req.args.registeredWindowKeys)))) {
+          return false
+        }
         for (const key of req.args.registeredWindowKeys) {
           if (key !== MAIN_WINDOW_KEY && runtime.parts.layout.hasLayoutSubscription(key)) {
             own.syncWindowPtyHolders(key)
@@ -328,10 +318,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
   const restore = deps.windowRestore
   const installed = restore
     ? Promise.race([
-        own.beginRestore(
-          withMovedProjectsInSavedWindows(restore.records, deps.userDataPath),
-          restore.owners
-        ),
+        own.beginRestore(Promise.resolve(restore.records), restore.owners),
         own.claimsReady
       ])
     : own.claimsReady
@@ -343,7 +330,6 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       }
       disposed = true
       titles.dispose()
-      windowKeys.delete(runtime)
       table.clear()
       cancelAll()
       registrar.removeHandler?.(BACKEND_WINDOW_HOST_CORE_CHANNEL)

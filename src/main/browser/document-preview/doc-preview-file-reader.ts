@@ -1,4 +1,3 @@
-import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { extname } from 'node:path'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import type { DocPreviewFileFailureReason } from '../../../shared/document-preview/doc-preview-scheme'
@@ -16,11 +15,7 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
-import {
-  previewPairingRevision,
-  takeDocPreviewReadIntent,
-  type DocPreviewReadIntent
-} from './doc-preview-read-intent'
+import { takeDocPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   readDocPreviewGrantedFile,
@@ -147,13 +142,13 @@ async function readRuntimeDocPreviewFile(
   params: RuntimeDocPreviewReadParams,
   intent: DocPreviewReadIntent
 ): Promise<PreviewFileBytes> {
-  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
+  const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
     'files.readDocPreview',
     params,
     DOC_PREVIEW_READ_TIMEOUT_MS,
-    intent.revision,
+    undefined,
     undefined,
     intent
   )
@@ -232,10 +227,6 @@ export async function readDocPreviewFile(
   const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
   const intent = takeDocPreviewReadIntent(grant, relativePath)
   try {
-    if (desktopServerCalls) {
-      intent.revision = await previewPairingRevision(grant, mediaRequest.signal)
-      mediaRequest.signal.throwIfAborted()
-    }
     const runtimeOwner = grant.owner
     const terminalRead =
       runtimeOwner.fileAccess === 'terminal-artifact'

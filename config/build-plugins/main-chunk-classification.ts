@@ -16,12 +16,6 @@ export type MainChunkGraphSets = {
   rawMainStaticIds: Set<string>
   mainPreReadyLeafStaticIds: Set<string>
   mainBackendReadyStaticIds: Set<string>
-  browserHostIds: Set<string>
-  browserCommandIds: Set<string>
-  browserIds: Set<string>
-  actionIds: Set<string>
-  toolIds: Set<string>
-  mainBackendAfterPaintStaticIds: Set<string>
   mainBootStaticIds: Set<string>
   mainDeferredStartupStaticIds: Set<string>
   mainPluginStartupStaticIds: Set<string>
@@ -48,8 +42,6 @@ export type MainChunkGraphSets = {
   unpackedWorkerIds: Set<string>
   packedWorkerIds: Set<string>
   backendIds: Set<string>
-  backendCoreStartupIds: Set<string>
-  backendFirstChatIds: Set<string>
   backendStaticIds: Set<string>
   backendUsageIds: Set<string>
 }
@@ -74,43 +66,6 @@ function isDesktopStartupStatic(id: string, sets: MainChunkGraphSets): boolean {
     sets.mainPluginCatalogStaticIds.has(id) ||
     sets.agentSessionStartupRpcIds.has(id)
   )
-}
-
-function classifyBackendDesktopModule(
-  id: string,
-  sets: MainChunkGraphSets,
-  packed: boolean
-): string | undefined {
-  const prefix = packed ? 'packed-backend-' : `${PACKED_LAZY_CHUNK_PREFIX}backend-`
-  const afterPaint = sets.mainBackendAfterPaintStaticIds.has(id)
-  const browserCommand = sets.browserCommandIds.has(id)
-  const action = sets.actionIds.has(id)
-  const tool = sets.toolIds.has(id)
-  if (sets.mainBackendReadyStaticIds.has(id)) {
-    return `${prefix}ready`
-  }
-  if (afterPaint) {
-    return `${prefix}after-paint`
-  }
-  const browser = sets.browserIds.has(id)
-  if (browser || sets.browserHostIds.has(id)) {
-    // Other desktop handlers and startup maintenance must not load the browser hub.
-    if (action || tool || isDesktopStartupStatic(id, sets)) {
-      return `${prefix}browser-shared`
-    }
-    return browser ? `${prefix}browser` : `${prefix}browser-host`
-  }
-  // Normal startup shares these dependencies but must not pull in the handlers.
-  if (packed && (action || tool || browserCommand) && sets.mainBootStaticIds.has(id)) {
-    return action ? 'packed-backend-action-shared' : 'packed-backend-tool-shared'
-  }
-  if (action) {
-    return `${prefix}actions`
-  }
-  if (tool) {
-    return `${prefix}tools`
-  }
-  return browserCommand ? `${prefix}browser-commands` : undefined
 }
 
 export function classifyMainBuildModule(
@@ -198,14 +153,17 @@ export function classifyMainBuildModule(
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
     return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
   }
+  if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+  }
+  // The backend already loads daemon-startup. Keep its instance lock out of journal readers.
   if (
     sets.cliIds.has(id) &&
-    (sets.zodLightWorkerIds.has(id) ||
-      (sets.backendStaticIds.has(id) &&
-        !sets.daemonIds.has(id) &&
-        !sets.zodIsolatedWorkerIds.has(id)))
+    sets.backendStaticIds.has(id) &&
+    !sets.daemonIds.has(id) &&
+    !sets.zodIsolatedWorkerIds.has(id)
   ) {
-    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+    return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
   }
   if (sets.zodLightWorkerIds.has(id)) {
     return isMainStatic || sets.zodIsolatedStaticIds.has(id)
@@ -281,6 +239,10 @@ export function classifyMainBuildModule(
       : `${UNPACKED_CHUNK_PREFIX}workers`
   }
   if (sets.lightweightWorkerIds.has(id)) {
+    // Keep the extension JSON parser out of unrelated workers' startup paths.
+    if (normalizedId.includes('/src/main/browser/extensions/')) {
+      return 'packed-worker-extensions'
+    }
     return 'packed-worker-light'
   }
   if (sets.watchdogWorkerIds.has(id)) {
@@ -311,9 +273,8 @@ export function classifyMainBuildModule(
     if (isMainStatic) {
       return 'packed-backend-startup'
     }
-    const desktop = classifyBackendDesktopModule(id, sets, true)
-    if (desktop) {
-      return desktop
+    if (sets.mainBackendReadyStaticIds.has(id)) {
+      return 'packed-backend-ready'
     }
     if (sets.mainBootStaticIds.has(id)) {
       return 'packed-backend'
@@ -321,11 +282,8 @@ export function classifyMainBuildModule(
     if (sets.mainDeferredStartupStaticIds.has(id)) {
       return 'packed-backend-deferred'
     }
-    if (sets.mainPluginStartupStaticIds.has(id)) {
+    if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
-    }
-    if (sets.mainPluginCatalogStaticIds.has(id)) {
-      return 'packed-backend-lazy-plugin-catalog'
     }
     // Shared by both isolated chunks: in either one, loading the other would load it too.
     if (sets.agentSessionStartupRpcIds.has(id) && sets.orchestrationDbIds.has(id)) {
@@ -340,20 +298,7 @@ export function classifyMainBuildModule(
     if (sets.workspaceCleanupRunnerIds.has(id)) {
       return PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
     }
-    if (sharedCount === 1) {
-      return 'packed-backend-runtime'
-    }
-    if (sets.backendCoreStartupIds.has(id)) {
-      return 'packed-backend-core-startup'
-    }
-    const domain = classifyPackedBackendLazyChunk(id)
-    if (
-      sets.backendFirstChatIds.has(id) &&
-      /^packed-backend-lazy-(misc|workspace|integrations)$/.test(domain)
-    ) {
-      return 'packed-backend-first-chat'
-    }
-    return domain
+    return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }
   if (isMainStatic) {
     return 'main-startup'
@@ -361,9 +306,8 @@ export function classifyMainBuildModule(
   if (sets.mainPreReadyLeafStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`
   }
-  const desktop = classifyBackendDesktopModule(id, sets, false)
-  if (desktop) {
-    return desktop
+  if (sets.mainBackendReadyStaticIds.has(id)) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`
   }
   if (sets.mainBootStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}boot`

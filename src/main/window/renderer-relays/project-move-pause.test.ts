@@ -71,7 +71,6 @@ it('has each window pause and save the workspaces it owns, in one sleep', async 
   const workspaces = sleepingWorkspaces()
 
   await pauseWorkspacesForProjectMove(
-    ipcMain,
     (id) =>
       id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
     workspaces,
@@ -102,7 +101,6 @@ it('names the window that could not prepare, and stops no terminal', async () =>
 
   await expect(
     pauseWorkspacesForProjectMove(
-      ipcMain,
       (id) =>
         id === IN_SECOND
           ? [{ window: second.window, title: 'feature' }]
@@ -121,7 +119,6 @@ it('has a tab window pause and save its workspace too, slept once where the owne
   const workspaces = sleepingWorkspaces()
 
   await pauseWorkspacesForProjectMove(
-    ipcMain,
     () => [{ window: main.window }, { window: tab.window, title: 'notes.md' }],
     workspaces,
     [IN_MAIN]
@@ -141,12 +138,9 @@ it('refuses before any terminal stops when a workspace changed windows meanwhile
   const workspaces = sleepingWorkspaces()
   let owner = main
 
-  const paused = pauseWorkspacesForProjectMove(
-    ipcMain,
-    () => [{ window: owner.window }],
-    workspaces,
-    [IN_MAIN]
-  )
+  const paused = pauseWorkspacesForProjectMove(() => [{ window: owner.window }], workspaces, [
+    IN_MAIN
+  ])
   owner = second
 
   await expect(paused).rejects.toThrow('project_move_pause_windows_changed')
@@ -162,7 +156,6 @@ it.each(['prepare', 'persist'] as const)(
     const { sleepWorkspaces } = sleepingWorkspaces()
     let pulledOut = false
     const paused = pauseWorkspacesForProjectMove(
-      ipcMain,
       () => {
         // Its last answer is in before the windows are read again.
         const answered = main.requests.some(({ phase }) => phase === lastPhase)
@@ -201,7 +194,6 @@ it('stops no terminal when the main window reloads while the second still prepar
   const workspaces = sleepingWorkspaces()
 
   const paused = pauseWorkspacesForProjectMove(
-    ipcMain,
     (id) =>
       id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
     workspaces,
@@ -225,7 +217,6 @@ it('refuses at once, naming no window to close, when the second window closes du
   const { sleepWorkspaces } = sleepingWorkspaces()
 
   const paused = pauseWorkspacesForProjectMove(
-    ipcMain,
     (id) =>
       id === IN_SECOND ? [{ window: second.window, title: 'feature' }] : [{ window: main.window }],
     {
@@ -266,7 +257,6 @@ it.each([
     const workspaces = sleepingWorkspaces()
 
     const paused = pauseWorkspacesForProjectMove(
-      ipcMain,
       (id) =>
         id === IN_SECOND
           ? [{ window: second.window, title: 'feature' }]

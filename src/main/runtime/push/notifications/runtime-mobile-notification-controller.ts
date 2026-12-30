@@ -13,6 +13,7 @@ import {
 } from '#shared/notifications/notification-burst-cooldown'
 import {
   structuredPromptNoLongerPending,
+  structuredPromptWasSettled,
   type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
@@ -197,9 +198,24 @@ export class RuntimeMobileNotificationController {
       return
     }
     if (this.presence) {
-      if (recorded.type === 'dismiss' && !this.replay.dismissWhileHeld(recorded)) {
-        this.presence.abort()
-        this.releasePresence(undefined)
+      if (recorded.type === 'dismiss') {
+        if (!this.replay.dismissWhileHeld(recorded)) {
+          this.presence.abort()
+          this.releasePresence(undefined)
+          this.publish(recorded)
+        } else {
+          // Send the dismissal fence without advancing the socket cursor past held alerts.
+          const { notificationId, notificationEpoch, notificationSeq } = recorded
+          this.publish({
+            type: 'dismiss',
+            notificationId,
+            dismissedDelivery: recorded.dismissedDelivery ?? {
+              notificationId,
+              notificationEpoch,
+              notificationSeq
+            }
+          })
+        }
       }
       return
     }
@@ -282,16 +298,20 @@ export class RuntimeMobileNotificationController {
     }
   }
 
-  reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
+  reconcileStructuredPromptAttention(
+    state: StructuredAttentionState,
+    source?: 'desktop-queue'
+  ): void {
+    // A desktop answer can wait across reconnect while the same chat raises another prompt.
+    const settled =
+      source === 'desktop-queue' ? structuredPromptWasSettled : structuredPromptNoLongerPending
     const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
     const next =
       workspaceId === state.scope.workspaceId
         ? state
         : { ...state, scope: { ...state.scope, workspaceId } }
     for (const delivery of this.liveDeliveries()) {
-      if (
-        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
-      ) {
+      if (settled(delivery.structuredOrigin, delivery.executionHost, next)) {
         this.retireDelivery(delivery)
       }
     }

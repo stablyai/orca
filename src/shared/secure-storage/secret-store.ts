@@ -41,20 +41,29 @@ export type SecretStore = {
 /** Files shared by both desktop runtime owners use the original Electron safeStorage format. */
 export type SecretStoreFormat = 'electron-sync'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 /** Keep the installed store through vi.resetModules; a module-local slot would disappear from re-imported graphs. */
 const SLOT = Symbol.for('orca.host.secretStore')
 
-type Slot = { [SLOT]?: SecretStore | null }
+type Slot = { [SLOT]?: SecretStore | null; __orcaHostSecretStore?: SecretStore | null }
 
 function slot(): Slot {
   return globalThis as unknown as Slot
 }
 
 function read(): SecretStore | null {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return slot().__orcaHostSecretStore ?? null
+  }
   return slot()[SLOT] ?? null
 }
 
 export function setSecretStore(store: SecretStore): void {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    slot().__orcaHostSecretStore = store
+    return
+  }
   slot()[SLOT] = store
 }
 
@@ -74,5 +83,9 @@ export function hasSecretStore(): boolean {
 
 /** Test-only: drop the installed store so suites do not leak one across files. */
 export function _resetSecretStoreForTests(): void {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    slot().__orcaHostSecretStore = null
+    return
+  }
   slot()[SLOT] = null
 }

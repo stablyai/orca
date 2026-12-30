@@ -1,5 +1,3 @@
-import { BrowserWindow } from 'electron'
-import type { StarNagWindows } from './service'
 import {
   fullAppWindows,
   isAppWindowRendererCrashed,
@@ -79,25 +77,4 @@ export function watchSecondaryRunRecorder(onNoSecondaries: () => void): () => vo
     }
     notify(recorder, false)
   }
-}
-
-export const desktopStarNagWindows: StarNagWindows = {
-  primaryId: () => mainWindow()?.webContents.id,
-  show(mode) {
-    const win = mainWindow()
-    if (!win || win.isDestroyed()) {
-      return false
-    }
-    win.webContents.send('star-nag:show', { mode })
-    return true
-  },
-  hide() {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) {
-        win.webContents.send('star-nag:hide')
-      }
-    }
-  },
-  recorderId: () => secondaryRunRecorder()?.webContentsId,
-  watchRecorder: watchSecondaryRunRecorder
 }

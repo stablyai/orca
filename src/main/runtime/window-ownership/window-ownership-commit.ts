@@ -309,8 +309,7 @@ export function commitOwnershipTransferSync(params: {
   sendOwnershipMovedNotices({
     ports,
     batches: applicableBatches,
-    reason: params.reason,
-    removed: plan.removed
+    reason: params.reason
   })
 
   return { ok: true, appliedChanges: applicableChanges }

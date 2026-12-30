@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import { randomUUID } from 'node:crypto'
 import type {
   ClientHostedBrowserRow,
@@ -92,7 +93,6 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     this.browserRpcRouting = commands.browserRpcRouting
 
     const rows = createBrowserRowControls(deps, {
-      getRowBridge: () => this.agentBrowserBridge,
       browserHostBindings: this.browserHostBindings,
       hostLeases: this.hostLeases,
       serveBrowserTabs: this.serveBrowserTabs,
@@ -110,10 +110,8 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     this.mobileBrowserTabClose = rows.mobileBrowserTabClose
   }
 
-  private desktopRows: RuntimeBrowser['agentBrowserBridge'] = null
-
-  get agentBrowserBridge(): RuntimeBrowser['agentBrowserBridge'] {
-    return this.browserHostBindings.agentBridge ?? this.desktopRows
+  get agentBrowserBridge(): AgentBrowserBridge | null {
+    return this.browserHostBindings.agentBridge
   }
 
   get offscreenBrowserBackend(): BrowserBackend | null {
@@ -169,13 +167,13 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   }
 
   // Why: browser profiles change in main's session registry, outside runtime methods.
-  notifyBrowserProfilesChanged(): void {
-    this.deps.window.notifier?.browserProfilesChanged?.()
-    this.notifyBrowserProfileClients()
+  notifyBrowserProfilesChanged(change?: BrowserSessionProfileChange): void {
+    this.deps.window.notifier?.browserProfilesChanged()
+    this.notifyBrowserProfileClients(change)
   }
 
-  notifyBrowserProfileClients(): void {
-    this.deps.events.emitClientEvent({ type: 'browserProfilesChanged' })
+  notifyBrowserProfileClients(change?: BrowserSessionProfileChange): void {
+    this.deps.events.emitClientEvent({ type: 'browserProfilesChanged', ...change })
   }
 
   browserTabCreate(
@@ -278,11 +276,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   }
 
   /** The browser host's reader of a tab's live row fields (its pages' guests). */
-  setBrowserTabLiveRowReader(
-    reader: RuntimeBrowser['readBrowserTabLiveRow'],
-    desktopRows: RuntimeBrowser['agentBrowserBridge'] = null
-  ): void {
-    this.desktopRows = desktopRows
+  setBrowserTabLiveRowReader(reader: RuntimeBrowser['readBrowserTabLiveRow']): void {
     this.readBrowserTabLiveRow = reader
   }
 

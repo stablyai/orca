@@ -139,10 +139,6 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     return entry?.slot.webContents
   }
 
-  getSettings() {
-    return this.session.store?.getSettings()
-  }
-
   windowKeyOfSender(sender: PtyWebContents): string | null {
     const entry = this.bySender.get(sender.id)
     return entry?.slot.webContents === sender ? entry.binding.windowKey : null
@@ -200,11 +196,9 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
   }
 }
 
-export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): boolean {
+export function sendTerminalSideEffects(batch: TerminalSideEffectBatch): void {
   if (!windowHearsPty(batch.ptyId)) {
-    return false
+    return
   }
-  const window = resolvePtyHolderWindow(batch.ptyId)
-  window?.webContents.send('pty:sideEffect', batch)
-  return !!window
+  resolvePtyHolderWindow(batch.ptyId)?.webContents.send('pty:sideEffect', batch)
 }

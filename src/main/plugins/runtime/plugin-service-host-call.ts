@@ -121,14 +121,6 @@ export function resolvePluginServiceHostCallPolicy(input: {
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
   const plugin = input.findApprovedPlugin(input.pluginKey)
-  const scope = plugin
-    ? createPluginHostCallScope(
-        plugin,
-        input.findApprovedPlugin,
-        input.caller,
-        input.log?.(plugin.pluginKey)
-      )
-    : undefined
   return {
     grantedCapabilities: plugin ? capabilityKinds(plugin.manifest.capabilities) : null,
     allowProposed: plugin?.isDev === true,
@@ -139,7 +131,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             pluginsDataDir: input.pluginsDataDir,
             desktop: input.desktop,
             panels: input.panels,
-            renderer: scope ? getPluginHostRendererActions(input.pluginKey, scope) : null,
+            renderer: getPluginHostRendererActions(),
             wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
@@ -152,7 +144,14 @@ export function resolvePluginServiceHostCallPolicy(input: {
           })
         : null,
     audit: input.audit,
-    scope
+    scope: plugin
+      ? createPluginHostCallScope(
+          plugin,
+          input.findApprovedPlugin,
+          input.caller,
+          input.log?.(plugin.pluginKey)
+        )
+      : undefined
   }
 }
 

@@ -71,7 +71,7 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
     start: vi.fn(
       async (
         _distro: string,
-        _stillWanted: () => Promise<boolean>,
+        _stillWanted: () => boolean,
         _fromPreview: unknown,
         _initiator: unknown,
         prepare?: () => Promise<void>

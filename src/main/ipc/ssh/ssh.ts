@@ -1,13 +1,17 @@
-import { installSshBridgeBeforeReady, registerSshTerminalHandlers } from './ssh-connect-flow'
+import { installSshBridgeBeforeReady } from './ssh-connect-flow'
+import { awaitSshStartupReady } from './ssh-startup-ready'
 import { ipcMain, type BrowserWindow } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshConnectionStore } from '../../ssh/targets/ssh-connection-store'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
+import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { registerSshBrowseHandler } from './ssh-browse'
 import { submitCredential } from './ssh-passphrase'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { registerPlainSshTerminalHandlers } from './plain-ssh-terminal-handlers'
 import { connectionManager } from '../../ssh/application/ssh-application-context'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { registerLegacyRelayBridgeIpc } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-ipc'
 import { SSH_APPLICATION_REQUESTS } from '#shared/backend/backend-ssh-ipc-channels'
 import { startSshApplication } from '../../ssh/application/ssh-application'
 import { setSshDesktopHost } from '../../ssh/application/ssh-desktop-host'
@@ -44,13 +48,19 @@ export async function registerSshHandlers(
   })
   ipcMain.removeHandler('ssh:browseDir')
   registerSshBrowseHandler(ipcMain, () => connectionManager)
-  registerSshTerminalHandlers(ipcMain, runtime)
+  registerPlainSshTerminalHandlers((channel, listener) =>
+    ipcMain.handle(channel, async (...args) => {
+      await awaitSshStartupReady()
+      return listener(...args)
+    })
+  )
+  // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
+  registerLegacyRelayBridgeIpc({ runtime: () => runtime ?? null })
 
   const result = await started
   if (runtime) {
-    const { installLocalDesktopBrowserBridge } =
-      await import('../browser/local-desktop-browser-bridge')
-    installLocalDesktopBrowserBridge({
+    const { installDesktopBrowserBridge } = await import('../browser/desktop-browser-bridge-wiring')
+    installDesktopBrowserBridge({
       userDataPath: getAppEnvironment().getPath('userData'),
       runtime,
       getMainWindow: getCurrentMainWindow,
@@ -58,4 +68,8 @@ export async function registerSshHandlers(
     })
   }
   return result
+}
+
+export function getSshConnectionStore(): SshConnectionStore | null {
+  return getSshTargetRegistryStore()
 }

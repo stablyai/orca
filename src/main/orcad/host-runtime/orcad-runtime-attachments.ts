@@ -1,3 +1,4 @@
+import type { OpenAccountBrowser } from '../../orca-profiles/cloud-console/cloud-console-link'
 import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -5,7 +6,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { installOrcadRelayAndAccount, type DesktopAccountBrowsers } from '../orcad-orca-account'
+import { installOrcadRelayAndAccount } from '../orcad-orca-account'
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { persistLocalQuitResumeRecords } from '../../runtime/terminal/stop/persist-local-quit-resume-records'
@@ -30,7 +31,7 @@ export async function attachOrcadRuntimeServices(args: {
   store: Store
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-  browsers?: DesktopAccountBrowsers
+  openBrowser?: OpenAccountBrowser
   attachAccounts: () => void
 }): ReturnType<typeof installOrcadRelayAndAccount> {
   const { runtime, store, userDataPath, registerCleanup } = args
@@ -65,7 +66,7 @@ export async function attachOrcadRuntimeServices(args: {
   installHostPRCache(store, runtime)
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
-  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.browsers)
+  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.openBrowser)
   const { configureSharedCloudServices } = await import('../../backend/shared-runtime-construction')
   configureSharedCloudServices(runtime, {
     userDataPath,

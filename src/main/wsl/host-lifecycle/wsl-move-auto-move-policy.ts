@@ -38,10 +38,6 @@ export function noteWslMoveAutoMoveAtLaunch(rollout: WslHostsAutoMove, fromCode 
   }
 }
 
-export function resolvedWslMoveAutoMove() {
-  return { atLaunch: percentOf(atLaunch), confirmed, liveCap }
-}
-
 function narrowTo(percent: number): void {
   const cap = Math.min(liveCap ?? 100, percent)
   const wasConfirmed = confirmed

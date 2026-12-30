@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import type { WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
 import { WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL } from '#shared/wsl-move/wsl-move-orchestrator-types'
-import type { WslMoveWindows } from './wsl-move-windows'
+import { mainWindow } from '../../window/app-window-registry'
 
 const SLEPT_PANES_TIMEOUT_MS = 5_000
 // A page still loading (a move's reload) has no answerer yet; wait for it, bounded.
@@ -67,9 +67,9 @@ type SleptPanes = NonNullable<WslMoveRequest['sleptPanes']>
 const sleptPaneRequests = new Map<string, (panes: SleptPanes | null) => void>()
 
 /** The window's slept-pane bindings, which only it knows; a move without them misses their history. */
-export async function requestSleptPanes(windows: WslMoveWindows): Promise<SleptPanes> {
+export async function requestSleptPanes(): Promise<SleptPanes> {
   // Asked twice: a busy page can miss the first time limit, and a reload loses the question.
-  const panes = (await askForSleptPanes(windows)) ?? (await askForSleptPanes(windows))
+  const panes = (await askForSleptPanes()) ?? (await askForSleptPanes())
   if (!panes) {
     throw new Error('wsl_move_window_unavailable')
   }
@@ -77,8 +77,8 @@ export async function requestSleptPanes(windows: WslMoveWindows): Promise<SleptP
 }
 
 /** Null when the window did not answer in time. */
-async function askForSleptPanes(windows: WslMoveWindows): Promise<SleptPanes | null> {
-  const window = windows.mainWindow()
+async function askForSleptPanes(): Promise<SleptPanes | null> {
+  const window = mainWindow()
   if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
     throw new Error('wsl_move_window_unavailable')
   }

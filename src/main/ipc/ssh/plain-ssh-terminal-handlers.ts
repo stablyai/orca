@@ -1,9 +1,6 @@
 /** IPC for plain SSH terminals; the renderer names a saved target id and never any argv. */
-import type { SshTerminalStream } from '#shared/backend/backend-ssh-ipc-channels'
 import { homedir } from 'node:os'
-import type { WebContents } from 'electron'
-import { awaitSshStartupReady } from '../../ssh/application/ssh-startup-ready'
-import type { AgentHookIpcRegistrar } from '../agent-hooks/agent-hooks'
+import { ipcMain, type WebContents } from 'electron'
 import {
   PLAIN_SSH_TERMINAL_CHANNELS,
   type PlainSshTerminalEvent
@@ -91,47 +88,38 @@ function endSessionsWithOwner(sender: WebContents): void {
 }
 
 export function registerPlainSshTerminalHandlers(
-  ipc: AgentHookIpcRegistrar,
-  stream?: SshTerminalStream
+  handle: typeof ipcMain.handle = ipcMain.handle.bind(ipcMain)
 ): void {
   const { open, write, resize, close, ack, event } = PLAIN_SSH_TERMINAL_CHANNELS
-  ipc.removeHandler?.(open)
-  ipc.removeAllListeners?.(write)
-  ipc.removeAllListeners?.(resize)
-  ipc.removeAllListeners?.(close)
-  ipc.removeAllListeners?.(ack)
+  ipcMain.removeHandler(open)
+  ipcMain.removeAllListeners(write)
+  ipcMain.removeAllListeners(resize)
+  ipcMain.removeAllListeners(close)
+  ipcMain.removeAllListeners(ack)
 
-  ipc.handle(
-    open,
-    async (ipcEvent, args: { targetId?: unknown; cols?: unknown; rows?: unknown }) => {
-      const sender = ipcEvent.sender
-      const delivery = stream?.(sender.id)
-      await awaitSshStartupReady()
-      const { sessions, deps } = await loadPlainSshTerminalRuntime()
-      if (sender.isDestroyed() || (stream && (!delivery || delivery.signal.aborted))) {
-        return { ok: false, reason: 'cancelled' }
-      }
-      endSessionsWithOwner(sender)
-      return sessions.openPlainSshTerminal(
-        deps,
-        { targetId: args?.targetId, cols: args?.cols, rows: args?.rows, owner: sender.id },
-        (payload: PlainSshTerminalEvent) => {
-          if (sender.isDestroyed()) {
-            return false
-          }
-          if (delivery) {
-            return delivery.send({ t: 'push', c: event, p: [payload] })
-          }
-          sender.send(event, payload)
-          return true
-        }
-      )
+  handle(open, async (ipcEvent, args: { targetId?: unknown; cols?: unknown; rows?: unknown }) => {
+    const sender = ipcEvent.sender
+    const { sessions, deps } = await loadPlainSshTerminalRuntime()
+    if (sender.isDestroyed()) {
+      return null
     }
-  )
-  ipc.on(write, (ipcEvent, args: { sessionId?: unknown; data?: unknown }) => {
+    endSessionsWithOwner(sender)
+    return sessions.openPlainSshTerminal(
+      deps,
+      { targetId: args?.targetId, cols: args?.cols, rows: args?.rows, owner: sender.id },
+      (payload: PlainSshTerminalEvent) => {
+        if (sender.isDestroyed()) {
+          return false
+        }
+        sender.send(event, payload)
+        return true
+      }
+    )
+  })
+  ipcMain.on(write, (ipcEvent, args: { sessionId?: unknown; data?: unknown }) => {
     loadedRuntime?.sessions.writePlainSshTerminal(args?.sessionId, ipcEvent.sender.id, args?.data)
   })
-  ipc.on(resize, (ipcEvent, args: { sessionId?: unknown; cols?: unknown; rows?: unknown }) => {
+  ipcMain.on(resize, (ipcEvent, args: { sessionId?: unknown; cols?: unknown; rows?: unknown }) => {
     loadedRuntime?.sessions.resizePlainSshTerminal(
       args?.sessionId,
       ipcEvent.sender.id,
@@ -139,10 +127,10 @@ export function registerPlainSshTerminalHandlers(
       args?.rows
     )
   })
-  ipc.on(close, (ipcEvent, args: { sessionId?: unknown }) => {
+  ipcMain.on(close, (ipcEvent, args: { sessionId?: unknown }) => {
     loadedRuntime?.sessions.closePlainSshTerminal(args?.sessionId, ipcEvent.sender.id)
   })
-  ipc.on(ack, (ipcEvent, args: { sessionId?: unknown; chars?: unknown }) => {
+  ipcMain.on(ack, (ipcEvent, args: { sessionId?: unknown; chars?: unknown }) => {
     loadedRuntime?.sessions.ackPlainSshTerminal(args?.sessionId, ipcEvent.sender.id, args?.chars)
   })
 }

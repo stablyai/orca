@@ -2,7 +2,7 @@ import type { AgentHookServer } from '../server/agent-hook-server'
 import {
   createLocalHookPaneRootResolver,
   createLocalPtyInventoryReader,
-  createLocalTmuxManagedPtyResolver
+  type LocalPtyInventoryReader
 } from './local-tmux-managed-pty'
 import { createLocalHookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence-reader'
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
@@ -11,7 +11,7 @@ import { createWindowsHookRootEvidenceReader } from './windows-hook-root-evidenc
 
 /** Hooks posted on this host name panes its own provider owns; their roots come from that
  *  provider's inventory, read lazily because daemon swaps replace the provider. */
-export function installLocalHookRootEvidence(server: AgentHookServer, desktop: boolean): void {
+export function installLocalHookRootEvidence(server: AgentHookServer): LocalPtyInventoryReader {
   const readInventory = createLocalPtyInventoryReader({
     getPtyId: getPtyIdForPaneKey,
     listProcesses: () => getLocalPtyProvider().listProcesses()
@@ -22,7 +22,5 @@ export function installLocalHookRootEvidence(server: AgentHookServer, desktop: b
       ? createWindowsHookRootEvidenceReader(resolveRoot)
       : createLocalHookRootEvidenceReader(resolveRoot)
   )
-  if (desktop) {
-    server.setTmuxManagedPtyResolver(createLocalTmuxManagedPtyResolver(readInventory))
-  }
+  return readInventory
 }

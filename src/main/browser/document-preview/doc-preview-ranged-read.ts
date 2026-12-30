@@ -1,4 +1,3 @@
-import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { MEDIA_FILE_MIME_TYPES } from '#shared/file-preview/media-mime-types'
 import {
   DOC_PREVIEW_FILE_CHANGED_MESSAGE,
@@ -71,13 +70,13 @@ async function readRuntimeDocPreviewChunk(
   signal: AbortSignal,
   intent: DocPreviewReadIntent
 ): Promise<DocPreviewFileChunk> {
-  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
+  const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
     'files.readDocPreviewChunk',
     params,
     DOC_PREVIEW_CHUNK_TIMEOUT_MS,
-    intent.revision,
+    undefined,
     undefined,
     { ...intent, signal }
   )

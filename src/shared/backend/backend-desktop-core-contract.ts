@@ -1,7 +1,4 @@
-import { CONNECTOR_SOURCES } from '../connectors/external-conversation-link'
-import { APPEARANCE_MENU_KEYS } from '../settings/appearance-menu'
 import { z } from 'zod'
-import { BackendPluginShortcutsSchema } from './backend-service-contract'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
 import { PATH_EXISTENCE_BATCH_MAX } from '../file-access/path-existence-batch'
@@ -71,47 +68,8 @@ const isSshTargetRecord = (value: unknown): value is SshTarget =>
 const terminalRestoreSteps = ['prepare', 'beforeReconnect', 'afterReconnect'] as const
 export type TerminalRestoreStep = (typeof terminalRestoreSteps)[number]
 
-const conversation = () =>
-  z.object({ source: z.enum(CONNECTOR_SOURCES), externalId: z.string().min(1).max(512) })
-export const BotLinkResultSchema = lazyZodSchema(() =>
-  z.discriminatedUnion('kind', [
-    z.object({
-      kind: z.literal('home'),
-      botId: z.string(),
-      conversation: conversation().optional()
-    }),
-    z.object({
-      kind: z.literal('bot-item'),
-      botId: z.string(),
-      botItem: z.number().int().positive()
-    }),
-    z.object({
-      kind: z.literal('chat'),
-      workspaceId: z.string(),
-      sessionId: z.string(),
-      itemId: z.string().optional()
-    })
-  ])
-)
-
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
-    z.object({
-      call: z.literal('toggleAppearance'),
-      args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
-    }),
-    z.object({
-      call: z.literal('setPluginShortcuts'),
-      args: BackendPluginShortcutsSchema
-    }),
-    z.object({
-      call: z.literal('prestageBunAotRuntime'),
-      args: z.object({ version: z.string().min(1) })
-    }),
-    z.object({
-      call: z.literal('trustFloatingDirectory'),
-      args: z.object({ path: z.string().min(1) })
-    }),
     z.object({
       call: z.literal('authorizeLocalPath'),
       args: z.object({ path: z.string() })
@@ -127,18 +85,12 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       call: z.literal('saveNativeUiState'),
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
-    z.object({ call: z.literal('flushDiagnostics') }),
-    z.object({
-      call: z.literal('prepareRestart'),
-      reason: z.literal('windows-administrator').optional()
-    }),
-    z.object({ call: z.literal('getUpdateBlockers') }),
+    z.object({ call: z.literal('prepareRestart') }),
+    z.object({ call: z.literal('settleCloudSessions') }),
     z.object({
       call: z.literal('restoreTerminals'),
       args: z.object({ step: z.enum(terminalRestoreSteps) })
     }),
-    z.object({ call: z.literal('recordSystemSessionEnd') }),
-    z.object({ call: z.literal('settleCloudSessions') }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })
@@ -155,32 +107,12 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       })
     }),
     z.object({ call: z.literal('listLocalSshTargetIds') }),
-    z.object({
-      call: z.literal('openBotDeepLink'),
-      args: z.object({
-        botId: z.string().min(1).max(128),
-        conversation: conversation().optional(),
-        sessionId: z.string().optional(),
-        itemId: z.string().optional(),
-        botItem: z.number().int().positive().optional()
-      })
-    }),
-    z.object({ call: z.literal('watchSavedBrowserTabs'), watching: z.boolean() }),
     z.object({ call: z.literal('getBrowserStartupState') }),
     z.object({ call: z.literal('canStopAllSessions') }),
     z.object({ call: z.literal('confirmNoDaemonSessionsRemain') })
   ])
 )
 export type BackendDesktopCoreCall = z.infer<typeof BackendDesktopCoreCallSchema>
-
-export const UpdateBlockersSchema = lazyZodSchema(() =>
-  z.object({
-    runningWork: z.boolean(),
-    workingAgents: z.boolean(),
-    wslMove: z.enum(['move', 'undo']).nullable()
-  })
-)
-export type UpdateBlockers = z.infer<typeof UpdateBlockersSchema>
 
 export const AuthorizeLocalPathResultSchema = lazyZodSchema(() => z.string().min(1))
 export type AuthorizeLocalPathResult = z.infer<typeof AuthorizeLocalPathResultSchema>

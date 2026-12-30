@@ -7,7 +7,7 @@ import {
   UtilityWorkerHostCrashLoop,
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
-import { HostedWorker, isResourceStartFailure } from './hosted-worker'
+import { HostedWorker } from './hosted-worker'
 import {
   cancelHostIdleExit,
   flushHostAcks,
@@ -42,8 +42,10 @@ const RETRY_MAX_MS = 60_000
 /** Electron stops utility processes as it quits; those exits are not failures. */
 let quitting = false
 
-type RemoteWorkerEvent = BackendHeavyWorkerEndReason | 'terminating' | 'unanswered'
-
+/** A new thread that can't get memory in a crowded host could load in a healthy one. */
+const RESOURCE_START_FAILURES = new Set(['ERR_WORKER_OUT_OF_MEMORY', 'ERR_WORKER_INIT_FAILED'])
+/** A worker silent this long when its owner gives up means its host may no longer start threads. */
+const WORKER_UNANSWERED_MS = 5_000
 // When a fresh host fails the same way, the cause is the machine: don't fork one per request.
 const HOST_REPLACE_INTERVAL_MS = 10_000
 
@@ -112,7 +114,7 @@ export class UtilityWorkerHost {
         }
       },
       terminating: () => {
-        if (host.ready && worker.unanswered) {
+        if (host.ready && !worker.heard && Date.now() - worker.spawnedAt >= WORKER_UNANSWERED_MS) {
           this.detach(host)
         }
         this.scheduleIdleExit(host)
@@ -151,7 +153,7 @@ export class UtilityWorkerHost {
     spawn: UtilityWorkerSpawn,
     transfer: (port: MessagePortMain) => void,
     failed: (error: Error) => void
-  ): (reason: RemoteWorkerEvent) => void {
+  ): (reason: BackendHeavyWorkerEndReason) => void {
     this.crashLoop?.throwIfPaused()
     if (Date.now() < this.retryAt) {
       throw new Error(`${this.serviceName} stopped`)
@@ -167,20 +169,10 @@ export class UtilityWorkerHost {
     const { port1, port2 } = new MessageChannelMain()
     host.remote.set(id, { id, name: spawn.name, fail: failed })
     cancelHostIdleExit(host)
-    const notify = (reason: RemoteWorkerEvent): void => {
-      const remote = host.remote.get(id)
-      if (!remote) {
+    const end = (reason: BackendHeavyWorkerEndReason): void => {
+      if (!host.remote.delete(id)) {
         return
       }
-      if (reason === 'terminating' || reason === 'unanswered') {
-        remote.terminating = true
-        if (host.ready && reason === 'unanswered') {
-          this.detach(host)
-        }
-        this.scheduleIdleExit(host)
-        return
-      }
-      host.remote.delete(id)
       const queued = host.queued.findIndex(({ request }) => request.id === id)
       if (queued !== -1) {
         host.queued.splice(queued, 1)[0]!.port.close()
@@ -194,20 +186,13 @@ export class UtilityWorkerHost {
         }
       } else if (reason === 'start-failed') {
         this.recordStartFailure(host, spawn.name)
-      } else if (
-        (reason === 'oom' || isResourceStartFailure(reason)) &&
-        !host.lossCounted &&
-        !quitting
-      ) {
+      } else if (reason === 'oom' && !host.lossCounted && !quitting) {
         recordDurableCrashBreadcrumb('worker_thread_failed', {
           serviceName: this.serviceName,
           role: spawn.name,
-          code: reason === 'oom' ? 'ERR_WORKER_OUT_OF_MEMORY' : reason
+          code: 'ERR_WORKER_OUT_OF_MEMORY'
         })
         this.crashLoop?.record()
-        if (reason !== 'oom') {
-          this.detach(host)
-        }
       }
       this.scheduleIdleExit(host)
     }
@@ -217,10 +202,10 @@ export class UtilityWorkerHost {
     } catch (error) {
       port1.close()
       port2.close()
-      notify('exit')
+      end('exit')
       throw error
     }
-    return notify
+    return end
   }
 
   private dispatch(
@@ -331,7 +316,7 @@ export class UtilityWorkerHost {
     error: NodeJS.ErrnoException | undefined
   ): void {
     host.workers.delete(worker.id)
-    if (isResourceStartFailure(error?.code)) {
+    if (error?.code && RESOURCE_START_FAILURES.has(error.code)) {
       this.workerOutOfMemory(host, worker, error.code)
       // Before its consumer hears, so a retry starts in a fresh host.
       this.detach(host)

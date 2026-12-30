@@ -1,4 +1,10 @@
-import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import {
+  BrowserWindow,
+  ipcMain,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type WebContents
+} from 'electron'
 import {
   BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
@@ -9,7 +15,7 @@ import {
   type BackendTerminalNotifyChannel
 } from '#shared/backend/backend-runtime-contract'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
-import { admitResourceView } from './backend-resource-view'
+import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
@@ -65,8 +71,24 @@ export function createBackendTerminalForwarder(
     }
     options.trackSender(event.sender)
 
-    const watchedResourceWindow =
-      channel === 'pty:listSessions' ? admitResourceView(event.sender, args[1]) : null
+    let resourceViewVisible: boolean | undefined
+    let watchedResourceWindow: BrowserWindow | null = null
+    if (channel === 'pty:listSessions') {
+      const admission = args[1]
+      if (
+        typeof admission === 'object' &&
+        admission !== null &&
+        'resourceManagerView' in admission &&
+        admission.resourceManagerView === true
+      ) {
+        const window = BrowserWindow.fromWebContents(event.sender)
+        if (!isResourceWindowVisible(window)) {
+          throw new Error('view_not_visible')
+        }
+        resourceViewVisible = true
+        watchedResourceWindow = window
+      }
+    }
 
     let isMainWindow: boolean | undefined
     if (channel === 'pty:getTerminalAttention') {
@@ -99,7 +121,7 @@ export function createBackendTerminalForwarder(
           channel,
           args,
           senderId: event.sender.id,
-          ...(watchedResourceWindow ? { resourceViewVisible: true } : {}),
+          ...(resourceViewVisible !== undefined ? { resourceViewVisible } : {}),
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
         controller.signal

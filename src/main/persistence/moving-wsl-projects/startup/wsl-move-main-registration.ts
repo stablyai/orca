@@ -33,7 +33,7 @@ export function productionWslMoveBrowserCookieCopyDependencies(
       await hub.whenBrowserRoutePartitionsReady()
       return hasWindow()
     },
-    orcaProfileId: async () => (await loadBrowserHub()).activeBrowserRoutePartitionOrcaProfileId(),
+    orcaProfileId: () => sessions().activeBrowserRoutePartitionOrcaProfileId(),
     listEnvironments: async () => await listEnvironments(userDataPath),
     listBrowserProfiles: () => sessions().browserSessionRegistry.listProfiles(),
     resolveHostStorage: (...args) => sessions().wslHostBrowserRouteStorage(...args),
@@ -49,11 +49,10 @@ export function productionWslMoveBrowserCookieCopyDependencies(
   }
 }
 
-export function ensureWslMoveStartupRegisteredInMain(
-  userDataPath: string,
-  store: Store
-): WslMoveBrowserCookieCopyDependencies {
-  const browser = productionWslMoveBrowserCookieCopyDependencies(userDataPath)
-  ensureWslMoveStartupRegistered(userDataPath, store, browser)
-  return browser
+export function ensureWslMoveStartupRegisteredInMain(userDataPath: string, store: Store): void {
+  ensureWslMoveStartupRegistered(
+    userDataPath,
+    store,
+    productionWslMoveBrowserCookieCopyDependencies(userDataPath)
+  )
 }

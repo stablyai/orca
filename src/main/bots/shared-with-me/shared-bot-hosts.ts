@@ -66,7 +66,6 @@ export class SharedBotHosts {
   constructor(private readonly deps: SharedBotHostsDeps) {
     this.store = new SharedBotHostStore(
       deps.userDataPath,
-      undefined,
       deps.onlyAccount ? deps.account : undefined
     )
     this.now = deps.now ?? Date.now

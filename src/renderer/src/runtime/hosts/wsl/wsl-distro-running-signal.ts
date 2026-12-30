@@ -1,15 +1,9 @@
-import {
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
-  isForwardedCoreDisconnect
-} from '../../../../../shared/backend/backend-document-ipc'
+import { BACKEND_RUNTIME_UNAVAILABLE_CODE } from '../../../../../shared/backend/backend-runtime-contract'
 
 const BACKEND_UNAVAILABLE_MESSAGE = /(?:^|:\s*)backend_unavailable(?:$|:)/
 
 /** True when a forwarded IPC read failed because the backend died before answering. */
-export function isBackendUnavailableError(error: unknown, forwardedOnly = false): boolean {
-  if (forwardedOnly) {
-    return error instanceof Error && isForwardedCoreDisconnect(error.message)
-  }
+export function isBackendUnavailableError(error: unknown): boolean {
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
   return (
     code === BACKEND_RUNTIME_UNAVAILABLE_CODE ||

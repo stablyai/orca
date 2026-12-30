@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { IpcMainEvent, WebContents } from 'electron'
+import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
 import {
   WSL_MOVE_TYPING_LOCK_CHANNEL,
   WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL,
@@ -9,11 +9,7 @@ import {
   type WslMoveUnsavedFile,
   type WslMoveWindowSave
 } from '#shared/wsl-move/wsl-move-typing-lock'
-import {
-  addFanoutListener,
-  addFanoutListeners,
-  type FanoutEventSource
-} from '../../runtime/events/event-listener-fanout'
+import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 
 const ANSWER_TIMEOUT_MS = 10_000
 const NOTHING_TYPED: WslMoveWindowSave = { saved: true, unsavedFiles: [] }
@@ -30,27 +26,23 @@ function send(contents: WebContents, request: WslMoveTypingLockRequest): boolean
 
 /** Answers once the window blocks input and has saved, or could not within the time limit. */
 export function askWindowToLockTyping(
-  replies: FanoutEventSource,
   contents: WebContents,
   reason: WslMoveTypingLockReason
 ): Promise<WslMoveWindowSave> {
   if (reason !== 'move' && !contents.isDestroyed() && contents.isLoadingMainFrame()) {
     return Promise.resolve(NOT_SAVED)
   }
-  return ask(replies, contents, (requestId) => ({ phase: 'lock', requestId, reason }))
+  return ask(contents, (requestId) => ({ phase: 'lock', requestId, reason }))
 }
 
 export async function askWindowForUnsavedFiles(
-  replies: FanoutEventSource,
   contents: WebContents,
   reason: WslMoveTypingLockReason
 ): Promise<WslMoveUnsavedFile[]> {
-  return (await ask(replies, contents, (requestId) => ({ phase: 'check', requestId, reason })))
-    .unsavedFiles
+  return (await ask(contents, (requestId) => ({ phase: 'check', requestId, reason }))).unsavedFiles
 }
 
 function ask(
-  replies: FanoutEventSource,
   contents: WebContents,
   requestOf: (requestId: string) => WslMoveTypingLockRequest
 ): Promise<WslMoveWindowSave> {
@@ -70,7 +62,7 @@ function ask(
     const timer = setTimeout(() => finish(NOT_SAVED), ANSWER_TIMEOUT_MS)
     const releases = [
       addFanoutListener(
-        replies,
+        ipcMain,
         WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL,
         (event: IpcMainEvent, response: WslMoveTypingLockResponse) => {
           if (event.sender === contents && response.requestId === requestId) {

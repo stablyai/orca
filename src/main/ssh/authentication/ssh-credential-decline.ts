@@ -1,4 +1,3 @@
-import { sshHoldsChanged } from '../application/ssh-holds-changed'
 import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
@@ -13,20 +12,14 @@ import {
 type SshCredentialDecline = { attempt: AbortSignal | undefined; awaitingSignIn: boolean }
 const declinedTargets = new Map<string, SshCredentialDecline>()
 
-export function declinedSshSignIns(): { id: string; awaitingSignIn: boolean }[] {
-  return Array.from(declinedTargets, ([id, { awaitingSignIn }]) => ({ id, awaitingSignIn }))
-}
-
 export function recordSshCredentialDeclined(targetId: string, attempt?: AbortSignal): void {
   declinedTargets.set(targetId, { attempt, awaitingSignIn: false })
-  sshHoldsChanged()
 }
 
 /** Remember required sign-in at launch so background reconnect cannot open prompts before user interaction. */
 export function recordSshSignInAwaited(targetId: string): void {
   if (!declinedTargets.has(targetId)) {
     declinedTargets.set(targetId, { attempt: undefined, awaitingSignIn: true })
-    sshHoldsChanged()
   }
 }
 
@@ -41,9 +34,7 @@ export function isSshCredentialDeclined(targetId: string, attempt?: AbortSignal)
 
 /** Only an explicit user connect, or a sign-in that succeeded anyway, may lift a decline. */
 export function clearSshCredentialDeclined(targetId: string): void {
-  if (declinedTargets.delete(targetId)) {
-    sshHoldsChanged()
-  }
+  declinedTargets.delete(targetId)
 }
 
 /** Explicit managed-server connect also signs into its SSH host. */

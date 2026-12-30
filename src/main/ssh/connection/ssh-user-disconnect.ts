@@ -1,4 +1,3 @@
-import { sshHoldsChanged } from '../application/ssh-holds-changed'
 import { formatSshUserDisconnectedMessage } from '#shared/remote-runtime/ssh/ssh-user-disconnect-message'
 import {
   getRuntimeSshAccess,
@@ -10,14 +9,9 @@ const userDisconnectedTargets = new Set<string>()
 /** How many times the user has disconnected each target; explicit connects do not reset it. */
 const userDisconnectCounts = new Map<string, number>()
 
-export function disconnectedSshTargets(): string[] {
-  return [...userDisconnectedTargets]
-}
-
 export function recordSshUserDisconnected(targetId: string): void {
   userDisconnectedTargets.add(targetId)
   userDisconnectCounts.set(targetId, (userDisconnectCounts.get(targetId) ?? 0) + 1)
-  sshHoldsChanged()
 }
 
 /** Work started before a Disconnect compares this count rather than the hold, which a connect in
@@ -32,9 +26,7 @@ export function isSshUserDisconnected(targetId: string): boolean {
 
 /** Only an explicit user connect may lift it. */
 export function clearSshUserDisconnected(targetId: string): void {
-  if (userDisconnectedTargets.delete(targetId)) {
-    sshHoldsChanged()
-  }
+  userDisconnectedTargets.delete(targetId)
 }
 
 /** An explicit connect to a server reached over SSH is a connect of that SSH host too. */

@@ -1,6 +1,4 @@
-import { mainWindowWebContents } from '../../window/app-window-registry'
-import { app, ipcMain } from 'electron'
-import { runAfterFirstAppWindowPaint } from '../../startup/main-window/first-window-deferral'
+import { app } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerRuntimeEnvironmentHandlers } from '../runtime-environments/runtime-environments'
 import { invalidateRuntimeEnvironmentTransport } from '../../runtime/environments/saved-runtime-environments'
@@ -26,11 +24,6 @@ export async function registerRuntimeHostHandlers(
         registerWslHostHandlers({
           store,
           hostInitialization,
-          registrar: ipcMain,
-          hasWindow: () => !!mainWindowWebContents(),
-          afterPaint: (task) => runAfterFirstAppWindowPaint(task, 15_000),
-          onFocus: (recheck) =>
-            app.on('browser-window-focus', () => void recheck().catch(() => {})),
           getUserDataPath: () => app.getPath('userData'),
           invalidateTransport: invalidateRuntimeEnvironmentTransport
         })

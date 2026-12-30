@@ -8,8 +8,10 @@ import {
   type ReadySharedControlSocket
 } from '../runtime/environments/connections/runtime-environment-shared-control-answers'
 import { getSystemPowerState } from '../power/system-power-lifecycle'
-import { RECOVERY_WINDOW_MS, startDesktopPresenceSampling } from './desktop-away-state'
 
+const SAMPLE_INTERVAL_MS = 5_000
+// Wayland reports zero idle for five seconds. Leave two sampling intervals after that.
+const RECOVERY_WINDOW_MS = 3 * SAMPLE_INTERVAL_MS
 const REPORT_TIMEOUT_MS = 10_000
 
 type Sent = { socket: string; away: boolean; at: number }
@@ -102,26 +104,22 @@ export function listCapableSharedControlSockets(capability: string): ReadyShared
 
 export function startDesktopPresenceReporter(
   deps: DesktopPresenceReporterDeps & {
-    subscribePowerEvents: (handlers: {
-      away: () => void
-      back: () => void
-      tick: () => void
-    }) => () => void
+    subscribePowerEvents: (handlers: { away: () => void; back: () => void }) => () => void
     onSample: () => void
   }
 ): () => void {
   const reporter = createDesktopPresenceReporter(deps)
-  const stopSampling = startDesktopPresenceSampling(() => {
+  const timer = setInterval(() => {
     reporter.tick()
     deps.onSample()
-  })
+  }, SAMPLE_INTERVAL_MS)
+  timer.unref?.()
   const unsubscribe = deps.subscribePowerEvents({
-    tick: reporter.tick,
     away: () => reporter.setForcedAway(true),
     back: () => reporter.setForcedAway(false)
   })
   return () => {
-    stopSampling()
+    clearInterval(timer)
     unsubscribe()
   }
 }

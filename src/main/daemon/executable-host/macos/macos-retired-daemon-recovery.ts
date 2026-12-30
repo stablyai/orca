@@ -14,6 +14,8 @@ import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-pars
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { sendDaemonHello } from '../../transport/client/daemon-client-hello-handshake'
+import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
+import { waitForTargetProcessExit } from '../../launch/daemon-process-exit-probe'
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob, type RetiredMacDaemonJob } from './macos-retired-daemon-jobs'
 import { readDetachedTerminalHostPids } from '../../../pty/rust-pty-host/rust-pty-host-pid-files'
@@ -21,6 +23,7 @@ import { terminateShutdownDescendants } from '../../sessions/terminal-descendant
 import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 const CANONICAL_OWNER_VERIFY_TIMEOUT_MS = 1_500
+const KILL_EXIT_WAIT_MS = 1_000
 
 async function pidRecordWasRetired(path: string): Promise<boolean> {
   try {
@@ -248,6 +251,10 @@ async function recoverJob(
   if (await stillApproved()) {
     try {
       process.kill(job.pid, 'SIGKILL')
+      // Its own record would otherwise count as a crash; one that survives keeps it.
+      if (await waitForTargetProcessExit(job.pid, owner, KILL_EXIT_WAIT_MS)) {
+        await removeBunDaemonRun(runtimeDir, job.launchNonce)
+      }
     } catch (error) {
       if (!hasErrorCode(error, 'ESRCH')) {
         throw error
@@ -280,20 +287,16 @@ export async function recoverRetiredMacDaemonJob(
   return job ? recoverJob(job, userDataPath, runtimeDir, approval) : false
 }
 
-export function canInspectMacPrimaries(): boolean {
-  return (
-    process.platform === 'darwin' &&
-    (process.type === 'browser' || process.type === 'utility') &&
-    getAppEnvironment().isPackaged()
-  )
-}
-
 /** The authenticated current owner may have retired during the shutdown RPC. */
 export async function recoverRetiredMacDaemonOwner(
   runtimeDir: string,
   approval: MacRecoveryApproval
 ): Promise<void> {
-  if (!canInspectMacPrimaries()) {
+  if (
+    process.platform !== 'darwin' ||
+    process.type !== 'browser' ||
+    !getAppEnvironment().isPackaged()
+  ) {
     return
   }
   const userDataPath = getAppEnvironment().getPath('userData')

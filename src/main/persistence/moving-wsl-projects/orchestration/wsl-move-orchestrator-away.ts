@@ -180,10 +180,10 @@ export class WslMoveOrchestratorAwayWaits {
 }
 
 /** Why Orca's own move waits, or nothing when it may go ahead. */
-export async function userPresent(
+export function userPresent(
   ports: Pick<WslMoveOrchestratorPorts, 'presence'>
-): Promise<WslMoveOrchestratorStepEnd> {
-  const presence = await ports.presence()
+): WslMoveOrchestratorStepEnd {
+  const presence = ports.presence()
   return presence === 'away' ? undefined : { away: presence }
 }
 

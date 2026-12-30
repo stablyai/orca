@@ -3,7 +3,6 @@
 // Stored outside profile-state.db and outside remote-server-last-seen.json so typing pauses
 // coalesce and never rewrite multi-MB layout snapshots or clobber sibling windows.
 
-import type { BackendDesktopOverlayPatch } from '#shared/backend/backend-desktop-state-ipc-channels'
 import type {
   PureClientDesktopOverlay,
   PureClientDesktopOverlayPatch
@@ -54,7 +53,6 @@ import { RemoteServerTabSelectionStore } from './remote-server-tab-selection-sto
 export const REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME = 'remote-server-desktop-overlay.json'
 
 export class RemoteServerDesktopOverlayStore {
-  private checkOwners = false
   private hooks: OverlayHooks = {}
   private readonly removedHere = new WorkspacesRemovedHere()
   private readonly recoveredTexts = new RecoveredTexts()
@@ -93,18 +91,7 @@ export class RemoteServerDesktopOverlayStore {
     this.tabSelection = new RemoteServerTabSelectionStore(debounceMs, hasGroup)
   }
 
-  setDesktopRun(runId: string | undefined): void {
-    this.file.runId = runId
-  }
-
-  async afterPatch(): Promise<void> {
-    if (this.file.runId) {
-      await Promise.all([this.file.flushPending(), this.tabSelection.flushPending()])
-    }
-  }
-
   initialize(profileDirectory: string, hooks: OverlayHooks = {}): void {
-    this.checkOwners = Boolean(this.file.runId)
     this.hooks = hooks
     this.mergedCache.clear()
     this.moved.clear()
@@ -171,20 +158,11 @@ export class RemoteServerDesktopOverlayStore {
   applyPatch(
     environmentId: string,
     windowKey: string,
-    patch: BackendDesktopOverlayPatch,
+    patch: PureClientDesktopOverlayPatch,
     isWindowLive?: (key: string) => boolean,
     heldOutside?: OverlayHeldOutsideWindow
   ): boolean {
-    if (isWindowLive) {
-      this.releaseMissingWindows()
-    }
-    const { tabSelectionSet, workspacesRemoved = [], draftsRemovedHere, ...sent } = patch
-    if (draftsRemovedHere?.length && sent.draftsRemove) {
-      const own = this.entries.get(environmentId)?.byWindow[windowKey]?.drafts
-      const independent = new Set(draftsRemovedHere)
-      // Retrying or folding can leave only a sibling's unsaved text.
-      sent.draftsRemove = sent.draftsRemove.filter((key) => own?.[key] || !independent.has(key))
-    }
+    const { tabSelectionSet, workspacesRemoved = [], ...sent } = patch
     this.removedHere.note(environmentId, workspacesRemoved, heldOutside?.layoutOf)
     const isRemoved = this.removeWorkspaces(environmentId, workspacesRemoved)
     const contentPatch = this.removedHere.withoutRemoved(environmentId, sent)
@@ -200,25 +178,6 @@ export class RemoteServerDesktopOverlayStore {
     return changed
   }
 
-  private releaseMissingWindows(): void {
-    if (!this.checkOwners || !this.file.isLoaded) {
-      return
-    }
-    const live = new Set(this.liveWindowKeys())
-    if (!live.size) {
-      return
-    }
-    this.checkOwners = false
-    const owners = new Set(
-      [...this.entries.values()].flatMap((entry) => Object.keys(entry.byWindow))
-    )
-    for (const key of owners) {
-      if (isWindowBucketKey(key) && !live.has(key)) {
-        this.releaseClosedWindow(key)
-      }
-    }
-  }
-
   /** A window closes before it can say that its last tab left with an unsaved text. */
   releaseClosedWindow(windowKey: string): void {
     for (const [environmentId, { byWindow }] of this.entries) {
@@ -230,10 +189,6 @@ export class RemoteServerDesktopOverlayStore {
       this.savedToSession.onWindowClosed(environmentId)
     }
     this.recoveredTexts.forgetWindow(windowKey)
-    if (this.file.runId) {
-      // A failed write already schedules its own retry.
-      void this.file.flushPending().catch(() => {})
-    }
   }
 
   private applyContentPatch(
@@ -289,7 +244,6 @@ export class RemoteServerDesktopOverlayStore {
   }
 
   getMerged(environmentId: string): PureClientDesktopOverlay | null {
-    this.releaseMissingWindows()
     const entry = this.entries.get(environmentId)
     const selection = this.tabSelection.get(environmentId)
     if (!entry && !selection) {

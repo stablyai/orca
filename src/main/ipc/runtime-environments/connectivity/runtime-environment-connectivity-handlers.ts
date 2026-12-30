@@ -1,9 +1,3 @@
-import { registerLazyRuntimeEnvironmentHandlers } from '../lazy-runtime-environment-handlers'
-import { noteWslHostWorktreeListing } from '../../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
-import { recordHostRepoCatalogAnswer } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
-import { getRuntimeEnvironmentRegistryRoot } from '../../../runtime/environments/catalog/runtime-environment-registry-root'
-import { invalidateRuntimeEnvironmentTransport } from '../../../runtime/environments/saved-runtime-environments'
-import { registerRuntimeEnvironmentPortForwardHandlers } from '../port-forwarding/runtime-environment-port-forward-handlers'
 import {
   connectRelayedWslHost,
   relayedWslHostCall
@@ -14,8 +8,7 @@ import { onRelayedWslHostListStale } from '../../../runtime/environments/relayed
 import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { clearRelayDialHolds } from '../../../runtime/environments/connections/runtime-environment-relay-link'
-import type { IpcHandleRegistrar, IpcHandleListener } from '../../lazy-ipc-group'
-import { broadcastToAllWindows } from '../../../host/full-window-broadcast-port'
+import { BrowserWindow, ipcMain } from 'electron'
 import {
   bindPairedTeammateView,
   clearPairedTeammateViews
@@ -63,6 +56,7 @@ import {
   scopeSharedHostWindowResponse
 } from '../../../runtime/environments/shared-host-folder-scope'
 import { getRuntimeEnvironmentStatus } from '../../../runtime/environments/status/runtime-environment-status-probe'
+import { isHostWindowDocument } from '../host-window-document'
 import {
   answerTeammateViewCall,
   answerTeammateViewStatus
@@ -85,41 +79,45 @@ import {
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
-type WindowHost = {
-  ipc: IpcHandleRegistrar
-  isHostWindowDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
-}
-
 let stopPairedTeammateViewSwitch: (() => void) | null = null
 
-export function registerRuntimeEnvironmentConnectivityHandlers(
-  { store, getUserDataPath, invalidateTransport }: ConnectivityHandlerOptions,
-  { ipc, isHostWindowDocument }: WindowHost
-): void {
+export function registerRuntimeEnvironmentConnectivityHandlers({
+  store,
+  getUserDataPath,
+  invalidateTransport
+}: ConnectivityHandlerOptions): void {
   stopPairedTeammateViewSwitch?.()
   stopPairedTeammateViewSwitch = onTeamSharingSwitched((on) => {
     if (!on) {
       clearPairedTeammateViews()
     }
   })
-  ipc.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
+  ipcMain.handle('runtimeEnvironments:desktopCreatedChatIds', () =>
     desktopChatCreationHistory(getUserDataPath()).sessionIds()
   )
-  ipc.handle('runtimeEnvironments:getStatusSnapshots', () => getRuntimeEnvironmentStatusSnapshots())
-  ipc.handle('runtimeEnvironments:listRelayedWslHosts', (_event, pairedEnvironmentId?: string) =>
-    listRelayedWslHosts(getUserDataPath(), pairedEnvironmentId)
+  ipcMain.handle('runtimeEnvironments:getStatusSnapshots', () =>
+    getRuntimeEnvironmentStatusSnapshots()
+  )
+  ipcMain.handle(
+    'runtimeEnvironments:listRelayedWslHosts',
+    (_event, pairedEnvironmentId?: string) =>
+      listRelayedWslHosts(getUserDataPath(), pairedEnvironmentId)
   )
   onRelayedWslHostListStale((pairedEnvironmentId) => {
-    broadcastToAllWindows(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, pairedEnvironmentId)
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send(RELAYED_WSL_HOST_LIST_STALE_CHANNEL, pairedEnvironmentId)
+      }
+    }
   })
-  ipc.handle('runtimeEnvironments:list', async () => {
+  ipcMain.handle('runtimeEnvironments:list', async () => {
     const environments = (await listEnvironments(getUserDataPath())).filter(
       (environment) => !isGatedOffWslHost(environment)
     )
     await readSettingsWithRuntimeEnvironmentPreference(store, getUserDataPath())
     return environments.map(publicRuntimeEnvironmentWithHostKey)
   })
-  ipc.handle(
+  ipcMain.handle(
     'runtimeEnvironments:addFromPairingCode',
     async (
       _event,
@@ -134,7 +132,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
       return { environment: redactRuntimeEnvironment(environment) }
     }
   )
-  ipc.handle(
+  ipcMain.handle(
     'runtimeEnvironments:verifyAndAddFromPairingCode',
     async (_event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
       const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(getUserDataPath(), args)
@@ -148,7 +146,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
       return result
     }
   )
-  ipc.handle(
+  ipcMain.handle(
     'runtimeEnvironments:bindTeammateView',
     (_event, args: { view: unknown; environmentId: unknown }) => {
       if (teamSharingOn()) {
@@ -156,11 +154,11 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
       }
     }
   )
-  ipc.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
+  ipcMain.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
     redactRuntimeEnvironment(await resolveEnvironment(getUserDataPath(), args.selector))
   )
-  registerRuntimeEnvironmentRemoveHandler({ store, getUserDataPath, invalidateTransport }, ipc)
-  ipc.handle(
+  registerRuntimeEnvironmentRemoveHandler({ store, getUserDataPath, invalidateTransport })
+  ipcMain.handle(
     'runtimeEnvironments:disconnect',
     async (
       _event,
@@ -176,7 +174,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
       return { disconnected: redactRuntimeEnvironment(environment) }
     }
   )
-  ipc.handle(
+  ipcMain.handle(
     'runtimeEnvironments:connect',
     async (
       event,
@@ -208,15 +206,13 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
 }
 
 export function registerRuntimeEnvironmentPassiveHandlers(
-  host: WindowHost,
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null = () => null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
-  registerPassiveStatusHandler(host, getUserDataPath)
+  registerPassiveStatusHandler(getUserDataPath)
   registerPassiveCallHandler(
-    host,
     getUserDataPath,
     readDesktopConnectorAccount,
     recordAnswer,
@@ -224,11 +220,8 @@ export function registerRuntimeEnvironmentPassiveHandlers(
   )
 }
 
-function registerPassiveStatusHandler(
-  { ipc, isHostWindowDocument }: WindowHost,
-  getUserDataPath: () => string
-): void {
-  ipc.handle(
+function registerPassiveStatusHandler(getUserDataPath: () => string): void {
+  ipcMain.handle(
     'runtimeEnvironments:getStatus',
     async (
       event,
@@ -270,13 +263,12 @@ function registerPassiveStatusHandler(
 }
 
 function registerPassiveCallHandler(
-  { ipc, isHostWindowDocument }: WindowHost,
   getUserDataPath: () => string,
   readDesktopConnectorAccount: () => string | null,
   recordAnswer?: RecordRuntimeEnvironmentAnswer,
   settingsReader?: RemoteServerPolicySettingsReader
 ): void {
-  ipc.handle(
+  ipcMain.handle(
     'runtimeEnvironments:call',
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
       if (isTeammateViewSelector(args.selector)) {
@@ -305,44 +297,4 @@ function registerPassiveCallHandler(
       return scopeSharedHostWindowResponse(args.selector, args.method, response)
     }
   )
-}
-
-export function registerSavedServerCalls(
-  store: ConnectivityHandlerOptions['store'],
-  host: WindowHost,
-  readDesktopConnectorAccount: () => string | null,
-  registerDesktopCalls?: (store: ConnectivityHandlerOptions['store']) => void
-): void {
-  const getUserDataPath = getRuntimeEnvironmentRegistryRoot
-  const options = {
-    store,
-    getUserDataPath,
-    invalidateTransport: invalidateRuntimeEnvironmentTransport
-  }
-  registerRuntimeEnvironmentConnectivityHandlers(options, host)
-  registerRuntimeEnvironmentPortForwardHandlers(
-    {
-      getUserDataPath,
-      savedForwards: store.parts.pairedPortForwards,
-      getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
-    },
-    host.ipc
-  )
-  registerRuntimeEnvironmentPassiveHandlers(
-    host,
-    getUserDataPath,
-    readDesktopConnectorAccount,
-    (environment, method, response) => {
-      recordHostRepoCatalogAnswer(
-        store.parts.hostRepoCatalogSnapshots,
-        environment,
-        method,
-        response
-      )
-      noteWslHostWorktreeListing(environment, method, response)
-    },
-    store
-  )
-  registerDesktopCalls?.(store)
-  registerLazyRuntimeEnvironmentHandlers(options, host.ipc)
 }
