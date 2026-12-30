@@ -131,6 +131,7 @@ export function EditorMarkdownFileSurface({
       : markdownDocuments.mdSave
     const isEmptyUntitledPageCandidate =
       activeFile.isUntitled === true &&
+      activeFile.newlyCreatedUntitled === true &&
       activeFile.mode === 'edit' &&
       activeFile.readOnly !== true &&
       activeFile.deleteUntouchedOnClose !== false &&

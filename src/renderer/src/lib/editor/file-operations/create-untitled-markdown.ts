@@ -27,6 +27,7 @@ export type UntitledMarkdownFileInfo = {
   language: string
   isUntitled: true
   deleteUntouchedOnClose?: boolean
+  newlyCreatedUntitled?: true
   mode: 'edit'
   operationProvenance?: EditorFileOperationProvenance
 }
@@ -137,16 +138,16 @@ export async function createUntitledMarkdownFile(
         }
       }
 
+      const hasInitialContent =
+        recovered?.content !== undefined || templateContent !== null || Boolean(newFile?.content)
       return {
         filePath,
         relativePath: fileName,
         worktreeId,
         language: detectLanguage(fileName),
         isUntitled: true,
-        deleteUntouchedOnClose:
-          recovered?.content !== undefined || templateContent !== null || newFile?.content
-            ? false
-            : undefined,
+        deleteUntouchedOnClose: hasInitialContent ? false : undefined,
+        ...(recovered || hasInitialContent ? {} : { newlyCreatedUntitled: true as const }),
         operationProvenance: options.operationProvenance,
         mode: 'edit'
       }

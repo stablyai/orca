@@ -232,7 +232,12 @@ export function buildLayoutFrameStorePatch(
         builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
         const builtFile = builtFileById.get(file.id)
         if (builtFile !== undefined && builtFile.isUntitled !== true) {
-          keptFiles.push({ ...file, isUntitled: undefined, deleteUntouchedOnClose: undefined })
+          keptFiles.push({
+            ...file,
+            isUntitled: undefined,
+            deleteUntouchedOnClose: undefined,
+            newlyCreatedUntitled: undefined
+          })
           continue
         }
       }

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
+import { undoDepth } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
@@ -172,6 +173,82 @@ describe('RichMarkdownPageTitle and starter templates', () => {
       expect(isEmptyPageBodyForStarters(editor.state.doc, editor.state)).toBe(true)
     } finally {
       editor.destroy()
+    }
+  })
+
+  it('retains existing formatted title and caret when a workspace template repeats its H1 text, while still replacing an empty title slot', () => {
+    const { editor, codec } = createPageEditor(true)
+    try {
+      editor.view.dispatch(editor.state.tr.insertText('Q3 Launch', 1, 1))
+      const boldMark = editor.schema.marks.bold.create()
+      const boldTr = editor.state.tr.addMark(1, 3, boldMark)
+      editor.view.dispatch(boldTr.setSelection(TextSelection.create(boldTr.doc, 4)))
+      expect(editor.getMarkdown()).toBe('# **Q3** Launch')
+
+      const template = '# Q3 Launch\n\n## Goals\n\n- Ship it'
+      expect(insertStarterMarkdownIntoEditor(editor, codec, template, true)).toBe(true)
+      expect(editor.getMarkdown()).toBe('# **Q3** Launch\n\n## Goals\n\n- Ship it')
+      expect(editor.state.selection.from).toBe(4)
+
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.getMarkdown()).toBe('# **Q3** Launch')
+    } finally {
+      editor.destroy()
+    }
+
+    const emptyPage = createPageEditor(true)
+    try {
+      const template = '# Template Title\n\n## Goals'
+      expect(
+        insertStarterMarkdownIntoEditor(emptyPage.editor, emptyPage.codec, template, true)
+      ).toBe(true)
+      expect(emptyPage.editor.state.doc.firstChild?.type.name).toBe('heading')
+      expect(emptyPage.editor.getMarkdown()).toBe('# Template Title\n\n## Goals')
+    } finally {
+      emptyPage.editor.destroy()
+    }
+  })
+
+  it('preserves title promotion after leading whitespace edits', () => {
+    const { editor } = createPageEditor(true)
+    try {
+      editor.view.dispatch(editor.state.tr.insertText(' ', 1, 1))
+      expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+      expect(isEmptyPageBodyForStarters(editor.state.doc, editor.state)).toBe(true)
+
+      editor.view.dispatch(editor.state.tr.insertText('Hello', 2, 2))
+      expect(editor.state.doc.firstChild?.type.name).toBe('heading')
+      expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
+      expect(editor.state.doc.firstChild?.textContent).toBe(' Hello')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('groups IME title promotion with composed input even when compositionend fires >500ms later', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    const { editor } = createPageEditor(true)
+    try {
+      const compTr = editor.state.tr.insertText('日本語タイトル', 1, 1).setMeta('composition', 7)
+      editor.view.dispatch(compTr)
+      expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+      expect(undoDepth(editor.state)).toBe(1)
+
+      vi.advanceTimersByTime(2_000)
+      editor.view.dom.dispatchEvent(new Event('compositionend'))
+      expect(editor.state.doc.firstChild?.type.name).toBe('heading')
+      expect(editor.state.doc.firstChild?.attrs.level).toBe(1)
+      expect(editor.getMarkdown()).toBe('# 日本語タイトル')
+      expect(undoDepth(editor.state)).toBe(1)
+
+      expect(editor.commands.undo()).toBe(true)
+      expect(editor.state.doc.firstChild?.type.name).toBe('paragraph')
+      expect(editor.getMarkdown()).toBe('')
+      expect(undoDepth(editor.state)).toBe(0)
+    } finally {
+      editor.destroy()
+      vi.useRealTimers()
     }
   })
 

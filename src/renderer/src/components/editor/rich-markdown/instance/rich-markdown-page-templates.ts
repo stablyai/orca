@@ -87,13 +87,16 @@ export function insertStarterMarkdownIntoEditor(
   if (!docFirst) {
     return false
   }
-  const replaceTitle =
+  const startsWithH1 = docFirst.type.name === 'heading' && docFirst.attrs.level === 1
+  const replaceTitle = replaceTitleH1 && startsWithH1 && isEmptyPageTitleSlot(first)
+  const dropMatchingTemplateH1 =
     replaceTitleH1 &&
-    docFirst.type.name === 'heading' &&
-    docFirst.attrs.level === 1 &&
-    (isEmptyPageTitleSlot(first) || docFirst.textContent.trim() === first.textContent.trim())
+    startsWithH1 &&
+    !replaceTitle &&
+    docFirst.textContent.trim() === first.textContent.trim()
+  const content = dropMatchingTemplateH1 ? doc.content.cut(docFirst.nodeSize) : doc.content
   const tr = closeHistory(
-    state.tr.replaceWith(replaceTitle ? 0 : first.nodeSize, state.doc.content.size, doc.content)
+    state.tr.replaceWith(replaceTitle ? 0 : first.nodeSize, state.doc.content.size, content)
   )
   const s = state.selection
   const pos =

@@ -95,8 +95,18 @@ it('creates a blank untitled markdown directly without template discovery while 
   })
   expect(createdDirect?.relativePath).toBe('untitled.md')
   expect(createdDirect?.deleteUntouchedOnClose).toBeUndefined()
+  expect(createdDirect?.newlyCreatedUntitled).toBe(true)
   expect(listTemplates).not.toHaveBeenCalled()
   expect(requestSelection).not.toHaveBeenCalled()
+
+  const createdRecovered = await createUntitledMarkdownFile(
+    '/w',
+    'repo::/w',
+    undefined,
+    { kind: 'local' },
+    { recoveredDocument: { originalPath: '/gone/a.md', content: 'draft' } }
+  )
+  expect(createdRecovered.newlyCreatedUntitled).toBeUndefined()
 
   const createdSource = await createUntitledMarkdownFileWithTemplateSelection(
     '/w',
@@ -105,6 +115,7 @@ it('creates a blank untitled markdown directly without template discovery while 
     { kind: 'local' }
   )
   expect(createdSource?.relativePath).toBe('untitled.md')
+  expect(createdSource?.newlyCreatedUntitled).toBe(true)
   expect(listTemplates).toHaveBeenCalledTimes(1)
   expect(requestSelection).toHaveBeenCalledTimes(1)
 })

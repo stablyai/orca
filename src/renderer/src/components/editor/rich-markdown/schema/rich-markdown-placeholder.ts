@@ -9,14 +9,35 @@ type RichMarkdownPlaceholderOptions = {
   placeholder: string | ((node: ProseMirrorNode, parent: ProseMirrorNode | null) => string)
   pageTitleMode?: boolean
 }
-type PlaceholderState = { pageTitleMode: boolean; promotePending: boolean; decos: DecorationSet }
+type PlaceholderState = {
+  pageTitleMode: boolean
+  promotePending: boolean
+  promoteComposition: unknown
+  promoteTime: number | undefined
+  decos: DecorationSet
+}
 
 const placeholderKey = new PluginKey<PlaceholderState>('richMarkdownPlaceholder')
 const isEmptyP = (n?: ProseMirrorNode | null) =>
   n?.type.name === 'paragraph' && n.content.size === 0
+const isWhitespaceOnlyP = (n?: ProseMirrorNode | null): boolean => {
+  if (n?.type.name !== 'paragraph') {
+    return false
+  }
+  if (n.content.size === 0) {
+    return true
+  }
+  let allWhitespaceText = true
+  n.forEach((child) => {
+    if (!child.isText || (child.text ?? '').trim().length > 0) {
+      allWhitespaceText = false
+    }
+  })
+  return allWhitespaceText
+}
 const isH1 = (n?: ProseMirrorNode | null) => n?.type.name === 'heading' && n.attrs.level === 1
 const isTitleNode = (n?: ProseMirrorNode | null, pending = false) =>
-  isH1(n) || isEmptyP(n) || (pending && n?.type.name === 'paragraph')
+  isH1(n) || isWhitespaceOnlyP(n) || (pending && n?.type.name === 'paragraph')
 const emptySecond = (doc: ProseMirrorNode) =>
   doc.childCount === 2 && isEmptyP(doc.child(1)) ? doc.child(1) : null
 const nodeDeco = (from: number, to: number, cls: string, hint?: string) =>
@@ -143,21 +164,48 @@ export const RichMarkdownPlaceholder = Extension.create<RichMarkdownPlaceholderO
           init: (_, s) => ({
             pageTitleMode,
             promotePending: false,
+            promoteComposition: undefined,
+            promoteTime: undefined,
             decos: decorateCaretBlock(s, false)
           }),
           apply: (tr, prev, oldState, state) => {
+            if (tr.getMeta(placeholderKey) === 'clearPending') {
+              return prev.promotePending
+                ? {
+                    pageTitleMode,
+                    promotePending: false,
+                    promoteComposition: undefined,
+                    promoteTime: undefined,
+                    decos: decorateCaretBlock(state, false)
+                  }
+                : prev
+            }
             const first = state.doc.firstChild
-            const comp = Boolean(tr.getMeta('composition') || editor.view?.composing)
+            const compMeta = tr.getMeta('composition')
+            const comp = Boolean(compMeta || editor.view?.composing)
             const pending =
               pageTitleMode && tr.docChanged
                 ? first?.type.name === 'paragraph' && first.content.size > 0
-                  ? prev.promotePending || (isEmptyP(oldState.doc.firstChild) && comp)
+                  ? (prev.promotePending && comp) ||
+                    (isWhitespaceOnlyP(oldState.doc.firstChild) && comp)
                   : false
                 : prev.promotePending
-            return tr.docChanged || tr.selectionSet || pending !== prev.promotePending
+            const promoteComposition = pending
+              ? compMeta !== undefined
+                ? compMeta
+                : prev.promoteComposition
+              : undefined
+            const promoteTime = pending ? (tr.docChanged ? tr.time : prev.promoteTime) : undefined
+            return tr.docChanged ||
+              tr.selectionSet ||
+              pending !== prev.promotePending ||
+              promoteComposition !== prev.promoteComposition ||
+              promoteTime !== prev.promoteTime
               ? {
                   pageTitleMode,
                   promotePending: pending,
+                  promoteComposition,
+                  promoteTime,
                   decos: decorateCaretBlock(state, pending)
                 }
               : prev
@@ -166,7 +214,7 @@ export const RichMarkdownPlaceholder = Extension.create<RichMarkdownPlaceholderO
         appendTransaction: pageTitleMode
           ? (trs, oldState, newState) =>
               !editor.view?.composing &&
-              isEmptyP(oldState.doc.firstChild) &&
+              isWhitespaceOnlyP(oldState.doc.firstChild) &&
               !trs.some((t) => Boolean(t.getMeta('composition'))) &&
               trs.some(
                 (t) =>
@@ -187,9 +235,21 @@ export const RichMarkdownPlaceholder = Extension.create<RichMarkdownPlaceholderO
             ? {
                 compositionend: (view) => {
                   const s = view.state
-                  const tr = placeholderKey.getState(s)?.promotePending ? promoteTitleTr(s) : null
+                  const ps = placeholderKey.getState(s)
+                  if (!ps?.promotePending) {
+                    return false
+                  }
+                  const tr = promoteTitleTr(s)
                   if (tr) {
+                    // Tag with the composition id so history groups promotion with the composed text even after >500ms.
+                    if (ps.promoteComposition !== undefined) {
+                      tr.setMeta('composition', ps.promoteComposition)
+                    } else if (ps.promoteTime !== undefined) {
+                      tr.setTime(ps.promoteTime)
+                    }
                     view.dispatch(tr)
+                  } else {
+                    view.dispatch(s.tr.setMeta(placeholderKey, 'clearPending'))
                   }
                   return false
                 }
