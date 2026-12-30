@@ -96,7 +96,7 @@ function onCompositionClose(event: Event): void {
   // Chromium can send an untrusted compositionend; page script must not fake the others.
   if (
     event.type === 'compositionend' ||
-    (event.isTrusted && !(event instanceof InputEvent && event.isComposing))
+    (event.isTrusted && !('isComposing' in event && event.isComposing))
   ) {
     reportComposition(false)
   }
@@ -104,8 +104,8 @@ function onCompositionClose(event: Event): void {
 function watchComposition(): void {
   window.addEventListener('compositionstart', onCompositionOpen, true)
   window.addEventListener('compositionupdate', onCompositionOpen, true)
-  // A cancelled composition may send no compositionend, so plain input or losing focus ends it too.
-  for (const type of ['compositionend', 'input', 'blur']) {
+  // A page that rewrites the field ends the composition without compositionend; the next key's isComposing shows it.
+  for (const type of ['compositionend', 'input', 'keyup', 'blur']) {
     window.addEventListener(type, onCompositionClose, true)
   }
 }
