@@ -199,7 +199,8 @@ export function turnWriters(
   lookups: BotActingTurnLookups
 ): readonly BotRequestAsker[] {
   const nobodyKnown: readonly BotRequestAsker[] = [{ kind: 'unknown' }]
-  const writers = ({ body }: AgentJournalRenderItem): readonly BotRequestAsker[] => {
+  const writers = (item: AgentJournalRenderItem): readonly BotRequestAsker[] => {
+    const { body } = item
     const reading = readItem(body, lookups)
     switch (reading.kind) {
       case 'asker':
@@ -213,7 +214,7 @@ export function turnWriters(
           )
         })
       case 'agent':
-        return nobodyKnown
+        return reportIsFor([item], lookups).reportFor ?? nobodyKnown
       case 'conversation':
         return reading.run
           ? runActsFor(reading.run, lookups.personName ?? noName)
@@ -225,7 +226,7 @@ export function turnWriters(
     }
   }
   return window.flatMap((item) => [
-    ...(reportIsFor([item], lookups).reportFor ?? writers(item)),
+    ...writers(item),
     ...carriedAskersOf(item.body, lookups.conversationWorkspaceId)
   ])
 }

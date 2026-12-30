@@ -856,7 +856,7 @@ describe('the person a read names', () => {
     onTestFinished(() => void (journal.request = null))
     larkReads((asker) => whom.push(asker))
     journal.request = { askers: [DANA], askedBy: [DANA] }
-    const device = { ...message, typedBy: { by: 'device', deviceId: 'd' } }
+    const device = { ...message, typedBy: { by: 'device', deviceId: 'd', own: true } }
     for (const [opens, chat] of [
       [fromDana, OWNER],
       [mailOf('req-1'), OWNER],
@@ -866,7 +866,7 @@ describe('the person a read names', () => {
       journal.actsFor = [chat]
       await readsLark(CHAT)
     }
-    expect(whom).toMatchObject(Array(3).fill({ userId: 'U_DANA' }))
+    expect(whom).toMatchObject([DANA, DANA, DANA].map(({ userId }) => ({ userId })))
   })
 
   it('stays out of everything but reads, and of another session’s reads', async () => {

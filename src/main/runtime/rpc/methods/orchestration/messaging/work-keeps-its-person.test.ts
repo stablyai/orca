@@ -301,8 +301,8 @@ describe('work a turn starts', () => {
 
   it('names an asker for a worker’s report only when they wrote what it works on', async () => {
     chatOf(RANGER_THREAD, DANA)
-    const named = async () =>
-      (await whomReadIsFor(mail.runtime, 'ranger', RANGER_THREAD, RANGER_THREAD)).whom
+    const named = async (bot = 'ranger', chat = RANGER_THREAD) =>
+      (await whomReadIsFor(mail.runtime, bot, chat, chat)).person
     const joined = async (opens: Record<string, unknown>) => {
       turns(RANGER_THREAD, opens)
       await mail.send(RANGER_THREAD, { to: `orca_session_id:${WORKER}`, subject: 'And the map' })
@@ -311,15 +311,27 @@ describe('work a turn starts', () => {
     const unsaid = {}
     for (const [opens, joins, person] of [
       [fromDana, fromDana, { userId: 'U_DANA' }],
-      [unsaid, fromDana, NOT_OWNER],
-      [fromDana, unsaid, NOT_OWNER]
+      [unsaid, fromDana, null],
+      [fromDana, unsaid, null]
     ] as const) {
       turns(RANGER_THREAD, opens)
       const { id } = await start()
       await joined(joins)
       turns(RANGER_THREAD, fromDana, mailed(report(id)))
-      expect(await named()).toMatchObject(person)
+      expect((await named()) ?? null).toEqual(person && expect.objectContaining(person))
     }
+    // What a worker of theirs asks another bot, they didn't write.
+    chatOf(DOCS_CHAT, OWNER)
+    turns(RANGER_THREAD, fromDana)
+    await start()
+    const { message: asked } = await mail.sent(WORKER, {
+      to: 'bot:Docs',
+      type: 'question',
+      body: 'Is the guide ready?'
+    })
+    turns(DOCS_CHAT, mailed(asked.id))
+    expect(await whom(DOCS_CHAT)).toMatchObject({ userId: 'U_DANA' })
+    expect(await named('docs', DOCS_CHAT)).toBeUndefined()
   })
 
   it('adds an asker whose turn writes to a running worker, never the owner to an asker’s', async () => {
