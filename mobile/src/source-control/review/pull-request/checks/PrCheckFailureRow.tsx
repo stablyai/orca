@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
 import {
   Copy,
   CircleX,
@@ -25,6 +25,7 @@ import { PRCheckDetailView, type DetailEntry } from './PRCheckDetail'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { PR_TOUCH_TARGET } from '../comments/PrThreadRow'
 import { presentCheckDetail, presentFailureAnnotation } from './pr-check-detail-content'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // A failing check shows its error under its name and offers the two actions that settle it; the rest sit in ⋯.
 export function PrCheckFailureRow({
@@ -172,7 +173,7 @@ export function PrCheckFailureRow({
       <AutoHeight open={open}>
         <View style={styles.body}>
           {!entry || entry.status === 'loading' ? (
-            <ActivityIndicator color={colors.textSecondary} style={styles.loading} />
+            <WaitSpinner style={styles.loading} />
           ) : entry.status === 'error' ? (
             <Text style={styles.muted}>{entry.message}</Text>
           ) : annotation ? (
