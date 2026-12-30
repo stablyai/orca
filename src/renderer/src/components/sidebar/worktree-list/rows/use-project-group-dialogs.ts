@@ -5,7 +5,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectRemovalTargets } from '../../workspace-actions/deletion/removal-unsaved-files'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { translate } from '@/i18n/i18n'
-import { projectRemovalMayDestroyRecipeVm } from '@/store/repos/recipe-vm-project-removal'
+import {
+  projectRemovalDeletesContainer,
+  projectRemovalMayDestroyRecipeVm
+} from '@/store/repos/recipe-vm-project-removal'
 import { selectProjectGroupRemovalTargets } from '@/store/project-groups/project-group-removal-targets'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -245,6 +248,13 @@ export function useProjectGroupDialogs(args: {
       })
     )
   }, [deleteTargets, repos, runtimeEnvironments, worktreesByRepo])
+  const deleteDeletesContainer = useAppStoreKey('containerEnvironmentIds', (environmentIds) =>
+    Boolean(
+      deleteTargets?.projects.some(({ hostId }) =>
+        projectRemovalDeletesContainer(environmentIds, hostId)
+      )
+    )
+  )
   const deleteUnsavedTargets = useMemo(
     () =>
       removeContainedProjects && deleteTargets
@@ -299,6 +309,7 @@ export function useProjectGroupDialogs(args: {
     deleteProjectCount,
     deleteProjectNames,
     deleteTouchesRecipeVm,
+    deleteDeletesContainer,
     removeContainedProjects,
     deleteUnsavedTargets,
     handleCreateGroupFromRepo,

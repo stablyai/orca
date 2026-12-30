@@ -35,7 +35,12 @@ import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/na
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
-export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching' | 'creating'
+export type WorktreeCreationPhase =
+  | 'preparing'
+  | 'provisioning-vm'
+  | 'starting-container'
+  | 'fetching'
+  | 'creating'
 
 export type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
 
@@ -70,6 +75,8 @@ export type WorktreeCreationRequest = {
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
     approvedRecipeHash?: string
   }
+  /** The workspace gets a container of its own on this Mac. Kept, so that Retry starts a new one. */
+  newContainer?: true
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
   name: string
@@ -392,6 +399,12 @@ export function getCreationProgressLabel(
       : entry.environmentCheck
         ? t('auto.lib.pendingWorktreeCreation.checkingVmEnvironment', 'Checking VM environment…')
         : t('auto.lib.pendingWorktreeCreation.provisioningVm', 'Provisioning VM…')
+  }
+  if (entry.phase === 'starting-container') {
+    return t(
+      'containerHost.starting',
+      'Starting the container… The first start takes a few minutes.'
+    )
   }
   if (entry.indeterminate) {
     return t('auto.lib.pendingWorktreeCreation.settingUpWorkspace', 'Setting up your workspace…')

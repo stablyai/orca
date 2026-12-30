@@ -1,3 +1,4 @@
+import { isContainerWorktreePath } from '../../container-host/container-host-types'
 import {
   getRuntimePathBasename,
   normalizeRuntimePathForComparison,
@@ -125,6 +126,10 @@ export function classifyWorktreeOwnership(args: {
       ? args.visibilitySource
       : args.worktreeVisibilitySourceMatcher?.(args.worktree.path)
   if (visibilitySource?.kind === 'built-in') {
+    return 'agent-scratch'
+  }
+  if (isContainerWorktreePath(args.worktree.path)) {
+    // Keeps it out of the list of found worktrees; `shouldShowWorktree` hides it.
     return 'agent-scratch'
   }
   const configuredBasePaths = resolveConfiguredWorktreeBasePaths(args.repo)

@@ -1,15 +1,31 @@
 import { useState } from 'react'
+import { Box } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   getProjectHostSetupSelectionKey,
   type NeedsSetupProjectHostOption,
   type ProjectHostSetupOption
 } from '@/lib/workspace/creation/project-host-setup-options'
 import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import RunTargetCombobox from './RunTargetCombobox'
-import { ConnectHostButton, NeedsSetupHostIcon, SetLocationButton } from './RunTargetRowActions'
+import {
+  ConnectHostButton,
+  InstallButton,
+  NeedsSetupHostIcon,
+  SetLocationButton
+} from './RunTargetRowActions'
 import type { EphemeralVmRecipeOption, RunTargetHostOption } from './run-target-options'
 import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+
+export type NewContainerRow =
+  | { selected?: boolean; needsInstall?: boolean; onSelect: () => void; unavailable?: undefined }
+  | { selected?: undefined; needsInstall?: undefined; onSelect?: undefined; unavailable: string }
+
+const NEW_CONTAINER_ID = 'new-container'
 
 function handleRunTargetOpenChange(open: boolean): void {
   if (open) {
@@ -24,6 +40,7 @@ export default function WorkspaceRunTargetCombobox({
   onHostChange,
   onConnectHost,
   onSetLocation,
+  newContainer,
   ...picker
 }: {
   hostOptions: readonly ProjectHostSetupOption[]
@@ -33,6 +50,7 @@ export default function WorkspaceRunTargetCombobox({
   onHostChange?: (setupId: string) => void
   onConnectHost?: (option: NeedsSetupProjectHostOption) => Promise<void> | void
   onSetLocation?: (option: NeedsSetupProjectHostOption) => void
+  newContainer?: NewContainerRow
   recipes: readonly EphemeralVmRecipeOption[]
   recipeValue: string | null
   onRecipeChange?: (recipeId: string | null) => void
@@ -41,6 +59,7 @@ export default function WorkspaceRunTargetCombobox({
   onAddWslDistro?: (distro: WslHostDistro) => void
   onManageHosts?: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [connectingHosts, setConnectingHosts] = useState<ReadonlySet<ExecutionHostId>>(
     () => new Set()
   )
@@ -112,12 +131,43 @@ export default function WorkspaceRunTargetCombobox({
           : undefined
     }
   })
+  if (newContainer) {
+    const { unavailable, needsInstall } = newContainer
+    options.push({
+      id: NEW_CONTAINER_ID,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      label: t('containerHost.newContainer', 'Container'),
+      detail: t(
+        'containerHost.newContainerDetail',
+        'Runs this workspace in its own Linux container, which sees only the files of this project.'
+      ),
+      available: !unavailable && !needsInstall,
+      group: 'ready',
+      icon: <Box className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />,
+      description: needsInstall
+        ? t('containerHost.needsTool', "Install Apple's container tool first.")
+        : unavailable,
+      onSelect: newContainer.onSelect,
+      keepsRecipe: true,
+      trailing: unavailable
+        ? () => <span className="ml-2 shrink-0 text-xs text-muted-foreground">{unavailable}</span>
+        : needsInstall
+          ? (select) => <InstallButton onInstall={select} />
+          : undefined
+    })
+  }
 
   return (
     <RunTargetCombobox
       {...picker}
       hostOptions={options}
-      selectedHostId={selected ? getProjectHostSetupSelectionKey(selected) : null}
+      selectedHostId={
+        newContainer?.selected
+          ? NEW_CONTAINER_ID
+          : selected
+            ? getProjectHostSetupSelectionKey(selected)
+            : null
+      }
       onOpenChange={handleRunTargetOpenChange}
     />
   )

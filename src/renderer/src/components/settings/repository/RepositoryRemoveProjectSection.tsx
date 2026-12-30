@@ -27,7 +27,10 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { removedTwinEntityIds } from '@/store/repos/removed-twin-entity-ids'
 import { projectRemovalTargets } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
-import { getRecipeVmRemovalTargets } from '@/store/repos/recipe-vm-project-removal'
+import {
+  getRecipeVmRemovalTargets,
+  projectRemovalDeletesContainer
+} from '@/store/repos/recipe-vm-project-removal'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -166,11 +169,14 @@ export function RepositoryRemoveProjectSection({
       ),
     [setups, setupWorktrees, runtimeEnvironments]
   )
+  const deletesContainer = useAppStoreKey('containerEnvironmentIds', (environmentIds) =>
+    setups.some((setup) => projectRemovalDeletesContainer(environmentIds, setup.hostId))
+  )
   const groups = useMemo(() => groupSetupsByHost(setups, hostLabels), [setups, hostLabels])
   const hostCount = new Set(setups.map((setup) => setup.hostId)).size
   const description = getRemoveProjectDescription(removalScope, t)
 
-  const filesNote = removesRecipeVm
+  const diskNote = removesRecipeVm
     ? t(
         'auto.components.settings.RepositoryRemoveProjectSection.filesNoteVmRecipe',
         'VM recipes decide whether their environments and files are deleted.'
@@ -179,6 +185,9 @@ export function RepositoryRemoveProjectSection({
         'auto.components.settings.RepositoryRemoveProjectSection.filesNote',
         'Files stay on disk, so you can add it again later.'
       )
+  const filesNote = deletesContainer
+    ? `${diskNote} ${t('containerHost.removeProjectNote', 'Orca also deletes its container, with the chats and tools in it.')}`
+    : diskNote
   const summary = [
     t('auto.components.settings.RepositoryRemoveProjectSection.hostCount', '{{count}} hosts', {
       count: hostCount,

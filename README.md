@@ -77,7 +77,7 @@ Hand a big task to one agent. It splits the work, starts worker agents in their 
 
 ### Run Anywhere
 
-Pair a Remote Orca Server, work on any SSH host, or give a worktree its own cloud VM. Your agents keep running when your laptop sleeps.
+Pair a Remote Orca Server, work on any SSH host or in WSL, run a workspace in a Linux container on your Mac, or give a worktree its own cloud VM. Agents on another computer or a cloud VM keep running when your laptop sleeps.
 
 [Docs →](https://orca.dev/docs/ways-to-run)
 

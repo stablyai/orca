@@ -12,7 +12,9 @@ import ProjectCombobox from '@/components/new-workspace/project-selection/Projec
 import { ProjectOptionMark } from '../project-selection/ProjectComboboxRow'
 import { COMBOBOX_FIELD_SHELL } from '../type-ahead/type-ahead-combobox-styles'
 import type { ProjectComboboxAddProjectMenu } from '../project-selection/ProjectComboboxAddProjectOption'
-import WorkspaceRunTargetCombobox from '../run-target/WorkspaceRunTargetCombobox'
+import WorkspaceRunTargetCombobox, {
+  type NewContainerRow
+} from '../run-target/WorkspaceRunTargetCombobox'
 import {
   openManageHostsSettings,
   openManageProjectsSettings
@@ -48,6 +50,7 @@ type ComposerRunTargetProps = Pick<
   handleAddWslDistro?: (distro: string) => void
   handleConnectRunTargetHost: (option: NeedsSetupProjectHostOption) => Promise<void>
   handleSetLocation: (option: NeedsSetupProjectHostOption) => void
+  newContainer?: NewContainerRow
 }
 
 type NewWorkspaceComposerProjectSectionProps = ComposerRunTargetProps &
@@ -373,6 +376,7 @@ export function ComposerRunTarget({
   onManageHosts = openManageHostsSettings,
   handleConnectRunTargetHost,
   handleSetLocation,
+  newContainer,
   startPage
 }: ComposerRunTargetProps): React.JSX.Element {
   const t = useTranslate()
@@ -394,6 +398,7 @@ export function ComposerRunTarget({
       onManageHosts={onManageHosts}
       onConnectHost={handleConnectRunTargetHost}
       onSetLocation={handleSetLocation}
+      newContainer={newContainer}
     />
   )
 }

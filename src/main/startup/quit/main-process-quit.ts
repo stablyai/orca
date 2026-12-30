@@ -262,6 +262,15 @@ function installWillQuitHandler(): void {
             // Set by afterPushStopped above; quit observes the helper's exit.
             { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             { name: 'speech', promise: stopSpeechBeforeExit() },
+            {
+              name: 'containers',
+              promise:
+                process.platform === 'darwin'
+                  ? import('../../container-host/container-host-service').then(
+                      ({ stopContainerHosts }) => stopContainerHosts()
+                    )
+                  : Promise.resolve()
+            },
             { name: 'install-on-quit-record', promise: installOnQuitRecorded },
             {
               name: 'install-park',

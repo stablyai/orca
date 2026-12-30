@@ -23,6 +23,7 @@
     "ssh",
     "remote-servers",
     "wsl-hosts",
+    "project-sandbox",
     "---CLI & Automation---",
     "cli",
     "---Mobile---",

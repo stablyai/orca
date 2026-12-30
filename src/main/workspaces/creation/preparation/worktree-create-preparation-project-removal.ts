@@ -20,7 +20,7 @@ export function releaseWorktreeCreatePreparationsForRepo(
     return
   }
   const repoPathKey = preparationPathKey(repo.path)
-  discardRepoPreparations(repoPathKey)
+  void discardRepoPreparations(repoPathKey)
   let options: AddWorktreeOptions
   try {
     options = getLocalProjectWorktreeGitOptions(store, repo)

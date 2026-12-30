@@ -29,6 +29,8 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     projectOptions,
     repoId,
     selectedEphemeralVmRecipeId,
+    newContainerSelected,
+    setNewContainerProjectId,
     selectedProjectHostSetupId,
     selectedProjectId,
     selectedRepo,
@@ -139,6 +141,8 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     onEphemeralVmRecipeChange: setSelectedEphemeralVmRecipeId,
     ephemeralVmRecipeError:
       isProjectGroupTarget || !ephemeralVmsEnabled ? null : ephemeralVmRecipeError,
+    newContainerSelected,
+    onNewContainerSelect: setNewContainerProjectId,
     repoBackedSearchRepos: isProjectGroupTarget ? folderSourceRepos : undefined,
     repoBackedSourcesDisabled: isProjectGroupTarget ? folderSourceRepos.length === 0 : false,
     allowSmartNameAddProject: !isProjectGroupTarget,

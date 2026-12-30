@@ -15,6 +15,7 @@ import {
   type ReadyProjectHostSetupOption
 } from '@/lib/workspace/creation/project-host-setup-options'
 import { useAppStore } from '@/store/index'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { retargetGitHubPrStartPointSelection } from '../composer-decisions'
 
@@ -42,7 +43,8 @@ export function useTargetChangeActions(
     moveStartPoint,
     projectHostSetupOptions,
     repoId,
-    selectedRepoProjectId
+    selectedRepoProjectId,
+    setNewContainerProjectId
   } = groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
@@ -68,7 +70,10 @@ export function useTargetChangeActions(
   const handleRepoChange = useCallback(
     (
       value: string,
-      options: { preserveStartFrom?: boolean; forceResetStartFrom?: boolean } = {}
+      options: {
+        preserveStartFrom?: boolean
+        forceResetStartFrom?: boolean
+      } = {}
     ): void => {
       setProjectError(null)
       if (value === repoId && !options.forceResetStartFrom) {
@@ -80,6 +85,18 @@ export function useTargetChangeActions(
         return
       }
       setCreateError(null)
+      // A container needs a checkout on this computer.
+      const keepsContainer = useAppStore
+        .getState()
+        .projectHostSetups.some(
+          (setup) =>
+            setup.repoId === value &&
+            setup.projectId === selectedRepoProjectId &&
+            setup.hostId === LOCAL_EXECUTION_HOST_ID
+        )
+      if (!keepsContainer) {
+        setNewContainerProjectId(null)
+      }
       // Retain the previous checkout-source label so repo switches can show what reset.
       let hint: string | null = null
       if (!options.preserveStartFrom) {
@@ -160,6 +177,8 @@ export function useTargetChangeActions(
       baseBranch,
       linkedWorkItem,
       repoId,
+      selectedRepoProjectId,
+      setNewContainerProjectId,
       setRepoId,
       branchAutoNameRef,
       setBaseBranch,
@@ -246,6 +265,7 @@ export function useTargetChangeActions(
       }
       // Why: switching run host for the same project must not erase the task/PR source the user is starting from.
       userSelectedHostRef.current = true
+      setNewContainerProjectId(null)
       setSelectedProjectHostSetupOverrideId(target.id)
       setSelectedProjectHostSetupOverrideHostId(target.hostId)
       moveStartPoint(target)
@@ -260,6 +280,7 @@ export function useTargetChangeActions(
       moveStartPoint,
       projectHostSetupOptions,
       selectedRepoProjectId,
+      setNewContainerProjectId,
       setSelectedProjectHostSetupOverrideId,
       setSelectedProjectHostSetupOverrideHostId,
       userSelectedHostRef

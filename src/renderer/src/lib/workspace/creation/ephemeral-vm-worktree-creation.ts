@@ -20,12 +20,24 @@ import {
   appendProvisioningLog,
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
+import { prepareNewContainerRequest } from './new-container-worktree-creation'
 import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 
 export async function prepareRequestForCreate(
   creationId: string,
   request: WorktreeCreationRequest
 ): Promise<WorktreeCreationRequest | null> {
+  if (request.newContainer) {
+    const prepared = await prepareNewContainerRequest(request)
+    if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
+      await cleanupEphemeralVmRuntimeForFailedCreate(prepared, creationId)
+      return null
+    }
+    useAppStore
+      .getState()
+      .updatePendingWorktreeCreation(creationId, { phase: 'fetching', request: prepared })
+    return prepared
+  }
   if (request.ephemeralVmRecipe && !request.ephemeralVmRuntimeId) {
     return prepareEphemeralVmRecipeRequest(creationId, request, request.ephemeralVmRecipe)
   }

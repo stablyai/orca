@@ -23,6 +23,11 @@ export const BITBUCKET_IPC_CHANNELS = [
   'bitbucket:status'
 ] as const
 
+export const CONTAINER_HOST_IPC_CHANNELS = [
+  'containerHosts:support',
+  'containerHosts:create'
+] as const
+
 export const EXPORT_IPC_CHANNELS = ['export:html-to-pdf'] as const
 export const FEEDBACK_IPC_CHANNELS = ['feedback:submit'] as const
 
@@ -34,6 +39,10 @@ export function registerLazyRareIpcHandlers(store: Store): void {
   registerLazyIpcHandleGroup(BITBUCKET_IPC_CHANNELS, async (ipc) => {
     const { registerBitbucketHandlers } = await import('../source-control/bitbucket')
     registerBitbucketHandlers(ipc)
+  })
+  registerLazyIpcHandleGroup(CONTAINER_HOST_IPC_CHANNELS, async (ipc) => {
+    const { registerContainerHostHandlers } = await import('../container-hosts')
+    registerContainerHostHandlers(store, ipc)
   })
   registerLazyIpcHandleGroup(FEEDBACK_IPC_CHANNELS, async (ipc) => {
     const { registerFeedbackHandlers } = await import('../feedback/feedback')

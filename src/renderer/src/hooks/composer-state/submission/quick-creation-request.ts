@@ -69,6 +69,7 @@ export function buildEphemeralVmRecipeRequest(
 export type QuickCreationRequestInput = {
   repoId: string
   ephemeralVmRecipe: WorktreeCreationRequest['ephemeralVmRecipe']
+  newContainer: WorktreeCreationRequest['newContainer']
   indeterminateProgress: boolean
   taskSourceContext: TaskSourceContext | null
   linkedWorkItem: LinkedWorkItemSummary | null
@@ -152,6 +153,7 @@ export function buildQuickCreationRequest(
   return {
     repoId: input.repoId,
     ...(input.ephemeralVmRecipe ? { ephemeralVmRecipe: input.ephemeralVmRecipe } : {}),
+    ...(input.newContainer ? { newContainer: input.newContainer } : {}),
     worktreeCreateProgressMode: input.indeterminateProgress ? 'indeterminate' : 'stepped',
     ...(input.taskSourceContext ? { taskSourceContext: input.taskSourceContext } : {}),
     linkedWorkItem: toFolderWorkspaceLinkedTask(input.linkedWorkItem),
@@ -178,7 +180,9 @@ export function buildQuickCreationRequest(
     agent: input.agent,
     ...(input.agentLaunchRoute ? { agentLaunchRoute: input.agentLaunchRoute } : {}),
     ...(input.requestedSurface ? { requestedSurface: input.requestedSurface } : {}),
-    ...(input.canSwitchToChat && !input.ephemeralVmRecipe ? { canSwitchToChat: true } : {}),
+    ...(input.canSwitchToChat && !input.ephemeralVmRecipe && !input.newContainer
+      ? { canSwitchToChat: true }
+      : {}),
     ...(input.launchInputs ? { launchInputs: input.launchInputs } : {}),
     ...(input.legacyLaunchInputs ? { legacyLaunchInputs: input.legacyLaunchInputs } : {}),
     ...(input.creationStartup ? { creationStartup: input.creationStartup } : {}),

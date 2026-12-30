@@ -1,5 +1,6 @@
 import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import React, { useState } from 'react'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { Repo } from '#shared/repository/repo-types'
 import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
@@ -131,76 +132,78 @@ function ComposerDialogHarness({
       <div className="flex shrink-0 flex-col gap-1">
         <h2 className="text-base font-semibold">Create worktree</h2>
       </div>
-      <NewWorkspaceComposerCard
-        contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
-        quickAgent={null}
-        onQuickAgentChange={() => {}}
-        defaultTuiAgent={null}
-        onSetDefaultAgent={() => {}}
-        eligibleRepos={[repo]}
-        selectedRepo={repo}
-        repoId={repo.id}
-        selectedProjectId={repo.id}
-        selectedRepoIsGit
-        repoBackedSourcesDisabled
-        onRepoChange={() => {}}
-        onProjectChange={() => {}}
-        primaryActionLabel="Create worktree"
-        name={name}
-        onNameValueChange={setName}
-        pendingEmojiShortcodes={pendingEmojiShortcodes}
-        branchNameOverride={branch}
-        onBranchNameOverrideChange={setBranch}
-        baseBranch="origin/main"
-        parentWorktreeId={parentWorktreeId}
-        onParentWorktreeIdChange={setParentWorktreeId}
-        selectedRepoExecutionHostId="local"
-        selectedRepoProjectId={repo.id}
-        onSmartGitHubItemSelect={() => {}}
-        onSmartGitLabItemSelect={() => {}}
-        onSmartBranchSelect={() => {}}
-        onSmartLinearIssueSelect={() => {}}
-        smartNameSelection={null}
-        onClearSmartNameSelection={() => {}}
-        canReuseSelectedBranch={false}
-        reuseSelectedBranch={false}
-        onReuseSelectedBranchChange={() => {}}
-        showCreateMultiple
-        createMultiple={createMultiple}
-        onCreateMultipleChange={setCreateMultiple}
-        forkPushWarning={null}
-        detectedAgentIds={new Set()}
-        onOpenAgentSettings={() => {}}
-        advancedOpen={advancedOpen}
-        setupChoiceRevealRequest={0}
-        onSetupChoiceRevealed={() => {}}
-        onToggleAdvanced={() => setAdvancedOpen((open) => !open)}
-        createDisabled={false}
-        projectError={projectError}
-        creating={false}
-        onCreate={() => {}}
-        note={note}
-        onNoteChange={setNote}
-        setupConfig={SETUP_CONFIG}
-        setupFailure={setupFailure}
-        requiresExplicitSetupChoice={false}
-        setupDecision={setupDecision}
-        onSetupDecisionChange={setSetupDecision}
-        setupAgentStartupPolicy={startupPolicy}
-        onSetupAgentStartupPolicyChange={setStartupPolicy}
-        shouldWaitForSetupCheck={false}
-        resolvedSetupDecision={setupDecision}
-        createError={createError}
-        selectedRepoConnectionId={null}
-        selectedRepoSshStatus={null}
-        selectedRepoRequiresConnection={false}
-        selectedRepoConnectInProgress={false}
-        onConnectSelectedRepo={async () => {}}
-        canUseSparseCheckout
-        sparsePresets={presets}
-        sparseSelectedPresetId={sparseSelectedPresetId}
-        onSparseSelectPreset={(preset) => setSparseSelectedPresetId(preset?.id ?? null)}
-      />
+      <ConfirmationDialogProvider>
+        <NewWorkspaceComposerCard
+          contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
+          quickAgent={null}
+          onQuickAgentChange={() => {}}
+          defaultTuiAgent={null}
+          onSetDefaultAgent={() => {}}
+          eligibleRepos={[repo]}
+          selectedRepo={repo}
+          repoId={repo.id}
+          selectedProjectId={repo.id}
+          selectedRepoIsGit
+          repoBackedSourcesDisabled
+          onRepoChange={() => {}}
+          onProjectChange={() => {}}
+          primaryActionLabel="Create worktree"
+          name={name}
+          onNameValueChange={setName}
+          pendingEmojiShortcodes={pendingEmojiShortcodes}
+          branchNameOverride={branch}
+          onBranchNameOverrideChange={setBranch}
+          baseBranch="origin/main"
+          parentWorktreeId={parentWorktreeId}
+          onParentWorktreeIdChange={setParentWorktreeId}
+          selectedRepoExecutionHostId="local"
+          selectedRepoProjectId={repo.id}
+          onSmartGitHubItemSelect={() => {}}
+          onSmartGitLabItemSelect={() => {}}
+          onSmartBranchSelect={() => {}}
+          onSmartLinearIssueSelect={() => {}}
+          smartNameSelection={null}
+          onClearSmartNameSelection={() => {}}
+          canReuseSelectedBranch={false}
+          reuseSelectedBranch={false}
+          onReuseSelectedBranchChange={() => {}}
+          showCreateMultiple
+          createMultiple={createMultiple}
+          onCreateMultipleChange={setCreateMultiple}
+          forkPushWarning={null}
+          detectedAgentIds={new Set()}
+          onOpenAgentSettings={() => {}}
+          advancedOpen={advancedOpen}
+          setupChoiceRevealRequest={0}
+          onSetupChoiceRevealed={() => {}}
+          onToggleAdvanced={() => setAdvancedOpen((open) => !open)}
+          createDisabled={false}
+          projectError={projectError}
+          creating={false}
+          onCreate={() => {}}
+          note={note}
+          onNoteChange={setNote}
+          setupConfig={SETUP_CONFIG}
+          setupFailure={setupFailure}
+          requiresExplicitSetupChoice={false}
+          setupDecision={setupDecision}
+          onSetupDecisionChange={setSetupDecision}
+          setupAgentStartupPolicy={startupPolicy}
+          onSetupAgentStartupPolicyChange={setStartupPolicy}
+          shouldWaitForSetupCheck={false}
+          resolvedSetupDecision={setupDecision}
+          createError={createError}
+          selectedRepoConnectionId={null}
+          selectedRepoSshStatus={null}
+          selectedRepoRequiresConnection={false}
+          selectedRepoConnectInProgress={false}
+          onConnectSelectedRepo={async () => {}}
+          canUseSparseCheckout
+          sparsePresets={presets}
+          sparseSelectedPresetId={sparseSelectedPresetId}
+          onSparseSelectPreset={(preset) => setSparseSelectedPresetId(preset?.id ?? null)}
+        />
+      </ConfirmationDialogProvider>
     </div>
   )
 }

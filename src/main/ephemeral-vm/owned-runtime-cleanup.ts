@@ -8,6 +8,8 @@ import type {
   EphemeralVmRuntimeRecord
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { ephemeralVmFailureFromError } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { removeContainer } from '../container-host/container-host-service'
+import { isContainerRuntime } from '#shared/container-host/container-host-types'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
 import { invalidateRuntimeEnvironmentTransport } from '../runtime/environments/saved-runtime-environments'
 import { retireRemovedRuntimeEnvironment } from '../runtime/environments/catalog/runtime-environment-removal-cleanup'
@@ -45,8 +47,27 @@ export async function cleanupOwnedEphemeralVmRuntime(
     result = { ok: true as const, runtime, skipped: false }
   } else {
     let resolved: Awaited<ReturnType<typeof getRuntimeRecipeContext>> | undefined
+    const settle = (
+      status: 'cleaned' | 'cleanup_failed',
+      cleanupLastError: ReturnType<typeof ephemeralVmFailureFromError> | null
+    ) =>
+      updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
+        status,
+        cleanupStatus: status === 'cleaned' ? 'succeeded' : 'failed',
+        cleanupLastAttemptAt: Date.now(),
+        cleanupLastError
+      })
     try {
-      resolved = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
+      if (isContainerRuntime(runtime)) {
+        await removeContainer(runtime.id)
+        result = {
+          ok: true as const,
+          runtime: settle('cleaned', null),
+          skipped: false
+        }
+      } else {
+        resolved = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
+      }
     } catch (error) {
       // Preserve a concurrent cleanup that already succeeded while recipe lookup waited.
       const latest = readRuntime()
@@ -57,12 +78,7 @@ export async function cleanupOwnedEphemeralVmRuntime(
           skipped: latest.cleanupStatus === 'disabled'
         }
       } else {
-        const failed = updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
-          status: 'cleanup_failed',
-          cleanupStatus: 'failed',
-          cleanupLastAttemptAt: Date.now(),
-          cleanupLastError: ephemeralVmFailureFromError(error)
-        })
+        const failed = settle('cleanup_failed', ephemeralVmFailureFromError(error))
         return removeEphemeralVmRuntimeSshTarget({
           userDataPath,
           runtime: failed,

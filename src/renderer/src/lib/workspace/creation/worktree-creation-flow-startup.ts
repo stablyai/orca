@@ -74,5 +74,8 @@ export function getInitialWorktreeCreationPhase(
   if (request.hookPreparation) {
     return 'preparing'
   }
+  if (request.newContainer) {
+    return 'starting-container'
+  }
   return request.ephemeralVmRecipe && !request.ephemeralVmRuntimeId ? 'provisioning-vm' : 'fetching'
 }

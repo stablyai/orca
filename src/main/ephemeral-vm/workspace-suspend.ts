@@ -1,6 +1,7 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../persistence/loading-store/store'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
+import { isContainerRuntime } from '#shared/container-host/container-host-types'
 import { suspendEphemeralVmRuntime } from './runtime-service'
 import { disconnectRuntimeOwnedSshTarget } from './runtime-ssh'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
@@ -16,7 +17,8 @@ export async function suspendEphemeralVmWorkspace(
   const userDataPath = getAppEnvironment().getPath('userData')
   const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
   const runtime = readRuntime()
-  if (!runtime) {
+  // A container on this computer keeps running, so its agents continue.
+  if (!runtime || isContainerRuntime(runtime)) {
     return
   }
   const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)

@@ -467,6 +467,7 @@
 1 src/main/emulator/simctl-simulator-devices.ts
 1 src/main/environment-doctor/environment-doctor-host.ts
 4 src/main/environment-providers/shell-recipe-driver.ts
+3 src/main/ephemeral-vm/container-workspace-host.ts # same small VM record files as the recipe VMs; runs only when a user creates a container
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
 2 src/main/ephemeral-vm/recipe-vm-asleep.ts
@@ -545,6 +546,7 @@
 1 src/main/ipc/browser/lazy-browser-session-profile-ipc.ts # session-profile charge moved from browser.ts; the module imports on first invoke, so readFileSync never runs at boot
 6 src/main/ipc/cli.ts
 2 src/main/ipc/computer-use-permissions.ts
+1 src/main/ipc/container-hosts.ts # calls container-workspace-host.ts; runs only when a user creates a container
 2 src/main/ipc/custom-app-icon.ts
 1 src/main/ipc/desktop-core-owner-setting-ipc.ts # explicit user toggle of hidden experimental desktop-core-owner.json setting
 22 src/main/ipc/diagnostics.ts

@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { isContainerRuntime } from '#shared/container-host/container-host-types'
 import type { AppState } from '../../types'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
@@ -21,6 +22,8 @@ export type EphemeralVmWorkspaceRuntime = Pick<
 export type EphemeralVmLifecycleSlice = {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
+  /** Servers of the containers that still exist, also of those without an attached workspace. */
+  containerEnvironmentIds: readonly string[]
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -81,6 +84,14 @@ export function projectEphemeralVmWorkspaceRuntimes(
   return byWorkspaceId
 }
 
+function listContainerEnvironmentIds(records: readonly EphemeralVmRuntimeRecord[]): string[] {
+  return records.flatMap((record) =>
+    isContainerRuntime(record) && record.cleanupStatus !== 'succeeded'
+      ? (record.runtimeEnvironmentId ?? [])
+      : []
+  )
+}
+
 function sameRuntimes(
   a: Record<string, EphemeralVmWorkspaceRuntime>,
   b: Record<string, EphemeralVmWorkspaceRuntime>
@@ -116,6 +127,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   EphemeralVmLifecycleSlice
 > = (set) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
+  containerEnvironmentIds: [],
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
     const listRuntimes = window.api?.ephemeralVm?.listRuntimes
@@ -124,16 +136,19 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
     }
     const sequence = ++refreshSequence
     const refresh = (async (): Promise<void> => {
-      const next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
+      const records = await listRuntimes()
+      const next = projectEphemeralVmWorkspaceRuntimes(records)
+      const containerEnvironmentIds = listContainerEnvironmentIds(records)
       // Out-of-order replies must not roll a newer lifecycle status back; a superseded caller
       // settles with the newer read, so it never acts on a store that has not caught up.
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
       set((state) =>
-        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
+        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next) &&
+        state.containerEnvironmentIds.join() === containerEnvironmentIds.join()
           ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next }
+          : { ephemeralVmRuntimesByWorkspaceId: next, containerEnvironmentIds }
       )
     })()
     latestRefresh = refresh

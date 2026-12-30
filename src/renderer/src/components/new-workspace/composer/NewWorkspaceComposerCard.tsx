@@ -32,6 +32,7 @@ import {
   type NewWorkspaceComposerCardProps
 } from './new-workspace-composer-card-props'
 import type { NeedsSetupProjectHostOption } from '../../../lib/workspace/creation/project-host-setup-options'
+import { useNewContainerRunTarget } from './use-new-container-run-target'
 import { connectRunTargetHost } from './connect-run-target-host'
 import { getSshStatusLabel } from './new-workspace-composer-ssh-status'
 import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
@@ -193,6 +194,8 @@ export default function NewWorkspaceComposerCard(
     }
   }, [hasSetLocationOption])
   const { noProjectRunOn } = props
+  const newContainer = useNewContainerRunTarget(props)
+  const createDisabled = props.createDisabled || sparseHasUnsavedChanges
   const shouldShowRunTargetPicker =
     Boolean(noProjectRunOn) ||
     ephemeralVmRecipes.length > 0 ||
@@ -316,7 +319,8 @@ export default function NewWorkspaceComposerCard(
       handleRemoteHostModeChange('wsl')
     },
     handleConnectRunTargetHost: connectRunTargetHost,
-    handleSetLocation
+    handleSetLocation,
+    newContainer
   }
   const showTarget = shouldShowRunTargetPicker && allowsRunTargetPicker(props)
   const projectSection = (
@@ -421,7 +425,7 @@ export default function NewWorkspaceComposerCard(
           nameSection={nameSection}
           memberBranchesSection={memberBranchesSection}
           advancedSection={advancedSection}
-          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+          createDisabled={createDisabled}
         />
       ) : (
         <>
@@ -431,7 +435,7 @@ export default function NewWorkspaceComposerCard(
             {memberBranchesSection}
             <NewWorkspaceComposerAgentSection
               {...props}
-              createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+              createDisabled={createDisabled}
               setupFailed={Boolean(
                 import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
               )}
@@ -441,7 +445,7 @@ export default function NewWorkspaceComposerCard(
           <div className="shrink-0 space-y-1 pt-2.5">
             <NewWorkspaceComposerFooter
               {...props}
-              createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+              createDisabled={createDisabled}
               createDisabledReason={
                 sparseHasUnsavedChanges
                   ? t(

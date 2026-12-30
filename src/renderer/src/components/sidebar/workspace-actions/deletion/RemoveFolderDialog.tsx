@@ -20,6 +20,7 @@ import {
 import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
+import { projectRemovalDeletesContainer } from '@/store/repos/recipe-vm-project-removal'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
@@ -92,6 +93,10 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
         (worktree) =>
           worktree.hostId === hostId && worktree.ephemeralVmCheckoutMode === 'provisioned-root'
       )
+  )
+
+  const deletesContainer = useAppStoreKey('containerEnvironmentIds', (environmentIds) =>
+    projectRemovalDeletesContainer(environmentIds, hostId)
   )
 
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
@@ -186,17 +191,23 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
             'This removes {{name}} from Orca. Its VM recipe determines whether the environment and its files are permanently deleted.',
             { name: NAME_TOKEN }
           )
-        : sshHostLabel
+        : deletesContainer
           ? t(
-              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
-              'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
-              { name: NAME_TOKEN, host: sshHostLabel }
-            )
-          : t(
-              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
-              'This only removes {{name}} from Orca. It is still on your disk.',
+              'containerHost.removeProject',
+              'This removes {{name}} from Orca and deletes its container, with the chats and tools in it. The project files stay on your disk.',
               { name: NAME_TOKEN }
             )
+          : sshHostLabel
+            ? t(
+                'auto.components.sidebar.RemoveFolderDialog.removeDescriptionSsh',
+                'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
+                { name: NAME_TOKEN, host: sshHostLabel }
+              )
+            : t(
+                'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
+                'This only removes {{name}} from Orca. It is still on your disk.',
+                { name: NAME_TOKEN }
+              )
   const [descriptionBeforeName, descriptionAfterName] = description.split(NAME_TOKEN)
 
   const handleConfirm = useCallback(() => {

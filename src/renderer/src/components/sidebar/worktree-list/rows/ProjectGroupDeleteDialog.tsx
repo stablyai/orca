@@ -24,6 +24,8 @@ type ProjectGroupDeleteDialogProps = {
   projectNames: string[]
   /** Removing a contained project can destroy a recipe VM, or that is not known yet. */
   touchesRecipeVm: boolean
+  /** Removing a contained project deletes its container. */
+  deletesContainer?: boolean
   removeContainedProjects: boolean
   onRemoveContainedProjectsChange: (removeContainedProjects: boolean) => void
   onOpenChange: (open: boolean) => void
@@ -38,6 +40,7 @@ export function ProjectGroupDeleteDialog({
   projectCount,
   projectNames,
   touchesRecipeVm,
+  deletesContainer = false,
   removeContainedProjects,
   onRemoveContainedProjectsChange,
   onOpenChange,
@@ -181,6 +184,9 @@ export function ProjectGroupDeleteDialog({
                         'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
                         'Project folders on disk are not deleted.'
                       )}
+                  {deletesContainer
+                    ? ` ${t('containerHost.removeProjectsNote', 'Orca also deletes the containers of these projects, with their chats and tools.')}`
+                    : null}
                 </span>
               </span>
             </div>

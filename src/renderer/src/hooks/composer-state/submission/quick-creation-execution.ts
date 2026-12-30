@@ -45,6 +45,7 @@ export function useQuickCreationExecution(
   const {
     ephemeralVmRecipes,
     ephemeralVmsEnabled,
+    newContainerSelected,
     selectedEphemeralVmRecipeId,
     selectedRepoAgentLaunchFact,
     selectedRepoExecutionHostId,
@@ -149,6 +150,8 @@ export function useQuickCreationExecution(
         selectedWorkspaceTarget
       )
 
+      const newContainer = newContainerSelected || undefined
+
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
       const launch = quickLaunchRoutes(useAppStore.getState(), {
         agent,
@@ -156,9 +159,11 @@ export function useQuickCreationExecution(
         workspace: {
           kind: selectedRepoIsGit ? 'git-worktree' : 'folder',
           repoId,
-          executionHostId: ephemeralVmRecipe
-            ? 'runtime:pending-ephemeral-vm'
-            : (workspaceRunContext?.hostId ?? selectedRepoExecutionHostId ?? undefined)
+          // Neither host exists yet, so nothing is known about its chats.
+          executionHostId:
+            ephemeralVmRecipe || newContainer
+              ? 'runtime:pending-ephemeral-vm'
+              : (workspaceRunContext?.hostId ?? selectedRepoExecutionHostId ?? undefined)
         },
         prompt: quickDraftPrompt ?? quickPrompt,
         promptDelivery
@@ -193,8 +198,10 @@ export function useQuickCreationExecution(
       const request = buildQuickCreationRequest({
         repoId,
         ephemeralVmRecipe,
+        newContainer,
         indeterminateProgress:
-          Boolean(activeEphemeralVmRecipeId) || selectedRepoTarget?.kind === 'environment',
+          Boolean(activeEphemeralVmRecipeId || newContainer) ||
+          selectedRepoTarget?.kind === 'environment',
         taskSourceContext,
         linkedWorkItem: submitLinkedWorkItem,
         workspaceRunContext,
@@ -300,6 +307,7 @@ export function useQuickCreationExecution(
       isSubmissionCancelled,
       linkedGitLabIssue,
       linkedGitLabMR,
+      newContainerSelected,
       onCreated,
       parentWorktreeId,
       prepareQuickSubmit,

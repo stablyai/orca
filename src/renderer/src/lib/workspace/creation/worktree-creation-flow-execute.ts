@@ -141,7 +141,7 @@ export async function executeWorktreeCreation(
       creationId,
       originView,
       formatWorkspaceCreateError(error),
-      preparedRequest.ephemeralVmRecipe ? request : undefined
+      preparedRequest.ephemeralVmRecipe || request.newContainer ? request : undefined
     )
     return
   }

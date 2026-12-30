@@ -129,7 +129,8 @@ function addPendingCreation(
   const loaderVisible = !(
     isInstantFolderWorktreeCreation(store, request) &&
     phase !== 'preparing' &&
-    phase !== 'provisioning-vm'
+    phase !== 'provisioning-vm' &&
+    phase !== 'starting-container'
   )
   store.beginPendingWorktreeCreation(
     {

@@ -63,6 +63,24 @@ export function ConnectHostButton({
   )
 }
 
+export function InstallButton({ onInstall }: { onInstall: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs-compact"
+      className="ml-auto -my-[2px] shrink-0 self-center"
+      onClick={(event) => {
+        event.stopPropagation()
+        onInstall()
+      }}
+    >
+      {t('containerHost.install', 'Install')}
+    </Button>
+  )
+}
+
 export function SetLocationButton({
   hostLabel,
   onSetLocation

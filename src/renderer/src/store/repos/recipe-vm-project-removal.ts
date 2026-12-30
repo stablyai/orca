@@ -5,6 +5,8 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isContainerRuntime } from '#shared/container-host/container-host-types'
+import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import type { AppState } from '../types'
 import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
@@ -56,6 +58,15 @@ export function projectRemovalMayDestroyRecipeVm(
   )
 }
 
+/** True when removing the project from this host deletes a container. */
+export function projectRemovalDeletesContainer(
+  containerEnvironmentIds: AppState['containerEnvironmentIds'],
+  ownerHostId: ExecutionHostId | null
+): boolean {
+  const host = parseExecutionHostId(ownerHostId)
+  return host?.kind === 'runtime' && containerEnvironmentIds.includes(host.environmentId)
+}
+
 /** Destroy backing recipe VM before project removal to prevent leaks. Return false synchronously without a VM; resolve true if VM destruction also removed the owning managed server/catalog. */
 export function destroyRecipeVmBeforeProjectRemoval(
   state: Pick<AppState, 'runtimeEnvironments' | 'worktreesByRepo'>,
@@ -65,9 +76,35 @@ export function destroyRecipeVmBeforeProjectRemoval(
 ): Promise<boolean> | false {
   const targets = getRecipeVmRemovalTargets(state, ownerRepo, ownerHostId)
   if (!targets) {
-    return false
+    const host = parseExecutionHostId(ownerHostId)
+    if (host?.kind !== 'runtime') {
+      return false
+    }
+    const environment = state.runtimeEnvironments.find((entry) => entry.id === host.environmentId)
+    // Projects can show before the server list loads, so an unlisted server can be a container.
+    const mayBeContainer = !environment || environment.source === 'ephemeral-vm'
+    return mayBeContainer && destroyContainer(host.environmentId)
   }
   return destroyRecipeVm(ownerHostId, workspaceIds, targets.knownServerTarget, targets.directTarget)
+}
+
+/** A container belongs to one workspace, so nothing uses it after the removal of its project. */
+async function destroyContainer(environmentId: string): Promise<boolean> {
+  const container = (await window.api.ephemeralVm.listRuntimes()).find(
+    (runtime) =>
+      isContainerRuntime(runtime) &&
+      runtime.runtimeEnvironmentId === environmentId &&
+      runtime.cleanupStatus !== 'succeeded'
+  )
+  if (!container) {
+    return false
+  }
+  const cleaned = await window.api.ephemeralVm.cleanup({ runtimeId: container.id })
+  if (cleaned.cleanupStatus !== 'succeeded') {
+    throw new Error(`The container could not be deleted. ${cleaned.cleanupLastError ?? ''}`.trim())
+  }
+  await refreshRuntimeEnvironmentCatalog()
+  return true
 }
 
 async function destroyRecipeVm(

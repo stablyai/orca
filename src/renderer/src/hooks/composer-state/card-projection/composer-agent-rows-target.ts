@@ -20,6 +20,7 @@ export function resolveComposerAgentRows(
     repoId,
     ephemeralVmsEnabled,
     selectedEphemeralVmRecipeId,
+    newContainerSelected,
     selectedRepoRuntimeEnvironmentId,
     selectedRepoConnectionId,
     selectedWorkspaceTarget,
@@ -41,7 +42,7 @@ export function resolveComposerAgentRows(
         }
       : null
   }
-  if (!repoId || (ephemeralVmsEnabled && selectedEphemeralVmRecipeId)) {
+  if (!repoId || newContainerSelected || (ephemeralVmsEnabled && selectedEphemeralVmRecipeId)) {
     return null
   }
   const runtimeEnvironmentId = selectedRepoRuntimeEnvironmentId?.trim() || null

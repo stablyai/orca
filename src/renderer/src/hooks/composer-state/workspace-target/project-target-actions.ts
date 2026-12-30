@@ -1,5 +1,8 @@
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ComposerGroups } from '../composer-groups'
@@ -50,8 +53,12 @@ export function useProjectTargetActions(
     setSelectedProjectHostSetupOverrideId,
     userSelectedHostRef
   } = groups.initialTargetState
-  const { isProjectGroupTarget, projectOptions, selectedWorkspaceTarget } =
-    groups.runtimeTargetSelection
+  const {
+    isProjectGroupTarget,
+    projectOptions,
+    selectedWorkspaceTarget,
+    setNewContainerProjectId
+  } = groups.runtimeTargetSelection
   const { linkedWorkItem, setLinkedTaskSourceContext, setLinkedWorkItem, setRepoId } =
     groups.sourceContextState
   const {
@@ -81,6 +88,7 @@ export function useProjectTargetActions(
       const nextSourceRepo = getFolderSourceRepos(sourceRepos, sourceGroups, group)[0]
       smartSourceSelectionRef.current = null
       setSelectedProjectGroupId(group.id)
+      setNewContainerProjectId(null)
       setProjectError(null)
       setCreateError(null)
       setRepoId(nextSourceRepo?.id ?? '')
@@ -105,6 +113,7 @@ export function useProjectTargetActions(
     },
     [
       linkedWorkItem,
+      setNewContainerProjectId,
       setRepoId,
       setSelectedProjectGroupId,
       setProjectError,
@@ -174,10 +183,17 @@ export function useProjectTargetActions(
       // Why: hosts can share a repo id, and sparse and start-from picks belong to one host.
       const needsReset = (hostId: ExecutionHostId): boolean =>
         isProjectGroupTarget || !sameExecutionHostId(hostId, currentHostId)
+      // The repo id alone does not tell the host, so handleRepoChange cannot see this.
+      const clearContainerOffThisHost = (hostId: ExecutionHostId): void => {
+        if (hostId !== LOCAL_EXECUTION_HOST_ID) {
+          setNewContainerProjectId(null)
+        }
+      }
       const option = projectOptions.find((candidate) => candidate.id === projectId)
       const checkout = option?.kind === 'project' ? option.checkout : undefined
       if (checkout) {
         userSelectedHostRef.current = true
+        clearContainerOffThisHost(checkout.hostId)
         handleRepoChange(checkout.repoId, { forceResetStartFrom: needsReset(checkout.hostId) })
         // After handleRepoChange, which clears the override; a same-host sibling checkout needs the exact setup.
         setSelectedProjectHostSetupOverrideId(checkout.projectHostSetupId)
@@ -207,6 +223,7 @@ export function useProjectTargetActions(
       if (runOnHostId === nextResolution.target.hostId) {
         userSelectedHostRef.current = true
       }
+      clearContainerOffThisHost(nextResolution.target.hostId)
       handleRepoChange(nextResolution.target.repoId, {
         forceResetStartFrom: needsReset(nextResolution.target.hostId)
       })
@@ -236,6 +253,7 @@ export function useProjectTargetActions(
       projects,
       repos,
       selectedWorkspaceTarget,
+      setNewContainerProjectId,
       userSelectedHostRef,
       workspaceHostScope,
       setSelectedProjectGroupId,
