@@ -2553,17 +2553,6 @@
         "disabledAfterFailure": "도우미 시작에 실패하여 이 버전에서는 자동으로 일시 중지되었습니다. 다시 시도하려면 켜세요.",
         "stayOnStandard": "표준 런타임 계속 사용"
       },
-      "slackQuestionCards": {
-        "title": "Bots용 Slack 질문 카드",
-        "description": "항목에 답변이 필요하면 Bots가 Slack에서 카드로 질문합니다.",
-        "kw": {
-          "slack": "슬랙",
-          "question": "질문",
-          "cards": "카드",
-          "bots": "봇",
-          "items": "항목"
-        }
-      },
       "shallowCloneRepack": {
         "title": "얕은 클론에서 Git 스토리지 정리",
         "description": "부분 기록이 있는 클론에 Git 팩 파일이 너무 많이 쌓이면 이를 합쳐 Git이 빠르게 유지되도록 합니다. Orca는 전체 클론에서 이미 이 작업을 수행합니다. Git 2.56 이상이 필요합니다.",
@@ -9011,6 +9000,9 @@
               "legacy": {
                 "unverified": "이전 호스트 런타임이 터미널 종료를 확인하지 못해 워크스페이스를 열어 두었습니다. 호스트를 업데이트한 후 다시 시도하세요."
               },
+              "output": {
+                "unsaved": "일부 터미널 출력을 디스크에 저장하지 못해 워크스페이스를 열어 두었습니다. 디스크 여유 공간을 확인한 후 다시 시도하세요."
+              },
               "twin": {
                 "unattributed": "Orca가 이 워크스페이스의 터미널을 실행하는 호스트를 확인하지 못해 워크스페이스를 열어 두었습니다. 호스트를 다시 연결한 후 다시 시도하세요."
               },
@@ -9860,6 +9852,7 @@
         "AgentsPane": {
           "d83834f5e6": "설치된 에이전트 감지 중…",
           "024bd95089": "에이전트",
+          "e8da2af684": "설치 가능",
           "ed3e110e61": "감지됨",
           "02e0143be5": "설치됨",
           "f9f127d664": "실행 파일, 실행 인수 및 환경을 사용자 지정합니다.",
@@ -11764,7 +11757,7 @@
                 "zai": "zai",
                 "zhipu": "zhipu",
                 "bigmodel": "bigmodel",
-                "codingPlan": "코딩 계획",
+                "codingPlan": "코딩 플랜",
                 "rateLimit": "속도 제한"
               },
               "0db9d0465f": "GLM Coding Plan"
@@ -11916,7 +11909,7 @@
             "2ee4810f38": "GitHub",
             "0d5a74b606": "작업",
             "9a248333c7": "왼쪽 사이드바 상단에 작업 버튼을 표시합니다.",
-            "a895d0f938": "상표",
+            "a895d0f938": "브랜드",
             "51f957ce39": "이름",
             "36e006efc1": "앱",
             "bed343b03e": "제목 표시줄",
@@ -12677,9 +12670,9 @@
             "71905435dd": "x11",
             "7059cfb00a": "클립보드",
             "c4440c3986": "붙여넣기",
-            "5fb84ba77f": "가운데 마우스",
+            "5fb84ba77f": "마우스 가운데 버튼",
             "31ba58c8ae": "가운데 클릭",
-            "de51e18ee9": "기본 선택",
+            "de51e18ee9": "선택 클립보드",
             "e5cd0e7a46": "선택",
             "e25165320e": "편집",
             "b51d47ceb7": "입력",
@@ -12756,7 +12749,7 @@
             "search": {
               "2348045036": "Orca가 기본적으로 여는 에뮬레이터 기기를 선택합니다.",
               "2bb2e09225": "모바일 스킬",
-              "bbe4267416": "에뮬레이터 유형",
+              "bbe4267416": "에뮬레이터 입력",
               "64494f03c3": "에뮬레이터 연결",
               "6f728f1456": "에뮬레이터 탭",
               "f8b871d655": "에이전트 CLI",
@@ -12883,7 +12876,7 @@
             "c718793e95": "내장 소리, 시스템 소리 또는 로컬 오디오 파일을 사용합니다.",
             "4ada6bfde9": "필터링",
             "fa60d8e4ab": "억제",
-            "a4c3b29a3c": "집중된",
+            "a4c3b29a3c": "포커스 중",
             "7247b97a31": "Orca에서 활성 워크트리를 보고 있을 때는 알림을 보내지 않습니다.",
             "a2ab73b325": "주목",
             "ae0487f8fd": "벨",
@@ -12949,7 +12942,7 @@
             "5854a5c752": "ci",
             "69637f4dc4": "orca_telemetry_disabled",
             "058550f6bc": "do_not_track",
-            "83a6cd79b3": "추적하지 마세요",
+            "83a6cd79b3": "추적 안 함",
             "f7a2d9f137": "텔레메트리 전송을 비활성화하는 환경 변수입니다.",
             "e058a3c98d": "텔레메트리 환경 변수",
             "1686c07fee": "지원",
@@ -13426,7 +13419,7 @@
               "wcag": "wcag",
               "powerline": "Powerline",
               "statusline": "상태 표시줄",
-              "dim": "어둑한",
+              "dim": "흐리게",
               "colors": "색상",
               "26ffe2edb6": "색상 대비"
             },
@@ -14832,7 +14825,7 @@
           "keywordShare": "공유",
           "keywordBundle": "묶음",
           "keywordLink": "링크",
-          "keywordUnlisted": "비공개",
+          "keywordUnlisted": "공개 목록에 표시되지 않음",
           "keywordRevoke": "무효화",
           "ca754fefa1": "스킬 공유",
           "57e360b791": "스킬에서 관리",
@@ -19328,8 +19321,6 @@
           "d34a2021c8": "제목 2",
           "abb5100a3d": "제목 1",
           "b462641ed2": "본문 텍스트",
-          "91a843fb43": "더 많은 블록",
-          "2cd9e0bbb3": "제목",
           "b05e14620d": "제목 4",
           "6bbf827ef5": "제목 5",
           "d1bbf9a835": "접을 수 있는 섹션"
@@ -20235,8 +20226,6 @@
             "3ccd29d771": "{{value0}} 프로필로 전환됨",
             "569bce8eb1": "생성",
             "bf648471c5": "만드는 중…",
-            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
-            "d6a1f5e4c3b2_other": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다.",
             "zoom": "확대/축소",
             "zoomOut": "축소",
             "zoomIn": "확대",
@@ -20246,9 +20235,7 @@
             "appearanceLight": "밝게",
             "appearanceDark": "어둡게",
             "fitWidth": "너비에 맞춤",
-            "zoomPercent": "확대/축소 {{value0}}%",
-            "c5f0e4d3b2a1_one": "{{value1}} ({{value2}})에서 {{value0}}개의 쿠키를 가져왔습니다.",
-            "d6a1f5e4c3b2_one": "{{value1}}에서 {{value0}}개의 쿠키를 가져왔습니다."
+            "zoomPercent": "확대/축소 {{value0}}%"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "AI에 첨부",
@@ -27048,7 +27035,8 @@
         "installCanceled": "설치가 취소되었습니다",
         "manifestV2Unsupported": "Manifest V2 확장 프로그램은 더 이상 지원되지 않습니다",
         "onlyChromeWebStore": "Chrome Web Store 확장 프로그램만 가져올 수 있습니다",
-        "turnedOff": "설정에서 브라우저 확장 프로그램이 꺼져 있습니다."
+        "turnedOff": "설정에서 브라우저 확장 프로그램이 꺼져 있습니다.",
+        "alreadyDisabled": "이미 설치되었습니다. 확장 프로그램에서 켜세요."
       },
       "historyNotFound": "{{browser}}에서 방문 기록을 찾을 수 없습니다.",
       "historyPermissionDenied": "macOS가 {{browser}} 방문 기록 접근을 거부했습니다. 시스템 설정에서 Orca에 전체 디스크 접근 권한을 부여하세요.",
@@ -27065,7 +27053,13 @@
       "cookiesPartitionSkipped_one": "쿠키 {{count}}개에 읽을 수 없는 사이트 파티션이 있어 건너뛰었습니다.",
       "cookiesUndecryptable_one": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
       "passwordsUndecryptableCsvHint_one": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
-      "detectFailed": "설치된 브라우저를 찾지 못했습니다."
+      "detectFailed": "설치된 브라우저를 찾지 못했습니다.",
+      "folder": {
+        "expired": "계속하려면 프로필 폴더를 다시 선택하세요."
+      },
+      "files": {
+        "expired": "계속하려면 내보낸 파일을 다시 선택하세요."
+      }
     },
     "passkey": {
       "notice": {
@@ -28544,6 +28538,7 @@
       "removeTitle": "관리 계정을 삭제할까요?",
       "removeFilesInUse": "다른 프로그램이 아직 이 계정의 파일을 사용 중입니다. 해당 프로그램을 닫고 다시 시도하세요.",
       "removeOpenCode": "이 계정에서 실행 중인 OpenCode 채팅이 중지됩니다. 채팅은 그대로 유지되며 다른 로그인 계정에서 이어집니다.",
+      "removeOpenCodeTerminalHistory": "이 계정의 OpenCode 터미널에서 나눈 대화는 삭제됩니다.",
       "systemHistory": "이 경우 OpenCode는 이 컴퓨터의 로컬 기록에 채팅을 저장합니다.",
       "removeDescription": "먼저 이 프로필을 사용하는 에이전트를 중지하세요. 삭제하면 저장된 자격 증명과 대화 데이터가 지워집니다. 시스템 로그인은 변경되지 않습니다.",
       "cancel": "취소"
@@ -28962,6 +28957,7 @@
       "sharedWindowsHistory": "Orca가 선택한 계정으로 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 새 Codex 패널을 여세요.",
       "title": "Codex 계정 전환됨",
       "keepOld": "이전 유지",
+      "unavailable": "여기서는 다시 시작할 수 없습니다. 새 계정을 사용하려면 새 터미널을 열고 거기서 Codex를 시작하세요. 이 터미널에서 계속하려면 ‘{{keepOld}}’를 선택하세요.",
       "heldProgram": "{{workspace}}의 터미널에서 {{program}}이(가) 실행 중입니다. 아무것도 중지하지 않았습니다.",
       "heldShell": "{{workspace}}의 터미널에서 다른 프로그램이나 셸이 아직 실행 중입니다. 아무것도 중지하지 않았습니다.",
       "heldTitleMany": "터미널 {{count}}개를 다시 시작하지 않았습니다",
@@ -29485,6 +29481,11 @@
       "batchRow": "<branch/>: <reason/>",
       "moreCount_one": "+{{count}}개 더 보기"
     },
+    "branchRestored": "Git이 \"{{branch}}\" 브랜치의 마지막 커밋을 복원했습니다",
+    "branchReflogWarning": "이전 reflog 항목이 사라졌을 수 있습니다.",
+    "branchMissing": "로컬 브랜치 \"{{branch}}\"이(가) 없습니다",
+    "branchRecoveryUnconfirmed": "\"{{branch}}\"의 복구를 확인하지 못했습니다",
+    "keepLastCommit": "마지막으로 알려진 커밋을 유지하려면 {{head}}에서 새 브랜치를 만드세요.",
     "reviewKeptBranches": "보존된 브랜치 검토",
     "reviewKeptBranchesWarning": "브랜치를 삭제하면 병합되지 않은 커밋이 사라질 수 있습니다.",
     "protectedBranchLabel": "보호됨",
@@ -30621,7 +30622,8 @@
       "importGhosttyConfig": "Ghostty 설정 가져오기",
       "importKittyConfig": "Kitty 설정 가져오기",
       "pickAppIcon": "앱 아이콘 선택",
-      "appIconImage": "앱 아이콘 이미지"
+      "appIconImage": "앱 아이콘 이미지",
+      "browserProfileFolder": "브라우저 프로필 폴더 선택"
     },
     "pet": {
       "openOrca": "Orca 열기",
@@ -36198,7 +36200,8 @@
       },
       "published": {
         "add": "{{name}}이(가) 게시되었습니다. 팀에 추가하거나 직접 메시지를 보내세요.",
-        "cantAdd": "찾을 수 없거나 추가할 수 없나요? Teams 관리자가 {{name}}을(를) 사람들이 사용할 수 있게 해야 하며, 일부 회사에서는 팀 소유자만 앱을 추가할 수 있습니다."
+        "cantAdd": "찾을 수 없거나 추가할 수 없나요? Teams 관리자가 {{name}}을(를) 사람들이 사용할 수 있게 해야 하며, 일부 회사에서는 팀 소유자만 앱을 추가할 수 있습니다.",
+        "wait": "{{name}}이(가) 바로 답하지 않을 수 있습니다. Teams에서 새 앱이 모든 사람에게 작동하기까지 최대 하루가 걸릴 수 있습니다."
       },
       "openInTeams": "Teams에서 열기",
       "unknown": "Orca가 Teams에서 {{name}}을(를) 확인할 수 없습니다.",

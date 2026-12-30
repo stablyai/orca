@@ -2628,17 +2628,6 @@
           "startup": "inicio"
         }
       },
-      "slackQuestionCards": {
-        "title": "Tarjetas de preguntas de Slack para Bots",
-        "description": "Cuando un elemento requiere tu respuesta, los bots te envían una pregunta en una tarjeta de Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "pregunta",
-          "cards": "tarjetas",
-          "bots": "bots",
-          "items": "elementos"
-        }
-      },
       "shallowCloneRepack": {
         "title": "Ordenar el almacenamiento de Git en clones superficiales",
         "description": "Combina los archivos pack de Git cuando un clon con historial parcial acumula demasiados, para que Git siga siendo rápido. Orca ya lo hace con los clones completos. Requiere Git 2.56 o posterior.",
@@ -9214,6 +9203,9 @@
               "legacy": {
                 "unverified": "La versión antigua del entorno de ejecución del host no pudo confirmar el cierre de las terminales. El espacio de trabajo se mantuvo abierto; actualiza el host y vuelve a intentarlo."
               },
+              "output": {
+                "unsaved": "No se pudo guardar en el disco parte de la salida de las terminales, por lo que el espacio de trabajo se mantuvo abierto. Comprueba el espacio libre en disco y vuelve a intentarlo."
+              },
               "twin": {
                 "unattributed": "Orca no pudo determinar qué host ejecuta las terminales de este espacio de trabajo, por lo que el espacio de trabajo se mantuvo abierto. Vuelve a conectar sus hosts e inténtalo de nuevo."
               },
@@ -12371,7 +12363,7 @@
             "a7a07d5415": "editor",
             "8dd4805991": "archivo",
             "68d1db8929": "markdown",
-            "90425d313c": "cambio",
+            "90425d313c": "Mayús",
             "linkRoutingModifier": {
               "routing": "enrutamiento",
               "modifier": "modificador",
@@ -12409,7 +12401,7 @@
             "72b4b89970": "motor",
             "16bd69cd82": "buscar",
             "0628d5943b": "Busca desde la barra de direcciones cuando escribes texto en lugar de una URL.",
-            "4596a52cf7": "aterrizaje",
+            "4596a52cf7": "página de inicio",
             "5164c47e31": "en blanco",
             "4fda4fb066": "URL",
             "0dbb1eaf4e": "página principal",
@@ -12789,7 +12781,7 @@
             "replace": "reemplazar",
             "explorer": "explorador",
             "italic": "cursiva, itálico",
-            "browsing": "hojeada",
+            "browsing": "navegación",
             "collapseUnchangedDesc": "Muestra los cambios con las líneas que los rodean. Expande las líneas ocultas según necesites. Ver todos los cambios siempre contrae las líneas sin cambios.",
             "collapseUnchangedKw": "colapsar",
             "hideUnchangedKw": "ocultar sin cambios",
@@ -19627,8 +19619,6 @@
           "d34a2021c8": "Título 2",
           "abb5100a3d": "Título 1",
           "b462641ed2": "Texto del cuerpo",
-          "91a843fb43": "Más bloques",
-          "2cd9e0bbb3": "Encabezados",
           "b05e14620d": "Título 4",
           "6bbf827ef5": "Título 5",
           "d1bbf9a835": "Sección plegable"
@@ -20547,13 +20537,7 @@
             "4d2f9f13a7": "No se pudo crear el perfil.",
             "3ccd29d771": "Cambiado al perfil {{value0}}",
             "569bce8eb1": "Crear",
-            "bf648471c5": "Creando…",
-            "c5f0e4d3b2a1_one": "Se importó {{value0}} cookie de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "Se importaron {{value0}} cookies de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "Se importaron {{value0}} cookies de {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "Se importó {{value0}} cookie de {{value1}}.",
-            "d6a1f5e4c3b2_many": "Se importaron {{value0}} cookies de {{value1}}.",
-            "d6a1f5e4c3b2_other": "Se importaron {{value0}} cookies de {{value1}}."
+            "bf648471c5": "Creando…"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "Adjuntar a IA",
@@ -27523,7 +27507,8 @@
         "installCanceled": "Se canceló la instalación",
         "manifestV2Unsupported": "Las extensiones Manifest V2 ya no son compatibles",
         "onlyChromeWebStore": "Solo se pueden importar extensiones de Chrome Web Store",
-        "turnedOff": "Las extensiones del navegador están desactivadas en Ajustes."
+        "turnedOff": "Las extensiones del navegador están desactivadas en Ajustes.",
+        "alreadyDisabled": "Ya está instalada. Actívala en Extensiones."
       },
       "historyNotFound": "No se encontró historial de navegación en {{browser}}.",
       "historyPermissionDenied": "macOS denegó el acceso al historial de {{browser}}. Concede Acceso total al disco a Orca en Ajustes del Sistema.",
@@ -27535,7 +27520,13 @@
       "passwordsUndecryptableCsvHint_one": "No se pudo descifrar {{count}} contraseña guardada. Exporta un archivo CSV desde {{browser}} para importarla.",
       "passwordsUndecryptableCsvHint_many": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
       "passwordsUndecryptableCsvHint_other": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
-      "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}."
+      "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}.",
+      "folder": {
+        "expired": "Vuelve a elegir la carpeta del perfil para continuar."
+      },
+      "files": {
+        "expired": "Elige de nuevo el archivo exportado para continuar."
+      }
     },
     "passkey": {
       "notice": {
@@ -28075,6 +28066,7 @@
       "removeTitle": "¿Eliminar la cuenta administrada?",
       "removeFilesInUse": "Otro programa sigue usando los archivos de esta cuenta. Ciérralo y vuelve a intentarlo.",
       "removeOpenCode": "Se detendrán los chats de OpenCode en curso en esta cuenta. Tus chats se conservarán y continuarán con otra cuenta.",
+      "removeOpenCodeTerminalHistory": "Se eliminarán las conversaciones de las terminales de OpenCode de esta cuenta.",
       "systemHistory": "OpenCode los guardará entonces en el historial propio de este equipo.",
       "removeDescription": "Detén primero los agentes que usan este perfil. Al eliminarlo se borran sus credenciales y conversaciones guardadas. Tu inicio de sesión del sistema no cambia.",
       "cancel": "Cancelar"
@@ -29056,6 +29048,7 @@
       "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con la cuenta seleccionada. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex.",
       "title": "Cuenta de Codex cambiada",
       "keepOld": "Mantener anterior",
+      "unavailable": "Reiniciar no está disponible aquí. Para usar la cuenta nueva, abre una terminal nueva e inicia Codex allí. Elige «{{keepOld}}» para continuar en esta.",
       "heldProgram": "{{program}} se está ejecutando en su terminal en {{workspace}}. No se detuvo nada.",
       "heldShell": "Todavía hay otro programa o shell ejecutándose en su terminal en {{workspace}}. No se detuvo nada.",
       "heldTitleMany": "No se reiniciaron {{count}} terminales",
@@ -30159,6 +30152,11 @@
       "retry": "Reintentar",
       "batchRow": "<branch/>: <reason/>"
     },
+    "branchRestored": "Git restauró la punta de «{{branch}}»",
+    "branchReflogWarning": "Es posible que se hayan perdido entradas anteriores del reflog.",
+    "branchMissing": "La rama local «{{branch}}» no existe",
+    "branchRecoveryUnconfirmed": "No se pudo confirmar la recuperación de «{{branch}}»",
+    "keepLastCommit": "Para conservar su último commit conocido, crea una nueva rama en {{head}}.",
     "reviewKeptBranches": "Revisar las ramas conservadas",
     "reviewKeptBranchesWarning": "Eliminar una rama puede descartar commits no fusionados.",
     "protectedBranchLabel": "Protegida",
@@ -31189,7 +31187,8 @@
       "importGhosttyConfig": "Importar configuración de Ghostty",
       "importKittyConfig": "Importar configuración de Kitty",
       "pickAppIcon": "Elegir icono de la app",
-      "appIconImage": "Imagen del icono de la app"
+      "appIconImage": "Imagen del icono de la app",
+      "browserProfileFolder": "Elegir una carpeta de perfil del navegador"
     },
     "pet": {
       "openOrca": "Abrir Orca",
@@ -36846,7 +36845,8 @@
       },
       "published": {
         "add": "{{name}} está publicado. Añádelo a un equipo o escríbele directamente.",
-        "cantAdd": "¿No lo encuentras o no puedes añadirlo? Tu administrador de Teams tiene que poner {{name}} a disposición de la gente, y en algunas empresas solo el propietario de un equipo puede añadir aplicaciones."
+        "cantAdd": "¿No lo encuentras o no puedes añadirlo? Tu administrador de Teams tiene que poner {{name}} a disposición de la gente, y en algunas empresas solo el propietario de un equipo puede añadir aplicaciones.",
+        "wait": "Puede que {{name}} no responda enseguida. Teams puede tardar hasta un día en hacer que una aplicación nueva funcione para todos."
       },
       "openInTeams": "Abrir en Teams",
       "unknown": "Orca no puede comprobar {{name}} en Teams.",

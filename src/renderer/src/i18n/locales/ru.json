@@ -1148,7 +1148,8 @@
         "installCanceled": "Установка отменена",
         "manifestV2Unsupported": "Расширения Manifest V2 больше не поддерживаются",
         "onlyChromeWebStore": "Можно импортировать только расширения из Chrome Web Store",
-        "turnedOff": "Расширения браузера отключены в Настройках."
+        "turnedOff": "Расширения браузера отключены в Настройках.",
+        "alreadyDisabled": "Уже установлено. Включите в разделе «Расширения»."
       },
       "historyNotFound": "В {{browser}} не найдена история просмотров.",
       "historyPermissionDenied": "macOS запретила доступ к истории {{browser}}. Предоставьте Orca полный доступ к диску в Системных настройках.",
@@ -1162,7 +1163,13 @@
       "passwordsUndecryptableCsvHint_many": "Не удалось расшифровать {{count}} сохранённых паролей. Экспортируйте CSV из {{browser}}, чтобы выполнить импорт.",
       "passwordsUndecryptableCsvHint_other": "Не удалось расшифровать {{count}} сохранённого пароля. Экспортируйте CSV из {{browser}}, чтобы выполнить импорт.",
       "passwordsUnsupportedBrowser": "Пароли нельзя импортировать напрямую из {{browser}}.",
-      "detectFailed": "Не удалось выполнить поиск установленных браузеров."
+      "detectFailed": "Не удалось выполнить поиск установленных браузеров.",
+      "folder": {
+        "expired": "Чтобы продолжить, выберите папку профиля ещё раз."
+      },
+      "files": {
+        "expired": "Выберите экспортированный файл ещё раз, чтобы продолжить."
+      }
     },
     "signInImport": {
       "title": "Импортировать вход на {{site}} из {{browser}}?",
@@ -1398,6 +1405,175 @@
         "turnOn": "Включить",
         "turnOff": "Выключить",
         "toggle": "Использовать интерфейс чата по умолчанию"
+      },
+      "customAcp": {
+        "addButton": "Добавить агента",
+        "title": "Пользовательские ACP-агенты",
+        "description": "Добавляйте агентов из официального реестра ACP или определяйте собственные stdio-коннекторы ACP для интерфейса чата.",
+        "searchAcp": "acp",
+        "searchRegistry": "реестр",
+        "searchCustom": "пользовательский",
+        "searchConnector": "коннектор",
+        "searchBringYourOwn": "свой агент",
+        "errorEnv": "Недопустимая строка переменной окружения: {{line}}. Используйте KEY=value.",
+        "envLabel": "Переменные окружения (необязательно)",
+        "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "iconUrlLabel": "URL значка (необязательно)",
+        "iconUrlPlaceholder": "https://example.com/icon.svg",
+        "fullAccessArgsLabel": "Аргументы полного доступа",
+        "fullAccessArgsPlaceholder": "--always-approve",
+        "fullAccessArgsHelp": "Необязательные дополнительные флаги, добавляемые при запуске в режиме полного доступа.",
+        "loginCommandLabel": "Команда входа",
+        "loginCommandPlaceholder": "vibe login",
+        "permissionModesLabel": "ID режимов разрешений ACP, задаваемые агентом (необязательно)",
+        "permissionModesHelp": "Оставьте пустым, чтобы Orca управляла запросами разрешений ACP («Запрашивать разрешение» / «Полный доступ»).",
+        "modeAskPlaceholder": "Запрашивать разрешение (например, default)",
+        "modeAskAria": "ID режима «Запрашивать разрешение»",
+        "modeAcceptEditsPlaceholder": "Разрешать правки (необязательно)",
+        "modeAcceptEditsAria": "ID режима «Разрешать правки»",
+        "modeAutoPlaceholder": "Одобрять за меня (необязательно)",
+        "modeAutoAria": "ID режима Auto",
+        "modeFullAccessPlaceholder": "Полный доступ (например, bypass)",
+        "modeFullAccessAria": "ID режима полного доступа",
+        "errorSaveFailed": "Не удалось сохранить пользовательского ACP-агента.",
+        "editTitle": "Изменить пользовательского ACP-агента",
+        "addTitle": "Добавить пользовательского ACP-агента",
+        "dialogDescription": "Подключите любой stdio-сервер Agent Client Protocol (ACP) к интерфейсу чата Orca.",
+        "nameLabel": "Имя",
+        "namePlaceholder": "Mistral Vibe",
+        "idLabel": "ID",
+        "idPlaceholder": "mistral-vibe-acp",
+        "commandLabel": "Команда",
+        "commandPlaceholder": "vibe-acp",
+        "argsLabel": "Аргументы",
+        "argsPlaceholder": "acp",
+        "envHelp": "По одной паре KEY=value в строке, передаваемой процессу агента.",
+        "advancedLabel": "Дополнительные параметры",
+        "sectionIdentity": "Идентификация",
+        "sectionLaunch": "Запуск",
+        "advancedOptional": "Значок, разрешения, вход",
+        "saveChanges": "Сохранить изменения",
+        "loadFailed": "Не удалось загрузить пользовательских ACP-агентов с {{host}}.",
+        "loading": "Загрузка пользовательских ACP-агентов…",
+        "empty": "Пользовательские ACP-агенты не настроены. Добавьте агента из официального реестра ACP или подключите локальный ACP CLI для использования в интерфейсе чата.",
+        "addedSubsection": "Добавлено через ACP · Интерфейс чата",
+        "statusReady": "Готов",
+        "statusNotFound": "Не найдено",
+        "editAria": "Изменить {{name}}",
+        "editTooltip": "Изменить",
+        "removeAria": "Удалить {{name}}",
+        "removeTooltip": "Удалить",
+        "probeFailed": "Не удалось связаться с ACP-агентом.",
+        "probeTitle": "Проверка соединения",
+        "probing": "Проверка…",
+        "probeButton": "Проверить соединение",
+        "probeConnected": "Рукопожатие ACP выполнено",
+        "probeModels": "Моделей: {{count}}",
+        "probeCommands": "Команд: {{count}}",
+        "probeAuthRequired": "Требуется вход",
+        "probeAddEnv": "Добавить в окружение",
+        "probeUseSignIn": "Использовать вход",
+        "probeGetKey": "Ключ",
+        "probeHint": "Убедитесь, что команда запускается через stdio ACP, и просмотрите указанные модели или способы входа.",
+        "errorName": "Укажите отображаемое имя для этого агента.",
+        "errorIdRequired": "Укажите идентификатор для этого агента.",
+        "errorIdReserved": "«{{id}}» зарезервирован для встроенного агента. Выберите другой id.",
+        "errorIdFormat": "Id должен начинаться с буквы и содержать только буквы, цифры, дефисы или подчёркивания.",
+        "errorIdDuplicate": "Агент с id «{{id}}» уже существует.",
+        "errorCommand": "Укажите исполняемый файл или путь для запуска.",
+        "errorModeAskRequired": "Укажите id режима «Запрашивать разрешение» при настройке режимов разрешений агента.",
+        "errorIconUrl": "URL значка должен быть допустимым URL https://.",
+        "errorInvalid": "Недопустимая конфигурация пользовательского ACP-агента."
+      },
+      "acpRegistry": {
+        "hostUnsupported": "Обновите {{host}}, чтобы просмотреть официальный реестр ACP. Вы всё ещё можете добавить пользовательского агента вручную.",
+        "loadFailed": "Не удалось загрузить официальный реестр ACP.",
+        "unifiedTitle": "Добавить агента",
+        "title": "Добавить агента ACP",
+        "noMatch": "Нет агентов ACP, соответствующих «{{query}}».",
+        "customTitle": "Пользовательский агент",
+        "customHeading": "Добавить пользовательского агента",
+        "modeLabel": "Тип агента",
+        "modeAcp": "Интерфейс чата (ACP)",
+        "modeCli": "Терминал (CLI)",
+        "search": "Поиск в официальном реестре ACP",
+        "loading": "Загрузка официального реестра ACP…",
+        "filterLabel": "Фильтр по категории",
+        "chipAll": "Все",
+        "chipBuiltIn": "Встроенные",
+        "tagBuiltIn": "Встроенный",
+        "captionBuiltIn": "Встроено в Orca",
+        "captionRegistry": "Официальный реестр ACP",
+        "distBinary": "Управляемый бинарный файл",
+        "distNpx": "npx",
+        "distUvx": "uvx",
+        "addFailed": "Не удалось добавить {{name}}.",
+        "hostTarget": "Сервер",
+        "launchCommand": "Команда",
+        "checksumLabel": "SHA-256",
+        "checksumSidecar": "Проверено по сопроводительному файлу .sha256",
+        "pinnedPackage": "Пакет",
+        "checksumSidecarNotice": "Этот издатель не указывает встроенную контрольную сумму SHA-256 в реестре. Orca проверит наличие сопроводительного файла .sha256 перед добавлением и отменит операцию, если он не опубликован.",
+        "managedPackageTrustNotice": "Устанавливает изолированный управляемый пакет {{runner}} на {{host}}, зафиксированный на v{{version}}. Добавляйте только пакеты издателей, которым доверяете.",
+        "envHint": "Необязательные пары KEY=value, передаваемые при запуске. Оставьте пустым, если агент использует собственный вход.",
+        "adding": "Добавление…",
+        "rowManaged": "Управляемый · v{{version}}",
+        "updateTo": "Обновить до v{{version}}",
+        "updatedToast": "{{name}} обновлён до v{{version}}.",
+        "updateFailed": "Не удалось обновить {{name}}."
+      },
+      "customCli": {
+        "hookHintOsc": "Отправляйте OSC 7501 с app={{id}}, чтобы сообщать Orca текущее состояние «работает/простаивает».",
+        "hookHintHttpStatus": "POST JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } на http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH с заголовком X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.",
+        "hookHintClaude": "Orca внедряет свой плагин хуков, совместимый с Claude, и направляет /hook/custom/claude/{{id}}.",
+        "hookHintPi": "Orca устанавливает своё расширение состояния Pi в PI_CODING_AGENT_DIR и направляет /hook/custom/pi/{{id}}.",
+        "hookPresetLabel": "Хуки статуса",
+        "hookNone": "Нет",
+        "hookOsc": "Статус терминала OSC 7501",
+        "hookHttpStatus": "HTTP-вебхук статуса",
+        "hookClaude": "HTTP-хуки, совместимые с Claude",
+        "hookPi": "Расширение, совместимое с Pi",
+        "promptModeLabel": "Передача запроса",
+        "promptStdin": "Вставить после запуска",
+        "promptArgv": "Позиционный аргумент",
+        "promptFlag": "Флаг запроса (например, -p)",
+        "promptFlagInputLabel": "Флаг запроса",
+        "promptFlagPlaceholder": "-p",
+        "detectCmdLabel": "Обнаружить исполняемый файл (необязательно)",
+        "commandPlaceholder": "openhands",
+        "expectedProcessLabel": "Имя процесса (необязательно)",
+        "errorSaveFailed": "Не удалось сохранить пользовательского CLI-агента.",
+        "editTitle": "Изменить пользовательского CLI-агента",
+        "addTitle": "Добавить пользовательского CLI-агента",
+        "dialogDescription": "Запускайте любой терминальный CLI-агент или альтернативный профиль из меню «Новая вкладка» Orca с необязательными хуками статуса.",
+        "presetLabel": "Начать с шаблона (необязательно)",
+        "presetPlaceholder": "Пустой CLI или клон встроенного профиля…",
+        "namePlaceholder": "OpenHands CLI",
+        "idPlaceholder": "openhands",
+        "argsPlaceholder": "--profile work",
+        "envPlaceholder": "CLAUDE_CONFIG_DIR=~/.claude-work",
+        "advancedOptional": "Хуки, запросы, обнаружение, значок",
+        "badgeOsc": "OSC 7501",
+        "badgeHttpStatus": "HTTP-вебхук",
+        "badgeClaudeHooks": "Хуки Claude",
+        "badgePiExtension": "Расширение Pi",
+        "addedSubsection": "Пользовательский CLI · Терминал",
+        "terminalBadge": "Терминал",
+        "presetClaude": "Профиль Claude Code",
+        "presetCodex": "Профиль Codex",
+        "presetPi": "CLI, совместимый с Pi (например, gentle-shell)",
+        "presetOpenHands": "OpenHands CLI",
+        "errorInvalid": "Недопустимая конфигурация пользовательского CLI-агента.",
+        "removed": "{{name}} удалён",
+        "removeFailed": "Не удалось удалить {{name}}",
+        "title": "Пользовательские CLI-агенты",
+        "description": "Настройте пользовательских терминальных CLI/TUI-агентов с необязательным отчётом о состоянии через OSC 7501, хук Claude или расширение Pi.",
+        "searchCli": "cli",
+        "searchTui": "tui",
+        "searchTerminal": "терминал",
+        "searchCustom": "пользовательский",
+        "searchHooks": "хуки",
+        "searchOsc": "osc 7501"
       }
     },
     "terminal": {
@@ -3772,17 +3948,6 @@
           "memory": "память",
           "performance": "производительность",
           "startup": "запуск"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Карточки с вопросами в Slack для Bots",
-        "description": "Когда по элементу нужен ваш ответ, Bots отправляют вопрос в виде карточки в Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "вопрос",
-          "cards": "карточки",
-          "bots": "боты",
-          "items": "элементы"
         }
       },
       "shallowCloneRepack": {
@@ -10528,6 +10693,9 @@
               "legacy": {
                 "unverified": "Устаревшая среда выполнения сервера не смогла подтвердить остановку терминалов. Рабочее пространство осталось открытым; обновите среду выполнения на сервере и повторите попытку."
               },
+              "output": {
+                "unsaved": "Не удалось сохранить на диск часть вывода терминалов, поэтому рабочее пространство осталось открытым. Проверьте свободное место на диске и повторите попытку."
+              },
               "twin": {
                 "unattributed": "Orca не удалось определить, на каком компьютере работают терминалы этого рабочего пространства, поэтому оно осталось открытым. Восстановите подключения к его компьютерам и повторите попытку."
               },
@@ -12615,6 +12783,7 @@
           "4ae8a4a381": "Удалить сервер",
           "connectedNewProjectsRowMenuHint": "Есть подключение к {{value0}}. Чтобы по умолчанию создавать там новые проекты, выберите «Открывать новые проекты здесь» в меню ⋯ этого сервера.",
           "removeDefaultServerRowMenuBlocked": "Новые проекты по умолчанию создаются на этом сервере. Перед его удалением выберите другой сервер по умолчанию через меню ⋯.",
+          "removeForgottenWebDefault": "Удаление этого сервера также отменяет его как сервер по умолчанию для новых проектов.",
           "removeDefaultServerRowMenuDescription": "Сервер выбран по умолчанию для новых проектов. Прежде чем удалить его, измените сервер по умолчанию через меню ⋯. Текущие сессии на сервере продолжат работу.",
           "actionErrors": {
             "connectFailed": "Не удалось подключить сервер.",
@@ -21021,8 +21190,6 @@
           "d34a2021c8": "Заголовок 2",
           "abb5100a3d": "Заголовок 1",
           "b462641ed2": "Основной текст",
-          "91a843fb43": "Другие блоки",
-          "2cd9e0bbb3": "Заголовки",
           "b05e14620d": "Заголовок 4",
           "6bbf827ef5": "Заголовок 5",
           "d1bbf9a835": "Сворачиваемый раздел"
@@ -21942,14 +22109,6 @@
             "3ccd29d771": "Выбран профиль {{value0}}",
             "569bce8eb1": "Создать",
             "bf648471c5": "Создание…",
-            "c5f0e4d3b2a1_one": "Импортирован {{value0}} файл cookie из {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_few": "Импортировано {{value0}} файла cookie из {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "Импортировано {{value0}} файлов cookie из {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "Импортировано {{value0}} файла cookie из {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "Импортирован {{value0}} файл cookie из {{value1}}.",
-            "d6a1f5e4c3b2_few": "Импортировано {{value0}} файла cookie из {{value1}}.",
-            "d6a1f5e4c3b2_many": "Импортировано {{value0}} файлов cookie из {{value1}}.",
-            "d6a1f5e4c3b2_other": "Импортировано {{value0}} файла cookie из {{value1}}.",
             "zoom": "Масштаб",
             "zoomOut": "Уменьшить",
             "zoomIn": "Увеличить",
@@ -28101,6 +28260,7 @@
       "inherit": "Настройка браузера ({{scope}})",
       "deletedOption": "Удалённый профиль",
       "deleted": "Профиль, выбранный для этого проекта, удалён, поэтому новые вкладки следуют настройке браузера.",
+      "loadFailed": "Не удалось загрузить профили браузера с сервера этого проекта.",
       "saveFailed": "Не удалось сохранить профиль браузера. Возможно, Orca на сервере этого проекта нужно обновить."
     },
     "orchestration": {
@@ -29515,6 +29675,7 @@
       "sharedWindowsHistory": "Orca не может безопасно перезапустить Codex с выбранной учётной записью. Нажмите «Перезапустить» ещё раз или откройте новую панель Codex.",
       "title": "Учётная запись Codex изменена",
       "keepOld": "Оставить",
+      "unavailable": "Перезапуск здесь недоступен. Чтобы использовать новую учётную запись, откройте новый терминал и запустите Codex в нём. Выберите «{{keepOld}}», чтобы продолжить в этом.",
       "heldProgram": "В его терминале в {{workspace}} работает {{program}}. Ничего не остановлено.",
       "heldShell": "В его терминале в {{workspace}} ещё работает другая программа или оболочка. Ничего не остановлено.",
       "heldTitleMany": "Терминалы не перезапущены: {{count}}",
@@ -29636,6 +29797,11 @@
       "fileOptionExpandedWithFolder_few": "{{name}}, {{folder}}, {{count}} совпадения, развёрнуто",
       "fileOptionExpandedWithFolder_many": "{{name}}, {{folder}}, {{count}} совпадений, развёрнуто",
       "matchOption": "Строка {{line}}: {{preview}}"
+    },
+    "permanentDelete": {
+      "directory": "Каталог и его содержимое будут удалены безвозвратно. Это действие нельзя отменить.",
+      "file": "Файл будет удалён безвозвратно. Это действие нельзя отменить.",
+      "items": "Выбранные элементы и содержимое всех каталогов будут удалены безвозвратно. Это действие нельзя отменить."
     }
   },
   "sparsePreset": {
@@ -29961,6 +30127,7 @@
       "removeTitle": "Удалить управляемую учётную запись?",
       "removeFilesInUse": "Другая программа всё ещё использует файлы этой учётной записи. Закройте её и повторите попытку.",
       "removeOpenCode": "Текущие чаты OpenCode в этой учётной записи остановятся. Чаты сохранятся и продолжатся в другой учётной записи.",
+      "removeOpenCodeTerminalHistory": "Диалоги из терминалов OpenCode этой учётной записи будут удалены.",
       "systemHistory": "В этом случае OpenCode сохранит их в локальной истории этого компьютера.",
       "removeDescription": "Сначала остановите агентов, использующих этот профиль. Удаление стирает сохранённые учётные данные и данные диалогов. Системный вход не изменится.",
       "cancel": "Отмена"
@@ -30175,7 +30342,12 @@
       "unknown": "Непредвиденная ошибка.",
       "details": "Подробности",
       "retry": "Повторить"
-    }
+    },
+    "branchRestored": "Git восстановил вершину «{{branch}}»",
+    "branchReflogWarning": "Более ранние записи reflog могли исчезнуть.",
+    "branchMissing": "Локальная ветка «{{branch}}» отсутствует",
+    "branchRecoveryUnconfirmed": "Не удалось подтвердить восстановление «{{branch}}»",
+    "keepLastCommit": "Чтобы сохранить последний известный коммит, создайте новую ветку в {{head}}."
   },
   "worktree": {
     "nestedRemoval": {
@@ -31519,7 +31691,8 @@
       "importGhosttyConfig": "Импортировать конфигурацию Ghostty",
       "importKittyConfig": "Импортировать конфигурацию Kitty",
       "pickAppIcon": "Выберите значок приложения",
-      "appIconImage": "Изображение значка приложения"
+      "appIconImage": "Изображение значка приложения",
+      "browserProfileFolder": "Выберите папку профиля браузера"
     },
     "pet": {
       "openOrca": "Открыть Orca",
@@ -37145,7 +37318,8 @@
       },
       "published": {
         "add": "{{name}} опубликован. Добавьте его в команду или напишите ему напрямую.",
-        "cantAdd": "Не можете найти или добавить? Администратор Teams должен открыть доступ к {{name}}, а в некоторых компаниях добавлять приложения может только владелец команды."
+        "cantAdd": "Не можете найти или добавить? Администратор Teams должен открыть доступ к {{name}}, а в некоторых компаниях добавлять приложения может только владелец команды.",
+        "wait": "{{name}} может ответить не сразу. В Teams может пройти до суток, прежде чем новое приложение заработает у всех."
       },
       "openInTeams": "Открыть в Teams",
       "unknown": "Orca не может проверить {{name}} в Teams.",

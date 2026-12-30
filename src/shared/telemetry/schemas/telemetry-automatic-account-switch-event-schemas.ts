@@ -192,7 +192,18 @@ const terminalHolds = {
     'launch_unready',
     'launch_binding'
   ],
-  delivery: ['new_input', 'submit_withheld', 'send_failed']
+  delivery: [
+    'new_input',
+    'submit_withheld',
+    'send_permission',
+    'send_permission_title',
+    'send_permission_hook',
+    'send_permission_screen',
+    'send_plugin_denied',
+    'send_not_writable',
+    'send_after_enter',
+    'send_failed'
+  ]
 } as const
 const terminalHoldReasons = Object.values(terminalHolds).flat()
 export type TerminalHoldReason = (typeof terminalHoldReasons)[number]
@@ -219,6 +230,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
         ])
         .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
+      commands_running: z.boolean().optional(),
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
@@ -349,9 +361,27 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
       kind: z.enum(['add', 'sign_in_again']),
       way: z.enum(['browser', 'copy_link', 'device', 'pasted_code']),
       result: z.enum(RES),
+      reason: z
+        .enum([
+          'cli_missing',
+          'cli_unrunnable',
+          'unsupported_cli',
+          'config_blocked',
+          'wsl_setup',
+          'callback_busy',
+          'link_failed',
+          'network',
+          'process_exit',
+          'taken_over',
+          'identity_missing',
+          'storage',
+          'unknown'
+        ])
+        .optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
+    .refine(({ result, reason }) => result === 'error' || reason === undefined)
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 

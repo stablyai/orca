@@ -99,6 +99,10 @@ export function applyRestoreReserveToState(
     }
   }
   state.publishStateChanged(ports)
+  // A backend may already have subscribers when saved windows arrive from the desktop.
+  if (state.appliedGroups.size) {
+    ports.layout.publishOwnerChange([...state.appliedGroups.keys()])
+  }
 }
 
 function commitImmediateNewProjectWorkspaces(
@@ -170,12 +174,15 @@ export async function runFinishRestore(params: {
   readonly quiesceTimeoutMs: number
   readonly registeredWindowKeys?: ReadonlySet<string>
   readonly groups?: WindowGroupOwnership
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, ports, quiesceTimeoutMs, registeredWindowKeys } = params
-  if (state.frozenForQuit) {
-    return
+  // Only the backend gets another finish request with the desktop's live window list.
+  if (!state.frozenForQuit || !registeredWindowKeys) {
+    state.restoredRecordsByKey.clear()
   }
-  state.restoredRecordsByKey.clear()
+  if (state.frozenForQuit) {
+    return false
+  }
   const registered = registeredWindowKeys ?? new Set(ports.windows.listRegisteredWindowKeys())
   const missingKeys: string[] = []
   for (const windowKey of state.claimsByWindow.keys()) {
@@ -214,6 +221,7 @@ export async function runFinishRestore(params: {
   await runMembershipReconcile({ state, ports, quiesceTimeoutMs })
   // Claims on groups the read layout no longer has drop.
   params.groups?.noteLayoutCommitted()
+  return true
 }
 
 export async function runItemGoneMutation(params: {

@@ -1024,7 +1024,8 @@
         "installCanceled": "Installation wurde abgebrochen",
         "manifestV2Unsupported": "Manifest-V2-Erweiterungen werden nicht mehr unterstützt",
         "onlyChromeWebStore": "Nur Erweiterungen aus dem Chrome Web Store können importiert werden",
-        "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert."
+        "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert.",
+        "alreadyDisabled": "Bereits installiert. Aktiviere sie unter „Erweiterungen“."
       },
       "historyNotFound": "Kein Browserverlauf in {{browser}} gefunden.",
       "historyPermissionDenied": "macOS hat den Zugriff auf den Verlauf von {{browser}} verweigert. Erteile Orca in den Systemeinstellungen den Festplattenvollzugriff.",
@@ -1035,7 +1036,13 @@
       "passwordsUndecryptableCsvHint": "{{count}} gespeicherte Passwörter konnten nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um sie zu importieren.",
       "passwordsUndecryptableCsvHint_one": "{{count}} gespeichertes Passwort konnte nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um es zu importieren.",
       "passwordsUndecryptableCsvHint_other": "{{count}} gespeicherte Passwörter konnten nicht entschlüsselt werden. Exportiere eine CSV-Datei aus {{browser}}, um sie zu importieren.",
-      "passwordsUnsupportedBrowser": "Passwörter können nicht direkt aus {{browser}} importiert werden."
+      "passwordsUnsupportedBrowser": "Passwörter können nicht direkt aus {{browser}} importiert werden.",
+      "folder": {
+        "expired": "Wähle den Profilordner erneut aus, um fortzufahren."
+      },
+      "files": {
+        "expired": "Wähle die exportierte Datei erneut aus, um fortzufahren."
+      }
     },
     "passkey": {
       "notice": {
@@ -3749,17 +3756,6 @@
           "memory": "Speicher",
           "performance": "Leistung",
           "startup": "Start"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Slack-Fragekarten für Bots",
-        "description": "Wenn ein Eintrag deine Antwort erfordert, senden Bots eine Karte mit der Frage in Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "Frage",
-          "cards": "Karten",
-          "bots": "bots",
-          "items": "Einträge"
         }
       },
       "shallowCloneRepack": {
@@ -10219,6 +10215,9 @@
               "legacy": {
                 "unverified": "Die ältere Host-Laufzeitumgebung konnte das Beenden der Terminals nicht bestätigen. Der Arbeitsbereich blieb geöffnet; den Host aktualisieren und erneut versuchen."
               },
+              "output": {
+                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Den freien Speicherplatz prüfen und erneut versuchen."
+              },
               "twin": {
                 "unattributed": "Orca konnte nicht ermitteln, auf welchem Host die Terminals dieses Arbeitsbereichs laufen, daher blieb der Arbeitsbereich geöffnet. Die Hosts erneut verbinden und erneut versuchen."
               },
@@ -14011,7 +14010,7 @@
             "search": {
               "2348045036": "Festlegen, welches Emulator-Gerät Orca standardmäßig öffnet.",
               "2bb2e09225": "Skill für Mobilgeräte",
-              "bbe4267416": "Emulatortyp",
+              "bbe4267416": "Text im Emulator eingeben",
               "64494f03c3": "Emulator verbinden",
               "6f728f1456": "Im Emulator tippen",
               "f8b871d655": "Agenten-CLI",
@@ -20527,8 +20526,6 @@
           "d34a2021c8": "Überschrift 2",
           "abb5100a3d": "Überschrift 1",
           "b462641ed2": "Fließtext",
-          "91a843fb43": "Weitere Blöcke",
-          "2cd9e0bbb3": "Überschriften",
           "b05e14620d": "Überschrift 4",
           "6bbf827ef5": "Überschrift 5",
           "d1bbf9a835": "Einklappbarer Abschnitt"
@@ -21427,10 +21424,6 @@
             "3ccd29d771": "Zum Profil {{value0}} gewechselt",
             "569bce8eb1": "Erstellen",
             "bf648471c5": "Wird erstellt…",
-            "c5f0e4d3b2a1_one": "{{value0}} Cookie aus {{value1}} ({{value2}}) importiert.",
-            "c5f0e4d3b2a1_other": "{{value0}} Cookies aus {{value1}} ({{value2}}) importiert.",
-            "d6a1f5e4c3b2_one": "{{value0}} Cookie aus {{value1}} importiert.",
-            "d6a1f5e4c3b2_other": "{{value0}} Cookies aus {{value1}} importiert.",
             "zoom": "Zoom",
             "zoomOut": "Verkleinern",
             "zoomIn": "Vergrößern",
@@ -28517,6 +28510,7 @@
       "sharedWindowsHistory": "Orca kann Codex nicht sicher mit dem ausgewählten Konto neu starten. Wähle erneut „Neu starten“ oder öffne einen neuen Codex-Bereich.",
       "title": "Codex-Konto gewechselt",
       "keepOld": "Altes behalten",
+      "unavailable": "Neu starten ist hier nicht verfügbar. Um das neue Konto zu verwenden, öffne ein neues Terminal und starte Codex dort. Wähle „{{keepOld}}“, um in diesem weiterzuarbeiten.",
       "heldProgram": "{{program}} läuft in seinem Terminal in {{workspace}}. Es wurde nichts beendet.",
       "heldShell": "In seinem Terminal in {{workspace}} läuft noch ein anderes Programm oder eine andere Shell. Es wurde nichts beendet.",
       "heldTitleMany": "{{count}} Terminals wurden nicht neu gestartet",
@@ -29073,6 +29067,7 @@
       "removeTitle": "Verwaltetes Konto entfernen?",
       "removeFilesInUse": "Ein anderes Programm verwendet noch Dateien dieses Kontos. Schließe es und versuche es erneut.",
       "removeOpenCode": "Laufende OpenCode-Chats mit diesem Konto werden gestoppt. Deine Chats bleiben erhalten und werden mit einer anderen Anmeldung fortgesetzt.",
+      "removeOpenCodeTerminalHistory": "Unterhaltungen aus OpenCode-Terminals dieses Kontos werden gelöscht.",
       "systemHistory": "OpenCode speichert sie dann im lokalen Verlauf dieses Computers.",
       "removeDescription": "Zuerst die Agenten stoppen, die dieses Profil verwenden. Beim Entfernen werden die gespeicherten Anmeldedaten und Gesprächsdaten gelöscht. Die Systemanmeldung bleibt unverändert.",
       "cancel": "Abbrechen"
@@ -29266,6 +29261,11 @@
       "retry": "Erneut versuchen",
       "batchRow": "<branch/>: <reason/>"
     },
+    "branchRestored": "Git hat die Spitze von „{{branch}}“ wiederhergestellt",
+    "branchReflogWarning": "Frühere Reflog-Einträge sind möglicherweise verschwunden.",
+    "branchMissing": "Der lokale Branch „{{branch}}“ fehlt",
+    "branchRecoveryUnconfirmed": "Die Wiederherstellung von „{{branch}}“ konnte nicht bestätigt werden",
+    "keepLastCommit": "Um den letzten bekannten Commit zu behalten, erstelle einen neuen Branch bei {{head}}.",
     "reviewKeptBranches": "Beibehaltene Branches prüfen",
     "reviewKeptBranchesWarning": "Nicht gemergte Commits können beim Löschen eines Branches verloren gehen.",
     "protectedBranchLabel": "Geschützt",
@@ -31015,7 +31015,8 @@
       "importGhosttyConfig": "Ghostty-Konfiguration importieren",
       "importKittyConfig": "Kitty-Konfiguration importieren",
       "pickAppIcon": "App-Symbol auswählen",
-      "appIconImage": "App-Symbolbild"
+      "appIconImage": "App-Symbolbild",
+      "browserProfileFolder": "Browserprofilordner auswählen"
     },
     "pet": {
       "openOrca": "Orca öffnen",
@@ -36058,7 +36059,8 @@
       },
       "published": {
         "add": "{{name}} ist veröffentlicht. Füge ihn einem Team hinzu oder schreib ihm direkt.",
-        "cantAdd": "Du findest ihn nicht oder kannst ihn nicht hinzufügen? Dein Teams-Admin muss {{name}} für andere bereitstellen, und in manchen Firmen dürfen nur Teambesitzer Apps hinzufügen."
+        "cantAdd": "Du findest ihn nicht oder kannst ihn nicht hinzufügen? Dein Teams-Admin muss {{name}} für andere bereitstellen, und in manchen Firmen dürfen nur Teambesitzer Apps hinzufügen.",
+        "wait": "{{name}} antwortet vielleicht nicht sofort. Bei Teams kann es bis zu einem Tag dauern, bis eine neue App für alle funktioniert."
       },
       "openInTeams": "In Teams öffnen",
       "unknown": "Orca kann {{name}} in Teams nicht prüfen.",
