@@ -42,6 +42,8 @@ export type NativeChatTranscriptScroll = {
   scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   /** A reader gesture left the end: the only thing besides a row jump that stops following. */
   readerLeavesEnd: () => void
+  /** Stops following without browsing older history; the result follows again if the end is still there. */
+  holdPlace: () => () => void
   isFollowingEnd: () => boolean
   forwardedGesture: (gesture: ReaderGesture) => void
 }

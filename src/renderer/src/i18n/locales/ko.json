@@ -22776,6 +22776,7 @@
       "loadEarlierFailed": "이전 메시지를 불러올 수 없습니다.",
       "loadEarlierRetry": "다시 시도",
       "loadingEarlierMessages": "이전 메시지 로드 중…",
+      "loadingLatestMessages": "최신 메시지 로드 중…",
       "prompt": {
         "collapse": "축소",
         "expand": "확장"

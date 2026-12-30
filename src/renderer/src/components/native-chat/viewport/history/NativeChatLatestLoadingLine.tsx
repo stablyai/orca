@@ -32,7 +32,7 @@ export function NativeChatLatestLoadingLine({
     <div
       role="status"
       data-native-chat-latest-loading=""
-      className="native-chat-transcript-inset pointer-events-none absolute inset-x-0 bottom-[calc(var(--native-chat-end-room)-30px)] py-0! [[data-transcript-controls]:has([data-native-chat-needs-you-island][data-shown=true])_&]:hidden"
+      className="native-chat-latest-loading native-chat-transcript-inset pointer-events-none absolute inset-x-0 bottom-[calc(var(--native-chat-end-room)-30px)] py-0! [[data-transcript-controls]:has([data-native-chat-needs-you-island][data-shown=true])_&]:hidden"
     >
       <div className="mx-auto flex h-8 w-full max-w-(--chat-content-max-width) items-center px-[5px] text-sm text-chat-foreground-faint">
         {shown

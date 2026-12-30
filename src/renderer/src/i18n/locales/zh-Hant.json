@@ -24096,6 +24096,7 @@
       "loadEarlierFailed": "無法載入較早的訊息。",
       "loadEarlierRetry": "重試",
       "loadingEarlierMessages": "正在載入更早的訊息…",
+      "loadingLatestMessages": "正在載入最新訊息…",
       "railLabel": "你的訊息",
       "railImageMessage": "圖片附件",
       "railEmptyMessage": "訊息",
