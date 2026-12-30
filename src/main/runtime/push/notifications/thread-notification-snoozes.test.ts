@@ -91,6 +91,19 @@ describe('a snooze another computer set', () => {
     ).toBe(false)
   })
 
+  it('alerts for a question that a snooze over an earlier one crossed on its way', () => {
+    const asked = row({ stateStartedAt: now - 500, interactivePrompt: 'Allow mv?' })
+    const snooze = {
+      ...thread,
+      sentAt: now - HOUR,
+      remainingMs: HOUR,
+      requests: ['terminal:first']
+    }
+    const standing = standingRequests(asked)
+    setThreadNotificationSnooze(store, { paneKey: pane, revision: 2, snooze }, { standing })
+    expect(isPhoneFinishSnoozed(store, pane, { state: 'waiting', requests: standing })).toBe(false)
+  })
+
   it('knows a question that already stood, however its sender named it', () => {
     const standing = row({ stateStartedAt: now - 90 * 60 * 1000 })
     expect(threadSnoozeState(saved(), thread, standing, now)).toEqual({ until: now + HOUR })
