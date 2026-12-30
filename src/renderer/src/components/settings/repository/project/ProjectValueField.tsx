@@ -2,8 +2,8 @@ import { useImperativeHandle, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { cn } from '@/lib/class-names'
-import { Input } from '../../../ui/input'
-import { Textarea } from '../../../ui/textarea'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 
 type FieldElement = HTMLInputElement | HTMLTextAreaElement
 
