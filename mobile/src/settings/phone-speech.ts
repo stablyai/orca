@@ -6,7 +6,7 @@ import {
 } from '@orca/expo-two-way-audio'
 import { isSpeechBusyError } from '../platform/speech/native-speech'
 import {
-  loadDictationEnginePreference,
+  loadDictationEnginePreferenceForSettings,
   saveDictationEnginePreference
 } from '../storage/dictation-engine-preference'
 import type { PhoneSpeechStatus } from './phone-speech-status'
@@ -38,5 +38,5 @@ export async function downloadPhoneSpeech(
   }
 }
 
-export const loadSpeechPreference = loadDictationEnginePreference
+export const loadSpeechPreference = loadDictationEnginePreferenceForSettings
 export const saveSpeechPreference = saveDictationEnginePreference

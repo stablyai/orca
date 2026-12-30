@@ -8,7 +8,6 @@ import {
   DICTATION_ENGINE_PREFERENCES,
   type DictationEnginePreference
 } from '../mobile-web-shell/bridge/native-capabilities/bridge-speech-verbs'
-import { DEFAULT_DICTATION_ENGINE_PREFERENCE } from '../storage/dictation-engine-preference'
 import { PHONE_SPEECH_STATUSES, type PhoneSpeechStatus } from './phone-speech-status'
 
 const PROGRESS_POLL_MS = 500
@@ -45,10 +44,10 @@ export async function downloadPhoneSpeech(
 }
 
 export const loadSpeechPreference = async (): Promise<DictationEnginePreference> =>
-  preferenceSchema
-    .catch(DEFAULT_DICTATION_ENGINE_PREFERENCE)
-    .parse(await askAppFor({ action: 'speech-preference' }))
+  preferenceSchema.parse(await askAppFor({ action: 'speech-preference' }))
 
 export async function saveSpeechPreference(value: DictationEnginePreference): Promise<void> {
-  await askApp({ action: 'speech-preference', value })
+  if (!(await askApp({ action: 'speech-preference', value }))) {
+    throw new Error('Could not save dictation preference')
+  }
 }
