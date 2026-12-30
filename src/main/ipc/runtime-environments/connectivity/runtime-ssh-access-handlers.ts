@@ -3,7 +3,7 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   RuntimeSshAccessLinkRequestSchema,
   RuntimeSshAccessUnlinkRequestSchema
-} from '../../../../shared/remote-runtime/host-catalog/runtime-ssh-access'
+} from '#shared/remote-runtime/host-catalog/runtime-ssh-access'
 import {
   linkRuntimeSshAccess,
   unlinkRuntimeSshAccess

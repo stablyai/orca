@@ -1,4 +1,4 @@
-import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/relay/mobile-relay-status'
+import type { MobileRelayStatusDetail } from '#shared/remote-runtime/relay/mobile-relay-status'
 import { mainProcessState as state } from '../main-process-state'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 

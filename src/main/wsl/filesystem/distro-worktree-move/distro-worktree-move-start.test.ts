@@ -101,7 +101,6 @@ beforeEach(() => {
     inDistro: (_distro, path) => path.replace('C:', '/mnt/c').replaceAll('\\', '/'),
     previewProject: async () => ({ projectId: 'p', distro: 'Ubuntu', repos: [], blockers }),
     planDriveLinks: async () => drive,
-    alignLineEndings: vi.fn(async () => void order.push('line endings')),
     readProfileState: async () => saved,
     hasAgentTerminal: async () => false,
     pause: vi.fn(async () => {
@@ -174,10 +173,11 @@ it('also sleeps the terminals of folders inside, and an agent asleep there block
   )
 })
 
-it('writes line endings only when asked, and only once all moved', async () => {
+// Orca may stop right after the branches moved: the next start has to know.
+it('journals the choice of line endings with the move', async () => {
   const worktrees = ['one', 'two'].map(movable)
   await startDistroWorktreeMove(deps, { projectId: 'p', worktrees, alignLineEndings: true })
-  expect(order.slice(-3)).toEqual(['move refs/heads/two', 'line endings', 'restart'])
+  expect(listDistroWorktreeMoves(userDataPath)).toMatchObject([{ lineEndings: 'asked' }])
 })
 
 it('lets only one of two clicks at the same time move anything', async () => {

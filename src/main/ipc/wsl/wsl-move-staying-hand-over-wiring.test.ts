@@ -2,15 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   noteWslHostWorktreeListing,
   setWslHostWorktreeListingListener
 } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'

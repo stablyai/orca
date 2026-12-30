@@ -54,8 +54,9 @@ function OfflineStepItem({
   useWslBridgeDistroRegistryWatch()
   const { step } = useWslBridgeOfflineStep(project)
   const action = useWslBridgeOfflineActions(step, project).at(0)
-  return action ? (
-    <DropdownMenuItem onSelect={() => void action.run()}>
+  // The menus around this item already move the project out of its window.
+  return action && action.id !== 'mainWindow' ? (
+    <DropdownMenuItem disabled={action.disabled} onSelect={() => void action.run()}>
       <FolderInput className="size-3.5" />
       {action.label}
     </DropdownMenuItem>

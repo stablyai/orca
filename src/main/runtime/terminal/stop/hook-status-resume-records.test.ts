@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
@@ -77,7 +77,7 @@ function commandFor(
 function reattachedDuringCheck(handoverPgid?: number) {
   const { runtime } = setupLayoutOwnerRuntime()
   const retired = new Promise<unknown>((resolve) => {
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,

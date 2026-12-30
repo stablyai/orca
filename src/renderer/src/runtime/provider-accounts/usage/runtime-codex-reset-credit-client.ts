@@ -1,10 +1,8 @@
 import type { CodexResetCreditExpectedScope } from '../../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
-import type { CodexRateLimitResetOutcome } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { CodexRateLimitResetOutcome } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { CODEX_RESET_CREDIT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { isLostHostAnswer } from '../sign-in/host-sign-in-lost-answers'
-import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 
 // Why: the host waits on Codex's reset endpoint and then refetches usage.
 const HOST_RESET_TIMEOUT_MS = 90_000
@@ -13,10 +11,6 @@ type HostResetAttempt = { idempotencyKey: string; expectedScope: CodexResetCredi
 
 // Why module scope: the menu that started an attempt unmounts on close, but its key must outlive it.
 const unansweredAttemptByHost = new Map<string, HostResetAttempt>()
-
-export function hostSupportsCodexResetCredit(environmentId: string): Promise<boolean> {
-  return runtimeEnvironmentSupportsCapability(environmentId, CODEX_RESET_CREDIT_RUNTIME_CAPABILITY)
-}
 
 export function hasUnansweredHostCodexReset(environmentId: string): boolean {
   return unansweredAttemptByHost.has(environmentId)

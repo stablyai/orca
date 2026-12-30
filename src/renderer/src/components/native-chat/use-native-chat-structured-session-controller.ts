@@ -3,6 +3,7 @@ import type { useNativeChatProvisionalLaunch } from './host-access/use-native-ch
 import { useStructuredAgentSession } from './session/structured/use-structured-agent-session'
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { useNativeChatQuestionAnswerDraftCleanup } from './prompts/native-chat-question-answer-draft'
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { botQueueFollowUps } from '../../../../shared/bots/settings/bot-follow-up-behavior'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
@@ -45,5 +46,6 @@ export function useNativeChatStructuredSessionController(
     transportEnabled: provisionalLaunch.transportEnabled,
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
   })
+  useNativeChatQuestionAnswerDraftCleanup(props.sessionId, controller)
   return { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller }
 }

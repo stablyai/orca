@@ -1,6 +1,6 @@
 /** The WSL host statuses the UI reads, published as each changes, and who hears every change. */
 import { clearRuntimeEnvironmentContactLoss } from '../../runtime/environments/status/runtime-environment-contact-loss'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 const isStarting = ({ state }: WslHostStatus): boolean =>
   state === 'connecting' || state === 'reconnecting'

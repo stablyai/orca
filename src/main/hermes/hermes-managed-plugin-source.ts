@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto'
 import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
-} from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+} from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   SHARED_TOOL_PROCESS_SESSION_FILES,
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/conversation-files/native-chat-scratch-env'
 import { buildHermesSessionEnvPythonSnippet } from './hermes-managed-plugin-session-env'
 

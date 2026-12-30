@@ -18,6 +18,7 @@ import { showClientCreationActionError } from '@/lib/workspace/creation/surface-
 import { openTabBarEntry } from '../../tab-bar/create-entry/tab-create-entry-action'
 import type { TabCreateEntryArgs } from '../../tab-bar/create-entry/tab-create-entry-action'
 import { translate } from '@/i18n/i18n'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
@@ -36,6 +37,10 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     (shellOverride?: string) => {
       if (!activeWorktreeId) {
         return
+      }
+      const memberReason = workspaceMemberReason(useAppStore.getState(), activeWorktreeId)
+      if (memberReason) {
+        return void toast.error(memberReason)
       }
       const targetGroupId =
         useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??

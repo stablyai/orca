@@ -52,7 +52,8 @@ export function useHostOfflineBanner({
   // connecting and the banner waits until the host is judged unreachable.
   const show =
     hasData &&
-    state !== 'connected' &&
+    // An outage the screen is sure of doesn't wait.
+    (state !== 'connected' || (outage && connState !== 'connected')) &&
     state !== 'auth-failed' &&
     (lastConnectedAt !== null || outage)
   if (!show) {

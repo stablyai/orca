@@ -1,14 +1,14 @@
 import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import { isDeepStrictEqual } from 'node:util'
 import { homedir } from 'node:os'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { collapseHomePath } from '#shared/skills/bundled/bundled-skill-locations'
 import type {
   SettingsFileState,
   SettingsFileStatus
-} from '../../shared/settings/settings-file/settings-file-types'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/settings/settings-file/settings-file-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
 import { editSettingsFile, parseSettingsFile } from './settings-file-document'
 import {

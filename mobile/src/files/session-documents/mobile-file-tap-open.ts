@@ -84,6 +84,7 @@ function requestFileTapResolution<T extends FileTapSessionTab>(
       pathText,
       // Why: opts into sibling-workspace resolutions; this caller honors resolved.worktree.
       crossWorkspace: true,
+      forSave: false,
       ...(options.terminalHandle && options.terminalHandle.trim().length > 0
         ? { terminal: options.terminalHandle }
         : {}),

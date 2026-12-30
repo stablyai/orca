@@ -178,7 +178,7 @@ export function WslDriveRuntimeProjectAsk({
         runsWindowsGit={runsWindowsGit}
         cloneOffer={preview === null ? (hostId ? 'now' : 'later') : null}
       />
-      {needsRepair ? (
+      {needsRepair && !runsWindowsGit ? (
         <p className="text-muted-foreground">
           {t(
             'wslDriveRuntimeAsk.project.repairOneWay',
@@ -187,7 +187,11 @@ export function WslDriveRuntimeProjectAsk({
         </p>
       ) : null}
       {blockers.length > 0 ? (
-        <WslDriveProjectBlockers blockers={blockers} onRepair={repairWorktrees} />
+        <WslDriveProjectBlockers
+          blockers={blockers}
+          onRepair={repairWorktrees}
+          afterConversion={runsWindowsGit}
+        />
       ) : null}
       {toMove && !needsRepair ? <WslDriveMoveWorktreesFirst distro={distro} {...toMove} /> : null}
       {preview && preview.blockers.length === 0 ? (

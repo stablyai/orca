@@ -1,16 +1,10 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { SetupDecision } from '#shared/worktree/create-types'
+import type { RuntimeClient } from '../runtime/client'
 import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
 
-type HooksRpcClient = {
-  call<T>(method: string, params?: Record<string, unknown>): Promise<{ result: T }>
-}
-
-type RepoHooksResult = {
-  setupTrust?: { contentHash?: string } | null
-}
-
 export async function resolveCliSetupCreateFields(
-  client: HooksRpcClient,
+  client: Pick<RuntimeClient, 'call'>,
   repoTarget: { repo: string; repoHostId?: string },
   flags: Map<string, string | boolean>,
   baseBranch?: string
@@ -26,7 +20,7 @@ export async function resolveCliSetupCreateFields(
     return base
   }
   try {
-    const response = await client.call<RepoHooksResult>('repo.hooks', {
+    const response = await client.call<RpcResultByMethod['repo.hooks']>('repo.hooks', {
       repo: repoTarget.repo,
       ...(repoTarget.repoHostId ? { repoHostId: repoTarget.repoHostId } : {}),
       createSource: { kind: 'base', ...(baseBranch ? { baseBranch } : {}) }

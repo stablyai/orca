@@ -34,17 +34,19 @@ if (
 ) {
   fail(`--browser needs the full path of a browser program, not ${JSON.stringify(browser ?? '')}`)
 }
+const BROWSER_START_LIMIT_MS = 60_000
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
 const serverProfile = join(work, 'server-profile')
 const clientProfile = join(work, 'client-profile')
+const home = join(work, 'home')
 // Linux names the CLI orca-ide, like the desktop package.
 const orca = join(install, 'bin', 'orca-ide')
 
 try {
   verifyChecksum()
-  for (const dir of [install, projectRoot, serverProfile, clientProfile]) {
+  for (const dir of [install, projectRoot, serverProfile, clientProfile, home]) {
     mkdirSync(dir, { recursive: true })
   }
   execFileSync('tar', ['-xzf', archive, '-C', install, '--strip-components=1'], {
@@ -146,15 +148,28 @@ try {
     console.log(`PASS smoke terminal ${handle} running on orca-terminal-host pid ${hostPid}`)
   }
   if (browser) {
-    const inBrowser = (...args) => {
+    const ask = (...args) => {
       const command = [orca, '--pairing-code', pairingCode, 'browser', ...args]
       const target = ['--worktree', `path:${projectRoot}`, '--json']
-      const done = run([...command, ...target], clientProfile, { timeout: 90_000 })
-      assert(done.status === 0, `browser ${args[0]} failed:\n${done.stderr}\n${done.stdout}`)
+      return run([...command, ...target], clientProfile, { timeout: 90_000 })
+    }
+    const answered = (name, done) => {
+      assert(done.status === 0, `browser ${name} failed:\n${done.stderr}\n${done.stdout}`)
       return done.stdout
     }
-    inBrowser('tab', 'create', '--url', 'about:blank')
-    const answer = inBrowser('eval', '--expression', "'smoke' + 6 * 7")
+    // The server answers browser_unavailable after 10 s while a slow browser is still starting.
+    const asked = Date.now()
+    let tries = 1
+    let tab = ask('tab', 'create', '--url', 'about:blank')
+    while (isBrowserUnavailable(tab) && Date.now() - asked < BROWSER_START_LIMIT_MS) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
+      tries++
+      tab = ask('tab', 'create', '--url', 'about:blank')
+    }
+    const took = `${Date.now() - asked} ms, ${tries} ${tries === 1 ? 'try' : 'tries'}`
+    answered(`tab (${took})`, tab)
+    console.log(`PASS the server opened a browser tab in ${took}`)
+    const answer = answered('eval', ask('eval', '--expression', "'smoke' + 6 * 7"))
     assert(answer.includes('smoke42'), `the page answered: ${answer}`)
     console.log('PASS the server drove a browser with its bundled driver')
   }
@@ -181,7 +196,15 @@ function run(command, profile, { timeout = 30_000 } = {}) {
   const log = join(work, `${basename(profile)}.stderr.log`)
   const fd = openSync(log, 'a')
   try {
-    const env = { ...process.env, ORCA_USER_DATA_PATH: profile, ORCA_BACKGROUND_LAUNCH: '1' }
+    const env = {
+      ...process.env,
+      ORCA_USER_DATA_PATH: profile,
+      ORCA_BACKGROUND_LAUNCH: '1',
+      // Inline: containers mount this folder alone, so the shared test isolation is out of reach.
+      HOME: home,
+      XDG_RUNTIME_DIR: home,
+      DBUS_SESSION_BUS_ADDRESS: `unix:path=${home}/no-session-bus`
+    }
     delete env.ORCA_TERMINAL_HOST_BIN
     delete env.ORCA_USE_RUST_PTY_HOST
     if (browser) {
@@ -197,6 +220,14 @@ function run(command, profile, { timeout = 30_000 } = {}) {
     return { ...result, stderr: readFileSync(log, 'utf8').slice(-4000) }
   } finally {
     closeSync(fd)
+  }
+}
+
+function isBrowserUnavailable(done) {
+  try {
+    return JSON.parse(done.stdout).error?.code === 'browser_unavailable'
+  } catch {
+    return false
   }
 }
 

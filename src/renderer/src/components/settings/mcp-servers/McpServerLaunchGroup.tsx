@@ -101,7 +101,7 @@ export function McpServerLaunchGroup({
     return () => {
       live = false
     }
-  }, [target, id, platform, revision, server.detail, server.name])
+  }, [target, id, platform, revision, server.detail, server.name, server.revision?.digest])
 
   const groupTitle =
     server.transport === 'command'
@@ -267,6 +267,12 @@ export function McpServerLaunchGroup({
         onSubmit={(event) => {
           event.preventDefault()
           save()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && dirty) {
+            // Settings closes on an Escape nothing has handled.
+            event.preventDefault()
+          }
         }}
       >
         <fieldset disabled={readOnly || saving} className="space-y-3 py-4">

@@ -4,7 +4,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 const mocks = vi.hoisted(() => {
   const liveWorktreePaths: string[] = []

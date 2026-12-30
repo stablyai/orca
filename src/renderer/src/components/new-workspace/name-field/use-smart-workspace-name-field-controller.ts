@@ -33,15 +33,17 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const search = useWorkItemSourceSearch({
     ...props,
     defaultLinearWorkspaceId: 'all',
-    typedTextEnabled: true,
+    typedTextEnabled: !props.findsSources,
     sourceSelected: props.selectedSource !== null,
+    listsBranches: props.findsSources,
     gitlabEnabled: Boolean(props.onGitLabItemSelect)
   })
   const focus = useSmartWorkspaceFieldFocusControls({
     props: {
       selectedSource: props.selectedSource,
       inputRef: props.inputRef,
-      disabled: search.disabled
+      disabled: search.disabled,
+      focusAfterPick: props.startPage && props.onPlainEnter
     },
     state: search
   })
@@ -147,10 +149,15 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const copy = getSmartWorkspaceNameFieldCopy(
     {
       ...search,
-      disabledPlaceholder: props.disabledPlaceholder
+      disabledPlaceholder: props.disabledPlaceholder,
+      shortHint: props.startPage !== undefined,
+      searchHint: props.findsSources
     },
     t
   )
+  // The start page's own hint already says what to type, so an empty list would only cover the task.
+  const nothingToList =
+    props.startPage !== undefined && value.trim() === '' && search.rows.length === 0
   const jiraRelayedWslMachine = useJiraRelayedWslMachine(props.jiraSourceContext)
   return {
     ...foundation,
@@ -169,7 +176,12 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     emojiMenuOpen,
     resolvedEmojiCommandValue,
     selectedEmojiSuggestion,
-    open: focus.open && !search.crossRepoPrompt && !search.disabled && search.mode !== 'text'
+    open:
+      focus.open &&
+      !nothingToList &&
+      !search.crossRepoPrompt &&
+      !search.disabled &&
+      search.mode !== 'text'
   }
 }
 /** The machine whose Orca connects Jira for a source on a relayed WSL host; null for any other. */

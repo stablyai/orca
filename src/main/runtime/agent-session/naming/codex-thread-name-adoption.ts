@@ -1,9 +1,9 @@
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { batchConversationTabTitles } from './conversation-tab-title-batch'
-import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
 const refreshes = new WeakMap<object, Promise<void>>()
@@ -51,7 +51,7 @@ export async function adoptCodexThreadNames(
         (!!sourceThreadId &&
           normalizeAgentSessionConversationName(titles.get(sourceThreadId)) === title)
       if (!inherited) {
-        await conversationNaming.setProviderName(sessionId, title)
+        await conversationNaming.setProviderName(sessionId, title, { mayBeUserRename: true })
       }
       await store.updateRecord(sessionId, {
         kind: 'provider-title',

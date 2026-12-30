@@ -25,6 +25,11 @@ const UNSTARTED_VERDICT = {
   refused: 'providerRejected'
 } satisfies Record<string, SubmissionRejectionKind>
 
+/** A send Claude is done with; before `started`, it never ran. */
+export function claudeSendEnded(state: unknown): boolean {
+  return state === 'completed' || isTerminalState(state)
+}
+
 function isTerminalState(state: unknown): state is keyof typeof UNSTARTED_VERDICT {
   return state === 'cancelled' || state === 'discarded' || state === 'refused'
 }

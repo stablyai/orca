@@ -8,12 +8,12 @@
  */
 import { readFile, stat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
-import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
 import type {
   WslDriveUncWorktreeLink,
   WslDriveUncWorktreeLinkSide
-} from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
-import type { WslWorktreeRepairBlockedRecord } from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-drive-unc-conversion-types'
+import type { WslWorktreeRepairBlockedRecord } from '#shared/wsl-move/wsl-worktree-repair-types'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import {
   checkWslAuthoredWorktreeRecords,

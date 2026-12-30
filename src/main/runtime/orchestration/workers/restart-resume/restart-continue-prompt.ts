@@ -1,4 +1,4 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import type { TerminalWorkerRestartResumeDeps } from './terminal-worker-restart-resume'
 
 /** How long a restart continue prompt has to start the resumed agent's turn. */
@@ -7,13 +7,13 @@ const RESTART_CONTINUE_OBSERVE_MS = 15_000
 /** Like a start's brief, the continue prompt's Enter is held while it would answer a dialog or
  *  submit someone's typing. */
 export async function sendRestartContinuePrompt(
-  runtime: Pick<OrcaRuntimeService, 'sendTerminalAgentPrompt'>,
+  input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt'>,
   handle: string,
   prompt: string,
   requestId: string,
   expectedBinding?: { ptyId: string; processIncarnation: string }
 ): ReturnType<TerminalWorkerRestartResumeDeps['sendPrompt']> {
-  const sent = await runtime.sendTerminalAgentPrompt(handle, prompt, {
+  const sent = await input.sendTerminalAgentPrompt(handle, prompt, {
     inputKind: 'orchestration',
     acceptQueued: true,
     observationTimeoutMs: RESTART_CONTINUE_OBSERVE_MS,

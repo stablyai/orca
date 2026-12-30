@@ -8,7 +8,7 @@ import {
 import {
   normalizeCodexAccountSelectionTarget,
   type NormalizedCodexAccountSelectionTarget
-} from '../../../shared/agent-accounts/codex/codex-selection-lane'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import type {
   HeldTargetUsageLogins,
   ProviderRateLimits,
@@ -18,7 +18,7 @@ import type {
   SystemDefaultUsageProvider,
   TargetUsageReadProvider,
   UsageReadingAccount
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isSystemDefaultUsageProvider } from '#shared/agent-usage/rate-limits/system-default-usage-provider'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { raceDeadline } from './antigravity-target-usage-read'
@@ -53,6 +53,7 @@ type TargetUsageHost = {
     skip: boolean
     homePath: string | null
     readingAccount?: UsageReadingAccount
+    stoppedReason?: string
   }>
 }
 
@@ -289,7 +290,9 @@ export class RuntimeTargetUsageReader {
     }
     // Why null: a stopped distro must not be booted by an owner usage read.
     if (home.skip) {
-      return { reading: null }
+      return {
+        reading: home.stoppedReason ? usageReadError('codex', home.stoppedReason) : null
+      }
     }
     const readingAccountId = home.readingAccount?.accountId
     const missingWslHome = home.homePath ? null : missingWslCodexHomeReading(target)

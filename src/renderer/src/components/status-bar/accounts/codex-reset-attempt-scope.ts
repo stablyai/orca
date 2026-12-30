@@ -1,6 +1,6 @@
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
 import { readOwnerAccounts } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '../../../store/index'
 
 export type CodexResetActionSurface = 'status-bar' | 'settings'

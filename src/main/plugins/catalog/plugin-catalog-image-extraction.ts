@@ -1,18 +1,18 @@
-import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
+import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
 import {
   readPluginImageHeader,
   type PluginImageInfo
-} from '../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
   pluginImageRuleError,
   type PluginCatalogImages,
   type PluginImageKind
-} from '../../../shared/plugins/images/plugin-image-fields'
+} from '#shared/plugins/images/plugin-image-fields'
 import type {
   PluginMarketplace,
   PluginMarketplaceEntry
-} from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
 import { sha256Hex } from '../media/plugin-image-cache'
 
 // Why a catalog-wide cap: a large catalog must not turn one refresh into an unbounded download.

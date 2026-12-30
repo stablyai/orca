@@ -115,6 +115,20 @@ export function repoRootFileLinkHost(
   return candidates && cachedRepoRoot(candidates, cache)
 }
 
+/** Whether the host has answered for every `.git` marker that decides the root; until then it is a guess. */
+export function isRepoRootFileLinkHostKnown(
+  host: FileLinkHost,
+  cache?: TerminalPathExistsCache
+): boolean {
+  for (const { gitMarker } of repoRootCandidates(host)?.nested ?? []) {
+    const exists = cache && readTerminalPathExistenceIgnoringTtl(cache, gitMarker.cacheKey)
+    if (exists !== false) {
+      return exists === true
+    }
+  }
+  return true
+}
+
 /**
  * The hover's repo-root host: now when the cache knows it, else after one host request that asks for the
  * unknown `.git` markers together with `repoRootLinks` resolved from the workspace root, so only a cwd

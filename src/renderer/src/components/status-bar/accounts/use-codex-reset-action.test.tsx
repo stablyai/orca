@@ -7,7 +7,7 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { HostCodexResetCreditResult } from '@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import {
   isCodexResetAttemptScopeCurrent,
   recordCodexResetSurfaceScope
@@ -66,8 +66,7 @@ vi.mock('../../../store/index', () => {
 vi.mock('@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client', () => ({
   consumeHostCodexResetCredit: mocks.consumeHost,
   getUnansweredHostCodexResetAccountId: () => mocks.unansweredHostAccountId,
-  hasUnansweredHostCodexReset: () => mocks.hasUnansweredHost,
-  hostSupportsCodexResetCredit: async () => true
+  hasUnansweredHostCodexReset: () => mocks.hasUnansweredHost
 }))
 vi.mock('sonner', () => ({
   toast: {
@@ -129,7 +128,7 @@ describe('useCodexResetAction', () => {
 
   it('rechecks the offer after the preference write finishes', async () => {
     const { result, rerender } = renderHook(
-      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      ({ limits }) => useCodexResetAction(limits, null, null),
       { initialProps: { limits: codex(1) } }
     )
     act(() => result.current.handleResetMenuSelect())
@@ -152,7 +151,7 @@ describe('useCodexResetAction', () => {
     mocks.consume.mockReturnValueOnce(pending.promise)
 
     const { result, rerender } = renderHook(
-      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      ({ limits }) => useCodexResetAction(limits, null, null),
       { initialProps: { limits: codex(2) } }
     )
 

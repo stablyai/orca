@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
-import { resolveHermesActiveProfileHome } from '../../../shared/hermes/hermes-active-profile-home'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { resolveHermesActiveProfileHome } from '#shared/hermes/hermes-active-profile-home'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import type { SkillScanRoot } from './skill-discovery-sources'
 

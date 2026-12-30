@@ -70,8 +70,7 @@ export class PaneRestartsPart implements PaneRestarts {
 
   /** A local Codex account change needs a confirmed exit before the replacement can start. */
   async restartCodexPane(
-    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>,
-    ordinary: () => Promise<LayoutApplyReply>
+    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>
   ): Promise<LayoutApplyReply | null> {
     const { host, sessions, restoredPanes, records, ptyHost, agents } = this.deps
     const store = host.requireStore()
@@ -133,7 +132,9 @@ export class PaneRestartsPart implements PaneRestarts {
           return inspected
         }
         const beforeStop = () =>
-          selected() === account &&
+          (selected() === account ||
+            (process.platform !== 'win32' &&
+              store.getSettings().automaticAccountSwitching === true)) &&
           owner.isCurrent() &&
           sharing() &&
           readCodexSession()?.id === providerSession.id
@@ -142,7 +143,6 @@ export class PaneRestartsPart implements PaneRestarts {
       })
     }
     const running = pending?.result ?? start()
-    const reservation = admission.restarting.get(key)
     const result = await running
     if (!result) {
       return null
@@ -151,7 +151,9 @@ export class PaneRestartsPart implements PaneRestarts {
       const outcome = result.ok
         ? result.keptOldAccount
           ? 'kept_old_account'
-          : 'moved'
+          : result.withoutScreen
+            ? 'moved_without_screen'
+            : 'moved'
         : result.reason
       track('codex_restart_result', {
         result: CODEX_RESTART_RESULTS.find((code) => code === outcome) ?? 'other'
@@ -165,12 +167,6 @@ export class PaneRestartsPart implements PaneRestarts {
       restoredPanes.ptyStillLive(ptyId, incarnationId) &&
       !ptyHost.isPtyStopRequested(ptyId) &&
       restoredPanes.isRestoredPaneBoundTo(ref, ptyId)
-    if (process.platform !== 'win32') {
-      if (reservation && kept && result.reason !== 'stop_failed') {
-        return (reservation.fallback ??= ordinary())
-      }
-      return { ok: false, code: 'pane_already_bound' }
-    }
     return {
       ok: false,
       code: kept ? CODEX_WINDOWS_RESTART_KEPT_RUNNING : CODEX_WINDOWS_RESTART_UNAVAILABLE

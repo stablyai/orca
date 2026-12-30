@@ -1,14 +1,14 @@
 import { localCompareBase } from '../../../git/remotes/compare-base-ref-fetch'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { gitFetchFailureReason } from '#shared/git/remotes/git-remote-error'
 import {
   gitlabMergeRequestHeadLocalRef,
   reviewHeadRemoteRefComponent
-} from '../../../../shared/worktree/hosted-review/review-head-tracking-ref'
+} from '#shared/worktree/hosted-review/review-head-tracking-ref'
 import { isTransientReviewHeadFetchError } from '../../../git/remotes/fetch-error-classification'
 import { fetchGitLabMergeRequestHeadRef } from '../../../gitlab/merge-requests/mr-head-tracking-ref'
-import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { reviewStartPointFailure } from '#shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 type GitExec = (args: string[]) => Promise<{ stdout: string }>
 
 export async function resolveRuntimeGitLabForkMrBase(args: {

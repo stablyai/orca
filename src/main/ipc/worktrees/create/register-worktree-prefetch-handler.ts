@@ -27,7 +27,7 @@ export function registerWorktreePrefetchHandler(
         await prefetchWorktreeCreateBase({
           repo,
           baseBranch: args.baseBranch,
-          runtime: runtime.remoteFetches,
+          runtime: runtime.parts.workspaces.remoteFetches,
           gitOptions,
           prepareCheckout: (base, beforeMaterialization) =>
             prepareWorktreeCreateForRepo(store, repo, base, beforeMaterialization)

@@ -59,7 +59,12 @@ export function pushUpdatesByCall(call: PRChatToolCall): GitPushUpdate[] {
 }
 
 /** A push target as resolved through the checkout's config, SSH aliases included. */
-export type PushRemote = { host: string; owner: string; repo: string }
+export type PushRemote = {
+  host: string
+  owner: string
+  repo: string
+  ssh?: { alias: string; port: number; configPort: number; retry: boolean }
+}
 
 /**
  * The head this push gave the PR, when its own update line proves the PR's head branch, in the

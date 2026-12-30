@@ -1,8 +1,8 @@
 /** One `wsl_move` row when a move's preview fails; the same failure adds none until Orca restarts. */
-import type { WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
-import { errorMessage } from '../../shared/errors/error-message'
-import type { WslMovePreview } from '../../shared/wsl-move/wsl-move-driver-types'
-import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
+import type { WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslMovePreview } from '#shared/wsl-move/wsl-move-driver-types'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 import { durationBucket, trackWslMove } from './wsl-move-telemetry'
 

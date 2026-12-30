@@ -1,6 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from '../writing/journal-writer-command'
 import type { JournalWriterPublication } from '../writing/journal-writer-changes'
 import { claimAgentSessionAttachmentsInTransaction } from '../../agent-session-attachments/agent-session-attachment-claims'

@@ -12,7 +12,7 @@ import {
   FILESYSTEM_GIT_REMOTE_CHANNELS,
   FILESYSTEM_GIT_STATUS_CHANNELS,
   FILESYSTEM_GIT_URL_CHANNELS
-} from '../../../../shared/backend/backend-filesystem-ipc-channels'
+} from '#shared/backend/backend-filesystem-ipc-channels'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import {

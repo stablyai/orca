@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { invalidateHostedReviewBranchCache } from '../source-control/hosted-review-branch-cache'
 import { hostedReviewRepoScope } from '../source-control/hosted-review-scope-generations'
 import { getGiteaAuthConfig, getGiteaAuthSnapshot, type GiteaAuthConfig } from './auth-config'
+import { forgetGiteaHeadFilterSupport } from './pull-request-head-filter'
 import { invalidateGiteaPullRequestScans } from './pull-request-scan-cache'
 
 type ReviewRepo = { repoPath: string; executionHostId: ExecutionHostId }
@@ -38,6 +39,7 @@ async function settle(
     return false
   }
   invalidateGiteaPullRequestScans()
+  forgetGiteaHeadFilterSupport()
   for (const { repoPath, executionHostId } of earlyReads.values()) {
     invalidateHostedReviewBranchCache(repoPath, executionHostId)
   }

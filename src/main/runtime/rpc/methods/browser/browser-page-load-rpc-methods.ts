@@ -1,6 +1,6 @@
 import { defineMethod } from '../../core'
-import { BrowserTarget } from '../../../../../shared/rpc-contract/rpc-param-primitives'
-import { Reload } from '../../../../../shared/rpc-contract/browser/browser-core-params'
+import { BrowserTarget } from '#shared/rpc-contract/rpc-param-primitives'
+import { Reload } from '#shared/rpc-contract/browser/browser-core-params'
 
 export const BROWSER_PAGE_LOAD_METHODS = [
   defineMethod({

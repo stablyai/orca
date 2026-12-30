@@ -1,11 +1,16 @@
+import {
+  needsDshResultPairing,
+  reconcileDshTaskFailures
+} from '#shared/agent-session/journal/agent-session-journal-dsh-results'
+import {
+  journalTaskCall,
+  journalTaskList
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import {
-  nativeChatTaskListTool,
-  normalizeNativeChatTaskList
-} from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
 import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
 import {
@@ -13,6 +18,7 @@ import {
   readLatestDeliveredPrompt
 } from './history/journal-sql-history-existence'
 import {
+  clipDshSnapshots,
   CONTINUED_ROW_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
@@ -37,7 +43,7 @@ type Candidate = {
   bytes: number
   clipped: boolean
   role?: Role
-  taskListFrame?: true
+  taskList: boolean
   ordinal: number
 }
 
@@ -106,6 +112,8 @@ export function readHandoffContinuation(
   const scanLimit = boundary.maxScanRows ?? 256
   const hydrated = new Map<string, Candidate | null>()
 
+  const clipDsh = clipDshSnapshots(db, prefix)
+  let needsPairing = false
   const hydrate = (row: SqliteRow): Candidate | null => {
     const id = String(row.item_id)
     const json = typeof row.payload_json === 'string' ? row.payload_json : null
@@ -116,13 +124,16 @@ export function readHandoffContinuation(
       return null
     }
     const jsonSize = json === null ? 0 : Buffer.byteLength(json)
-    const clipped = excerptLargeHandoffProse(parsed, jsonSize)
+    const clipped = clipDsh(parsed, row.clipped === 1) || excerptLargeHandoffProse(parsed, jsonSize)
+    needsPairing ||= needsDshResultPairing(parsed)
     const stored = json !== null && hasJournalStoredOutput(parsed)
     const { item, taken } = stored
       ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
       : resolveInlineContinuationItem(db, prefix, parsed, row)
     const bytes =
       json !== null && !clipped && !stored && item === parsed && !taken ? jsonSize : jsonBytes(item)
+    // Identify snapshots before fitting the input to the handoff budget. Grok merges by id.
+    const call = item.body.kind === 'tool-call' && item.body.state !== 'failed' ? item.body : null
     const candidate: Candidate = {
       item,
       taken,
@@ -132,7 +143,9 @@ export function readHandoffContinuation(
         row.priority_role === 'user' || row.priority_role === 'assistant'
           ? row.priority_role
           : undefined,
-      ...(row.task_list_frame === 1 ? { taskListFrame: true as const } : {}),
+      taskList:
+        row.task_list_frame === 1 ||
+        (call !== null && nativeChatTaskListTool(journalTaskCall(item.itemId, call).name) !== null),
       ordinal: Number(row.ordinal)
     }
     hydrated.set(id, candidate)
@@ -202,6 +215,10 @@ export function readHandoffContinuation(
       truncated ||= candidate.clipped
     }
     truncated ||= scanned >= scanLimit
+  }
+
+  if (needsPairing && reconcileTailTasks(tail) > remaining) {
+    truncated = true
   }
 
   let byId: ReturnType<Database.Database['prepare']> | undefined
@@ -281,14 +298,25 @@ export function readHandoffContinuation(
   }
 }
 
-function isTaskListCandidate(candidate: Candidate): boolean {
-  const { body } = candidate.item
-  return (
-    candidate.taskListFrame === true ||
-    (body.kind === 'tool-call' &&
-      body.state !== 'failed' &&
-      nativeChatTaskListTool(body.name) !== null)
-  )
+// Pair older imports before fitting the tail can separate an error from its call.
+function reconcileTailTasks(tail: Candidate[]): number {
+  let delta = 0
+  const items = tail.toReversed().map(({ item }) => item)
+  reconcileDshTaskFailures(items)
+  for (const [index, item] of items.entries()) {
+    const candidate = tail[tail.length - 1 - index]!
+    if (candidate.item === item) {
+      continue
+    }
+    const bytes = jsonBytes(item) + 1
+    delta += bytes - candidate.bytes
+    candidate.item = item
+    candidate.bytes = bytes
+    if (item.body.kind === 'tool-call' && item.body.state === 'failed') {
+      candidate.taskList = false
+    }
+  }
+  return delta
 }
 
 /** The candidate within `allowance`, its message trimmed when it is larger. */
@@ -362,14 +390,14 @@ function selectHandoffTail(
       taskListDropped = true
     }
     const row = tail[index]!
-    if (taskListDropped && isTaskListCandidate(row)) {
+    if (taskListDropped && row.taskList) {
       continue
     }
     const before = selected.size
     reserved -= reservedFor.get(row) ?? 0
     const { kind } = row.item.body
     const shown = shownTools > 0 && (kind === 'tool-call' || kind === 'diff')
-    if (row.role || isTaskListCandidate(row)) {
+    if (row.role || row.taskList) {
       add(row, remaining)
     } else if (shown) {
       const room = Math.max(remaining - reserved, Math.floor(remaining / 2))
@@ -380,11 +408,12 @@ function selectHandoffTail(
     shownTools -= Number(shown)
     const dropped = selected.size === before && !selected.has(row.item.itemId)
     if (
-      isTaskListCandidate(row) &&
+      row.taskList &&
       (dropped ||
         (row.clipped &&
           row.item.body.kind === 'tool-call' &&
-          normalizeNativeChatTaskList(row.item.body.name, row.item.body.input) === null))
+          (row.item.body.input === null ||
+            journalTaskList(row.item.itemId, row.item.body) === null)))
     ) {
       taskListDropped = true
     }

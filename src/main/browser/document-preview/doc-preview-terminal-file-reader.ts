@@ -92,7 +92,11 @@ export async function readDocPreviewTerminalFile(
     return response.result
   }
   const resolve = (pathText: string): Promise<unknown> =>
-    call('files.resolveTerminalPath', { worktree: owner.worktreeSelector, pathText })
+    call('files.resolveTerminalPath', {
+      worktree: owner.worktreeSelector,
+      pathText,
+      forSave: false
+    })
 
   const resolution = await resolve(absolutePath)
   const target =

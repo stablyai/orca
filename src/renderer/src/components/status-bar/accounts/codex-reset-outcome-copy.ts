@@ -1,4 +1,4 @@
-import type { CodexRateLimitResetOutcome } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { CodexRateLimitResetOutcome } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { translate } from '@/i18n/i18n'
 
 export function formatCodexResetOutcomeNotice(outcome: CodexRateLimitResetOutcome): string {

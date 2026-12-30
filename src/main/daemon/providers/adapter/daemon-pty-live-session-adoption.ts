@@ -1,5 +1,5 @@
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
-import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import type { CheckpointNeeds } from '../checkpointing/daemon-checkpoint-needs'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import type { HistoryReader } from '../../history/restoration/history-reader'
@@ -42,7 +42,7 @@ export class DaemonPtyLiveSessionAdoption {
         continue
       }
       // Unminted IDs cannot establish workspace membership and are treated as orphans.
-      const { worktreeId } = parsePtySessionId(session.sessionId)
+      const worktreeId = workspaceOfPtyId(session.sessionId)
 
       // A teammate's own workspace's terminal lives while the Home it runs in does.
       if (worktreeId === null || !validWorktreeIds.has(physicalWorkspaceOf(worktreeId))) {

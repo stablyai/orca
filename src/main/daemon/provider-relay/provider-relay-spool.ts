@@ -35,9 +35,14 @@ export class ProviderRelaySpool extends ProviderRelaySpoolState {
     this.fileCap = options.fileCapBytes ?? RELAY_SPOOL_FILE_CAP_BYTES
   }
 
+  beginCloseDrain(): void {
+    const [held] = this.pressureState.pressure(this.pressureInput(), 0)
+    this.closeDrainHeld = held
+  }
+
   exceedsCapBy(extraBytes: number): boolean {
     const [held, cap] = this.pressureState.pressure(this.pressureInput(), 0)
-    return held >= cap + extraBytes
+    return held >= Math.max(cap, this.closeDrainHeld ?? 0) + extraBytes
   }
 
   append(line: string, utf8Bytes = Buffer.byteLength(line, 'utf8')): ProviderRelayRecord {

@@ -3,8 +3,8 @@ import type { WslMoveProjectionScope } from './wsl-move-state-projection'
 import {
   toWslDistroUncPath,
   wslMappedDriveFileUrlToLinux
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { escapeRegex } from '#shared/text/regex-escaping'
 
 export const WSL_MOVE_FREE_TEXT_KEYS: ReadonlySet<string> = new Set([

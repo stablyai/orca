@@ -2,13 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   normalizeProxyUrl,
   PROXY_ENV_KEYS,
   withDefaultHttpProxyScheme,
   withExplicitProxyPort
-} from '../../../shared/network/network-proxy'
+} from '#shared/network/network-proxy'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import type { WslResult, WslSpec } from '../execution/wsl-runner'
 import { readWslMirroredNetworking } from './wsl-mirrored-networking'

@@ -1,16 +1,16 @@
 // Main's terminal surfaces one workspace at a time, kept while the records they come from are the same objects, so a
 // layout write re-projects only the workspaces it replaced (a partition reload keeps untouched workspaces' objects).
 
-import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type {
   RuntimeSyncedLeaf,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
 import { collectRuntimeSpillCandidates } from './terminal-surface-routing'
 import {

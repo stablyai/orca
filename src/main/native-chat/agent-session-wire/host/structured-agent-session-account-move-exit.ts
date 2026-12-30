@@ -2,9 +2,9 @@ import { isDeepStrictEqual as same } from 'node:util'
 import {
   agentSessionLeaseIsReleased,
   agentSessionLeasePossiblyWriting
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { currentPlacement } from '../../../provider-relay/provider-relay-placed-records'
 import {
   providerRelayMayKeepChat,

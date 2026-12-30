@@ -81,6 +81,39 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
   })
 
   it.skipIf(process.platform !== 'linux')(
+    'merges synced copies only when every file in the folder is equal',
+    async () => {
+      const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-synced-'))
+      const synced = join(base, 'skills', 'synced')
+      for (const [account, name, script] of [
+        ['a', 'same', 'v1'],
+        ['b', 'same', 'v1'],
+        ['a', 'edited', 'v1'],
+        ['b', 'edited', 'v2'],
+        ['a', 'linked', 'v1'],
+        ['b', 'linked', 'v1']
+      ]) {
+        const folder = join(synced, account, name)
+        await mkdir(join(folder, 'my scripts'), { recursive: true })
+        await writeFile(join(folder, 'SKILL.md'), `---\nname: ${name}\n---\n`)
+        await writeFile(join(folder, 'my scripts', 'run.py'), script)
+      }
+      await symlink('run.py', join(synced, 'b', 'linked', 'my scripts', 'alias.py'))
+      const roots = [root('claude', join(base, 'skills'))]
+
+      const { stdout } = await run(posixSh, ['-c', buildWslSkillDiscoveryCommand(roots)])
+      const { skills } = parseWslSkillDiscoveryOutput(stdout, roots, 42)
+      expect(skills.map((skill) => [skill.name, skill.copies?.length ?? 1])).toEqual([
+        ['edited', 1],
+        ['edited', 1],
+        ['linked', 1],
+        ['linked', 1],
+        ['same', 2]
+      ])
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
     'sends text once per canonical path, without grep, and never drops a hard link',
     async () => {
       const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-links-'))

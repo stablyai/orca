@@ -4,6 +4,7 @@ export const AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS = [
   'codex',
   'antigravity',
   'opencode',
-  'devin'
+  'devin',
+  'muse'
 ] as const
 export type AutomaticAccountSwitchProvider = (typeof AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)[number]

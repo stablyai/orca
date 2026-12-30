@@ -1,12 +1,10 @@
-import { ipcMain } from 'electron'
 import {
   typedEmailMatchesAccount,
   type AccountDeletionPreviewResult,
   type DesktopAccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
+} from '#shared/orca-profiles/account-deletion'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { isFullTrustUIRendererMainFrame } from '../ui'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 function accountDeletionEmailFromUnknown(args: unknown): string {
   if (typeof args !== 'object' || args === null || !('email' in args)) {
@@ -20,7 +18,8 @@ export function registerOrcaProfileAccountDeletionHandlers(
     OrcaAccountService,
     'getAuthStatus' | 'accountDeletionPreview' | 'accountDeletionStart'
   >,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  isFullTrustUIRendererMainFrame: (event: Parameters<IpcHandleListener>[0]) => boolean
 ): void {
   ipc.handle(
     'orcaProfiles:accountDeletionPreview',

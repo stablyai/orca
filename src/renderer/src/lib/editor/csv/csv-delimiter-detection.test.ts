@@ -21,6 +21,14 @@ it('ignores the cut-off last record of a truncated prefix when breaking a header
   expect(detectCsvDelimiter('large.csv', prefix, { truncated: true })).toBe(',')
 })
 
+it('requires two complete quoted-comma rows to switch a truncated preview to semicolons', () => {
+  const first = 'Name, size, color;Notes\nTea;"Hot, cold"\n'
+  const second = 'Coffee;"Wet, dry"\n'
+
+  expect(detectCsvDelimiter('large.csv', `${first}Coffee;`, { truncated: true })).toBe(',')
+  expect(detectCsvDelimiter('large.csv', `${first}${second}Milk`, { truncated: true })).toBe(';')
+})
+
 it.each([
   ['both delimiters form consistent columns', 'a,b\tc\n1,2\t3\n4,5\t6\n', {}],
   ['neither delimiter forms consistent columns', 'a,b\tc\n1\n2,3,4\n', {}],
@@ -36,6 +44,18 @@ it.each([
 })
 
 it.each([
+  ['a single invoice row', 'Unit price, EUR;Line total, EUR\n12.50;"25,00"\n', ';'],
+  [
+    'quoted commas in multiple rows',
+    'Name, size, color;Notes\nTea;"Hot, cold"\nCoffee;"Wet, dry"\n',
+    ';'
+  ],
+  ['a single ragged numeric comma row', 'id,range (min;max),notes\n1,2;3', ','],
+  [
+    'a comma row longer than the sample',
+    `id,range (min;max),notes\n1;2\n3,4;5,${'x'.repeat(70_000)}\n`,
+    ','
+  ],
   [
     'decimal commas under a punctuated header',
     'Product;Price, EUR, incl. VAT\nTea;1,25\nMilk;2,50\n',
@@ -44,6 +64,16 @@ it.each([
   [
     'several decimal-comma columns',
     'Item;Price, EUR, incl. VAT;Qty, kg\nTea;1,25;0,5\nMilk;2;1\n',
+    ';'
+  ],
+  [
+    'a single decimal price with a multiline quoted note',
+    'Item, size;Price, EUR;Notes, tags\nTea;1,25;"green\nleaf"\n',
+    ';'
+  ],
+  [
+    'decimal prices and a comma in a quoted note on the same row',
+    'Item, size;Price, EUR;Notes, tags\nTea;1,25;"green, loose"\nCoffee;2,50;"dark"\n',
     ';'
   ],
   [

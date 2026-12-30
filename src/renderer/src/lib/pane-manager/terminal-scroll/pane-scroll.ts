@@ -40,12 +40,18 @@ export function cancelDeferredScrollRestore(terminal: TerminalScrollIntentTarget
   pendingFitScrollRestores.delete(terminal)
 }
 
-export function restoreScrollState(terminal: Terminal, state: ScrollState): boolean {
+export function restoreScrollState(
+  terminal: Terminal,
+  state: ScrollState,
+  options?: { retainMarkers?: boolean }
+): boolean {
   cancelDeferredScrollRestore(terminal)
   try {
     return restoreScrollStateNow(terminal, state) === 'restored'
   } finally {
-    releaseScrollStateMarker(state)
+    if (!options?.retainMarkers) {
+      releaseScrollStateMarker(state)
+    }
   }
 }
 

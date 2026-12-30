@@ -133,22 +133,19 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
 }
 
 export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
-  const core = installWindowTitleCoordinator(runtime.windowOwnership)
+  const { windowOwnership } = runtime.parts.window
+  const core = installWindowTitleCoordinator(windowOwnership)
   const { coordinator } = core
 
   const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, coordinator)
-  const unsubscribeOwnership = runtime.windowOwnership.onStateChanged(() => {
+  const unsubscribeOwnership = windowOwnership.onStateChanged(() => {
     botNeedsYouSync.syncOnOwnershipChanged()
     coordinator.invalidateBaseTitles()
   })
   const unsubscribeStore = mainProcessState.store?.onStateWritten((domains, options) => {
     if (
-      !runtime.windowOwnership.hasSecondaryClaims() ||
-      !shouldInvalidateWindowBaseTitles(
-        domains,
-        options,
-        runtime.windowOwnership.groups.hasTabWindows()
-      )
+      !windowOwnership.hasSecondaryClaims() ||
+      !shouldInvalidateWindowBaseTitles(domains, options, windowOwnership.groups.hasTabWindows())
     ) {
       return
     }

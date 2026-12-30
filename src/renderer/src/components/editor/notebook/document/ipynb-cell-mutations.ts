@@ -1,6 +1,7 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
+import { getIpynbCellKey } from './ipynb-source-drafts'
 
 type NotebookSource = string | ParsedIpynb
 
@@ -81,7 +82,10 @@ export function updateIpynbCellKind(
   return editIpynbJson(notebook, edits)
 }
 
-function newCell(notebook: ParsedIpynb, kind: IpynbCellKind): Record<string, unknown> {
+function newCell(
+  notebook: ParsedIpynb,
+  kind: IpynbCellKind
+): Record<string, unknown> & { id?: string } {
   return {
     cell_type: kind,
     ...(notebook.nbformatMinor >= 5 ? { id: createBrowserUuid() } : {}),
@@ -94,13 +98,17 @@ function newCell(notebook: ParsedIpynb, kind: IpynbCellKind): Record<string, unk
 export function insertIpynbCell(
   content: NotebookSource,
   index: number,
-  kind: IpynbCellKind
+  kind: IpynbCellKind,
+  onInserted?: (cellKey: string) => void
 ): string {
   const notebook = readNotebook(content)
   const at = notebook.visibleIndices[Math.max(index, 0)]
-  return editIpynbJson(notebook, [], (cells, format) => {
-    cells.splice(at ?? cells.length, 0, format(newCell(notebook, kind)))
+  const cell = newCell(notebook, kind)
+  const next = editIpynbJson(notebook, [], (cells, format) => {
+    cells.splice(at ?? cells.length, 0, format(cell))
   })
+  onInserted?.(getIpynbCellKey({ id: cell.id ?? null, kind }, index))
+  return next
 }
 
 /** Where a cell of an earlier version is now; null when it is gone or has no id of its own. */

@@ -10,7 +10,12 @@ import { JournalSqlOwner } from '../../native-chat/agent-session-journal/journal
 import { getHistorySessionDirName } from '../../daemon/history/storage/history-paths'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
 import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite'
-import { readTerminalHistoryMetaFromDir } from '../../daemon/history/storage/terminal-history-metadata'
+import { TERMINAL_HISTORY_META_MAX_BYTES } from '../../daemon/history/storage/terminal-history-file-limits'
+import { readTerminalHistoryCheckpoint } from '../../daemon/history/restoration/terminal-history-checkpoint-reader'
+import {
+  readTerminalHistoryMetaFromDir,
+  type SessionMeta
+} from '../../daemon/history/storage/terminal-history-metadata'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -143,9 +148,9 @@ async function renameTerminalSessions(
       {
         from,
         to: owner ? join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`)) : from,
-        edit: (folder) => {
+        edit: async (folder) => {
           if (movedFolders && oldFolder) {
-            noteMovedFolders(folder, oldFolder, movedFolders)
+            await noteMovedFolders(folder, oldFolder, movedFolders)
           }
         }
       }
@@ -155,19 +160,57 @@ async function renameTerminalSessions(
 }
 
 /** Checkpoint, log and meta each name the shell's folder, so the reader maps whichever it takes. */
-function noteMovedFolders(dir: string, oldFolder: string, folders: MovedFolders): void {
+async function noteMovedFolders(
+  dir: string,
+  oldFolder: string,
+  folders: MovedFolders
+): Promise<void> {
   const meta = readTerminalHistoryMetaFromDir(dir)
-  const moved = folders.moved.filter(({ from }) => `${oldFolder}/`.startsWith(`${from}/`))
-  if (!meta || moved.length === 0) {
-    return
+  const movedFolders =
+    meta && (await foldersForTerminal(oldFolder, folders, () => lastFoldersOf(dir, meta)))
+  if (movedFolders) {
+    const path = join(dir, 'meta.json')
+    const payload = JSON.stringify({ ...meta, movedFolders })
+    writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
   }
-  // Only what this terminal needs: meta.json is unreadable above its size limit.
-  const stayed = folders.stayed.filter((path) =>
-    moved.some(({ from }) => path.startsWith(`${from}/`))
+}
+
+/** Half of what a meta.json may hold, above which the terminal's text isn't read either. */
+const MAX_MOVED_FOLDERS_BYTES = TERMINAL_HISTORY_META_MAX_BYTES / 2
+
+/** The whole move, as a shell may be in another of its worktrees; if that is too much, its own. */
+async function foldersForTerminal(
+  oldFolder: string,
+  folders: MovedFolders,
+  lastFolders: () => Promise<readonly string[]>
+): Promise<MovedFolders | null> {
+  const isIn = (path: string, folder: string): boolean => `${path}/`.startsWith(`${folder}/`)
+  const own = folders.moved.filter(({ from }) => isIn(oldFolder, from))
+  if (own.length === 0) {
+    return null
+  }
+  const stayed = folders.stayed.filter((path) => folders.moved.some(({ from }) => isIn(path, from)))
+  const whole = { ...folders, stayed }
+  // Bytes with the indents a later write of the metadata adds.
+  if (Buffer.byteLength(JSON.stringify(whole, null, 4)) <= MAX_MOVED_FOLDERS_BYTES) {
+    return whole
+  }
+  const last = [oldFolder, ...(await lastFolders())]
+  const holdsLast = (folder: string): boolean => last.some((path) => isIn(path, folder))
+  return {
+    ...folders,
+    moved: folders.moved.filter(({ from }) => holdsLast(from)),
+    stayed: stayed.filter(holdsLast)
+  }
+}
+
+/** The folders saved for the terminal, as the distro names them; one only in its log isn't among them. */
+async function lastFoldersOf(dir: string, meta: SessionMeta): Promise<string[]> {
+  const read = await readTerminalHistoryCheckpoint(join(dir, 'checkpoint.json'))
+  const saved = read.status === 'readable' ? read.checkpoint.cwd : null
+  return [meta.cwd, meta.lastProbedCwd, saved].flatMap((cwd) =>
+    typeof cwd === 'string' ? [parseWslUncPath(cwd)?.linuxPath ?? cwd] : []
   )
-  const path = join(dir, 'meta.json')
-  const payload = JSON.stringify({ ...meta, movedFolders: { ...folders, moved, stayed } })
-  writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
 }
 
 /** Bash and zsh history follows the hashed id; fish keeps its own file by session name. */

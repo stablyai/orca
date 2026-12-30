@@ -13,8 +13,7 @@ import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/obser
 import {
   consumeHostCodexResetCredit,
   getUnansweredHostCodexResetAccountId,
-  hasUnansweredHostCodexReset,
-  hostSupportsCodexResetCredit
+  hasUnansweredHostCodexReset
 } from '@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
@@ -81,7 +80,6 @@ export function useCodexResetAction(
   codex: ProviderRateLimits,
   hostEnvironmentId: string | null,
   hostSnapshot: ProviderAccountsSnapshot | null,
-  menuOpen: boolean,
   enabled = true,
   surface: CodexResetActionSurface = 'status-bar'
 ) {
@@ -90,10 +88,6 @@ export function useCodexResetAction(
   const [skipFutureResetConfirm, setSkipFutureResetConfirm] = useState(false)
   const [isRedeemingReset, setIsRedeemingReset] = useState(false)
   const [failedScopeKey, setFailedScopeKey] = useState<string | null>(null)
-  const [hostSupport, setHostSupport] = useState<{
-    environmentId: string
-    supported: boolean
-  } | null>(null)
   const [confirmedScope, setConfirmedScope] = useState<CodexResetCreditExpectedScope | null>(null)
   const mountedRef = useRef(true)
   const resetConfirmationRevision = useRef(0)
@@ -170,23 +164,6 @@ export function useCodexResetAction(
       setSkipFutureResetConfirm(false)
     }
   }, [resetScopeKey])
-
-  useEffect(() => {
-    if (!enabled || !menuOpen || !hostEnvironmentId) {
-      return
-    }
-    let live = true
-    hostSupportsCodexResetCredit(hostEnvironmentId)
-      .then((supported) => {
-        if (live) {
-          setHostSupport({ environmentId: hostEnvironmentId, supported })
-        }
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [enabled, menuOpen, hostEnvironmentId])
 
   const canRedeemCurrentReset = (): boolean =>
     enabled &&
@@ -279,11 +256,7 @@ export function useCodexResetAction(
     await redeem(confirmedScope)
   }
 
-  const redeemable = hostEnvironmentId
-    ? hostScope !== null &&
-      hostSupport?.environmentId === hostEnvironmentId &&
-      hostSupport.supported
-    : true
+  const redeemable = !hostEnvironmentId || hostScope !== null
   return {
     ...getCodexResetProjection(codex, enabled && redeemable, t),
     /** The host account the open confirmation will spend for, so its label can't drift. */

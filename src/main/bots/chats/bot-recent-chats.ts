@@ -110,7 +110,7 @@ export async function readBotRecentChats(
   now = Date.now()
 ): Promise<BotRecentChatsSection | null> {
   const started = performance.now()
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('Bot unavailable')
   }

@@ -70,7 +70,7 @@ export function wslBridgeChoiceRecorded(
     : state.kind === 'parked' && state.cause === 'not-asked'
 }
 
-/** Only a distro with no move state, or whose "Not now" lapsed, is asked. */
+/** Only a distro with no move state, whose host couldn't be set up, or whose "Not now" lapsed, is asked. */
 function recordAllowsPrompt(record: WslMoveOrchestratorRecord | undefined, now: number): boolean {
   // The answer outlives the state (a Restore leaves it pending): honour it first.
   const answer = record ? wslMoveOrchestratorAnswerOf(record) : undefined
@@ -79,6 +79,10 @@ function recordAllowsPrompt(record: WslMoveOrchestratorRecord | undefined, now: 
   }
   const state = record?.state
   if (!state || state.kind === 'idle' || state.kind === 'pending') {
+    return true
+  }
+  // The host couldn't be set up: a distro without one has no host row to explain it.
+  if (state.kind === 'backoff' && state.hostSetup) {
     return true
   }
   // Every other state is a choice, a move under way, or something the host row explains.

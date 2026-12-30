@@ -1,6 +1,6 @@
 import { posix, win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
 import { isWslDistroRunningForBackgroundWork } from '../discovery/wsl-background-distro-gate'

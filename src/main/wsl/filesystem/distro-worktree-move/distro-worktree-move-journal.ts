@@ -6,7 +6,7 @@
  * - `prepared`: Git may be anywhere between the folders; all go on or all go back.
  * - `checked-out`: every new folder holds its branch and files; from here only forward.
  * - `profile-rewritten`: the profile names the new folders and Git for Windows; other stores follow.
- * - `left`: taken back, but not in the worktrees listed: kept only to tell the user.
+ * - `left`: taken back, but not completely in the worktrees listed: kept only to tell the user.
  * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
  */
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -39,6 +39,8 @@ export type MovingDistroWorktree = {
   keepsSavedState?: true
   /** In phase `left`: the new folder is still there. */
   hasNewFolder?: true
+  /** In phase `left`: only the new folder stayed, with something of the user's. */
+  branchIsBack?: true
 }
 
 export type DistroWorktreeMove = {
@@ -54,6 +56,10 @@ export type DistroWorktreeMove = {
   driveLinks?: WslDriveUncWorktreeLink[]
   /** Folder projects and workspaces that go along, from the re-key; absent when there are none. */
   followed?: MovedFolder[]
+  /** Whether WSL Git is still to get the line endings of Git for Windows, or couldn't be given them. */
+  lineEndings?: 'asked' | 'failed'
+  /** With 'failed': the repos without them, when known. */
+  lineEndingsNotSetIn?: string[]
   phase: (typeof PHASES)[number]
   /** Old → new ids, from the re-key of the profile; empty before it. */
   worktreeIds: [string, string][]
@@ -131,6 +137,12 @@ function parseMove(value: unknown): DistroWorktreeMove {
     stayed: value.stayed,
     ...(value.driveLinks === undefined ? {} : { driveLinks: value.driveLinks }),
     ...(value.followed === undefined ? {} : { followed: value.followed.map(parseFollowed) }),
+    ...(value.lineEndings === 'asked' || value.lineEndings === 'failed'
+      ? { lineEndings: value.lineEndings }
+      : {}),
+    ...(isTextList(value.lineEndingsNotSetIn)
+      ? { lineEndingsNotSetIn: value.lineEndingsNotSetIn }
+      : {}),
     phase,
     worktreeIds: value.worktreeIds,
     rewrittenStores: value.rewrittenStores,
@@ -168,7 +180,8 @@ function parseWorktree(value: unknown): MovingDistroWorktree {
     branch: value.branch,
     commit: value.commit,
     ...(value.keepsSavedState === true ? { keepsSavedState: true } : {}),
-    ...(value.hasNewFolder === true ? { hasNewFolder: true } : {})
+    ...(value.hasNewFolder === true ? { hasNewFolder: true } : {}),
+    ...(value.branchIsBack === true ? { branchIsBack: true } : {})
   }
 }
 

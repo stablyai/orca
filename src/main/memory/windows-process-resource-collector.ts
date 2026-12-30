@@ -3,12 +3,12 @@ import {
   windowsPowerShellPath,
   windowsSystem32Binary
 } from '@orca/process-host/windows-system-binary'
-import os from 'node:os'
 import { performance } from 'node:perf_hooks'
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../shared/shell/launch/powershell-command-encoding'
 import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
 import { executableBasename } from './process-index'
+import { applyProcessCpuRates, CPU_MIN_SAMPLE_MS, CPU_STALE_AFTER_MS } from './process-cpu-rate'
 import {
   parseTypeperfProcessOutput,
   parseWindowsProcessSample,
@@ -21,8 +21,6 @@ import {
 
 const PROCESS_QUERY_TIMEOUT_MS = 5_000
 const PROCESS_QUERY_MAX_BUFFER = 10 * 1024 * 1024
-const CPU_MIN_SAMPLE_MS = 250
-const CPU_STALE_AFTER_MS = 10_000
 const HUNDRED_NS_TICKS_PER_MS = 10_000
 const CIM_RETRY_AFTER_MS = 30_000
 
@@ -86,22 +84,13 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
     return sample.rows
   }
 
-  const maxProcessCpu = Math.max(1, os.cpus().length) * 100
-  for (const row of sample.rows) {
-    const currentTimes = sample.cpuByPid.get(row.pid)
-    const previousTimes = previous.cpuByPid.get(row.pid)
-    // PID reuse and reset counters must not inherit another process's CPU baseline.
-    if (
-      !currentTimes ||
-      !previousTimes ||
-      currentTimes.startTimeId !== previousTimes.startTimeId ||
-      currentTimes.cpuTicks < previousTimes.cpuTicks
-    ) {
-      continue
-    }
-    const cpuMs = Number(currentTimes.cpuTicks - previousTimes.cpuTicks) / HUNDRED_NS_TICKS_PER_MS
-    row.cpu = Math.min(maxProcessCpu, nonNegativeNumber((cpuMs / elapsedMs) * 100))
-  }
+  applyProcessCpuRates(
+    sample.rows,
+    sample.cpuByPid,
+    previous.cpuByPid,
+    elapsedMs,
+    HUNDRED_NS_TICKS_PER_MS
+  )
   return sample.rows
 }
 
@@ -198,8 +187,4 @@ async function execFileText(file: string, args: string[]): Promise<string> {
     throw new Error(`${file} exited ${result.code ?? 'on timeout'}`)
   }
   return result.stdout
-}
-
-function nonNegativeNumber(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0
 }

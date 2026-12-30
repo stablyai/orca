@@ -90,7 +90,7 @@ vi.mock('../../../claude-accounts/runtime-auth/keychain', async (importOriginal)
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { setMainHttpClient } from '../../../network/http-client'
-import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 
 function resetSpies(): void {
@@ -176,7 +176,6 @@ describe('System Default Claude usage copied-login check perf contract (STA-2543
 
   async function pollSystemDefault() {
     return fetchActiveClaudeRateLimits({
-      includeResetGrants: false,
       authPreparation: {
         configDir: systemConfigDir,
         envPatch: {},

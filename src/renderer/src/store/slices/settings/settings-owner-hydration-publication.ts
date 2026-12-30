@@ -47,12 +47,17 @@ export type FetchSettingsOptions = {
   deferOwnerWorktreeVisibilityDefaults?: boolean
 }
 
+export function observeSettingsPublication(): () => boolean {
+  const generation = settingsPublicationGeneration
+  return () => generation === settingsPublicationGeneration
+}
+
 export function createSettingsPublicationFence(invalidateOwnerHydration = false): () => boolean {
-  const generation = ++settingsPublicationGeneration
+  settingsPublicationGeneration += 1
   if (invalidateOwnerHydration) {
     ownerSettingsHydrationGeneration += 1
   }
-  return () => generation === settingsPublicationGeneration
+  return observeSettingsPublication()
 }
 
 export function createOwnerSettingsHydrationFence(): () => boolean {

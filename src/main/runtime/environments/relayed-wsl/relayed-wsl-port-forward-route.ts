@@ -4,8 +4,8 @@
 import {
   parseRelayedWslHostEnvironmentId,
   relayedWslExecutionHost
-} from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import type { PairedRuntimeTunnelSubscribe } from '../../../browser/network/execution-routes/paired-runtime-browser-network-transport'
 import { relayedWslHostRefusal, subscribeRelayedWslHost } from './relayed-wsl-host-calls'
 

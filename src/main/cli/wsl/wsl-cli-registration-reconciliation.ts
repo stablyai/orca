@@ -5,6 +5,8 @@ import {
   isWslDistroRunning,
   listConfirmedRunningWslDistros
 } from '../../wsl/discovery/wsl-background-distro-gate'
+import { mayStartWslExec } from '../../wsl/discovery/wsl-background-exec-gate'
+import { isWslDistroRefusal } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { CliInstaller } from '../cli-installer'
 import {
   getWslCliRegistrationCandidates,
@@ -107,6 +109,7 @@ export async function reconcileManagedWslCliRegistrations(
     createInstaller = (distro: string) =>
       new WslCliInstaller({
         distro,
+        canStart: () => mayStartWslExec(distro),
         hostInstaller: { getStatus: getHostStatus }
       })
     getHostLauncherTarget ??= () => getHostStatus().then((status) => status.launcherPath)
@@ -159,6 +162,9 @@ export async function reconcileManagedWslCliRegistrations(
     try {
       repair = await createInstaller(distro).repairManagedRegistration()
     } catch (error) {
+      if (isWslDistroRefusal(error) || !(await isDistroRunning(distro))) {
+        return deferReconciliation(distro)
+      }
       return {
         distro,
         outcome: 'failed',

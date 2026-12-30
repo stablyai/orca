@@ -9,10 +9,7 @@ import {
   type Size,
   type WebContents
 } from 'electron'
-import {
-  PET_WINDOW_BOB_PX,
-  type PetWindowPresentation
-} from '../../../shared/pets/pet-window-types'
+import { PET_WINDOW_BOB_PX, type PetWindowPresentation } from '#shared/pets/pet-window-types'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { isWindowlessLaunch } from '../activation/foreground-activation-policy'
 import { desktopRendererHtmlPath } from '../desktop-bundle-paths'
