@@ -143,18 +143,25 @@ describe.each([
   })
 })
 
-it('a plain add saves its project again when a setup removes it before the add returns', async () => {
-  await runProjectAdd(async (setup) => {
-    const added = await addLocalRepoFromPath(store, folder)
-    if ('error' in added) {
-      throw new Error(added.error)
-    }
-    holdProjectRow(store, added.repo, true, setup)
-    await keepAddedProject(store, async () => {
-      releaseProjectRow(store, added.repo, setup)
-      expect(store.getRepos()).toEqual([])
-      return added.repo
+it.each([
+  { after: 'nobody saved it again', addLater: async () => undefined },
+  { after: 'another add saved it again', addLater: addFromDesktop }
+])(
+  'a plain add answers with the one saved project when a setup removed it and $after',
+  async (c) => {
+    await runProjectAdd(async (setup) => {
+      const added = await addLocalRepoFromPath(store, folder)
+      if ('error' in added) {
+        throw new Error(added.error)
+      }
+      holdProjectRow(store, added.repo, true, setup)
+      const answer = await keepAddedProject(store, async () => {
+        releaseProjectRow(store, added.repo, setup)
+        expect(store.getRepos()).toEqual([])
+        await c.addLater()
+        return added.repo
+      })
+      expect(store.getRepos().map((repo) => repo.id)).toEqual([answer.id])
     })
-  })
-  expect(store.getRepos()).toMatchObject([{ path: folder }])
-})
+  }
+)

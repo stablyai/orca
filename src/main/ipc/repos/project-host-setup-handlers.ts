@@ -165,26 +165,26 @@ export function registerProjectHostSetupHandlers(
       if ('error' in result) {
         throw new Error(result.error)
       }
-      holdProjectRow(store, result.repo, !result.alreadyExisted, setup)
+      const held = holdProjectRow(store, result.repo, !result.alreadyExisted, setup)
       // Stored remotes may predate changes made in the checkout.
       const folderRemote =
-        result.alreadyExisted || result.repo.gitRemoteIdentity === undefined
-          ? await readCurrentGitRemoteIdentity(result.repo)
-          : result.repo
+        result.alreadyExisted || held.gitRemoteIdentity === undefined
+          ? await readCurrentGitRemoteIdentity(held)
+          : held
       let aligned: ProjectHostSetupResult
       try {
         const repo = await linkImportedFolderToProject(
           () => store,
-          result.repo,
+          held,
           folderRemote,
-          { ...args, hostId: getRepoExecutionHostId(result.repo) },
+          { ...args, hostId: getRepoExecutionHostId(held) },
           metadata
         )
         aligned = buildProjectHostSetupResult(store, repo)
         keepProjectRow(store, repo)
       } catch (err) {
         // Failed linking must not leave a newly registered repo or authorization root.
-        if (releaseProjectRow(store, result.repo, setup)) {
+        if (releaseProjectRow(store, held, setup)) {
           invalidateAuthorizedRootsCache()
         }
         notifyReposChanged(mainWindow)
