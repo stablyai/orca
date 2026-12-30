@@ -60,9 +60,10 @@ export function useMobileCommitReads({
       .then((reply) => {
         const compared = gitCommitCompareRead.interpret(reply)
         // Why: a failed comparison still replies with empty entries; show it as an error, not an empty commit.
-        if (compared.summary && compared.summary.status !== 'ready') {
+        const status = compared.summary?.status
+        if (status !== undefined && status !== 'ready') {
           throw new Error(
-            compared.summary.errorMessage ||
+            compared.summary?.errorMessage ||
               translate(
                 'sourceControl.gitHistoryList.loadFilesFailed',
                 'Unable to load commit files'
