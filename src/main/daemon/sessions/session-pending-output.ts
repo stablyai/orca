@@ -80,6 +80,10 @@ export class SessionPendingOutputBuffer {
     this.overflowed = state.pendingOutputOverflowed
     // An older daemon does not say whether the output it dropped held a clear.
     this.clearSeq = state.pendingOutputClearSeq ?? (this.overflowed ? this.seq + 1 : 0)
+    // The sender knew the screen: a clear it did not count ran in a full-screen program.
+    if (state.pendingOutputClearSeq !== undefined && this.clearSeq <= this.seq) {
+      this.newest.startsInAlternate = clearsScrollback(this.newest) || undefined
+    }
   }
 
   /** Counts output not taken yet as the next take. */

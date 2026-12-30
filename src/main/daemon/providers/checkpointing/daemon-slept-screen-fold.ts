@@ -69,9 +69,9 @@ export function sleptScreenOfFiles(
   const firstSeq = kept?.seq ?? take.seq
   const savedTake = lastSavedTake(files, firstSeq - 1)
   const lastClearSeq = take.lastClearSeq ?? 0
-  const isClearedSince = kept !== null && lastClearSeq > savedTake && lastClearSeq < kept.seq
-  const shown = isClearedSince ? null : files
   const missesOutput = kept !== null && files !== null && savedTake !== kept.seq - 1
+  const isClearedSince = missesOutput && lastClearSeq > savedTake && lastClearSeq <= kept.seq
+  const shown = isClearedSince ? null : files
   return {
     segments: !shown
       ? []
@@ -83,7 +83,8 @@ export function sleptScreenOfFiles(
     rows: shown?.rows ?? take.snapshot.rows,
     cwd: files?.cwd ?? null,
     seq: kept?.seq ?? files?.pendingOutputSeq ?? 0,
-    lastReadSeq: missesOutput ? savedTake : (kept?.seq ?? savedTake),
+    // Rows from before a clear up to the kept output are already left out.
+    lastReadSeq: kept?.seq ?? savedTake,
     missesOutput
   }
 }

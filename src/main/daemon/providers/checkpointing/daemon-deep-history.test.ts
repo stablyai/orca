@@ -167,9 +167,13 @@ it('does not bring back rows cleared in a woken terminal before its first save',
   expect(rows.at(-1)).toBe(43_999)
 })
 
-it.each(['', '\x1b[2J\x1b[3J\x1b[H'])(
-  'fills the gap of a lost reply when the files are locked right after it, after %j',
-  async (clear) => {
+it.each([
+  ['', 4400],
+  ['\x1b[2J\x1b[3J\x1b[H', 4400],
+  ['\x1b[2J\x1b[3J\x1b[H', 40_300]
+])(
+  'fills the gap of a lost reply when the files are locked right after it, after %j, %i rows',
+  async (clear, end) => {
     const sessionId = 'gap-locked'
     await harness.adapter.spawn({ ...size, sessionId })
     await print(sessionId, 0, 4100)
@@ -192,11 +196,19 @@ it.each(['', '\x1b[2J\x1b[3J\x1b[H'])(
       new TerminalHistoryLockedError()
     )
     expect(await save()).toBe('deferred')
-    await print(sessionId, 4300, 4400)
+    for (let row = 4300; row < end; row += 6000) {
+      await print(sessionId, row, Math.min(row + 6000, end), end > 4400 ? 'x'.repeat(60) : '')
+    }
     expect(await save()).toBe('done')
 
-    const saved = await historyReader!.detectColdRestore(sessionId)
-    expect(rowsIn(saved?.snapshotAnsi)).toEqual(upTo(4400).slice(clear ? 4100 : 0))
+    const rows = rowsIn((await historyReader!.detectColdRestore(sessionId))?.snapshotAnsi)
+    if (end > 4400) {
+      // The burst pushed the lost rows out of the terminal host, but not the kept ones.
+      expect(rows.slice(0, 100)).toEqual(upTo(4300).slice(4200))
+      expect(rows.at(-1)).toBe(end - 1)
+    } else {
+      expect(rows).toEqual(upTo(end).slice(clear ? 4100 : 0))
+    }
   }
 )
 
