@@ -127,11 +127,20 @@ export async function beginSubmissionHandover(
       await ctx.clearProviderHandoff?.()
       needsHandoff = false
     }
+    const handoff = rec?.providerHandoff
     const openWorkerTaskHandoff =
-      needsHandoff && rec ? readRequiredOpenWorkerTaskHandoff(ctx, rec) : null
+      needsHandoff && rec && handoff?.fromProvider !== handoff?.toProvider
+        ? readRequiredOpenWorkerTaskHandoff(ctx, rec)
+        : null
     providerHandoffPending = needsHandoff
     providerHandoffText = needsHandoff
-      ? await buildHandoffText(ctx.journal, clientMessageId, ctx.fence, openWorkerTaskHandoff)
+      ? await buildHandoffText(
+          ctx.journal,
+          clientMessageId,
+          ctx.fence,
+          carried?.messages.map((message) => message.clientMessageId),
+          openWorkerTaskHandoff
+        )
       : null
     noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
   }
@@ -152,7 +161,6 @@ export async function beginSubmissionHandover(
     }
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
-  const queued = submission.queuedMessageId !== undefined
   const prepare = async (fence: number, scope: typeof turnScope) => {
     const prepared = await ctx.journal.prepareHandover({
       clientMessageId,
@@ -229,7 +237,7 @@ export async function beginSubmissionHandover(
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
-                ? abortedDispatch(ctx, attempt?.signal, queued)
+                ? abortedDispatch(ctx, attempt?.signal)
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
@@ -238,7 +246,6 @@ export async function beginSubmissionHandover(
                       body,
                       requestedAt,
                       executionOptions,
-                      queued,
                       ownsChild,
                       prepareFresh,
                       attempt?.signal

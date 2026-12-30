@@ -1,5 +1,4 @@
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   refuse,
   refuseUnclassified,
@@ -87,6 +86,11 @@ export function queuedCardPicksOtherAgent(
 ): boolean {
   const targetAgent = queuedCardTargetAgent(record, row, picksApply, resolveDefaultTargetSelection)
   return Boolean(targetAgent && record && targetAgent !== record.provider)
+}
+
+/** Another agent's mail, sent with no agent or model of its own. */
+export function isUnpickedAgentMail(row: QueuedMessageRow): boolean {
+  return Boolean(row.followsChatModel && row.body.from && !row.targetSelection)
 }
 
 /** Whether a turn runs, or a send already entered will open one. */
@@ -259,13 +263,14 @@ export async function queuedCardFit(
   return { kind: waits ? 'wait' : 'send', ...sent }
 }
 
-/** Only a returned message follows the staged switch on Retry. Commands act on the current chat. */
+/** `row` carries the target this Send goes to, staged switch included. */
 export async function prepareQueuedSendDispatch(args: {
   context: StructuredAgentSessionMutationContext
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>
   sessionId: string
   record: AgentSessionRecord | null
   row: QueuedMessageRow
+  picksApply: boolean
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
   journal: SqlAgentSessionJournal
   submissionId: string
@@ -279,24 +284,17 @@ export async function prepareQueuedSendDispatch(args: {
       targetSelection?: QueuedMessageRow['targetSelection']
     }
 > {
-  const { context, caller, sessionId, record, row, work, journal, submissionId } = args
-  const picksApply =
-    !row.body.command &&
-    (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
+  const { context, caller, sessionId, record, row, picksApply, work, journal, submissionId } = args
   const returned = row.state === 'returned'
-  const retargeted =
-    picksApply && returned && record?.stagedTargetSelection
-      ? { ...row, targetSelection: record.stagedTargetSelection }
-      : row
   const targetAgent = queuedCardTargetAgent(
     record,
-    retargeted,
+    row,
     picksApply,
     context.deps.resolveDefaultTargetSelection
   )
   const picksOtherAgent = Boolean(targetAgent && record && targetAgent !== record.provider)
   const refusal = picksOtherAgent
-    ? await queuedSendPickRefusal(context, caller, sessionId, retargeted, work, targetAgent)
+    ? await queuedSendPickRefusal(context, caller, sessionId, row, work, targetAgent)
     : null
   if (refusal) {
     return { kind: 'refused', refusal }
@@ -305,7 +303,7 @@ export async function prepareQueuedSendDispatch(args: {
     context,
     sessionId,
     record,
-    retargeted,
+    row,
     work,
     picksOtherAgent,
     picksApply

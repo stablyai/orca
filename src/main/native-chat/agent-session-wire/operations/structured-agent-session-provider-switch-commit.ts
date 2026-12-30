@@ -211,9 +211,11 @@ async function commitProviderSwitchRecord(
     target.accountHome
   )
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
+  const providerChanged = record.provider !== target.provider
   const hasOpenWorkerTask =
     target.hasOpenWorkerTask ??
-    (!hasHistory &&
+    (providerChanged &&
+      !hasHistory &&
       !restorePrevious &&
       Boolean(context.deps.readOpenWorkerTaskHandoff?.({ ...record, provider: target.provider })))
   const handoff =
@@ -233,16 +235,17 @@ async function commitProviderSwitchRecord(
     const sid = agent === record.provider ? sessionId : undefined
     return resolveSwitchModelDisplayLabel(context.deps, agent, m, sid, record.launchDirectory)
   }
-  const [fromModelLabel, toModelLabel] = hasHistory
-    ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
-    : [undefined, undefined]
+  const [fromModelLabel, toModelLabel] =
+    hasHistory && providerChanged
+      ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
+      : [undefined, undefined]
   // A room follows the assistant's settings at its next message, so that is when it changed.
   const changedBy =
     target.changedBy ??
     (target.source === 'default-follow' && isBotGroupMemberSession(sessionId)
       ? { at: now, via: 'settings' as const }
       : undefined)
-  const onSw = context.deps.onProviderSwitched
+  const onSw = providerChanged ? context.deps.onProviderSwitched : undefined
   const { typedBy, isConnector, failed } = await switchSender(session, target, onSw)
   const keepConfirmedHome =
     !!record.confirmedHomeKey &&
@@ -261,8 +264,8 @@ async function commitProviderSwitchRecord(
           options: target.options,
           permissionMode: target.permissionMode,
           handoff,
-          keepConfirmedHome,
-          ...(hasHistory
+          keepConfirmedHome: !providerChanged || keepConfirmedHome,
+          ...(hasHistory && providerChanged
             ? {
                 divider: {
                   fromAgent: record.provider,
@@ -285,9 +288,8 @@ async function commitProviderSwitchRecord(
   if (!updated) {
     return null
   }
-  bo.markBotComposerSwitchCommitted(record)
-  const providerChanged = record.provider !== target.provider
   if (providerChanged) {
+    bo.markBotComposerSwitchCommitted(record)
     context.clearPromptSuggestion?.(sessionId)
   }
   const conversation = context.deps.store.getConversation(sessionId)
@@ -312,6 +314,9 @@ async function commitProviderSwitchRecord(
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)
+  if (!providerChanged) {
+    return updated
+  }
   let homeSyncFailed = failed
   if (onSw && !failed) {
     try {

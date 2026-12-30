@@ -141,6 +141,10 @@ export class CodexJournalGenericFrames {
     return this.receivedAt ?? this.deps.now?.() ?? Date.now()
   }
 
+  observeOutput(threadId: string, turnId: string | null): void {
+    this.failures.observeOutput(threadId, turnId)
+  }
+
   forgetTurnFailure(threadId: string, turnId: string): void {
     this.failures.forget(threadId, turnId)
   }

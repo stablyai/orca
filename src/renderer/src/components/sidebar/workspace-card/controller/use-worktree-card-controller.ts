@@ -234,6 +234,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 export type WorktreeCardController = ReturnType<typeof useWorktreeCardController> & {
   /** Unified sidebar only: rows this card draws under its agents. */
   threadRows?: CardThreads
-  /** Unified sidebar only: this card is one tab of an unnamed thread, `among` how many. */
-  tab?: { tab: Tab; among: number; minimalList: boolean }
+  /** Unified sidebar only: this card is one tab of an unnamed thread, `among` how many. Agent rows
+   *  beside it speak for the workspace. */
+  tab?: {
+    tab: Tab
+    among: number
+    minimalList: boolean
+    besideAgents?: boolean
+    inSharedFolder?: boolean
+  }
 }

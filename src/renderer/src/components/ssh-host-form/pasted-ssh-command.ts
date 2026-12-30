@@ -2,6 +2,7 @@ import { tokenizeCustomCommandTemplate } from '#shared/source-control/ai/generat
 import { getRendererAppPlatform } from '../../app-shell/platform/renderer-app-platform'
 import {
   applyParsedSshHostInput,
+  getSshCommandBody,
   parsePort,
   parseSshHostInput,
   type EditingTarget
@@ -91,7 +92,7 @@ export function readPastedSshCommand(draft: EditingTarget): EditingTarget {
   if (draft.host.length > MAX_COMMAND_LENGTH) {
     return draft
   }
-  const command = /^\s*(?:\$\s+)?ssh\s+(\S.*)$/s.exec(draft.host)?.[1]
+  const command = getSshCommandBody(draft.host)
   const words = command === undefined ? null : splitCommand(command)
   const given = words && readConnection(words)
   // A proxy command wins over a jump host, and must not be erased by a paste.

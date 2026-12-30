@@ -1,3 +1,4 @@
+import { openCodeContinuationStartFailed } from '../../../telemetry/native-chat-switch-outcome'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -64,7 +65,10 @@ export async function resolveQueuedStructuredAgentSessionTarget(
   target: StructuredAgentSessionTargetSelection
 ): Promise<AgentSessionAccountHome | null> {
   const record = context.deps.store.getRecord(sessionId)
-  if (!record || target.agent === record.provider) {
+  if (
+    !record ||
+    (target.agent === record.provider && context.deps.openCodeProfileStatus?.(record) !== 'removed')
+  ) {
     return null
   }
   if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
@@ -81,7 +85,7 @@ export async function resolveQueuedStructuredAgentSessionTarget(
       record,
       context.deps.configuredPermissionMode
     )
-    return await resolveHome(target.agent, record, mode)
+    return await resolveHome(target.agent, record, mode, target.options?.model)
   } catch (error) {
     throw new QueuedSwitchFailure(switchLookupFailureCause(error))
   }
@@ -96,17 +100,25 @@ export async function failSwitch(
   toAgent: StructuredAgentId,
   cause?: AgentSessionAgentSwitchFailureCause
 ): Promise<'continue'> {
-  await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
+  const recovering = record.provider === toAgent
+  if (recovering) {
+    openCodeContinuationStartFailed()
+  } else {
+    await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
+  }
   const fence = record.lease.runtimeFence
   const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
   const words = agentSessionFailureWords(
-    agentSessionFailureFact('agentSwitchFailed', {
-      ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
-      neverReachedAgent: true
-    }),
+    recovering
+      ? agentSessionFailureFact('startFailed', { neverReachedAgent: true })
+      : agentSessionFailureFact('agentSwitchFailed', {
+          ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
+          neverReachedAgent: true
+        }),
     { agentName, surface: 'rejection' }
   )
   const reportRefusal = () =>
+    !recovering &&
     reportBotComposerSwitchRefusal(ctx.deps.onProviderSwitched, record, toAgent, {
       origin: submission.origin,
       exp: submission.targetSelection,
@@ -219,17 +231,19 @@ export async function isExplicitPickSubmission(
   return body?.kind === 'message' && body.from === undefined && body.origin === undefined
 }
 
-/** Open worker tasks block implicit switches; explicit picks lift only the open-task gate. */
+/** Open worker tasks block implicit switches; explicit picks and same-agent recovery lift only the open-task gate. */
 export async function owesSwitchWork(
   ctx: ProviderSwitchHostContext,
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   submission: AgentJournalSubmission,
-  admittedExternal: boolean
+  admittedExternal: boolean,
+  recoveringAccount = false
 ): Promise<boolean> {
   const allowOpenWorkerTask =
-    sessionHasOpenDispatch(ctx, sessionId) &&
-    (await isExplicitPickSubmission(session, submission, admittedExternal))
+    recoveringAccount ||
+    (sessionHasOpenDispatch(ctx, sessionId) &&
+      (await isExplicitPickSubmission(session, submission, admittedExternal)))
   return sessionOwesWorkForProviderSwitch(ctx, sessionId, session, { allowOpenWorkerTask })
 }
 
@@ -239,6 +253,12 @@ export function readSwitchWorkerTaskHandoff(
   record: AgentSessionRecord,
   targetProvider: StructuredAgentId
 ): { ok: true; hasOpenTask: boolean } | { ok: false } {
+  if (
+    targetProvider === record.provider &&
+    (!record.providerHandoff || record.providerHandoff.fromProvider === targetProvider)
+  ) {
+    return { ok: true, hasOpenTask: false }
+  }
   const hasOpen = ctx.deps.hasOpenDispatch?.(record) === true
   const read = ctx.deps.readOpenWorkerTaskHandoff
   if (!read) {
