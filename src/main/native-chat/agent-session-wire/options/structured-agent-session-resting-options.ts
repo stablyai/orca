@@ -26,7 +26,10 @@ export const IN_PROCESS_OPTIONS_READER: StructuredAgentSessionOptionsReader = {
 }
 
 export async function readStructuredAgentSessionOptionsAtRest(
-  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'agents' | 'modelCatalog'>,
+  deps: Pick<
+    StructuredAgentSessionHostDeps,
+    'store' | 'agents' | 'modelCatalog' | 'launchArgsSetEffort'
+  >,
   sessionId: string,
   reader: StructuredAgentSessionOptionsReader,
   scope: Pick<AgentModelCatalogReadParams, 'records' | 'operation'>
@@ -143,11 +146,20 @@ export async function readStructuredAgentSessionOptionsAtRest(
   const ran = recorded ? rules?.listedSelection?.({ model: recorded }, listed ?? []) : null
   const switched =
     ran && saved.model ? listed?.find((entry) => entry.id === saved.model) : undefined
+  const picked = savedEffectiveEffort({ model, effort: saved.effort }, record.provider, {
+    inventory: catalog,
+    listedModelIds
+  })
+  // A default never stands in over a level the launch arguments set.
+  const standIn =
+    record.provider === 'codex' &&
+    picked.standIn &&
+    !(await deps.launchArgsSetEffort?.(record.provider).catch(() => true))
+      ? picked.standIn
+      : undefined
   const effort =
-    savedEffectiveEffort({ model, effort: saved.effort }, record.provider, {
-      inventory: catalog,
-      listedModelIds
-    }) ??
+    picked.effort ??
+    standIn ??
     (ran && ran.model === model
       ? ran.effort
       : recorded && switched

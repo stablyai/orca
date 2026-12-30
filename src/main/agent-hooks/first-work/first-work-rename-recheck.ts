@@ -22,7 +22,8 @@ export function syncRenameGuards(
   worktreeId: string,
   deps: FirstWorkBranchRenameDeps,
   attempt: FirstWorkAttempt,
-  { stop, defer }: FirstWorkVerdictBuilders
+  { stop, defer }: FirstWorkVerdictBuilders,
+  target: 'branch' | 'title' = 'branch'
 ): FirstWorkRenameVerdict | null {
   attempt.assertIncarnation()
   if (!deps.getSettings().autoRenameBranchFromWork) {
@@ -38,7 +39,7 @@ export function syncRenameGuards(
   if (isWslMoveRepoBlocked(repo)) {
     return defer('project-moving', 'a WSL move started before the branch rename')
   }
-  if (!deps.canRenameOrcaCreatedBranch(worktreeId)) {
+  if (target === 'branch' && !deps.canRenameOrcaCreatedBranch(worktreeId)) {
     return stop('name-chosen', 'worktree is not eligible for auto-rename', true)
   }
   return null
