@@ -26,6 +26,7 @@ import {
 } from './pane-launch-agent-candidate'
 import type { PaneAgentIdentitySession } from './pane-agent-identity-session'
 import { clearStaleAgentTabTitleOnConfirmedShell } from './confirmed-shell-agent-title'
+import { isSuspendedAgentExitCode } from '#shared/native-chat/agent-presence/native-chat-agent-presence'
 import {
   agentUsesWindowsConptyCsiURouting,
   createVisibleForegroundSampler
@@ -175,7 +176,10 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
     getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
     publish: (entry) => {
       const exitCode = entry.shellForeground ? lastFinish.exitCode : null
-      lastFinish.exitCode = null
+      // An inconclusive read (neither in front) keeps the code, a Ctrl+Z's 148 too, for the read that settles it.
+      if (entry.shellForeground || entry.agent != null) {
+        lastFinish.exitCode = null
+      }
       const shellReturn = entry.shellForeground ? { shellReturn: lastFinish.count } : {}
       const finish = exitCode === null ? shellReturn : { ...shellReturn, exitCode }
       useAppStore.getState().setPaneForegroundAgent(session.cacheKey, { ...entry, ...finish })
@@ -223,7 +227,10 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
   session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
-    lastFinish.exitCode = bestEffortExitCode
+    // A later command's code does not replace a Ctrl+Z's 148 that no settled read has carried yet.
+    if (!isSuspendedAgentExitCode(lastFinish.exitCode)) {
+      lastFinish.exitCode = bestEffortExitCode
+    }
     lastFinish.count += 1
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false

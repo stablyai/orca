@@ -27,4 +27,13 @@ describe('pane foreground suspension latch', () => {
     setPaneForegroundAgent(PANE, { agent: 'claude', shellForeground: false })
     expect(store.getState().paneForegroundAgentByPaneKey[PANE]?.suspendedAgent).toBeUndefined()
   })
+
+  it('latches a suspended agent when a command starts before the read after Ctrl+Z settles', () => {
+    const store = foregroundStore()
+    const { setPaneForegroundAgent } = store.getState()
+    setPaneForegroundAgent(PANE, { agent: 'claude', shellForeground: false })
+    setPaneForegroundAgent(PANE, { agent: null, shellForeground: false })
+    setPaneForegroundAgent(PANE, { agent: null, shellForeground: true, exitCode: 148 })
+    expect(store.getState().paneForegroundAgentByPaneKey[PANE]?.suspendedAgent).toBe(true)
+  })
 })
