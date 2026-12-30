@@ -13366,7 +13366,6 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "自定义"
             },
-            "ask_before_closing_running_terminals_description": "关闭有活动命令或智能体的终端前要求确认。",
             "scrollSpeed": {
               "description": "调整普通、快速和全屏终端滚动。",
               "dd481aaad2": "滚动速度"
@@ -13383,11 +13382,6 @@
             "wheel": "滚轮",
             "trackpad": "触控板",
             "tui": "TUI",
-            "a0c44061ee": "确认",
-            "close_terminal": "关闭",
-            "running": "运行中",
-            "command": "命令",
-            "agent": "智能体",
             "process": "进程",
             "prompt": "提示词",
             "stop": "停止",
@@ -23047,7 +23041,11 @@
         "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
         "changedFromCli": "已从命令行更改 · {{when}}",
         "changedInChat": "已在此聊天中更改 · {{when}}",
-        "changedAt": "已更改 · {{when}}"
+        "changedAt": "已更改 · {{when}}",
+        "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更高版本。",
+        "modelRequiresNewerCli": "{{model}} 需要更新版本的 {{cli}}。",
+        "cliUpdatedSendAgain": "{{cli}} 已更新。请重新发送。",
+        "cliUpdatedNewChat": "{{cli}} 已更新。开始新对话即可使用新版本。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节",
@@ -29069,6 +29067,9 @@
     },
     "switchSessions": {
       "notChecked": "无法检查正在运行的 {{agent}} 会话。仍在运行的会话会继续使用之前的账户，直到你重启它们"
+    },
+    "usage": {
+      "otherAccount": "其他账户"
     }
   },
   "osDocumentOpen": {
