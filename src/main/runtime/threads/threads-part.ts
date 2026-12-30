@@ -137,10 +137,15 @@ export class ThreadsPart implements Threads {
     }
     this.changes.noteTurn(thread, threadTurn(row))
     const saved = this.store.savedSnooze(thread)
-    if (saved && saved.key !== row.paneKey && !('cleared' in saved.row)) {
-      // Resumed in a new pane, whose alerts it must hold now.
-      this.store.moveSnooze(saved.key, row.paneKey, thread)
-      this.captureOpen(row)
+    if (saved && saved.key !== row.paneKey) {
+      if (!('cleared' in saved.row)) {
+        // Resumed in a new pane, whose alerts it must hold now.
+        this.store.moveSnooze(saved.key, row.paneKey, thread)
+        this.captureOpen(row)
+      } else if (saved.key !== threadKey(thread)) {
+        // Its pane no longer says whose it is.
+        this.store.moveSnooze(saved.key, threadKey(thread), thread)
+      }
     }
     this.refreshLook(row)
     if (this.hasUnsettledNews(row)) {

@@ -228,10 +228,12 @@ export class ThreadChanges {
       return refuse('thread_changed')
     }
     this.changes.delete(token)
-    const { thread } = change
-    const row = this.deps.locate(threadKey(thread))?.row
+    // It can have been reopened in another pane since.
+    const located = this.deps.locate(threadKey(change.thread))
+    const { row } = located ?? {}
+    const { thread } = located ?? change
     const before = this.saved(thread, row)
-    this.restore(change)
+    this.restore({ ...change, thread })
     return { change: this.remember({ thread, before, after: this.saved(thread, row) }) }
   }
 
