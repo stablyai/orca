@@ -159,10 +159,9 @@ export function FontAutocomplete({
       }
     } else {
       // Why: in blur mode `value` is still the saved font, so an exact typed name must win the highlight.
-      const exactMatchIndex =
-        isFilteringQuery && normalizedQuery
-          ? visibleSuggestions.findIndex((font) => font.trim().toLowerCase() === normalizedQuery)
-          : -1
+      const exactMatchIndex = isFilteringQuery
+        ? visibleSuggestions.findIndex((font) => font.trim().toLowerCase() === normalizedQuery)
+        : -1
       const selectedIndex =
         exactMatchIndex >= 0 ? exactMatchIndex : visibleSuggestions.indexOf(value)
       setHighlightedIndex(Math.max(selectedIndex, 0))
