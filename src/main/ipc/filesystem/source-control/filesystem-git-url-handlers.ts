@@ -7,7 +7,7 @@ import { validateFullGitObjectId } from '../../../filesystem/local-file-io/files
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { forgeRemotes } from '../../../providers/git/forge-web-remote'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function registerFilesystemGitUrlHandlers(
   context: FilesystemHandlerContext,

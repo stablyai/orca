@@ -10,8 +10,8 @@ import { rawGuestSender, type GuestCdpCommandOptions } from './guest-cdp-raw-sen
 import { isEmbedderSizedScreencastGuest } from '../screencast/browser-screencast-guest-view-limit'
 import { runDebuggerCommandWithTimeout } from '../screencast/browser-screencast-debugger-command'
 import type { WebContents } from 'electron'
-import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import {
   captureOffscreenPage,

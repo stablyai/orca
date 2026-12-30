@@ -3,7 +3,7 @@ import { withProviderSpawnAbsence } from '../../provider-process/provider-execut
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
-import { processEnvWithoutAgentSession } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import {
   CodexAppServerUnsupportedError,
@@ -16,7 +16,7 @@ export {
   isCodexAppServerUnsupportedError,
   isCodexMethodNotFoundError
 } from './codex-app-server-request-error'
-import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPath } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   killCodexAppServerProcessTree,
   spawnCodexAppServerProcess,

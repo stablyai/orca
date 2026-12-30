@@ -278,6 +278,13 @@ export function restoreMobileNativeChatOfflineSends(
   })
 }
 
+/** Its tab was closed, so what still waits goes out only on a tap. */
+export function pauseMobileNativeChatOfflineSends(scope: string): void {
+  write(scope, (current) =>
+    current.map((send) => (send.sending || send.paused ? send : { ...send, paused: 'closed' }))
+  )
+}
+
 /** The messages keep their ids, so one on its way still settles once. */
 export function moveMobileNativeChatOfflineSends(from: string, to: string): void {
   const moved = readMobileNativeChatOfflineSends(from)

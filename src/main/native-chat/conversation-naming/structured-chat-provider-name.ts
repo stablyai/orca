@@ -1,11 +1,11 @@
-import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { providerTitleKeepsScript } from '#shared/agent-session/conversation-naming/conversation-title-script'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   clampConversationNameFirstPrompt,
   conversationNameSeed
-} from '../../../shared/source-control/ai/generation/conversation-name-generation'
+} from '#shared/source-control/ai/generation/conversation-name-generation'
 import { isOrcaContextTitle } from './orca-context-title'
 import { keepsAutomaticGeneration } from './structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'

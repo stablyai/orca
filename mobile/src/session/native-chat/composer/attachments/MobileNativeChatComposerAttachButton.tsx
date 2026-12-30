@@ -75,6 +75,7 @@ export function MobileNativeChatComposerAttachButton({
   return (
     <>
       <Pressable
+        accessibilityRole="button"
         accessibilityLabel={
           sheet
             ? t('chat.composer.addToMessage', 'Add to message')
