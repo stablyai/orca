@@ -22,15 +22,15 @@ afterEach(async () => {
 const deletingRuntime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; it finds no orchestration db.
   ({
-    ensureStructuredAgentSessionHost: async () => {},
-    reconcileStructuredQuestionAttention: () => {},
-    bots: { list: () => [] },
     // Only the host's list holds the chat here.
     parts: {
+      bots: { records: { list: () => [] } },
+      events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
+      orchestration: { getExistingOrchestrationDb: () => null },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: { chatTabPeople: () => [] },
       tabClose: { closeChatTabs: async () => ({ hostList: true }) }
-    },
-    getExistingOrchestrationDb: () => null
+    }
   }) as unknown as OrcaRuntimeService
 
 const recordTurn = (state: 'running' | 'completed') =>

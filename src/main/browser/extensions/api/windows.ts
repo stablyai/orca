@@ -13,6 +13,10 @@ import {
   requireCallerWindow
 } from '../tabs-and-windows/browser-extension-tab-model'
 import {
+  describeBrowserExtensionDiscardedTab,
+  listBrowserExtensionDiscardedTabs
+} from '../tabs-and-windows/browser-extension-discarded-tab-model'
+import {
   WINDOW_ID_CURRENT,
   createBrowserExtensionPopout,
   describeBrowserExtensionWindow,
@@ -74,12 +78,21 @@ function describe(
   entry: BrowserExtensionWindowEntry,
   options: QueryOptions | undefined
 ): chrome.windows.Window {
-  const tabs = options?.populate
-    ? listBrowserExtensionTabs(caller.session)
+  if (!options?.populate) {
+    return describeBrowserExtensionWindow(entry)
+  }
+  const loaded = listBrowserExtensionTabs(caller.session)
+    .filter((tab) => tab.windowId === entry.window.id)
+    .map((tab) => describeBrowserExtensionTab(caller.extension, tab))
+  const discarded = entry.isMain
+    ? listBrowserExtensionDiscardedTabs(caller.session)
         .filter((tab) => tab.windowId === entry.window.id)
-        .map((tab) => describeBrowserExtensionTab(caller.extension, tab))
-    : undefined
-  return describeBrowserExtensionWindow(entry, tabs)
+        .map((tab) => describeBrowserExtensionDiscardedTab(caller.extension, tab))
+    : []
+  return describeBrowserExtensionWindow(
+    entry,
+    [...loaded, ...discarded].sort((a, b) => a.index - b.index)
+  )
 }
 
 function applyWindowState(
@@ -140,9 +153,9 @@ export function registerWindowsNamespace(): void {
       getAll: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
         (caller, options) =>
-          listBrowserExtensionWindows(caller.session)
-            .filter((entry) => !options?.windowTypes || options.windowTypes.includes(entry.type))
-            .map((entry) => describe(caller, entry, options))
+          listBrowserExtensionWindows(caller.session, options?.windowTypes).map((entry) =>
+            describe(caller, entry, options)
+          )
       ),
       get: defineBrowserExtensionMethod(
         z.tuple([windowIdSchema, queryOptionsSchema.optional()]),
@@ -157,12 +170,14 @@ export function registerWindowsNamespace(): void {
       getLastFocused: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
         (caller, options) => {
-          const windowId = getLastFocusedBrowserExtensionWindowId(caller.session)
-          return describe(
-            caller,
-            requireCallerWindow(caller, windowId ?? WINDOW_ID_CURRENT),
-            options
+          const windowId = getLastFocusedBrowserExtensionWindowId(
+            caller.session,
+            options?.windowTypes
           )
+          if (windowId === null) {
+            throw new BrowserExtensionApiError('No last-focused window')
+          }
+          return describe(caller, requireCallerWindow(caller, windowId), options)
         }
       ),
       create: defineBrowserExtensionMethod(

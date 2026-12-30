@@ -3,6 +3,9 @@ import { agentTurnEndedUncleanly } from '../../agent-status/lifecycle/agent-main
 import type { AgentSessionMovePauseRefusal } from '../../agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 
+/** In a refused Sleep's error: the disk did not take the terminal's last output. */
+export const TERMINAL_HISTORY_NOT_WRITTEN = 'terminal_history_not_written'
+
 export type SleepingAgentWakeRequest = {
   worktreeId: string
   paneKey?: string

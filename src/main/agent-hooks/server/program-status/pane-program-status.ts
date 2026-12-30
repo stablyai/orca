@@ -56,6 +56,7 @@ export class PaneProgramStatus {
     paneKey: string
     yieldedTo: number | undefined
     delayMs: number | undefined
+    stillStands?: (paneKey: string) => boolean
     event: E
     reoffer: (event: E) => void
   }): void {

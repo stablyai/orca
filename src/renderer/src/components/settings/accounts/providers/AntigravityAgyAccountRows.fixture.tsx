@@ -75,7 +75,7 @@ function rows(
             editingId: null,
             pendingIds: new Set(),
             start: () => {},
-            save: () => {},
+            save: async () => {},
             cancel: () => {}
           }}
           {...(options.signIn ? { signIn: options.signIn } : {})}
@@ -342,6 +342,21 @@ export const saveFailedOnCurrentLogin = defineFixture({
         signIn: signInControls(),
         error: 'Could not reach Google to identify the Antigravity account; nothing was saved.'
       }
+    )
+})
+
+export const adcRefreshFailed = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [],
+        activeAccountId: null,
+        selectedAccountId: null,
+        agyAdcAuth: true,
+        currentAccount: null
+      },
+      { error: 'Antigravity accounts could not be loaded.', signIn: signInControls() }
     )
 })
 
