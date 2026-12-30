@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import type {
   ChangelogData,
   DelayedUpdate,
@@ -11,10 +10,13 @@ import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/rele
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
 import { formatUpdateDelayDate } from '../../settings/updates/update-delay-copy'
+import { Button } from '../../ui/button'
+import { AppUpdateProgressBar } from './AppUpdateProgress'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { UpdateCheckFeedback } from './UpdateCheckFeedback'
-import { UpdateAvailableContent } from './UpdateAvailableCardContent'
-import { UpdateDownloadingContent, UpdateReadyToInstallContent } from './UpdateDownloadCardContent'
+import { UpdateReadyContent } from './UpdateDownloadCardContent'
+import { ReleaseNotesLink, UpdateOfferCardContent } from './UpdateOfferCardContent'
+import { updateOfferTitle } from './update-card-visibility'
 import { RequiredUpdateRestartContent } from './RequiredUpdateRestartContent'
 
 function DelayedUpdateFeedback({
@@ -41,18 +43,11 @@ export function UpdateCardStateContent({
   errorCard,
   linuxPackageRecovery,
   isLocalBuild,
-  hasStartedDownload,
   localCliBusy,
-  prefersReducedMotion,
-  mediaFailed,
-  mediaLoaded,
-  onMediaError,
-  onMediaLoad,
   onUpdate,
   onInstallRetry,
   onReadyRestart,
-  onDismiss,
-  onCollapse
+  onClose
 }: {
   status: UpdateStatus
   changelog: ChangelogData | null
@@ -62,18 +57,11 @@ export function UpdateCardStateContent({
     diagnostic: string
   } | null
   isLocalBuild: boolean
-  hasStartedDownload: boolean
   localCliBusy: boolean
-  prefersReducedMotion: boolean
-  mediaFailed: boolean
-  mediaLoaded: boolean
-  onMediaError: () => void
-  onMediaLoad: () => void
   onUpdate: () => void
   onInstallRetry: () => void
   onReadyRestart: () => void
-  onDismiss: () => void
-  onCollapse: () => void
+  onClose: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (status.state === 'checking') {
@@ -116,33 +104,22 @@ export function UpdateCardStateContent({
             ? undefined
             : getReleaseNotesUrlForVersion(linuxPackageRecovery.recovery.version)
         }
-        onClose={onCollapse}
+        onClose={onClose}
       />
     )
   }
   if (errorCard) {
-    return <UpdateErrorCardContent {...errorCard} onClose={onCollapse} />
+    return <UpdateErrorCardContent {...errorCard} onClose={onClose} />
   }
+  const releaseUrl =
+    isLocalBuild || !('version' in status) || !status.version
+      ? undefined
+      : (changelog?.release.releaseNotesUrl ??
+        ('releaseUrl' in status ? status.releaseUrl : undefined) ??
+        getReleaseNotesUrlForVersion(status.version))
+  const releaseLink = releaseUrl ? <ReleaseNotesLink url={releaseUrl} /> : null
   if (status.state === 'downloaded') {
-    if (status.installing) {
-      return (
-        <div className="flex flex-col gap-3 p-4" aria-busy="true">
-          <div className="flex items-center gap-2">
-            <Loader2 className="size-4 animate-spin text-muted-foreground" />
-            <h3 className="text-sm font-semibold">
-              {t('updates.installBlock.preparingTitle', 'Preparing your update')}
-            </h3>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {t(
-              'updates.installBlock.preparingSummary',
-              'Checking running Orca instances before restarting.'
-            )}
-          </p>
-        </div>
-      )
-    }
-    if (status.teamRestart) {
+    if (status.teamRestart && !status.installing) {
       return (
         <RequiredUpdateRestartContent
           version={status.version}
@@ -152,60 +129,53 @@ export function UpdateCardStateContent({
         />
       )
     }
-    return hasStartedDownload &&
-      !status.automaticDownload &&
-      !status.requiredByTeam &&
-      !localCliBusy ? (
-      <div className="p-4">
-        <p className="text-sm">{t('auto.components.UpdateCard.09a55c39b5', 'Installing...')}</p>
-      </div>
-    ) : (
-      <UpdateReadyToInstallContent
-        version={status.version}
-        requiredByTeam={status.requiredByTeam}
-        requiredByOrca={status.requiredByOrca}
-        automaticInstallHeld={status.automaticInstallHeld}
+    return (
+      <UpdateReadyContent
+        status={status}
+        releaseUrl={releaseUrl}
         localCliBusy={localCliBusy}
         onRestart={onReadyRestart}
-        onClose={onCollapse}
+        onClose={status.requiredByTeam ? undefined : onClose}
       />
     )
   }
   if (status.state === 'downloading') {
     return (
-      <UpdateDownloadingContent
+      <UpdateOfferCardContent
+        title={t('auto.components.UpdateCard.aria.statusDownloading', 'Downloading update')}
         version={status.version}
-        percent={status.percent}
-        changelog={changelog}
-        prefersReducedMotion={prefersReducedMotion}
-        mediaFailed={mediaFailed}
-        mediaLoaded={mediaLoaded}
-        onMediaError={onMediaError}
-        onMediaLoad={onMediaLoad}
-        onCollapse={onCollapse}
-        showReleaseNotes={!isLocalBuild}
-      />
+        link={releaseLink}
+        onClose={onClose}
+      >
+        <AppUpdateProgressBar />
+      </UpdateOfferCardContent>
     )
   }
   if (status.state !== 'available') {
     return null
   }
-  const releaseUrl = isLocalBuild
-    ? undefined
-    : (status.releaseUrl ?? getReleaseNotesUrlForVersion(status.version))
   return (
-    <UpdateAvailableContent
+    <UpdateOfferCardContent
+      title={updateOfferTitle(false, t)}
       version={status.version}
-      releaseUrl={releaseUrl}
-      changelog={changelog}
-      prefersReducedMotion={prefersReducedMotion}
-      mediaFailed={mediaFailed}
-      mediaLoaded={mediaLoaded}
-      onMediaError={onMediaError}
-      onMediaLoad={onMediaLoad}
-      onUpdate={onUpdate}
-      onClose={onDismiss}
-      externallyManaged={status.externallyManaged}
-    />
+      link={releaseLink}
+      onClose={onClose}
+      action={
+        status.externallyManaged ? null : (
+          <Button size="sm" onClick={onUpdate}>
+            {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
+          </Button>
+        )
+      }
+    >
+      {status.externallyManaged ? (
+        <p className="text-xs leading-[18px] text-muted-foreground">
+          {t(
+            'auto.components.UpdateCard.7f1a4c9e02',
+            'Your system package manager installed Orca, so update it from there — Orca cannot install this release itself.'
+          )}
+        </p>
+      ) : null}
+    </UpdateOfferCardContent>
   )
 }

@@ -6,12 +6,18 @@ import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import { Card } from '../../ui/card'
-import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
-import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
+import { useShallow } from '@/store/shallow'
+import { useWindowSupportsStatusBar } from '@/lib/workspace/ownership/window-ownership-client'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
+import { withoutDownloadTicks } from './AppUpdateProgress'
+import {
+  sameUpdateTarget,
+  type RetainedUpdateTarget
+} from '@/store/slices/ui/retained-update-target'
 import { getUpdateCardAriaLabel, isUpdateCardVisible } from './update-card-visibility'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -23,11 +29,10 @@ const isLocalAgentCliBusy = (agentCliUpdates: AppState['agentCliUpdates']): bool
 
 export function UpdateCard(): React.JSX.Element | null {
   const t = useTranslate()
-  const status = useAppStoreKey('updateStatus')
+  const status = useAppStoreKey('updateStatus', useShallow(withoutDownloadTicks))
   const changelog: ChangelogData | null = useAppStoreKey('updateChangelog')
   const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
   const dismissedVersion = useAppStoreKey('dismissedUpdateVersion')
-  const dismissUpdate = appStoreActions.dismissUpdate
   const collapsed = useAppStoreKey('updateCardCollapsed')
   const readyCardVisible =
     status.state === 'downloaded' &&
@@ -40,16 +45,13 @@ export function UpdateCard(): React.JSX.Element | null {
     isLocalAgentCliBusy,
     false
   )
-  const setCollapsed = appStoreActions.setUpdateCardCollapsed
-  const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
-  const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
-  const requestedDownload = useRef<string | null>(null)
-  const dismissAnimationTimerRef = useRef<number | null>(null)
-  const collapseAnimationTimerRef = useRef<number | null>(null)
-  const [mediaFailed, setMediaFailed] = useState(false)
-  const [mediaLoaded, setMediaLoaded] = useState(false)
-  const installError = useAppStoreKey('updateInstallFailure')?.message ?? null
-  const pendingDownload = useAppStoreKey('updateInstallPending')?.downloadedVersion
+  const installFailure = useAppStoreKey('updateInstallFailure')
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const statusBarShown = useWindowSupportsStatusBar() && statusBarVisible
+  // With automatic updates off, Update also restarts once this download is done.
+  const restartTarget = useRef<RetainedUpdateTarget | null>(null)
+  const exitTimerRef = useRef<number | null>(null)
+  const installError = installFailure?.message ?? null
   const requestInstall = appStoreActions.requestUpdateInstall
   const [compatibilityRelaunching, setCompatibilityRelaunching] = useState(false)
   const [compatibilitySetupError, setCompatibilitySetupError] = useState<string | null>(null)
@@ -65,12 +67,6 @@ export function UpdateCard(): React.JSX.Element | null {
     status.state === 'not-available'
   ) {
     versionRef.current = null
-  }
-  const prevVersionRef = useRef<string | null>(null)
-  if (status.state === 'available' && status.version !== prevVersionRef.current) {
-    prevVersionRef.current = status.version
-    setMediaFailed(false)
-    setMediaLoaded(false)
   }
   const prevStateRef = useRef(status.state)
   if (status.state !== prevStateRef.current) {
@@ -93,50 +89,50 @@ export function UpdateCard(): React.JSX.Element | null {
     return () => window.clearTimeout(timer)
   }, [shouldAutoDismissLatest])
   useEffect(() => {
-    if (status.state === 'downloading' && requestedDownload.current === status.version) {
+    const target = restartTarget.current
+    if (!target) {
       return
     }
-    const requested = requestedDownload.current
-    requestedDownload.current = null
-    if (status.state !== 'downloaded' || requested !== status.version) {
+    const sameTarget = sameUpdateTarget(target, status)
+    if (sameTarget && (status.state === 'available' || status.state === 'downloading')) {
       return
     }
+    restartTarget.current = null
     if (
+      sameTarget &&
+      status.state === 'downloaded' &&
       !status.installing &&
       !status.automaticDownload &&
       !status.requiredByTeam &&
       !isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)
     ) {
-      requestInstall(status.version)
+      requestInstall()
     }
   }, [status, requestInstall])
 
   const prefersReducedMotion = usePrefersReducedMotion()
-  const clearAnimationTimers = useCallback(() => {
-    if (dismissAnimationTimerRef.current !== null) {
-      window.clearTimeout(dismissAnimationTimerRef.current)
-      dismissAnimationTimerRef.current = null
-    }
-    if (collapseAnimationTimerRef.current !== null) {
-      window.clearTimeout(collapseAnimationTimerRef.current)
-      collapseAnimationTimerRef.current = null
+  const clearExitTimer = useCallback(() => {
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current)
+      exitTimerRef.current = null
     }
   }, [])
   const cardRootRef = useCallback(
     (node: HTMLDivElement | null) => {
       if (node === null) {
-        clearAnimationTimers()
+        clearExitTimer()
       }
     },
-    [clearAnimationTimers]
+    [clearExitTimer]
   )
   const cachedVersion = versionRef.current
   if (
     !isUpdateCardVisible({
       status,
       dismissedVersion,
-      cachedVersion,
       updateUserInitiatedCycle,
+      installFailure,
+      statusBarShown,
       autoDismissed,
       collapsed
     })
@@ -145,16 +141,14 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
-    requestedDownload.current = cachedVersion
-    if (!reassuranceSeen) {
-      markReassuranceSeen()
-    }
+    restartTarget.current =
+      status.state === 'available' &&
+      resolveAutomaticUpdateMode(useAppStore.getState().settings) === 'off'
+        ? { version: status.version, source: status.source }
+        : null
     void window.api.updater.download().catch(() => {
-      requestedDownload.current = null
+      restartTarget.current = null
     })
-  }
-  const handleClose = (): void => {
-    dismissUpdate()
   }
   const handleEnableHttp1Compatibility = (): void => {
     if (compatibilityRelaunching) {
@@ -206,49 +200,38 @@ export function UpdateCard(): React.JSX.Element | null {
     status.state === 'error' && status.recovery?.kind === 'linux-package-install'
       ? { recovery: status.recovery, diagnostic: updaterMessageText(status) }
       : null
-  const handleDismissWithAnimation = (): void => {
-    if (prefersReducedMotion) {
-      handleClose()
+  const closeCard = (): void => {
+    setExiting(false)
+    const { updateStatus, dismissUpdate, setUpdateCardCollapsed } = useAppStore.getState()
+    // A newer offer may have replaced this one while it was leaving.
+    if (updateStatus.state !== status.state || !sameUpdateTarget(updateStatus, status)) {
       return
     }
-    setExiting(true)
-    if (dismissAnimationTimerRef.current !== null) {
-      window.clearTimeout(dismissAnimationTimerRef.current)
+    if (
+      status.state === 'downloading' ||
+      status.state === 'downloaded' ||
+      status.state === 'error'
+    ) {
+      setUpdateCardCollapsed(true)
+    } else {
+      dismissUpdate()
     }
-    dismissAnimationTimerRef.current = window.setTimeout(() => {
-      dismissAnimationTimerRef.current = null
-      handleClose()
-    }, 150)
   }
-  const handleCollapseWithAnimation = (): void => {
+  const handleClose = (): void => {
     if (prefersReducedMotion) {
-      setCollapsed(true)
+      closeCard()
       return
     }
     setExiting(true)
-    if (collapseAnimationTimerRef.current !== null) {
-      window.clearTimeout(collapseAnimationTimerRef.current)
-    }
-    collapseAnimationTimerRef.current = window.setTimeout(() => {
-      collapseAnimationTimerRef.current = null
-      setCollapsed(true)
-      setExiting(false)
-    }, 150)
+    clearExitTimer()
+    exitTimerRef.current = window.setTimeout(closeCard, 220)
   }
   const handleKeyDown = (event: React.KeyboardEvent): void => {
     if (event.key !== 'Escape' || (status.state === 'downloaded' && status.requiredByTeam)) {
       return
     }
     event.preventDefault()
-    if (
-      status.state === 'downloading' ||
-      status.state === 'downloaded' ||
-      status.state === 'error'
-    ) {
-      handleCollapseWithAnimation()
-    } else {
-      handleDismissWithAnimation()
-    }
+    handleClose()
   }
 
   const cardContent = (
@@ -258,21 +241,11 @@ export function UpdateCard(): React.JSX.Element | null {
       errorCard={errorCard}
       linuxPackageRecovery={linuxPackageRecovery}
       isLocalBuild={isLocalBuild}
-      hasStartedDownload={
-        status.state === 'downloaded' &&
-        (requestedDownload.current === status.version || pendingDownload === status.version)
-      }
       localCliBusy={localCliBusy}
-      prefersReducedMotion={prefersReducedMotion}
-      mediaFailed={mediaFailed}
-      mediaLoaded={mediaLoaded}
-      onMediaError={() => setMediaFailed(true)}
-      onMediaLoad={() => setMediaLoaded(true)}
       onUpdate={handleUpdate}
       onInstallRetry={() => requestInstall()}
       onReadyRestart={handleReadyRestart}
-      onDismiss={handleDismissWithAnimation}
-      onCollapse={handleCollapseWithAnimation}
+      onClose={handleClose}
     />
   )
 
@@ -280,49 +253,19 @@ export function UpdateCard(): React.JSX.Element | null {
     return cardContent
   }
 
-  const animationClass = prefersReducedMotion
-    ? ''
-    : exiting
-      ? 'animate-update-card-exit'
-      : 'animate-update-card-enter'
-  const showReassurance =
-    !reassuranceSeen &&
-    ((status.state === 'available' && !status.externallyManaged) || status.state === 'downloading')
   return (
-    <div ref={cardRootRef} className="flex flex-col gap-3">
-      {showReassurance && (
-        <Card size="notice" className={`relative ${animationClass}`}>
-          <NoticeCloseButton
-            label={t('auto.components.UpdateCard.7274ef6e59', 'Dismiss tip')}
-            onClick={markReassuranceSeen}
-          />
-          <div className="p-3">
-            <p className="text-xs text-muted-foreground">
-              {/* Chats are kept through an update only where the terminal host keeps their agents. */}
-              {isWindowsUserAgent()
-                ? t(
-                    'auto.components.UpdateCard.b1d867f4fb',
-                    "Your terminal sessions won't be interrupted during the update."
-                  )
-                : t(
-                    'auto.components.UpdateCard.2d6c3703a9',
-                    "Your terminal sessions and most chats won't be interrupted during the update."
-                  )}
-            </p>
-          </div>
-        </Card>
-      )}
-      <Card
-        size="notice"
-        role="complementary"
-        aria-label={getUpdateCardAriaLabel(status, t)}
-        aria-live="polite"
-        tabIndex={-1}
-        onKeyDown={handleKeyDown}
-        className={`relative ${animationClass}`}
-      >
-        {cardContent}
-      </Card>
-    </div>
+    <Card
+      ref={cardRootRef}
+      size="notice"
+      role="complementary"
+      aria-label={getUpdateCardAriaLabel(status, t)}
+      aria-live="polite"
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      className="relative"
+      data-update-card-motion={prefersReducedMotion ? undefined : exiting ? 'exit' : 'enter'}
+    >
+      {cardContent}
+    </Card>
   )
 }

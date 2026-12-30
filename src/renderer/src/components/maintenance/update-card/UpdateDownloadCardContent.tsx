@@ -1,206 +1,110 @@
 import { useId } from 'react'
-import { Minus } from 'lucide-react'
-import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
-import { UPDATER_FAILURE_COPY } from '../../../../../shared/updater/updater-failure-copy'
-import { Button } from '../../ui/button'
-import { Collapse } from '../../ui/collapse'
-import { Progress } from '../../ui/progress'
+import { Loader2 } from 'lucide-react'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { UPDATER_FAILURE_COPY } from '#shared/updater/updater-failure-copy'
+import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { Button } from '../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { ReleaseNotesLink, UpdateOfferCardContent } from './UpdateOfferCardContent'
+import { updateOfferTitle } from './update-card-visibility'
 
-function isAnimatedGif(url: string | undefined): boolean {
-  return typeof url === 'string' && url.toLowerCase().endsWith('.gif')
-}
-
-export function UpdateDownloadingContent({
-  version,
-  percent,
-  changelog,
-  prefersReducedMotion,
-  mediaFailed,
-  mediaLoaded,
-  onMediaError,
-  onMediaLoad,
-  onCollapse,
-  showReleaseNotes
-}: {
-  version: string
-  percent: number
-  changelog: ChangelogData | null
-  prefersReducedMotion: boolean
-  mediaFailed: boolean
-  mediaLoaded: boolean
-  onMediaError: () => void
-  onMediaLoad: () => void
-  onCollapse: () => void
-  showReleaseNotes: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const release = changelog?.release
-  const releaseNotesUrl = release ? release.releaseNotesUrl : getReleaseNotesUrlForVersion(version)
-  const showMedia = Boolean(
-    release?.mediaUrl && !mediaFailed && !(prefersReducedMotion && isAnimatedGif(release.mediaUrl))
-  )
-  return (
-    <div className="flex flex-col p-4">
-      <div className="flex items-start justify-between gap-2">
-        {release ? (
-          <h3 className="text-sm font-semibold">
-            {t('auto.components.UpdateCard.f58b5c57a6', 'New:')} {release.title}
-          </h3>
-        ) : (
-          <h3 className="text-sm font-semibold">
-            {t('auto.components.UpdateCard.558842597d', 'Downloading Update')}
-          </h3>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onCollapse}
-          aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-        >
-          <Minus className="size-3.5" />
-        </Button>
-      </div>
-      <Collapse open={showMedia}>
-        {release?.mediaUrl ? (
-          <div className="pt-3">
-            <div className="relative overflow-hidden rounded-md">
-              {!mediaLoaded && (
-                <div
-                  className="w-full animate-pulse rounded-md bg-muted/50"
-                  style={{ aspectRatio: '16/9' }}
-                />
-              )}
-              <img
-                src={release.mediaUrl}
-                alt=""
-                className={`w-full rounded-md ${mediaLoaded ? '' : 'absolute inset-0'}`}
-                style={!mediaLoaded ? { visibility: 'hidden' } : undefined}
-                onError={onMediaError}
-                onLoad={onMediaLoad}
-              />
-            </div>
-          </div>
-        ) : null}
-      </Collapse>
-      <p className="mt-3 text-sm text-muted-foreground">
-        {release
-          ? release.description
-          : t('auto.components.UpdateCard.93794ea932', 'Orca v{{value0}} is downloading.', {
-              value0: version
-            })}
-      </p>
-      {showReleaseNotes && releaseNotesUrl && (
-        <button
-          type="button"
-          className="mt-3 self-start text-xs text-muted-foreground underline hover:text-foreground"
-          onClick={(event) => openAppHttpLink(releaseNotesUrl, { event })}
-        >
-          {release
-            ? t('auto.components.UpdateCard.aad383aecc', 'Release notes')
-            : t('auto.components.UpdateCard.44324ef542', 'Release notes')}
-        </button>
-      )}
-      <div className="mt-4 flex flex-col gap-2">
-        <Progress value={percent} className="h-1.5" />
-        <p className="text-xs text-muted-foreground">
-          {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
-            percent
-          })}
-        </p>
-      </div>
-    </div>
-  )
-}
-
-export function UpdateReadyToInstallContent({
-  version,
-  requiredByTeam,
-  requiredByOrca,
-  automaticInstallHeld,
-  localCliBusy = false,
+export function UpdateReadyContent({
+  status,
+  releaseUrl,
+  localCliBusy,
   onRestart,
   onClose
 }: {
-  version: string
-  requiredByTeam?: boolean
-  requiredByOrca?: boolean
-  automaticInstallHeld?: boolean
-  localCliBusy?: boolean
+  status: Extract<UpdateStatus, { state: 'downloaded' }>
+  releaseUrl?: string
+  localCliBusy: boolean
   onRestart: () => void
-  onClose: () => void
+  onClose?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const cliBusyId = useId()
-  const cliBusyMessage = localCliBusy
-    ? t('updates.ready.cliBusy', 'Waiting for local agent CLI update to finish')
-    : undefined
-  return (
-    <div className="flex flex-col gap-3 p-4">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold">
-          {t('auto.components.UpdateCard.17412483da', 'Ready to Install')}
-        </h3>
-        {!requiredByTeam && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7 shrink-0 min-w-[44px] min-h-[44px] -m-2"
-            onClick={onClose}
-            aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
-          >
-            <Minus className="size-3.5" />
-          </Button>
-        )}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {requiredByOrca
-          ? t(
-              'updates.emergencyRequired.summary',
-              'Orca {{version}} is required. Restart to update.',
-              { version }
-            )
-          : requiredByTeam
+  const { version, installing } = status
+  // aria-disabled, not disabled: the pressed button keeps keyboard focus.
+  const blocked = installing || localCliBusy
+  const action = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          size="sm"
+          aria-disabled={blocked}
+          className="aria-disabled:cursor-default"
+          aria-describedby={localCliBusy ? cliBusyId : undefined}
+          onClick={blocked ? undefined : onRestart}
+        >
+          {installing ? (
+            <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
+          ) : null}
+          {installing
+            ? t('auto.components.UpdateCard.restarting', 'Restarting...')
+            : t('auto.components.UpdateCard.68b235d264', 'Restart to Update')}
+        </Button>
+      </TooltipTrigger>
+      {blocked ? null : (
+        <TooltipContent side="top" sideOffset={6} collisionPadding={8}>
+          {/* Chats are kept through an update only where the terminal host keeps their agents. */}
+          {isWindowsUserAgent()
             ? t(
-                'updates.teamRequired.summary',
-                'Your team requires Orca {{version}}. Restart to update.',
-                { version }
+                'auto.components.UpdateCard.b1d867f4fb',
+                "Your terminal sessions won't be interrupted during the update."
               )
             : t(
-                'auto.components.UpdateCard.6714206e5a',
-                "Orca v{{value0}} is downloaded. Restart when you're ready.",
-                { value0: version }
+                'auto.components.UpdateCard.2d6c3703a9',
+                "Your terminal sessions and most chats won't be interrupted during the update."
               )}
-      </p>
-      {automaticInstallHeld && (
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'updates.failure.automaticInstallTerminalBusy',
-            UPDATER_FAILURE_COPY.automaticInstallTerminalBusy
-          )}
-        </p>
+        </TooltipContent>
       )}
-      {cliBusyMessage && (
-        <p
-          id={cliBusyId}
-          className="rounded-md bg-status-warning-background px-2.5 py-1.5 text-xs text-status-warning-text"
-        >
-          {cliBusyMessage}
-        </p>
-      )}
-      <Button
-        variant="default"
-        size="sm"
-        disabled={localCliBusy}
-        aria-describedby={cliBusyMessage ? cliBusyId : undefined}
-        onClick={onRestart}
-        className="w-full"
-      >
-        {t('auto.components.UpdateCard.68b235d264', 'Restart to Update')}
-      </Button>
-    </div>
+    </Tooltip>
+  )
+  const required = status.requiredByOrca
+    ? t('updates.emergencyRequired.summary', 'Orca {{version}} is required. Restart to update.', {
+        version
+      })
+    : status.requiredByTeam
+      ? t(
+          'updates.teamRequired.summary',
+          'Your team requires Orca {{version}}. Restart to update.',
+          { version }
+        )
+      : null
+  const held =
+    status.automaticInstallHeld && !installing
+      ? t(
+          'updates.failure.automaticInstallTerminalBusy',
+          UPDATER_FAILURE_COPY.automaticInstallTerminalBusy
+        )
+      : null
+  const notes = [required, held].filter((note) => note !== null)
+  return (
+    <UpdateOfferCardContent
+      title={updateOfferTitle(true, t)}
+      version={version}
+      link={releaseUrl ? <ReleaseNotesLink url={releaseUrl} /> : null}
+      action={action}
+      onClose={onClose}
+    >
+      {notes.length > 0 || localCliBusy ? (
+        <>
+          {notes.map((note) => (
+            <p key={note} className="text-xs leading-[18px] text-muted-foreground">
+              {note}
+            </p>
+          ))}
+          {localCliBusy ? (
+            <p
+              id={cliBusyId}
+              className="rounded-md bg-status-warning-background px-2.5 py-1.5 text-xs text-status-warning-text"
+            >
+              {t('updates.ready.cliBusy', 'Waiting for local agent CLI update to finish')}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+    </UpdateOfferCardContent>
   )
 }

@@ -1,6 +1,6 @@
 import { requestUpdateRestart } from '@/app-shell/updates/request-update-restart'
 import type { UISlice } from './ui-slice-contract'
-import { reconcileRetainedUpdateTarget } from './retained-update-target'
+import { reconcileRetainedUpdateTarget, sameUpdateTarget } from './retained-update-target'
 import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
   normalizeBrowserPageZoomLevel
@@ -131,19 +131,26 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
         status.state === 'error' &&
         previousStatus.state === 'error' &&
         ((status.userInitiated === true && !previousStatus.userInitiated) ||
-          (status.version !== undefined && previousStatus.version === undefined) ||
           (status.recovery?.kind === 'linux-package-install' &&
             previousStatus.recovery?.kind !== 'linux-package-install'))
       const installStateChanged =
         status.state === 'downloaded' &&
         previousStatus.state === 'downloaded' &&
         Boolean(status.installing) !== Boolean(previousStatus.installing)
-      if (status.state !== previousStatus.state || errorBecameActionable || installStateChanged) {
+      const targetChanged =
+        'version' in status &&
+        status.version !== undefined &&
+        !sameUpdateTarget(status, previousStatus)
+      if (
+        status.state !== previousStatus.state ||
+        targetChanged ||
+        errorBecameActionable ||
+        installStateChanged
+      ) {
         // Quiet check failures start collapsed so the status bar can still disclose them.
         update.updateCardCollapsed =
           (status.automaticDownload === true &&
             (status.state === 'downloading' ||
-              (status.state === 'downloaded' && status.installing === true) ||
               (status.state === 'error' && status.retryAction !== 'install'))) ||
           (status.state === 'error' &&
             !status.userInitiated &&
@@ -199,7 +206,12 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
         return { dismissedUpdateVersion, updateUserInitiatedCycle: false }
       }),
     updateCardCollapsed: false,
-    setUpdateCardCollapsed: (collapsed) => set({ updateCardCollapsed: collapsed }),
+    setUpdateCardCollapsed: (collapsed) =>
+      set({
+        updateCardCollapsed: collapsed,
+        // Bringing a closed offer back lasts for this session; the saved dismissal stays.
+        ...(collapsed ? {} : { dismissedUpdateVersion: null })
+      }),
     updateReassuranceSeen: false,
     markUpdateReassuranceSeen: () => {
       void window.api.ui.set({ updateReassuranceSeen: true }).catch(console.error)

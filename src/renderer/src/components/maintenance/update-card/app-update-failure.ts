@@ -1,5 +1,4 @@
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
-import { isHttp2ProtocolError } from '@/components/maintenance/update-card/update-card-visibility'
 import type { AppState } from '@/store/types'
 import {
   isWindowsSignatureCheckUnavailableFailure,
@@ -13,6 +12,15 @@ export type AppUpdateFailure = Readonly<
     source: object
   } & ({ phase: 'download'; version: string } | { phase: 'install'; version: string | null })
 >
+
+export function isHttp2ProtocolError(message: string): boolean {
+  const normalized = message.toLowerCase()
+  return (
+    normalized.includes('err_http2_protocol_error') ||
+    normalized.includes('http2_protocol_error') ||
+    (normalized.includes('http/2') && normalized.includes('protocol'))
+  )
+}
 
 /** Null when nothing failed, or when the update card holds the failure's own remedy. */
 export function appUpdateFailure(

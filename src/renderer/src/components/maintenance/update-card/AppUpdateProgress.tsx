@@ -1,10 +1,16 @@
 import { Download } from 'lucide-react'
+import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AppState } from '@/store/types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const RADIUS = 8
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
+
+/** For readers that must not re-render per percent; the parts below read it themselves. */
+export function withoutDownloadTicks(status: AppState['updateStatus']): AppState['updateStatus'] {
+  return status.state === 'downloading' ? { ...status, percent: 0 } : status
+}
 
 function downloadPercent(status: AppState['updateStatus']): number {
   return status.state === 'downloading' ? Math.max(0, Math.min(100, Math.round(status.percent))) : 0
@@ -34,6 +40,16 @@ export function AppUpdateProgressRing(): React.JSX.Element {
       </svg>
       <Download className="size-[9px]" strokeWidth={2.4} />
     </span>
+  )
+}
+
+export function AppUpdateProgressBar(): React.JSX.Element {
+  const percent = useAppStoreKey('updateStatus', downloadPercent)
+  return (
+    <div className="flex flex-col gap-2 text-xs text-muted-foreground">
+      <Progress value={percent} className="h-1.5" />
+      <AppUpdateProgressLabel />
+    </div>
   )
 }
 

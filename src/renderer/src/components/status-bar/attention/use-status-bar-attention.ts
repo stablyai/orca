@@ -1,8 +1,8 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import type { AppState } from '@/store/types'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useOutdatedServers } from '@/runtime/hosts/updates/use-outdated-servers'
 import { useShallow } from '@/store/shallow'
@@ -20,6 +20,8 @@ import { useNativeChatRestartRuntimes } from '../../native-chat-recovery/offers/
 import type { ResumeRun } from '../../native-chat-recovery/runs/native-chat-resume-run'
 import { useLatestSkillUpdateRun } from '../../skills/freshness/skill-update-run-store'
 import { agentCliUpdateOfferedRow } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { isUpdateCardVisible } from '../../maintenance/update-card/update-card-visibility'
+import { withoutDownloadTicks } from '../../maintenance/update-card/AppUpdateProgress'
 import type { AgentCliUpdateGroup } from '../updates/AgentCliUpdateList'
 import {
   attentionHostRevision,
@@ -121,10 +123,6 @@ function useRestartStoreSnapshots(
   return useSyncExternalStore(source.subscribe, source.read, source.read)
 }
 
-function withoutDownloadTicks(status: AppState['updateStatus']): AppState['updateStatus'] {
-  return status.state === 'downloading' ? { ...status, percent: 0 } : status
-}
-
 /** Everything the status bar's attention pill reports: agents to resume per computer, and updates. */
 export function useStatusBarAttention(): StatusBarAttention {
   const t = useTranslate()
@@ -138,6 +136,26 @@ export function useStatusBarAttention(): StatusBarAttention {
   const updateStatus = useAppStoreKey('updateStatus', useShallow(withoutDownloadTicks))
   const installFailure = useAppStoreKey('updateInstallFailure')
   const retryingVersion = useAppStoreKey('updateRetryVersion')
+  const cardVisible = useAppStoreFields(
+    [
+      'updateStatus',
+      'updateInstallFailure',
+      'dismissedUpdateVersion',
+      'updateUserInitiatedCycle',
+      'updateCardCollapsed'
+    ],
+    (state) =>
+      isMainWindow() &&
+      state.updateStatus.state !== 'checking' &&
+      isUpdateCardVisible({
+        status: state.updateStatus,
+        installFailure: state.updateInstallFailure,
+        dismissedVersion: state.dismissedUpdateVersion,
+        updateUserInitiatedCycle: state.updateUserInitiatedCycle,
+        collapsed: state.updateCardCollapsed,
+        statusBarShown: true
+      })
+  )
   const serverUpdates = useRemoteServerUpdates()
   const outdatedServers = useOutdatedServers()
   const serversRunning = useAppStoreKey('remoteServerUpdatesRunning')
@@ -186,7 +204,7 @@ export function useStatusBarAttention(): StatusBarAttention {
   const notices = useMemo(
     () =>
       [
-        appUpdateRowNotice(updateStatus, installFailure, retryingVersion, t),
+        appUpdateRowNotice(updateStatus, installFailure, retryingVersion, cardVisible, t),
         serverUpdatesNotice([...serverUpdates.values()], serversRunning, t),
         outdatedServersNotice(outdatedServers, t),
         wslRuntimeUpdatesNotice(wslPendingHostIds, t),
@@ -196,6 +214,7 @@ export function useStatusBarAttention(): StatusBarAttention {
       updateStatus,
       installFailure,
       retryingVersion,
+      cardVisible,
       serverUpdates,
       serversRunning,
       outdatedServers,

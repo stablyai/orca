@@ -15,7 +15,6 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWorkspaceSidebarResize } from './chrome/use-workspace-sidebar-resize'
 import { LazySetupScriptPromptCard } from './setup-script-prompts/LazySetupScriptPromptCard'
-import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
@@ -353,12 +352,10 @@ function Sidebar({
                 </SidebarContentViewport>
               </SidebarSectionDragArea>
 
-              {/* Popped-out windows omit setup prompts, update pills, and the bottom settings/footer bar. */}
+              {/* Popped-out windows omit setup prompts and the bottom settings/footer bar. */}
               {!rowsMounted || setScoped ? null : (
                 <div className="relative mt-auto shrink-0">
                   <LazySetupScriptPromptCard />
-                  <SidebarUpdatePillGate />
-
                   <SidebarToolbar
                     workspaceBoardAvailable={workspaceBoardAvailable}
                     workspaceBoardOpen={workspaceBoardOpen}

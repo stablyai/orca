@@ -5,7 +5,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
-import type { AppUpdateFailure } from './app-update-failure'
+import type { AppUpdateFailure } from '../../maintenance/update-card/app-update-failure'
 
 export function AppUpdateFailedDialog(props: {
   failure: AppUpdateFailure

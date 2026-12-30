@@ -6,7 +6,11 @@ import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/upd
 import type { SkillUpdateRun } from '../../skills/freshness/skill-update-run-store'
 import { updatedSkillsLabel } from '@/lib/skills/presentation/skill-plan-op-copy'
 import type { AgentCliUpdateHostRow } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
-import { appUpdateFailure, type AppUpdateFailure } from '../updates/app-update-failure'
+import { updateOfferTitle } from '../../maintenance/update-card/update-card-visibility'
+import {
+  appUpdateFailure,
+  type AppUpdateFailure
+} from '../../maintenance/update-card/app-update-failure'
 import type { AttentionUpdateFact } from './attention-summary'
 
 export type AttentionUpdateId = 'app' | 'servers' | 'outdated-servers' | 'wsl-runtime' | 'skills'
@@ -34,6 +38,8 @@ export type AppUpdateState = Readonly<{
   downloadFailed: boolean
   /** Set when the panel can retry it; every other failure opens the update card. */
   failure: AppUpdateFailure | null
+  /** Nothing to retry or watch: alone in the bar, its icon brings the update card back. */
+  opensCard: boolean
 }>
 
 const ICON = 'size-3.5 shrink-0'
@@ -43,7 +49,13 @@ export function appUpdateNotice(
   status: AppState['updateStatus'],
   t: Translate
 ): AttentionUpdateNotice | null {
-  if (status.state !== 'downloading' && status.state !== 'downloaded' && status.state !== 'error') {
+  if (
+    status.state === 'idle' ||
+    status.state === 'checking' ||
+    status.state === 'not-available' ||
+    (status.state === 'available' && status.automaticDownload) ||
+    (status.state === 'downloaded' && status.teamRestart?.phase === 'snoozed')
+  ) {
     return null
   }
   // A pending release means no update exists yet, the same as 'not-available'.
@@ -51,6 +63,18 @@ export function appUpdateNotice(
     return null
   }
   const name = t('statusBar.attention.orca', 'Orca')
+  if (status.state === 'available') {
+    return {
+      id: 'app',
+      name,
+      status: updateOfferTitle(false, t),
+      tooltip: t('statusBar.attention.orcaAvailable', 'Orca v{{version}} available', {
+        version: status.version
+      }),
+      attention: false,
+      count: 1
+    }
+  }
   if (status.state === 'downloading') {
     const pct = Math.max(0, Math.min(100, Math.round(status.percent)))
     return {
@@ -107,7 +131,7 @@ export function appUpdateNotice(
       id: 'app',
       name,
       icon: <CheckCircle2 className={`${ICON} text-status-success`} />,
-      status: t('auto.components.status.bar.UpdateStatusSegment.57a29c3b0e', 'Update ready'),
+      status: updateOfferTitle(true, t),
       tooltip: t(
         'auto.components.status.bar.UpdateStatusSegment.9d13213a56',
         'Orca v{{value0}} ready to install',
@@ -131,14 +155,18 @@ export function appUpdateNotice(
   }
 }
 
-/** `appUpdateNotice` with what the panel's own row needs on top. */
+/** Null while the update card shows it, so the bar never repeats the card. */
 export function appUpdateRowNotice(
   status: AppState['updateStatus'],
   installFailure: AppState['updateInstallFailure'],
   /** A retry may first look for a newer release; its row stays while it does. */
   retryingVersion: string | null,
+  cardVisible: boolean,
   t: Translate
 ): AttentionUpdateNotice | null {
+  if (cardVisible) {
+    return null
+  }
   const failure = appUpdateFailure(status, installFailure)
   const checking = status.state === 'checking' && retryingVersion !== null
   const notice = appUpdateNotice(
@@ -165,7 +193,8 @@ export function appUpdateRowNotice(
           status.state === 'error' &&
           status.failurePhase === 'download' &&
           status.messageCode !== 'macStagingTimeout',
-        failure
+        failure,
+        opensCard: !notice.attention && !checking && status.state !== 'downloading'
       }
     }
   )

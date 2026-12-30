@@ -1,0 +1,98 @@
+/* The app icon made wide: its black fade and silver logo, the same in light and dark. */
+[data-update-card-art] {
+  position: relative;
+  height: 113px;
+  margin: -1px -1px 0;
+  overflow: hidden;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(#333 4%, #000 65%);
+}
+
+[data-update-card-art]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.4),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+.dark [data-update-card-art]::after {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.34),
+    inset 0 0 0 1px rgb(255 255 255 / 0.15);
+}
+
+[data-update-card-logo] {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  width: 118px;
+  height: 75px;
+  margin-left: -59px;
+  background: url('../../../assets/update-card-orca.webp') center / 100% 100% no-repeat;
+}
+
+[data-update-card-logo]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(105deg, transparent 40%, #fff 50%, transparent 60%) 130% 0 / 260% 100%
+    no-repeat;
+  mask: url('../../../assets/update-card-orca.webp') center / 100% 100% no-repeat;
+}
+
+[data-update-card-motion='enter'] {
+  animation: update-card-slide-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+[data-update-card-motion='exit'] {
+  transform-origin: 100% 100%;
+  animation: update-card-shrink-away 220ms ease-in both;
+}
+
+[data-update-card-motion='enter'] [data-update-card-logo] {
+  animation: update-card-logo-glide 1s 100ms cubic-bezier(0.16, 0.8, 0.24, 1) both;
+}
+
+[data-update-card-motion='enter'] [data-update-card-logo]::after {
+  animation: update-card-logo-glint 800ms 800ms ease-in-out both;
+}
+
+@keyframes update-card-slide-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes update-card-shrink-away {
+  to {
+    transform: translate(-24px, 28px) scale(0.86);
+    opacity: 0;
+  }
+}
+
+@keyframes update-card-logo-glide {
+  from {
+    transform: translate(-52px, 30px) rotate(-12deg);
+    opacity: 0;
+  }
+}
+
+@keyframes update-card-logo-glint {
+  0% {
+    background-position: 100% 0;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    background-position: 0 0;
+    opacity: 0;
+  }
+}

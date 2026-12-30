@@ -10,7 +10,7 @@ import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/rele
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
-import { isHttp2ProtocolError } from './update-card-visibility'
+import { isHttp2ProtocolError } from './app-update-failure'
 
 export function buildUpdateCardErrorModel(
   {

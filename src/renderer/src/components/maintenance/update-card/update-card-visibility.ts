@@ -1,22 +1,27 @@
 // @protected-copy scope=file
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { appUpdateFailure } from './app-update-failure'
+import type { AppState } from '@/store/types'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 
 export function isUpdateCardVisible({
   status,
   dismissedVersion,
-  cachedVersion,
   updateUserInitiatedCycle,
+  installFailure,
+  statusBarShown,
   autoDismissed = false,
-  collapsed = false
+  collapsed
 }: {
   status: UpdateStatus
   dismissedVersion: string | null
-  cachedVersion: string | null
   updateUserInitiatedCycle: boolean
+  installFailure: AppState['updateInstallFailure']
+  /** Progress and failures that only need a retry then show there instead. */
+  statusBarShown: boolean
   autoDismissed?: boolean
-  collapsed?: boolean
+  collapsed: boolean
 }): boolean {
   const isUserInitiated = 'userInitiated' in status && Boolean(status.userInitiated)
   if (status.state === 'downloaded' && status.requiredByTeam) {
@@ -24,6 +29,12 @@ export function isUpdateCardVisible({
   }
   if (status.state === 'error' && status.requiredByTeam) {
     return true
+  }
+  if (
+    statusBarShown &&
+    (status.state === 'downloading' || appUpdateFailure(status, installFailure) !== null)
+  ) {
+    return false
   }
 
   if (status.state === 'checking' && !isUserInitiated) {
@@ -36,10 +47,9 @@ export function isUpdateCardVisible({
     return false
   }
   if (
-    cachedVersion &&
-    dismissedVersion === cachedVersion &&
-    !updateUserInitiatedCycle &&
-    status.state === 'available'
+    status.state === 'available' &&
+    dismissedVersion === status.version &&
+    !updateUserInitiatedCycle
   ) {
     return false
   }
@@ -47,6 +57,13 @@ export function isUpdateCardVisible({
     collapsed &&
     (status.state === 'downloading' || status.state === 'downloaded' || status.state === 'error')
   )
+}
+
+/** Both titles of an ordinary update: still to download, or waiting for a restart. */
+export function updateOfferTitle(downloaded: boolean, t: Translate): string {
+  return downloaded
+    ? t('auto.components.status.bar.UpdateStatusSegment.57a29c3b0e', 'Update ready')
+    : t('auto.components.UpdateCard.aria.statusAvailable', 'Update available')
 }
 
 export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = translate): string {
@@ -61,7 +78,7 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
       }
       return t('auto.components.UpdateCard.aria.statusLatest', "You're on the latest version")
     case 'available':
-      return t('auto.components.UpdateCard.aria.statusAvailable', 'Update available')
+      return updateOfferTitle(false, t)
     case 'downloading':
       return t('auto.components.UpdateCard.aria.statusDownloading', 'Downloading update')
     case 'downloaded':
@@ -80,13 +97,4 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
         ? t('updates.installBlock.waitingLabel', 'Update waiting')
         : t('auto.components.UpdateCard.aria.statusError', 'Update error')
   }
-}
-
-export function isHttp2ProtocolError(message: string): boolean {
-  const normalized = message.toLowerCase()
-  return (
-    normalized.includes('err_http2_protocol_error') ||
-    normalized.includes('http2_protocol_error') ||
-    (normalized.includes('http/2') && normalized.includes('protocol'))
-  )
 }
