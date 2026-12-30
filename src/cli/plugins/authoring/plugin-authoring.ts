@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
+import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../../arguments/flags'
 import { createPluginFromTemplate, PluginCreateError } from './plugin-create'
 import {
   inspectPluginFolder,
@@ -151,21 +152,28 @@ export const PLUGIN_AUTHORING_HANDLERS: Record<string, CommandHandler> = {
         ]
       })
     }
-    const result = await runPluginTests({ dir, files, quietStdout: ctx.json })
+    const result = await runPluginTests({
+      dir,
+      files,
+      quietStdout: ctx.json,
+      fileFilter: getPresentNonBlankRepeatedStringFlag(ctx.flags, 'file'),
+      namePattern: getPresentStringFlag(ctx.flags, 'name')
+    })
     if (result.code !== 0) {
       throw new RuntimeClientError(
         'plugin_tests_failed',
-        `Plugin tests failed (${result.runner} exited with ${result.code}).`,
-        {
-          ...result,
-          files
-        }
+        result.summary?.selected === 0
+          ? 'No runnable tests matched the plugin test filters.'
+          : `Plugin tests failed (${result.runner} exited with ${result.code}).`,
+        result
       )
     }
     printPluginResult(
       ctx,
-      { ...result, files },
-      `${files.length} test file(s) passed (${result.runner}).`
+      result,
+      result.summary
+        ? `${result.summary.selected} test(s) selected, ${result.summary.skipped} skipped (${result.runner}).`
+        : `${files.length} test file(s) passed (${result.runner}).`
     )
   },
   'plugin check': async (ctx) => {

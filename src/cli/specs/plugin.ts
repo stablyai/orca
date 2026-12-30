@@ -57,17 +57,23 @@ export const PLUGIN_AUTHORING_COMMAND_SPECS: CommandSpec[] = [
     path: ['plugin', 'test'],
     summary: "Run a plugin's own tests on this machine, unsandboxed: only for code you trust",
     rootHelp: { section: 'Plugins', summary: "Run a plugin's tests on this machine, unsandboxed" },
-    usage: 'orca plugin test [dir] [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'dir'],
+    usage: 'orca plugin test [dir] [--file <path>]... [--name <pattern>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'dir', 'file', 'name'],
+    repeatableFlags: ['file'],
     positionalArgs: ['dir'],
     notes: [
       "Not sandboxed: this runs the plugin's code and tests on this machine with your user's full access, outside Orca's plugin sandbox. Run it only on code you trust.",
       'Runs every *.test.ts(x) (also .mts, .js, .jsx, .mjs) under the folder, skipping node_modules, .orca, dist and dot-folders. The folder defaults to the current one.',
+      'Repeat --file to select several test files. Use --name to match test names in the selected files. A filtered run fails if no tests run.',
       "Uses Node's built-in test runner (node:test), or the plugin's own vitest when it has one in node_modules. No config: `orca` and `orca/testing` resolve to the files this Orca ships, and sources are transpiled and imported exactly as Orca loads them.",
       'Runs on the `node` on PATH when it is 20.6 or newer, else on the Node built into Orca, so no Node install is needed. It does not reach the Orca app.',
-      "Exit code: the runner's (0 when every test passes). With --json the runner output goes to stderr and one result object to stdout."
+      'With --json the runner output goes to stderr and one result object to stdout. A successful filtered run includes the selected and skipped counts reported by the runner.'
     ],
-    examples: ['orca plugin test .', 'orca plugin test ./todo-panel --json']
+    examples: [
+      'orca plugin test .',
+      'orca plugin test . --file src/core.test.ts --name "unclear"',
+      'orca plugin test ./todo-panel --json'
+    ]
   },
   {
     path: ['plugin', 'check'],
