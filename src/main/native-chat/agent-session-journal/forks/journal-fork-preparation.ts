@@ -326,8 +326,13 @@ export class JournalForkPreparation {
   }
 
   close(): void {
-    this.moveFile?.close()
+    const { moveFile } = this
     this.moveFile = undefined
+    try {
+      moveFile?.close()
+    } catch {
+      // A finished file is already synced, and an unfinished one is thrown away.
+    }
     try {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')

@@ -457,7 +457,7 @@ import {
   ChatMovePackParams,
   ChatMoveReadParams,
   ChatMoveStageParams
-} from './chat-move-params'
+} from './chat-move/chat-move-params'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,

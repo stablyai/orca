@@ -3,7 +3,7 @@ import {
   ChatMovePackParams,
   ChatMoveReadParams,
   ChatMoveStageParams
-} from '#shared/rpc-contract/chat-move-params'
+} from '#shared/rpc-contract/chat-move/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
