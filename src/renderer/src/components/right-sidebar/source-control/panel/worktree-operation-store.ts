@@ -74,7 +74,7 @@ export type RebaseStopInspectFailure = {
 }
 
 /** Create PR text for one branch: only what the user or AI filled in, so defaults still apply. */
-export type CreateReviewDraft = {
+type CreateReviewDraft = {
   branch: string
   fields: Partial<PullRequestGenerationFields>
   // Above zero only for a field the user edited.
@@ -82,7 +82,7 @@ export type CreateReviewDraft = {
 }
 
 /** Everything Source Control tracks for one worktree copy; lives past panel/section unmounts. */
-export type WorktreeOperationRecord = {
+type WorktreeOperationRecord = {
   readonly draftKey: string
   draft: string
   createReviewDraft: CreateReviewDraft | null

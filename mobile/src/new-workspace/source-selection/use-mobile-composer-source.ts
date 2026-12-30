@@ -79,6 +79,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     isNameAutoManaged,
     clearBaseAndBranch,
     movable,
+    isEmpty,
     snapshot,
     restore
   } = useComposerSourceState(initial)
@@ -319,6 +320,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     name,
     setName,
     movable,
+    isEmpty,
     snapshot,
     restore,
     linkedWorkItem,
