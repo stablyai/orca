@@ -183,9 +183,6 @@ export function CreateHostedReviewComposer({
     )
   }
 
-  const disabledReason =
-    createDisabledReason ?? (primaryAction.disabled ? primaryAction.title : undefined)
-
   // Lock fields during generation to preserve the untouched revisions required for safe hydration.
   const fieldsLocked = generating
   // Generate-before-create holds isCreating through generation; show Creating only once the request runs.
@@ -303,14 +300,14 @@ export function CreateHostedReviewComposer({
               {/* A disabled button gets no pointer events or focus, so the span carries the tooltip. */}
               <span
                 className={cn('flex min-w-0', createDisabled && 'cursor-not-allowed')}
-                tabIndex={disabledReason ? 0 : undefined}
+                tabIndex={createDisabledReason ? 0 : undefined}
               >
                 <Button
                   type="button"
                   size="xs"
                   disabled={createDisabled}
-                  title={disabledReason ? undefined : primaryAction.title}
-                  aria-description={disabledReason}
+                  title={createDisabledReason ? undefined : primaryAction.title}
+                  aria-description={createDisabledReason}
                   onClick={() => onPrimaryAction(effectiveStacked)}
                   className={cn(
                     'h-8 px-3 text-xs',
@@ -338,9 +335,9 @@ export function CreateHostedReviewComposer({
                 </Button>
               </span>
             </TooltipTrigger>
-            {disabledReason ? (
+            {createDisabledReason ? (
               <TooltipContent side="top" sideOffset={4}>
-                {disabledReason}
+                {createDisabledReason}
               </TooltipContent>
             ) : null}
           </Tooltip>
