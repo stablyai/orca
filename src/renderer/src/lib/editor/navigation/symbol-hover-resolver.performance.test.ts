@@ -1,6 +1,7 @@
 // Perf contract for #66037: a plain hover makes at most two existence batches of 16 paths and two
 // candidate reads, and its barrel hop never loads package or tsconfig metadata.
 import { beforeEach, expect, it } from 'vitest'
+import { clearPythonWorkspaceRootsCache } from './python-workspace-roots'
 import {
   clearDefinitionResolutionCache,
   type DefinitionSearchHost
@@ -11,6 +12,7 @@ import { clearTsconfigPathsCache } from './tsconfig-paths-resolver'
 beforeEach(() => {
   clearDefinitionResolutionCache()
   clearTsconfigPathsCache()
+  clearPythonWorkspaceRootsCache()
 })
 
 async function hover(
@@ -133,7 +135,8 @@ it.each([
     'src/main.rs',
     'use crate::net::frame::{self, parse_frame};\nfn run() { frame::parse_frame(); }',
     'frame'
-  ]
+  ],
+  ['services/billing/src/app.py', 'import acme.auth as auth\nauth.run()', 'auth']
 ])('skips all module probes for %s', async (path, source, name) => {
   const result = await hover({ [`/repo/${path}`]: source }, path, 2, name)
   expect(result).toEqual({ label: undefined, batches: [], reads: [] })

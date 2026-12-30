@@ -21,8 +21,12 @@ import { importCandidates, type LanguageImportMatch } from './language-import-re
 import { findPythonReexportAlias, scanSameFileDefinitions } from './navigation-worker-client'
 import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { withLineContent } from './parsed-source-lines'
-import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
+import {
+  findPythonAbsoluteSymbolImport,
+  stripPythonTripleQuotedStrings
+} from './polyglot-import-resolvers'
 import { resolvePythonFromImport } from './python-from-import-resolver'
+import { loadPythonWorkspaceRoots } from './python-workspace-roots'
 import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
@@ -199,20 +203,24 @@ export async function resolveDirectImportDefinitions(
   }
   // Plain hover never retries a name its explicit import already bound.
   if (langImport && !langImport.isWildcard && !(params.passive && localImport)) {
-    const { pythonSubmoduleCandidates } = langImport
-    // Hover only needs declarations in the parent, or the module itself when asked, never a re-export walk.
-    const langHits =
-      pythonSubmoduleCandidates && (!params.passive || params.includePythonModules)
-        ? await resolvePythonFromImport(
-            { ...langImport, pythonSubmoduleCandidates },
-            params,
-            !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
-              ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
-              : null
-          )
-        : await resolveLanguageImportCandidates(langImport, params)
-    if (signal?.aborted || langHits.length > 0) {
-      return langHits
+    const attempt = await resolveLanguageImportAttempt(langImport, params, pythonReexportDepth)
+    if (signal?.aborted || attempt.targets.length > 0) {
+      return attempt.targets
+    }
+    if (
+      family === 'python' &&
+      !attempt.foundExisting &&
+      !(params.passive && !params.includePythonModules && langImport.isModuleTarget)
+    ) {
+      const workspaceHits = await resolvePythonWorkspaceFallback(
+        langImport,
+        importText,
+        params,
+        pythonReexportDepth
+      )
+      if (signal?.aborted || workspaceHits.length > 0) {
+        return workspaceHits
+      }
     }
   }
 
@@ -236,16 +244,78 @@ export async function resolveDirectImportDefinitions(
   }
 
   if (!params.passive && langImport?.isWildcard) {
-    return resolveLanguageImportCandidates(langImport, params)
+    return (await resolveLanguageImportCandidates(langImport, params)).targets
   }
 
   return []
 }
 
+type LanguageImportAttempt = {
+  targets: SymbolDefinitionTarget[]
+  foundExisting: boolean
+}
+
+async function resolveLanguageImportAttempt(
+  langImport: LanguageImportMatch,
+  params: ResolveDirectImportParams,
+  pythonReexportDepth: number
+): Promise<LanguageImportAttempt> {
+  const { pythonSubmoduleCandidates } = langImport
+  // Hover only needs declarations in the parent, or the module itself when asked, never a re-export walk.
+  if (pythonSubmoduleCandidates && (!params.passive || params.includePythonModules)) {
+    return resolvePythonFromImport(
+      { ...langImport, pythonSubmoduleCandidates },
+      params,
+      !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+        ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
+        : null
+    )
+  }
+  return resolveLanguageImportCandidates(langImport, params)
+}
+
+async function resolvePythonWorkspaceFallback(
+  primaryMatch: LanguageImportMatch,
+  importText: string,
+  params: ResolveDirectImportParams,
+  pythonReexportDepth: number
+): Promise<SymbolDefinitionTarget[]> {
+  const workspaceRoots = await loadPythonWorkspaceRoots(
+    params.worktreePath,
+    params.host.readFile,
+    params.host.listDir,
+    params.cacheScopeKey
+  )
+  if (params.signal?.aborted || workspaceRoots.length === 0) {
+    return []
+  }
+  const workspaceMatch = findPythonAbsoluteSymbolImport(importText, params.symbolName, {
+    onlyRoots: workspaceRoots
+  })
+  if (!workspaceMatch) {
+    return []
+  }
+  const seenCandidates = new Set(primaryMatch.candidates)
+  const candidates = workspaceMatch.candidates.filter((c) => !seenCandidates.has(c))
+  const seenSubmodules = new Set(primaryMatch.pythonSubmoduleCandidates ?? [])
+  const pythonSubmoduleCandidates = workspaceMatch.pythonSubmoduleCandidates?.filter(
+    (c) => !seenSubmodules.has(c)
+  )
+  if (candidates.length === 0 && (pythonSubmoduleCandidates?.length ?? 0) === 0) {
+    return []
+  }
+  const fallbackMatch: LanguageImportMatch = {
+    ...workspaceMatch,
+    candidates,
+    ...(pythonSubmoduleCandidates ? { pythonSubmoduleCandidates } : {})
+  }
+  return (await resolveLanguageImportAttempt(fallbackMatch, params, pythonReexportDepth)).targets
+}
+
 async function resolveLanguageImportCandidates(
   langImport: LanguageImportMatch,
   params: ResolveDirectImportParams
-): Promise<SymbolDefinitionTarget[]> {
+): Promise<LanguageImportAttempt> {
   const { worktreePath, family, signal, host } = params
   const { importedName } = langImport
   const fallbackGrammarId: TreeSitterGrammarId | null =
@@ -256,30 +326,34 @@ async function resolveLanguageImportCandidates(
     params.passive && !params.includePythonModules
   )
   if (candidates.length === 0) {
-    return []
+    return { targets: [], foundExisting: false }
   }
 
   if (langImport.searchAllExisting) {
     const absList = candidates.map((rel) => joinWorktreePath(worktreePath, rel))
     const flags = await host.pathsExist(absList).catch(() => [])
     if (signal?.aborted) {
-      return []
+      return { targets: [], foundExisting: false }
     }
     const limit = Math.min(flags.length, candidates.length)
     const maxReads = params.passive ? 1 : MAX_MULTI_CANDIDATE_FILES
     let checked = 0
+    let foundExisting = false
     for (let i = 0; i < limit && checked < maxReads; i += 1) {
       if (signal?.aborted) {
-        return []
+        return { targets: [], foundExisting }
       }
       if (!flags[i]) {
         continue
       }
+      foundExisting = true
       const filePath = absList[i]
       const relPath = candidates[i]
       if (langImport.isModuleTarget && isModuleFilePath(family, relPath, importedName)) {
         if (await isModuleFileExactlyOnDisk(family, worktreePath, relPath, host.listDir)) {
-          return signal?.aborted ? [] : [toModuleStartTarget({ filePath, relativePath: relPath })]
+          return signal?.aborted
+            ? { targets: [], foundExisting }
+            : { targets: [toModuleStartTarget({ filePath, relativePath: relPath })], foundExisting }
         }
         // A case-insensitive alias of the module file (`Expr.rs` for `expr.rs`), not a file of its own.
         continue
@@ -291,20 +365,23 @@ async function resolveLanguageImportCandidates(
       checked += 1
       const fileData = await host.readFile(filePath).catch(() => null)
       if (signal?.aborted) {
-        return []
+        return { targets: [], foundExisting }
       }
       if (!fileData || fileData.isBinary || fileData.content.length > MAX_PARSE_BYTES) {
         continue
       }
       const sites = await params.findDefs(grammarId, fileData.content, importedName)
       if (signal?.aborted) {
-        return []
+        return { targets: [], foundExisting }
       }
       if (sites.length > 0) {
-        return sites.map((site) => ({ filePath, relativePath: relPath, ...site }))
+        return {
+          targets: sites.map((site) => ({ filePath, relativePath: relPath, ...site })),
+          foundExisting
+        }
       }
     }
-    return []
+    return { targets: [], foundExisting }
   }
 
   const resolved = await resolveFirstExistingCandidatePaths(
@@ -314,14 +391,14 @@ async function resolveLanguageImportCandidates(
     host.readFile
   )
   if (signal?.aborted || !resolved) {
-    return []
+    return { targets: [], foundExisting: false }
   }
   if (langImport.isModuleTarget) {
-    return [toModuleStartTarget(resolved)]
+    return { targets: [toModuleStartTarget(resolved)], foundExisting: true }
   }
   const grammarId = resolveGrammarForFile(resolved.relativePath)?.id ?? fallbackGrammarId
   if (!grammarId) {
-    return []
+    return { targets: [], foundExisting: true }
   }
   const fileData = await host.readFile(resolved.filePath).catch(() => null)
   if (
@@ -330,13 +407,13 @@ async function resolveLanguageImportCandidates(
     fileData.content.length > MAX_PARSE_BYTES ||
     signal?.aborted
   ) {
-    return []
+    return { targets: [], foundExisting: true }
   }
   const sites = await params.findDefs(grammarId, fileData.content, importedName)
   if (sites.length > 0) {
-    return sites.map((site) => ({ ...resolved, ...site }))
+    return { targets: sites.map((site) => ({ ...resolved, ...site })), foundExisting: true }
   }
-  return []
+  return { targets: [], foundExisting: true }
 }
 
 // null leaves the existing submodule lookup in charge. A confirmed alias binds the name itself.

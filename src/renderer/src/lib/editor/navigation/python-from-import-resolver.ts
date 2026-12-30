@@ -4,6 +4,7 @@ import {
   joinWorktreePath,
   toModuleStartTarget
 } from './import-candidate-paths'
+import { MAX_PASSIVE_PROBES } from './import-path-resolver'
 import { findPythonNamedBinding, pythonPackageImportsName } from './language-import-match'
 import type { LanguageImportMatch } from './language-import-resolvers'
 import { scanSameFileDefinitions } from './navigation-worker-client'
@@ -20,6 +21,11 @@ type PythonFromImportMatch = Pick<LanguageImportMatch, 'candidates' | 'importedN
 
 type FollowReexport = (params: ResolveDirectImportParams) => Promise<SymbolDefinitionTarget[]>
 
+export type PythonFromImportResolution = {
+  targets: SymbolDefinitionTarget[]
+  foundExisting: boolean
+}
+
 export async function resolvePythonFromImport(
   {
     candidates,
@@ -28,24 +34,30 @@ export async function resolvePythonFromImport(
   }: PythonFromImportMatch,
   params: ResolveDirectImportParams,
   followReexport: FollowReexport | null
-): Promise<SymbolDefinitionTarget[]> {
+): Promise<PythonFromImportResolution> {
   const { host, signal, worktreePath } = params
-  const paths = [...candidates, ...submoduleCandidates].map((rel) =>
+  const halfPassive = MAX_PASSIVE_PROBES / 2
+  const activeCandidates = params.passive ? candidates.slice(0, halfPassive) : candidates
+  const activeSubmodules = params.passive
+    ? submoduleCandidates.slice(0, halfPassive)
+    : submoduleCandidates
+  const paths = [...activeCandidates, ...activeSubmodules].map((rel) =>
     joinWorktreePath(worktreePath, rel)
   )
   const exists = await host.pathsExist(paths).catch(() => [])
   if (signal?.aborted) {
-    return []
+    return { targets: [], foundExisting: false }
   }
 
-  const parentIndex = candidates.findIndex((_, index) => exists[index])
-  const parentPath = candidates[parentIndex]
+  const parentIndex = activeCandidates.findIndex((_, index) => exists[index])
+  const parentPath = activeCandidates[parentIndex]
+  const foundExisting = parentPath !== undefined
   let packageDir: string | undefined
   if (parentPath) {
     const filePath = paths[parentIndex]
     const data = await host.readFile(filePath).catch(() => null)
     if (signal?.aborted) {
-      return []
+      return { targets: [], foundExisting }
     }
     // An unparsable __init__.py hides its defs and re-exports, not the package's submodules.
     const parentSource =
@@ -53,14 +65,17 @@ export async function resolvePythonFromImport(
     if (parentSource !== null) {
       const sites = await params.findDefs('python', parentSource, importedName)
       if (signal?.aborted) {
-        return []
+        return { targets: [], foundExisting }
       }
       if (sites.length > 0) {
-        return sites.map((site) => ({ filePath, relativePath: parentPath, ...site }))
+        return {
+          targets: sites.map((site) => ({ filePath, relativePath: parentPath, ...site })),
+          foundExisting
+        }
       }
     }
     if (!parentPath.endsWith(`/${PYTHON_PACKAGE_INIT_FILE}`)) {
-      return []
+      return { targets: [], foundExisting }
     }
     if (parentSource !== null && pythonPackageImportsName(parentSource, importedName, parentPath)) {
       // Hover cannot follow an explicit re-export, which may hide the submodule.
@@ -72,7 +87,7 @@ export async function resolvePythonFromImport(
           parentPath
         ) === 'reexport'
       ) {
-        return []
+        return { targets: [], foundExisting }
       }
       // A star import that lacks the name, or a capped re-export chain, leaves the submodule binding.
       const reexported = followReexport
@@ -85,20 +100,20 @@ export async function resolvePythonFromImport(
           )
         : []
       if (signal?.aborted) {
-        return []
+        return { targets: [], foundExisting }
       }
       if (reexported.length > 0) {
-        return reexported
+        return { targets: reexported, foundExisting }
       }
     }
     packageDir = parentPath.slice(0, -PYTHON_PACKAGE_INIT_FILE.length)
   }
 
   // A submodule fallback binds the module itself, never its same-named contents.
-  for (const [index, relativePath] of submoduleCandidates.entries()) {
-    const filePath = paths[candidates.length + index]
+  for (const [index, relativePath] of activeSubmodules.entries()) {
+    const filePath = paths[activeCandidates.length + index]
     if (
-      !exists[candidates.length + index] ||
+      !exists[activeCandidates.length + index] ||
       (packageDir && !relativePath.startsWith(packageDir))
     ) {
       continue
@@ -111,13 +126,13 @@ export async function resolvePythonFromImport(
       host.listDir
     )
     if (signal?.aborted) {
-      return []
+      return { targets: [], foundExisting }
     }
     if (exact) {
-      return [toModuleStartTarget({ filePath, relativePath })]
+      return { targets: [toModuleStartTarget({ filePath, relativePath })], foundExisting: true }
     }
   }
-  return []
+  return { targets: [], foundExisting }
 }
 
 async function followModuleScopeReexport(

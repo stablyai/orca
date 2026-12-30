@@ -40,7 +40,10 @@ export function findPythonNamedBinding(
   initRelativePath: string
 ): 'reexport' | 'submodule' | null {
   const relativeImport = findLocalSymbolImport(importText, name, 'python')
-  const absoluteImport = findPythonAbsoluteSymbolImport(importText, name)
+  const absoluteImport = findPythonAbsoluteSymbolImport(importText, name, {
+    currentRelativePath: initRelativePath,
+    nestedSrcOnly: true
+  })
   if (!relativeImport && !absoluteImport) {
     return null
   }
@@ -88,7 +91,9 @@ export async function findLanguageImportMatch({
     )
   }
   if (family === 'python') {
-    return findPythonAbsoluteSymbolImport(importText, symbolName)
+    return findPythonAbsoluteSymbolImport(importText, symbolName, {
+      currentRelativePath: relativePath
+    })
   }
   if (family === 'java') {
     return findJavaLocalSymbolImport(sourceText, relativePath, symbolName)
