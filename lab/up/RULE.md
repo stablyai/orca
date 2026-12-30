@@ -255,3 +255,8 @@ terminals on both, no line missing or repeated; two things to settle before coun
   handold does it too: handold (added) is hand from 1.4.326 to 1.4.327, 2 on each system, only to compare with. Its repeats don't count, 1.4.327 lacks the fix.
 
 Counted: Linux fresh 6901 to 6905, idle326 and idle327 6906, hand326, hand327 and handold 6907 and 6908, hand327 6909. Windows the same plus 10. Mac fresh 6921 to 6923.
+
+arm64 Mac, upgrade check (52628747095): not blocking. 20 upgrade, 20 up327 and 5 control: no line repeated or missing, every step passed, nothing left over.
+
+arm64 Mac takeover, added before any of its sessions and before any result of 52647127471 was read: hand326 in round 6924, hand327 in 6925 and 6926, same rule as on
+Linux and Windows, scrollback count included. No handold there: if one of the three keeps fewer than 4,900 lines of the fast terminal, handold is run on the Mac before it is judged.
