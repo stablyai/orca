@@ -64,8 +64,8 @@ describe('terminal path helpers', () => {
       './build/'
     ])
     expect(paths('out\\shots\\ ')).toEqual(['out\\shots\\'])
-    expect(paths('a / b ~/ C:\\ ./ ../ ./:0 dir/:10 dir/#L10 make \\')).toEqual([])
-    expect(paths('missing/../ a/b/../../ missing\\..\\')).toEqual([])
+    expect(paths('a / b ~/ C:\\ ./ ../ a/../ ./:0 dir/:10 dir/#L10 make \\')).toEqual([])
+    expect(paths('a/b/../../ missing\\..\\')).toEqual([])
     expect(extractTerminalFileLinks('dir/ line 12')).toMatchObject([
       { pathText: 'dir/', line: null }
     ])
