@@ -8,7 +8,7 @@ import {
 import type { StableAutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import type { AutomationAuthorityChangeEvent } from './automation-host-invalidation'
 
-export function toAutomationAuthorityChangeEvent(
+function toAutomationAuthorityChangeEvent(
   detail: AutomationsChangedWindowDetail
 ): AutomationAuthorityChangeEvent {
   const authority: StableAutomationAuthorityRef = detail.environmentId

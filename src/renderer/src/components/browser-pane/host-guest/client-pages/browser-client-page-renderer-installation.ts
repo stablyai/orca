@@ -155,7 +155,7 @@ type RendererRequestSubscriber = (
   ) => BrowserClientPageRendererOutcome | Promise<BrowserClientPageRendererOutcome>
 ) => () => void
 
-export type BrowserClientPageRendererInstallation = {
+type BrowserClientPageRendererInstallation = {
   dispose(): void
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
 }

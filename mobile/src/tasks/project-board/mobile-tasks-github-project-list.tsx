@@ -74,6 +74,8 @@ export function renderMobileTasksGitHubProjectList(
     githubProjectTable,
     hasSearch,
     insets,
+    pullBoard,
+    pullingBoard,
     refreshGitHubProject,
     setCollapsedGitHubProjectGroups,
     setShowGitHubProjectPicker,
@@ -82,7 +84,7 @@ export function renderMobileTasksGitHubProjectList(
   } = model
   // Shared grouping words the empty bucket in English; name it here, as the desktop header does.
   const groupFieldName = githubProjectTable?.selectedView.groupByFields?.[0]?.name ?? ''
-  // A pull holds its spinner over the table it refreshes.
+  // A refresh runs over the table it refreshes.
   const keepsTable = githubProjectRefreshing && githubProjectTable !== null
   return githubProjectLoading && !keepsTable ? (
     <MobileStateView
@@ -150,9 +152,7 @@ export function renderMobileTasksGitHubProjectList(
         styles.list,
         { paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight) }
       ]}
-      refreshControl={
-        <RefreshControl refreshing={githubProjectLoading} onRefresh={refreshGitHubProject} />
-      }
+      refreshControl={<RefreshControl refreshing={pullingBoard} onRefresh={pullBoard} />}
       renderItem={({ item: entry }) => {
         if (entry.type === 'group') {
           return (

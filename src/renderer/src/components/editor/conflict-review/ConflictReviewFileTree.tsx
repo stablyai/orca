@@ -25,7 +25,7 @@ const CONFLICT_REVIEW_TREE_INDENT_PX = 12
 const CONFLICT_REVIEW_DIRECTORY_PADDING_PX = 8
 const CONFLICT_REVIEW_FILE_PADDING_PX = 20
 // Status badges need one extra pixel beyond the directory rows’ 24px height.
-export const CONFLICT_REVIEW_ROW_HEIGHT_PX = 25
+const CONFLICT_REVIEW_ROW_HEIGHT_PX = 25
 
 const getConflictRowKey = (node: ConflictReviewTreeNode): string => node.key
 
