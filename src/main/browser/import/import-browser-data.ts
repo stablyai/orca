@@ -262,7 +262,7 @@ export async function importBrowserDataFromBrowser(
 
     const historyTask = history
       ? runIsolated(
-          () => importHistoryCategory(browser, deps.signal),
+          () => importHistoryCategory(browser, deps.renderer.id, deps.signal),
           (error) => ({ status: 'error' as const, importedCount: 0, skippedCount: 0, error })
         ).then((result) => {
           categories.history = result
