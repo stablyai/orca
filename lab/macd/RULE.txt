@@ -213,3 +213,9 @@ PANES   Added before any run. The same PR in a signed full build of it (FIX=1), 
           silent        FIX: the message says the service isn't responding and the terminal may still run, never "Quit and reopen"; one question; the frozen service gone;
                         the pane takes typing in a new shell without Retry and its message is gone; at most 25 s from "Restart service" (goal about 15 s).
           recovers      thawed at the question. FIX: a second question, nothing ended; after Cancel the pane has its SAME shell again.
+
+KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
+          is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.
+          "call" is what the button runs: pty.management.restart() and, for each further question, restart(nonce). "button" is the real one in Settings, Manage Sessions.
+          Recorded before and after: PIDs of the old service, its shell, the chat and a new shell, launchd jobs, every answer, dialog and message, and what is below the
+          old service. Old service alive afterwards = kept. Kept on Bun and not on Node = a Bun fault, told at once. Kept on both = the same on both, cause from the code.

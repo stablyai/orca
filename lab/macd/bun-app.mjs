@@ -1495,10 +1495,84 @@ async function killed() {
     await m.quit()
   }
 }
+/** RULE.txt KEPT. */
+async function kept() {
+  m.serveHelper('')
+  for (const [runtime, address, press] of [['bun', 'gone', 'call'], ['node', 'gone', 'call'], ['bun', 'gone', 'button'], ['node', 'gone', 'button'], ['bun', 'there', 'call'], ['node', 'there', 'call'], ['bun', 'gone, no terminal', 'call'], ['node', 'gone, no terminal', 'call']]) {
+    const why = `${runtime}, address ${address}, by ${press}`
+    m.forget()
+    await m.stopEverything()
+    m.install(OLD)
+    const old = await serveOn(runtime, address.includes('no terminal') ? [] : ['old'])
+    const c = await chat()
+    const oldShell = terms.old?.pid ?? null
+    await m.quit()
+    if (address !== 'there') {
+      for (const f of [c.sock, join(c.dir, 'daemon-v75.token'), join(c.dir, 'daemon-v75.pid')]) {
+        rmSync(f, { force: true })
+      }
+    }
+    m.install(NEW)
+    await delay(12_000)
+    await m.open()
+    m.forget()
+    await m.term('new')
+    const newShell = terms.new?.pid ?? null
+    const look = (when) => {
+      scene(`${why}, ${when}`, old.pid)
+      const row = { when, old: alive(old.pid), oldShell: oldShell && alive(oldShell), chat: alive(c.pid), newShell: newShell && alive(newShell), services: m.daemons() }
+      say(`KEPT ${why}: ${JSON.stringify({ pids: { old: old.pid, oldShell, chat: c.pid, newShell }, ...row })}`)
+      return row
+    }
+    const before = look('before')
+    const from = statSync(join(LAB, 'app-log.txt')).size
+    const said = []
+    if (press === 'call') {
+      let r = (await m.page('window.api.pty.management.restart()')).value
+      said.push(r)
+      for (let n = 0; n < 3 && r?.reason === 'confirmation-required'; n++) {
+        r = (await m.page(`window.api.pty.management.restart(${JSON.stringify(r.adoptedNonce)})`)).value
+        said.push(r)
+      }
+    } else {
+      const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+      const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+      const click = (name, scope = p) => scope.getByRole('button', { name }).first().click({ timeout: 4000 }).then(() => true, () => false)
+      await click(/not now/i)
+      await click(/got it/i)
+      await p.keyboard.press('Meta+,')
+      await delay(2000)
+      await click(/^terminal$/i)
+      await delay(1500)
+      await p.getByText(/manage sessions/i).first().scrollIntoViewIfNeeded({ timeout: 4000 }).catch(() => {})
+      said.push(`pressed ${await click(/^restart daemon$/i)}`)
+      for (let n = 0; n < 4; n++) {
+        await delay(1500)
+        const box = p.locator('[role=dialog],[role=alertdialog]').last()
+        const text = await box.innerText({ timeout: 2000 }).catch(() => '')
+        if (!text || !(await click(/^restart$/i, box))) break
+        said.push(text.replace(/\s+/g, ' '))
+        await delay(500)
+        await until(async () => !(await p.getByText('Restarting…').count()), 90_000, 100)
+        said.push(`toast: ${(await p.locator('[data-sonner-toast]').allInnerTexts()).join(' / ')}`)
+        await p.screenshot({ path: join(LAB, `kept-${runtime}-${n}.png`) }).catch(() => {})
+      }
+      await browser.close()
+    }
+    await delay(8000)
+    const after = look('after')
+    const text = readFileSync(join(LAB, 'app-log.txt')).subarray(from).toString()
+    say(`KEPT ${why}: SAID ${JSON.stringify(said)}`)
+    say(`KEPT ${why}: LOG ${JSON.stringify(text.split('\n').filter((l) => /daemon|terminal service|pty:management/i.test(l)).map((l) => l.slice(0, 300)))}`)
+    say(`KEPT ${why}: RESULT old service ${before.old} -> ${after.old}, its shell ${before.oldShell} -> ${after.oldShell}, chat ${before.chat} -> ${after.chat}, new shell ${before.newShell} -> ${after.newShell}, services ${before.services.map((d) => d.pid)} -> ${after.services.map((d) => d.pid)}`)
+    m.forget()
+    await m.quit()
+  }
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, panes, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
+  await { look, panes, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
