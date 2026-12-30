@@ -33,7 +33,12 @@ export class ShownErrors {
     return recovered
   }
 
-  dismissAll(): void {
-    this.messages.clear()
+  /** One message, or all of them. */
+  dismiss(message?: string): void {
+    if (message === undefined) {
+      this.messages.clear()
+    } else {
+      this.messages.delete(message)
+    }
   }
 }
