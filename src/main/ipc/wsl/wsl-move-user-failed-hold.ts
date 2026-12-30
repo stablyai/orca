@@ -1,4 +1,5 @@
 /** A move the user started that fails keeps the bridge online: Orca may never try that distro itself. */
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { classifyWslMoveOutcome } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
@@ -34,9 +35,16 @@ const CHECK_TELLS: ReadonlySet<string> = new Set([
   'wsl_move_host_update_required'
 ])
 
-function failed(result: WslMovePreview | WslMoveResult): boolean {
+/** Passes by itself for a set-up, but Orca may never ask again after the user's own try. */
+const LOST_HOST: ReadonlySet<WslHostFailureReason> = new Set(['contact_lost', 'no_answer'])
+
+async function failed(distro: string, result: WslMovePreview | WslMoveResult): Promise<boolean> {
   if (result.outcome === 'refused' && result.code === 'wsl_move_host_unavailable') {
     const { hostFailure } = result
+    if (hostFailure !== undefined && LOST_HOST.has(hostFailure)) {
+      // A distro that stopped takes its host along: no failure.
+      return await confirmedRunning(distro)
+    }
     // `distro_unsupported` is what WSL 1 gives; an Add of another unsupported distro holds by itself.
     return (
       hostFailure !== undefined &&
@@ -51,18 +59,21 @@ function failed(result: WslMovePreview | WslMoveResult): boolean {
 }
 
 /** `started`: from Move, not from the dialog's check. */
-export function noteUserMoveResult(
+export async function noteUserMoveResult(
   distro: string,
   result: WslMovePreview | WslMoveResult,
   started: boolean
-): void {
-  if (failed(result)) {
+): Promise<void> {
+  if (await failed(distro, result)) {
     const ran = started && !(result.outcome === 'refused' && CHECK_TELLS.has(result.code))
-    void noteWslUserMoveFailed(distro, ran)
+    await noteWslUserMoveFailed(distro, ran)
   }
 }
 
-/** The user's own check or move, whose throw is a failure too. `stillWanted`: false once they cancelled. */
+/**
+ * The user's own check or move, whose throw is a failure too. The hold is awaited, so the projects
+ * are back before the error shows. `stillWanted`: false once they cancelled.
+ */
 export async function notingUserMove<T extends WslMovePreview | WslMoveResult>(
   distro: string,
   started: boolean,
@@ -74,13 +85,12 @@ export async function notingUserMove<T extends WslMovePreview | WslMoveResult>(
     result = await run()
   } catch (error) {
     if (stillWanted() && (await threwByItself(distro, error))) {
-      // Awaited, so the dialog that shows the error already has the projects back.
       await noteWslUserMoveFailed(distro, false)
     }
     throw error
   }
   if (stillWanted()) {
-    noteUserMoveResult(distro, result, started)
+    await noteUserMoveResult(distro, result, started)
   }
   return result
 }

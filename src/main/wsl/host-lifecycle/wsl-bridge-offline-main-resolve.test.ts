@@ -713,9 +713,10 @@ it("stays online after the user's own move failed, until one leaves nothing", as
   fail('wsl_move_already_in_flight')
   fail('wsl_move_scope_changed')
   fail('wsl_move_distro_unverified')
-  // A brief failure of the host, or WSL 1.
-  fail('wsl_move_host_unavailable', 'no_answer')
-  fail('wsl_move_host_unavailable', 'contact_lost')
+  // A host that ends by itself or needs the user, one lost with its distro, or WSL 1.
+  fail('wsl_move_host_unavailable', 'install_locked')
+  wsl.running = []
+  await fail('wsl_move_host_unavailable', 'no_answer')
   fail('wsl_move_host_unavailable', 'distro_unsupported')
   await noteWslMoveStopped('Debian', 'stuck')
   expect(await wslBridgeHoldReasons()).toEqual([])
@@ -783,6 +784,31 @@ it.each<[string, Error, string[], boolean]>([
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
 })
+
+it.each<[NonNullable<WslMoveRefusal['hostFailure']>, boolean]>([
+  ['contact_lost', false],
+  ['no_answer', true]
+])(
+  'stays online after a try of the user returns %s, until a check passes',
+  async (hostFailure, started) => {
+    projects = [REPO]
+    wsl.running = ['Ubuntu']
+    await launch()
+    const lost: WslMoveRefusal = {
+      outcome: 'refused',
+      code: 'wsl_move_host_unavailable',
+      hostFailure
+    }
+    await notingUserMove('Ubuntu', started, async () => lost)
+    // Back before the dialog shows the refusal.
+    expect(wslBridgeOfflineState()).toBe('setup_hold')
+    await launch()
+    expect(wslBridgeOfflineState()).toBe('setup_hold')
+    notingLeftBehind('Ubuntu', ready('Ubuntu'))
+    await launch()
+    expect(wslBridgeOfflineState()).toBe('on')
+  }
+)
 
 // Read only with the orchestrator, a restored agent's start could be refused first, for good.
 it.each<[string, Partial<WslMoveOrchestratorRecord>, boolean]>([
