@@ -82,6 +82,36 @@ describe('readBashStartupEnvVar', () => {
     })
     expect(resolved).toEqual(lines.map(() => `${dir}/.codex-work`))
   })
+
+  it('expands variables that earlier lines assign, as the shell does', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+    home = dir
+    const cases: [string, string][] = [
+      ['export XDG="$HOME/.config"\nexport CODEX_HOME="$XDG/codex"', `${dir}/.config/codex`],
+      ['XDG=~/.config\nexport CODEX_HOME=${XDG}/codex', `${dir}/.config/codex`],
+      ['XDG=~/.config\nexport CODEX_HOME="$XDG"/codex', `${dir}/.config/codex`],
+      ['N=2\nexport CODEX_HOME="$HOME"/codex$N', `${dir}/codex2`],
+      ['export CODEX_HOME="${XDG:-$HOME/.config}/codex"', `${dir}/.config/codex`],
+      ['XDG=~/xdg\nexport CODEX_HOME=${XDG:-$HOME/.config}/codex', `${dir}/xdg/codex`],
+      ['XDG=~/old\nexport CODEX_HOME=$XDG/codex\nXDG=~/new', `${dir}/old/codex`],
+      // Values that can't be read keep the raw text and never fall back to a stale one.
+      ['XDG=~/old\nXDG=$(xdg dir)\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
+      ['export CODEX_HOME=~/old\nexport CODEX_HOME=$UNKNOWN/codex', '$UNKNOWN/codex'],
+      ['XDG=~/xdg cmd\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
+      ['XDG=~/old\nunset XDG\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
+      ['XDG=~/old\n[ -d / ] && XDG=/new\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
+      ['f() {\n  XDG=/fn\n}\nexport CODEX_HOME=${XDG:-/a}/codex', '${XDG:-/a}/codex'],
+      ['f() {\n  CODEX_HOME=/fn\n}\nexport CODEX_HOME="${CODEX_HOME:-$HOME/a}"', `${dir}/a`],
+      ["XDG=~/xdg\nexport CODEX_HOME='$XDG/codex'", '$XDG/codex'],
+      ['XDG=~/xdg\nexport CODEX_HOME="\\$XDG/codex"', '$XDG/codex']
+    ]
+    const resolved = cases.map(([content]) => {
+      __resetShellStartupEnvCache()
+      writeFileSync(join(dir, '.bash_profile'), `${content}\n`)
+      return readBashStartupEnvVar('CODEX_HOME', dir)
+    })
+    expect(resolved).toEqual(cases.map(([, expected]) => expected))
+  })
 })
 
 describe('readShellStartupEnvVar', () => {
@@ -96,24 +126,39 @@ describe('readShellStartupEnvVar', () => {
     }
   )
 
-  it
-    .skipIf(process.platform === 'win32')
-    .each(['ZDOTDIR="$HOME/.config/zsh"', 'ZDOTDIR="$HOME/.config/zsh";'])(
-    'follows a ZDOTDIR that .zshenv sets without export, as zsh does: %s',
-    (zshEnvLine) => {
+  it.skipIf(process.platform === 'win32')(
+    'expands variables from an earlier startup file or the session',
+    () => {
       const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
       home = dir
-      mkdirSync(join(dir, '.config', 'zsh'), { recursive: true })
-      writeFileSync(join(dir, '.zshenv'), `${zshEnvLine}\n`)
-      writeFileSync(
-        join(dir, '.config', 'zsh', '.zshrc'),
-        'export CODEX_HOME="$HOME/.codex-work"\n'
+      writeFileSync(join(dir, '.zshrc'), 'export CODEX_HOME="$XDG_CONFIG_HOME/codex"\n')
+      expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', '/session')).toBe(
+        '/session/codex'
       )
-      expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', undefined)).toBe(
-        `${dir}/.codex-work`
+      __resetShellStartupEnvCache()
+      writeFileSync(join(dir, '.zshenv'), 'export XDG_CONFIG_HOME="$HOME/.config"\n')
+      expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', '/session')).toBe(
+        `${dir}/.config/codex`
       )
     }
   )
+
+  it
+    .skipIf(process.platform === 'win32')
+    .each([
+      'ZDOTDIR="$HOME/.config/zsh"',
+      'ZDOTDIR="$HOME/.config/zsh";',
+      'ZDOTDIR="${XDG_CONFIG_HOME:-$HOME/.config}/zsh"'
+    ])('follows a ZDOTDIR that .zshenv sets without export, as zsh does: %s', (zshEnvLine) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+    home = dir
+    mkdirSync(join(dir, '.config', 'zsh'), { recursive: true })
+    writeFileSync(join(dir, '.zshenv'), `${zshEnvLine}\n`)
+    writeFileSync(join(dir, '.config', 'zsh', '.zshrc'), 'export CODEX_HOME="$HOME/.codex-work"\n')
+    expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', undefined)).toBe(
+      `${dir}/.codex-work`
+    )
+  })
 
   it.skipIf(process.platform === 'win32')(
     'ignores a .zshenv ZDOTDIR that only prefixes a command, as zsh does',
