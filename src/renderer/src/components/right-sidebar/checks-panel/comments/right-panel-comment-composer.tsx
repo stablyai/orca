@@ -382,6 +382,7 @@ export function RightPanelCommentComposer({
                 size="xs"
                 aria-label={submitLabel}
                 aria-description={submitDisabledReason}
+                aria-keyshortcuts={isMac ? 'Meta+Enter' : 'Control+Enter'}
                 disabled={submitDisabled}
                 onClick={() => void submit()}
               >
