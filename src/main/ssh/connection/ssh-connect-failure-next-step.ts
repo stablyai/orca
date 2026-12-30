@@ -1,6 +1,10 @@
 import { errorMessage } from '#shared/errors/error-message'
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
-import { isAuthError, isPassphraseError } from './reconnect/ssh-reconnect-error-classification'
+import {
+  isAuthError,
+  isPassphraseError,
+  isUnansweredAgentSignatureError
+} from './reconnect/ssh-reconnect-error-classification'
 import { isSshSessionStartFailure } from './ssh-session-start-failure'
 
 type FailureKind =
@@ -43,6 +47,10 @@ const SHELL_COMMAND_MISSING =
 function classify(error: Error): FailureKind | null {
   // Orca's own host-key refusals already name their exact fix.
   if (isHostKeyVerificationError(error) || /cancel/i.test(error.message)) {
+    return null
+  }
+  // The host refused nothing; the agent's approval went unanswered.
+  if (isUnansweredAgentSignatureError(error)) {
     return null
   }
   if (/host key verification failed/i.test(error.message)) {
