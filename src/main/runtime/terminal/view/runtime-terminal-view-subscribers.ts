@@ -1,3 +1,5 @@
+import { SharedQueryAnswers } from './shared-query-answers'
+
 type RuntimeTerminalViewSubscriberDependencies = {
   notifyPresenceChanged: (ptyId: string) => void
   hasMobileSubscribers: (ptyId: string) => boolean
@@ -9,6 +11,7 @@ type SilenceableRemoteView = { isSilent: () => boolean }
 type PaneReportingRemoteView = { isHidden: () => boolean }
 
 export class RuntimeTerminalViewSubscribers {
+  readonly sharedQueryAnswers = new SharedQueryAnswers()
   private readonly remoteCounts = new Map<string, number>()
   private readonly silenceableRemoteViews = new Map<string, Set<SilenceableRemoteView>>()
   private readonly rawCounts = new Map<string, number>()
@@ -25,6 +28,7 @@ export class RuntimeTerminalViewSubscribers {
     this.rawCounts.delete(ptyId)
     this.paneReportingRemoteViews.delete(ptyId)
     this.respawnBlindViews.delete(ptyId)
+    this.sharedQueryAnswers.forget(ptyId)
   }
 
   registerRemote(
@@ -56,6 +60,9 @@ export class RuntimeTerminalViewSubscribers {
     this.deps.notifyPresenceChanged(ptyId)
     return this.releaseOnce(() => {
       this.decrement(this.remoteCounts, ptyId)
+      if ((this.remoteCounts.get(ptyId) ?? 0) < 2) {
+        this.sharedQueryAnswers.forget(ptyId)
+      }
       const blindViews = this.respawnBlindViews.get(ptyId)
       if (blindView && blindViews?.delete(blindView) && blindViews.size === 0) {
         this.respawnBlindViews.delete(ptyId)
