@@ -19,7 +19,10 @@ import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-re
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../worktree/execution-hosts/use-route-capability'
 import { preflightRefreshAgentsRead } from '../../agent-launch/mobile-agent-detection-operations'
-import type { MobileSessionTab } from '../../tabs/mobile-session-tabs'
+import type { MobileSessionActiveContentController } from '../../mobile-session-active-content-controller'
+import { openExternalLink } from '../../../platform/external-links/external-link'
+import { resolveMobileNativeChatSessionId } from '../conversation/mobile-native-chat-eligibility'
+import { nativeChatTerminalRunner } from '../native-chat-terminal-runner'
 import {
   mobileStructuredAgentAvailabilityFeed,
   useMobileStructuredAgentAvailability
@@ -81,32 +84,26 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
 }
 
 /** Setup for a chat whose agent its computer says is missing; null otherwise, an unknown answer included. */
-export function useMobileAgentInstall(input: {
-  client: RpcClient | null
-  worktreeId: string
-  agent: string | null
-  /** The agent the chat runs, when `agent` is a pick for the next message. */
-  chatAgent: string | null
-  sessionId: string | null
-  shown: boolean
-  tabs: readonly MobileSessionTab[]
-  runInTerminal: (command: string, onTerminalTab: (tabId: string) => void) => void
-  openWebsite: (url: string) => void
-  onError: (message: string) => void
-}): MobileAgentInstall | null {
+export function useMobileAgentInstall(
+  controller: MobileSessionActiveContentController
+): MobileAgentInstall | null {
   const t = useMobileTranslation()
-  const { client, worktreeId, shown } = input
-  const agent = input.agent ?? ''
+  const { client } = controller.connection
+  const { worktreeId } = controller.route
+  const chat = controller.nativeChat.nativeChatController
+  const shown = chat.showNativeChat && chat.nativeChatStructured
+  // A pick for the next message counts before the chat's own agent.
+  const agent = chat.nativeChatPickedTargetSelection?.agent ?? chat.nativeChatAgent ?? ''
   const name = tuiAgentDisplayName(agent) ?? agent
   const gates = useOptionalHostProtocolGates()
   const publishes = useRouteCapability(AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY)
   const installs = useRouteCapability(MANAGED_RUNTIME_INSTALL_MOBILE_RUNTIME_CAPABILITY)
   const phase = useMobileStructuredSessionHostExecutionPhase({
     client,
-    sessionId: input.sessionId,
+    sessionId: resolveMobileNativeChatSessionId(controller.selection.activeSessionTab),
     enabled: shown
   })
-  const running = phase === 'ready' && agent === input.chatAgent
+  const running = phase === 'ready' && agent === chat.nativeChatAgent
   const follows = shown && !running && isTuiAgent(agent) && publishes
   const availability = useMobileStructuredAgentAvailability(client, follows)
   const published = availability.state === 'received' ? availability.byAgent.get(agent) : undefined
@@ -142,7 +139,7 @@ export function useMobileAgentInstall(input: {
   }
 
   const terminalEnded = async (tabId: string): Promise<boolean> => {
-    const tab = input.tabs.find((entry) => entry.id === tabId)
+    const tab = controller.tabState.sessionTabs.find((entry) => entry.id === tabId)
     if (!tab || !client || tab.type !== 'terminal' || typeof tab.terminal !== 'string') {
       return !tab
     }
@@ -227,7 +224,7 @@ export function useMobileAgentInstall(input: {
           )
             .catch((error: unknown) => {
               triggerError()
-              input.onError(
+              controller.feedback.showToast(
                 error instanceof Error
                   ? error.message
                   : t('chat.install.failed', 'Installation failed. Try again.')
@@ -252,11 +249,11 @@ export function useMobileAgentInstall(input: {
     busy: false,
     act: () => {
       if (command) {
-        input.runInTerminal(command, (tabId) =>
+        nativeChatTerminalRunner(controller)(command, (tabId) =>
           setInstall({ phase: 'running', tabId, at: Date.now() })
         )
       } else if (page) {
-        input.openWebsite(page)
+        openExternalLink(page)
       }
     }
   }
