@@ -5,7 +5,7 @@ import { pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CHAT_APPS_SINCE, pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import { isReservedPluginName } from '../installation/plugin-id-format'
 
-/** Compiled in by dark-build-switches.cjs; no environment turns it on later. Absent (off) in the CLI. */
+/** Compiled in by dark-build-switches.cjs; no environment turns it on later. In the CLI, build-cli.mjs does it. */
 declare const ORCA_CHAT_APP_PLUGINS: 'off' | 'main' | undefined
 
 /** Our own trial builds only. While off, `chatApps` is a key Orca does not know, as before it existed. */
