@@ -6,12 +6,12 @@ import {
   terminalColorOverridesForSlot,
   type TerminalColorOverrides,
   type TerminalThemeSlot
-} from '../../../../../../shared/terminal-themes/terminal-color-overrides'
-import { lookupTerminalSlotTheme } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
+} from '#shared/terminal-themes/terminal-color-overrides'
+import { lookupTerminalSlotTheme } from '#shared/terminal-themes/terminal-theme-selection'
 import {
   DEFAULT_TERMINAL_PADDING_X,
   DEFAULT_TERMINAL_PADDING_Y
-} from '../../../../../../shared/terminal/appearance/terminal-padding'
+} from '#shared/terminal/appearance/terminal-padding'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
@@ -24,7 +24,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { WindowMaterialSetting } from '../../appearance/WindowMaterialSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type TerminalWindowSectionProps = {
   settings: GlobalSettings

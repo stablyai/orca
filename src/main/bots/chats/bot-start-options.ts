@@ -103,6 +103,7 @@ type ReusableChatStore = {
     provider: string
     permissionMode?: string
     options?: Readonly<Record<string, string>>
+    stagedTargetSelection?: { agent: string }
   } | null
 } | null
 
@@ -128,7 +129,7 @@ export function findReusableEmptyBotChat(
   { launchOptions, permissionMode, fellBackToAsk }: ReusableBotChatOptions,
   newChatId?: string
 ): string | null {
-  // A retry keeps its reserved chat's model even if the bot defaults changed.
+  // A retry keeps its reserved chat even if the bot defaults or its staged agent changed.
   const expected = newChatId ? null : launchOptions(bot)
   const expectedPermissionMode = permissionMode(bot)
   return (
@@ -140,7 +141,10 @@ export function findReusableEmptyBotChat(
         reusablePermissionMode(expectedPermissionMode, record.permissionMode, () =>
           fellBackToAsk(c.chatId)
         ) &&
-        (expected === null || botLaunchOptionsMatch(bot.agent, record.options, expected)) &&
+        // A staged pick moves the chat to another agent on its first message.
+        (expected === null ||
+          (!record.stagedTargetSelection &&
+            botLaunchOptionsMatch(bot.agent, record.options, expected))) &&
         reusable(c.chatId, newChatId)
       )
     })?.chatId ?? null
