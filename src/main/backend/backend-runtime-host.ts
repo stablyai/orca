@@ -1,3 +1,4 @@
+import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
@@ -57,7 +58,7 @@ import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
-import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { createBackendStatusBarVisibility } from './backend-limits-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
@@ -209,8 +210,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
       statusBarVisibility: statusBarVisibility.source,
-      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
-        installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
+      installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
       startDesktopSsh: (runtime, store) =>
         startBackendSsh({
           onLaunchHoldsReady: () =>
@@ -235,6 +235,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       prepareFirstRunEducation: async (store, profileStateAuthority) => {
         backendBrowser.bindStore(store)
+        registerCleanup(installCookieLimitReader(control, abortSignal))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
         registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
         // First desktop callback after store load, before worktree recovery can launch Git.

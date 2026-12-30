@@ -74,9 +74,9 @@ const rowZ = () =>
     crashed: z.boolean(),
     focused: z.boolean(),
     focusRank: u().optional(),
-    loading: z.boolean(),
     visible: z.boolean().optional(),
-    minimized: z.boolean().optional()
+    minimized: z.boolean().optional(),
+    loading: z.boolean()
   })
 const relRespZ = () =>
   z.object({
