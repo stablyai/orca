@@ -353,8 +353,8 @@ export function AntigravityAgyAccountRows({
       />
     )
   }
-  if (cli) {
-    cards.push(
+  cards.push(
+    cli && (
       <AntigravityCliLoginRow
         key="cli-login"
         cli={cli}
@@ -365,7 +365,7 @@ export function AntigravityAgyAccountRows({
         onSelect={() => run('Select', null)}
       />
     )
-  }
+  )
   if (showSetup && alertBelow && signInAlert) {
     cards.push(
       <p key="sign-in-alert" className="pb-3 text-xs">
