@@ -105,8 +105,21 @@ export const TabShow = lazyZodSchema(() =>
 
 export const TabCurrent = lazyZodSchema(() => z.object({ worktree: OptionalString }))
 
+export const TabCloseBatch = lazyZodSchema(() =>
+  z.object({
+    pages: z
+      .array(z.string().trim().min(1).max(1024))
+      .min(2)
+      .max(200)
+      .refine((pages) => new Set(pages).size === pages.length),
+    closeBatchId: z.uuid(),
+    worktree: OptionalString
+  })
+)
+
 export const TabClose = lazyZodSchema(() =>
   z.object({
+    closeBatchId: z.uuid().optional(),
     index: z
       .unknown()
       .transform((v) => (typeof v === 'number' ? v : undefined))

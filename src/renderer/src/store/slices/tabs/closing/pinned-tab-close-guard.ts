@@ -3,6 +3,7 @@ import { resolveUnifiedTabLabel } from '../../../../../../shared/workspace-layou
 import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-store'
+import type { PinnedTabCloseConfirmRequest } from '../pinned-tab-close-confirm'
 import type { AppState } from '../../../types'
 
 export function resolvePinnedTabLabel(
@@ -57,6 +58,7 @@ export function guardPinnedTabClose(params: {
   onCancel?: () => void
   /** The tab holds browser notes the user has not sent; closing discards them. */
   unsentNotes?: boolean
+  batch?: PinnedTabCloseConfirmRequest['batch']
 }): (() => void) | undefined {
   const { isPinned, tabLabel, onClose, onCancel, unsentNotes } = params
   const state = useAppStore.getState()
@@ -67,6 +69,7 @@ export function guardPinnedTabClose(params: {
 
   const request = {
     tabLabel,
+    ...(params.batch ? { batch: params.batch } : {}),
     onConfirm: onClose,
     ...(onCancel ? { onCancel } : {}),
     ...(unsentNotes ? { unsentNotes: true as const } : {})

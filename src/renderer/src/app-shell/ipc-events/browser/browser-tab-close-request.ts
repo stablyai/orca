@@ -19,6 +19,8 @@ export type BrowserTabCloseRequest = {
   tabId: string | null
   worktreeId?: string
   allowClientHosted?: boolean
+  closeBatchId?: string
+  closeDeadline?: number
 }
 
 function pairedServerWorkspaceError(): string {
@@ -30,6 +32,9 @@ function pairedServerWorkspaceError(): string {
 
 export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void {
   try {
+    if (data.closeDeadline !== undefined && Date.now() >= data.closeDeadline) {
+      return
+    }
     const store = useAppStore.getState()
     const explicitTargetId = data.tabId ?? null
     const replyBrowserTabNotFound = (tabId: string): void => {
@@ -42,7 +47,14 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
       })
     }
     const closeWithReply = (worktreeId: string, workspaceId: string, pageId?: string): void =>
-      closeBrowserTabWithReply({ requestId: data.requestId, worktreeId, workspaceId, pageId })
+      closeBrowserTabWithReply({
+        requestId: data.requestId,
+        worktreeId,
+        workspaceId,
+        pageId,
+        closeBatchId: data.closeBatchId,
+        closeDeadline: data.closeDeadline
+      })
     const tabToClose =
       explicitTargetId ??
       (data.worktreeId
@@ -77,7 +89,8 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
     const isWorkspaceId = ownWorkspaceValues(store.browserTabsByWorktree)
       .flat()
       .some((ws) => ws.id === tabToClose)
-    if (!isWorkspaceId) {
+    // A named initial page can share the workspace ID. A page batch never targets its siblings.
+    if (!isWorkspaceId || data.closeBatchId) {
       const owningWorkspace = Object.entries(store.browserPagesByWorkspace).find(([, pages]) =>
         pages.some((p) => p.id === tabToClose)
       )
@@ -95,6 +108,10 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
           closeWithReply(owningWorktreeId, workspaceId, pages.length > 1 ? tabToClose : undefined)
           return
         }
+        if (data.closeBatchId) {
+          replyBrowserTabNotFound(tabToClose)
+          return
+        }
         closeAndReply(
           useAppStore.getState(),
           data.requestId,
@@ -103,6 +120,10 @@ export function handleBrowserTabCloseRequest(data: BrowserTabCloseRequest): void
         )
         return
       }
+    }
+    if (data.closeBatchId) {
+      replyBrowserTabNotFound(tabToClose)
+      return
     }
     const owningWorktreeId =
       ownWorkspaceEntries(store.browserTabsByWorktree).find(([, tabs]) =>

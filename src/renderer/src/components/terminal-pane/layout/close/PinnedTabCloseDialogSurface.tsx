@@ -26,6 +26,7 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   const [previousRequest, setPreviousRequest] = useState(request)
 
   const tabLabel = request?.tabLabel.trim()
+  const count = request?.batch?.count ?? 1
   const unsentNotes = request?.unsentNotes === true
 
   // Reset new requests before paint without reviving a cancelled request’s checkbox state.
@@ -55,15 +56,21 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
       <DialogContent size="confirm" {...(tabLabel ? {} : { 'aria-describedby': undefined })}>
         <DialogHeader>
           <DialogTitle>
-            {unsentNotes
+            {count > 1
               ? t(
-                  'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_title',
-                  'Discard unsent notes?'
+                  'auto.components.terminal.pane.PinnedTabCloseDialog.discard_batch',
+                  'Discard notes and close {{count}} pages?',
+                  { count }
                 )
-              : t(
-                  'auto.components.terminal.pane.PinnedTabCloseDialog.6c190f295a',
-                  'Close pinned tab?'
-                )}
+              : unsentNotes
+                ? t(
+                    'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_title',
+                    'Discard unsent notes?'
+                  )
+                : t(
+                    'auto.components.terminal.pane.PinnedTabCloseDialog.6c190f295a',
+                    'Close pinned tab?'
+                  )}
           </DialogTitle>
           {tabLabel ? (
             <DialogDescription className="mt-0.5">

@@ -668,6 +668,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'browser.storage.session.set': CALLERS_17,
   'browser.tabAnnotations': CALLERS_10,
   'browser.tabClose': CALLERS_17,
+  'browser.tabCloseBatch': CALLERS_0,
   'browser.tabCreate': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'clientPlacement' }

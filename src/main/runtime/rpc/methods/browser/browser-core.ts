@@ -23,6 +23,7 @@ import {
   Scroll,
   Select,
   SelectorPath,
+  TabCloseBatch,
   TabCurrent,
   TabList,
   TabShow,
@@ -116,6 +117,14 @@ export const BROWSER_CORE_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: Eval,
     handler: async (params, { runtime, signal }) => runtime.browserEval(params, signal)
+  }),
+  defineMethod({
+    name: 'browser.tabCloseBatch',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: TabCloseBatch,
+    // The SSH bridge intercepts this before the handler. With no bridge, retain local per-page routing.
+    handler: async () => ({ results: null })
   }),
   defineMethod({
     name: 'browser.tabList',

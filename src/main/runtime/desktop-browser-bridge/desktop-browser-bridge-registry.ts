@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { BrowserError } from '../../browser/browser-error'
 import {
+  DESKTOP_BROWSER_BRIDGE_MAX_PENDING,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   type DesktopBrowserBridgeResultChunkParams,
   type DesktopBrowserBridgeResultParams,
@@ -38,8 +39,7 @@ export {
   type DesktopBrowserBridgeForward
 } from './desktop-browser-bridge-host-state'
 
-// Stay below the subscription's 32-unacknowledged-request bound or completed results could strand.
-export const MAX_PENDING_PER_ATTACHMENT = 16
+export const MAX_PENDING_PER_ATTACHMENT = DESKTOP_BROWSER_BRIDGE_MAX_PENDING
 const DESKTOP_DEADLINE_MARGIN_MS = 10_000
 const MIN_DESKTOP_DEADLINE_MS = 1_000
 // Several commands can stage large results at once; bound their total, as page leases do.
