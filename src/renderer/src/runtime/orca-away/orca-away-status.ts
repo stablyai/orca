@@ -5,7 +5,7 @@ import {
   CALM_STATUS_IDLE,
   CALM_STATUS_MIN_VISIBLE_MS,
   stepCalmStatusReveal
-} from '../../../../shared/remote-runtime/connection-status/calm-status-reveal'
+} from '#shared/remote-runtime/connection-status/calm-status-reveal'
 import type { OrcaAwayApi } from '../../../../preload/api/window-ui/orca-away-api'
 
 const SCHEDULE = {

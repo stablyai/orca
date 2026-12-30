@@ -286,7 +286,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       caret,
       imageAttachments,
       disabled,
-      ...(orcaAway?.submitHold ?? mentions.submitHold),
+      ...mentions.submitHold,
+      ...orcaAway?.submitHold,
       preparingDrop: fileDrops.preparingDrop,
       sendPty,
       sendStructured,
@@ -310,7 +311,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       canStop: hasPty && onStop !== undefined,
       orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
-      ...(orcaAway?.sendHold ?? mentions.sendHold),
+      ...mentions.sendHold,
+      ...orcaAway?.sendHold,
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
