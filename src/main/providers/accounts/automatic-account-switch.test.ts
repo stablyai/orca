@@ -163,7 +163,7 @@ it.each([
 )
 
 it.each(
-  ['token', 'gateway', 'shared', 'standard'].flatMap((kind) => [
+  ['token', 'gateway', 'teams gateway', 'shared', 'standard'].flatMap((kind) => [
     { kind, launch: 'fresh' },
     { kind, launch: 'reattached' }
   ])
@@ -182,12 +182,13 @@ it.each(
       token: { CLAUDE_CODE_OAUTH_TOKEN: 'fixture' },
       gateway: { ANTHROPIC_BASE_URL: 'https://gateway.example' }
     }
+    const agent = kind === 'teams gateway' ? 'claude-agent-teams' : 'claude'
     const config = {
-      agentCopy: kind === 'standard' ? undefined : 'claude.work',
+      agentCopy: kind === 'standard' ? undefined : `${agent}.work`,
       agentArgs: '',
-      agentEnv: envs[kind] ?? {}
+      agentEnv: envs[kind === 'teams gateway' ? 'gateway' : kind] ?? {}
     }
-    const pty = makeClaudePty(config, launch === 'reattached')
+    const pty = makeClaudePty(config, launch === 'reattached', agent)
     const dir = kind === 'token' ? '/homes/default/.claude' : home
     const session = {
       key: 'session_id' as const,

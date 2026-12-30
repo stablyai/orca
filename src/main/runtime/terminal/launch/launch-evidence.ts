@@ -1,3 +1,4 @@
+import { agentCopyBase } from '#shared/agent-launch/catalog/agent-copy-id'
 import { claudeCopyHasOwnLogin } from '../../../providers/accounts/agent-copy-login'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
@@ -61,7 +62,11 @@ export function heldLaunchConfig(
 }
 
 function hasOwnClaudeLogin(config: SleepingAgentLaunchConfig | undefined): boolean {
-  return !!config?.agentCopy?.startsWith('claude.') && claudeCopyHasOwnLogin(config.agentEnv)
+  if (!config?.agentCopy) {
+    return false
+  }
+  const base = agentCopyBase(config.agentCopy)
+  return !!base && sameAgentIdentity(base, 'claude') && claudeCopyHasOwnLogin(config.agentEnv)
 }
 
 /** The terminal keeps its launch environment even while the foreground check is pending. */

@@ -68,14 +68,15 @@ export const makePty = (ptyId = PTY_ID): RuntimePtyWorktreeRecord =>
 
 export function makeClaudePty(
   config: SleepingAgentLaunchConfig,
-  reattached: boolean
+  reattached: boolean,
+  agent: 'claude' | 'claude-agent-teams'
 ): RuntimePtyWorktreeRecord {
   const pty = { ...makePty(), incarnationId: 'process' }
   if (reattached) {
     // Hydration replays the limit before the foreground check settles.
     recordReattachedLaunch(pty, pty.incarnationId, { launchToken: 'launch', launchConfig: config })
   } else {
-    recordFreshLaunch(pty, { agent: 'claude', token: 'launch', config })
+    recordFreshLaunch(pty, { agent, token: 'launch', config })
   }
   return pty
 }
