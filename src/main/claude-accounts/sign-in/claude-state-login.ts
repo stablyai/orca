@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
-import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const WINDOWS_READ_RETRY_DELAYS_MS = [25, 50] as const
 

@@ -1,7 +1,7 @@
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** One named input-evidence population; each answer is a plain record of the same kind. */
 export type JournalInputSingleRead =

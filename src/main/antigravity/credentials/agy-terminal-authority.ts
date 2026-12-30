@@ -2,7 +2,7 @@
 // credential store or session bus), by the environment each spawned with. Saved accounts never
 // name such a login, so a switch neither moves nor restarts agy there.
 
-import { paneIdentityKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { agyLaunchIsForeign } from './agy-launch-credential-authority'
 
 type PaneAuthority = {

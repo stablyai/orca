@@ -1,7 +1,8 @@
 import { useSourceControlScope, useSourceControlScopeOwner } from './worktree-scope'
 import React, { useState } from 'react'
-import { ChevronDown, RefreshCw, SlidersHorizontal, Sparkle } from 'lucide-react'
+import { ChevronDown, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -110,9 +111,9 @@ export function SourceControlFixSplitButton({
             onClick={() => void onFixWithDefaultAgent()}
           >
             {isLaunching ? (
-              <RefreshCw className={cn(iconClassName, 'animate-spin')} />
+              <LoadingSpinner className={iconClassName} />
             ) : (
-              <Sparkle className={iconClassName} />
+              <Sparkles className={iconClassName} aria-hidden="true" />
             )}
             {label}
           </Button>

@@ -1,10 +1,10 @@
 // No files move: prove rewritten paths identify the same objects before fencing anything.
-import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
-import { isDrvfsLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { isDrvfsLinuxPath } from '#shared/file-access/wsl-paths'
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 
 /** Read once through desktop UNC paths and once on the host. */
 export type WslMovePathFacts = {

@@ -1,4 +1,4 @@
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 import { getPiPersonOpenedPromptSourceLines } from '../pi-person-opened-prompt-source'
 
 /** Mirrors the titlebar extension's dialog tracking so both agree on when the wait ends. */

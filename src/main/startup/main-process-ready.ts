@@ -2,7 +2,7 @@ import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-own
 import { BrowserHubClosedError } from '../browser/hub/browser-hub-loader'
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from '../host/host-shutdown-state'
-import { quitTeardownStartGate } from './quit/quit-teardown-start-gate'
+import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 

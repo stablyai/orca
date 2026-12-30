@@ -1,12 +1,14 @@
 import { JournalProviderHistoryPages } from './provider-history/journal-provider-history-pages'
 import { legacyProofReply } from './legacy-retirement/journal-legacy-proof-reply'
 import { measureJournalConversionStorage } from './conversion/journal-conversion-storage'
-import { JournalForkPreparation } from './forks/journal-fork-preparation'
+import type { JournalForkPreparation } from './forks/journal-fork-preparation'
 import { parentPort, workerData } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import Database from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
-import { journalSqlFailure, journalSqlSourceFailure } from './journal-sql-failure'
+import { journalSqlSourceFailure } from './journal-sql-failure'
+import { journalSqlStorageFailure } from './sql-writer/journal-sql-full-disk'
 import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
 import { readJournalSqlDatabase } from './chat-reads/journal-sql-database-read'
@@ -33,6 +35,7 @@ if (
   throw new Error('journal SQL reader requires a database path and parent port')
 }
 const port = parentPort
+const databaseDirectory = dirname(workerData.filename)
 const idleShrink = new SqliteIdleShrinkTimer()
 const walGap = new JournalSqlReaderWalGap(workerData.filename)
 let db: Database.Database | undefined
@@ -109,7 +112,7 @@ try {
   }
   reply({ type: 'ready' })
 } catch (error) {
-  reply({ type: 'failed', error: journalSqlFailure(error) })
+  reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
   db?.close()
   db = undefined
   port.close()
@@ -156,13 +159,15 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
     snapshotTimer.start(operation)
     switch (operation.kind) {
-      case 'fork-prepare':
+      case 'fork-prepare': {
         if (fork || conversions.size) {
           throw new Error('fork reader reservation is not exclusive')
         }
+        const { JournalForkPreparation } = await import('./forks/journal-fork-preparation')
         fork = { id, preparation: new JournalForkPreparation(db, operation.input) }
         reply({ type: 'fork-prepared', id })
         break
+      }
       case 'fork-next':
         if (fork?.id !== operation.preparationId) {
           throw new Error('fork reader preparation is no longer available')
@@ -280,7 +285,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
     if (retire) {
       idleShrink.clear()
-      reply({ type: 'failed', error: journalSqlFailure(error) })
+      reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
       closeOriginal()
       try {
         db?.close()
@@ -292,7 +297,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     const failed =
       operation.kind === 'conversion-prepare' || operation.kind === 'conversion-storage'
         ? journalSqlSourceFailure(error)
-        : journalSqlFailure(error)
+        : journalSqlStorageFailure(error, databaseDirectory)
     reply({ type: 'failed', id, error: failed })
   }
 }

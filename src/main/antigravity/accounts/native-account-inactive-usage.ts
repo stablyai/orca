@@ -2,7 +2,8 @@ import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { resolveStoredAntigravityEmail } from '../credentials/native-credential-codec'
 import type { AntigravityAccountVault } from './native-account-store'
 import {
   hasSavedAntigravityAccounts,
@@ -33,6 +34,7 @@ export type InactiveAntigravityUsageRecordInput = {
   originalCredentials: string
   refreshedCredentials?: string | null
   limits?: ProviderRateLimits | null
+  selectedAtRead?: boolean
   now?: number
 }
 
@@ -42,7 +44,11 @@ export async function readInactiveAntigravityAccounts(
   signal?: AbortSignal
 ): Promise<InactiveAntigravityCandidatesSnapshot> {
   const vault = signal?.aborted ? null : await deps.store.read()
-  if (!vault || signal?.aborted || !hasSavedAntigravityAccounts(vault)) {
+  if (!vault || signal?.aborted) {
+    return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
+  }
+  deps.savedAccounts.loaded = hasSavedAntigravityAccounts(vault)
+  if (!deps.savedAccounts.loaded) {
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
@@ -79,7 +85,7 @@ export async function recordInactiveAntigravityUsageReadings(
     const resolved = await resolvePromptFreeLogin(deps, latest, false)
     activeAccountId = resolved.activeAccountId
     const effectiveActiveId =
-      resolved.activeAccountId ?? (resolved.login !== null ? latest.selectedAccountId : null)
+      activeAccountId ?? (resolved.login !== null ? latest.selectedAccountId : null)
     const accountsById = new Map(latest.accounts.map((entry) => [entry.id, entry]))
     let mutated = false
     for (const input of inputs) {
@@ -109,16 +115,21 @@ export async function recordInactiveAntigravityUsageReadings(
       if (
         input.refreshedCredentials &&
         input.refreshedCredentials !== input.originalCredentials &&
-        effectiveActiveId !== input.accountId
+        effectiveActiveId !== input.accountId &&
+        (latest.selectedAccountId !== input.accountId || input.selectedAtRead)
       ) {
         try {
-          const orig = deps.parseCredential(input.originalCredentials)
           const fresh = deps.parseCredential(input.refreshedCredentials)
-          if (
-            orig.refreshToken &&
-            fresh.refreshToken === orig.refreshToken &&
-            fresh.authMethod === orig.authMethod
-          ) {
+          const owner = deps.resolveLogin(latest.accounts, fresh)
+          // agy can strip both identity fields when renewing the only login in the private home.
+          const sameAccount =
+            owner.status === 'none'
+              ? !fresh.identity && !fresh.credentialEmail
+              : owner.status === 'match'
+                ? owner.account === saved
+                : owner.matches.includes(saved)
+          if (fresh.refreshToken && fresh.authMethod === saved.authMethod && sameAccount) {
+            saved.email = resolveStoredAntigravityEmail(saved)
             saved.credentials = input.refreshedCredentials
             mutated = true
           }

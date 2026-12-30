@@ -231,7 +231,7 @@ export function PluginDetailPage({
         </div>
         {/* Why one slot: Install, Install & enable, Enable and the installed switch all sit here,
             so a state change never moves the page. */}
-        <div className="flex min-h-9 items-center gap-2">
+        <div className="flex min-h-9 flex-wrap items-center gap-2">
           {action.header}
           {controls && controls.kind !== 'review' ? (
             <>

@@ -64,14 +64,14 @@ export function toLinuxPath(windowsPath: string): string {
 }
 
 /** `C:\x` → `/mnt/c/x`; null for any other path. Reads no `process`, so sandboxed renderers can call it. */
-export function windowsDrivePathToLinux(windowsPath: string): string | null {
+export function windowsDrivePathToLinux(windowsPath: string, root = '/mnt/'): string | null {
   const driveMatch = windowsPath.match(/^([A-Za-z]):[/\\](.*)$/)
   if (!driveMatch) {
     return null
   }
   const driveLetter = driveMatch[1].toLowerCase()
   const rest = fromWindowsWslNameChars(driveMatch[2].replace(/\\/g, '/'))
-  return `/mnt/${driveLetter}/${rest}`
+  return `${root}${driveLetter}/${rest}`
 }
 
 /** Convert an absolute Linux path in a known WSL distro to its Windows form. */
@@ -193,6 +193,17 @@ export function toWindowsWslDrivePath(linuxPath: string): string | null {
   const match = linuxPath.match(/^\/mnt\/([a-z])(\/.*)?$/)
   if (!match) {
     return null
+  }
+  let depth = 0
+  for (const segment of (match[2] ?? '').split('/')) {
+    if (segment === '..') {
+      if (depth === 0) {
+        return null
+      }
+      depth -= 1
+    } else if (segment && segment !== '.') {
+      depth += 1
+    }
   }
   const tail = toWindowsWslNameChars(match[2] ?? '').replace(/\//g, '\\')
   return `${match[1].toUpperCase()}:${tail || '\\'}`

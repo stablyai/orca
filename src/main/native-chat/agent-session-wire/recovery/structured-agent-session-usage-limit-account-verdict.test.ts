@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { usageLimitFromBlockers } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
   accountHoldVerdict,

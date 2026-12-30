@@ -1,4 +1,8 @@
-import { withAgentModelCatalogVerification } from './agent-model-catalog-hydration'
+import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import {
+  isPersistedAgentModelCatalogEntryFresh,
+  withAgentModelCatalogVerification
+} from './agent-model-catalog-hydration'
 import {
   agentModelCatalogFactsChanged,
   verifiedDiscoveryEntry,
@@ -6,7 +10,11 @@ import {
 } from './agent-model-catalog-discovery-verification'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { seenAgentModelRows, seenRowsTiebreak, withSeenRows } from './agent-model-catalog-seen-rows'
-import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
+import {
+  AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+  type AgentModelCatalogFailures
+} from './agent-model-catalog-failures'
+import type { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
@@ -17,7 +25,6 @@ import {
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
-import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
 
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
@@ -98,6 +105,7 @@ export function createAgentModelCatalogEntryFactory(
 }
 
 type AgentModelCatalogSuccessState = {
+  startedAt?: number
   entries: Map<string, AgentModelCatalogEntry>
   retiredObservations: Set<string>
   dueEntries: Set<string>
@@ -105,7 +113,7 @@ type AgentModelCatalogSuccessState = {
   efforts: ReturnType<typeof createAgentModelEffortDiscovery>
   now: () => number
   persistenceTtlMs: number
-  inputStampFor: (fingerprint: string) => string | null | undefined
+  inputs: AgentModelCatalogInputs
   persistence: AgentModelCatalogPersistence | null
   evict: () => void
 }
@@ -131,7 +139,7 @@ function settleAgentModelDiscovery(
   reading: AgentModelListingReading
 ): void {
   const { agent, settled, accountKnown, halfFinished, offlineFallback } = reading
-  if (offlineFallback) {
+  if (offlineFallback && agent !== 'dsh') {
     recordOfflineFallback(state, fingerprint, agent)
   } else {
     if (settled && !halfFinished) {
@@ -144,6 +152,59 @@ function settleAgentModelDiscovery(
   if (settled && independentAgentModelCatalog(agent)) {
     state.efforts.catalogAttempted(fingerprint, agent, offlineFallback || success.complete === true)
   }
+}
+
+function dshStartupFallback(
+  state: AgentModelCatalogSuccessState,
+  previous: AgentModelCatalogEntry | undefined
+): AgentModelCatalogEntry['startupFallback'] {
+  const waiting =
+    previous && !state.dueEntries.has(previous.fingerprint) ? previous.startupFallback : undefined
+  if (!waiting) {
+    return { retryAt: state.now() + AGENT_MODEL_CATALOG_FAILURE_TTL_MS }
+  }
+  // A different model's effort probe can finish after the deadline without using the retry.
+  return waiting.retryAt !== undefined && (state.startedAt ?? state.now()) >= waiting.retryAt
+    ? { restarted: waiting.restarted }
+    : waiting
+}
+
+function keepStandingFallback(
+  state: AgentModelCatalogSuccessState,
+  standing: AgentModelCatalogEntry,
+  success: AgentModelCatalogSuccess,
+  { settled, startupFallback }: AgentModelListingReading
+): boolean {
+  const { agent, fingerprint } = standing
+  if (independentAgentModelCatalog(agent)) {
+    return !settled || standing.discovered?.complete === true
+  }
+  if (standing.inputStamp && standing.inputStamp !== state.inputs.stampFor(fingerprint)) {
+    return !settled
+  }
+  if (settled) {
+    if (!isPersistedAgentModelCatalogEntryFresh(standing, state.now(), state.persistenceTtlMs)) {
+      return false
+    }
+    // A second provisional list can add models, but cannot disprove a verified choice.
+    if (standing.startupFallback && success.models.length > standing.models.length) {
+      const reported = new Set(success.models.map((row) => row.id))
+      if (standing.models.every((row) => reported.has(row.id))) {
+        return false
+      }
+    }
+  }
+  const models = standing.models.some((row) => row.effortsKnown === false)
+    ? fillUnknownModelEfforts(standing.models, success.models)
+    : standing.models
+  if (settled || models.some((row, index) => row !== standing.models[index])) {
+    state.entries.set(fingerprint, {
+      ...standing,
+      ...(settled && { startupFallback }),
+      models
+    })
+  }
+  return true
 }
 
 function writeAgentModelCatalogSuccess(
@@ -159,14 +220,6 @@ function writeAgentModelCatalogSuccess(
   const previous = state.entries.get(fingerprint)
   const standing = state.retiredObservations.has(fingerprint) ? undefined : previous
   const independent = independentAgentModelCatalog(agent)
-  const offlineFallback = settled && source === 'discovery' && success.offlineFallback === true
-  if (offlineFallback && standing && (!independent || standing.discovered?.complete === true)) {
-    if (independent) {
-      state.efforts.catalogAttempted(fingerprint, agent, true)
-    }
-    recordOfflineFallback(state, fingerprint, agent)
-    return null
-  }
   // A half-finished check says nothing about the saved list; only one that read the account
   // changes its verdict, never its doubts.
   const halfFinished =
@@ -174,6 +227,20 @@ function writeAgentModelCatalogSuccess(
     source === 'discovery' &&
     success.complete !== true &&
     standing?.discovered?.complete === true
+  const fallback = source === 'discovery' && success.offlineFallback === true
+  const reading = {
+    startupFallback:
+      settled && fallback && agent === 'dsh' ? dshStartupFallback(state, standing) : undefined,
+    agent,
+    settled,
+    accountKnown,
+    halfFinished,
+    offlineFallback: settled && fallback
+  }
+  if (fallback && standing && keepStandingFallback(state, standing, success, reading)) {
+    settleAgentModelDiscovery(state, fingerprint, success, reading)
+    return null
+  }
   if (halfFinished && settled && standing.unavailable) {
     state.dueEntries.add(fingerprint)
   }
@@ -198,9 +265,8 @@ function writeAgentModelCatalogSuccess(
     }
     return null
   }
-  const reading = { agent, settled, accountKnown, halfFinished, offlineFallback }
   const factsChanged = agentModelCatalogFactsChanged(previous, observed)
-  const stamp = state.inputStampFor(fingerprint) ?? undefined
+  const stamp = state.inputs.stampFor(fingerprint) ?? undefined
   const now = state.now()
   const entry =
     source === 'live'
@@ -225,7 +291,8 @@ function writeAgentModelCatalogSuccess(
     previous !== entry &&
     (factsChanged ||
       previous?.inputStamp !== entry.inputStamp ||
-      previous?.verifiedAt !== entry.verifiedAt)
+      previous?.verifiedAt !== entry.verifiedAt ||
+      previous?.startupFallback !== entry.startupFallback)
   ) {
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
@@ -235,6 +302,7 @@ function writeAgentModelCatalogSuccess(
 export function recordAgentModelCatalogConfiguredDefault(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
+    inputs: AgentModelCatalogInputs
     persistence: AgentModelCatalogPersistence | null
     notify: (fingerprint: string) => void
     now: () => number
@@ -248,8 +316,15 @@ export function recordAgentModelCatalogConfiguredDefault(
   if (!previous || !entry) {
     return
   }
+  const inputStamp =
+    state.inputs.lastStampFor(fingerprint) ?? previous.configured?.inputStamp ?? previous.inputStamp
+  const { configured } = entry
+  if (configured && !configured.fromDiscovery && inputStamp !== configured.inputStamp) {
+    entry.configured = { ...configured, inputStamp }
+  }
   state.entries.set(fingerprint, entry)
-  if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
+  // Only the configured choice persists here. Live effort declarations are display-only.
+  if (previous.configured !== entry.configured) {
     state.persistence?.save(() => [...state.entries.values()], [entry])
   }
   state.notify(fingerprint)

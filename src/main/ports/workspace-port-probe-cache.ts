@@ -3,7 +3,7 @@ import {
   REPO_CATALOG_DOMAINS,
   WORKTREE_METADATA_DOMAINS
 } from '../persistence/profile-save-domains'
-import type { WorkspacePortProbe } from '../../shared/workspace/ports/workspace-ports'
+import type { WorkspacePortProbe } from '#shared/workspace/ports/workspace-ports'
 import type { NormalizedWorkspacePortProbe } from './local-workspace-port-scan-state'
 import { WorkspacePortPathIndex } from './workspace-port-path-index'
 

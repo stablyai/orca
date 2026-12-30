@@ -1,5 +1,6 @@
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { stageNativeChatDraftFile } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   nativeChatPastedTextLabel,
@@ -149,7 +150,7 @@ export function useNativeChatPastedTextFile(args: {
             const retained = settleNativeChatPastedText(id, path)
             if (owner.kind === 'local' && owner.stagingScope) {
               if (retained && destinationScope) {
-                stageNativeChatDraftFile(destinationScope, path)
+                stageNativeChatDraftFile(currentDraftScope(destinationScope), path)
               } else {
                 releaseBrowserAttachmentFiles([path])
               }

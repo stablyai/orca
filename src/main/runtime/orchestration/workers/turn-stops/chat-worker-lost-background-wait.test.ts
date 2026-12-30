@@ -17,9 +17,9 @@ import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { AgentSessionOwnerProbe } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { AgentSessionOwnerProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { StructuredAgentSessionLaunchContinuationOnce } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { recordedBackgroundWait } from './chat-worker-background-fallback'
@@ -155,6 +155,7 @@ function reportRestart(
   })
   const waits = backgroundWaits()
   return new RestartWorkerStopReporter({
+    runtimeId: 'test-runtime',
     launch,
     getDb: () => db,
     reportDeps: { getDb: () => db, isWaitingForMail: () => false, notify: () => {} },
@@ -162,6 +163,7 @@ function reportRestart(
     getRestartResume: () => ({ settleStartup: () => {}, isResumingThisStart: () => false }),
     getTurnStops: () => ({ backgroundWaits: waits, reportRestingPane: async () => {} }),
     reportUnconfirmedStart: async () => {},
+    observeAgentExit: () => {},
     notifyOffersChanged: () => {}
   }).reportOnce()
 }

@@ -245,6 +245,7 @@ export function registerFilesystemGitStatusHandlers(
         worktreePath: string
         filePath: string
         staged: boolean
+        stagedInSubmodule?: boolean
         compareAgainstHead?: boolean
         encoding?: GitDiffEncodingOptions
         oldPath?: string
@@ -276,6 +277,7 @@ export function registerFilesystemGitStatusHandlers(
               getDiff(paths.worktreePath, paths.filePath, args.staged, args.compareAgainstHead, {
                 ...gitOptions,
                 admissionTier: 'interactive',
+                stagedInSubmodule: args.stagedInSubmodule,
                 ...getGitDiffEncodingOptions(
                   args.encoding?.fileEncoding,
                   args.encoding?.guessFileEncoding

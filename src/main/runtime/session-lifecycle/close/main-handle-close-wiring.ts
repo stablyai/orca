@@ -35,6 +35,7 @@ export function mainHandleCloseHost(
     },
     controllerHasPty: (ptyId) => ptyHost.ptyController?.hasPty?.(ptyId) === true,
     stop: (ptyIds, addressed) => stops.stop(ptyIds, addressed),
+    whileClosing: (ptyIds, close) => ptyHost.closingPtys.hold(stops.captureOwed(ptyIds), close),
     describe: (...close) => stops.describe(...close)
   }
 }

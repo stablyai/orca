@@ -32,13 +32,14 @@ export type ReattachedBotRunDeliveryTarget = {
 /** Rebuilds delivery target and thread-post route from the persisted automation, run and thread links. */
 export function resolveReattachedBotRunDeliveryTarget(
   automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger' | 'event'>,
+  run: Pick<AutomationRun, 'trigger' | 'event' | 'resultsTo'>,
   bot: Pick<Bot, 'id'>,
   sessionId: string,
   linkStore?: ExternalConversationLinkStore
 ): ReattachedBotRunDeliveryTarget {
   const runsIn = automation.bot?.runsIn ?? 'new'
-  const saved = automation.bot?.resultsTo ?? 'chat'
+  // An edit since then is for later runs.
+  const saved = run.resultsTo ?? automation.bot?.resultsTo ?? 'chat'
   if (saved !== 'thread') {
     return { runsIn, resultsTo: saved, ownsConversation: runsIn === 'new' }
   }
@@ -122,13 +123,13 @@ export async function observeBotAutomationRun(
   if (!botTarget || !sessionId) {
     return null
   }
-  const rawBot = runtime.bots?.list().find((entry) => entry.id === botTarget.botId)
+  const rawBot = runtime.parts.bots.records.list().find((entry) => entry.id === botTarget.botId)
   if (!rawBot) {
     return null
   }
   const setup = botAutomationSetup(botTarget, rawBot)
   const bot = setup.own ? botOnSetup(rawBot, setup) : rawBot
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host) {
     throw new Error('Chat session unavailable')
@@ -141,7 +142,7 @@ export async function observeBotAutomationRun(
   if (!send) {
     return null
   }
-  const linkStore = typeof runtime.requireStore === 'function' ? runtime.requireStore() : undefined
+  const linkStore = runtime.parts.host.requireStore()
   const deliveryTarget = resolveReattachedBotRunDeliveryTarget(
     automation,
     run,

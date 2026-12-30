@@ -26,6 +26,13 @@ export function noteTextsHadAtDisconnect(
   )
 }
 
+/** Left as "had none", not deleted: a WSL host added again has the same id, and main can still store its texts. */
+export function forgetTextsHadOf(environmentId: string): void {
+  if (hadWhenConnectionEnded.get(environmentId)?.size) {
+    hadWhenConnectionEnded.set(environmentId, new Map())
+  }
+}
+
 /** After Disconnect or a new pairing, or while the server restarts: main can have set texts apart since. */
 export function noteServerStreamClosed(environmentId: string): void {
   closedConnections.add(environmentId)

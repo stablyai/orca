@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as GitExecFile from '../../command-runner/git-exec-file'
+import { classifyWorktreeForceDeleteReason } from '#shared/worktree/removal/removal'
+import { assertRegisteredLocalWorktreePreflight } from '../../../workspaces/removal/registered-worktree-removal-reads'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 
 const statusOutput = vi.hoisted((): { rows: string[] } => ({ rows: [] }))
@@ -68,4 +70,38 @@ describe('assertWorktreeCleanForRemoval with tolerated shared links', () => {
       ? expect(check).resolves.toBeUndefined()
       : expect(check).rejects.toMatchObject({ stdout: blocking.join('\n') }))
   })
+})
+
+it("stops a forced deletion when Git can't read the checkout, and offers Force Delete", async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: worktree })
+  git(
+    '-c',
+    'user.name=x',
+    '-c',
+    'user.email=x@example.invalid',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '-m',
+    'a'
+  )
+  // Older Git's words for a broken link, which the preflight takes for an orphan it may delete; newer Git quotes the path.
+  const checkout = join(realpathSync(worktree), 'not a git repository')
+  git('worktree', 'add', '-q', '--detach', checkout)
+  rmSync(join(worktree, '.git/worktrees/not-a-git-repository/HEAD'))
+
+  const row = { path: checkout, head: '', branch: '', isBare: false, isMainWorktree: false }
+  const message = await assertRegisteredLocalWorktreePreflight(
+    worktree,
+    checkout,
+    row,
+    true,
+    {},
+    false,
+    [],
+    false
+  ).then(() => 'went on to delete', String)
+
+  expect(message).toMatch(/^Error: Orca could not check .*deleted nothing\. .*not a git repository/)
+  expect(classifyWorktreeForceDeleteReason(message.slice('Error: '.length))).toBe('submodules')
 })

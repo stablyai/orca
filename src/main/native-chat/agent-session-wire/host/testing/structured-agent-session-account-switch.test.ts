@@ -1,4 +1,12 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import {
+  createRenewalRig,
+  HOUR
+} from '../../../../providers/accounts/automatic-switch-renewal.test-fixture'
+import * as telemetry from '../../../../telemetry/client'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { usageLimitAutoContinueSwitchDeps } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
+import { switchTargetHold } from '../../../../runtime/agent-session/installation/switch-target-hold'
+import { afterEach, assert, expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -34,11 +42,20 @@ const settledTask = () =>
 /** A Claude chat (a bot's Chat, as the host sees it) with one finished turn on account A. Its agent
  *  launches under whichever folder is selected when it starts; the selection lookup captures the
  *  folder first and may then be held, as the real one waits on file reads. */
-async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?: () => boolean) {
+async function idleClaudeChat(
+  autoContinueClock?: () => number,
+  hasOpenDispatch?: () => boolean,
+  automatic?: { settings: ReturnType<typeof getDefaultSettings>; model: string; unknown?: boolean }
+) {
   await rig?.dispose()
   let selected = '/homes/a'
   let held: { gate: Promise<void>; reached: () => void } | null = null
   let childWork: AgentChildWorkView[] = []
+  const hold = switchTargetHold(
+    'claude',
+    () => automatic?.settings ?? {},
+    () => null
+  )
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
@@ -52,6 +69,46 @@ async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?
           }
         }
       : {}),
+    ...(automatic && {
+      attach: { options: { model: automatic.model } },
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => ({
+          ...(await adapter.acquire(input)),
+          launchAccount: automatic.unknown
+            ? { kind: 'fresh' as const, route: 'unknown' as const, accountHome: home(selected) }
+            : {
+                kind: 'fresh' as const,
+                route: 'managed' as const,
+                accountId: selected.slice(-1),
+                accountHome: home(selected)
+              }
+        })
+      }),
+      usageLimitAutoContinue: {
+        ...usageLimitAutoContinueSwitchDeps(
+          () => automatic.settings,
+          () => null
+        ),
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        automaticSwitchAdapters: new Map([
+          [
+            'claude',
+            {
+              provider: 'claude',
+              label: 'Claude',
+              after: () => 0,
+              idle: () => true,
+              stateKey: () => '',
+              switch: async () => undefined,
+              targetHold: hold,
+              liveAccount: hold.liveAccount
+            }
+          ]
+        ])
+      }
+    }),
     acquiredAccountHome: () => home(selected),
     hostDeps: {
       statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork },
@@ -122,16 +179,137 @@ async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?
       await current.host.flushStreamedEvents(SESSION)
     },
     /** A send on the chat's current fence, as a chat view or a bot's dispatch reads it. */
-    sendOnCurrentFence: async () => {
+    sendOnCurrentFence: async (model?: string, queued = false) => {
+      const pending = queued ? await current.workingSend() : undefined
       const fence = current.store.getConversation(SESSION)!.currentFence
-      const { id, result } = current.send('and then?', undefined, { fence })
-      expect(await result).toMatchObject({ ok: true })
-      await eventually(async () =>
-        expect((await current.submission(id))?.handedOverAt).toBeDefined()
-      )
+      const { id, result } = current.send('and then?', pending ? 'queue-if-active' : undefined, {
+        fence,
+        ...(model && { carried: { model } })
+      })
+      const sent = await result
+      expect(sent).toMatchObject({ ok: true })
+      if (pending) {
+        expect(sent).toMatchObject({ value: { queued: expect.anything() } })
+        await current.settleAccepted(pending, 'second')
+      }
+      await eventually(async () => {
+        const actual = pending ? current.dispatch.mock.calls.at(2)?.[0].clientMessageId : id
+        expect(actual && (await current.submission(actual))?.handedOverAt).toBeDefined()
+      })
     }
   }
 }
+
+function trackedSwitch() {
+  const events: string[] = []
+  vi.spyOn(telemetry, 'track').mockImplementation((event, props) => {
+    if (event === 'automatic_account_switch_attempt' && props && 'idle_replaced' in props) {
+      events.push(String(props.idle_replaced))
+    }
+    return true
+  })
+  const settings = getDefaultSettings('/homes')
+  settings.automaticAccountSwitching = true
+  settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
+    id,
+    email: `${id}@example.test`,
+    authMethod: 'subscription-oauth',
+    managedAuthPath: '',
+    createdAt: NOW,
+    lastAuthenticatedAt: NOW,
+    updatedAt: NOW
+  }))
+  return { settings, events }
+}
+const accountChanges = [
+  'removed',
+  'signed out',
+  'Fable',
+  'all',
+  'hand pick',
+  'other model',
+  'pick Fable',
+  'queue Fable',
+  'pick Opus',
+  'unknown',
+  'retry',
+  'limited',
+  'limited after reset',
+  'reauth'
+]
+it.each(accountChanges)(
+  'rechecks the kept login before the next send after an automatic switch: %s',
+  async (change) => {
+    const { settings, events } = trackedSwitch()
+    const chat = await idleClaudeChat(undefined, undefined, {
+      settings,
+      unknown: change === 'unknown' || change === 'retry',
+      model: change === 'Fable' || change === 'pick Opus' ? 'claude-fable-5' : 'claude-opus-4-8'
+    })
+    const original = chat.child()
+    const thread = chat.conversation()
+    chat.select('/homes/b')
+    settings.activeClaudeManagedAccountIdsByRuntime = {
+      host: 'b',
+      wsl: {},
+      hostPick: { id: 'b', by: 'automatic' }
+    }
+    if (change === 'reauth') {
+      chat.rig.host.deps.adapter.launchAuthRetired = () => chat.child() === original
+    }
+    if (change === 'retry') {
+      chat.rig.closeSession.mockResolvedValueOnce(false)
+      await chat.moveChats()
+      expect(events).toEqual([])
+      expect(chat.child()?.close?.cause).toBe('evict')
+      await chat.moveChats()
+      expect(chat.child()).toBeNull()
+      expect(events).toEqual(['unknown'])
+      return
+    }
+    await chat.moveChats()
+    if (change === 'unknown' || change === 'reauth') {
+      expect(chat.child()).toBeNull()
+      expect(events).toEqual(change === 'unknown' ? ['unknown'] : [])
+      return
+    }
+    expect(chat.child() === original).toBe(true)
+    if (change === 'limited' || change === 'limited after reset') {
+      settings.accountCooldowns = { claude: { a: change === 'limited' ? NOW + 60_000 : NOW - 1 } }
+      await chat.hitUsageLimit()
+      await chat.sendOnCurrentFence()
+      expect(events).toEqual(['spent'])
+      return
+    }
+    if (change === 'removed') {
+      settings.claudeManagedAccounts = settings.claudeManagedAccounts.slice(1)
+    } else if (change === 'signed out') {
+      settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((a) =>
+        a.id === 'a' ? { ...a, signedOutAt: NOW + 1 } : a
+      )
+    } else if (change === 'hand pick') {
+      settings.activeClaudeManagedAccountIdsByRuntime.hostPick = { id: 'b', by: 'person' }
+    } else {
+      settings.accountCooldowns = {
+        claude: { [change === 'all' ? 'v1:m:a:all' : 'v1:m:a:c.fableWeekly']: NOW + 60000 }
+      }
+    }
+    const model =
+      change === 'pick Opus'
+        ? 'claude-opus-4-8'
+        : change.endsWith(' Fable')
+          ? 'claude-fable-5'
+          : undefined
+    await chat.sendOnCurrentFence(model, change === 'queue Fable')
+    expect(chat.child()?.accountHome).toEqual(
+      home(change === 'other model' || change === 'pick Opus' ? '/homes/a' : '/homes/b')
+    )
+    expect(chat.conversation()).toEqual(thread)
+    if (model) {
+      expect(events).toEqual(change === 'pick Opus' ? [] : ['spent'])
+    }
+  }
+)
 
 it('stops an idle chat agent on the outgoing account at the switch, then resumes its conversation on the new one', async () => {
   const chat = await idleClaudeChat()
@@ -310,7 +488,8 @@ it('keeps the agent when a background task settles after its check, before it is
 })
 
 it('re-checks the selected account at final admission right before enqueue when a switch lands after capture', async () => {
-  const chat = await idleClaudeChat()
+  const { settings, events } = trackedSwitch()
+  const chat = await idleClaudeChat(undefined, undefined, { settings, model: 'claude-opus-4-8' })
   const oldChild = chat.child()!
   const starts = chat.rig.starts.mock.calls.length
   const dispatchesBefore = chat.rig.dispatch.mock.calls.length
@@ -320,6 +499,12 @@ it('re-checks the selected account at final admission right before enqueue when 
   chat.rig.dispatch.mockImplementation(async (input) => {
     if (!switchedBeforeAdmission) {
       switchedBeforeAdmission = true
+      settings.accountCooldowns = { claude: { a: NOW + 60_000 } }
+      settings.activeClaudeManagedAccountIdsByRuntime = {
+        host: 'b',
+        wsl: {},
+        hostPick: { id: 'b', by: 'automatic' }
+      }
       chat.select('/homes/b')
       await chat.moveChats()
     }
@@ -350,5 +535,75 @@ it('re-checks the selected account at final admission right before enqueue when 
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
   expect(admittedFences[0]).toBe(chat.child()!.fence)
   expect(admittedFences[0]).not.toBe(oldChild.fence)
+  expect(events).toEqual(['spent'])
   expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(2)
 })
+
+it.each([
+  ['helper working', ['child_work_active'], null],
+  ['pick after helper wait', ['child_work_active', 'person_or_newer_work'], null],
+  ['failed follow with helper', ['switch_failed'], null],
+  ['newer pick', ['person_or_newer_work'], null],
+  ['five continues', ['chain_limit'], { chain: 5 }],
+  ['unknown launch', ['source_unknown'], { fence: 99, launchAccount: undefined }],
+  ['missing fence', ['not_eligible'], { fence: undefined }],
+  ['closed', [], null],
+  ['answered', [], null]
+] as const)(
+  'reports the switch decision once across sweeps: %s',
+  async (state, expected, patch) => {
+    const t = await createRenewalRig('codex', ['a', 'b'], 'b', {})
+    onTestFinished(t.dispose)
+    const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+    t.setClock(NOW + 3000)
+    await t.stop(SESSION, NOW + HOUR, NOW + 2000)
+    if (patch) {
+      const { clientDelivery } = t.host.collaboratorsForTests()
+      const cut = await clientDelivery.readUsageLimitCut(SESSION, true)
+      assert(cut)
+      vi.spyOn(clientDelivery, 'readUsageLimitCut').mockResolvedValue({ ...cut, ...patch })
+    } else if (
+      state === 'helper working' ||
+      state === 'pick after helper wait' ||
+      state === 'failed follow with helper'
+    ) {
+      t.setOpenWork(() => true)
+      if (state === 'failed follow with helper') {
+        vi.spyOn(t.adapter, 'switch').mockRejectedValue(new Error('follow failed'))
+      }
+    } else if (state === 'newer pick') {
+      t.updateSettings({ automaticAccountSwitchFloors: { codex: NOW + 2500 } })
+    } else if (state === 'closed') {
+      await t.host.tabs.setSessionTabVisibility(SESSION, false)
+    } else {
+      const { journal } = await t.host.conversation(SESSION)
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'reply' },
+        {
+          kind: 'turn',
+          turnId: 'reply',
+          state: 'completed',
+          outcome: 'success',
+          completedAt: NOW + 2500
+        },
+        { fence: t.record().lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+    t.enable()
+    await t.sweep()
+    if (state === 'pick after helper wait') {
+      t.updateSettings({ automaticAccountSwitchFloors: { codex: NOW + 2500 } })
+      await t.sweep()
+    }
+    await t.sweep()
+    const attempts = track.mock.calls.filter(
+      ([event]) => event === 'automatic_account_switch_attempt'
+    )
+    if (state === 'failed follow with helper') {
+      expect(attempts[0]?.[1]).toMatchObject({ outcome: 'failed', failure_class: 'threw' })
+    }
+    expect(attempts.map(([, props]) => props && 'reason' in props && props.reason)).toEqual(
+      expected
+    )
+  }
+)

@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { PluginsApi } from '../../../../../preload/api/plugins/plugin-host-api'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { arrayElementsUnchanged } from '../../../lib/catalog-reconciliation/catalog-identity'
+import { sleep } from '#shared/timers/sleep'
 
 type PluginContentListState<Entry> = {
   entries: Entry[]
@@ -17,8 +18,6 @@ const VALIDATOR_LOAD_RETRY_DELAYS_MS = [250, 500] as const
 const VALIDATOR_RECOVERY_RETRY_MS = 2_000
 const MAX_VALIDATOR_RECOVERY_ATTEMPTS = 3
 
-const waitMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
 async function loadValidatorWithRetries<Entry>(
   load: () => Promise<PluginContentEntryValidator<Entry>>
 ): Promise<PluginContentEntryValidator<Entry>> {
@@ -30,7 +29,7 @@ async function loadValidatorWithRetries<Entry>(
       lastError = error
       const delay = VALIDATOR_LOAD_RETRY_DELAYS_MS[attempt]
       if (delay !== undefined) {
-        await waitMs(delay)
+        await sleep(delay)
       }
     }
   }

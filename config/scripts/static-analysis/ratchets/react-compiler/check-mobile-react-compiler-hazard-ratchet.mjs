@@ -1,7 +1,10 @@
+import { hash } from 'node:crypto'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { transformSync } from 'oxc-transform-react'
 import ts from 'typescript-api'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 import {
   describeCounts,
   readTrackedSources,
@@ -304,65 +307,144 @@ function memoizedHookCalls(rel, text) {
   return findMemoizedHookCalls(rel, code).length
 }
 
+/** The hazards, skipping the analysis when these exact sources already had none. */
 export function collectMobileReactCompilerHazards(root = process.cwd()) {
-  const parsed = [...readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)].map(
-    ([rel, text]) => ({ rel, sf: parseSource(rel, text) })
-  )
-  // Exported wrappers per module, iterated until no module gains one.
-  const wrappersByModule = new Map()
-  const liveNames = new Map()
-  for (let grew = true; grew;) {
-    grew = false
-    for (const { rel, sf } of parsed) {
-      const names = localWrappers(sf, liveImports(sf, rel, wrappersByModule))
-      liveNames.set(rel, names)
-      const exported = [...names].filter((name) => isExported(sf, name))
-      const id = stripExtension(rel)
-      const known = wrappersByModule.get(id) ?? new Set()
-      if (exported.some((name) => !known.has(name))) {
-        wrappersByModule.set(id, new Set([...known, ...exported]))
-        grew = true
-      }
-    }
+  const sources = readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)
+  const options = {
+    disableVariable: 'ORCA_MOBILE_COMPILER_PASSES',
+    signature: () =>
+      analysisSignature(import.meta.filename, ['typescript-api', 'oxc-transform-react'])
   }
-  // Exported component callers per module, iterated until no module gains one.
-  const callersByModule = new Map()
-  const callerNames = new Map()
-  for (let grew = true; grew;) {
-    grew = false
-    for (const { rel, sf } of parsed) {
-      const callers = componentCallers(sf, rel, callersByModule)
-      callerNames.set(rel, callers)
-      const id = stripExtension(rel)
-      const known = callersByModule.get(id) ?? new Set()
-      const exported = [...exportedComponentCallers(sf, rel, callers, callersByModule)]
-      if (exported.some((name) => !known.has(name))) {
-        callersByModule.set(id, new Set([...known, ...exported]))
-        grew = true
-      }
-    }
+  const passes = openCloneResultCache(root, {
+    ...options,
+    name: 'mobile-react-compiler-passes',
+    maxEntries: 200
+  })
+  const keys = new Map()
+  for (const [rel, text] of sources) {
+    keys.set(rel, hash('sha256', `${rel}\0${text}`, 'base64url'))
   }
-  const counts = new Map()
-  for (const { rel, sf } of parsed) {
-    const calls = liveCalls(sf, liveNames.get(rel))
-    const count =
-      calls.filter((call) => {
-        const owner = owningReactFunction(call)
-        return owner !== null && evaluatesDuringRender(call, owner)
-      }).length +
-      liveGetters(calls).size +
-      unreadMemoDeps(sf) +
-      discardedMobileHooks(sf) +
-      componentCallsDuringRender(sf, callerNames.get(rel)) +
-      // Test harnesses assemble their own fixture models; the app never runs them.
-      (rel.includes('/test-support/') ? 0 : mutatedReactParams(sf)) +
-      findSourceHazards(rel, sf.text).length +
-      memoizedHookCalls(rel, sf.text)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
+  const key = hash('sha256', [...keys.values()].join(''))
+  if (passes.get(key)) {
+    return new Map()
+  }
+  const facts = openCloneResultCache(root, {
+    ...options,
+    name: 'mobile-react-compiler-facts-v1',
+    maxEntries: 40_000
+  })
+  const counts = countHazards(sources, keys, facts)
+  facts.save()
+  if (counts.size === 0) {
+    passes.set(key, true)
+    passes.save()
   }
   return counts
+}
+
+function localHazards(rel, sf) {
+  return (
+    unreadMemoDeps(sf) +
+    discardedMobileHooks(sf) +
+    // Test harnesses assemble their own fixture models; the app never runs them.
+    (rel.includes('/test-support/') ? 0 : mutatedReactParams(sf)) +
+    findSourceHazards(rel, sf.text).length +
+    memoizedHookCalls(rel, sf.text)
+  )
+}
+
+function moduleImports(rel, sf) {
+  const imports = new Set()
+  for (const statement of sf.statements) {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) {
+      continue
+    }
+    const specifier = statement.moduleSpecifier
+    if (specifier && ts.isStringLiteral(specifier)) {
+      const id = moduleId(rel, specifier.text)
+      if (id !== null) {
+        imports.add(id)
+      }
+    }
+  }
+  return [...imports]
+}
+
+function importedHazards(rel, sf, wrappersByModule, callersByModule) {
+  const live = liveImports(sf, rel, wrappersByModule)
+  const names = live.size ? localWrappers(sf, live) : live
+  const calls = names.size ? liveCalls(sf, names) : []
+  const renderCalls = calls.filter((call) => {
+    const owner = owningReactFunction(call)
+    return owner !== null && evaluatesDuringRender(call, owner)
+  })
+  const callers = componentCallers(sf, rel, callersByModule)
+  return {
+    wrappers: [...names].filter((name) => isExported(sf, name)),
+    callers: [...exportedComponentCallers(sf, rel, callers, callersByModule)],
+    count: renderCalls.length + liveGetters(calls).size + componentCallsDuringRender(sf, callers)
+  }
+}
+
+function addExports(byModule, id, names) {
+  const known = byModule.get(id) ?? new Set()
+  const size = known.size
+  for (const name of names) {
+    known.add(name)
+  }
+  if (size === known.size) {
+    return false
+  }
+  byModule.set(id, known)
+  return true
+}
+
+function countHazards(sources, keys, cache) {
+  const wrappersByModule = new Map()
+  const callersByModule = new Map()
+  const importers = new Map()
+  const counts = new Map()
+  const pending = new Set(sources.keys())
+  for (const rel of pending) {
+    pending.delete(rel)
+    const text = sources.get(rel)
+    let sf
+    const key = keys.get(rel)
+    let local = cache.get(key)
+    if (!local) {
+      sf = parseSource(rel, text)
+      local = { imports: moduleImports(rel, sf), count: localHazards(rel, sf) }
+      cache.set(key, local)
+    }
+    if (!counts.has(rel)) {
+      for (const id of local.imports) {
+        importers.set(id, (importers.get(id) ?? new Set()).add(rel))
+      }
+    }
+
+    // Include the exported names visible through every import and re-export, even in cycles.
+    const inputs = local.imports.map((id) => [
+      [...(wrappersByModule.get(id) ?? [])],
+      [...(callersByModule.get(id) ?? [])]
+    ])
+    const context = hash('sha256', JSON.stringify([key, inputs]), 'base64url')
+    let result = cache.get(context)
+    if (!result) {
+      result = importedHazards(rel, sf ?? parseSource(rel, text), wrappersByModule, callersByModule)
+      cache.set(context, result)
+    }
+    counts.set(rel, local.count + result.count)
+    const id = stripExtension(rel)
+    const addedWrappers = addExports(wrappersByModule, id, result.wrappers)
+    const addedCallers = addExports(callersByModule, id, result.callers)
+    // Set iteration also visits earlier importers added back after an export grows.
+    if (addedWrappers || addedCallers) {
+      for (const importer of importers.get(id) ?? []) {
+        pending.add(importer)
+      }
+    }
+  }
+  return new Map([...counts].filter(([, count]) => count > 0))
 }
 
 export function main(root = process.cwd()) {

@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
+import { nestMarksAroundCode } from './rich-markdown-code-emphasis'
 
-function prepareCodeText(text: string): string {
+export function prepareCodeText(text: string): string {
   const runs = text.match(/`+/g)
   const edge = /^`|`$/.test(text)
   if (!edge && !/^\s|\s$/.test(text) && !runs?.includes('`')) {
@@ -23,12 +24,15 @@ export function prepareMarkdownCodeSpans(node: JSONContent): void {
     const code = node.marks?.find((mark) => mark.type === 'code')
     if (code) {
       node.text = prepareCodeText(node.text)
-      const link = node.marks?.find((mark) => mark.type === 'link')
-      if (link) {
-        // A change of link must also close the code span in this temporary serialization document.
-        code.attrs = { ...code.attrs, markdownLink: link.attrs }
+      const outerMarks = node.marks?.filter((mark) => mark !== code)
+      if (outerMarks?.length) {
+        // A change of link or emphasis must also close the code span in this temporary serialization document.
+        code.attrs = { ...code.attrs, outerMarks: JSON.stringify(outerMarks) }
       }
     }
   }
-  node.content?.forEach(prepareMarkdownCodeSpans)
+  if (node.content) {
+    nestMarksAroundCode(node.content)
+    node.content.forEach(prepareMarkdownCodeSpans)
+  }
 }

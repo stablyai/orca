@@ -19,6 +19,7 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { cliChatResumeTabColor, nameChatAfterCliConversation } from './cli-chat-resume-identity'
 import {
   isCliChatResumePaneSettling,
   isCliChatResumeSourceCurrent,
@@ -236,6 +237,7 @@ export async function runCliChatResume(
     if (!launch) {
       return
     }
+    const tabColor = cliChatResumeTabColor(source)
     if (chatTabId) {
       if (!isCurrent()) {
         return
@@ -276,6 +278,13 @@ export async function runCliChatResume(
     }
     // A chat that ended before its tab opened has no terminal to close; its failure is said here.
     const result = await waitForPromiseWithSignal(launch.settlement, controller.signal)
+    if (result.kind === 'structured') {
+      if (chatTabId && tabColor && !chatClosed()) {
+        useAppStore.getState().setTabColor(chatTabId, tabColor, { recordInteraction: false })
+      }
+      await nameChatAfterCliConversation(source, target, result.sessionId)
+      return
+    }
     if (result.kind !== 'failed' || chatClosed()) {
       return
     }

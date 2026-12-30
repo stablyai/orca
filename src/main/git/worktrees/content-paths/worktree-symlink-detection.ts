@@ -1,10 +1,10 @@
 import { lstat, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, parse, resolve, sep, toNamespacedPath } from 'node:path'
-import { parseWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
-import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { parseWslUncPath, wslUncPathToLinux } from '#shared/file-access/wsl-paths'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import type { Repo } from '#shared/repository/repo-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 // Keep read-only symlink detection independent of APFS materialization and child-process imports.
 

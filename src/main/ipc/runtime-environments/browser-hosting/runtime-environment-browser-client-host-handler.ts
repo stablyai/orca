@@ -3,14 +3,14 @@ import {
   BrowserClientHostPlacementPreparationRequest,
   type BrowserClientHostViewer,
   type BrowserPageCreationPlacement
-} from '../../../../shared/browser/client-hosting/browser-client-host-placement'
+} from '#shared/browser/client-hosting/browser-client-host-placement'
 import { pairedRuntimeBrowserClientHostViewer } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-viewers'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { prepareRuntimeEnvironmentBrowserPlacement } from './runtime-environment-browser-placement'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { prepareRuntimeEnvironmentBrowserPlacement } from '../../../runtime/environments/browser-hosting/runtime-environment-browser-placement'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
-import { isHostWindowDocument } from '../teammate-view/teammate-view-channel'
-import { toBrowserClientHostPrepareIpcError } from '../../../../shared/browser/client-hosting/browser-client-host-prepare-error-code'
-import { prepareTeammateViewBrowserPlacement } from '../teammate-view/teammate-view-browser-host'
+import { isHostWindowDocument } from '../host-window-document'
+import { toBrowserClientHostPrepareIpcError } from '#shared/browser/client-hosting/browser-client-host-prepare-error-code'
+import { prepareTeammateViewBrowserPlacement } from '../../../runtime/environments/teammate-view/teammate-view-browser-host'
 
 export function registerRuntimeEnvironmentBrowserClientHostHandler(
   options: {

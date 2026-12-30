@@ -1,11 +1,21 @@
+import { getPtyHostBindings } from '../runtime/terminal/pty/pty-host-bindings'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { afterEach, expect, it } from 'vitest'
-import type { BackendDocumentBinding } from '../../shared/backend/backend-service-contract'
-import type { BackendStreamFrame } from '../../shared/backend/backend-terminal-port-contract'
+import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
+import type { BackendStreamFrame } from '#shared/backend/backend-terminal-port-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { projectIdentityOf, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { createPtyIpcSession } from '../ipc/pty/session'
 import { wirePtyIpcSession } from '../ipc/pty/delivery/wire-session'
 import { disposeActivePtyWindowHolders } from '../ipc/pty/delivery/pty-window-holder'
+import { disposePtyIpc } from '../ipc/pty/register-handlers'
+import { registerHeadlessPtyRuntime } from '../ipc/pty/register-headless-runtime'
+import { ptyIncarnationById, ptyOwnership } from '../providers/pty/ownership-state'
+import { LocalPtyProvider } from '../providers/local-pty/local-pty-provider'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../providers/pty/registry'
+import { Store } from '../persistence/loading-store/store'
+import { BackendAdoptedPtys } from './backend-adopted-ptys'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { BackendTerminalDocumentRegistry } from './backend-terminal-document-registry'
 
@@ -15,12 +25,42 @@ function document(webContentsId: number, windowKey: string): BackendDocumentBind
     windowKey,
     id: crypto.randomUUID(),
     role: 'main',
+    kind: 'main',
+    windowId: webContentsId,
     trust: 'full',
     incarnation: 'one'
   }
 }
 
 afterEach(disposeActivePtyWindowHolders)
+
+it('admits a pending spawn once for its window and drops a cancelled spawn', async () => {
+  const host = createBackendTerminalIpcHost()
+  const session = createPtyIpcSession({})
+  wirePtyIpcSession(session)
+  host.desktopTerminal.onInstalled(session)
+  const spawned: string[] = []
+  getPtyHostBindings().ipc.handle('pty:spawn', (event, name: string) => {
+    spawned.push(name)
+    return session.ptyWindowHolders.resolveSlotForSender(event.sender)?.webContentsId
+  })
+  const spawn = (name: string, signal: AbortSignal) =>
+    host.invoke({ channel: 'pty:spawn', senderId: 2, args: [name] }, signal)
+  try {
+    const gone = new AbortController()
+    const cancelled = spawn('old', gone.signal)
+    gone.abort(new Error('reloaded'))
+    await expect(cancelled).rejects.toThrow('reloaded')
+    const pending = spawn('current', new AbortController().signal)
+    host.direct.onAdmit(document(1, 'main'), () => true)
+    await Promise.resolve()
+    host.direct.onAdmit(document(2, 'secondary'), () => true)
+    await expect(pending).resolves.toBe(2)
+    expect(spawned).toEqual(['current'])
+  } finally {
+    host.dispose()
+  }
+})
 
 it('releases only the reloading holder’s debt, preserves its PTYs and falls back on close', () => {
   const session = createPtyIpcSession({})
@@ -94,8 +134,18 @@ it('isolates preview output, credit and presence by admitted document lifetime',
   const previews = new BackendTerminalPreview(runtime)
   const direct = previews.withPty(host.direct)
   const main = document(1, 'main')
-  const popout = { ...document(2, 'preview'), role: 'popout', trust: 'companion' } as const
-  const space = { ...document(3, 'space'), role: 'space', trust: 'companion' } as const
+  const popout = {
+    ...document(2, 'preview'),
+    role: 'popout',
+    kind: 'dashboard',
+    trust: 'companion'
+  } as const
+  const space = {
+    ...document(3, 'space'),
+    role: 'space',
+    kind: 'space',
+    trust: 'companion'
+  } as const
   const frames: BackendStreamFrame[] = []
   const signal = new AbortController().signal
   const connect = (binding: BackendDocumentBinding) =>
@@ -108,7 +158,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
       })
     }
     await expect(connect(space)).rejects.toThrow('unavailable')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await expect(
       direct.invoke(
         main,
@@ -121,7 +171,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     ).resolves.toEqual({ snapshot: null, replay: [] })
     await expect(connect(main)).resolves.toEqual({ snapshot, replay: [] })
     direct.onRetire(main, 'closed')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await expect(connect(popout)).resolves.toEqual({ snapshot, replay: [] })
     const data = 'x'.repeat(65536)
     runtime.parts.output.terminalStreamConsumers.publish(ptyId, data, () => ({}))
@@ -137,19 +187,255 @@ it('isolates preview output, credit and presence by admitted document lifetime',
     direct.onStream(popout, { t: 'tp', c: 'terminalPreview:ack', p: { ptyId, bytes: 65536 } })
     expect(frames[1]).toEqual({ t: 'tp', c: 'terminalPreview:data', p: { type: 'resync', ptyId } })
     direct.onRetire(popout, 'replaced')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     const next = { ...popout, id: crypto.randomUUID() }
     direct.onAdmit(next, () => true)
     await connect(next)
     direct.onRetire(popout, 'closed')
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(true)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(true)
     direct.onStream(next, { t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
     await connect(next)
     previews.dispose()
-    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    expect(runtime.parts.views.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
   } finally {
     previews.dispose()
     host.dispose()
+  }
+})
+
+it('after a failed scan, only the restored project window can write to its surviving shell', async () => {
+  const prevProvider = getLocalPtyProvider()
+  const writes: [string, string][] = []
+  const liveIds = new Set(['pty-second', 'pty-replaced'])
+  class FakeDaemonProvider extends LocalPtyProvider {
+    override hasPty(id: string): boolean {
+      return liveIds.has(id)
+    }
+    override write(id: string, data: string): boolean {
+      writes.push([id, data])
+      return true
+    }
+  }
+  const provider = new FakeDaemonProvider()
+  const worktreeId = 'repo-1::/tmp/wt-1'
+  const secondWindowKey = 'win-second'
+  const leaf2 = crypto.randomUUID()
+  const leafBad = crypto.randomUUID()
+  const pane2 = `tab-2:${leaf2}`
+  const paneBad = `tab-bad:${leafBad}`
+  const baseSession = new Store({ serializedState: '{}' }).getWorkspaceSession()
+  const now = 1_700_000_000_000
+  const store = new Store({
+    serializedState: JSON.stringify({
+      workspaceSession: {
+        ...baseSession,
+        tabsByWorktree: {
+          [worktreeId]: [
+            {
+              id: 'tab-2',
+              ptyId: 'pty-second',
+              worktreeId,
+              title: 'shell-2',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: now
+            },
+            {
+              id: 'tab-bad',
+              ptyId: 'pty-replaced',
+              worktreeId,
+              title: 'shell-bad',
+              customTitle: null,
+              color: null,
+              sortOrder: 1,
+              createdAt: now
+            }
+          ]
+        },
+        terminalLayoutsByTabId: {
+          'tab-2': {
+            root: { type: 'leaf', leafId: leaf2 },
+            activeLeafId: leaf2,
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [leaf2]: 'pty-second' }
+          },
+          'tab-bad': {
+            root: { type: 'leaf', leafId: leafBad },
+            activeLeafId: leafBad,
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [leafBad]: 'pty-replaced' }
+          }
+        },
+        terminalPtyIncarnationsByPaneKey: {
+          [pane2]: 'shell-2',
+          [paneBad]: 'shell-old'
+        }
+      }
+    })
+  })
+  const runtime = new OrcaRuntimeService(store)
+  const host = createBackendTerminalIpcHost()
+  const main = document(1, 'main')
+  const second = document(2, secondWindowKey)
+  const signal = new AbortController().signal
+  let rowsLoaded = false
+  const writeFrom = (binding: BackendDocumentBinding, id: string, data: string) =>
+    host.direct.invoke(binding, 'pty:writeAccepted', { id, data, inputKind: 'driving' }, signal)
+  setLocalPtyProvider(provider)
+  try {
+    await registerHeadlessPtyRuntime(
+      runtime,
+      undefined,
+      undefined,
+      undefined,
+      store,
+      undefined,
+      host.desktopTerminal
+    )
+    host.attachRuntime(runtime)
+    runtime.parts.window.windowOwnership.setPorts({
+      windows: {
+        isLive: (k) => k === 'main' || k === secondWindowKey,
+        isReady: (k) => k === 'main' || k === secondWindowKey,
+        openWindow: () => false,
+        waitUntilReady: async () => true,
+        destroyWindow: () => {},
+        closeWindow: () => {},
+        focusWindow: () => false,
+        requestRelease: async (_k, req) => ({ transferId: req.transferId, heldInput: {} }),
+        notifyReleaseAborted: () => {},
+        broadcastChanged: () => {},
+        sendMoved: () => {},
+        sendMoveFailed: () => {},
+        getBounds: () => null,
+        listRegisteredWindowKeys: () => ['main', secondWindowKey]
+      },
+      catalog: {
+        waitForInitialRows: async () => {
+          throw new Error('initial scan failed')
+        },
+        getMembershipInput: () => ({
+          initialRowsAvailable: rowsLoaded,
+          rows: rowsLoaded
+            ? [
+                {
+                  id: worktreeId,
+                  repoId: 'repo-1',
+                  hostId: LOCAL_EXECUTION_HOST_ID,
+                  path: '/tmp/wt-1',
+                  head: 'abc',
+                  branch: 'main',
+                  isBare: false,
+                  isMainWorktree: true,
+                  displayName: 'wt-1',
+                  comment: '',
+                  linkedIssue: null,
+                  linkedPR: null,
+                  linkedLinearIssue: null,
+                  isArchived: false,
+                  isUnread: false,
+                  isPinned: false,
+                  sortOrder: 0,
+                  lastActivityAt: now
+                }
+              ]
+            : []
+        }),
+        getRestoreCatalogSnapshot: () => ({
+          registeredProjects: new Set([projectIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo-1')]),
+          existingFolderWorkspaces: new Set()
+        }),
+        hasProject: (_hostId, repoId) => repoId === 'repo-1',
+        findWorkspaceRow: () => ({ exists: true, isArchived: false }),
+        getMainActiveWorkspace: () => null,
+        getMainActiveRepoId: () => null
+      }
+    })
+    const ownership = runtime.parts.window.windowOwnership
+    await ownership.beginRestore(
+      Promise.resolve([
+        {
+          windowKey: secondWindowKey,
+          kind: 'project',
+          payload: {
+            v: 1,
+            claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: 'repo-1' }],
+            view: { activeWorkspace: null, activeRepoId: null }
+          }
+        }
+      ])
+    )
+    await ownership.finishRestore(new Set(['main', secondWindowKey]))
+    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))).toBe('main')
+
+    runtime.parts.registry.recordPtyWorktree('pty-second', worktreeId, {
+      connected: true,
+      incarnationId: 'shell-2',
+      tabId: 'tab-2',
+      paneKey: pane2
+    })
+    runtime.parts.registry.recordPtyWorktree('pty-replaced', worktreeId, {
+      connected: true,
+      incarnationId: 'shell-new',
+      tabId: 'tab-bad',
+      paneKey: paneBad
+    })
+
+    host.direct.onAdmit(main, () => true)
+    host.desktopTerminal.onRuntimePtyAttached('pty-second', 'shell-2', provider)
+    host.desktopTerminal.onRuntimePtyAttached('pty-replaced', 'shell-new', provider)
+    ownership.settleOwners()
+
+    await expect(writeFrom(main, 'pty-second', 'before-rows')).resolves.toBe(false)
+    await ownership.reconcileMembershipNow()
+    expect(ptyOwnership.has('pty-second')).toBe(false)
+    host.direct.onAdmit(second, () => true)
+    await expect(writeFrom(second, 'pty-second', 'before-rows')).resolves.toBe(false)
+    ownership.freezeForQuit()
+    rowsLoaded = true
+    await ownership.reconcileMembershipNow()
+    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))).toBe(
+      secondWindowKey
+    )
+
+    await expect(writeFrom(second, 'pty-second', 'during-quit')).resolves.toBe(false)
+    ownership.resumeAfterQuitAborted()
+    await expect(writeFrom(main, 'pty-second', 'still-main')).resolves.toBe(false)
+    await expect(writeFrom(second, 'pty-second', 'from-second')).resolves.toBe(true)
+    await expect(writeFrom(second, 'pty-replaced', 'wrong-shell')).resolves.toBe(false)
+    expect(ptyOwnership.has('pty-replaced')).toBe(false)
+    expect(writes).toEqual([['pty-second', 'from-second']])
+
+    // Saved-shell comparison itself: paneOfPty resolves, holder matches, only saved incarnation differs.
+    const admitted: string[] = []
+    ptyOwnership.delete('pty-second')
+    ptyIncarnationById.delete('pty-second')
+    const adopted = new BackendAdoptedPtys(
+      runtime,
+      store,
+      {
+        admitOwnership: (_rt, r) => admitted.push(r.id),
+        resolveSavedPaneOwner: () => ({
+          tabId: 'tab-2',
+          ptyId: 'pty-second',
+          incarnationId: 'shell-different'
+        })
+      },
+      () => true
+    )
+    adopted.noteWindowsSettled()
+    adopted.noteAttached('pty-second', 'shell-2', provider)
+    expect(admitted).toEqual([])
+    adopted.dispose()
+  } finally {
+    disposePtyIpc()
+    host.dispose()
+    setLocalPtyProvider(prevProvider)
+    ptyOwnership.delete('pty-second')
+    ptyOwnership.delete('pty-replaced')
+    ptyIncarnationById.delete('pty-second')
+    ptyIncarnationById.delete('pty-replaced')
   }
 })

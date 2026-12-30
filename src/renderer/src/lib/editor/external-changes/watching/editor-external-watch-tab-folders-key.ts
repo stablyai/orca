@@ -7,17 +7,25 @@ import {
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
 } from './editor-external-watch-targets'
+import type { ExplorerLinkedFolders } from './explorer-linked-folders'
 
+const NO_EXPLORER_LINKS: ExplorerLinkedFolders = new Map()
 let cachedOpenFiles: AppState['openFiles'] | null = null
 let cachedTargets: readonly EditorExternalWatchTarget[] | null = null
+let cachedExplorerLinks = NO_EXPLORER_LINKS
 let cachedKey = '[]'
 
-/** Stable key of (local target, tab folder below its root) pairs, so edits to tab content don't re-run the sync. */
+/** Stable key of (local target, tab folder or expanded Explorer link below its root) pairs, so edits to tab content don't re-run the sync. */
 export function selectLocalTabFoldersKey(
   openFiles: AppState['openFiles'],
-  targets: readonly EditorExternalWatchTarget[]
+  targets: readonly EditorExternalWatchTarget[],
+  explorerLinks: ExplorerLinkedFolders = NO_EXPLORER_LINKS
 ): string {
-  if (openFiles === cachedOpenFiles && targets === cachedTargets) {
+  if (
+    openFiles === cachedOpenFiles &&
+    targets === cachedTargets &&
+    explorerLinks === cachedExplorerLinks
+  ) {
     return cachedKey
   }
   const localTargetsById = new Map<string, EditorExternalWatchTarget[]>()
@@ -45,8 +53,18 @@ export function selectLocalTabFoldersKey(
       }
     }
   }
+  for (const [worktreeId, paths] of explorerLinks) {
+    for (const target of localTargetsById.get(worktreeId) ?? []) {
+      for (const path of paths) {
+        if (relativePathInsideRoot(target.worktreePath, path)) {
+          entries.add(JSON.stringify([getEditorExternalWatchTargetKey(target), path]))
+        }
+      }
+    }
+  }
   cachedOpenFiles = openFiles
   cachedTargets = targets
+  cachedExplorerLinks = explorerLinks
   cachedKey = JSON.stringify([...entries].sort())
   return cachedKey
 }

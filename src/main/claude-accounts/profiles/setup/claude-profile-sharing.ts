@@ -1,6 +1,5 @@
 import {
   lstatSync,
-  mkdirSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -21,6 +20,7 @@ import { lstatIfPresent, removeDirectoryLink } from '../../../filesystem/merged-
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import { linkNamesPath } from '../../../skills/provider-placement/skill-removable-placement'
 import type { ClaudeProfileSurfaceOutcome } from '../claude-profile-report'
+import { ensureDirectory } from '../../../filesystem/ensure-directory'
 
 export const PRIVATE_FILES = [
   '.config.json',
@@ -99,11 +99,11 @@ export function privateProfileFiles(
   }
 }
 
-export function linkClaudeProfileDirectory(
+export async function linkClaudeProfileDirectory(
   source: string,
   target: string,
   platform: NodeJS.Platform
-): ClaudeProfileSurfaceOutcome {
+): Promise<ClaudeProfileSurfaceOutcome> {
   let canonical: string
   try {
     canonical = realpathSync(source)
@@ -136,7 +136,7 @@ export function linkClaudeProfileDirectory(
     }
     rmdirSync(target)
   }
-  mkdirSync(dirname(target), { recursive: true })
+  await ensureDirectory(dirname(target))
   // Link the source path so later user symlink changes are followed.
   symlinkSync(source, target, platform === 'win32' ? 'junction' : 'dir')
   return 'linked'
@@ -163,7 +163,7 @@ export async function linkClaudeProfileSkills(args: {
   let outcome: ClaudeProfileSurfaceOutcome = 'unchanged'
   let personal = new Set<string>()
   try {
-    personal = new Set(await readdir(source))
+    personal = new Set((await readdir(source)).sort())
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       throw error

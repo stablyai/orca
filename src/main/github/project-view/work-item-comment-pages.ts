@@ -3,8 +3,8 @@ import { removeFailedGitHubBodyHtml } from '../attachments/body-image-urls'
 import { driftError } from './project-error-classification'
 import { runGraphql } from './project-graphql'
 import type { ProjectGhExecOptions } from './project-host-execution'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
-import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import type { ProjectWorkItemDetailsBySlugArgs } from '#shared/github/projects/project-request-types'
 
 type GraphqlResult<T> = Awaited<ReturnType<typeof runGraphql<T>>>
 type CommentPageInfo = { hasNextPage: boolean; endCursor: string | null }

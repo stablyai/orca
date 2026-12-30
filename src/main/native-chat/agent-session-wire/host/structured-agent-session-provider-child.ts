@@ -119,6 +119,11 @@ export function recordProviderChildEnd(
   if (!child) {
     return false
   }
+  if (ended.rootGone && ended.cause === 'evict' && child.close?.onEvicted) {
+    const report = child.close.onEvicted
+    child.close.onEvicted = undefined
+    report()
+  }
   child.catalogSource?.release?.()
   session.lastEndedChild = {
     ...ended,

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import {
   findRegisteredWorktreeRoot,
+  findUncheckedWorktreeRepoId,
   hasDirtyRegisteredOwner,
   isRecordedLocalRoot,
   resolveRegisteredRootPath
@@ -177,6 +178,7 @@ export function registerWorktreeRootsForRepo(
   owner.listed = listed
   owner.listedWslDistro = listing.wslDistro
   owner.listedFromSaved = false
+  owner.stoppedDistro = undefined
   pruneCoveredRecoveredRoots(owner.recovered, listed)
   owner.dirty = false
   advanceOwner(owner)
@@ -210,7 +212,18 @@ export function getRegisteredWorktreeRootsRevision(repoId: string): number {
   return registeredWorktreeRootsRevisionByRepo.get(repoId) ?? baseRevision
 }
 
-export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
+export class PendingRootsRefresh extends Error {
+  constructor(readonly refresh: Promise<unknown>) {
+    super('Workspace roots pending')
+    // A cancelled reader may never reach the await outside its permit.
+    void refresh.catch(() => {})
+  }
+}
+
+export async function ensureAuthorizedRootsCache(
+  store: Store,
+  defer?: { listings: number }
+): Promise<void> {
   synchronizeOwners(store)
   // Follow one superseded refresh; continuous catalog churn must not pin authorization forever.
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -226,6 +239,10 @@ export async function ensureAuthorizedRootsCache(store: Store): Promise<void> {
       registeredWorktreeRootsRefresh = rebuildAuthorizedRootsCache(store, true).finally(() => {
         registeredWorktreeRootsRefresh = null
       })
+    }
+    if (defer) {
+      defer.listings++
+      throw new PendingRootsRefresh(registeredWorktreeRootsRefresh)
     }
     await registeredWorktreeRootsRefresh
   }
@@ -273,6 +290,27 @@ function refreshRegisteredWorktreeRoots(): void {
       registeredWorktreeRoots.add(root)
     }
   }
+}
+
+/** The stopped distro whose Git alone can confirm the recorded worktree `targetPath` is in; else null. */
+export function stoppedDistroOfUncheckedPath(targetPath: string, store: Store): string | null {
+  synchronizeOwners(store)
+  const distros = new Map<string, string>()
+  for (const { repoId, stoppedDistro } of registeredOwners.values()) {
+    if (stoppedDistro) {
+      distros.set(repoId, stoppedDistro)
+    }
+  }
+  if (distros.size === 0) {
+    return null
+  }
+  const repoId = findUncheckedWorktreeRepoId(
+    resolve(targetPath),
+    distros,
+    [...registeredWorktreeRoots],
+    store
+  )
+  return repoId === null ? null : (distros.get(repoId) ?? null)
 }
 
 export function isRegisteredWorktreePath(targetPath: string, store: Store): Promise<boolean> {

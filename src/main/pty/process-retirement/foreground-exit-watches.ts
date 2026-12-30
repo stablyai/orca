@@ -1,4 +1,4 @@
-import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
+import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import { watchProcessExit, type ProcessExitWatch } from './native-process-exit-watch'
 
 /** A live PTY that can name the process whose exit ends its foreground agent. */

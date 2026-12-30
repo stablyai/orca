@@ -42,7 +42,13 @@ function startFollowUp(requested: LaunchPreferences, effective = OPUS_MAX) {
 }
 
 function retryDefaults(prior: { id: string; task_id: string }, flags: RetryFlags = {}) {
-  return withRetryWorkerLaunchDefaults({}, db, prior.task_id, {
+  const parts = {
+    orchestration: {
+      resolveOrchestrationWorkerServer: () => Promise.reject(new Error('no paired server'))
+    },
+    workers: { resolveOrchestrationAgentLauncher: () => undefined }
+  }
+  return withRetryWorkerLaunchDefaults({ parts }, db, prior.task_id, {
     retryOf: prior.id,
     worktree: 'current',
     ...flags

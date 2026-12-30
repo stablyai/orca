@@ -23,6 +23,7 @@ import {
   isRepoPackRepackActive,
   verifyGitDirMatchesCommonDir
 } from './repo-pack-repack-store'
+import { reclaimOrphanedMaintenanceLock } from './orphaned-maintenance-lock'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
@@ -165,6 +166,9 @@ export async function maintainRepoPackIndex(
       Date.now() - previous.writtenAt < PACK_INDEX_FORCE_REFRESH_MS
     ) {
       return outcome('unchanged')
+    }
+    if (args.canWrite() && (await reclaimOrphanedMaintenanceLock(commonDir))) {
+      span.setAttribute('git.orphaned_maintenance_lock_removed', true)
     }
     if (
       signal.aborted ||

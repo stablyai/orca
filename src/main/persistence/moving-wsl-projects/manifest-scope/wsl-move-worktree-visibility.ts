@@ -2,31 +2,31 @@
  * What a project shows here must still show on the host, which has app-wide defaults of its own:
  * a "show" the project only inherits is written into the row the move carries.
  */
-import type { OrcadMigrationDormantStatePayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { Repo, WorktreeVisibilityDefaults } from '../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { WorktreeOwnership } from '../../../../shared/worktree/types'
-import { composeWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
-import { mergeExternalWorktreeInboxPaths } from '../../../../shared/worktree/visibility/external-worktree-inbox'
+import type { OrcadMigrationDormantStatePayload } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { Repo, WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorktreeOwnership } from '#shared/worktree/types'
+import { composeWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { mergeExternalWorktreeInboxPaths } from '#shared/worktree/visibility/external-worktree-inbox'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../shared/worktree/visibility/external-worktree-visibility'
+} from '#shared/worktree/visibility/external-worktree-visibility'
 import {
   areRuntimePathsEqual,
   buildKnownOrcaWorkspaceLayouts,
   classifyWorktreeOwnership
-} from '../../../../shared/worktree/visibility/ownership'
-import { buildWorktreeSourcePreferenceUpdate } from '../../../../shared/worktree/visibility/visibility-source-preferences'
+} from '#shared/worktree/visibility/ownership'
+import { buildWorktreeSourcePreferenceUpdate } from '#shared/worktree/visibility/visibility-source-preferences'
 import {
   BUILT_IN_WORKTREE_VISIBILITY_SOURCES,
   createWorktreeVisibilitySourceMatcher,
   effectiveBuiltInWorktreeSourceVisibility,
   resolveCustomWorktreeVisibilitySources
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
+} from '#shared/worktree/visibility/visibility-sources'
+import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
+import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
 import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
 import type { WslMoveStayingFolder } from './wsl-move-drive-workspaces'
 

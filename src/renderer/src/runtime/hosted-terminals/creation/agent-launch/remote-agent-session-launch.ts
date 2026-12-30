@@ -33,11 +33,8 @@ export async function runRemoteAgentSessionLaunch<TResult>(args: {
   try {
     return await args.hostAuthority()
   } catch (error) {
-    if (
-      error instanceof RuntimeRpcCallError &&
-      (error.code === 'agent_session_legacy_required' || error.code === 'method_not_found')
-    ) {
-      // Both refusals prove no dispatch: new host rejected old ownership or old host did not recognize the method.
+    if (error instanceof RuntimeRpcCallError && error.code === 'agent_session_legacy_required') {
+      // The host refused before it dispatched anything.
       return await args.legacy({ skipCompatibilityCheck: true })
     }
     throw error

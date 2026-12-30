@@ -38,6 +38,12 @@ export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
   return journalDomainAdmittedPersonal(card) && card.body?.origin === undefined
 }
 
+/** New work with no agent of its own, as a room's post or mention is: it runs on the saved agent. */
+export function queuedForSavedAgent(card: Pick<QueuedMessageRow, 'body' | 'recovers'>): boolean {
+  const { from, command, origin } = card.body
+  return !from && !command && origin !== 'restart-continuation' && card.recovers === undefined
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number
@@ -55,6 +61,8 @@ export type QueuedMessageRow = {
   /** Where the journal stood when it was queued: a Stop's pause holds only cards queued before
    *  it. Null on cards from builds before it was recorded, which read as queued before any Stop. */
   queuedAt: AgentJournalCursor | null
+  /** Clock time it was queued; absent on older cards. */
+  sentAt?: number
   options?: AgentSessionExecutionOptions
   /** Agent whose execution options were saved in `options`; absent on legacy cards. */
   optionsAgent?: string

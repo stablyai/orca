@@ -17,7 +17,13 @@ import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-s
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
 import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { writeTextFile } from './in-place-text-file-write'
+import { fileStatSignature } from '../file-stat-signature'
+import {
+  textWriteConflict,
+  writeTextFile,
+  writeTextFileVersion,
+  type TextFileVersion
+} from './in-place-text-file-write'
 import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
@@ -32,7 +38,8 @@ import { diskSignatureOfUtf16Text } from './utf16-disk-signature'
 export async function checkLocalDiskWritePrecondition(
   filePath: string,
   precondition: FileWriteDiskPrecondition,
-  content: string
+  content: string,
+  observe?: (signature: string) => Promise<void>
 ): Promise<FileWriteDiskComparison> {
   let opened: Awaited<ReturnType<typeof openLocalRegularFile>>
   try {
@@ -46,6 +53,7 @@ export async function checkLocalDiskWritePrecondition(
   }
   const { handle, stats } = opened
   try {
+    await observe?.(fileStatSignature(await handle.stat({ bigint: true })))
     const written = Buffer.from(content, 'utf8')
     const expectedLength = diskBaselineSignatureLength(precondition.expectedSignature)
     // Decoding drops the UTF-16 BOM, so it isn't part of the expected length.
@@ -88,6 +96,23 @@ export async function checkLocalDiskWritePrecondition(
     return precondition.requireLosslessUtf8 && (!isUtf8(buffer) || isBinaryBuffer(buffer))
       ? 'not-utf8'
       : null
+  } finally {
+    await handle.close()
+  }
+}
+
+/** The path's signature when the mount reports it unlike the open file's; `opened` when the file may have been replaced. */
+async function pathSignature(filePath: string, opened: string): Promise<string> {
+  const current = fileStatSignature(await stat(filePath, { bigint: true }))
+  if (current === opened) {
+    return opened
+  }
+  // Only a new open tells such a mount from a rename: a replaced path opens another file.
+  const { handle } = await openLocalRegularFile(filePath)
+  try {
+    const reopened = fileStatSignature(await handle.stat({ bigint: true }))
+    const again = fileStatSignature(await stat(filePath, { bigint: true }))
+    return reopened === opened && again === current ? current : opened
   } finally {
     await handle.close()
   }
@@ -155,7 +180,7 @@ async function editorWriteInodeKey(filePath: string): Promise<string | null> {
   }
 }
 
-/** Serialize compare/write by canonical path then inode across IPC/runtime writers; external-process races remain possible during the read.
+/** Serialize compare/write by canonical path then inode across IPC/runtime writers.
  *  `beforeWrite` runs with `requestedPath` just before the write, after a guarded save's check and under its lock. */
 export async function writeLocalTextFileWithDiskPrecondition(
   requestedPath: string,
@@ -172,10 +197,20 @@ export async function writeLocalTextFileWithDiskPrecondition(
     await writeTextFile(filePath, content)
     return FILE_WRITE_OK
   }
-  const compareAndWrite = async (): Promise<FileWriteResult> => {
-    const diskConflict = await checkLocalDiskWritePrecondition(filePath, precondition, content)
+  const compareAndWrite = async (retry = true, plain = false): Promise<FileWriteResult> => {
+    let version: TextFileVersion | null = null
+    const diskConflict = await checkLocalDiskWritePrecondition(
+      filePath,
+      precondition,
+      content,
+      async (opened) => {
+        const path = retry ? opened : await pathSignature(filePath, opened).catch(() => opened)
+        version = { opened, path }
+      }
+    )
     if (diskConflict === 'identical') {
-      return FILE_WRITE_UNCHANGED
+      const conflict = await textWriteConflict(filePath, version)
+      return conflict && retry ? compareAndWrite(false, plain) : (conflict ?? FILE_WRITE_UNCHANGED)
     }
     if (diskConflict) {
       return { ok: false, diskConflict }
@@ -193,8 +228,15 @@ export async function writeLocalTextFileWithDiskPrecondition(
       Number.isInteger(createMode) &&
       createMode >= 0 &&
       createMode <= 0o777
-    await writeTextFile(filePath, content, isPermissionBits ? createMode : undefined)
-    return FILE_WRITE_OK
+    const result = await writeTextFileVersion(filePath, content, version, {
+      createMode: isPermissionBits ? createMode : undefined,
+      plain
+    })
+    if (result === 'restored') {
+      return compareAndWrite(retry, true)
+    }
+    // Permissions, links and attributes also change the version; only a new compare tells if the text did.
+    return !result.ok && retry ? compareAndWrite(false, plain) : result
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.
   return runSerializedLocalFileWrite(filePath, compareAndWrite, () => ({

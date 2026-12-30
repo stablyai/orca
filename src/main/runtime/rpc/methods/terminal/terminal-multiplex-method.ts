@@ -23,6 +23,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
     name: 'terminal.multiplex',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: TerminalMultiplex,
     handler: async (params, context, emit) => {
       const {
@@ -85,7 +86,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
         }
       })
       signal?.addEventListener('abort', state.cancelAllPendingPtyWaits, { once: true })
-      runtime.registerSubscriptionCleanup(
+      runtime.parts.events.subscriptions.register(
         `terminal-multiplex:${connectionId}`,
         state.closeMultiplex,
         connectionId

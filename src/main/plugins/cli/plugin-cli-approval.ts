@@ -1,3 +1,4 @@
+import type { PluginCliApprovalOutcome } from '#shared/plugins/installation/plugin-cli-replies'
 import {
   buildPluginApprovalRequest,
   pluginApprovalFingerprint,
@@ -19,8 +20,6 @@ export type PluginCliApprovalService = {
   }
   recordApprovalAudit: (entry: PluginAuditEntry) => Promise<void>
 }
-
-export type PluginCliApprovalOutcome = 'content-only' | 'approve-flag' | 'already-approved'
 
 function contentIdentity(plugin: ValidDiscoveredPlugin): string {
   return plugin.contentHash ?? plugin.consentContentHash ?? `dev:${plugin.rootDir}`

@@ -76,7 +76,7 @@ export async function buildRuntimePtySpawnOptions(
     sessionId: ctx.sessionId,
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,
     historyIsolationEnabled,
-    headlessHost: ctx.deps.runtime?.servesWithoutWindow?.() === true,
+    headlessHost: ctx.deps.runtime?.parts.host.servesWithoutWindow() === true,
     getSettings: ctx.deps.getSettings,
     store: ctx.deps.store,
     claudeAuth: ctx.claudeAuth
@@ -85,9 +85,13 @@ export async function buildRuntimePtySpawnOptions(
   ctx.applyTeamRules = launch.applyTeamRules
   ctx.env = launch.env
   if (launch.env) {
-    ctx.deps.runtime?.claudeTeamLeads.shareLeadMcpEnv(launch.env)
+    ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.resumeArgvDropped) {
+    // Only saved restores drop, so a manual restart's exact-resume check never sees this.
+    ctx.codexResumeArgvDropped = true
+  }
   ctx.terminalMcp = launch.terminalMcp
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
     ? undefined
@@ -178,6 +182,7 @@ export async function buildRuntimePtySpawnOptions(
   ctx.rejectedRegistrationCandidate = null
   ctx.pendingRegistrationPtyId = null
   ctx.provedSnapshotSeq = undefined
+  ctx.earlyOutput = undefined
   ctx.preparedProvisionalExecutionContext = false
 
   return null

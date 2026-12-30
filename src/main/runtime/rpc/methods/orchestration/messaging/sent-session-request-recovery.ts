@@ -31,10 +31,13 @@ const SentSessionRequestPublicationSchema = lazyZodSchema(() =>
   })
 )
 
+/** Records the sent request in the sender's chat, then hands back the receipt. */
+export type FinishPublication = <T>(receipt: T | Promise<T>) => Promise<T>
+
 type SentSessionRequestRecovery = {
   messageId: string
   notify: (nudge: () => void) => void
-  finish: (receipt: unknown) => Promise<unknown>
+  finish: FinishPublication
 }
 
 export function stageSentSessionRequest(

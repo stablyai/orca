@@ -6,6 +6,7 @@ import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ss
 import type { ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { DeferredCatalogIcons } from '../../../../shared/repository/appearance/deferred-catalog-icons'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   projectHostSetupProjectionFromRepos,
   type ProjectHostSetupProjection
@@ -51,10 +52,15 @@ export async function fetchRepoCatalogForTarget(
   const repoList =
     target.kind === 'local'
       ? { repos: await window.api.repos.list(), deferredIcons: undefined }
-      : callRuntimeRpc<{ repos: Repo[] } & DeferredCatalogIcons>(target, 'repo.list', params, {
-          ...CATALOG_READ_TIMEOUTS,
-          reuseRecentCompatibilityFailure: true
-        })
+      : callRuntimeRpc<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>(
+          target,
+          'repo.list',
+          params,
+          {
+            ...CATALOG_READ_TIMEOUTS,
+            reuseRecentCompatibilityFailure: true
+          }
+        )
   const [listing, projects] = await Promise.all([
     repoList,
     fetchProjectHostSetupCompatibility(target, params)

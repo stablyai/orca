@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
-import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfileSource } from '#shared/browser/workspaces/browser-workspace-types'
 
 /** Keep import badges on this desktop because its route jars are absent from server profile records.
  *  Keyed by route: a paired server's environment id, or `sshCookieImportRoute(targetId)`. */

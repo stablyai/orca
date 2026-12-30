@@ -106,7 +106,7 @@ export function useCreateRepo(
         ? toRuntimeExecutionHostId(options.runtimeEnvironmentId)
         : null
       const access = getWindowsPathAccess(ownerHostId)
-      const typedParent = withoutPastedWindowsPathWrapping(createParent.trim())
+      const typedParent = withoutPastedWindowsPathWrapping(createParent.trimStart())
       // A WSL host checks and maps a path pasted from Explorer as the folder picker does.
       const driveRefusal = access ? wslHostWindowsDriveRefusalForPickedPath(typedParent) : null
       if (driveRefusal && onWindowsDriveRefusal) {

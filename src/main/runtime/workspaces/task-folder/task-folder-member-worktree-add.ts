@@ -1,4 +1,4 @@
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { runWorktreeAddWithMissingRegistrationRecovery } from '../../../git/worktrees/creation/worktree-add-missing-registration'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'

@@ -10,6 +10,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isCodexSubscriptionAuth } from './codex-account-identity'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { sleep } from '#shared/timers/sleep'
 
 const AUTH_READY_TIMEOUT_MS = 1_500
 const AUTH_READY_RETRY_MS = 25
@@ -65,7 +66,7 @@ export function isCodexHomeAuthReadyForLaunch(args: {
 async function waitForStoredCodexCredential(authPath: string): Promise<boolean> {
   const deadline = Date.now() + AUTH_READY_TIMEOUT_MS
   do {
-    await delay(AUTH_READY_RETRY_MS)
+    await sleep(AUTH_READY_RETRY_MS)
     if (hasStoredCodexCredential(authPath)) {
       return true
     }
@@ -214,10 +215,6 @@ function hasAgentIdentityMaterial(value: unknown): boolean {
   )
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 export async function waitForNamedCodexAuth(
   read: () => Promise<string | null>,
   current: () => boolean
@@ -231,7 +228,7 @@ export async function waitForNamedCodexAuth(
     if (!current() || Date.now() >= deadline) {
       return false
     }
-    await delay(AUTH_READY_RETRY_MS)
+    await sleep(AUTH_READY_RETRY_MS)
   }
   return false
 }

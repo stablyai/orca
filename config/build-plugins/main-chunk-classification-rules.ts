@@ -11,7 +11,7 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/core-desktop/desktop-core-startup-failure.ts',
   '/src/main/system/system-boot.ts',
   '/src/main/wsl/discovery/wsl-installation.ts',
-  '/src/main/startup/shell-environment/hydrate-shell-path.ts',
+  '/src/main/shell-environment/hydrate-shell-path.ts',
   '/src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts',
   '/src/main/updater/lifecycle/serve-supervisor-install-park.ts'
 ] as const
@@ -57,6 +57,7 @@ export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/runtime/browser/',
   '/src/main/ipc/browser/',
   '/src/main/ipc/runtime-environments/browser-hosting/',
+  '/src/main/runtime/environments/browser-hosting/',
   '/src/main/ipc/doc-preview-grant-ipc.ts'
 ] as const
 
@@ -79,7 +80,7 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-window/main-window-controller.ts',
   '/src/main/startup/main-window/main-window-core-services.ts',
   '/src/main/core-desktop/desktop-core-shutdown.ts',
-  '/src/main/ipc/browser/desktop-browser-bridge-reconcile.ts',
+  '/src/main/runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile.ts',
   '/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts'
 ] as const
 
@@ -96,8 +97,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/startup/quit/installed-bundle-replaced-prompt.ts',
   '/src/main/startup/pty-startup/legacy-worker-renderer-recovery.ts',
   '/src/main/runtime/terminal/adoption/unshown-live-terminal-placement.ts',
-  '/src/main/startup/shell-environment/windows-shell-path-hydration.ts',
-  '/src/main/startup/shell-environment/windows-desktop-shell-path-startup.ts',
+  '/src/main/shell-environment/windows-shell-path-hydration.ts',
+  '/src/main/shell-environment/windows-desktop-shell-path-startup.ts',
   '/src/main/startup/windows-install-permissions/windows-install-dir-acl-recovery.ts',
   '/src/main/startup/serve-launch/serve-options.ts',
   '/src/main/updater/windows-bridge-onehop/config.ts',
@@ -133,6 +134,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/repositories/runtime-repository-fork-backfill.ts',
   '/src/main/runtime/agent-session/lifecycle/pr-watch-workspace-sources.ts',
   '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
+  // The new-tab menu's shell checks on Windows; packed-backend-lazy-misc would also load every lazy domain.
+  '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
+  // Stats & usage settings; the same reason.
+  '/src/main/runtime/rpc/methods/host-management/stats.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
@@ -157,10 +162,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/memory.ts',
   '/src/main/avatar-generation/avatar-generation-ipc.ts',
   '/src/main/runtime/integrations/skill/runtime-bundled-skill-install.ts',
-  '/src/main/runtime/rpc/methods/bots-list.ts',
-  '/src/main/runtime/rpc/methods/bot-groups.ts',
-  '/src/main/runtime/rpc/methods/bots-access.ts',
-  '/src/main/runtime/rpc/methods/mcp-stale-sessions.ts',
+  '/src/main/runtime/rpc/methods/bots/roster/bots-list.ts',
+  '/src/main/runtime/rpc/methods/bots/groups/bot-groups.ts',
+  '/src/main/runtime/rpc/methods/bots/access/bots-access.ts',
+  '/src/main/runtime/rpc/methods/mcp-servers/mcp-stale-sessions.ts',
   // MCP connections and WSL uploads read these; inside packed-backend-lazy-bots they would load every bot module.
   '/src/main/bots/access/bot-of-caller.ts',
   '/src/main/archive/ustar-entry-header.ts',

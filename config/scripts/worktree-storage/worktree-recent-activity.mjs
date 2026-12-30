@@ -20,7 +20,15 @@ export async function worktreeActiveSince(worktree, sinceMs, processTable) {
   if (processTable === null || isDevBundleInUse(worktree, processTable)) {
     return true
   }
-  const headTime = await git(worktree, ['log', '-g', '-1', '--format=%ct', 'HEAD'])
+  // log.showSignature would print gpg lines first, and an unreadable time counts as no recent work.
+  const headTime = await git(worktree, [
+    'log',
+    '--no-show-signature',
+    '-g',
+    '-1',
+    '--format=%ct',
+    'HEAD'
+  ])
   if (headTime === null || Number(headTime.trim()) * 1000 > sinceMs) {
     return true
   }

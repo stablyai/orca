@@ -1,5 +1,5 @@
 import { githubBodyImageUrls } from '../../attachments/body-image-urls'
-import type { PRComment } from '../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 export async function mapReviewCommentResponse(
   data: {
     id?: number

@@ -22,6 +22,7 @@ import {
   MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES,
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
 } from '../execution/source-control-generation-limits'
+import { mayStartLastingProcess } from '../execution/lasting-agent-process'
 import { runCodexProcessWithHomeLock } from '../execution/source-control-local-generation'
 import { resolveGenerationBinary } from '../execution/managed-generation-binary'
 import {
@@ -157,7 +158,8 @@ async function discoverModelsOnce(
           commandEnv: plan.env,
           wslDistro: input.options.wslDistro,
           stdinMode: plan.stdinPayload === null && !appServer ? 'ignore' : 'pipe',
-          useCwdForNative: false
+          useCwdForNative: false,
+          mayStartLastingProcess: mayStartLastingProcess(input.agentId, 'model-list')
         })
         if (appServer && child.stdin) {
           const stdin = child.stdin

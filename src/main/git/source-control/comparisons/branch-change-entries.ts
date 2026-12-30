@@ -1,5 +1,5 @@
-import type { GitBranchChangeEntry } from '../../../../shared/git/diff/git-diff-compare-types'
-import { gitChangeListArgs, parseGitChangeList } from '../../../../shared/git/diff/git-change-list'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import { gitChangeListArgs, parseGitChangeList } from '#shared/git/diff/git-change-list'
 
 import {
   type GitRuntimeOptions,

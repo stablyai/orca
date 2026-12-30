@@ -3,10 +3,8 @@ import { mobileWebBundleStreamBytes } from '../../transport/web-bundle/mobile-we
 import { mobileWebBundleManifestRead } from '../../transport/web-bundle/mobile-web-bundle-operations'
 import {
   shellDownloadedAssets,
-  type MobileWebBundleManifestRead,
   type MobileWebBundleManifestReply
 } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
-import type { MobileWebBundleCompatManifest } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import { runRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { GenerationStore, StagedGeneration } from '../generations/generation-store'
@@ -22,6 +20,7 @@ import type {
   MobileWebShellSessionEffect,
   MobileWebShellSessionEvent
 } from './mobile-web-shell-session-contract'
+import { cachedGenerationOf, compatOf } from './cached-generation-of'
 import {
   updateFailureCauseOf,
   type MobileWebShellUpdateFailureCause
@@ -31,31 +30,13 @@ import {
   isHostBundleRefreshPending
 } from '../update-recovery/host-bundle-refresh'
 
-function compatOf(manifest: MobileWebBundleManifestRead): MobileWebBundleCompatManifest {
-  return {
-    schemaVersion: manifest.schemaVersion,
-    runtimeProtocolVersion: manifest.runtimeProtocolVersion,
-    minCompatibleRuntimeProtocolVersion: manifest.minCompatibleRuntimeProtocolVersion,
-    pageVersion: manifest.pageVersion,
-    ...(manifest.desktopVersion === undefined ? {} : { desktopVersion: manifest.desktopVersion })
-  }
-}
-
 export async function openCache(
   store: GenerationStore,
   hostKey: string
 ): Promise<CachedGeneration | null> {
   try {
     const active = await store.readActiveGeneration(hostKey)
-    return active === null
-      ? null
-      : {
-          buildId: active.buildId,
-          directory: generationDirectoryPath(active.directory),
-          totalBytes: active.manifest.totalBytes,
-          routes: active.manifest.routes,
-          compat: compatOf(active.manifest)
-        }
+    return active === null ? null : cachedGenerationOf(active)
   } catch {
     // Unreadable is not corrupt: leave cache intact and let connectivity decide download versus offline failure.
     return null
@@ -203,6 +184,29 @@ export async function download(
   })
 }
 
+// Yield briefly after connect so foreground workspace/chat RPCs finish before background bundle downloads share the socket.
+const BACKGROUND_STAGE_UPDATE_DELAY_MS = 2_000
+
+function waitWithSignal(delayMs: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) {
+    return Promise.resolve(false)
+  }
+  if (delayMs <= 0) {
+    return Promise.resolve(true)
+  }
+  return new Promise<boolean>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(!signal.aborted)
+    }, delayMs)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 // Stage a newer build behind a running page and leave its commit to an entry with no readers.
 export async function stageUpdate(
   args: Omit<FetchArgs, 'client'> & { client: RpcClient | null }
@@ -215,6 +219,11 @@ export async function stageUpdate(
   // Wait out another page fetching it, and skip it once staged; restaging would rewrite the waiting tree.
   const leaving = new AbortController()
   args.downloads.add(leaving)
+  const ready = await waitWithSignal(BACKGROUND_STAGE_UPDATE_DELAY_MS, leaving.signal)
+  if (!ready) {
+    args.downloads.delete(leaving)
+    return
+  }
   const release = await store.claimUpdate(hostKey, opened.manifest.buildId)
   args.downloads.delete(leaving)
   if (release === null) {

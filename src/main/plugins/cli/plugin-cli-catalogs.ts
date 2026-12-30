@@ -1,29 +1,15 @@
+import type { PluginCliCatalogEntry } from '#shared/plugins/installation/plugin-cli-replies'
 import {
   buildPluginCatalogApprovalRequest,
   PluginCatalogApprovalRequiredError
-} from '../../../shared/plugins/approval/plugin-catalog-cli-approval'
-import {
-  PLUGIN_NOT_FOUND_CODE,
-  PluginCliError
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import { repeatedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
-import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
+} from '#shared/plugins/approval/plugin-catalog-cli-approval'
+import { PLUGIN_NOT_FOUND_CODE, PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
+import { repeatedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
+import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
 import type { PluginMarketplaceSourceState } from '../catalog/plugin-marketplace-projection'
 import { matchesCatalogSelector, type PluginCliCatalogs } from './plugin-cli-catalog-candidates'
 import { gitFailure, type PluginCliCandidateHost } from './plugin-cli-install-candidates'
 import { assertPluginSystemEnabled } from '../development/plugin-dev-folders'
-
-export type PluginCliCatalogEntry = {
-  id: string
-  url: string
-  ref: string
-  name: string | null
-  owner: string | null
-  official: boolean
-  fetchedAt: number | null
-  stale: boolean
-  error: string | null
-}
 
 type CatalogDeps = {
   catalogs: PluginCliCatalogs

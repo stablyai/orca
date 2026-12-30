@@ -1,6 +1,6 @@
 // Deferred downgrade coordination and stale-transition guards for pure-client paired servers.
 
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import type { RemoteServerLastSeenStore } from './remote-server-last-seen-store'
 import { hasRemoteClientCapability, statusIdentityOf } from './remote-server-layout-ownership-port'
@@ -239,7 +239,7 @@ export function classifyRemoteStatusDecision(
   clearRefused: () => void
 ): RemoteStatusDecision {
   if (snapshot.retired || snapshot.verification === 'blocked') {
-    return { kind: 'forget', retired: Boolean(snapshot.retired) }
+    return { kind: 'forget', retired: Boolean(snapshot.retired && !snapshot.heldAtLaunch) }
   }
   const identity = statusIdentityOf(snapshot)
   if (refused) {

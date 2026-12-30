@@ -11,7 +11,11 @@ import type { HostInstance, StyleProp, TextInputInstance, ViewStyle } from 'reac
 import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
-import { readMobileDictationAnchor } from '../../../../dictation/mobile-dictation-text-insertion'
+import type { MobileDictationDraftWriter } from '../../../../dictation/mobile-dictation-away-insert'
+import {
+  type MobileDictationAnchor,
+  readMobileDictationAnchor
+} from '../../../../dictation/mobile-dictation-text-insertion'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   MobileNativeChatComposerMic,
@@ -27,6 +31,10 @@ export type AskDictation = {
   /** Scope prefix per ask; each question step registers its own dictation destination under it. */
   scopePrefix: string
   activeQuestionKey: string | null
+  captureAway?: (
+    question: string,
+    anchor: MobileDictationAnchor | null
+  ) => MobileDictationDraftWriter
   disabled?: boolean
 }
 
@@ -100,10 +108,12 @@ export function AskOtherInput({
       }),
     [questionKey, singleLine]
   )
+  const captureAway = dictation?.captureAway
   const { preview, readSelection } = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value,
     insertDictation,
+    captureAway: captureAway ? (anchor) => captureAway(questionKey, anchor) : undefined,
     placeCaret
   })
 

@@ -1,9 +1,10 @@
 import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
+import { findProseUrlEnd } from '../../../../../src/shared/text/prose-url-boundary'
 import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
 import { SPELLED_ANGLE } from './markdown-spelled-angles'
 
-const BARE_URL_BODY = /[^\s<>]*/y
+const BARE_URL_END = new RegExp(`[\\s<>]|${SPELLED_ANGLE.source}`, 'gi')
 const SPELLED_ANGLE_AT = new RegExp(SPELLED_ANGLE, 'iy')
 
 /** Monotonic search cursor tuple `[pos, noMatchFrom]` so failed image/link scans never rescan the same suffix. */
@@ -234,11 +235,26 @@ const SENTENCE_PUNCTUATION = '!"\'*,.:;?_~'
  * Where the link of a bare URL ends, given the URL as the reader shows it: before trailing sentence punctuation
  * and unmatched closing brackets, as GFM reads it. A URL left with no address, or one that cannot be saved bare, stays whole.
  */
-export function bareUrlLinkEnd(url: string): number {
+export function bareUrlLinkEnd(markedUrl: string): number {
+  // The serializer's tail marker is not part of the host or path.
+  const url = markedUrl.replace(/^(https?:\/\/)\0\d+\//, '$1')
+  if (/[\s<]/.test(url)) {
+    return markedUrl.length
+  }
+  const proseEnd = findProseUrlEnd(url)
+  const end =
+    (proseEnd === -1 ? null : addressEnd(url, proseEnd)) ??
+    addressEnd(url, url.length) ??
+    url.length
+  return end + markedUrl.length - url.length
+}
+
+/** Where the address ends, without the punctuation just before `end`, or null when none is left. */
+function addressEnd(url: string, end: number): number | null {
   const schemeEnd = url.indexOf('//') + 2
   let parens = 0
   let brackets = 0
-  for (let i = schemeEnd; i < url.length; i++) {
+  for (let i = schemeEnd; i < end; i++) {
     const code = url.charCodeAt(i)
     if (code === 40 || code === 41) {
       parens += code === 40 ? 1 : -1
@@ -246,7 +262,6 @@ export function bareUrlLinkEnd(url: string): number {
       brackets += code === 91 ? 1 : -1
     }
   }
-  let end = url.length
   while (end > schemeEnd) {
     const code = url.charCodeAt(end - 1)
     if (code === 41 /* ) */) {
@@ -274,10 +289,10 @@ export function bareUrlLinkEnd(url: string): number {
   const noAddress =
     end === schemeEnd ||
     (url.charCodeAt(schemeEnd) === 0 && /^\0*$/.test(url.slice(schemeEnd, end)))
-  return noAddress || (end < url.length && /[\s<]/.test(url)) ? url.length : end
+  return noAddress ? null : end
 }
 
-// Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
+// Fast native regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
 // A `<` or `>` ends the URL however it is spelled.
 export function scanUrl(
   text: string,
@@ -285,11 +300,8 @@ export function scanUrl(
   canCloseAt: ((char: '*' | '_' | '~', start: number, end: number) => boolean) | null
 ): number {
   if (!canCloseAt) {
-    BARE_URL_BODY.lastIndex = schemeEnd
-    BARE_URL_BODY.exec(text)
-    const end = BARE_URL_BODY.lastIndex
-    const angle = text.slice(schemeEnd, end).search(SPELLED_ANGLE)
-    return angle === -1 ? end : schemeEnd + angle
+    BARE_URL_END.lastIndex = schemeEnd
+    return BARE_URL_END.exec(text)?.index ?? text.length
   }
   for (let i = schemeEnd; i < text.length;) {
     const code = text.charCodeAt(i)

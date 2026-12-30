@@ -9,7 +9,7 @@ import { DaemonServer } from '../../daemon/server/daemon-server'
 import { getDaemonSocketPath } from '../../daemon/launch/daemon-spawner'
 import { installProviderRelayRoute } from '../../provider-relay/provider-relay-route'
 import { BotToolRelay } from './bot-tool-relay'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 
 // Windows relays only where the app made the daemon's relay folder (under userData) owner-only.
 const userData = mkdtempSync(join(tmpdir(), 'tool-relay-fronts-user-'))

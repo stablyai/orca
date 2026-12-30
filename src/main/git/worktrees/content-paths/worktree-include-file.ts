@@ -5,7 +5,9 @@ import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options
 import { decodeTextWithByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import {
+  expandAroundLinkedWorktrees,
   listWorktreeIncludePatternCandidates,
+  patternArgumentsFit,
   withoutLinkedWorktrees
 } from './worktree-include-patterns'
 import { getSafeRelativePath } from './worktree-symlink-detection'
@@ -76,11 +78,15 @@ async function readWorktreeIncludeFile(repoPath: string): Promise<string | null>
   }
 }
 
+function escapeGitignoreGlob(path: string): string {
+  return path.replace(/[\\*?[]/g, '\\$&')
+}
+
 async function resolveLiterals(
   repoPath: string,
   literals: string[],
   options: GitRuntimeOptions
-): Promise<string[]> {
+): Promise<{ paths: string[]; folderPatterns: string[] }> {
   const candidates: string[] = []
   for (const entry of literals) {
     if (candidates.length >= WORKTREE_INCLUDE_MAX_ENTRIES) {
@@ -96,35 +102,61 @@ async function resolveLiterals(
     candidates.push(entry)
   }
   if (candidates.length === 0) {
-    return []
+    return { paths: [], folderPatterns: [] }
   }
 
-  const existence = await mapWithConcurrency(
-    candidates,
-    WORKTREE_INCLUDE_PATH_STAT_CONCURRENCY,
-    async (relativePath) => {
-      try {
-        await lstat(join(repoPath, relativePath))
-        return relativePath
-      } catch {
-        return null
-      }
+  const existence = await mapWithConcurrency<
+    string,
+    { relativePath: string; isDirectory: boolean } | null
+  >(candidates, WORKTREE_INCLUDE_PATH_STAT_CONCURRENCY, async (relativePath) => {
+    try {
+      const stats = await lstat(join(repoPath, relativePath))
+      return { relativePath, isDirectory: stats.isDirectory() }
+    } catch {
+      return null
     }
+  })
+  const existing = existence.filter(
+    (entry): entry is { relativePath: string; isDirectory: boolean } => entry !== null
   )
-  const existing = existence.filter((relativePath): relativePath is string => relativePath !== null)
   if (existing.length === 0) {
-    return []
+    return { paths: [], folderPatterns: [] }
   }
 
   // Copying unignored paths would introduce spurious worktree diffs.
-  const ignored = new Set(await checkIgnoredPaths(repoPath, existing, options))
-  return existing.filter((relativePath) => ignored.has(relativePath)).sort()
+  const ignored = new Set(
+    await checkIgnoredPaths(
+      repoPath,
+      existing.map(({ relativePath }) => relativePath),
+      options
+    )
+  )
+  const copyable = existing
+    .filter(({ relativePath }) => ignored.has(relativePath))
+    .map(({ relativePath }) => relativePath)
+    .sort()
+  // A folder line also covers the ignored files inside a folder Git does not ignore as a whole.
+  const folderPatterns = existing
+    .filter(({ relativePath, isDirectory }) => isDirectory && !ignored.has(relativePath))
+    .map(({ relativePath }) => `/${escapeGitignoreGlob(relativePath)}/**`)
+    .sort()
+  try {
+    return {
+      paths: await expandAroundLinkedWorktrees(repoPath, copyable),
+      folderPatterns
+    }
+  } catch (error) {
+    // Unreadable worktree records must not cost the user files such as `.env`.
+    console.warn('[worktree-include] Failed to look for linked worktrees:', error)
+    return { paths: copyable, folderPatterns }
+  }
 }
 
 async function resolvePatterns(
   repoPath: string,
   patterns: string[],
-  literalPaths: string[],
+  listedPaths: string[],
+  limit: number,
   options: GitRuntimeOptions
 ): Promise<string[]> {
   if (!patterns.some((pattern) => !pattern.startsWith('!'))) {
@@ -134,7 +166,7 @@ async function resolvePatterns(
     const matches = await listWorktreeIncludePatternCandidates(
       repoPath,
       patterns,
-      literalPaths,
+      listedPaths,
       options
     )
     const candidates = matches
@@ -144,21 +176,51 @@ async function resolvePatterns(
         return isSafeIncludePath(path) && safePath.safe && safePath.rel === path
       })
       .sort()
-    const copyable = await withoutLinkedWorktrees(
-      repoPath,
-      candidates,
-      WORKTREE_INCLUDE_MAX_PATTERN_MATCHES + 1
-    )
-    if (copyable.length > WORKTREE_INCLUDE_MAX_PATTERN_MATCHES) {
+    const copyable = await withoutLinkedWorktrees(repoPath, candidates, limit + 1)
+    if (copyable.length > limit) {
       console.warn(
         `[worktree-include] ${WORKTREE_INCLUDE_FILE} patterns match more than ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES} paths; copying the first ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES}`
       )
     }
-    return copyable.slice(0, WORKTREE_INCLUDE_MAX_PATTERN_MATCHES)
+    return copyable.slice(0, limit)
   } catch (error) {
     // A bad pattern must not cost the user their literal entries.
     console.warn(`[worktree-include] Failed to match ${WORKTREE_INCLUDE_FILE} patterns:`, error)
     return []
+  }
+}
+
+/** Ignored paths the `!` lines name, or null when they cannot be listed. */
+async function listExcludedPaths(
+  repoPath: string,
+  patterns: readonly string[],
+  folderPatterns: readonly string[],
+  options: GitRuntimeOptions
+): Promise<string[] | null> {
+  const exclusions = patterns
+    .filter((pattern) => pattern.startsWith('!'))
+    .map((pattern) => pattern.slice(1).replace(/^!/, '\\!'))
+    .filter(Boolean)
+  if (exclusions.length === 0) {
+    return []
+  }
+  if (!patternArgumentsFit(exclusions)) {
+    console.warn(
+      `[worktree-include] Skipping literal folder contents: excluded ${WORKTREE_INCLUDE_FILE} patterns are too long to pass to git`
+    )
+    return null
+  }
+  try {
+    return await listWorktreeIncludePatternCandidates(repoPath, exclusions, [], options, [
+      ...exclusions,
+      ...folderPatterns
+    ])
+  } catch (error) {
+    console.warn(
+      `[worktree-include] Failed to list excluded ${WORKTREE_INCLUDE_FILE} paths:`,
+      error
+    )
+    return null
   }
 }
 
@@ -174,10 +236,36 @@ export async function resolveWorktreeIncludePaths(
     }
 
     const { literals, patterns } = parseWorktreeIncludeFile(content)
-    const literalPaths = await resolveLiterals(repoPath, literals, options)
-    const patternPaths = await resolvePatterns(repoPath, patterns, literalPaths, options)
-    // Literal entries go first so a broad pattern cannot use up their copy budget.
-    return [...literalPaths, ...patternPaths]
+    const { paths: literalPaths, folderPatterns } = await resolveLiterals(
+      repoPath,
+      literals,
+      options
+    )
+    const [patternPaths, excludedPaths] = await Promise.all([
+      resolvePatterns(
+        repoPath,
+        patterns,
+        literalPaths,
+        WORKTREE_INCLUDE_MAX_PATTERN_MATCHES,
+        options
+      ),
+      // Git cannot exclude a file below a folder that already matched, so `!` lines are listed on their own.
+      folderPatterns.length > 0
+        ? listExcludedPaths(repoPath, patterns, folderPatterns, options)
+        : null
+    ])
+    if (excludedPaths === null) {
+      return [...literalPaths, ...patternPaths]
+    }
+    const folderPaths = await resolvePatterns(
+      repoPath,
+      folderPatterns,
+      [...literalPaths, ...patternPaths, ...excludedPaths],
+      WORKTREE_INCLUDE_MAX_PATTERN_MATCHES - patternPaths.length,
+      options
+    )
+    // Broader entries go last so they cannot use up the match limit or copy budget of narrower ones.
+    return [...literalPaths, ...patternPaths, ...folderPaths]
   } catch (error) {
     console.warn(`[worktree-include] Failed to resolve ${WORKTREE_INCLUDE_FILE} paths:`, error)
     return []

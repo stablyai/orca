@@ -149,11 +149,15 @@ export function useSourceControlRecoveryAi({
   )
 
   return {
-    isLaunchingCommitFailureAgent,
-    isLaunchingPushFailureAgent,
-    commitFailureRecoveryPrompt,
-    pushFailureRecoveryPrompt: pushRecoveryPrompt,
-    handleFixCommitFailureWithAI,
-    handleFixPushFailureWithAI
+    commitFailureFix: {
+      prompt: commitFailureRecoveryPrompt,
+      isLaunching: isLaunchingCommitFailureAgent,
+      launch: handleFixCommitFailureWithAI
+    },
+    pushFailureFix: {
+      prompt: pushRecoveryPrompt,
+      isLaunching: isLaunchingPushFailureAgent,
+      launch: handleFixPushFailureWithAI
+    }
   }
 }

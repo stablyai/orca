@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connector-prompt-contract'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { CONNECTOR_PROMPT_LIMITS } from '#shared/connector-prompt-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import type { ConversationChat } from '../external-conversations/external-conversation-chat'
 import {
@@ -95,4 +95,88 @@ describe('prompt ids longer than the cloud takes', () => {
       expect.objectContaining({ itemId: LONG_ID, optionId: LONG_OPTION })
     )
   })
+})
+
+it('lists what each choice means without losing a later question to the size limit', () => {
+  const choices = (meaning: string) =>
+    ['Red shed', 'Blue shed'].map((label, i) => ({ id: `o${i}`, label, description: meaning }))
+  const ask = (source: ExternalConversationLink['source'], ...meanings: string[]) => {
+    const questions = meanings.map((meaning, i) => ({
+      id: `q${i}`,
+      question: `Which shed for garden ${i + 1}?`,
+      multiSelect: false,
+      options: choices(meaning)
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat stub with only the open prompt.
+    const chat = {
+      publishedWork: () => ({
+        actionablePrompts: [{ itemId: 'ask-1', revision: 1, body: { kind: 'question', questions } }]
+      })
+    } as unknown as ConversationChat
+    return pendingChatPrompt(chat, { ...link, source, bot: { kind: 'bot', botId: 'garden' } })
+  }
+  const listed =
+    'Which shed for garden 1?\n\n\u2022 Red shed: Holds the mower.\n\u2022 Blue shed: Holds the mower.'
+  expect(ask('slack', 'Holds the mower.')).toMatchObject({ kind: 'question', question: listed })
+  expect(ask('github', 'Holds the mower.')).toMatchObject({ question: 'Which shed for garden 1?' })
+
+  const long = '\u5de5\u5177 '.repeat(300)
+  const several = ask('slack', long, long, long, long)
+  const text = several?.kind === 'unsupported' ? (several.text ?? '') : ''
+  expect(Buffer.byteLength(text)).toBeLessThanOrEqual(1500)
+  expect(text.match(/\u2022 (?:Red|Blue) shed: \u5de5.*\u2026$/gmu)).toHaveLength(8)
+  expect(text).toContain('4. Which shed for garden 4?')
+})
+
+it('passes on what the person typed for a pick-several question, never as listed picks', async () => {
+  const tools = ['Rake', 'Spade', 'Hose'].map((label, i) => ({ id: `o${i + 1}`, label }))
+  const reply = async (
+    text: string,
+    source: ExternalConversationLink['source'],
+    ownWords?: { freeTextQuestionId: string },
+    asked = 'Which tools?',
+    options = tools
+  ) => {
+    const question = { id: 'q1', question: asked, multiSelect: true, options, ...ownWords }
+    const item = { itemId: 'ask-1', revision: 1, body: { kind: 'question', questions: [question] } }
+    const respondToPrompt = vi.fn(async (_caller: unknown, _fields: unknown) => ({ ok: true }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat stub with only the open prompt.
+    const chat = {
+      deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+      publishedWork: () => ({ actionablePrompts: [item] }),
+      currentWork: async () => ({ actionablePrompts: () => [item] }),
+      mutations: { respondToPrompt }
+    } as unknown as ConversationChat
+    const at = { ...link, source, bot: { kind: 'bot' as const, botId: 'garden' } }
+    const { signal } = new AbortController()
+    const result = await answerChatPrompt(chat, at, { promptId: 'ask-1', text, signal })
+    const [sent] = respondToPrompt.mock.calls
+    return { prompt: pendingChatPrompt(chat, at), result, sent: sent?.[1] }
+  }
+  const ownWords = { freeTextQuestionId: 'q1' }
+  const local = await reply('1, 9', 'telegram', ownWords)
+  expect(local.prompt).toMatchObject({
+    byReply: true,
+    text: 'Which tools?\n1. Rake\n2. Spade\n3. Hose'
+  })
+  expect(local.sent).toMatchObject({
+    answers: [{ questionId: 'q1', optionIds: [], other: '1, 9' }]
+  })
+  // A list cut off before its end offers no typing, and neither would an agent store a huge answer.
+  const cut = await reply('3', 'telegram', ownWords, 'Which tools? '.repeat(115))
+  expect(cut.prompt).not.toHaveProperty('byReply')
+  // Nor does a question without words, whose card says to open Orca.
+  expect((await reply('x', 'lark', ownWords, ' ', [])).prompt).not.toHaveProperty('byReply')
+  expect((await reply('x'.repeat(64 * 1024 + 1), 'lark', ownWords)).sent).toBeUndefined()
+
+  // Slack's replies are read in the cloud, and some agents take only listed picks: answered in Orca.
+  for (const inOrca of [await reply('1, 3', 'slack', ownWords), await reply('1, 3', 'telegram')]) {
+    expect(inOrca.prompt).toEqual({
+      kind: 'unsupported',
+      promptId: 'ask-1',
+      text: 'Which tools?\nRake\nSpade\nHose'
+    })
+    expect(inOrca.result).toEqual({ outcome: 'refused', reason: 'option_not_offered' })
+    expect(inOrca.sent).toBeUndefined()
+  }
 })

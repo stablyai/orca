@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   deleteIpynbCell,
+  insertIpynbCell,
   moveIpynbCell,
+  restoreIpynbCell,
   updateIpynbCellKind,
   updateIpynbCellRun,
   updateIpynbCellSource,
-  withIpynbCellIds
+  withIpynbCellIds,
+  type DeletedIpynbCell
 } from './ipynb-cell-mutations'
 import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { BYTE_ORDER_MARK } from '../../../../../../shared/text/byte-order-mark'
@@ -77,6 +80,28 @@ it('preserves every byte outside the edited cell source, including exact numbers
   }`
   const edited = updateIpynbCellSource(content, 0, 'changed')
   expect(edited).toBe(content.replace('["old"]', '["changed"]'))
+})
+
+it('puts a deleted cell back byte for byte, beside its neighbor and among later edits', () => {
+  const trained = String.raw`{"cell_type":"code","id":"train","metadata":{"scale":2.0,"id":12345678901234567890},
+    "execution_count":7,"source":["fit()"],"outputs":[{"output_type":"stream","text":["]}\\"]}]}`
+  const before = `{"nbformat":4,"nbformat_minor":5,"metadata":{},"cells":[
+    {"cell_type":"markdown","id":"title","metadata":{},"source":["# Title"]},
+    {"cell_type":"code","id":"load","metadata":{},"source":["load()"],"outputs":[],"execution_count":1},
+    ${trained},
+    {"cell_type":"raw","id":"end","metadata":{},"source":["end"]}
+  ]}`
+  const deleted: DeletedIpynbCell[] = []
+  let content = deleteIpynbCell(before, 2, (cell) => deleted.push(cell))
+  content = moveIpynbCell(insertIpynbCell(content, 0, 'markdown'), 2, 1)
+  content = updateIpynbCellSource(content, 3, 'load(all)')
+  content = updateIpynbCellRun(content, 3, [{ output_type: 'stream', text: 'loaded' }], 8)
+  const restored = restoreIpynbCell(content, deleted[0])
+
+  expect(restored).toContain(trained)
+  const { cells } = parseIpynb(restored)
+  expect(cells.map((cell) => cell.source)).toEqual(['', '# Title', 'end', 'load(all)', 'fit()'])
+  expect(cells[3].outputs).toEqual([{ kind: 'stream', name: 'stdout', text: 'loaded' }])
 })
 
 describe('cells protected by editable/deletable metadata', () => {

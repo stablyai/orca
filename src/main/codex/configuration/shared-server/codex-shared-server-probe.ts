@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { codexDaemonSocketPath } from './codex-daemon-socket-path-guard'
 import { probeLocalSocket, type LocalSocketState } from '../../../network/local-socket-probe'
 import { readWindowsProcessCreationTime } from '../../../windows/windows-process-table'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 export type CodexSharedServerState = LocalSocketState
 

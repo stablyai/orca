@@ -2,8 +2,8 @@ import { afterEach, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { buildDispatchPreamble } from '../../orchestration/workers/launch/worker-dispatch-preamble'
-import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { readTerminalComposerTypedText } from '../../../../shared/terminal/input/terminal-composer-draft'
+import { isHeldAgentPromptDraft } from '#shared/agent-launch/startup/agent-prompt-injection'
+import { readTerminalComposerTypedText } from '#shared/terminal/input/terminal-composer-draft'
 
 // The spec behind the stuck Windows Codex 0.172.0 screen in #51750; its head was scrolled off.
 const SPEC = `# Codex 中文多行说明书派发复现

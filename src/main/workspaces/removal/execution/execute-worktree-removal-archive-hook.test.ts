@@ -7,9 +7,9 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { WorktreeArchiveHookFailedError } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { Repo } from '#shared/repository/repo-types'
+import { WorktreeArchiveHookFailedError } from '#shared/worktree/removal/archive-hook-removal-gate'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -83,12 +83,17 @@ function makeCtx(
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({ finish: opts.onGateFinish ?? asyncNoop }),
-      closeFileWatchersForRemoval: asyncNoop,
-      stopTerminalsForWorktree: async () => ({ stopped: 0 }),
-      clearOptimisticReconcileToken: noop,
-      parts: { workspaceRemoval: { publishWorktreeRemovalChange: noop } },
-      releaseRemovedWorktreeHostSessions: noop
+      parts: {
+        browser: { releaseRemovedWorktreeHostSessions: noop },
+        commands: {
+          acquireFileWatcherRemoval: async () => ({ finish: opts.onGateFinish ?? asyncNoop }),
+          closeFileWatchersForRemoval: asyncNoop
+        },
+        ptyHost: { getPtyLivenessVerdict: () => null },
+        stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: noop },
+        workspaceRemoval: { publishWorktreeRemovalChange: noop }
+      }
     }
   } as unknown as WorktreeRemovalContext
 }

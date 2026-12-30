@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslUncDirectoryExistsAsync } from '../../wsl/filesystem/unc-path-access'
 import { wslMappedDriveDistroForPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'

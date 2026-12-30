@@ -38,6 +38,8 @@ function baseState(overrides: Partial<ExtendedFrameState> = {}): ExtendedFrameSt
     pendingStartupByTabId: {},
     openFiles: [],
     browserPagesByWorkspace: {},
+    browserAnnotationsByPageId: {},
+    browserAnnotationMarkerIdsByPageId: {},
     remoteBrowserPageHandlesByPageId: {},
     ...overrides
   }

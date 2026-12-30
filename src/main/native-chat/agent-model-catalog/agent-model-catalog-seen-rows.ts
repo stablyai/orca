@@ -1,6 +1,6 @@
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
-import { keepsRicherAgentModelListing } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { keepsRicherAgentModelListing } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 /** How soon a read lists again after a probe that lacked rows this process saw. */
 export const AGENT_MODEL_CATALOG_SHORT_LISTING_RELIST_MS = 5 * 60 * 1000

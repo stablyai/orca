@@ -1,5 +1,5 @@
 import type { DaemonEvent } from '../protocol/daemon-stream-events'
-import { trackDaemonBusyReply } from '../../runtime/bun-aot-helper-session-health'
+import { trackDaemonBusyReply } from '../../bun-runtime/bun-aot-helper-session-health'
 import { helperForDaemon } from './daemon-runtime-health'
 
 const BURST_CHARS = 256 * 1024
@@ -14,10 +14,10 @@ type DaemonClient = {
   request<T>(type: 'ping', payload: undefined, timeoutMs: number): Promise<T>
 }
 
-/** Listens for as long as the client lives. */
-export function meterDaemonBusyReply(client: DaemonClient): void {
+/** A chat relay can keep the client alive after its terminals move. */
+export function meterDaemonBusyReply(client: DaemonClient): () => void {
   const meter = new DaemonBusyReplyMeter(client)
-  client.onEvent((raw) => {
+  return client.onEvent((raw) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the client parsed it as a daemon event.
     const event = raw as DaemonEvent
     if (event.type === 'event' && event.event === 'data') {

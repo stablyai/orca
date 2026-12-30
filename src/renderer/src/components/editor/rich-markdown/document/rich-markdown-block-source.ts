@@ -4,6 +4,7 @@ import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-tr
 import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays, type ChangeObject } from 'diff'
+import { keepLoadedCodeEmphasis } from './rich-markdown-code-emphasis'
 import { joinsParagraphs, misplacesText } from './rich-markdown-paragraph-joins'
 import {
   parse,
@@ -48,6 +49,7 @@ export function mergeRichMarkdownSource(editor: Editor, originalSource: string):
       (deadline ??= performance.now() + MERGE_DIFF_TIME_LIMIT_MS) - performance.now()
     const unsplit = parse(editor, context, toLf(originalSource))
     const original = splitSoftBreakParagraphs(unsplit)
+    keepLoadedCodeEmphasis(original)
     const baseCanonical = context.serialize(original)
     if (edited === baseCanonical) {
       return originalSource
@@ -166,7 +168,7 @@ function reconcileBlock(
         originalSource: previous.source,
         baseCanonical: canonical,
         edited: block.source,
-        roundTrip: roundTrip ?? (() => block.source),
+        roundTrip,
         timeLeft
       })
 }
@@ -198,10 +200,15 @@ export function reconcileRichMarkdownBlockSource(
     }
     context.baseline = baseline
     const document = getRichMarkdownSerializationDocument(editor)
+    let editAsReopened: ProseMirrorNode | undefined
+    const reopenEdit = (): ProseMirrorNode => (editAsReopened ??= parse(editor, context, edited))
     const current =
       'proves' in proof
         ? readCanonicalBlocks(editor, context, edited, document)
-        : readSourceDocument(editor, context, edited, document)?.blocks
+        : (
+            readSourceDocument(editor, context, edited, document) ??
+            readSourceDocument(editor, context, edited, reopenEdit())
+          )?.blocks
     if (!current) {
       return null
     }
@@ -242,6 +249,11 @@ export function reconcileRichMarkdownBlockSource(
         blocks[index] = { ...blocks[index], separator }
       }
     }
+    // Whitespace that a file cannot hold is lost in the canonical edit, too.
+    const opensLikeEdit = (source: string): boolean => {
+      const reopened = parse(editor, context, source)
+      return reopensAsShown(reopened, document) || reopened.eq(reopenEdit())
+    }
     let rejected: string | undefined
     // Validate the assembled document, including cross-block reference and delimiter interactions.
     const prove = (): string | null => {
@@ -249,9 +261,7 @@ export function reconcileRichMarkdownBlockSource(
         baseline.leading + blocks.map((block) => block.source + block.separator).join('')
       const isProved =
         candidate !== rejected &&
-        ('proves' in proof
-          ? proof.proves(candidate)
-          : reopensAsShown(parse(editor, context, candidate), document))
+        ('proves' in proof ? proof.proves(candidate) : opensLikeEdit(candidate))
       rejected = candidate
       return isProved ? candidate : null
     }
@@ -269,7 +279,7 @@ export function reconcileRichMarkdownBlockSource(
       }
       candidate = prove()
     }
-    if (candidate === null && 'proves' in proof) {
+    if (candidate === null) {
       for (const [index, source] of canonicalSources) {
         blocks[index] = { ...blocks[index], source }
       }

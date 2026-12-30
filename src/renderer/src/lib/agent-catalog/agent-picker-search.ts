@@ -18,32 +18,6 @@ function isAgentPickerQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export function getAgentPickerCommandValue({
-  blankValue,
-  blankMatchesQuery,
-  currentValue,
-  filteredAgents,
-  rawQuery
-}: {
-  blankValue: string
-  blankMatchesQuery: boolean
-  currentValue: AgentCatalogEntry['id'] | null
-  filteredAgents: readonly AgentCatalogEntry[]
-  rawQuery: string
-}): string {
-  const query = getAgentPickerSearchQuery(rawQuery)
-  if (query === null) {
-    return ''
-  }
-  if (!query) {
-    return currentValue ?? blankValue
-  }
-  if (blankMatchesQuery) {
-    return blankValue
-  }
-  return filteredAgents[0]?.id ?? ''
-}
-
 export function searchAgentPickerEntries(
   agents: readonly AgentCatalogEntry[],
   rawQuery: string
@@ -89,13 +63,14 @@ export function agentPickerBlankTerminalMatches(rawQuery: string): boolean {
 }
 
 function scoreAgent(agent: AgentCatalogEntry, query: string): number {
-  if (normalizeSearchText(agent.cmd) === query) {
+  const cmd = agent.searchCmd ?? agent.cmd
+  if (normalizeSearchText(cmd) === query) {
     return -1
   }
   return Math.min(
     scoreCandidate(query, agent.label, 0),
     scoreCandidate(query, agent.id, 600, 1),
-    scoreCandidate(query, agent.cmd, 650, 2),
+    scoreCandidate(query, cmd, 650, 2),
     ...(agent.searchAliases ?? []).map((alias) => scoreCandidate(query, alias, 650, 2))
   )
 }

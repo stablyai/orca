@@ -1,4 +1,5 @@
-import type { ChildProcess, ForkOptions, Serializable, SpawnOptions } from 'node:child_process'
+import type { ChildProcess, Serializable, SpawnOptions } from 'node:child_process'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import {
   decodeStructuredValue,
   encodeStructuredValue
@@ -21,7 +22,8 @@ import {
   PROXY_ENV_KEYS,
   PROXY_ENVIRONMENT_KEYS,
   SYSTEM_PROXY_LOOPBACK_BYPASS,
-  withDefaultHttpProxyScheme
+  withDefaultHttpProxyScheme,
+  withExplicitProxyPort
 } from '../../../../shared/network/network-proxy'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
@@ -33,21 +35,22 @@ import {
   PLUGIN_WORKER_PARENT_WATCHDOG_FD
 } from '../child-runtime/plugin-worker-parent-watchdog'
 
-export const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
+const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
 
-export function pluginWorkerForkOptions(
+export function pluginWorkerLaunchOptions(
   env: NodeJS.ProcessEnv,
-  electron = process.versions.electron !== undefined
-): ForkOptions {
-  if (process.platform !== 'win32' || !electron) {
+  electronFork = process.versions.electron !== undefined,
+  backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
+): Pick<SpawnOptions, 'env' | 'stdio' | 'detached'> {
+  const windows = process.platform === 'win32'
+  // Electron workers can leave libuv's job without detaching a hidden Windows console.
+  if (windows ? !electronFork : !backend) {
     return { env, stdio: pluginWorkerStdio }
   }
-  // Electron workers can leave libuv's job without detaching a hidden Windows console.
-  // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
   return {
-    detached: true,
-    stdio: [...pluginWorkerStdio, 'overlapped'],
-    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: '1' }
+    detached: windows,
+    stdio: [...pluginWorkerStdio, windows ? 'overlapped' : 'pipe'],
+    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: backend ? 'backend' : '1' }
   }
 }
 
@@ -123,12 +126,7 @@ function workerProxyUrl(key: string, value: string): string | undefined {
   }
   // Bun throws on a SOCKS URL here, and Node exits on a value without a scheme or with a path.
   const proxyUrl = normalizeProxyUrl(withDefaultHttpProxyScheme(value.trim())).value
-  if (!/^https?:/.test(proxyUrl)) {
-    return undefined
-  }
-  // Normalizing drops a default port, and curl reads an http proxy without one as port 1080.
-  const defaultPort = proxyUrl.startsWith('https:') ? 443 : 80
-  return /:\d+$/.test(proxyUrl) ? proxyUrl : `${proxyUrl}:${defaultPort}`
+  return /^https?:/.test(proxyUrl) ? withExplicitProxyPort(proxyUrl) : undefined
 }
 
 /** Keeps a worker's own localhost servers off the inherited proxy. */

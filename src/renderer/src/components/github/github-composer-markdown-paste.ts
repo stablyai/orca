@@ -1,6 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
 import type { Editor, JSONContent } from '@tiptap/react'
-import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
 import { Slice, type Fragment, type Node, type ResolvedPos } from '@tiptap/pm/model'
 import { cellAround } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
@@ -11,6 +10,7 @@ import {
   KNOWN_MARKDOWN_HTML_TAG_NAMES,
   stripMarkdownCode
 } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
+import { ORDERED_LIST_MARKER_PATTERN } from '@/components/editor/rich-markdown/lists/rich-markdown-ordered-list-lines'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
@@ -156,20 +156,16 @@ function cutsTaskText(list: string): boolean {
   })
 }
 
-/** Whether the reader drops text of a table (cells beyond the header's, or the line below it) or of
- *  a task, or moves a line of a numbered list. */
+/** Whether the reader drops text of a table (cells beyond the header's) or of a task, or moves a
+ *  line of a numbered list. */
 function misreadsBlock(token: unknown): boolean {
   if (typeof token !== 'object' || token === null) {
     return false
   }
   if ('type' in token && token.type === 'table' && 'raw' in token && 'header' in token) {
     const columns = Array.isArray(token.header) ? token.header.length : 0
-    // Mitigation: Tiptap's tokenizer swallows the line below a table with a pipe in a code span.
-    const keptRows = 'rows' in token && Array.isArray(token.rows) ? token.rows.length : 0
     const rows = String(token.raw).trimEnd().split('\n').slice(2)
-    return (
-      rows.length > keptRows || rows.some((row) => splitTableCells(row.trim()).length > columns)
-    )
+    return rows.some((row) => splitTableCells(row.trim()).length > columns)
   }
   if ('raw' in token) {
     const raw = String(token.raw)

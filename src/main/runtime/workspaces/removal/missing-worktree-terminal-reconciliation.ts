@@ -75,7 +75,7 @@ export async function stopMissingWorktreeTerminals(
         MISSING_WORKTREE_TEARDOWN_CONCURRENCY,
         async (worktreeId) => {
           try {
-            await deps.runtime.stopTerminalsForWorktree(worktreeId, {
+            await deps.runtime.parts.stops.stopTerminalsForWorktree(worktreeId, {
               list: 'every',
               stopPty: deps.stopPty,
               resolvedWorktreeId: worktreeId,

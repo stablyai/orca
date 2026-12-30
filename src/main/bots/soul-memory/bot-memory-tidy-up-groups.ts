@@ -1,5 +1,5 @@
 // The copies of each fact a tidy-up takes out, checked against MEMORY.md as it is when it writes.
-import { botMemoryLineKey } from '../../../shared/bot-memory-lines'
+import { botMemoryLineKey } from '#shared/bot-memory-lines'
 
 /** Whether `file` still has exactly `groups`' lines for each fact, as written: a copy added,
  *  undated or rewritten since the run read the file means it must not take them. */

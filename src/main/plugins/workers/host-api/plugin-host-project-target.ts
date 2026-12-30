@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   getRepoExecutionHostId,
   normalizeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 

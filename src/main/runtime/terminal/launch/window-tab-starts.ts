@@ -59,7 +59,7 @@ export class WindowTabStarts {
     const draftNotPasted = (draft: { agent: TuiAgent }): void =>
       this.host
         .getNotifier()
-        ?.startupDraftNotPasted?.({ worktreeId, tabId: pane.tabId, agent: draft.agent })
+        ?.startupDraftNotPasted({ worktreeId, tabId: pane.tabId, agent: draft.agent })
     const run = (): Promise<RuntimeTerminalCreate> =>
       startWindowTabWithInputs(
         {

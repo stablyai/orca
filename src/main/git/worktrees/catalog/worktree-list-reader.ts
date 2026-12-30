@@ -1,3 +1,9 @@
+import { join } from 'node:path'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import {
+  readAdminRefFile,
+  UNRESOLVED_HEAD_REF
+} from '#shared/git/worktrees/git-worktree-ref-reader'
 import { resolveRuntimePath } from '../../../../shared/file-access/cross-platform-path'
 import { annotateWorktreeLocksFromAdmin } from '../../../../shared/git/worktrees/git-worktree-admin'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -11,7 +17,11 @@ import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/ho
 import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-import { WORKTREE_LIST_TIMEOUT_MS, gitExecOptions } from '../worktree-operation-options'
+import {
+  WORKTREE_LIST_TIMEOUT_MS,
+  getErrorCode,
+  gitExecOptions
+} from '../worktree-operation-options'
 import {
   areWorktreePathsEqual,
   resolveRevParsePath,
@@ -132,6 +142,39 @@ export async function readRepoCommonDirFromGit(
   }
 }
 
+export async function readWorktreeAdminHead(
+  adminDir: string,
+  options: GitWorktreeExecOptions
+): Promise<string | undefined> {
+  const head = await readAdminRefFile(join(adminDir, 'HEAD'), options.signal)
+  if (head.kind === 'missing' && !head.directory) {
+    return undefined
+  }
+  if (head.kind === 'missing' || (head.kind === 'unresolved' && !head.invalidEncoding)) {
+    throw new Error('Cannot verify the registered worktree HEAD.')
+  }
+  if (head.kind === 'value' && head.value !== UNRESOLVED_HEAD_REF) {
+    return head.value
+  }
+  // Ask Git about reftable placeholders and non-UTF-8 branch names, even after the checkout vanishes.
+  const execOptions = gitExecOptions(adminDir, options)
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['--git-dir=.', 'symbolic-ref', '--quiet', 'HEAD'],
+      execOptions
+    )
+    return `ref: ${stdout.replace(/\r?\n$/, '')}`
+  } catch (error) {
+    throwIfSignalAborted(options.signal)
+    if (getErrorCode(error) !== '1') {
+      throw error
+    }
+  }
+  return (
+    await gitExecFileAsync(['--git-dir=.', 'rev-parse', '--verify', 'HEAD'], execOptions)
+  ).stdout.trim()
+}
+
 /** Detached HEAD returns undefined. */
 export async function readCheckedOutBranchRef(
   worktreePath: string,
@@ -142,7 +185,7 @@ export async function readCheckedOutBranchRef(
       ['symbolic-ref', '--quiet', 'HEAD'],
       gitExecOptions(worktreePath, options)
     )
-    return stdout.trim() || undefined
+    return stdout.replace(/\r?\n$/, '') || undefined
   } catch {
     return undefined
   }

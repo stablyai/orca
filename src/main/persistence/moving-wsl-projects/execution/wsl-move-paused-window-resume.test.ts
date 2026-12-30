@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 
 const distro = vi.hoisted(() => ({ running: true }))

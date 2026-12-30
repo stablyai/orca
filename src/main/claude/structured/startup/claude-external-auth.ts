@@ -1,6 +1,6 @@
 import { hasClaudeSecureStorageOverride } from '../../../claude-accounts/runtime-auth/environment'
 import type { ClaudeOverridingCredential } from '../../../claude-accounts/runtime-auth/claude-account-override'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import {
   claudeCustomHeadersCarryCredential,
   claudeInitializationAuthError,
@@ -9,7 +9,7 @@ import {
   readClaudeFrameString,
   type ClaudeInitObservation
 } from './claude-structured-init-proof'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeExternalAuthFlag =
   | 'customBaseUrl'

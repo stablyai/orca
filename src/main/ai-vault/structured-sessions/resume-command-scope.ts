@@ -1,8 +1,8 @@
-import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isRuntimePathAbsolute } from '../../../shared/file-access/cross-platform-path'
-import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { agentSessionOwnerObservationIsLive } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   terminalResumeBlocked,
@@ -42,6 +42,10 @@ const WAVE_SIZES = [1, 4, CWD_SCOPE_CONCURRENCY] as const
 type OwnershipScopeCheck =
   | { kind: 'unconditional'; ownership: StructuredProviderSessionOwnership }
   | { kind: 'cwd'; ownership: StructuredProviderSessionOwnership; provider: StructuredAgentId }
+
+function ownedLaunchDirectory(ownership: StructuredProviderSessionOwnership): string | undefined {
+  return ownership.launchDirectory?.trim() ? ownership.launchDirectory : undefined
+}
 
 export async function assertLegacyAiVaultResumeCommandAllowed(
   command: string | readonly string[],
@@ -156,7 +160,7 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
       if (check.kind === 'unconditional') {
         throw resumeOwnershipError(check.ownership)
       }
-      const pinned = check.ownership.launchDirectory?.trim()
+      const pinned = ownedLaunchDirectory(check.ownership)
       if (!pinned) {
         break
       }
@@ -177,12 +181,12 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
       const check = checks[cursor]!
       if (
         check.kind === 'unconditional' ||
-        (wave.length > 0 && check.ownership.launchDirectory?.trim())
+        (wave.length > 0 && ownedLaunchDirectory(check.ownership))
       ) {
         break
       }
       wave.push(check)
-      if (!check.ownership.launchDirectory?.trim()) {
+      if (!ownedLaunchDirectory(check.ownership)) {
         const workspaceId = check.ownership.workspaceId
         if (!dirByWorkspaceId.has(workspaceId)) {
           waveUnpinnedIds.add(workspaceId)
@@ -202,7 +206,7 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
     const toPrecompute = new Map<string, { provider: StructuredAgentId; cwd: string }>()
     for (const check of wave) {
       const chatCwd =
-        check.ownership.launchDirectory?.trim() ||
+        ownedLaunchDirectory(check.ownership) ||
         dirByWorkspaceId.get(check.ownership.workspaceId) ||
         null
       const termKeys = termKeysByProvider.get(check.provider)!
@@ -234,7 +238,7 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
 
     for (const check of wave) {
       const chatCwd =
-        check.ownership.launchDirectory?.trim() ||
+        ownedLaunchDirectory(check.ownership) ||
         dirByWorkspaceId.get(check.ownership.workspaceId) ||
         null
       if (!chatCwd || (await directoryMatches(check.provider, chatCwd))) {

@@ -3,9 +3,9 @@ import type { NormalizedText } from './normalized-text'
 import { PALETTE_TYPO_MIN_LENGTH } from './typo-distance'
 
 /** A maximal alphanumeric run inside an atom, e.g. `08` in `2026-08-13`. */
-export type PaletteComponent = { start: number; end: number; text: string }
+type PaletteComponent = { start: number; end: number; text: string }
 
-/** A component further split at letter/digit and camelCase boundaries. */
+/** A component split at letter/digit and camelCase boundaries; `MCPServer` is kept whole and in parts. */
 export type PaletteWord = {
   start: number
   end: number
@@ -29,6 +29,8 @@ const ALPHANUMERIC = /[\p{L}\p{N}]/u
 const LETTER = /\p{L}/u
 const DIGIT = /\p{N}/u
 const UPPERCASE = /\p{Lu}/u
+// Two lowercase letters, so plural acronyms such as `URLs` stay whole.
+const CAPITALIZED_WORD_START = /\p{Lu}\p{M}*\p{Ll}\p{M}*\p{Ll}/uy
 
 function isAlphanumeric(char: string): boolean {
   return ALPHANUMERIC.test(char)
@@ -43,16 +45,25 @@ function originalIndexAt(text: NormalizedText, index: number): number {
   return text.starts ? text.starts[index] : index
 }
 
-function isCamelBoundary(text: NormalizedText, previousIndex: number, index: number): boolean {
+function camelBoundaryAt(
+  text: NormalizedText,
+  previousIndex: number,
+  index: number
+): 'word' | 'acronym' | null {
   const original = text.original
   const here = originalIndexAt(text, index)
   const before = originalIndexAt(text, previousIndex)
   if (here === before) {
-    return false
+    return null
   }
-  return (
-    UPPERCASE.test(characterAt(original, here)) && !UPPERCASE.test(characterAt(original, before))
-  )
+  if (!UPPERCASE.test(characterAt(original, here))) {
+    return null
+  }
+  if (!UPPERCASE.test(characterAt(original, before))) {
+    return 'word'
+  }
+  CAPITALIZED_WORD_START.lastIndex = here
+  return CAPITALIZED_WORD_START.test(original) ? 'acronym' : null
 }
 
 function createWord(
@@ -72,9 +83,25 @@ function createWord(
   }
 }
 
+// The whole word goes before its parts, so word starts stay in ascending order.
+function insertWholeWord(
+  words: PaletteWord[],
+  firstPart: number,
+  normalized: string,
+  end: number
+): void {
+  if (words.length - firstPart < 2) {
+    return
+  }
+  const parts = words.slice(firstPart)
+  const codePointLength = parts.reduce((total, part) => total + part.codePointLength, 0)
+  words.splice(firstPart, 0, createWord(normalized, parts[0].start, end, codePointLength))
+}
+
 function splitComponentIntoWords(text: NormalizedText, component: PaletteComponent): PaletteWord[] {
   const words: PaletteWord[] = []
   const normalized = text.normalized
+  let firstPart = 0
   let start = component.start
   let codePointLength = 1
   let previousIndex = component.start
@@ -84,8 +111,13 @@ function splitComponentIntoWords(text: NormalizedText, component: PaletteCompone
     const classChanged =
       (LETTER.test(previous) && DIGIT.test(current)) ||
       (DIGIT.test(previous) && LETTER.test(current))
-    if (classChanged || isCamelBoundary(text, previousIndex, index)) {
+    const boundary = classChanged ? 'word' : camelBoundaryAt(text, previousIndex, index)
+    if (boundary) {
       words.push(createWord(normalized, start, index, codePointLength))
+      if (boundary === 'word') {
+        insertWholeWord(words, firstPart, normalized, index)
+        firstPart = words.length
+      }
       start = index
       codePointLength = 0
     }
@@ -95,6 +127,7 @@ function splitComponentIntoWords(text: NormalizedText, component: PaletteCompone
     index += current.length
   }
   words.push(createWord(normalized, start, component.end, codePointLength))
+  insertWholeWord(words, firstPart, normalized, component.end)
   return words
 }
 
@@ -122,7 +155,7 @@ function buildAtom(text: NormalizedText, start: number, end: number): PaletteAto
   return { start, end, components }
 }
 
-export type PaletteTextSegments = {
+type PaletteTextSegments = {
   atoms: PaletteAtom[]
   words: PaletteWord[]
 }

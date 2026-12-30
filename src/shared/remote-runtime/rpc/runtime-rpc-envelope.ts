@@ -93,6 +93,8 @@ export type RuntimeOrchestrationEnvelope = {
   orchestrationPeerRun?: RemoteOwnedPeerRun
   compatibilityInvocationId?: string
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
+  /** The chat a command a team Member may not run came from, on this host; read for that alone. */
+  memberCheckChat?: string
   /** A paired machine's own host this call is relayed to (runtime.client-relay.v1); absent runs it there. */
   executionHost?: `runtime:${string}`
   /** Nobody asked for it (a probe): the host relayed to neither wakes for it nor counts it as use. */
@@ -118,14 +120,7 @@ export type ExpectedRuntimeSource = {
 
 export type RuntimeRpcKeepaliveFrame = z.infer<typeof Keepalive>
 
-export function isKeepaliveFrame(frame: unknown): frame is RuntimeRpcKeepaliveFrame {
-  return (
-    typeof frame === 'object' &&
-    frame !== null &&
-    '_keepalive' in frame &&
-    (frame as { _keepalive: unknown })._keepalive === true
-  )
-}
+export { isKeepaliveFrame } from './runtime-rpc-envelope-parse'
 
 /** Select request params from the status of the socket that will send them. */
 export type RuntimeRequestSelection = {

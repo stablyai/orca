@@ -1,5 +1,6 @@
 // What a chat's unsent draft saves to disk, and how a saved one comes back.
 import {
+  mobileNativeChatDraftDestinationScopes,
   mobileNativeChatDraftInputScopes,
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
@@ -34,6 +35,7 @@ import {
 
 setMobileNativeChatDraftSource({
   move: moveMobileNativeChatTabDraft,
+  held: () => [...mobileNativeChatDraftDestinationScopes(), ...mobileNativeChatOfflineSendScopes()],
   saved: () => {
     const saved = new Map<string, MobileNativeChatSavedDraft>()
     const inFlightByScope = readMobileNativeChatInFlightSendsByScope()

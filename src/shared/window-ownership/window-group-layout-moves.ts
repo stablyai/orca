@@ -5,7 +5,7 @@ import {
   editorTabFile,
   editorTabShowsFile
 } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { groupShowsTabFile } from '../workspace-layout/editor-tabs/workspace-layout-workspace-move'
+import { groupShowsTabFile } from '../workspace-layout/editor-tabs/workspace-layout-group-files'
 import { applyLayoutCommand } from '../workspace-layout/workspace-layout-commands'
 import type {
   CommandOf,

@@ -109,7 +109,7 @@ class Runtime extends OrcaRuntimeService {
 
   stopMail(): void {
     this.parts.mail.mailPointerRepointScheduler.clear()
-    this.stopRestoredMailRedrive()
+    this.parts.mail.stopRestoredMailRedrive()
   }
 
   redeliver(mailbox: string): Promise<void> {
@@ -138,7 +138,7 @@ beforeEach(async () => {
   setStructuredAgentSessionHost(rig.host)
   await rig.store.setSessionTabVisibility(HOST_TEST_SESSION, true)
   runtime = new Runtime()
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   const run = db.runs.createRun({
     objective: 'Coordinate an idle chat',
     coordinatorHandle: null,

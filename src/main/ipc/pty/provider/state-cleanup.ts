@@ -1,7 +1,7 @@
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { unregisterPty } from '../../../memory/pty-registry'
 import { forgetCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import { forgetTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import { forgetTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 import { openCodeHookService } from '../../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
@@ -34,7 +34,9 @@ import {
   visibleRendererPtySince
 } from '../delivery/visibility-state'
 
-export function clearProviderPtyState(id: string, opts: { exitProven?: true } = {}): void {
+type CleanupOptions = { exitProven?: true; keepAccount?: true }
+
+export function clearProviderPtyState(id: string, opts: CleanupOptions = {}): void {
   const paneKey = ptyPaneKey.get(id)
   const incarnationId = ptyIncarnationById.get(id)
   const existingSleep = paneKey
@@ -53,7 +55,9 @@ export function clearProviderPtyState(id: string, opts: { exitProven?: true } = 
   agentSessionOwners.release(id)
   // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
   forgetCodexPaneAccount(id)
-  forgetTerminalPaneAccount(id)
+  if (!opts.keepAccount) {
+    forgetTerminalPaneAccount(id)
+  }
   // Release agent overlay/hook state even on teardown paths outside the local process table.
   openCodeHookService.clearPty(id)
   piTitlebarExtensionService.clearPty(id)

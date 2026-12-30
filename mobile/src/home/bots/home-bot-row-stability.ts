@@ -78,6 +78,7 @@ function sameBotRowLine(a: BotRowLine | null, b: BotRowLine | null): boolean {
       return (
         b.kind === 'activity' &&
         a.text === b.text &&
+        a.isMessage === b.isMessage &&
         a.at === b.at &&
         a.paneKey === b.paneKey &&
         a.place?.source === b.place?.source &&
@@ -132,7 +133,8 @@ function sameHomeBotRow(a: HomeBotRow, b: HomeBotRow): boolean {
     a.unread !== b.unread ||
     a.needsYou !== b.needsYou ||
     a.activityAt !== b.activityAt ||
-    a.offline !== b.offline
+    a.offline !== b.offline ||
+    a.pending !== b.pending
   ) {
     return false
   }

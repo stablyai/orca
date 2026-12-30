@@ -5,7 +5,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_METHODS } from '../methods/bots'
-import { BOT_AGENT_CHOICES_METHOD } from '../methods/bots-agent-choices'
+import { BOT_AGENT_CHOICES_METHOD } from '../methods/bots/roster/agent-choices'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 
 // This computer has Claude, Codex and Gemini; its owner turned Gemini off.
@@ -24,10 +24,10 @@ let dispatcher: RpcDispatcher
 
 beforeEach(() => {
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([
     makeTestBot({ id: 'bot-shared', agent: 'claude' })
   ])
-  vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
   vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the agent menu reads only the disabled agents.
     {

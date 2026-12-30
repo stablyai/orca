@@ -16,10 +16,7 @@ import {
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
-import {
-  hydrateShellPath,
-  mergePathSegments
-} from '../../startup/shell-environment/hydrate-shell-path'
+import { hydrateShellPath, mergePathSegments } from '../../shell-environment/hydrate-shell-path'
 import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
 import {
   createWindowsAppPathSnapshot,

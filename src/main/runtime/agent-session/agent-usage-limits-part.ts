@@ -36,6 +36,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     this.antigravityPaneMoves = this.paneMoves.antigravity
     this.mcpStaleTerminals = this.paneMoves.mcpStale
     this.terminalUsageLimit = new TerminalUsageLimit({
+      runFacts: deps.records.terminalRunFacts,
       isSwitchingEnabled: () => host.store?.getSettings().automaticAccountSwitching === true,
       adapters: () => this.getAutomaticSwitchRuntime().adapters,
       paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
@@ -51,10 +52,13 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
   // Switching at a limit
 
   getAutomaticSwitchRuntime(): AutomaticSwitch {
-    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(this.deps, this.paneMoves))
+    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(this.deps, this.paneMoves, () =>
+      this.terminalUsageLimit.clearPendingOnward()
+    ))
   }
 
   noteAutomaticSwitchPtyExited(ptyId: string): void {
+    this.terminalUsageLimit.notePtyExited(ptyId)
     this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
   }
 
@@ -74,7 +78,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => host.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
-      isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot?.()),
+      isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot()),
       automaticSwitchAdapters: adapters,
       ...accountSources
     }

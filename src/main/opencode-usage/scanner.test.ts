@@ -7,6 +7,7 @@ import {
   type OpenCodeUsageFixtureSpec,
   writeOpenCodeUsageDatabase
 } from './opencode-usage-sqlite-fixture'
+import { getDefaultState, normalizePersistedState } from './persisted-state-normalization'
 import { scanOpenCodeUsageDatabases } from './scanner'
 
 type ScanResult = Awaited<ReturnType<typeof scanOpenCodeUsageDatabases>>
@@ -203,6 +204,59 @@ describe('scanOpenCodeUsageDatabases', () => {
       ['2026-03-07', 'haiku', 1, 0.5, 10],
       ['2026-03-08', 'anthropic/claude-sonnet-4-5', 1, 3, 0]
     ])
+  })
+
+  it('counts fork history once without session totals, even after the parent is deleted', async () => {
+    const dbPath = join(root, 'opencode.db')
+    vi.stubEnv('OPENCODE_DB', dbPath)
+    const db = new SyncDatabase(dbPath)
+    try {
+      db.exec(`
+        CREATE TABLE session (id TEXT PRIMARY KEY, time_created INTEGER);
+        CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER,
+                              time_updated INTEGER, data TEXT);
+        INSERT INTO session VALUES ('parent', 1740000000000), ('fork', 1740000002000);
+        INSERT INTO message VALUES
+          ('original', 'parent', 1740000001000, 1740000001000,
+           '{"role":"assistant","parentID":"p","cost":1,"tokens":{"input":10,"output":2}}'),
+          ('copy', 'fork', 1740000001000, 1740000001000,
+           '{"role":"assistant","parentID":"f","cost":1,"tokens":{"input":10,"output":2}}'),
+          ('new', 'fork', 1740000003000, 1740000003000,
+           '{"role":"assistant","cost":2,"tokens":{"input":20,"output":3}}');
+      `)
+
+      const first = await scanOpenCodeUsageDatabases([], [])
+      expect.soft(first.sessions).toMatchObject([
+        { sessionId: 'fork', eventCount: 1, totalTokens: 23, estimatedCostUsd: 2 },
+        { sessionId: 'parent', eventCount: 1, totalTokens: 12, estimatedCostUsd: 1 }
+      ])
+
+      const cache = normalizePersistedState({
+        ...getDefaultState(),
+        schemaVersion: 9,
+        processedDatabases: first.processedDatabases.map((database) => ({
+          ...database,
+          dailyAggregates: database.dailyAggregates.map((day) => ({
+            ...day,
+            eventCount: 3,
+            totalTokens: 47,
+            estimatedCostUsd: 4
+          }))
+        }))
+      })
+      const rescanned = await scanOpenCodeUsageDatabases([], cache.processedDatabases)
+      expect(rescanned.dailyAggregates).toMatchObject([
+        { eventCount: 2, totalTokens: 35, estimatedCostUsd: 3 }
+      ])
+
+      db.exec("DELETE FROM session WHERE id = 'parent'")
+      const orphaned = await scanOpenCodeUsageDatabases([], [])
+      expect(orphaned.sessions).toMatchObject([
+        { sessionId: 'fork', eventCount: 2, totalTokens: 35, estimatedCostUsd: 3 }
+      ])
+    } finally {
+      db.close()
+    }
   })
 
   it('rereads a database whose new usage is still only in its WAL', async () => {
