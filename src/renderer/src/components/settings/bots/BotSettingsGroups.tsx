@@ -47,7 +47,7 @@ import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
 import { connectorSummary, discordConnectorSummary } from './bot-settings-connector-summary'
 import { useBotSettingsServerDetail } from './bot-settings-server-detail'
-import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
+import { ServerUpdateLink, PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
@@ -283,6 +283,14 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
   if (detail === null) {
     return <LiveServerGroup computer={computer} />
   }
+  if (!relayed && computer.state === 'update-needed' && computer.canReviewUpdate) {
+    return (
+      <div className="space-y-1 text-settings-detail">
+        <BotHostGroup icon={Server} title={computer.name} detail={null} />
+        <ServerUpdateLink>{detail}</ServerUpdateLink>
+      </div>
+    )
+  }
   return (
     <BotHostGroup icon={Server} title={computer.name} detail={detail}>
       {wake ? (
@@ -358,11 +366,10 @@ function ComposioKeySection({ computer }: { computer: BotSettingsComputer }): Re
 
 /** The servers this computer is paired to and the hosts of agents shared with it, each with its
  *  switch for messages to bots here. */
-function LocalPairedServers(): React.JSX.Element | null {
-  const environments = useAppStoreKey('runtimeEnvironments')
+function LocalPairedServers(catalog: NonNullable<BotSettingsComputer['localServers']>) {
   const sharedIds = useSharedBotHosts().map((host) => host.environmentId)
   const { servers, setAccess } = usePairedServerAgentAccess([
-    ...environments.map((environment) => environment.id),
+    ...catalog.environmentIds,
     ...sharedIds
   ])
   // A shared agent's host reads as the sidebar names it: a rename, else its owner's computer.
@@ -374,6 +381,7 @@ function LocalPairedServers(): React.JSX.Element | null {
   const labelOf = new Map(sharedIds.map((id, index) => [id, sharedLabels[index]]))
   return (
     <PairedServerAgentAccessSection
+      updateHosts={catalog.updateHosts}
       servers={[...servers.values()].map((server) =>
         server.sharedAgentName && labelOf.get(server.environmentId)
           ? { ...server, serverName: labelOf.get(server.environmentId)! }
@@ -390,7 +398,7 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
   return (
     <BotHostGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
-      <LocalPairedServers />
+      {computer.localServers && <LocalPairedServers {...computer.localServers} />}
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection computer={computer} />

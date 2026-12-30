@@ -1,7 +1,7 @@
 // Settings › Bots lists computers and Orca accounts rather than one picked host: this app's own
 // computer, then each paired server that lists bots, and each Orca account those computers run as,
 // once, since Slack, Linear and GitHub belong to an account rather than a computer.
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,6 +20,7 @@ import { useBotHostOrcaAccounts } from '@/lib/bot-host-orca-account'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
   getLocalExecutionHostLabel,
+  toRuntimeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -27,6 +28,11 @@ import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  isEphemeralVmRuntimeEnvironment,
+  isListedRemoteServer
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** A computer of this account with its own group: not this one, and not a shared agent's host,
@@ -40,6 +46,8 @@ export type BotSettingsComputer = {
   /** The computer's name: this one's local label, or the paired server's name in Settings. */
   name: string
   local: boolean
+  canReviewUpdate?: boolean
+  localServers?: { environmentIds: string[]; updateHosts: ReadonlySet<ExecutionHostId> }
   /** `update-needed`: its Orca can't list bots, or can't set up their connectors from here. */
   state: 'live' | 'offline' | 'update-needed'
 }
@@ -62,6 +70,18 @@ export type BotSettingsAccount = {
 /** Every computer with bots here: this one first, then paired servers in sidebar order. */
 export function useBotSettingsComputers(): BotSettingsComputer[] {
   const t = useTranslate()
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const localServers = useMemo(() => {
+    const desktop = !isPairedWebClientWindow()
+    const updateHosts = new Set<ExecutionHostId>()
+    const environmentIds = environments.map((env) => {
+      if (desktop && isListedRemoteServer(env) && !isEphemeralVmRuntimeEnvironment(env)) {
+        updateHosts.add(toRuntimeExecutionHostId(env.id))
+      }
+      return env.id
+    })
+    return { environmentIds, updateHosts }
+  }, [environments])
   const listed = useSyncExternalStore(subscribeToBotChanges, readBotHostIds)
   const tooOld = useSyncExternalStore(subscribeToBotChanges, readUpdateNeededBotHosts)
   const relayedWslHosts = useSyncExternalStore(
@@ -85,6 +105,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
             hostId,
             name: names[index] || hostId,
             local: false,
+            canReviewUpdate: localServers.updateHosts.has(hostId),
             state:
               index >= listed.length
                 ? 'update-needed'
@@ -105,6 +126,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
       hostId: LOCAL_EXECUTION_HOST_ID,
       name: translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t),
       local: true,
+      localServers,
       state: 'live'
     },
     ...servers
