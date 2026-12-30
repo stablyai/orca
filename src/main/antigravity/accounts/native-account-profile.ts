@@ -11,11 +11,31 @@ import type {
   AntigravityAccountVault,
   StoredAntigravityAccount
 } from './native-account-store'
-import { resolveAntigravityLogin } from './native-account-match'
+import type { AntigravityNativeCredential } from '../credentials/native-credential-codec'
+import { antigravityEmailLoginMatches, resolveAntigravityLogin } from './native-account-match'
 import type { AntigravityLoginReader } from './native-account-login-view'
 import { antigravityAccountState, removeAntigravityVaultAccount } from './native-account-state'
 
 export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['read'] }
+
+export function computerLoginOwner(
+  vault: AntigravityAccountVault,
+  login: AntigravityNativeCredential
+) {
+  const owner = resolveAntigravityLogin(vault.accounts, login)
+  if (owner.status !== 'match') {
+    return null
+  }
+  // A matching refresh token cannot override a contradictory email.
+  if (
+    !login.identity &&
+    login.credentialEmail &&
+    !antigravityEmailLoginMatches(owner.account, login)
+  ) {
+    return null
+  }
+  return owner.account
+}
 
 export async function systemLogin(
   store: AntigravityAccountStore,
@@ -28,13 +48,20 @@ export async function systemLogin(
   const vault = await store.read()
   const read = async () => {
     if (!explicit && quiet && 'fingerprint' in quiet) {
-      return logins.listed(vault, quiet.fingerprint, false)
+      return logins.listed(vault, quiet.fingerprint, false, quiet.createdAt)
     }
     const { current, fingerprint, createdAt } = await logins.read(quiet)
-    logins.note(fingerprint, current, createdAt)
+    if (explicit && current) {
+      logins.note(fingerprint, current, createdAt)
+      const applied = logins.applyVerified(vault, current)
+      if (applied.changed) {
+        await store.write(vault)
+      }
+      applied.finish()
+    }
     return current && logins.view(vault, current)
   }
-  return antigravityAccountState(vault, await read(), false, now()).currentAccount
+  return { vault, state: antigravityAccountState(vault, await read(), false, now()) }
 }
 
 export function privateAccountLogin(vault: AntigravityAccountVault) {
@@ -155,7 +182,7 @@ async function syncAccountProfile(
             const read = await logins.read(quiet)
             current = read.current
             logins.note(read.fingerprint, current, read.createdAt)
-            verified = logins.applyVerified(vault)
+            verified = logins.applyVerified(vault, current ?? undefined)
           } else {
             current = quiet.credential
           }
@@ -168,8 +195,7 @@ async function syncAccountProfile(
           }
           current = await backend.readForImport()
         }
-        const owner = current && resolveAntigravityLogin(vault.accounts, current)
-        return owner?.status === 'match' && owner.account === row ? current : null
+        return current && computerLoginOwner(vault, current) === row ? current : null
       },
       selecting
     )

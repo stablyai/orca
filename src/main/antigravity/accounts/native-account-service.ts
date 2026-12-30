@@ -56,7 +56,8 @@ export class AntigravityAccountService {
       this.resolveLogin,
       accountSwitchingEnabled,
       this.withVaultWrite,
-      () => this.launchRestore?.signInHoldsLogin() ?? false
+      () => this.launchRestore?.signInHoldsLogin() ?? false,
+      privateUserData ? this.importLogin : undefined
     )
     this.switchNative = nativeAccountSwitch(backend, this.logins, this.resolveLogin)
   }
@@ -176,26 +177,54 @@ export class AntigravityAccountService {
     resolveLogin: this.resolveLogin
   })
 
-  async withSystemDefault(state: AntigravityAccountState, explicit = false) {
-    if (!this.privateUserData) {
-      return state
+  private readonly importLogin = (
+    vault: AntigravityAccountVault,
+    current: AntigravityNativeCredential
+  ) => {
+    if (!current.refreshToken || !current.accessTokenExpiresAt) {
+      return false
     }
-    const read = () =>
-      profiles.systemLogin(this.store, this.backend, this.logins, this.now, explicit)
-    const systemDefault = explicit ? await read() : await read().catch(() => undefined)
+    const row = profiles.computerLoginOwner(vault, current)
+    if (!row || row.credentials === current.contents) {
+      return false
+    }
+    const expiry = parseAntigravityNativeCredential(row.credentials).accessTokenExpiresAt
+    if (!expiry || current.accessTokenExpiresAt <= expiry) {
+      return false
+    }
+    row.credentials = current.contents
+    row.updatedAt = Math.max(row.updatedAt + 1, this.now())
+    delete row.signedOutAt
+    return true
+  }
+
+  async withSystemDefault(state: AntigravityAccountState) {
+    return this.privateUserData ? this.readComputerLogin(state) : state
+  }
+
+  private async readComputerLogin(listed?: AntigravityAccountState) {
+    const read = profiles.systemLogin(this.store, this.backend, this.logins, this.now, !listed)
+    if (listed?.selectedAccountId) {
+      const computer = await read.catch(() => undefined)
+      return { ...listed, systemDefault: computer?.state.currentAccount }
+    }
+    const { vault, state } = await read
+    const result = listed ?? this.summary(vault)
+    const { currentAccount, activeAccountId } = state
     return {
-      ...state,
-      systemDefault,
-      currentAccount:
-        state.selectedAccountId === null ? (systemDefault ?? null) : state.currentAccount
+      ...result,
+      systemDefault: currentAccount,
+      ...(result.selectedAccountId === null && { currentAccount, activeAccountId })
     }
   }
 
   /** Reads agy's login even where that may raise a keychain dialog; only for an explicit request. */
   readonly readCurrentAccount = (): Promise<AntigravityAccountState> =>
-    this.privateUserData
-      ? this.store.read().then((vault) => this.withSystemDefault(this.summary(vault), true))
-      : this.serialize(async () => this.state(await this.reconcile()))
+    this.serialize(async () =>
+      this.privateUserData
+        ? this.withVaultWrite(() => this.readComputerLogin())
+        : this.state(await this.reconcile())
+    )
 
   addCurrentAccount(options?: saved.AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
     if (this.privateUserData) {

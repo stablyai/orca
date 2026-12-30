@@ -175,6 +175,66 @@ privateTest('a computer login is current without a selection and Save persists a
   await expect(service.addCurrentAccount()).rejects.toThrow()
 })
 
+privateTest.each(['other', 'show', 'save'])('keeps a newer login for A after %s', async (first) => {
+  const { a, b, h, reopen, file, row } = await privateAccounts()
+  h.backend.readWithoutPrompt = async () => ({ fingerprint: 'new', stableFrom: 0, settled: true })
+  const fresh = refreshedWithoutIdToken(40, 'new-grant')
+  h.setNative(fresh)
+  const service = reopen()
+  await service.prepareProfile(a, 'chat')
+  if (first === 'other') {
+    await service.prepareProfile(b)
+  } else if (first === 'show') {
+    await service.readCurrentAccount()
+  } else {
+    await service.addCurrentAccount()
+  }
+  expect(row().credentials).toBe(fresh)
+  await reopen().prepareProfile(a)
+  expect(await readFile(file(a), 'utf8')).toBe(fresh)
+  expect(h.getVault().accounts.find((account) => account.id === b)?.credentials).toBe(
+    credential('b', 2)
+  )
+})
+
+privateTest('keeps the computer login name across an in-place Keychain renewal', async () => {
+  const { h, reopen } = await privateAccounts()
+  let fingerprint = 'first'
+  h.backend.readWithoutPrompt = async () => ({
+    fingerprint,
+    createdAt: '20300101000000Z',
+    stableFrom: 0,
+    settled: true
+  })
+  await reopen().readCurrentAccount()
+  fingerprint = 'renewed'
+  h.setNative(refreshedWithoutIdToken(9, 'refresh-2', 'b@example.invalid'))
+  expect((await reopen().listAccounts()).currentAccount?.email).toBe('b@example.invalid')
+})
+
+privateTest('matches a saved computer login without selecting it', async () => {
+  const { b, reopen } = await privateAccounts()
+  expect(await reopen().listAccounts()).toMatchObject({
+    selectedAccountId: null,
+    activeAccountId: b,
+    currentAccount: { email: 'b@example.invalid' }
+  })
+})
+
+privateTest(
+  'reports a locked computer login only when it supplies the current account',
+  async () => {
+    const { a, reopen } = await privateAccounts()
+    const locked = new Error('keyring locked')
+    const service = reopen(async () => {
+      throw locked
+    })
+    await expect(service.listAccounts()).rejects.toBe(locked)
+    await service.selectAccount(a)
+    expect((await service.withSystemDefault(await service.listAccounts())).activeAccountId).toBe(a)
+  }
+)
+
 privateTest('unattended starts defer a changed Keychain login until a single click', async () => {
   const { a, h, reopen, file, dir } = await privateAccounts()
   vi.stubEnv('HOME', dir)
