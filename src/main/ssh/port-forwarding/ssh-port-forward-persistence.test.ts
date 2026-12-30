@@ -80,12 +80,10 @@ function fakeConnection(): SshConnection {
   return { isDisposed: () => false } as unknown as SshConnection
 }
 
-function setupEnsureHarness(
-  options: { provider?: SshPortForwardProvider; conn?: SshConnection } = {}
-) {
-  let activeConn = options.conn ?? fakeConnection()
+function setupEnsureHarness(provider = loopbackProvider, conn = fakeConnection()) {
+  let activeConn = conn
   let savedForwards: SavedPortForward[] = []
-  const manager = new SshPortForwardManager({}, [options.provider ?? loopbackProvider])
+  const manager = new SshPortForwardManager({}, [provider])
   setPortForwardManager(manager)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers call only getConnection.
   setConnectionManager({ getConnection: () => activeConn } as unknown as SshConnectionManager)
@@ -121,6 +119,13 @@ function setupEnsureHarness(
     }): Promise<PortForwardEntry> =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ssh:addPortForward returns Promise<PortForwardEntry>.
       handlers.get('ssh:addPortForward')!(args) as Promise<PortForwardEntry>,
+    update: (args: {
+      id: string
+      targetId: string
+      localPort: number
+      remoteHost: string
+      remotePort: number
+    }) => handlers.get('ssh:updatePortForward')!(args),
     ensure: (args: {
       targetId: string
       remotePort: number
@@ -209,6 +214,45 @@ describe('ssh:ensurePortForward stale replacement and persistence invariants', (
   })
 })
 
+describe('ssh:updatePortForward', () => {
+  it('keeps the saved mapping when a disconnect lands while the replaced forward closes', async () => {
+    let disconnect: Promise<void> | undefined
+    const harness = setupEnsureHarness({
+      ...loopbackProvider,
+      start: async (conn, options) => {
+        const forward = await loopbackProvider.start(conn, options)
+        return {
+          ...forward,
+          close: async () => {
+            await forward.close()
+            disconnect ??= harness.manager.removeAllForwards('target')
+          }
+        }
+      }
+    })
+    const { id, localPort } = await harness.add({
+      targetId: 'target',
+      localPort: 0,
+      remoteHost: '127.0.0.1',
+      remotePort: 9000
+    })
+
+    await expect(
+      harness.update({
+        id,
+        targetId: 'target',
+        localPort: 0,
+        remoteHost: '127.0.0.1',
+        remotePort: 9000
+      })
+    ).rejects.toThrow('The connection closed while this port forward was starting.')
+    await disconnect
+
+    expect(harness.manager.listForwards('target')).toEqual([])
+    expect(harness.getSaved()).toEqual([{ localPort, remoteHost: '127.0.0.1', remotePort: 9000 }])
+  })
+})
+
 /** Like `handle_request()`: answers only the first connection, then stops listening. */
 function listenOneShotRemote(): Promise<{
   port: number
@@ -281,7 +325,7 @@ describe('ssh:ensurePortForward over ssh2', () => {
       isDisposed: () => false,
       getClient: () => client
     })
-    const harness = setupEnsureHarness({ provider: new Ssh2PortForwardProvider(), conn })
+    const harness = setupEnsureHarness(new Ssh2PortForwardProvider(), conn)
     let entryId: string | undefined
     let browser: Socket | undefined
     try {

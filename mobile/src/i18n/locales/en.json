@@ -111,7 +111,9 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Default",
       "spacingRelaxed": "Relaxed",
-      "reset": "Reset text settings"
+      "reset": "Reset text settings",
+      "resetDone": "Text settings reset",
+      "sample": "The test failed because it read the reply **too early**. It waits now.\n\n- All 42 tests pass\n- Check it with `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
@@ -180,10 +182,7 @@
       "deleteFailed": "Delete failed",
       "noneSelected": "None selected",
       "title": "Voice",
-      "connectDesktop": "Connect to a desktop to manage voice settings.",
-      "loadFailedMessage": "Failed to load voice settings.",
       "autoMode": "Auto",
-      "loading": "Loading voice settings…",
       "toggleModeHint": "Tap to start, tap again to stop",
       "holdModeHint": "Talk while you hold",
       "autoModeHint": "Tap to start and stop; hold the shortcut on the computer",
@@ -207,7 +206,9 @@
       "download": "Download for this phone",
       "downloadSize": "About {{size}} MB",
       "phoneChecking": "Checking…",
-      "footer": "Automatic uses this phone when it can."
+      "footer": "Automatic uses this phone when it can.",
+      "saveFailed": "Your choice wasn’t saved. Try again.",
+      "downloadFailed": "The language didn’t download. Check your connection and try again."
     },
     "bots": {
       "slackStatus": {
@@ -284,10 +285,15 @@
     "open": "Open",
     "hideDetails": "Hide details",
     "details": "Details",
+    "undo": "Undo",
     "loadError": {
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
-      "unreachable": "Couldn't reach the desktop. Try again."
+      "unreachable": "Couldn't reach your computer. Try again.",
+      "denied": "Your computer didn’t give Orca permission for this.",
+      "exists": "Something with this name already exists.",
+      "missing": "This is no longer on your computer.",
+      "diskFull": "Your computer’s disk is full."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
@@ -303,7 +309,8 @@
     "loading": "Loading…",
     "listSeparator": ", ",
     "listAnd": "{{head}} and {{last}}",
-    "listOr": "{{head}} or {{last}}"
+    "listOr": "{{head}} or {{last}}",
+    "slowWait": "Taking longer than usual"
   },
   "host": {
     "edit": {
@@ -490,11 +497,13 @@
       "systemMono": "System mono",
       "defaultFont": "Default",
       "resetFont": "Reset font settings",
-      "phoneSize": "Phone size",
+      "fontReset": "Font settings reset",
+      "phoneSize": "Never",
       "offline": "Offline",
       "fontAndSize": "Font and size",
       "keyRow": "Key row",
-      "leaveAppFooter": "Timers restore desktop size.",
+      "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
+      "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -718,8 +727,8 @@
       "sending": "Sending…",
       "sent": "Diagnostics sent",
       "retrySending": "Retry sending",
-      "noEvents": "No connection events yet. Events appear as the app dials this host.",
-      "noHosts": "No paired hosts.",
+      "noEvents": "No connection events yet. They appear as the app tries to connect to this computer.",
+      "noHosts": "No computers paired yet.",
       "status": {
         "connecting": "Connecting",
         "handshaking": "Securing the connection",
@@ -739,13 +748,13 @@
       "connecting": "Connecting…",
       "fetching": "Fetching bundle…",
       "bundle": "Bundle",
-      "host": "Host",
+      "host": "Computer",
       "build": "Build",
       "assets": "Assets",
       "bytes": "Bytes",
       "elapsed": "Elapsed",
       "elapsedMilliseconds": "{{elapsedMs}} ms",
-      "unknownHost": "unknown host"
+      "unknownHost": "unknown computer"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Workspace updates"
@@ -760,15 +769,15 @@
       "macosFirewall": "macOS: System Settings → Network → Firewall — allow Orca.",
       "windowsFirewall": "Windows: Defender Firewall → Allow app — enable Orca for Private networks.",
       "restrictedNetwork": "Corporate/school networks may block P2P — try a personal hotspot.",
-      "openDesktop": "Orca must be open on your desktop to accept connections.",
+      "openDesktop": "Orca must be open on your computer to accept connections.",
       "restartDesktop": "Try restarting Orca — the companion server starts on launch.",
       "pairAfterUpdate": "After an update, you may need to re-pair via QR code.",
       "wifiSignal": "Check WiFi signal strength on your phone.",
-      "retryHost": "Go back to the host list and tap your host to retry.",
+      "retryHost": "Go back to your computers and tap one to try again.",
       "restartBothApps": "Restart both apps if timeouts persist.",
-      "keepTailscaleOn": "Host addresses like 100.x.x.x or *.ts.net connect through Tailscale — keep it ON.",
+      "keepTailscaleOn": "Addresses like 100.x.x.x or *.ts.net connect through Tailscale. Keep it on.",
       "restartTailscale": "iOS/Android can silently wedge the tunnel: toggle Tailscale off and back on in the Tailscale app.",
-      "checkTailnet": "Check the desktop is awake and shows as connected in your tailnet.",
+      "checkTailnet": "Check that the computer is awake and shows as connected in your tailnet.",
       "updateTailscale": "Update the Tailscale app — recent releases fix reconnect bugs.",
       "vpnRouting": "Non-Tailscale VPNs can route local traffic through a remote server.",
       "disableVpn": "Disable that VPN or enable split tunneling / \"Allow LAN\".",
@@ -791,10 +800,10 @@
       "connectionLog": "Connection log"
     },
     "useTroubleshootDiagnostics": {
-      "pairedHosts": "Paired hosts",
+      "pairedHosts": "Paired computers",
       "pairedCount": "{{count}} paired",
       "noPairedHosts": "None — scan a QR to pair",
-      "hostDataFailed": "Could not read host data",
+      "hostDataFailed": "Could not read your computers’ data",
       "internet": "Internet",
       "connected": "Connected",
       "unexpectedResponse": "Unexpected response",
@@ -1134,6 +1143,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
+      "nothingWasWaiting": "As of {{time}}, nothing was waiting",
       "moreInSessions": "{{count}} more in Threads",
       "ask": {
         "plan": "Plan ready for your review",
@@ -1909,7 +1919,9 @@
       "delete": "Delete",
       "deleteKey": "Delete {{label}}",
       "yourKeys": "Your keys",
-      "resetKeys": "Reset keys"
+      "resetKeys": "Reset keys",
+      "resetTitle": "Reset the key row?",
+      "resetMessage": "The toolbar, the keys and their order go back to the defaults. Your own keys stay."
     },
     "voiceModelList": {
       "modelSize": "{{size}} MB",
@@ -1918,7 +1930,8 @@
       "recommended": "Recommended",
       "deleteModel": "Delete {{label}}",
       "downloadModel": "Download {{label}}",
-      "delete": "Delete"
+      "delete": "Delete",
+      "needsKey": "Needs an OpenAI key. Add it in Orca on your computer."
     },
     "workspaceDetailPlaceholder": {
       "title": "No workspace open",
@@ -2003,6 +2016,10 @@
       "title": "Something went wrong",
       "tryAgain": "Try again",
       "home": "Home"
+    },
+    "rowBoundary": {
+      "item": "Can’t show this item",
+      "message": "Can’t show this message"
     },
     "pullDownMenu": {
       "close": "Close menu"
@@ -2749,12 +2766,13 @@
     "stream": {
       "updateApp": "Update the Orca app to stream browser tabs here.",
       "hostCannotStream": "This host can't stream browser tabs here.",
-      "checking": "Checking desktop browser streaming support.",
       "pageUnavailable": "Browser page is not available yet.",
       "timedOut": "Browser stream timed out.",
       "stopped": "Stream stopped",
       "dialogTitle": "Browser dialog",
-      "failed": "Browser stream failed."
+      "failed": "Browser stream failed.",
+      "noPictureFrom": "No picture from {{host}}. Its display may be off.",
+      "noPicture": "No picture from your computer. Its display may be off."
     },
     "loadFailure": {
       "retry": "Retry",
@@ -3329,7 +3347,9 @@
       "titleOthers_one": "Close {{count}} other tab?",
       "titleOthers_other": "Close {{count}} other tabs?",
       "confirm_one": "Close {{count}} tab",
-      "confirm_other": "Close {{count}} tabs"
+      "confirm_other": "Close {{count}} tabs",
+      "stops_one": "{{count}} agent hasn't finished. Closing stops it.",
+      "stops_other": "{{count}} agents haven't finished. Closing stops them."
     },
     "diffReviewLoaders": {
       "committedChangesUnavailable": "Committed changes unavailable",
@@ -3931,7 +3951,6 @@
     "contentState": {
       "connectingTo": "Connecting to {{host}}…",
       "connecting": "Connecting…",
-      "tabsStalled": "Tabs are taking longer than expected",
       "tabsAsOf": "Tabs as of {{time}}"
     },
     "presentation": {
@@ -4087,6 +4106,9 @@
     },
     "terminal": {
       "inputLabel": "Terminal input"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Not sent, reconnecting"
     }
   },
   "chat": {
@@ -6104,11 +6126,18 @@
       "pausedToResolve": "{{operation}} · {{count}} to resolve",
       "continueOnComputerShort": "Continue on your computer to finish."
     },
+    "staging": {
+      "branchChanged": "The branch changed on your computer.",
+      "stageFailed": "Couldn’t stage {{name}}.",
+      "stageSomeFailed": "Couldn’t stage some files.",
+      "unstageFailed": "Couldn’t unstage {{name}}.",
+      "unstageSomeFailed": "Couldn’t unstage some files."
+    },
     "fileList": {
       "stageAll": "Stage all",
       "mergedCleanly": "Merged cleanly",
       "unstageAll": "Unstage all",
-      "onThisBranch": "On this branch {{count}}",
+      "onThisBranchHeading": "On this branch",
       "versusBase": "vs {{base}}"
     },
     "diff": {
@@ -6240,7 +6269,6 @@
       "mergePullRequestTitle": "Merge Pull Request",
       "updateItemTitle": "Update Item"
     },
-    "prFileDiff": {},
     "smartSourceModes": {
       "smart": "Smart",
       "branch": "Branch",
@@ -6286,7 +6314,6 @@
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams",
       "changeStatus": "Change Status",
-      "linearIssue": "Linear issue",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
       "statesFailed": "Couldn't load states. Reopen to try again."
@@ -6349,9 +6376,12 @@
       "copyTextFailed": "Failed to copy text",
       "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
       "mergeFailed": "Failed to merge",
-      "updateGitLabItemFailed": "Failed to update GitLab item",
       "updateLinearIssueFailed": "Failed to update Linear issue",
-      "openWorkspace": "Open workspace"
+      "openWorkspace": "Open workspace",
+      "closed": "Closed {{item}}",
+      "reopened": "Reopened {{item}}",
+      "merged": "Merged {{item}}",
+      "mergeScheduled": "{{item}} will merge when ready"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -6394,7 +6424,6 @@
       "linearCreatedDescription": "Issues created by you",
       "completedState": "Completed",
       "linearCompletedDescription": "Recently completed issues",
-      "noGrouping": "No grouping",
       "status": "Status",
       "assignee": "Assignee",
       "priority": "Priority",
@@ -6439,21 +6468,18 @@
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "title": "Title",
       "description": "Description",
       "noDescription": "No description."
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "All repositories",
       "upstreamSource": "Upstream · {{slug}}",
       "originSource": "Origin · {{slug}}"
     },
     "reviewerLinear": {
-      "unassigned": "Unassigned",
-      "issues": "Issues"
+      "unassigned": "Unassigned"
     },
     "screenChrome": {
       "title": "Tasks"
@@ -6736,7 +6762,6 @@
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
       "updateGitHubItemFailed": "Failed to update GitHub item",
-      "updateGitHubStatusFailed": "Failed to update GitHub status",
       "updateItemFailed": "Failed to update item",
       "updateStatusFailed": "Failed to update status"
     },
@@ -6747,23 +6772,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgent",
-      "closePullRequestTitle": "Close Pull Request",
-      "closePrConfirm": "Close PR #{{number}}?",
-      "closePrLabel": "Close PR",
-      "reopenPullRequestTitle": "Reopen Pull Request",
-      "reopenPrConfirm": "Reopen PR #{{number}}?",
-      "reopenPrLabel": "Reopen PR",
-      "closeMergeRequestTitle": "Close Merge Request",
-      "closeMrConfirm": "Close MR #{{number}}?",
-      "closeMrLabel": "Close MR",
-      "reopenMergeRequestTitle": "Reopen Merge Request",
-      "reopenMrConfirm": "Reopen MR #{{number}}?",
-      "reopenMrLabel": "Reopen MR",
-      "closeIssueTitle": "Close Issue",
-      "closeIssueConfirm": "Close Issue #{{number}}?",
-      "reopenIssueTitle": "Reopen Issue",
-      "reopenIssueConfirm": "Reopen Issue #{{number}}?",
-      "detailsNotLoaded": "Details haven't loaded yet."
+      "detailsNotLoaded": "Details haven't loaded yet.",
+      "closeConfirm": "Close {{item}}?",
+      "reopenConfirm": "Reopen {{item}}?"
     },
     "repositories": {
       "count_one": "{{count}} repository",
@@ -6800,10 +6811,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Install glab on your computer and sign in there."
+      "gitlabHint": "Install glab on your computer and sign in there.",
+      "githubHint": "Install gh on your computer and sign in there."
     },
     "tabs": {
       "forYou": "For you"
+    },
+    "setUpGitHub": {
+      "title": "Set up GitHub on {{computer}}",
+      "steps": "Install the GitHub CLI there, then run gh auth login."
     }
   },
   "terminal": {
@@ -7148,7 +7164,6 @@
       "replyToValue": "Reply to {{value0}}",
       "create": "Create",
       "removingDefault": "Removing {{name}} changes Replies to Only when mentioned.",
-      "loadEarlierMessages": "Load earlier messages",
       "memberRemoved": "Member removed",
       "composerPlaceholder": "Message the group, @ to mention a bot",
       "repliesValue": "Replies: {{value0}}",
@@ -7998,7 +8013,7 @@
         "done": "Done",
         "changeStatus": "Change status",
         "openChat": "Open {{chat}}",
-        "cancelShort": "Cancel"
+        "cancelItem": "Cancel item"
       },
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
@@ -9713,7 +9728,6 @@
       "actionFailed": "Could not complete this action on the host. Refresh and try again.",
       "pending": "Pending",
       "starting": "Starting",
-      "dispatched": "Dispatched",
       "skippedPrecheck": "Skipped · precheck",
       "skippedHostUnavailable": "Skipped · host unavailable",
       "skippedSignInNeeded": "Skipped · sign-in needed",
