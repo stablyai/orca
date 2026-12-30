@@ -80,6 +80,9 @@ export class RuntimeAgentSessionCreation {
           request.launchPreferences?.model ?? null,
           request.launchPreferences?.effort ?? null,
           request.launchPreferences?.mode ?? null,
+          ...(request.launchPreferences?.serviceTier
+            ? [request.launchPreferences.serviceTier]
+            : []),
           request.sessionOptions === undefined
             ? null
             : Object.entries(request.sessionOptions).sort(),
@@ -146,6 +149,9 @@ export class RuntimeAgentSessionCreation {
             request.launchPreferences?.model ?? null,
             request.launchPreferences?.effort ?? null,
             request.launchPreferences?.mode ?? null,
+            ...(request.launchPreferences?.serviceTier
+              ? [request.launchPreferences.serviceTier]
+              : []),
             request.sessionOptions === undefined
               ? null
               : Object.entries(request.sessionOptions).sort(),
