@@ -31,8 +31,8 @@ type SoulDraft = {
 /** The owner's edit of SOUL.md: saved on close, and asked about when the file moved under it. */
 export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome): SoulDraft {
   const t = useTranslate()
-  // The account the edit is made under, which can sign out before the page closes.
-  const [account] = useState(signedInOrcaAccount)
+  // The account that started the edit; another can be signed in when the page closes.
+  const [account, setAccount] = useState(signedInOrcaAccount)
   const [kept] = useState(() => keptSoulDraft(home))
   const [landing] = useState(() => kept?.landing ?? null)
   // Kept by this editor's own close, which StrictMode runs once on opening too.
@@ -177,7 +177,12 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
 
   return {
     draft,
-    setDraft,
+    setDraft: (next) => {
+      if (!dirty) {
+        setAccount(signedInOrcaAccount())
+      }
+      setDraft(next)
+    },
     state: saving !== null ? 'saving' : dirty ? 'unsaved' : 'saved',
     changedOnDisk,
     saveDraft: () => {

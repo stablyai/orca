@@ -198,6 +198,22 @@ it('shows kept text only for its bot, on its host, under its account', async () 
   expect(await shown()).toBe('mine')
 })
 
+it('keeps text typed after a sign-in from the next account', async () => {
+  signIn(null)
+  const page = await openSoul()
+  signIn('owner')
+  act(() => page.soul.current.setDraft('mine'))
+  host.unreachable = true
+  await page.leave()
+
+  signIn('someone else')
+  const other = await openSoul()
+  expect(other.soul.current.draft).toBe('start')
+  await other.leave()
+  signIn('owner')
+  expect((await openSoul()).soul.current.draft).toBe('mine')
+})
+
 it('sees no conflict in its own text after two saves failed', async () => {
   const page = await openSoul()
   host.unreachable = true
