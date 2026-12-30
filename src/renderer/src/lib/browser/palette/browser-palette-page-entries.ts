@@ -22,7 +22,7 @@ import {
 } from '../../workspace/ownership/unified-tab-host-ownership'
 import { maxValidPaletteActivityTimestamp } from '#shared/palette-match/palette-ranking'
 
-export type BuildSearchableBrowserPagesOptions = {
+type BuildSearchableBrowserPagesOptions = {
   worktrees: readonly Worktree[]
   ownershipWorktrees?: readonly Pick<Worktree, 'id'>[]
   repoMap: ReadonlyMap<string, { displayName?: string | null }>

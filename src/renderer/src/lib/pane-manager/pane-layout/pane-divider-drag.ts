@@ -28,7 +28,7 @@ type DividerFlexFrameScheduler = {
 
 const dividerDragCleanups = new WeakMap<HTMLElement, () => void>()
 
-export function createDividerFlexFrameScheduler({
+function createDividerFlexFrameScheduler({
   apply,
   requestFrame = requestAnimationFrame,
   cancelFrame = cancelAnimationFrame
