@@ -123,10 +123,14 @@ export function useChangesBaseRefs({
     workspaceScope
   )
   const compareBranchScope = [workspaceScope, compareBranch].join('\0')
+  // A workspace base like this settles the compare without the repo base, the default or the upstream.
+  const workspaceBaseSettles =
+    !branchUnread && need !== 'compare' && Boolean(saved?.worktreeBaseRef)
   const basesRead =
-    status?.readError === undefined &&
-    saved?.complete === true &&
-    !(need === 'compare' && defaultRead?.unread)
+    workspaceBaseSettles ||
+    (status?.readError === undefined &&
+      saved?.complete === true &&
+      !(need === 'compare' && defaultRead?.unread))
   const baseInputs = useLastShownData(
     status && status.readError === undefined
       ? [review?.state, review?.baseRefName, upstreamName].join('\0')
@@ -137,7 +141,7 @@ export function useChangesBaseRefs({
     basesRead ? (refs.compareBases ?? undefined) : undefined,
     [compareBranchScope, compareAgainstUpstream, baseInputs].join('\0')
   )
-  // A partial read cannot say the base moved; a new review, upstream or setting can.
+  // A partial read that settles nothing cannot say the base moved; a new review, upstream or setting can.
   const compareBases = refs.compareBases && (knownBases ?? refs.compareBases)
   const shownBases = useLastShownData(compareBases ?? undefined, compareBranchScope)
   return {
