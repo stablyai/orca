@@ -8,7 +8,11 @@ import { readModuleExportFacts } from './module-export-facts.mjs'
 
 /** Pull requests opened from here on fail; older ones and local runs only get the warning. */
 const ENFORCED_FROM = '2026-12-31T00:00:00Z'
-const SOURCE = /\.[cm]?tsx?$/
+const SOURCE = /\.[cm]?[jt]sx?$/
+// A platform variant must offer what its sibling does.
+const REPORTED = /(?<!\.(?:web|native|ios|android))\.[cm]?tsx?$/
+// Each finding costs a search of the file's history; a revert of a large clean-up has thousands.
+const MAX_FINDINGS = 50
 // The character after the name is part of the match, so a longer name never looks the same.
 const DECLARATION =
   /^export (?:declare |abstract |async )*(?:function|const|class|type|interface|enum) ([A-Za-z_$][\w$]*)(?:[^\w$]|$)/
@@ -38,11 +42,15 @@ function findNewOwnFileExports(changes, ownFile) {
   const own = new Set(ownFile.map(({ file, name }) => `${file}\0${name}`))
   return changes.flatMap(({ file, source, basePath }) => {
     const isBaseUnreadable = basePath && !before.has(basePath)
-    if (source === null || isBaseUnreadable) {
+    if (source === null || isBaseUnreadable || !REPORTED.test(file)) {
       return []
     }
-    const facts = [before.get(basePath), readModuleExportFacts(file, source)]
-    if (facts.some((fact) => fact && passesOnExports(fact))) {
+    const base = before.get(basePath)
+    const now = readModuleExportFacts(file, source)
+    const names = new Set(now.exports.map(({ name }) => name))
+    // An export that is gone may live on under a new name.
+    const mayHaveRenamed = base?.exports.some(({ name }) => !names.has(name))
+    if (mayHaveRenamed || passesOnExports(now) || (base && passesOnExports(base))) {
       return []
     }
     const lines = source.split(/\r?\n/)
@@ -66,9 +74,8 @@ export function checkNewOwnFileExports(root, ownFile) {
     const base = resolveComparisonBase(root)
     const enforced = isGrowthEnforced(ENFORCED_FROM)
     const changes = readChangedSources(root, base, (file) => SOURCE.test(file))
-    const added = dropReverts(root, base, findNewOwnFileExports(changes, ownFile), {
-      mayFetch: enforced
-    })
+    const found = findNewOwnFileExports(changes, ownFile).slice(0, MAX_FINDINGS)
+    const added = dropReverts(root, base, found, { mayFetch: enforced })
     for (const { file, name, line, isRevert } of added) {
       const level = enforced && isRevert === false ? 'error' : 'warning'
       const message = `${file}:${line} ${name} is only used here: drop \`export\`, or say above it why it is exported ("Exported for …").`
