@@ -19,7 +19,7 @@ import {
   type ViewStyle
 } from 'react-native'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
-import { NAV_BAR_HEIGHT, navBarDividerOpacity } from './NavBar'
+import { navBarDividerOpacity } from './NavBar'
 
 /** One scroll view whose pages swap in place: each new page header starts it at the top. Drawers reset it. */
 export const SheetPageScrollContext = createContext<RefObject<ScrollViewInstance | null> | null>(
@@ -98,9 +98,10 @@ export function CoveredSheetPage({ covered, children }: { covered: boolean; chil
   )
 }
 
-// What a screen reader or the keyboard moves to stops below the page's bar, not under it.
+// What a screen reader or the keyboard moves to stops below the page's bar, not under it. Room for the
+// tallest one, whose title and subtitle sit above its actions on a narrow phone.
 const BELOW_BAR: StyleProp<ViewStyle & { scrollPaddingTop?: number }> = Platform.select({
-  web: { scrollPaddingTop: NAV_BAR_HEIGHT }
+  web: { scrollPaddingTop: 100 }
 })
 
 /** A drawer's page area: the scroll view its pages swap in, and under it the bar the shown page pins. */
