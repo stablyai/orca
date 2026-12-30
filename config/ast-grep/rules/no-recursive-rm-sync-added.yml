@@ -1,0 +1,25 @@
+# `hint` rules gate added lines only (scanAddedLineRules), so the existing temporary-folder deletes stay as they are.
+id: no-recursive-rm-sync-added
+language: typescript
+severity: hint
+message: On Windows, Electron's recursive rmSync deletes the files behind a junction inside the folder. Use fs.promises.rm, or removeTreeKeepingLinkTargetsSync from src/shared/file-write/windows-transient-lock-removal.ts.
+files:
+  - src/main/**
+  - src/shared/**
+  - src/cli/**
+ignores:
+  - '**/*.test.ts'
+  - src/shared/file-write/windows-transient-lock-removal.ts
+rule:
+  kind: call_expression
+  all:
+    - has: { field: function, regex: '(^|\.)rmSync$' }
+    - has:
+        field: arguments
+        has:
+          kind: object
+          has:
+            kind: pair
+            all:
+              - has: { field: key, regex: '^["'']?recursive["'']?$' }
+              - not: { has: { field: value, regex: '^false$' } }
