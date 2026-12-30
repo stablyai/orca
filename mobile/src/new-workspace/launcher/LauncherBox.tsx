@@ -18,6 +18,7 @@ import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-pers
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { SmartNameSelectionKind } from '../source-selection/mobile-composer-source-types'
 import { launcherStylesSheet } from './launcher-styles'
 import { useLauncherFrame } from './launcher-frame'
 import type { LauncherDictation } from './launcher-dictation'
@@ -34,6 +35,14 @@ import type { LauncherBot } from './use-launcher-bots'
 const FOCUS_DELAY_MS = 120
 
 export type LauncherMenu = 'project' | 'place' | 'attach'
+
+export type LauncherTag = {
+  key: string
+  kind: 'file' | 'image' | 'upload' | 'note' | SmartNameSelectionKind
+  label: string
+  onPress?: () => void
+  onRemove?: () => void
+}
 
 export type LauncherBoxModel = {
   text: string
@@ -72,7 +81,7 @@ export type LauncherBoxModel = {
     }[]
   } | null
   details: { changed: boolean; onPress: () => void } | null
-  tags: readonly { key: string; label: string; onPress?: () => void; onRemove?: () => void }[]
+  tags: readonly LauncherTag[]
   setupAsk: {
     command: string
     decision: 'run' | 'skip' | null
@@ -212,7 +221,11 @@ export function LauncherBox({
               <>
                 {model.attach ? (
                   <Pressable
-                    style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+                    style={({ pressed }) => [
+                      styles.addButton,
+                      pressed && styles.pressed,
+                      model.attach?.busy && styles.disabled
+                    ]}
                     accessibilityRole="button"
                     accessibilityLabel={t(
                       'newWorkspace.launcher.add',
