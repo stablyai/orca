@@ -97,11 +97,18 @@ export function isBotItemsReadOnlyOp(op: string): op is BotItemsOp {
   return isBotItemsOp(op) && BOT_ITEMS_READ_ONLY_OPS.has(op)
 }
 
-/** The store as the main side reaches it: every call answered by the worker. */
-export type BotItemsRemote = {
-  [K in BotItemsOp]: BotItemsStore[K] extends (...args: infer A) => infer R
+type BotItemsRemoteMethod<K extends BotItemsOp> = K extends 'ownerShowRows'
+  ? (
+      query: Parameters<BotItemsStore['ownerShowRows']>[0],
+      signal?: AbortSignal
+    ) => Promise<ReturnType<BotItemsStore['ownerShowRows']>>
+  : BotItemsStore[K] extends (...args: infer A) => infer R
     ? (...args: A) => Promise<R>
     : never
+
+/** The store as the main side reaches it: every call answered by the worker. */
+export type BotItemsRemote = {
+  [K in BotItemsOp]: BotItemsRemoteMethod<K>
 } & {
   // One-argument adapters lack the projection. Callers must distinguish absent from null.
   get(
