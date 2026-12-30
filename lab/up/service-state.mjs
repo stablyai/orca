@@ -87,7 +87,15 @@ export async function serviceState(pid, whole = false) {
       arguments: [{ value: whole }],
       returnByValue: true
     })
-    return got.result.value.filter((s) => s.alive)
+    // After the collection that the look itself causes, so this is what is really held.
+    const memory = await call('Runtime.evaluate', {
+      expression: 'process.memoryUsage()',
+      returnByValue: true
+    })
+    return Object.assign(
+      got.result.value.filter((s) => s.alive),
+      { memory: memory.result.value }
+    )
   } finally {
     // Closed from inside, a moment later, so the next look can open it again.
     await call('Runtime.evaluate', {

@@ -22,7 +22,7 @@ const { say, sleep, j, need, until, alive, WIN } = L,
   { OUT } = process.env
 const [round, ...specs] = process.argv.slice(2)
 
-const mib = (pid) => {
+export const mib = (pid) => {
   const v = WIN
     ? +L.sh('powershell.exe', [
         '-NoProfile',
