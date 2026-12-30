@@ -41,7 +41,7 @@
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Orca 中的一个 Bot 与两个工作者一起修复了结账流程的 bug，附上了 PR，并在“需要你”中等待一个问题的答复" width="100%" /></picture></a>
+  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Orca 中的一个 Bot：用两个 worker 修复了结账 bug，关联了 PR，正在等待你回答一个问题" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -216,7 +216,7 @@
 
 **开箱即用的还有：**
 
-- **[Bot 定时与触发器](https://orca.dev/docs/bots#put-it-on-a-schedule)**：让 Bot 每个工作日 9 点运行，或在有新 PR、检查失败或 webhook 触发时运行。
+- **[Bot 定时与触发器](https://orca.dev/docs/bots#put-it-on-a-schedule)**：让 Bot 每个工作日 9 点运行，或在 PR 打开、检查失败、webhook 触发时运行。
 - **[用 Markdown 保存的 Bot 记忆](https://orca.dev/docs/bots/security#what-you-can-review)**：Bot 的灵魂和记忆都是纯 Markdown 文件（`SOUL.md`、`MEMORY.md`），你可以直接阅读和编辑。
 - **[把文件拖给智能体](https://orca.dev/docs/editing/file-explorer)**：把文件资源管理器中的文件或桌面上的图片直接拖到智能体的提示词输入框中。
 - **[全局搜索](https://orca.dev/docs/model/quick-open)**：只需一个快捷键，就能跨仓库、跨主机跳转到任意工作区或标签页。
@@ -226,7 +226,7 @@
 - **[用量与账户](https://orca.dev/docs/agents/usage-tracking)**：查看智能体限额已用多少、何时重置，无需退出登录即可切换账户。
 - **[自动化](https://orca.dev/docs/cli/automations)**：为任意仓库定时运行提示词：每晚更新依赖、每周分类处理议题、排查不稳定的测试。
 - **[计算机控制](https://orca.dev/docs/cli/computer-use)**：没有 CLI 或 API 可用时，智能体可以查看并操作桌面应用和外部浏览器。
-- **还有很多很多**：我们每天都会发布更新，这份列表总是跟不上。[更新日志](https://github.com/stablyai/orca/releases)才是真正的功能列表。
+- **还有很多很多**：我们每天发布新功能，这个列表永远跟不上。[更新日志](https://github.com/stablyai/orca/releases)才是真正的功能列表。
 
 ---
 
@@ -277,7 +277,7 @@
   <a href="https://github.com/esengine/DeepSeek-Reasonix"><kbd><img src="../../src/shared/agent-icons/reasonix.png" alt="Reasonix logo" width="16" valign="middle" /> Reasonix</kbd></a> &nbsp;
   <a href="https://github.com/openclaw/openclaw"><kbd><img src="../../src/shared/agent-icons/openclaw.png" alt="OpenClaw logo" width="16" valign="middle" /> OpenClaw</kbd></a> &nbsp;
   <a href="https://docs.trae.cn/cli_get-started-with-trae-cli"><kbd><img src="../../src/shared/agent-icons/trae.png" alt="Trae logo" width="16" valign="middle" /> Trae</kbd></a> &nbsp;
-  <kbd>+ 其他任何 CLI 智能体</kbd>
+  <kbd>+ 任何 CLI 智能体</kbd>
 </p>
 
 ---
