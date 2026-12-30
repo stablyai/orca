@@ -256,23 +256,7 @@ export async function fetchInactiveAntigravityAccountUsage(
       return { kind: 'skipped' }
     }
 
-    const base =
-      runner.platform === 'darwin'
-        ? Object.fromEntries(
-            Object.entries(runner.env).filter(([key]) =>
-              /^(PATH|HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|ORCA_BACKGROUND_LAUNCH)$/i.test(key)
-            )
-          )
-        : runner.env
-    const privateEnv = buildInactiveAntigravityProbeEnv(base, privateHome)
-    if (runner.platform === 'darwin') {
-      Object.assign(privateEnv, {
-        TMPDIR: privateHome,
-        TMP: privateHome,
-        TEMP: privateHome,
-        BROWSER: 'false'
-      })
-    }
+    const privateEnv = isolatedUsageEnvironment(runner, privateHome)
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
     const startedAt = now()
     let limits: ProviderRateLimits | undefined
@@ -299,17 +283,7 @@ export async function fetchInactiveAntigravityAccountUsage(
         return { kind: 'sign-in-hold' }
       }
       if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
-        if (!account.profile) {
-          return { kind: 'error' }
-        }
-        const failure = result.proxyError
-          ? antigravityUsageFailed(result.proxyError, 'network', now())
-          : result.timedOut
-            ? antigravityUsageTimedOut(now())
-            : !reading
-              ? buildMissingAntigravityReadingResult(result, now())
-              : antigravityUsageUnavailable(ANTIGRAVITY_NO_QUOTA_REASON, 'usage-unavailable', now())
-        return { kind: 'error', limits: failure }
+        return probeFailure(result, Boolean(reading), Boolean(account.profile), now())
       }
 
       const projected = projectAntigravityUsageLimits(reading, startedAt)
@@ -334,4 +308,44 @@ export async function fetchInactiveAntigravityAccountUsage(
     await rm(privateHome, { recursive: true, force: true }).catch(() => {})
     activeInactiveAntigravityHomeNames.delete(dirName)
   }
+}
+
+function probeFailure(
+  result: Awaited<ReturnType<HostAntigravityRunner['run']>>,
+  hasReading: boolean,
+  profile: boolean,
+  at: number
+): InactiveAntigravityReadResult {
+  if (!profile) {
+    return { kind: 'error' }
+  }
+  const failure = result.proxyError
+    ? antigravityUsageFailed(result.proxyError, 'network', at)
+    : result.timedOut
+      ? antigravityUsageTimedOut(at)
+      : !hasReading
+        ? buildMissingAntigravityReadingResult(result, at)
+        : antigravityUsageUnavailable(ANTIGRAVITY_NO_QUOTA_REASON, 'usage-unavailable', at)
+  return { kind: 'error', limits: failure }
+}
+
+function isolatedUsageEnvironment(runner: HostAntigravityRunner, privateHome: string) {
+  const base =
+    runner.platform === 'darwin'
+      ? Object.fromEntries(
+          Object.entries(runner.env).filter(([key]) =>
+            /^(PATH|HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|ORCA_BACKGROUND_LAUNCH)$/i.test(key)
+          )
+        )
+      : runner.env
+  const privateEnv = buildInactiveAntigravityProbeEnv(base, privateHome)
+  if (runner.platform === 'darwin') {
+    Object.assign(privateEnv, {
+      TMPDIR: privateHome,
+      TMP: privateHome,
+      TEMP: privateHome,
+      BROWSER: 'false'
+    })
+  }
+  return privateEnv
 }
