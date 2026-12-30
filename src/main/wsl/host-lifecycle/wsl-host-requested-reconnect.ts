@@ -7,7 +7,7 @@ import {
 } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
-import { WslOrcadNotInstalledError } from '../orcad/wsl-orcad-connection-errors'
+import { WslOrcadNotInstalledError } from '../orcad/connection/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 

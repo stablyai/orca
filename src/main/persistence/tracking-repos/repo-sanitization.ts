@@ -1,14 +1,18 @@
+import { homedir } from 'node:os'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
 import type { RepoProjectHostSetupMethod } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { FORK_SYNC_MODES, type Repo } from '../../../shared/repository/repo-types'
 import {
   dropUnless,
   REPO_UPDATE_CHECKS,
   type RepoUpdate
 } from '../../../shared/rpc-contract/projects/repo-update'
+import type { HookSettingsChange } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { GitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 
 /** What the store takes: a client's update plus the fields only this host sets. */
-export type StoredRepoUpdate = Omit<RepoUpdate, 'setupAgentStartupPolicy'> &
+export type StoredRepoUpdate = Omit<RepoUpdate, keyof HookSettingsChange> &
   Partial<
     Pick<
       Repo,
@@ -56,7 +60,16 @@ export function sanitizeRepoProjectHostSetupMethod(
 }
 
 export function sanitizeForkSyncMode(value: unknown): Repo['forkSyncMode'] | undefined {
-  return value === 'ask' || value === 'safe-auto' || value === 'off' ? value : undefined
+  return FORK_SYNC_MODES.find((mode) => mode === value)
+}
+
+/** A raw ~ resolves inside the repo (#34944); an SSH row keeps it for that host's home. */
+export function expandWorktreeBasePathHome(
+  repo: Pick<Repo, 'connectionId' | 'executionHostId' | 'worktreeBasePath'>
+): string | undefined {
+  return typeof repo.worktreeBasePath === 'string' && getRepoSshConnectionId(repo) === null
+    ? expandLeadingHomePath(repo.worktreeBasePath, homedir())
+    : repo.worktreeBasePath
 }
 
 export const STORED_REPO_UPDATE_CHECKS = {

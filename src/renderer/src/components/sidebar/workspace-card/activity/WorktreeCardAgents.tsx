@@ -322,7 +322,7 @@ const AgentBranch = React.memo(function AgentBranch({
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
-  const archive = useRowArchive(paneKey)
+  const archive = useRowArchive(paneKey, Boolean(row?.entry.orchestration))
   const t = useTranslate()
   if (!row) {
     return null

@@ -540,6 +540,25 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
     })
   })
 
+  it('continues on C when B has no plan', async () => {
+    await withTelemetryCapture(true, async (events) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE, 0)
+        await g.post(PANE, {
+          hook_event_name: 'StopFailure',
+          error: 'oauth_org_not_allowed',
+          last_assistant_message: "Claude Code can't use your Claude subscription"
+        })
+        expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+        expect(events().filter((e) => e.properties.result === 'failed_other')).toHaveLength(0)
+      } finally {
+        g.cleanup()
+      }
+    })
+  })
+
   it('keeps B on refusal, emits one strict telemetry event (none on opt-out), and reports worker once', async () => {
     const cases: [string, 'request_refused' | 'upstream_error' | 'auth_unconfirmed'][] = [
       [`Please run /login · ${REFUSED_ORG}`, 'request_refused'],

@@ -26,6 +26,7 @@ import {
   showSlackMentionTokens,
   type ChatPeople
 } from '../../../../../src/shared/connectors/slack-mention-tokens'
+import { replaceMdastEmojiShortcodes } from '../../../../../src/shared/markdown/chat-emoji-shortcodes'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -98,6 +99,7 @@ export type MobileMarkdownTreeLinks = {
   githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
   slackPeople?: ChatPeople | null
+  emojiShortcodes?: boolean
 }
 
 function isStarredEmphasis(node: { type: string; data?: EmphasisData }): boolean {
@@ -120,7 +122,8 @@ export function useMobileMarkdownTree(
     fileLinkRootName,
     githubRepo,
     slackMentions = false,
-    slackPeople = null
+    slackPeople = null,
+    emojiShortcodes = false
   }: MobileMarkdownTreeLinks,
   documentImages = false
 ): {
@@ -150,8 +153,11 @@ export function useMobileMarkdownTree(
       if (githubRepo) {
         linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
       }
+      if (emojiShortcodes) {
+        replaceMdastEmojiShortcodes(tree)
+      }
     },
-    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
+    [emojiShortcodes, fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)
