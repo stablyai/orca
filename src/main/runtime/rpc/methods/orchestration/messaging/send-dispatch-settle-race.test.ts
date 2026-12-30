@@ -450,6 +450,21 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     expect(wake).toHaveBeenCalledWith(`run:${runId}`, 'question')
   })
 
+  it('hands back only unread questions while the helper is stopping', async () => {
+    const { parent, child, question } = setupNestedQuestion()
+    const read = idOf(resultOf(await question()).message)
+    const unread = idOf(resultOf(await question()).message)
+    h.db.inbox.markAsRead([read], { kind: 'session', sessionId: SESSION_Y })
+    h.db.workerStops.beginWorkerStop(child.dispatchId, h.runtime.parts.host.getRuntimeId())
+    resultOf(await sendDispatcher.dispatch(workerDoneRequest(parent)))
+
+    expect(h.db.inbox.getMessageById(read)).toMatchObject({
+      to_handle: `dispatch:${parent.dispatchId}`,
+      read: 1
+    })
+    expect(h.db.inbox.getMessageById(unread)).toMatchObject({ to_handle: `run:${runId}`, read: 0 })
+  })
+
   it('keeps a helper question in its Run when the parent coordinates another Run', async () => {
     const { question } = setupNestedQuestion()
     const from = formatOrcaSessionAddress(SESSION_Y)
