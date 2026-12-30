@@ -29,6 +29,7 @@ struct RunResult {
     code: Option<i32>,
     stdout: Vec<u8>,
     write: io::Result<()>,
+    write_ended: Duration,
     elapsed: Duration,
 }
 
@@ -40,15 +41,16 @@ fn run_hook(mut cmd: Command, input: &[u8], close_stdin: bool, timeout: Duration
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let (mut stdin, mut stdout) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
     let (done_tx, done_rx) = mpsc::channel::<()>();
-    let (write_tx, write_rx) = mpsc::channel::<io::Result<()>>();
+    let (write_tx, write_rx) = mpsc::channel::<(io::Result<()>, Duration)>();
     let input = input.to_vec();
     thread::spawn(move || {
         let res = if input.is_empty() { Ok(()) } else { stdin.write_all(&input).and_then(|()| stdin.flush()) };
+        let ended = start.elapsed();
         if !close_stdin {
             let _ = done_rx.recv();
         }
         drop(stdin);
-        let _ = write_tx.send(res);
+        let _ = write_tx.send((res, ended));
     });
     let (out_tx, out_rx) = mpsc::channel::<io::Result<Vec<u8>>>();
     thread::spawn(move || {
@@ -69,21 +71,21 @@ fn run_hook(mut cmd: Command, input: &[u8], close_stdin: bool, timeout: Duration
     };
     let elapsed = start.elapsed();
     drop(done_tx);
-    let write = write_rx
+    let (write, write_ended) = write_rx
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .unwrap_or_else(|_| panic!("stdin writer did not finish within {timeout:?}"));
     let stdout = out_rx
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
         .unwrap_or_else(|_| panic!("stdout reader did not finish within {timeout:?}"))
         .unwrap();
-    RunResult { code: status.code(), stdout, write, elapsed }
+    RunResult { code: status.code(), stdout, write, write_ended, elapsed }
 }
 
 /// A helper whose limit is 700 ms stops reading after 300 ms, so a delayed write may find the pipe closed.
 fn assert_written_or_cut_off(run: &RunResult) {
     if let Err(error) = &run.write {
         assert_eq!(error.kind(), io::ErrorKind::BrokenPipe, "{error}");
-        assert!(run.elapsed >= Duration::from_millis(300), "stdin closed after only {:?}", run.elapsed);
+        assert!(run.write_ended >= Duration::from_millis(300), "stdin closed within {:?}", run.write_ended);
     }
 }
 
