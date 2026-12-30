@@ -4372,7 +4372,9 @@
       "titleOthers_one": "다른 탭 {{count}}개를 닫을까요?",
       "titleOthers_other": "다른 탭 {{count}}개를 닫을까요?",
       "confirm_one": "탭 {{count}}개 닫기",
-      "confirm_other": "탭 {{count}}개 닫기"
+      "confirm_other": "탭 {{count}}개 닫기",
+      "stops_one": "에이전트 {{count}}개가 아직 끝나지 않았습니다. 닫으면 중지됩니다.",
+      "stops_other": "에이전트 {{count}}개가 아직 끝나지 않았습니다. 닫으면 중지됩니다."
     },
     "commandDock": {
       "liveInputHint": "입력한 텍스트가 활성 터미널로 바로 전송됩니다.",
@@ -6351,7 +6353,6 @@
       "mergeMergeRequest": "MR 병합",
       "mergePullRequest": "PR 병합",
       "addCommentFailed": "댓글을 추가하지 못했습니다",
-      "addLinearCommentFailed": "Linear 댓글을 추가하지 못했습니다",
       "copyLinkFailed": "링크를 복사하지 못했습니다",
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",

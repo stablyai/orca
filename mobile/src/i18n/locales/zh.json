@@ -4297,7 +4297,9 @@
       "titleOthers_one": "要关闭其他 {{count}} 个标签页吗？",
       "titleOthers_other": "要关闭其他 {{count}} 个标签页吗？",
       "confirm_one": "关闭 {{count}} 个标签页",
-      "confirm_other": "关闭 {{count}} 个标签页"
+      "confirm_other": "关闭 {{count}} 个标签页",
+      "stops_one": "{{count}} 个智能体尚未完成，关闭后会停止",
+      "stops_other": "{{count}} 个智能体尚未完成，关闭后会停止"
     },
     "commandDock": {
       "liveInputHint": "输入的文本会直接发送到当前终端",
@@ -6178,7 +6180,6 @@
       "mergeMergeRequest": "合并合并请求",
       "mergePullRequest": "合并 PR",
       "addCommentFailed": "添加评论失败",
-      "addLinearCommentFailed": "添加 Linear 评论失败",
       "copyLinkFailed": "复制链接失败",
       "copyTextFailed": "复制文本失败",
       "githubMergeConflicts": "GitHub 报告存在合并冲突。请在 GitHub 中打开并继续。",
