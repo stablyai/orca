@@ -27,6 +27,7 @@ export function QuestionEntryRow({
   popoverOpen,
   onPopoverOpenChange,
   onOpened,
+  onClosePopover,
   onOpenThread
 }: {
   entry: QuestionEntry
@@ -35,6 +36,7 @@ export function QuestionEntryRow({
   popoverOpen: boolean
   onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
   onOpened: (entry: ActivityInboxEntry) => void
+  onClosePopover?: () => void
   onOpenThread: (thread: AgentPaneThread) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -125,7 +127,8 @@ export function QuestionEntryRow({
               size="sm"
               className="self-start"
               onClick={() => {
-                setOpen(false)
+                // Focus goes to the agent, not back to the row.
+                onClosePopover?.()
                 onOpenThread(thread)
               }}
             >

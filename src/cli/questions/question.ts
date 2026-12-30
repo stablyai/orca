@@ -30,6 +30,6 @@ export const QUESTION_HANDLERS: Record<string, CommandHandler> = {
       terminal,
       ask: { ...(context ? { context } : {}), questions: [question] }
     })
-    printResult(result, json, () => 'Your question is in Activity.')
+    printResult(result, json, () => 'Your question is in Activity on this computer.')
   }
 }

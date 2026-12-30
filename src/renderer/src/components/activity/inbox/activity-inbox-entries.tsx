@@ -223,6 +223,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
           popoverOpen={popoverOpen}
           onPopoverOpenChange={onPopoverOpenChange}
           onOpened={onOpened}
+          onClosePopover={onClosePopover}
           onOpenThread={onOpenThread}
         />
       )

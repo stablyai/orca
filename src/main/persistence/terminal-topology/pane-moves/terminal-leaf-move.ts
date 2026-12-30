@@ -16,6 +16,7 @@ import type {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
 import { createMinimalPersistedTerminalTab } from '../../restoring-sessions/session-owner-fields'
+import { remapAgentQuestionPaneKeys } from '../../restoring-sessions/pane-key-remapping'
 import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { writeRestorable } from '../command-application/restorable-write'
 import type { TerminalTopologyCommitContext } from '../terminal-topology-commit'
@@ -221,19 +222,22 @@ export function rekeyPaneProfileRecords(
   const fromPaneKey = makePaneKey(from.tabId, from.leafId)
   const toPaneKey = makePaneKey(to.tabId, to.leafId)
   const ui = state.ui
-  // Every person's marks follow the pane: the owner's and each teammate's own.
+  // Every person's marks follow the pane, the owner's and each teammate's own, as do its agent questions.
   const rekeyedUi =
     ui &&
-    rewriteEveryPersonsActivityMarks(ui, (marks) => {
-      let next = marks
-      for (const field of ACTIVITY_MARK_FIELDS) {
-        const moved = moveRecordKey(marks[field], fromPaneKey, toPaneKey)
-        if (moved !== marks[field]) {
-          next = { ...next, [field]: moved }
+    remapAgentQuestionPaneKeys(
+      rewriteEveryPersonsActivityMarks(ui, (marks) => {
+        let next = marks
+        for (const field of ACTIVITY_MARK_FIELDS) {
+          const moved = moveRecordKey(marks[field], fromPaneKey, toPaneKey)
+          if (moved !== marks[field]) {
+            next = { ...next, [field]: moved }
+          }
         }
-      }
-      return next
-    })
+        return next
+      }),
+      (paneKey) => (paneKey === fromPaneKey ? toPaneKey : null)
+    )
   const nextUi = rekeyedUi !== ui ? rekeyedUi : undefined
   const leases = state.sshRemotePtyLeases ?? []
   const leasesChanged = leases.some(
