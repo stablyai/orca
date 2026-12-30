@@ -95,6 +95,9 @@ export class FakePlugin {
   }
 }
 
+/** When each test begins. */
+export const NOW = 1_800_000_000_000
+
 /** Orca and one chat app plugin on a folder of their own. */
 class ChatAppTestWorld {
   folder = ''
@@ -104,7 +107,7 @@ class ChatAppTestWorld {
   quitOrca: () => Promise<unknown> = async () => undefined
 
   begin(): void {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'], now: NOW })
     vi.resetModules()
     vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
     this.folder = mkdtempSync(join(tmpdir(), 'orca-chat-apps-'))
