@@ -48,6 +48,10 @@ import {
 } from './conversation/turns/use-native-chat-turn-fold-motion'
 import type { NativeChatTranscriptSlot } from './conversation/slots/native-chat-transcript-slots'
 import {
+  NativeChatLockedForkContext,
+  useNativeChatLockedFork
+} from './messages/actions/native-chat-fork-context'
+import {
   useNativeChatSideChatForkOffer,
   useNativeChatSideChatForkPointReport
 } from './messages/actions/use-native-chat-side-chat'
@@ -246,6 +250,11 @@ export function NativeChatMessageList({
   const barLine =
     tail.waitingFor !== null && nativeChatLiveBarHoldsLine(slots) ? transcript.liveLine : null
   const newestRow = rows.at(-1)
+  const lockedFork = useNativeChatLockedFork(
+    session,
+    newestRow,
+    subagentId === null && !displayWorking && !stopping ? transcript.forkPoint : null
+  )
   // A silent bot turn fades out whole, so it leaves no space to close after it.
   const holdsLineSpace =
     tail.tailRow === 'activity' && !(newestRow && drawsOnlyQuietMarker(newestRow))
@@ -499,7 +508,9 @@ export function NativeChatMessageList({
   )
   return (
     <NativeChatLoadedMessagesContext value={saved}>
-      <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+      <NativeChatLockedForkContext value={lockedFork}>
+        <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+      </NativeChatLockedForkContext>
     </NativeChatLoadedMessagesContext>
   )
 }

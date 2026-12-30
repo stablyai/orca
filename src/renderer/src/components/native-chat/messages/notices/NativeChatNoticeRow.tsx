@@ -10,7 +10,11 @@ import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
 import { isContinuedStop } from '../../conversation/slots/native-chat-joined-restart-rows'
-import { NativeChatPastLimitNotice, NativeChatProblemNotice } from './NativeChatProblemNotice'
+import {
+  NativeChatLockedConversationNotice,
+  NativeChatPastLimitNotice,
+  NativeChatProblemNotice
+} from './NativeChatProblemNotice'
 import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { Globe, Notebook, Play } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
@@ -383,6 +387,24 @@ export function NativeChatNoticeRow({
       {details}
     </div>
   )
+  if (
+    !orcaStop &&
+    !inGroupRoom &&
+    !inSubagentSheet &&
+    failure?.kind === 'conversationOpenElsewhere'
+  ) {
+    return (
+      <NativeChatLockedConversationNotice
+        rowId={messageId}
+        block={block}
+        agentName={agentName}
+        tone={tone}
+        words={text}
+        detail={shownDetail}
+        plain={plainRow}
+      />
+    )
+  }
   const row = (resolved: boolean): React.JSX.Element =>
     resolved ? (
       plainRow
