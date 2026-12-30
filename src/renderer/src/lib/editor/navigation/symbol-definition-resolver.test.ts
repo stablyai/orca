@@ -452,6 +452,8 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   const uses = 'shop.Save(); Order.find; list.save!; $el(1);\n'.repeat(400)
   const files: Record<string, string> = {
     '/repo/a.cs': uses,
+    '/repo/a.go': `package stock\nfunc ready() {\n${'    send(StatusReady)\n'.repeat(201)}}\n`,
+    '/repo/types.go': 'package stock\nconst (\n\tStatusOpen = iota\n\tStatusReady\n)\n',
     '/repo/a.js': uses,
     '/repo/a.rb': uses,
     '/repo/a.rs': `fn log() {\n${'    emit_line!(12);\n'.repeat(222)}}\n`,
@@ -510,6 +512,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     ['find', 'z.rb', 2],
     ['save!', 'z.rb', 3],
     ['emit_line', 'z_macros.rs', 1],
+    ['StatusReady', 'types.go', 4],
     ['$el', 'z.js', 1],
     // The uses include the declaration itself, and z.ts declares the same name.
     ['isDisposed', 'a.ts', 2]
