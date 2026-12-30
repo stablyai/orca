@@ -6,7 +6,7 @@ const rows = new Map<string, Children>()
 const listeners = createListenerSet()
 let snapshot = botSidebarHasChildren
 
-export function botSidebarHasChildren(key: string): boolean {
+function botSidebarHasChildren(key: string): boolean {
   const row = rows.get(key)
   return !!row?.available && (row.workspaces || row.chats)
 }
