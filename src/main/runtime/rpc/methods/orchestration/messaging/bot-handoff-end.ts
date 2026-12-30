@@ -30,56 +30,6 @@ export function botChatWorking(
   ).some((sql) => db.db.prepare(sql).get(sessionId, root) !== undefined)
 }
 
-/** Nothing of this chat runs, waits in its queue or is about to wake it. `turnId`: and that turn is
- *  still its newest. Reads the journal once, then decides without another await. */
-export async function botChatRests(
-  db: OrchestrationDb,
-  {
-    sessionId,
-    turnId,
-    reads,
-    ownMailIds,
-    inheritsRuns
-  }: {
-    sessionId: string
-    turnId?: string
-    reads: Pick<AgentSessionJournalReads, 'input'>
-    /** Mail already with the chat: its send rows may not be retired yet. */
-    ownMailIds: ReadonlySet<string>
-    inheritsRuns: boolean
-  }
-): Promise<boolean> {
-  const { results } = await reads.input({
-    kind: 'batch',
-    reads: [{ kind: 'newest-turn' }, { kind: 'pending-submissions' }]
-  })
-  const [newest, pending] = results
-  if (
-    newest?.kind !== 'newest-turn' ||
-    pending?.kind !== 'pending-submissions' ||
-    (turnId !== undefined && newest.turn?.turnId !== turnId) ||
-    newest.turn?.state === 'running' ||
-    // Its own failure path tells the senders why.
-    newest.turn?.outcome === 'failure' ||
-    pending.submissions.length > 0
-  ) {
-    return false
-  }
-  if (botChatWorking(db, sessionId, inheritsRuns)) {
-    return false
-  }
-  // A card reserved for this chat that it hasn't taken opens a later turn.
-  const held = db.db
-    .prepare('SELECT message_id FROM structured_mail_sends WHERE session_id = ?')
-    .all(sessionId)
-  if (
-    held.some(({ message_id }) => typeof message_id === 'string' && !ownMailIds.has(message_id))
-  ) {
-    return false
-  }
-  return !hasPendingFollowUpMail(db, sessionMailboxes(db, chatHandles(sessionId)), [...ownMailIds])
-}
-
 /** An answered handoff's work ended: a successful turn on it is still the chat's newest, nothing the
  *  chat started runs, and no mail is on its way to wake it on the handoff again. The first end stands. */
 export async function closeEndedHandoffs(
@@ -113,12 +63,36 @@ export async function closeEndedHandoffs(
   if (closing.length === 0) {
     return
   }
-  // The last await: nothing interleaves below.
-  const ownMailIds = new Set([...turnMailIds, ...requestIds])
-  if (!(await botChatRests(db, { sessionId, turnId, reads, ownMailIds, inheritsRuns }))) {
+  // Between turns, and this turn is still the newest. The last await: nothing interleaves below.
+  const { results } = await reads.input({
+    kind: 'batch',
+    reads: [{ kind: 'newest-turn' }, { kind: 'pending-submissions' }]
+  })
+  const [newest, pending] = results
+  if (
+    newest?.kind !== 'newest-turn' ||
+    pending?.kind !== 'pending-submissions' ||
+    newest.turn?.turnId !== turnId ||
+    newest.turn.state === 'running' ||
+    pending.submissions.length > 0
+  ) {
+    return
+  }
+  if (botChatWorking(db, sessionId, inheritsRuns)) {
+    return
+  }
+  const own = new Set([...turnMailIds, ...requestIds])
+  // A card reserved for this chat that this turn didn't take opens a later turn on the handoff.
+  const held = db.db
+    .prepare('SELECT message_id FROM structured_mail_sends WHERE session_id = ?')
+    .all(sessionId)
+  if (held.some(({ message_id }) => typeof message_id === 'string' && !own.has(message_id))) {
     return
   }
   const handles = chatHandles(sessionId)
+  if (hasPendingFollowUpMail(db, sessionMailboxes(db, handles), [...own])) {
+    return
+  }
   for (const id of closing) {
     if (
       !db.botRequestOutcomes.hasOpenChildBotRequest({

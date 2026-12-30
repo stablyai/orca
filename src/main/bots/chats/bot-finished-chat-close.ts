@@ -67,6 +67,18 @@ export const sideChatOwesNothingSync = (
   )
 }
 
+/** As above, once the handoffs it sent that nobody works on any more are ended. */
+export const sideChatOwesNothing = async (
+  runtime: OrcaRuntimeService,
+  botId: string,
+  { sessionId, fromIds, matchIds }: Pick<CloseableBotChat, 'sessionId' | 'fromIds' | 'matchIds'>
+): Promise<boolean> => {
+  if (!sideChatOwesNothingSync(runtime, botId, fromIds, matchIds)) {
+    await settleReadHandoffsFrom(runtime, sessionId)
+  }
+  return sideChatOwesNothingSync(runtime, botId, fromIds, matchIds)
+}
+
 export function isThreadLinkedChat(
   runtime: {
     parts: {
@@ -203,11 +215,11 @@ export async function closeFinishedBotChat(
     return false
   }
   const chat = closeableBotChat(runtime, host, bot, store, chatId, why, teammateTabs)
-  if (!chat || (why === 'quiet' && hostNow(host) - chat.lastActivityAt < QUIET_BOT_CHAT_CLOSE_MS)) {
-    return false
-  }
-  await settleReadHandoffsFrom(runtime, chat.sessionId)
-  if (!sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds)) {
+  if (
+    !chat ||
+    (why === 'quiet' && hostNow(host) - chat.lastActivityAt < QUIET_BOT_CHAT_CLOSE_MS) ||
+    !(await sideChatOwesNothing(runtime, bot.id, chat))
+  ) {
     return false
   }
   return closeIdleFinishedChat(runtime, host, bot, store, chat, why)

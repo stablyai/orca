@@ -33,6 +33,7 @@ import { savedSessionId } from '../../runtime/agent-session/lifecycle/saved-stru
 import { settleReadHandoffsFrom } from '../../runtime/rpc/methods/orchestration/messaging/bot-handoff-settle'
 import { chatPersonOf } from '../team-share/chat-tab-person'
 
+const OWES = 'It has running workers, unread mail or an unanswered request.'
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
 const UNKNOWN = 'Orca cannot tell yet whether it is working. Try again.'
 const CHANGED = 'It changed while it was being closed. Try again.'
@@ -108,7 +109,7 @@ export async function closeBotChatOnRequest(
       return 'An automation runs in it.'
     }
     if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
-      return 'It has running workers, unread mail or an unanswered request.'
+      return OWES
     }
     const status = host.readStatusSummary(sessionId)
     if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
@@ -135,8 +136,11 @@ export async function closeBotChatOnRequest(
   if (place(sessionId) === 'closed') {
     return { chatId, title, status: 'already-closed' }
   }
-  await settleReadHandoffsFrom(runtime, sessionId)
-  const reason = keptOpenBecause()
+  let reason = keptOpenBecause()
+  if (reason === OWES) {
+    await settleReadHandoffsFrom(runtime, sessionId)
+    reason = keptOpenBecause()
+  }
   if (reason) {
     return refused(reason)
   }

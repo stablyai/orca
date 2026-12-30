@@ -9,7 +9,11 @@ import {
   formatOrcaSessionAddress,
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -21,7 +25,6 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { settleBotRequestTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots/chats/chats-close'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
@@ -44,6 +47,7 @@ import {
 const OTHER_HOME = testChatId(50)
 const MATE_CHAT = testChatId(51)
 const SENDER = testChatId(52)
+const OWING = 'It has running workers, unread mail or an unanswered request.'
 const MATE: BotRequestAsker = {
   kind: 'person',
   source: 'orca',
@@ -180,8 +184,7 @@ describe('orca bot chats close', () => {
       tabPeople,
       beforeTabGoes,
       close,
-      place,
-      runtime
+      place
     }
   }
 
@@ -242,17 +245,18 @@ describe('orca bot chats close', () => {
     const turn = (
       turnId: string,
       state: 'running' | 'completed',
-      outcome: 'success' | 'failure' = 'success'
+      outcome: 'success' | 'failure' = 'success',
+      chat = TASK_CHAT
     ) =>
       r
-        .journal()
+        .journal(chat)
         .appendItem(
           { provider: 'codex', threadId: 'thread', turnId, ordinal: 0 },
           state === 'running'
             ? { kind: 'turn', turnId, state }
             : { kind: 'turn', turnId, state, outcome },
           {
-            fence: r.store.requireWritableRecord(TASK_CHAT).lease.runtimeFence,
+            fence: r.store.requireWritableRecord(chat).lease.runtimeFence,
             turnScope: AGENT_JOURNAL_THREAD_SCOPE
           }
         )
@@ -310,7 +314,7 @@ describe('orca bot chats close', () => {
 
   it('closes a chat whose handoff was read and never answered, once nobody works on it or waits', async () => {
     const { r, d, close, handoff, startWorker, turn, outcome, mailTo } = await handingOver()
-    const kept = ['It has running workers, unread mail or an unanswered request.']
+    const kept = [OWING]
     const asked = handoff('asked', HOME, SENDER)
     const passedOn = handoff('passed-on', SENDER, TASK_CHAT, asked)
     const finishWorker = startWorker()
@@ -347,26 +351,48 @@ describe('orca bot chats close', () => {
     expect(d.botRequestOutcomes.recordBotAnswer(passedOn)).toEqual({ posted: false })
   })
 
-  it('ends a handoff an earlier turn left open, never one a newer turn works on', async () => {
-    const { runtime, handoff, startWorker, turn, outcome, mailTo } = await handingOver()
-    const ended = { outcome: 'success' } as const
-    const left = handoff('left', SENDER, TASK_CHAT)
-    const finishWorker = startWorker()
+  it('ends a handoff passed on twice only once the first asker has its answer', async () => {
+    const { r, d, close, handoff, turn, outcome } = await handingOver()
+    expect(await attachChat(r.host, MATE_CHAT, 'thread-last')).toMatchObject({ ok: true })
+    const asked = handoff('asked', HOME, SENDER)
+    const first = handoff('first', SENDER, TASK_CHAT, asked)
+    const second = handoff('second', TASK_CHAT, MATE_CHAT, first)
     await turn('turn-1', 'completed')
-    await settleBotRequestTurn(runtime, TASK_CHAT, 'turn-1', ended)
-    expect(outcome(left)).toBeNull()
+    await turn('turn-2', 'completed', 'success', MATE_CHAT)
+    expect(await close([SENDER])).toEqual([OWING])
+    expect([first, second].map(outcome)).toEqual([null, null])
 
-    finishWorker()
-    await turn('turn-2', 'completed')
-    const next = handoff('next', SENDER, TASK_CHAT)
-    await turn('turn-3', 'running')
-    await settleBotRequestTurn(runtime, TASK_CHAT, 'turn-2', ended)
-    expect([left, next].map(outcome)).toEqual([null, null])
+    d.botRequestOutcomes.recordBotAnswer(asked)
+    expect(await close([SENDER])).toEqual(['closed'])
+    expect([first, second].map(outcome)).toEqual(['unanswered', 'unanswered'])
+  })
 
-    await turn('turn-3', 'completed')
-    await settleBotRequestTurn(runtime, TASK_CHAT, 'turn-3', ended)
-    expect(outcome(left)).toBe('unanswered')
-    expect(mailTo(SENDER)).toEqual([])
+  it('keeps a handoff open while the chat it went to sleeps on a question to its person', async () => {
+    const { r, close, handoff, turn, outcome } = await handingOver()
+    const passedOn = handoff('passed-on', SENDER, TASK_CHAT)
+    await turn('turn-1', 'completed')
+    const say = (clientMessageId: string, body: AgentJournalItemBody) =>
+      r.journal().appendItem({ provider: 'orca', clientMessageId }, body, {
+        fence: r.store.requireWritableRecord(TASK_CHAT).lease.runtimeFence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      })
+    await say('ask', {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [
+        {
+          type: 'tool-call',
+          name: CODEX_ASYNC_QUESTION_TOOL,
+          callId: 'call-1',
+          input: { questions: [{ title: 'Which shape?', options: ['Star', 'Circle'] }] }
+        }
+      ]
+    })
+    await r.quitRestartHostProcess()
+    setStructuredAgentSessionHost(r.host)
+    expect(r.host.readStatusSummary(TASK_CHAT)?.awaitsAnswer).toBeFalsy()
+    expect(await close([SENDER])).toEqual([OWING])
+    expect(outcome(passedOn)).toBeNull()
   })
 
   it('only closes the tab of a chat that answers another app, which still takes mail', async () => {
