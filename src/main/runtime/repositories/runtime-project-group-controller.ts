@@ -171,8 +171,15 @@ export class RuntimeProjectGroupController {
     if (!store) {
       throw new Error('runtime_unavailable')
     }
+    const deletedGroupIds = getProjectGroupSubtreeIds(this.listGroups(), groupId)
+    const deletedFolderWorkspaceIds = this.listFolderWorkspaces()
+      .filter((folder) => deletedGroupIds.has(folder.projectGroupId))
+      .map((folder) => folder.id)
     const deleted = store.deleteProjectGroup(groupId)
     if (deleted) {
+      for (const folderWorkspaceId of deletedFolderWorkspaceIds) {
+        this.deps.forgetWorktreeCreate?.(folderWorkspaceKey(folderWorkspaceId))
+      }
       this.deps.notifyReposChanged()
     }
     return { deleted }

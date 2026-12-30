@@ -52,5 +52,5 @@ export type RuntimeProjectsDeps = {
   commands: RuntimeCommands
   workspaceRemoval: WorkspaceRemoval
 
-  workspaceCreation: Late<WorkspaceCreations, 'finishGroupFolderCreation'>
+  workspaceCreation: Late<WorkspaceCreations, 'finishGroupFolderCreation' | 'forgetWorktreeCreate'>
 }

@@ -50,6 +50,8 @@ export class RuntimeProjectsPart implements RuntimeProjects {
         ...target
       ),
     cleanupRemovedFolderWorkspaceState: (worktreeId) => this.forgetRemovedFolder(worktreeId),
+    forgetWorktreeCreate: (worktreeId) =>
+      this.deps.workspaceCreation().forgetWorktreeCreate(worktreeId),
     emitWorktreeLifecycle: (event) => this.deps.events.worktreeLifecycleEvents.emit(event),
     isBotGroupHome: async (id) =>
       (await import('../../bots/groups/bot-group-runtime')).isBotGroupHomeFolderWorkspace(
