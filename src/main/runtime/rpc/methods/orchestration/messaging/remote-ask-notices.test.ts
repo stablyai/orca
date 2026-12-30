@@ -141,15 +141,31 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     expect(call.send).not.toHaveBeenCalled()
     expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: null, awaiting: 1 })
 
+    // Moving the Run ends the hold; a failed notice while another coordinator leads keeps it awaiting.
+    call.send.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'runtime_idle_stopped' }))
     db.db
       .prepare(
         'UPDATE runs SET coordinator_handle = ?, coordinator_orca_session_id = NULL WHERE id = ?'
       )
       .run('term_next', runId)
-    expect(getRemoteOwnedQuestion(db, id)?.held_by_current).toBe(0)
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({
+      held_by: null,
+      held_by_current: 0
+    })
     reconciler.decideAll()
     await decided(reconciler)
     expect(call.send).toHaveBeenCalledTimes(1)
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: null, awaiting: 1 })
+
+    // The old coordinator leading again must not revive its ended hold and suppress this notice.
+    db.db
+      .prepare(
+        'UPDATE runs SET coordinator_handle = NULL, coordinator_orca_session_id = ? WHERE id = ?'
+      )
+      .run(COORDINATOR, runId)
+    reconciler.decideAll()
+    await decided(reconciler)
+    expect(call.send).toHaveBeenCalledTimes(2)
     expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'unanswered', awaiting: null })
   })
 
