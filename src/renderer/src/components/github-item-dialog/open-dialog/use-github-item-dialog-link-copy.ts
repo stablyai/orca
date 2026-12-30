@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import {
   clearGitHubLinkCopied,
   createGitHubLinkCopyState,
@@ -7,6 +6,7 @@ import {
   resolveGitHubLinkCopyState
 } from '@/components/github/github-link-copy-state'
 import { translate } from '@/i18n/i18n'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 
 export function useGitHubItemDialogLinkCopy(workItem: GitHubWorkItem | null): {
@@ -47,25 +47,23 @@ export function useGitHubItemDialogLinkCopy(workItem: GitHubWorkItem | null): {
     if (!workItem) {
       return
     }
-    try {
-      // Electron IPC works when nested overlays lack browser clipboard focus/activation.
-      await window.api.ui.writeClipboardText(workItem.url)
-      if (!linkCopyMountedRef.current) {
-        return
-      }
-      clearLinkCopiedResetTimer()
-      const copiedWorkItemId = workItem.id
-      setLinkCopyState(markGitHubLinkCopied(copiedWorkItemId))
-      linkCopiedResetTimerRef.current = window.setTimeout(() => {
-        linkCopiedResetTimerRef.current = null
-        setLinkCopyState((current) => clearGitHubLinkCopied(current, copiedWorkItemId))
-      }, 1500)
-      toast.success(translate('auto.components.GitHubItemDialog.2e77dc2053', 'GitHub link copied'))
-    } catch {
-      toast.error(
-        translate('auto.components.GitHubItemDialog.5fea151559', 'Failed to copy GitHub link')
+    const copied = await copyClipboardText({
+      text: workItem.url,
+      failureMessage: translate(
+        'auto.components.GitHubItemDialog.5fea151559',
+        'Failed to copy GitHub link'
       )
+    })
+    if (!copied || !linkCopyMountedRef.current) {
+      return
     }
+    clearLinkCopiedResetTimer()
+    const copiedWorkItemId = workItem.id
+    setLinkCopyState(markGitHubLinkCopied(copiedWorkItemId))
+    linkCopiedResetTimerRef.current = window.setTimeout(() => {
+      linkCopiedResetTimerRef.current = null
+      setLinkCopyState((current) => clearGitHubLinkCopied(current, copiedWorkItemId))
+    }, 1500)
   }, [clearLinkCopiedResetTimer, workItem])
 
   return { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink }

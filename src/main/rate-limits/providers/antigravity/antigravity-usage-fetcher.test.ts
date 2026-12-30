@@ -1,236 +1,143 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { expect, it } from 'vitest'
-import type { runProcess } from '@orca/process-host'
+import type { ProcessResult } from '@orca/process-host/process-spec'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { stampAttributedAntigravityReading } from '../../service/antigravity-reading-fetch'
+import { applyStalePolicy } from '../../service/service-result-policy'
 import { fetchAntigravityRateLimits } from './antigravity-usage-fetcher'
-import { ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS } from './antigravity-usage-command'
 
-const hostProbe = {
-  resolveEnvironment: async () => ({ PATH: '/usr/bin', NO_PROXY: 'corp.internal' }),
-  platform: 'darwin' as const,
-  now: () => 1_700_000_000_000
-}
+const VERSION_STDOUT = '1.5.26\n'
+const USAGE_STDOUT =
+  '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini models","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.8,"reset_time":"2026-12-12T00:00:00Z","disabled":false}]}]}}}\n'
 
-it('parses grouped agy /usage envelopes and forwards Settings proxy env', async () => {
-  const spawnedEnvs: (NodeJS.ProcessEnv | undefined)[] = []
-  const runCommand: typeof runProcess = async (spec) => {
-    spawnedEnvs.push(spec.env)
-    if (spec.args?.[0] === '--version') {
-      return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
-    }
-    const envelope = JSON.stringify({
-      status: 'SUCCESS',
-      command: {
-        name: 'usage',
-        data: {
-          groups: [
-            {
-              name: 'Gemini models',
-              buckets: [
-                {
-                  id: 'gemini-weekly',
-                  name: 'Weekly Limit Remaining',
-                  window: 'weekly',
-                  remaining_fraction: 0.66,
-                  reset_time: '2026-12-07T00:00:00Z',
-                  disabled: false
-                }
-              ]
-            }
-          ]
-        }
-      }
-    })
-    return { code: 0, signal: null, stdout: `${envelope}\n`, stderr: '', timedOut: false }
-  }
-
-  const limits = await fetchAntigravityRateLimits({
-    ...hostProbe,
-    runCommand,
-    resolveCommand: async () => '/usr/local/bin/agy',
-    networkProxySettings: {
-      httpProxyUrl: 'http://proxy.example:3128',
-      httpProxyBypassRules: 'localhost'
-    }
-  })
-
-  expect(limits.status).toBe('ok')
-  expect(limits.weekly?.usedPercent).toBe(34)
-  expect(limits.buckets).toEqual([
-    expect.objectContaining({ name: 'Gemini models', group: 'Gemini models', usedPercent: 34 })
-  ])
-  const usageEnv = spawnedEnvs.at(-1)
-  expect(usageEnv?.HTTPS_PROXY).toBe('http://proxy.example:3128')
-  expect(usageEnv?.NO_PROXY).toBe('corp.internal,localhost')
-  expect(usageEnv?.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
+const probeResult = (stdout: string): ProcessResult => ({
+  code: 0,
+  signal: null,
+  stdout,
+  stderr: '',
+  timedOut: false
 })
 
-it('holds automated polling when agy triggers interactive sign-in', async () => {
-  const runCommand: typeof runProcess = async (spec) => {
-    if (spec.args?.[0] === '--version') {
-      return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
-    }
-    return {
-      code: 1,
-      signal: null,
-      stdout: '',
-      stderr: 'Authentication required. Please visit the URL https://example.com',
-      timedOut: false
-    }
-  }
-
-  const limits = await fetchAntigravityRateLimits({
-    ...hostProbe,
-    runCommand,
-    resolveCommand: async () => '/usr/local/bin/agy'
-  })
-
-  expect(limits.status).toBe('unavailable')
-  expect(limits.usageMetadata?.retryAtMs).toBe(ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS)
-})
-
-it('spawns nothing when agy is not on PATH', async () => {
-  const spawned: string[] = []
-  const limits = await fetchAntigravityRateLimits({
-    ...hostProbe,
-    runCommand: async (spec) => {
-      spawned.push(spec.program)
-      return { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
-    },
-    resolveCommand: async () => null
-  })
-
-  expect(spawned).toEqual([])
-  expect(limits.status).toBe('unavailable')
-  expect(limits.usageMetadata?.failureKind).toBe('cli-unavailable')
-})
-
-function okUsageEnvelope(remainingFraction = 0.5): string {
-  return JSON.stringify({
-    status: 'SUCCESS',
-    command: {
-      name: 'usage',
-      data: {
-        groups: [
-          {
-            name: 'Gemini models',
-            buckets: [
-              {
-                id: 'gemini-weekly',
-                name: 'Weekly Limit Remaining',
-                window: 'weekly',
-                remaining_fraction: remainingFraction,
-                reset_time: '2026-12-07T00:00:00Z',
-                disabled: false
-              }
-            ]
+describe('Antigravity usage proxy env', () => {
+  it('passes agentDefaultEnv.antigravity proxy variables to the host agy usage probe, layered over app proxy settings', async () => {
+    const usageEnvs: NodeJS.ProcessEnv[] = []
+    const runUsage = async (
+      shellEnv: NodeJS.ProcessEnv,
+      antigravityEnv: Record<string, string>,
+      appProxyUrl = ''
+    ): Promise<NodeJS.ProcessEnv> => {
+      usageEnvs.length = 0
+      const result = await fetchAntigravityRateLimits({
+        platform: 'linux',
+        resolveEnvironment: async () => shellEnv,
+        resolveCommand: async () => '/usr/bin/agy',
+        checkCredentialPresence: async () => 'present',
+        runCommand: async (spec) => {
+          if (spec.args?.[0] === '--version') {
+            return probeResult(VERSION_STDOUT)
           }
-        ]
-      }
+          usageEnvs.push(spec.env ?? {})
+          return probeResult(USAGE_STDOUT)
+        },
+        networkProxySettings: {
+          httpProxyUrl: appProxyUrl,
+          httpProxyBypassRules: '',
+          agentDefaultEnv: { antigravity: antigravityEnv }
+        },
+        now: () => 1_700_000_000_000
+      })
+      expect(result.status).toBe('ok')
+      expect(usageEnvs).toHaveLength(1)
+      return usageEnvs[0]!
     }
+
+    const inheritedShell = {
+      PATH: '/usr/bin',
+      HOME: '/home/qa',
+      https_proxy: 'http://127.0.0.1:9999'
+    }
+    const agentEnv = await runUsage(
+      inheritedShell,
+      {
+        HTTPS_PROXY: 'http://127.0.0.1:8787',
+        HTTP_PROXY: 'http://127.0.0.1:8788',
+        ALL_PROXY: 'socks5://127.0.0.1:1080',
+        NO_PROXY: 'localhost,.local'
+      },
+      'http://127.0.0.1:8080'
+    )
+    expect(agentEnv.HTTPS_PROXY).toBe('http://127.0.0.1:8787')
+    expect(agentEnv.https_proxy).toBe('http://127.0.0.1:8787')
+    expect(agentEnv.HTTP_PROXY).toBe('http://127.0.0.1:8788')
+    expect(agentEnv.http_proxy).toBe('http://127.0.0.1:8788')
+    expect(agentEnv.ALL_PROXY).toBe('socks5://127.0.0.1:1080')
+    expect(agentEnv.NO_PROXY).toBe('localhost,.local')
+
+    // An HTTP_PROXY-only override keeps the app-wide HTTPS_PROXY for agy's https:// endpoints (#77164).
+    const layeredEnv = await runUsage(
+      { PATH: '/usr/bin', HOME: '/home/qa' },
+      { HTTP_PROXY: 'http://127.0.0.1:8788' },
+      'http://127.0.0.1:8080'
+    )
+    expect(layeredEnv.HTTP_PROXY).toBe('http://127.0.0.1:8788')
+    expect(layeredEnv.HTTPS_PROXY).toBe('http://127.0.0.1:8080')
   })
-}
-
-it('discovers native Windows agy in LOCALAPPDATA when absent from PATH and scrubs lowercase updater env', async () => {
-  const root = await mkdtemp(path.join(tmpdir(), 'agy-win-discovery-'))
-  try {
-    const emptyBin = path.join(root, 'empty-bin')
-    const localAppData = path.join(root, 'LocalAppData')
-    const agyBinDir = path.join(localAppData, 'agy', 'bin')
-    const agyExe = path.join(agyBinDir, 'agy.exe')
-    await mkdir(emptyBin, { recursive: true })
-    await mkdir(agyBinDir, { recursive: true })
-    await writeFile(agyExe, '')
-
-    const spawned: { program: string; env?: NodeJS.ProcessEnv }[] = []
-    const limits = await fetchAntigravityRateLimits({
-      platform: 'win32',
-      now: () => 1_700_000_000_000,
-      resolveEnvironment: async () => ({
-        Path: emptyBin,
-        LOCALAPPDATA: localAppData,
-        USERPROFILE: path.join(root, 'Profile'),
-        PATHEXT: '.exe;.cmd',
-        agy_cli_disable_auto_update: 'false'
-      }),
-      runCommand: async (spec) => {
-        spawned.push({ program: spec.program, env: spec.env })
-        if (spec.args?.[0] === '--version') {
-          return { code: 0, signal: null, stdout: '1.5.15\n', stderr: '', timedOut: false }
-        }
-        return {
-          code: 0,
-          signal: null,
-          stdout: `${okUsageEnvelope(0.75)}\n`,
-          stderr: '',
-          timedOut: false
-        }
-      }
-    })
-
-    expect(limits.status).toBe('ok')
-    expect(limits.weekly?.usedPercent).toBe(25)
-    expect(spawned.map((entry) => entry.program)).toEqual([agyExe, agyExe])
-    const env = spawned.at(-1)?.env
-    expect(env?.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
-    expect(env && 'agy_cli_disable_auto_update' in env).toBe(false)
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
 })
 
-it('caches verified host agy --version by binary fingerprint and re-probes when replaced', async () => {
-  const root = await mkdtemp(path.join(tmpdir(), 'agy-version-cache-'))
-  try {
-    const agyPath = path.join(root, 'agy')
-    await writeFile(agyPath, '#!/bin/sh\necho 1.5.15\n')
-    await chmod(agyPath, 0o755)
+afterEach(() => {
+  vi.useRealTimers()
+})
 
-    const invokedArgs: string[][] = []
-    let reportedVersion = '1.5.15\n'
-    const runCommand: typeof runProcess = async (spec) => {
-      invokedArgs.push([...(spec.args ?? [])])
-      if (spec.args?.[0] === '--version') {
-        return { code: 0, signal: null, stdout: reportedVersion, stderr: '', timedOut: false }
-      }
-      return {
-        code: 0,
-        signal: null,
-        stdout: `${okUsageEnvelope(0.6)}\n`,
-        stderr: '',
-        timedOut: false
-      }
+it('keeps a stopped distro last reading for 30 minutes, and never another distro one', async () => {
+  const now = 1_700_000_000_000
+  vi.useFakeTimers({ toFake: ['Date'], now })
+  const reason = "WSL didn't answer whether 'Made-Up' is running, so Orca left it alone."
+  const refused = await fetchAntigravityRateLimits({
+    platform: 'win32',
+    target: { runtime: 'wsl', wslDistro: 'Made-Up' },
+    stoppedReason: async () => reason,
+    runWslCommand: async () => {
+      throw new Error('a stopped distro must not run anything')
     }
+  })
+  const reading = (distro: string, minutesOld: number): ProviderRateLimits => ({
+    provider: 'antigravity',
+    session: null,
+    weekly: { usedPercent: 20, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
+    updatedAt: now - minutesOld * 60_000,
+    error: null,
+    status: 'ok',
+    usageMetadata: { authProvenance: `wsl:${distro}:account:made-up` }
+  })
 
-    const first = await fetchAntigravityRateLimits({
-      ...hostProbe,
-      runCommand,
-      resolveCommand: async () => agyPath
-    })
-    const second = await fetchAntigravityRateLimits({
-      ...hostProbe,
-      runCommand,
-      resolveCommand: async () => agyPath
-    })
+  const kept = applyStalePolicy(refused, reading('made-up', 5))
+  expect(kept).toMatchObject({ status: 'error', error: reason, weekly: { usedPercent: 20 } })
+  expect(applyStalePolicy(refused, kept).weekly?.usedPercent).toBe(20)
+  expect(applyStalePolicy(refused, reading('made-up', 31)).weekly).toBeNull()
+  expect(applyStalePolicy(refused, reading('other', 5)).weekly).toBeNull()
 
-    expect(first.status).toBe('ok')
-    expect(second.status).toBe('ok')
-    // Second read skips --version while the binary on disk is unchanged.
-    expect(invokedArgs.filter((args) => args[0] === '--version')).toHaveLength(1)
-
-    // Replacing the binary changes its stat fingerprint and triggers a fresh version check.
-    reportedVersion = '1.0.0\n'
-    await writeFile(agyPath, '#!/bin/sh\necho 1.0.0 # replaced binary\n')
-    const afterReplace = await fetchAntigravityRateLimits({
-      ...hostProbe,
-      runCommand,
-      resolveCommand: async () => agyPath
-    })
-    expect(invokedArgs.filter((args) => args[0] === '--version')).toHaveLength(2)
-    expect(afterReplace.status).toBe('unavailable')
-    expect(afterReplace.usageMetadata?.failureKind).toBe('usage-unavailable')
-  } finally {
-    await rm(root, { recursive: true, force: true })
+  const unnamed = {
+    ...reading('made-up', 5),
+    usageMetadata: { authProvenance: 'wsl:made-up:accounts-unreadable' }
   }
+  expect(applyStalePolicy(refused, unnamed).weekly).toBeNull()
+
+  // Its saved account under 'WSL default distro': the reading's slot names no distro.
+  const underDefault = (distro: string): ProviderRateLimits =>
+    stampAttributedAntigravityReading(
+      { ...reading(distro, 5), usageMetadata: { authProvenance: `wsl:${distro}` } },
+      { runtime: 'wsl', wslDistro: null },
+      { id: 'made-up', email: null }
+    )
+  expect(applyStalePolicy(refused, underDefault('made-up')).weekly?.usedPercent).toBe(20)
+  expect(applyStalePolicy(refused, underDefault('other')).weekly).toBeNull()
+
+  // Codex and Claude: Windows' default distro was another one when this was read.
+  const codexFrom = (wslDistro: string): ProviderRateLimits => ({
+    ...reading('made-up', 5),
+    provider: 'codex',
+    usageMetadata: { readingAccount: { accountId: null, runtime: 'wsl', wslDistro } }
+  })
+  const codexRefused: ProviderRateLimits = { ...refused, provider: 'codex', usageMetadata: {} }
+  expect(applyStalePolicy(codexRefused, codexFrom('Made-Up')).weekly?.usedPercent).toBe(20)
+  expect(applyStalePolicy(codexRefused, codexFrom('Alpha')).weekly).toBeNull()
 })

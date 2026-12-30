@@ -1,15 +1,36 @@
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   CLAUDE_AGENT_VIEW_SHORTCUTS,
   ClaudeAgentViewObservation
-} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+} from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 export const MAX_CLAUDE_AGENT_VIEW_SESSIONS = 1024
+
+export function pruneClaudeAgentViewsForCapacity<
+  TSession extends {
+    sessionId: string
+    seenAt: number
+    pending?: { finish: (result: { status: 'unavailable' }) => void }
+  }
+>(
+  sessions: Map<string, TSession>,
+  isLive: (paneKey: string, sessionId: string) => boolean
+): boolean {
+  let pruned = false
+  for (const [paneKey, session] of sessions) {
+    if (!isLive(paneKey, session.sessionId)) {
+      session.pending?.finish({ status: 'unavailable' })
+      sessions.delete(paneKey)
+      pruned = true
+    }
+  }
+  return pruned
+}
 
 export const ClaudeAgentViewIdentity = lazyZodSchema(() =>
   z.object({

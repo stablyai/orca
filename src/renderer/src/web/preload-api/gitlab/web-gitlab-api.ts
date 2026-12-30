@@ -1,4 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { WebGitLabRuntimeMethod } from './web-gitlab-routes'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   createRuntimeGitLabApi,
@@ -24,7 +27,7 @@ export function createGitLabApi(): WebGitLabApi {
     if (existing) {
       return existing
     }
-    const status = callEnvironmentEnvelope<RuntimeStatus>(
+    const status = callEnvironmentEnvelope<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
       environmentId,
       'status.get',
       undefined,
@@ -36,9 +39,13 @@ export function createGitLabApi(): WebGitLabApi {
     return status
   }
   return createRuntimeGitLabApi({
-    call: async (method, params, options) => {
+    call: async <Method extends WebGitLabRuntimeMethod>(
+      method: Method,
+      params?: unknown,
+      options?: { requiredCapability?: RuntimeCapability }
+    ) => {
       if (!options?.requiredCapability) {
-        return callRuntimeResult(method, params)
+        return callRuntimeResult<RpcResultByMethod[Method]>(method, params)
       }
       const environment = requireActiveEnvironment()
       const pairingRevision = environment.pairingRevision ?? environment.createdAt
@@ -50,7 +57,7 @@ export function createGitLabApi(): WebGitLabApi {
       }
       // Pinned to the runtime that answered, so a reconnect can't serve the call unchecked.
       return unwrapRuntimeRpcResult(
-        await callEnvironmentEnvelope(
+        await callEnvironmentEnvelope<RpcResultByMethod[Method]>(
           environment.id,
           method,
           params,

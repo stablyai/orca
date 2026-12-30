@@ -6,22 +6,22 @@ import {
 } from './core'
 import { withoutMethodsThisHostDoesNotServe } from './methods/terminal/session-terminal-scrollback'
 
-export type LazyRpcMethodGroup = {
+export type LazyRpcMethodGroup<
+  Methods extends readonly RpcAnyMethodDeclaration[] = readonly RpcAnyMethodDeclaration[]
+> = {
   readonly matches: (methodName: string) => boolean
-  readonly streamingNames?: readonly string[]
-  readonly load: () => Promise<readonly RpcAnyMethodDeclaration[]>
+  readonly load: () => Promise<Methods>
 }
 
-export function prefixRpcMethodGroup(
+export function prefixRpcMethodGroup<Methods extends readonly RpcAnyMethodDeclaration[]>(
   prefixes: readonly string[],
-  load: () => Promise<readonly RpcAnyMethodDeclaration[]>,
-  options?: { exactNames?: readonly string[]; streamingNames?: readonly string[] }
-): LazyRpcMethodGroup {
+  load: () => Promise<Methods>,
+  options?: { exactNames?: readonly string[] }
+): LazyRpcMethodGroup<Methods> {
   const exact = options?.exactNames ? new Set(options.exactNames) : null
   return {
     matches: (name) =>
       (exact?.has(name) ?? false) || prefixes.some((prefix) => name.startsWith(prefix)),
-    streamingNames: options?.streamingNames,
     load
   }
 }
@@ -35,6 +35,12 @@ export class LazyRpcMethodLoader {
     private readonly groups: readonly LazyRpcMethodGroup[]
   ) {
     this.registry = new Map(buildRegistry(withoutMethodsThisHostDoesNotServe(methods)))
+  }
+
+  /** The registered method after loading its lazy group; null when no group or registry has it. */
+  async loadMethod(methodName: string): Promise<RpcMethod | RpcStreamingMethod | null> {
+    await this.ensureMethodLoaded(methodName)
+    return this.registry.get(methodName) ?? null
   }
 
   /** Returns a load promise if an unregistered method belongs to a lazy group, else null. */

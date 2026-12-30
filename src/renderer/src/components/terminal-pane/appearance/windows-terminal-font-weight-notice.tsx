@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
@@ -63,9 +64,14 @@ function finishNotice(): void {
 function TerminalFontWeightChoice(): React.JSX.Element {
   const t = useTranslate()
   const switchId = useId()
-  const weight = useAppStore((s) => s.settings?.terminalFontWeight ?? WINDOWS_TERMINAL_FONT_WEIGHT)
-  const fontFamily = useAppStore((s) => buildFontFamily(s.settings?.terminalFontFamily ?? ''))
-  const fontSize = useAppStore((s) => s.settings?.terminalFontSize)
+  const weight = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalFontWeight ?? WINDOWS_TERMINAL_FONT_WEIGHT
+  )
+  const fontFamily = useAppStoreKey('settings', (settings) =>
+    buildFontFamily(settings?.terminalFontFamily ?? '')
+  )
+  const fontSize = useAppStoreKey('settings', (settings) => settings?.terminalFontSize)
   return (
     // Sonner treats a drag that starts outside a button as a swipe; keep it from dismissing mid-choice.
     <div className="mt-2 space-y-2" onPointerDown={(event) => event.stopPropagation()}>
@@ -102,14 +108,17 @@ function TerminalFontWeightChoice(): React.JSX.Element {
 /** One persistent choice for Windows profiles moved off the old 500 default; it returns until Okay or close. */
 export function useWindowsTerminalFontWeightNotice(persistedUIReady: boolean): void {
   // The probe measures this client's fonts, so only the Windows desktop may settle the notice.
-  const noticePending = useAppStore(
-    (s) =>
+  const noticePending = useAppStoreKey(
+    'settings',
+    (settings) =>
       persistedUIReady &&
       isWindowsDesktopClient() &&
-      s.settings?.terminalFontWeightWindowsRegular === 'notice-pending'
+      settings?.terminalFontWeightWindowsRegular === 'notice-pending'
   )
-  const weightChosenElsewhere = useAppStore(
-    (s) => noticePending && !CHOICE_WEIGHTS.includes(s.settings?.terminalFontWeight ?? Number.NaN)
+  const weightChosenElsewhere = useAppStoreKey(
+    'settings',
+    (settings) =>
+      noticePending && !CHOICE_WEIGHTS.includes(settings?.terminalFontWeight ?? Number.NaN)
   )
 
   // A weight set in Settings supersedes the choice offered here.

@@ -1,16 +1,18 @@
 import { useCallback, useLayoutEffect } from 'react'
 import type React from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { observeOffscreenRow } from '@/lib/window-activity/offscreen-animation-pause'
 import {
   useVirtualizedScrollAnchor,
   type VirtualizedScrollAnchor
 } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
   getActiveStickyIndexesForScroll,
   getVirtualRowKey,
   pruneStaleVirtualRowElementCache
 } from './virtual-rows'
+import { getVirtualRowAnchorRect } from './sticky-header-anchor'
 import { getRenderRowKey } from '../listing/render-row'
 import type { RenderRow } from '../listing/render-row'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
@@ -50,8 +52,10 @@ export function useVirtualRowMeasurementSync(args: {
     shouldSkipScrollAnchorRestore
   } = args
   const { virtualizer, isCurrentVirtualRowElement } = virtualization
-  const prCacheLen = useAppStore((s) => countRecordKeysByReference(s.prCache))
-  const issueCacheLen = useAppStore((s) => countRecordKeysByReference(s.issueCache))
+  const prCacheLen = useAppStoreKey('prCache', (prCache) => countRecordKeysByReference(prCache))
+  const issueCacheLen = useAppStoreKey('issueCache', (issueCache) =>
+    countRecordKeysByReference(issueCache)
+  )
   const { rowIndexByKey } = virtualization
   const totalSize = virtualizer.getTotalSize()
   const virtualItems = virtualizer.getVirtualItems()
@@ -62,8 +66,7 @@ export function useVirtualRowMeasurementSync(args: {
     stickyHeaderIndexes: virtualization.stickyHeaderIndexes,
     virtualItems
   })
-  virtualization.activeStickyHeaderIndexRef.current = activeStickyIndexes.groupIndex
-  virtualization.activeStickyHostIndexRef.current = activeStickyIndexes.hostIndex
+  virtualization.activeStickyRef.current = activeStickyIndexes
 
   const measureMountedRows = useCallback(() => {
     virtualizer.elementsCache.forEach((element) => {
@@ -111,11 +114,28 @@ export function useVirtualRowMeasurementSync(args: {
     virtualization.smoothScrollRevision
   ])
 
+  const [firstRow] = renderRows
+  const startsWithThreadHome =
+    firstRow?.type === 'folder-workspace' &&
+    isThreadHomeRequestOrGroup(firstRow.folderWorkspace.projectGroupId)
+  // At the very top, following the old first row would push a new thread's card out of view.
+  useLayoutEffect(() => {
+    if (
+      startsWithThreadHome &&
+      scrollAnchorRef.current?.scrollTop === 0 &&
+      scrollRef.current?.scrollTop === 0
+    ) {
+      scrollAnchorRef.current = null
+    }
+  }, [renderRows, scrollAnchorRef, scrollRef, startsWithThreadHome])
+
   useVirtualizedScrollAnchor({
     anchorRef: scrollAnchorRef,
     getItemElementKey: getVirtualRowKey,
+    getItemElementRect: getVirtualRowAnchorRect,
     getRowKey: getRenderRowKey,
     itemElementSelector: '[data-worktree-virtual-row]',
+    keepPlaceOnReorder: true,
     rows: renderRows,
     rowIndexByKey: virtualization.rowIndexByKey,
     restoreSignal: virtualization.restoreSignal,

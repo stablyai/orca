@@ -1,4 +1,8 @@
-import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+import {
+  isBuiltInAiVaultAgent,
+  type AiVaultSession,
+  type BuiltInAiVaultAgent
+} from '../contracts/ai-vault-types'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { isOrcaJournalSessionPath } from './orca-journal-session-path'
 
@@ -14,6 +18,11 @@ export function kiroV3TranscriptPathForManifest(filePath: string): string {
   return getRuntimePathBasename(filePath) === 'session.json'
     ? replaceSessionFileName(filePath, 'messages.jsonl')
     : ''
+}
+
+/** Legacy Grok rows are sessions/<group>/<id>/summary.json; agent-host rows are their own .jsonl. */
+export function isGrokLegacySummaryPath(filePath: string): boolean {
+  return getRuntimePathBasename(filePath) === 'summary.json'
 }
 
 export function grokTranscriptPathForMetadata(filePath: string): string {
@@ -45,6 +54,7 @@ const logFileResolvers = {
   omp: jsonlLog,
   'prime-agent': jsonlLog,
   cursor: jsonlLog,
+  gemini: (filePath) => jsonLog(filePath) ?? jsonlLog(filePath),
   antigravity: jsonlLog,
   rovo: (filePath) =>
     getRuntimePathBasename(filePath) === 'metadata.json'
@@ -55,9 +65,9 @@ const logFileResolvers = {
   opencode2: () => null,
   zcode: () => null,
   grok: (filePath) =>
-    getRuntimePathBasename(filePath) === 'summary.json'
+    isGrokLegacySummaryPath(filePath)
       ? grokTranscriptPathForMetadata(filePath)
-      : null,
+      : jsonlLog(filePath),
   openclaw: jsonlLog,
   devin: jsonLog,
   droid: jsonlLog,
@@ -67,14 +77,16 @@ const logFileResolvers = {
   muse: jsonlLog,
   jcode: jsonLog,
   kiro: (filePath) =>
-    kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null
-} satisfies Record<AiVaultAgent, LogFileResolver>
+    kiroV3TranscriptPathForManifest(filePath) || kiroTranscriptPathForMetadata(filePath) || null,
+  // Compressed .jsonl.zstd DSH logs cannot open as plain text in Monaco; match Codex's .jsonl-only policy.
+  dsh: jsonlLog
+} satisfies Record<BuiltInAiVaultAgent, LogFileResolver>
 
 export function aiVaultSessionLogFilePath(
   session: Pick<AiVaultSession, 'agent' | 'filePath'>
 ): string | null {
   const filePath = session.filePath.trim()
-  if (!filePath || isOrcaJournalSessionPath(filePath)) {
+  if (!filePath || isOrcaJournalSessionPath(filePath) || !isBuiltInAiVaultAgent(session.agent)) {
     return null
   }
   return logFileResolvers[session.agent](filePath)

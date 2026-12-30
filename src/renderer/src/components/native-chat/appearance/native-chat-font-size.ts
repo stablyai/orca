@@ -6,11 +6,18 @@ import {
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingInput, KeybindingOverrides } from '../../../../../shared/keybindings/types'
 
+/** Why: Match terminal interface locks chat text to the terminal size, so the zoom chord falls through to UI zoom. */
+export function nativeChatOwnsFontZoom(
+  appearance: NativeChatAppearanceSettings | undefined
+): boolean {
+  return appearance?.matchTerminalInterface !== true
+}
+
 export function chatFontSizeForAction(
   appearance: NativeChatAppearanceSettings | undefined,
   action: Exclude<ChatFontSizeAction, null>
 ): NativeChatAppearanceSettings | undefined {
-  if (appearance?.matchTerminalInterface) {
+  if (!nativeChatOwnsFontZoom(appearance)) {
     return appearance
   }
   const { fontSize } = resolveNativeChatAppearanceSettings(appearance)

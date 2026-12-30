@@ -18,6 +18,7 @@ export default function GitLabItemDialog({
   repoId,
   sourceContext,
   onClose,
+  onItemChanged,
   onCreateWorkspace
 }: GitLabItemDialogProps) {
   const itemId = item?.id ?? null
@@ -35,7 +36,7 @@ export default function GitLabItemDialog({
         repoPath ?? ''
       ].join('\0')
     : null
-  const state = useGitLabItemDialogState(itemId, detailsOwner)
+  const state = useGitLabItemDialogState(detailsOwner)
   const { setRefreshNonce } = state
   const repoSelector = useMemo<GitLabDialogRepoSelector | null>(() => {
     if (!repoPath) {
@@ -55,10 +56,28 @@ export default function GitLabItemDialog({
   const handleRefresh = useCallback(() => {
     setRefreshNonce((n) => n + 1)
   }, [setRefreshNonce])
-  const detailsEditing = useGitLabDetailsEditing(item, repoSelector, state, handleRefresh)
+  const detailsEditing = useGitLabDetailsEditing(
+    item,
+    repoSelector,
+    state,
+    handleRefresh,
+    onItemChanged
+  )
   const pipelineActions = useGitLabPipelineActions(item, repoSelector, state, handleRefresh)
-  const reviewActions = useGitLabReviewActions(item, repoSelector, state, handleRefresh)
-  const primaryActions = useGitLabPrimaryActions(item, itemId, repoSelector, state, handleRefresh)
+  const reviewActions = useGitLabReviewActions(
+    item,
+    repoSelector,
+    state,
+    handleRefresh,
+    onItemChanged
+  )
+  const primaryActions = useGitLabPrimaryActions(
+    item,
+    repoSelector,
+    state,
+    handleRefresh,
+    onItemChanged
+  )
 
   return (
     <GitLabItemDialogView

@@ -18,7 +18,8 @@ export function agentModelCatalogReadRecords(
   return {
     record,
     scoped: record,
-    savedOnly: !!params.savedOnly || !!(record && !deps.getRecord(record.sessionId))
+    savedOnly: !!params.savedOnly || !!(record && !deps.getRecord(record.sessionId)),
+    live: false
   }
 }
 

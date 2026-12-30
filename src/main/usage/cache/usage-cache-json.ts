@@ -1,10 +1,10 @@
 import { createReadStream } from 'node:fs'
 import Assembler from 'stream-json/assembler.js'
-import { createJsonTokenReader } from '../../../shared/json-stream/json-token-reader'
+import { createJsonTokenReader } from '#shared/json-stream/json-token-reader'
 import {
   JsonStringifyByteLimitError,
   stringifyJsonWithinByteLimit
-} from '../../../shared/json-stream/node-bounded-json-stringify'
+} from '#shared/json-stream/node-bounded-json-stringify'
 
 const TEXT_BATCH_CHARS = 64 * 1024
 const STRING_SLICE_CHARS = 4 * 1024

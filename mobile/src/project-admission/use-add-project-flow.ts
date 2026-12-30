@@ -1,23 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-worktree-modal-types'
 import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
-import {
-  addHostProject,
-  admissionErrorMessage,
-  type CloneTarget,
-  cloneHostProject,
-  createHostProject
-} from './project-admission-operations'
-import type { AddProjectPage, CloneJob, HostPath } from './add-project-flow-types'
+import { addHostProject, createHostProject } from './project-admission-operations'
+import type { AddProjectPage, HostPath } from './add-project-flow-types'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
-import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
+import { useProjectClone } from './use-project-clone'
 import { useCloneTargetCheck } from './use-clone-target-check'
 import { useHostPlaces } from './use-host-places'
-
-// Read when Clone is pressed, never during render.
-function cloneStartTime(): number {
-  return Date.now()
-}
+import { errorMessage } from '../../../src/shared/errors/error-message'
+import { resolveRuntimePath } from '../../../src/shared/file-access/cross-platform-path'
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
@@ -27,7 +18,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     repo: MobileWorkspaceRepo,
     host: ProjectAdmissionHost,
     tag: Tag | undefined,
-    /** False for a clone left running that lands after another add opened: its sheets aren't this one's. */
+    /** False for a background clone that no longer owns the visible page. */
     current: boolean
   ) => void
   /** Back from the first view. */
@@ -52,8 +43,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [start, setStart] = useState<AddProjectPage>('choose')
   // Counts openings, so a clone left running knows whether the sheets showing are still its own.
   const opening = useRef(0)
-  // The item a failed clone was started for, so Retry continues that one.
-  const failedCloneTag = useRef<Tag | undefined>(undefined)
   const [tag, setTag] = useState<Tag | undefined>(undefined)
   const [hostKey, setHostKey] = useState<string | null>(null)
   // A chosen computer that drops out leaves none chosen: never quietly another, with its paths.
@@ -67,17 +56,22 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   // Read once per computer for this flow; at most one entry per computer it offers.
 
   const [adding, setAdding] = useState(false)
-  const [addError, setAddError] = useState<string | null>(null)
+  const [addError, setAddError] = useState<{ path: string; message: string } | null>(null)
 
   const [url, setUrl] = useState('')
   const [cloneName, setCloneName] = useState('')
   const [cloneInto, setCloneInto] = useState<HostPath | null>(null)
-  const [cloneJob, setCloneJob] = useState<CloneJob>({ status: 'idle' })
+  const projectClone = useProjectClone<Tag>((repo, cloneHost, cloneTag, startedIn) => {
+    setUrl('')
+    setCloneName('')
+    landed(repo, cloneHost, cloneTag, startedIn, true)
+  })
+  const { job: cloneJob, setJob: setCloneJob } = projectClone
 
   const [createName, setCreateName] = useState('')
   const [createIn, setCreateIn] = useState<HostPath | null>(null)
   const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
+  const [createError, setCreateError] = useState<{ name: string; message: string } | null>(null)
 
   // Views swap in place inside one drawer, so there is no second sheet to wait out.
   function go(next: AddProjectPage | null): void {
@@ -108,6 +102,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   /** Back from a sheet: to the chooser it came from, or out of the flow. */
   function back(from: AddProjectPage): void {
+    if (adding || creating) {
+      return
+    }
     if (from === 'clone' && cloneJob.status === 'lost') {
       leaveSettledClone()
     }
@@ -165,7 +162,9 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       )
       landed(repo, host, tag, startedIn)
     } catch (error) {
-      setAddError(admissionErrorMessage(error))
+      if (startedIn === opening.current) {
+        setAddError({ path: folder.path, message: errorMessage(error) })
+      }
     } finally {
       setAdding(false)
     }
@@ -175,11 +174,21 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     if (!host || !into || cloneCheck?.status !== 'checked' || cloneCheck.check.status !== 'free') {
       return
     }
-    await runClone(host, cloneCheck.check.folderName, {
-      url: trimmedUrl,
-      destination: into,
-      ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
-    })
+    // A clone into a directory we did not create cannot promise safe cancellation cleanup.
+    const cloneHost = cloneCheck.check.existingDirectory
+      ? { ...host, supportsCloneCancel: false }
+      : host
+    await projectClone.start(
+      cloneHost,
+      cloneCheck.check.folderName,
+      {
+        url: trimmedUrl,
+        destination: into,
+        ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
+      },
+      tag,
+      opening.current
+    )
   }
 
   // A failed or lost clone starts over once left or edited; a running one keeps its state.
@@ -189,59 +198,21 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
   }
 
-  async function retryClone(): Promise<void> {
-    if (cloneJob.status === 'failed') {
-      await runClone(
-        cloneJob.retry.host,
-        cloneJob.name,
-        cloneJob.retry.target,
-        failedCloneTag.current
-      )
-    }
-  }
-
   /** Added: close the views only if this opening still owns them, and hand the project to the opener. */
   function landed(
     repo: MobileWorkspaceRepo,
     on: ProjectAdmissionHost,
     landedTag: Tag | undefined,
-    startedIn: number
+    startedIn: number,
+    fromClone = false
   ) {
-    const current = startedIn === opening.current
+    const current =
+      startedIn === opening.current &&
+      (!fromClone || pageNow.current === null || pageNow.current === 'clone')
     if (current) {
       close()
     }
     onAddedRef.current(repo, on, landedTag, current)
-  }
-
-  async function runClone(
-    cloneHost: ProjectAdmissionHost,
-    name: string,
-    target: CloneTarget,
-    cloneTag: Tag | undefined = tag
-  ) {
-    const startedIn = opening.current
-    setCloneJob({ status: 'cloning', name, startedAt: cloneStartTime() })
-    try {
-      const repo = await cloneHostProject(cloneHost.client, target)
-      setCloneJob({ status: 'idle' })
-      setUrl('')
-      setCloneName('')
-      landed(repo, cloneHost, cloneTag, startedIn)
-    } catch (error) {
-      failedCloneTag.current = cloneTag
-      // Git may still be writing there, so Retry would only find the folder taken.
-      setCloneJob(
-        isRpcDeliveryUnknown(error)
-          ? { status: 'lost', name }
-          : {
-              status: 'failed',
-              name,
-              error: admissionErrorMessage(error),
-              retry: { host: cloneHost, target }
-            }
-      )
-    }
   }
 
   async function create(): Promise<void> {
@@ -254,10 +225,14 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     const startedIn = opening.current
     try {
       const repo = await createHostProject(host.client, parent, name)
-      setCreateName('')
+      if (startedIn === opening.current) {
+        setCreateName('')
+      }
       landed(repo, host, tag, startedIn)
     } catch (error) {
-      setCreateError(admissionErrorMessage(error))
+      if (startedIn === opening.current) {
+        setCreateError({ name, message: errorMessage(error) })
+      }
     } finally {
       setCreating(false)
     }
@@ -273,6 +248,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       go('clone')
     } else {
       setCreateIn({ hostKey: host.key, path: folder.path })
+      const flavor = hostPlaces?.pathFlavor === 'win32' ? 'windows' : 'posix'
+      const resolved = (path: string) => resolveRuntimePath(path, '.', flavor)
+      if (!parent || resolved(folder.path) !== resolved(parent)) {
+        setCreateError(null)
+      }
       go('create')
     }
   }
@@ -283,6 +263,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
     setHostKey(key)
     setAddError(null)
+    setCreateError(null)
     leaveSettledClone()
   }
 
@@ -322,7 +303,10 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       check: cloneCheck,
       job: cloneJob,
       clone,
-      retry: retryClone
+      retry: () => projectClone.retry(opening.current),
+      cancel: projectClone.cancel,
+      cancelling: projectClone.cancelling,
+      cancelUnconfirmed: projectClone.cancelUnconfirmed
     },
     createForm: {
       name: createName,
@@ -332,7 +316,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       },
       parent,
       creating,
-      error: createError,
+      error: createError?.name === createName.trim() ? createError.message : null,
       create
     },
     pickParent

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { ChevronRight, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import NoticeHostGlyph from '../rows/NoticeHostGlyph'
@@ -137,7 +138,7 @@ export default function ImportedWorktreesVisibilityLine({
   return (
     <section
       aria-busy={pending}
-      className={cn('mx-1 my-0.5 ml-3 text-worktree-sidebar-foreground', className)}
+      className={cn('my-0.5 mr-1 text-worktree-sidebar-foreground', className)}
     >
       <div
         className={cn(
@@ -145,6 +146,7 @@ export default function ImportedWorktreesVisibilityLine({
           'hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground'
         )}
       >
+        <span className="min-w-0 truncate">{lineText}</span>
         <Button
           type="button"
           variant="ghost"
@@ -174,47 +176,50 @@ export default function ImportedWorktreesVisibilityLine({
             aria-hidden="true"
           />
         </Button>
-        <span className="min-w-0 flex-1 truncate">{lineText}</span>
-        {hostContextLabel ? (
-          <span className="inline-flex min-w-0 shrink items-center gap-1">
-            {hostContextHostId ? (
-              <NoticeHostGlyph
-                hostId={hostContextHostId}
-                hostLabel={hostContextLabel}
-                keyboardFocusable
-              />
+        {hostContextLabel || onKeepHidden ? (
+          <span className="ml-auto flex min-w-0 shrink items-center gap-1.5">
+            {hostContextLabel ? (
+              <span className="inline-flex min-w-0 shrink items-center gap-1">
+                {hostContextHostId ? (
+                  <NoticeHostGlyph
+                    hostId={hostContextHostId}
+                    hostLabel={hostContextLabel}
+                    keyboardFocusable
+                  />
+                ) : null}
+                <span className="min-w-0 truncate text-[10px] leading-none text-muted-foreground">
+                  {hostContextLabel}
+                </span>
+              </span>
             ) : null}
-            <span className="min-w-0 truncate text-[10px] leading-none text-muted-foreground">
-              {hostContextLabel}
-            </span>
+            {onKeepHidden ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={pending}
+                    aria-label={keepHiddenAriaLabel}
+                    onClick={onKeepHidden}
+                    className="shrink-0 rounded-md text-muted-foreground hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {t(
+                    'auto.components.sidebar.ImportedWorktreesVisibilityLine.keepHiddenTooltip',
+                    'Keep hidden - recover from the project menu'
+                  )}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
           </span>
-        ) : null}
-        {onKeepHidden ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                disabled={pending}
-                aria-label={keepHiddenAriaLabel}
-                onClick={onKeepHidden}
-                className="shrink-0 rounded-md text-muted-foreground hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-accent-foreground"
-              >
-                <X className="size-3" aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {t(
-                'auto.components.sidebar.ImportedWorktreesVisibilityLine.keepHiddenTooltip',
-                'Keep hidden - recover from the project menu'
-              )}
-            </TooltipContent>
-          </Tooltip>
         ) : null}
       </div>
 
-      {isExpanded ? (
+      <Collapse open={isExpanded}>
         <div
           className="ml-4 mt-0.5 grid gap-1 border-l border-worktree-sidebar-border pb-1 pl-2"
           aria-label={t(
@@ -332,13 +337,15 @@ export default function ImportedWorktreesVisibilityLine({
             </div>
           </div>
         </div>
-      ) : null}
+      </Collapse>
 
-      {error ? (
-        <p className="px-1.5 pb-1 pt-0.5 text-[11px] leading-4 text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <Collapse open={Boolean(error)}>
+        {error ? (
+          <p className="px-1.5 pb-1 pt-0.5 text-[11px] leading-4 text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </Collapse>
     </section>
   )
 }

@@ -1,5 +1,6 @@
 import { isDaemonEndpointGoneError } from '../../protocol/daemon-errors'
 import { inspectProcessSignal } from '../../endpoint/identity/daemon-process-inspection'
+import { sleep as delay } from '#shared/timers/sleep'
 
 /**
  * Delays between reconnect attempts after a preserved daemon's connection drops; the last repeats.
@@ -12,10 +13,6 @@ export const PRESERVED_ENDPOINT_LOSS_PROBE_DELAYS_MS: readonly number[] = [
 export const PRESERVED_ENDPOINT_LOSS_REQUIRED_GONE = 3
 
 export type PreservedEndpointLossVerdict = 'gone' | 'reachable' | 'abandoned'
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 /**
  * A gone endpoint alone does not prove the process is gone on POSIX: its socket name can be

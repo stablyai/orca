@@ -75,12 +75,6 @@ export function SetupScriptCodeBlock({
             aria-controls={contentId}
             onClick={toggleExpanded}
           >
-            <ChevronDown
-              className={cn(
-                'size-3.5 transition-transform duration-200 motion-reduce:transition-none',
-                expanded && 'rotate-180'
-              )}
-            />
             {expanded
               ? t('auto.components.sidebar.SetupScriptCodeBlock.showLess', 'Show less')
               : t(
@@ -91,6 +85,12 @@ export function SetupScriptCodeBlock({
                     defaultValue_one: 'Show {{count}} more line'
                   }
                 )}
+            <ChevronDown
+              className={cn(
+                'size-3.5 transition-transform duration-200 motion-reduce:transition-none',
+                expanded && 'rotate-180'
+              )}
+            />
           </Button>
         </div>
       ) : null}

@@ -63,8 +63,13 @@ export function beginTerminalHostFencedTermination(
   }
   const { session } = checked
   const idleCheckSinceMs = request.idleCheckSinceMs ?? Date.now()
-  if (request.requireIdle && session.getCommandActivity(idleCheckSinceMs) !== 'idle') {
-    return { accepted: false, result: { outcome: 'refused', reason: 'running_work' } }
+  if (request.requireIdle) {
+    if (!deps.idleEvidence) {
+      return { accepted: false, result: { outcome: 'refused', reason: 'unverifiable' } }
+    }
+    if (session.getCommandActivity(idleCheckSinceMs) !== 'idle') {
+      return { accepted: false, result: { outcome: 'refused', reason: 'running_work' } }
+    }
   }
   try {
     const { idleEvidence } = deps

@@ -1,3 +1,4 @@
+import { localWorktreeIdentityKey } from '#shared/worktree/id'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 
 const NO_REMOVALS: ReadonlyMap<string, WorktreeRemovalRecord> = new Map()
@@ -5,20 +6,16 @@ const NO_REMOVALS: ReadonlyMap<string, WorktreeRemovalRecord> = new Map()
 /** Repo snapshots change only with their reservations, never with unrelated metadata joins. */
 export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalRecord> {
   private readonly byRepo = new Map<string, Map<string, WorktreeRemovalRecord>>()
+  private readonly byCheckout = new Map<string, Set<WorktreeRemovalRecord>>()
   private readonly snapshots = new Map<string, ReadonlyMap<string, WorktreeRemovalRecord>>()
-  private readonly onRecordChange?: (
-    previous: WorktreeRemovalRecord | undefined,
-    next: WorktreeRemovalRecord | undefined
-  ) => void
 
-  constructor(
-    onRecordChange?: (
-      previous: WorktreeRemovalRecord | undefined,
-      next: WorktreeRemovalRecord | undefined
-    ) => void
-  ) {
-    super()
-    this.onRecordChange = onRecordChange
+  /** Saved tabs can use another Windows path spelling. Reservations and retries still use exact IDs. */
+  ownsCheckout(id: string): boolean {
+    if (!this.size) {
+      return false
+    }
+    const records = this.byCheckout.get(localWorktreeIdentityKey(id, process.platform))
+    return records ? Array.from(records).some((record) => !record.trashPath) : false
   }
 
   override set(id: string, record: WorktreeRemovalRecord): this {
@@ -30,6 +27,13 @@ export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalReco
       this.removeRepoRecord(id, previous.repoId)
     }
     super.set(id, record)
+    const key = localWorktreeIdentityKey(id, process.platform)
+    const aliases = this.byCheckout.get(key) ?? new Set<WorktreeRemovalRecord>()
+    if (previous) {
+      aliases.delete(previous)
+    }
+    aliases.add(record)
+    this.byCheckout.set(key, aliases)
     let records = this.byRepo.get(record.repoId)
     if (!records) {
       records = new Map()
@@ -37,7 +41,6 @@ export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalReco
     }
     records.set(id, record)
     this.snapshots.delete(record.repoId)
-    this.onRecordChange?.(previous, record)
     return this
   }
 
@@ -47,21 +50,20 @@ export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalReco
       return false
     }
     this.removeRepoRecord(id, previous.repoId)
-    const deleted = super.delete(id)
-    if (deleted) {
-      this.onRecordChange?.(previous, undefined)
+    const key = localWorktreeIdentityKey(id, process.platform)
+    const aliases = this.byCheckout.get(key)
+    aliases?.delete(previous)
+    if (!aliases?.size) {
+      this.byCheckout.delete(key)
     }
-    return deleted
+    return super.delete(id)
   }
 
   override clear(): void {
-    const existing = this.onRecordChange ? [...this.values()] : []
     super.clear()
     this.byRepo.clear()
+    this.byCheckout.clear()
     this.snapshots.clear()
-    for (const record of existing) {
-      this.onRecordChange?.(record, undefined)
-    }
   }
 
   snapshotForRepo(repoId: string): ReadonlyMap<string, WorktreeRemovalRecord> {

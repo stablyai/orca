@@ -3,6 +3,7 @@ import { FolderKanban } from 'lucide-react'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
+import type { RepoLabelsMetadataView } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useTranslate } from '@/i18n/use-translate'
 import { GHEditSectionStatusPopover } from './gh-edit-section-status-popover'
 import { GHEditSectionAssigneesColumn } from './gh-edit-section-assignees'
@@ -45,7 +46,7 @@ export function GHEditSectionTopColumns({
   localState: GitHubWorkItem['state']
   localLabels: string[]
   localAssignees: string[]
-  repoLabels: { data: string[]; loading: boolean; error: string | null }
+  repoLabels: RepoLabelsMetadataView
   repoAssignees: { data: GitHubAssignableUser[]; loading: boolean; error: string | null }
   repositoryLabelsUrl: string | null
   attachedWorkspaceLabel?: string | null
@@ -111,6 +112,7 @@ export function GHEditSectionTopColumns({
       />
       <GHEditSectionLabelsColumn
         localLabels={localLabels}
+        labelColors={item.labelColors}
         repoLabels={repoLabels}
         repositoryLabelsUrl={repositoryLabelsUrl}
         isPending={isLabelsPending}

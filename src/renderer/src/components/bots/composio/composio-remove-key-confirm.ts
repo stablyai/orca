@@ -1,9 +1,9 @@
 import { useCallback } from 'react'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { removeComposioKey } from './composio-client'
 
 /** The key line's Remove: forgets the owner's key for every bot, once the owner confirms. */

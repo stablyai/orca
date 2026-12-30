@@ -1,4 +1,5 @@
 import { getTerminalInputByteLength } from '../input/terminal-input'
+import { formatFileSize } from '../../text/format-bytes'
 import { structuredAgentSessionBlocksByteLength } from '../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from './terminal-quick-command-capabilities'
 import type {
@@ -90,24 +91,16 @@ export function assertTerminalQuickCommandsStorable(
       isTerminalQuickCommandPromptTooLong(command.prompt, null)
     ) {
       throw new Error(
-        `The prompt for "${command.label}" is ${formatKilobytes(getTerminalQuickCommandPromptMessageBytes(command.prompt))}. Quick command prompts can be up to ${formatKilobytes(MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES)}.`
+        `The prompt for "${command.label}" is ${formatFileSize(getTerminalQuickCommandPromptMessageBytes(command.prompt))}. Quick command prompts can be up to ${formatFileSize(MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES)}.`
       )
     }
   }
   const bytes = getTerminalInputByteLength(JSON.stringify(commands))
   if (bytes > MAX_TERMINAL_QUICK_COMMANDS_SERIALIZED_BYTES) {
     throw new Error(
-      `Quick commands total ${formatMegabytes(bytes)}, over the ${formatMegabytes(MAX_TERMINAL_QUICK_COMMANDS_SERIALIZED_BYTES)} limit. Shorten or remove a prompt.`
+      `Quick commands total ${formatFileSize(bytes)}, over the ${formatFileSize(MAX_TERMINAL_QUICK_COMMANDS_SERIALIZED_BYTES)} limit. Shorten or remove a prompt.`
     )
   }
-}
-
-export function formatKilobytes(bytes: number): string {
-  return `${Math.ceil(bytes / 1024).toLocaleString('en-US')} KB`
-}
-
-function formatMegabytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function isLegacyReadableTerminalQuickCommand(command: TerminalQuickCommand): boolean {

@@ -13,6 +13,7 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-write'
 import { isRuntimeProviderSearchQueryWithinLimit } from '../issue-search/runtime-provider-search-bounds'
 import { rowLessSourceTarget } from '../hosts/selection/default-creation-host'
 import type { RowLessSource as RuntimeJiraSettings } from '../hosts/selection/default-creation-host'
@@ -31,17 +32,10 @@ export async function jiraCreateIssue(
     )
   }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraCreateIssueResult>(target, 'jira.createIssue', args, { timeoutMs: 30_000 })
+    ? callRememberedRuntimeWrite(target, 'jira.createIssue', args, {
+        timeoutMs: 30_000
+      })
     : window.api.jira.createIssue(args)
-}
-
-export async function jiraListAssignableUsers(
-  settings: RuntimeJiraSettings,
-  key: string,
-  query?: string,
-  siteId?: string | null
-): Promise<JiraUser[]> {
-  return jiraListAssignableUsersForTarget(rowLessSourceTarget(settings), key, query, siteId)
 }
 
 export async function jiraListAssignableUsersForTarget(
@@ -55,7 +49,7 @@ export async function jiraListAssignableUsersForTarget(
   }
   const args = { key, query, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraUser[]>(target, 'jira.listAssignableUsers', args, { timeoutMs: 30_000 })
+    ? callRuntimeRpc(target, 'jira.listAssignableUsers', args, { timeoutMs: 30_000 })
     : window.api.jira.listAssignableUsers(args)
 }
 
@@ -101,6 +95,6 @@ export async function jiraSearchUsers(
   }
   const args = { query, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraUser[]>(target, 'jira.searchUsers', args, { timeoutMs: 30_000 })
+    ? callRuntimeRpc(target, 'jira.searchUsers', args, { timeoutMs: 30_000 })
     : window.api.jira.searchUsers(args)
 }

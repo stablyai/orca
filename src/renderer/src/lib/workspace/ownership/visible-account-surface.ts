@@ -5,7 +5,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { getRepoMainWorktreeId } from '../../../../../shared/worktree/id'
 import { pendingCreationOpensNativeChat } from '../creation/pending-worktree-creation'
-import { selectWorktreeCreationSurfaceShown } from '../creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '../creation/worktree-creation-surface'
 import {
   resolveIndexedRepoOwner,
   resolveQualifiedIndexedRepoOwnerForHost,
@@ -64,7 +64,7 @@ export function pendingChatAccountOwner(
   return {
     hostId,
     ...(source?.path
-      ? { sourceWorktreeId: getRepoMainWorktreeId({ id: source.id, path: source.path }) }
+      ? { sourceWorktreeId: getRepoMainWorktreeId({ ...source, path: source.path }) }
       : {})
   }
 }
@@ -74,7 +74,7 @@ export function visibleAccountHostId(
   state: VisibleAccountSurfaceState
 ): ExecutionHostId | null | undefined {
   const creationId = state.activePendingCreationId
-  if (creationId && selectWorktreeCreationSurfaceShown(state)) {
+  if (creationId && selectPendingCreationShown(state)) {
     const entry = state.pendingWorktreeCreations[creationId]
     if (entry && pendingCreationOpensNativeChat(entry)) {
       return pendingChatAccountOwner(state, creationId).hostId

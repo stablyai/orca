@@ -25,8 +25,5 @@ export type DictationCapture = {
   readonly onInterruption: (handler: () => void) => DictationCaptureSubscription
 }
 
-// 1024-byte 16 kHz/16-bit events arrive every 32 ms; forwarding each would consume almost all 64 request slots on a two-second link.
-export const DICTATION_NATIVE_EVENT_INTERVAL_MS = 32
-
 // Short batches bring the host's live text sooner; the chunk send window, not this interval, bounds the bridge slots a slow link holds.
 export const DICTATION_CAPTURE_DRAIN_INTERVAL_MS = 150

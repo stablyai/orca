@@ -33,3 +33,12 @@ export function traceProviderRelayCapabilityFallback(
     `[provider-relay] daemon from ${daemonAppVersion} lacks ${capability}; chats launch direct`
   )
 }
+
+/** Records why a chat did not launch under its daemon; null. */
+export function traceProviderRelayLaunchFallback(reason: string, detail?: unknown): null {
+  const message =
+    detail instanceof Error ? detail.message : detail === undefined ? '' : String(detail)
+  startSpan('provider-relay.launch-fallback', { attributes: { reason, detail: message } }).end()
+  console.warn(`[provider-relay] chat not relayed: ${reason}${message ? ` (${message})` : ''}`)
+  return null
+}

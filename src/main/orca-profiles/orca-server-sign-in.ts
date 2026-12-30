@@ -16,8 +16,7 @@ import {
   type SignInProvider,
   type SignInResult
 } from './orca-server-sign-in-run'
-
-export type { OrcaServerSignInDeps } from './orca-server-sign-in-run'
+import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
 
 const DAILY_REFRESH_MS = 24 * 60 * 60 * 1000
 const MAX_ERROR_CHARS = 600
@@ -42,10 +41,7 @@ export class OrcaServerSignIn {
         acceptsPrompt: () => true,
         // An approve-in-browser flow finishes from Orca Cloud; nothing is pasted into it.
         acceptsCode: (prompt) => prompt !== undefined && !isOrcaAccountApprovalPrompt(prompt),
-        describeFailure: (message) => ({
-          error:
-            message.length > MAX_ERROR_CHARS ? `${message.slice(0, MAX_ERROR_CHARS)}…` : message
-        }),
+        describeFailure: (message) => ({ error: ellipsizeCodeUnits(message, MAX_ERROR_CHARS) }),
         busyMessage: 'Another device is signing this server in. Finish or cancel it there first.',
         // Newest wins: a browser page another device left open never blocks signing in from here.
         supersedes: (running, next) =>
@@ -172,9 +168,4 @@ function toWire(
   return { ...status, provider: intentOf(status.provider) }
 }
 
-export {
-  getOrcaServerSignIn,
-  installOrcaServerSignIn,
-  orcaAccountRuntimeCapabilities,
-  resolveOrcaServerSignIn
-} from './orca-server-sign-in-slot'
+export { installOrcaServerSignIn } from './orca-server-sign-in-slot'

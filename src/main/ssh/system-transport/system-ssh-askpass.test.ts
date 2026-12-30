@@ -1,0 +1,177 @@
+import { execFile } from 'node:child_process'
+import { existsSync, rmSync } from 'node:fs'
+import { createConnection } from 'node:net'
+import { dirname } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
+import {
+  classifySystemSshAskpassPrompt,
+  createSystemSshAskpassBridge,
+  supportsSystemSshAskpass
+} from './system-ssh-askpass'
+
+const tempDirs: string[] = []
+
+function runAskpass(
+  wrapperPath: string,
+  prompt: string,
+  env: NodeJS.ProcessEnv
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      wrapperPath,
+      [prompt],
+      { env, encoding: 'utf8', timeout: 10_000 },
+      (err, stdout, stderr) => {
+        const code = err && 'code' in err && typeof err.code === 'number' ? err.code : err ? 1 : 0
+        resolve({ code, stdout: stdout ?? '', stderr: stderr ?? '' })
+      }
+    )
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+describe('classifySystemSshAskpassPrompt', () => {
+  it('refuses host-key confirmations by promptType or wording', () => {
+    expect(
+      classifySystemSshAskpassPrompt(
+        'Are you sure you want to continue connecting (yes/no/[fingerprint])?',
+        '',
+        'example.com'
+      )
+    ).toEqual({ action: 'refuse' })
+
+    expect(classifySystemSshAskpassPrompt('Confirm key use?', 'confirm', 'example.com')).toEqual({
+      action: 'refuse'
+    })
+  })
+})
+
+describe('createSystemSshAskpassBridge', () => {
+  it('refuses win32 so server-controlled prompts never pass through cmd.exe', async () => {
+    expect(supportsSystemSshAskpass('win32')).toBe(false)
+    const bridge = await createSystemSshAskpassBridge({
+      fallbackHostDetail: 'win.example',
+      platform: 'win32',
+      requestCredential: async () => 'unused'
+    })
+    expect(bridge).toBeNull()
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'enforces bearer auth, preserves shell metacharacters verbatim, stops prompting after cancel, and cleans up temp files',
+    async () => {
+      const prompts: { kind: SshCredentialKind; detail: string; echo: boolean | undefined }[] = []
+      let interactionStarts = 0
+      let interactionCompletes = 0
+      let nextAnswer: string | null = '1234\r\n56'
+      const bridge = await createSystemSshAskpassBridge({
+        fallbackHostDetail: 'fido.example',
+        onInteractionStart: () => {
+          interactionStarts += 1
+        },
+        onInteractionComplete: () => {
+          interactionCompletes += 1
+        },
+        requestCredential: async (kind, detail, echo) => {
+          prompts.push({ kind, detail, echo })
+          return nextAnswer
+        }
+      })
+      expect(bridge).not.toBeNull()
+      if (!bridge) {
+        return
+      }
+
+      const wrapperPath = bridge.env.SSH_ASKPASS!
+      const bridgeDir = dirname(wrapperPath)
+      expect(existsSync(wrapperPath)).toBe(true)
+      expect(bridge.env.DISPLAY).toBeUndefined()
+
+      try {
+        // Invalid token over loopback TCP must be rejected without invoking requestCredential.
+        const port = Number(bridge.env.ORCA_SSH_ASKPASS_PORT)
+        const invalidClosed = await new Promise<string>((resolve) => {
+          const sock = createConnection({ host: '127.0.0.1', port })
+          let data = ''
+          sock.on('connect', () => {
+            sock.write(
+              `${JSON.stringify({ token: 'wrong', prompt: 'Enter PIN:', promptType: '' })}\n`
+            )
+          })
+          sock.on('data', (chunk) => {
+            data += chunk.toString('utf8')
+          })
+          sock.on('close', () => resolve(data))
+        })
+        expect(invalidClosed).toBe('')
+        expect(prompts).toHaveLength(0)
+
+        // Host key confirm must fail closed without prompting UI.
+        const hostKeyConfirm = await runAskpass(
+          wrapperPath,
+          'Are you sure you want to continue connecting (yes/no/[fingerprint])?',
+          { ...process.env, ...bridge.env, SSH_ASKPASS_PROMPT: 'confirm' }
+        )
+        expect(hostKeyConfirm.code).not.toBe(0)
+        expect(hostKeyConfirm.stdout).toBe('')
+        expect(prompts).toHaveLength(0)
+
+        // Hardware presence notice extends timeout and exits 0 without prompting UI.
+        const touchNotice = await runAskpass(
+          wrapperPath,
+          'Confirm user presence for key ED25519-SK SHA256:test',
+          { ...process.env, ...bridge.env, SSH_ASKPASS_PROMPT: 'none' }
+        )
+        expect(touchNotice.code).toBe(0)
+        expect(interactionStarts).toBe(1)
+        expect(prompts).toHaveLength(0)
+
+        // Hostile server prompt containing shell metacharacters arrives verbatim without expansion.
+        const hostilePrompt = 'Verify "$(echo pwned)" `id` & | ; %PATH%:'
+        const pinReply = await runAskpass(wrapperPath, hostilePrompt, {
+          ...process.env,
+          ...bridge.env
+        })
+        expect(pinReply.code).toBe(0)
+        expect(pinReply.stdout).toBe('123456\n')
+        expect(interactionStarts).toBe(2)
+        expect(interactionCompletes).toBe(1)
+        expect(prompts).toEqual([
+          {
+            kind: 'keyboard-interactive',
+            detail: hostilePrompt,
+            echo: false
+          }
+        ])
+
+        // Cancelling a prompt latches probe cancellation and suppresses follow-up fallback prompts.
+        nextAnswer = null
+        const cancelledReply = await runAskpass(wrapperPath, 'Enter PIN:', {
+          ...process.env,
+          ...bridge.env
+        })
+        expect(cancelledReply.code).not.toBe(0)
+        expect(bridge.wasCancelled()).toBe(true)
+        expect(prompts).toHaveLength(2)
+
+        const suppressedReply = await runAskpass(wrapperPath, "alice@fido.example's password:", {
+          ...process.env,
+          ...bridge.env
+        })
+        expect(suppressedReply.code).not.toBe(0)
+        expect(prompts).toHaveLength(2)
+      } finally {
+        await bridge.dispose()
+      }
+
+      expect(existsSync(bridgeDir)).toBe(false)
+    }
+  )
+})

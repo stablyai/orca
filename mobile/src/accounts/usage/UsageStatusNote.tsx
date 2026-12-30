@@ -4,8 +4,11 @@ import {
   getProviderUsageStatusLabel,
   type UsageStatusCopySource
 } from '../../../../src/shared/agent-usage/status-copy/usage-error-copy'
+import { formatRateLimitUserFacingError } from '../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error'
+import { getEarlierReadingLabel } from '../../../../src/shared/agent-usage/status-copy/earlier-reading-copy'
 import type { ProviderRateLimits } from '../accounts-snapshot'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 // The decoded snapshot leaves usageMetadata untyped; read only the strings the copy needs.
@@ -22,33 +25,63 @@ function readStatusCopySource(limits: ProviderRateLimits): UsageStatusCopySource
     'credentialSource' in metadata && typeof metadata.credentialSource === 'string'
       ? metadata.credentialSource
       : undefined
+  const refreshNeedsGhSetup =
+    'refreshNeedsGhSetup' in metadata && metadata.refreshNeedsGhSetup === true
   return {
     provider: limits.provider,
     error: limits.error,
-    usageMetadata: { failureKind, credentialSource }
+    usageMetadata: { failureKind, credentialSource, refreshNeedsGhSetup }
   }
 }
 
 /** Why a provider's usage did not refresh, in desktop's words; a status, not an alarm. */
-export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
+export function UsageStatusNote({
+  limits,
+  chatUsage
+}: {
+  limits: ProviderRateLimits
+  chatUsage?: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  if (chatUsage && !limits.error && limits.status === 'unavailable') {
+    const metadata: unknown = limits.usageMetadata
+    const billed =
+      metadata &&
+      typeof metadata === 'object' &&
+      'chatBilledMethod' in metadata &&
+      metadata.chatBilledMethod
+    return (
+      <Text style={styles.message}>
+        {billed
+          ? t('components.native-chat.usage.payPerUse', 'Pay per use')
+          : t('components.native-chat.usage.noQuota', "Quota isn't available for this account.")}
+      </Text>
+    )
+  }
   if (!limits.error) {
     return null
   }
-  // Desktop shows an unavailable provider's own reason as is.
+  // An unavailable provider shows its own reason, translated when the catalog knows it, as on desktop.
   if (limits.status === 'unavailable') {
     return (
       <Text style={styles.message} numberOfLines={2}>
-        {limits.error}
+        {formatRateLimitUserFacingError(limits.error, t)}
       </Text>
     )
   }
   const source = readStatusCopySource(limits)
   const label = getProviderUsageStatusLabel(source, t)
   const message = getProviderUsageErrorMessage(source, t)
+  const earlierReading = getEarlierReadingLabel(
+    { ...source, weekly: limits.weekly, updatedAt: limits.updatedAt },
+    t,
+    intlLocale
+  )
   return (
     <View>
+      {earlierReading ? <Text style={styles.message}>{earlierReading}</Text> : null}
       <Text style={styles.label} numberOfLines={1}>
         {label}
       </Text>

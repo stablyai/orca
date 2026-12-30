@@ -14,7 +14,6 @@ import {
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { hostDiagnosticsAction, hostEditAction } from '../host-list-action-sheet-actions'
 import { NavBar, NavBarSubtitleText } from '../components/nav-bar/NavBar'
-import type { CollapsingTitle } from '../components/nav-bar/PageTitle'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { StatusDot } from '../components/feedback/StatusDot'
@@ -27,6 +26,7 @@ import { useCalmConnectionState } from '../transport/connection/calm-connection-
 import {
   isConnectionOutage,
   verdictDisplayLabel,
+  verdictLabelBesideName,
   type ConnectionVerdict
 } from '../transport/connection/connection-health'
 import { useHostOfflineBanner } from '../components/host-connection/HostOfflineBanner'
@@ -54,9 +54,10 @@ export function HostConnectionStatus({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const uiLocale = useMobileUiLocale()
-  const { client, catalog, connectionVerdict, connState, hostDisplay, lastConnectedAt } = controller
+  const { client, catalog, connectionVerdict, connState, hostDisplay, hostId, lastConnectedAt } =
+    controller
   // Why: a drop healed in a few seconds must not flash the host dot amber.
-  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
+  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const calmed = presentedConnState !== connState && !isErrorVerdict(connectionVerdict)
   const outage = isConnectionOutage(connectionVerdict)
   // When the shown rows were last live: the drop this document saw, else when they were read.
@@ -85,7 +86,7 @@ export function HostConnectionStatus({
       : connectionVerdict.kind === 'auth-failed'
         ? t('hostScreen.hostScreenHeader.notConnected', 'Not connected')
         : isErrorVerdict(connectionVerdict)
-          ? verdictDisplayLabel(connectionVerdict, t)
+          ? verdictLabelBesideName(connectionVerdict, t)
           : presentedConnState === 'connected'
             ? (hostDisplay.machineLine ??
               hostDisplay.descriptorLine ??
@@ -126,20 +127,14 @@ export function HostConnectionStatus({
 const RECONNECT_TARGET = 44
 const RECONNECT_OVERHANG = -(RECONNECT_TARGET - type.navSubtitle.lineHeight) / 2
 
-export function HostScreenHeader({
-  controller,
-  collapsingTitle
-}: {
-  controller: HostScreenController
-  /** Set when the list shows the host name as its PageTitle; the bar then shows it only once scrolled. */
-  collapsingTitle?: CollapsingTitle
-}) {
+export function HostScreenHeader({ controller }: { controller: HostScreenController }) {
   const t = useMobileTranslation()
   const {
     actions,
     connState,
     embedded,
     floatingWorkspaceEnabled,
+    hidden,
     hostId,
     hostDisplay,
     onHideSidebar,
@@ -148,6 +143,10 @@ export function HostScreenHeader({
   const moreRef = useRef<HostInstance>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [sharedLinksOpen, setSharedLinksOpen] = useState(false)
+  if (hidden && (menuOpen || sharedLinksOpen)) {
+    setMenuOpen(false)
+    setSharedLinksOpen(false)
+  }
   // The computer's own bot links, once it lists bots; a server's live under that server's account.
   const listsBots = controller.bots.some(
     (entry) => entry.kind === 'listed' && entry.hostId === LOCAL_EXECUTION_HOST_ID
@@ -245,10 +244,8 @@ export function HostScreenHeader({
           </>
         }
         title={hostDisplay.title}
-        subtitle={<HostConnectionStatus controller={controller} />}
+        subtitle={<HostConnectionStatus controller={controller} withReconnect />}
         refreshing={showRefreshLine}
-        titleOpacity={collapsingTitle?.barTitleOpacity}
-        dividerOpacity={collapsingTitle?.barDividerOpacity}
         trailing={
           <NavBarButton
             ref={moreRef}
@@ -259,12 +256,14 @@ export function HostScreenHeader({
           />
         }
       />
-      <PullDownMenu
-        visible={menuOpen}
-        anchorRef={moreRef}
-        groups={[navigationGroup, hostGroup]}
-        onClose={() => setMenuOpen(false)}
-      />
+      {!hidden ? (
+        <PullDownMenu
+          visible={menuOpen}
+          anchorRef={moreRef}
+          groups={[navigationGroup, hostGroup]}
+          onClose={() => setMenuOpen(false)}
+        />
+      ) : null}
       {listsBots ? (
         <HostSharedLinksSheet
           controller={controller}

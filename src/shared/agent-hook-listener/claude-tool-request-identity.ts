@@ -141,6 +141,29 @@ export function claudeHasRequestAwaitingUser(state: HookListenerState, paneKey: 
   )
 }
 
+/** The permission call a person's Yes settles: the lead waits on it and it is the only thing on screen
+ *  waiting on the user. Null otherwise, since Claude queues dialogs and a Yes answers only the first. */
+export function claudeSoleAwaitedPermissionCall(
+  state: HookListenerState,
+  paneKey: string
+): ClaudeToolCall | null {
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (lead?.state !== 'waiting' || lead.waitingToolUseId === undefined) {
+    return null
+  }
+  const awaiting = (state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? []).filter(
+    (entry) => entry.kind !== 'tool' || entry.awaitingUser
+  )
+  const [call] = awaiting
+  return awaiting.length === 1 &&
+    call.kind === 'tool' &&
+    call.toolUseId === lead.waitingToolUseId &&
+    call.toolAgentId === lead.waitingAgentId &&
+    !isAskUserQuestionTool(call.toolName)
+    ? call
+    : null
+}
+
 // A repeated delivery of the same wait is one wait, which also bounds waits no ordinary result can retire.
 function addUserWait(open: ClaudeToolRequest[], wait: ClaudeUserWait): void {
   if (!open.some((entry) => entry.kind === wait.kind && isSameOwnedWait(entry, wait))) {

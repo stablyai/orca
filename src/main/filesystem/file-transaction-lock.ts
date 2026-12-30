@@ -1,6 +1,7 @@
-import { chmod, mkdir } from 'node:fs/promises'
+import { chmod } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../shared/filesystem/file-lock'
+import { ensureDirectory } from './ensure-directory'
 
 const LOCK_RETRIES = {
   retries: 20,
@@ -17,13 +18,13 @@ export async function withFileTransactionLock<T>(
   options: { retries?: number } = {}
 ): Promise<T> {
   const directory = dirname(filePath)
-  await mkdir(directory, { recursive: true, mode: 0o700 })
+  await ensureDirectory(directory, { mode: 0o700 })
   await chmod(directory, 0o700)
   let compromised: Error | undefined
   const release = await lock(filePath, {
     realpath: false,
     retries: options.retries ?? LOCK_RETRIES,
-    // The default rethrows from proper-lockfile's refresh timer, an uncaught main-process exception.
+    // Track compromised locks so the transaction fails cleanly instead of assuming lock ownership.
     onCompromised: (error) => {
       compromised = error
     }

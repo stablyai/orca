@@ -15,11 +15,18 @@ export function parseAgentCommand(
       prefixArgs: string[]
       env?: Record<string, string>
       divergesFromShell: boolean
+      binaryHasUnquotedShellSyntax: boolean
     }
   | { ok: false; error: string } {
   const command = commandOverride?.trim()
   if (!command) {
-    return { ok: true, binary: defaultBinary, prefixArgs: [], divergesFromShell: false }
+    return {
+      ok: true,
+      binary: defaultBinary,
+      prefixArgs: [],
+      divergesFromShell: false,
+      binaryHasUnquotedShellSyntax: false
+    }
   }
 
   const tokenized = tokenizeCustomCommandTemplate(command, backslash)
@@ -36,7 +43,9 @@ export function parseAgentCommand(
     binary,
     prefixArgs,
     ...(env ? { env } : {}),
-    divergesFromShell: tokenized.spans.some((span) => span.divergesFromShell)
+    divergesFromShell: tokenized.spans.some((span) => span.divergesFromShell),
+    binaryHasUnquotedShellSyntax:
+      tokenized.spans[tokenized.tokens.length - rest.length]?.unquotedShellSyntax === true
   }
 }
 
@@ -45,6 +54,10 @@ export function planAgentBinary(...args: Parameters<typeof parseAgentCommand>) {
   if (!parsed.ok) {
     return parsed
   }
-  const { divergesFromShell: _divergesFromShell, ...plan } = parsed
+  const {
+    divergesFromShell: _divergesFromShell,
+    binaryHasUnquotedShellSyntax: _binaryHasUnquotedShellSyntax,
+    ...plan
+  } = parsed
   return plan
 }

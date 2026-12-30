@@ -25,6 +25,14 @@ function getGitHubActionTarget(repo: Repo): RuntimeClientTarget {
     : { kind: 'local' }
 }
 
+function getGitHubRepoSelector(repo: Repo) {
+  return {
+    repoPath: repo.path,
+    repoId: repo.id,
+    repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+  }
+}
+
 export async function mergeGitHubHostedReview(args: {
   repo: Repo
   prNumber: number
@@ -34,7 +42,7 @@ export async function mergeGitHubHostedReview(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.mergePR>>> {
   const target = getGitHubActionTarget(args.repo)
   if (target.kind === 'environment') {
-    return callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+    return callRuntimeRpc(
       target,
       'github.mergePR',
       {
@@ -49,8 +57,7 @@ export async function mergeGitHubHostedReview(args: {
     )
   }
   return window.api.gh.mergePR({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     method: args.method,
     prRepo: args.prRepo ?? null,
@@ -67,7 +74,7 @@ export async function setGitHubHostedReviewAutoMerge(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>> {
   const target = getGitHubActionTarget(args.repo)
   if (target.kind === 'environment') {
-    return callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+    return callRuntimeRpc(
       target,
       'github.setPRAutoMerge',
       {
@@ -81,8 +88,7 @@ export async function setGitHubHostedReviewAutoMerge(args: {
     )
   }
   return window.api.gh.setPRAutoMerge({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     enabled: args.enabled,
     method: args.method,
@@ -98,7 +104,7 @@ export async function updateGitHubHostedReviewState(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.updatePRState>>> {
   const target = getGitHubActionTarget(args.repo)
   if (target.kind === 'environment') {
-    return callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePRState>>>(
+    return callRuntimeRpc(
       target,
       'github.updatePRState',
       {
@@ -111,11 +117,38 @@ export async function updateGitHubHostedReviewState(args: {
     )
   }
   return window.api.gh.updatePRState({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     prRepo: args.prRepo ?? null,
     updates: { state: args.nextState }
+  })
+}
+
+export async function updateGitHubHostedReviewTitle(args: {
+  repo: Repo
+  prNumber: number
+  title: string
+  prRepo?: GitHubPRRepo | null
+}): Promise<boolean> {
+  const target = getGitHubActionTarget(args.repo)
+  if (target.kind === 'environment') {
+    return callRuntimeRpc(
+      target,
+      'github.updatePRTitle',
+      {
+        repo: args.repo.id,
+        prNumber: args.prNumber,
+        title: args.title,
+        prRepo: args.prRepo ?? null
+      },
+      { timeoutMs: 30_000 }
+    )
+  }
+  return window.api.gh.updatePRTitle({
+    ...getGitHubRepoSelector(args.repo),
+    prNumber: args.prNumber,
+    title: args.title,
+    prRepo: args.prRepo ?? null
   })
 }
 
@@ -131,7 +164,7 @@ export async function markGitHubHostedReviewReadyForReview(args: {
       GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
       GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
     )
-    return callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.markPRReadyForReview>>>(
+    return callRuntimeRpc(
       target,
       'github.markPRReadyForReview',
       {
@@ -143,8 +176,7 @@ export async function markGitHubHostedReviewReadyForReview(args: {
     )
   }
   return window.api.gh.markPRReadyForReview({
-    repoPath: args.repo.path,
-    repoId: args.repo.id,
+    ...getGitHubRepoSelector(args.repo),
     prNumber: args.prNumber,
     prRepo: args.prRepo ?? null
   })

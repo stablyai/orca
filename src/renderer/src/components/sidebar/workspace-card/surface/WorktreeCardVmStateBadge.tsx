@@ -63,7 +63,7 @@ export function VmStateTooltipBody({
   return (
     <>
       <div className="font-medium">{getVmStateLabel(state, t)}</div>
-      {failureText ? <div className="text-destructive">{failureText}</div> : null}
+      {failureText ? <div className="text-destructive wrap-anywhere">{failureText}</div> : null}
       <div className="text-muted-foreground">{getVmStateHint(state, t)}</div>
     </>
   )

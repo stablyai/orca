@@ -1,4 +1,5 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { TaskPageSourceBar } from './SourceBar'
 import { AlertCircle } from 'lucide-react'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
@@ -6,10 +7,29 @@ import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import { RailPageNotice } from '@/components/rail-page/RailPage'
 import { useTranslate } from '@/i18n/use-translate'
 
-type Props = { model: TaskPageComposerActionsModel }
+type Props = { groups: TaskPageListBandsGroups }
+
+export type TaskPageListBandsGroups = Pick<
+  TaskPageGroups,
+  | 'providerStatus'
+  | 'accountScope'
+  | 'listOptions'
+  | 'sourceState'
+  | 'taskHosts'
+  | 'sourceHosts'
+  | 'availabilityNotices'
+  | 'resumeState'
+  | 'jiraDetail'
+  | 'jiraLoad'
+  | 'linearTeamPicker'
+  | 'linearPresentation'
+  | 'connectDialogs'
+  | 'sourceDisplay'
+  | 'composerActions'
+>
 
 export function TaskPageListBands({
-  model,
+  groups,
   scope,
   actions,
   views,
@@ -23,8 +43,12 @@ export function TaskPageListBands({
   notices?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const { closeTaskPage, taskSourceAvailabilityNotice, taskSourceContextSummary } = model
-  const { taskSource, taskSourceRepoContexts, accountBackedTaskSourceHostId } = model
+  const { taskSourceAvailabilityNotice } = groups.availabilityNotices
+  const { taskSourceContextSummary } = groups.sourceDisplay
+  const { closeTaskPage } = appStoreActions
+  const { taskSource } = groups.sourceState
+  const { taskSourceRepoContexts } = groups.taskHosts
+  const { accountBackedTaskSourceHostId } = groups.sourceHosts
   const showContext =
     taskSource === 'github' || taskSource === 'gitlab'
       ? taskSourceRepoContexts.some(({ hostId }) => hostId !== 'local')
@@ -40,7 +64,7 @@ export function TaskPageListBands({
         }}
         scope={
           <>
-            <TaskPageSourceBar model={model} />
+            <TaskPageSourceBar groups={groups} />
             {scope}
           </>
         }

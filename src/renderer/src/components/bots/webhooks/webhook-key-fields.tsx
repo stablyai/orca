@@ -1,5 +1,6 @@
 // The URL and header-key lines the card and the Webhooks row share: masked until Reveal, copied without showing.
 import React from 'react'
+import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -88,15 +89,15 @@ export function WebhookKeyFields({
                   {revealed ? t('bots.webhooks.hide', 'Hide') : t('bots.webhooks.reveal', 'Reveal')}
                 </Button>
               ) : null}
-              <Button
+              <CopyActionButton
                 variant="ghost"
                 size="xs"
                 disabled={disabled || busy}
                 aria-label={t('bots.webhooks.copyUrl', 'Copy URL')}
-                onClick={() => void keyControls.copy('url')}
+                copy={() => keyControls.copy('url', { quiet: true })}
               >
                 {copyLabel}
-              </Button>
+              </CopyActionButton>
             </>
           }
         >
@@ -108,15 +109,15 @@ export function WebhookKeyFields({
           label={t('bots.webhooks.headerKey', 'Header key')}
           mono
           actions={
-            <Button
+            <CopyActionButton
               variant="ghost"
               size="xs"
               disabled={disabled || busy}
               aria-label={t('bots.webhooks.copyKey', 'Copy key')}
-              onClick={() => void keyControls.copy('key')}
+              copy={() => keyControls.copy('key', { quiet: true })}
             >
               {copyLabel}
-            </Button>
+            </CopyActionButton>
           }
         >
           {`${BEARER_HEADER} ${revealed ? revealed.key : MASK}`}

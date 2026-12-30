@@ -4,7 +4,6 @@ import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runti
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import {
@@ -17,8 +16,10 @@ import {
 } from '../../../ui/dialog'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
-import { managedServerOutcomeLabel } from './managed-server-copy'
+import { managedServerOutcomeLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { HostCombobox } from '../../../host-picker/HostCombobox'
+import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type RuntimeInstallServerDialogProps = {
   open: boolean
@@ -39,7 +40,7 @@ export function RuntimeInstallServerDialog({
 }: RuntimeInstallServerDialogProps): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const [name, setName] = useState('')
   const [targetId, setTargetId] = useState('')
   const [deploying, setDeploying] = useState(false)
@@ -82,7 +83,7 @@ export function RuntimeInstallServerDialog({
       }
       await onDeployed()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     } finally {
       if (mountedRef.current) {
         setDeploying(false)
@@ -135,7 +136,7 @@ export function RuntimeInstallServerDialog({
                 <p>
                   {t(
                     'auto.components.settings.managedServers.reassurance',
-                    'Runs on each host, reached over your own SSH connection. Your code and files stay where they are. Only Orca’s list of projects, tabs and terminals moves to the host.'
+                    'Connect over SSH. Only Orca’s list of projects, tabs and terminals moves to the host. Code and files stay in place.'
                   )}
                 </p>
               </div>

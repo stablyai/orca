@@ -1,6 +1,7 @@
 // Shared tool activity/copy for direct English mobile rows and desktop i18n fallbacks.
 
-import { createToolInputDisplay } from './native-chat-tool-summary'
+import { nativeChatCommandRow } from './native-chat-command-row'
+import { describeToolInput } from './native-chat-tool-summary'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 
 type NativeChatToolCallBlock = Extract<NativeChatBlock, { type: 'tool-call' }>
@@ -55,7 +56,7 @@ export type NativeChatActiveToolDescriptor = {
 export function describeActiveToolCall(
   call: NativeChatToolCallBlock
 ): NativeChatActiveToolDescriptor {
-  const preview = createToolInputDisplay(call.input).label
+  const preview = describeToolInput(call.input)
   const isCommand = isCommandToolName(call.name)
   const key = isCommand
     ? preview
@@ -75,12 +76,17 @@ export function formatActiveToolLabel(descriptor: NativeChatActiveToolDescriptor
 }
 
 /** Tense-free command/tool arguments; surrounding activity text carries state so this never claims a just-finished call still runs. */
-export function describeLatestToolCall(call: NativeChatToolCallBlock): string {
+export function describeLatestToolCall(call: NativeChatToolCallBlock): {
+  label: string
+  /** The whole command `label` stands for; null when the call is not a command. */
+  command: string | null
+} {
   const { toolName, preview, isCommand } = describeActiveToolCall(call)
   if (isCommand) {
-    return preview || toolName
+    const row = nativeChatCommandRow(toolName, call.input)
+    return { label: row?.text || preview || toolName, command: row?.command ?? null }
   }
-  return preview ? `${toolName} ${preview}` : toolName
+  return { label: preview ? `${toolName} ${preview}` : toolName, command: null }
 }
 
 /** Newest active call; lifecycle-less blocks count only during a known working turn so restored orphan calls cannot spin forever. */
@@ -91,22 +97,15 @@ export function selectActiveToolCall(
   if (activeTurnIsWorking === false) {
     return null
   }
-  const calls = blocks.filter(isToolCallBlock)
-  for (let index = calls.length - 1; index >= 0; index--) {
-    const call = calls[index]
+  for (let index = blocks.length - 1; index >= 0; index--) {
+    const call = blocks[index]
     if (
       call &&
+      isToolCallBlock(call) &&
       (call.state === 'running' || (call.state == null && activeTurnIsWorking === true))
     ) {
       return call
     }
   }
   return null
-}
-
-/** Fallback summary when no per-tool summary is available. */
-export function formatToolCallCount(callCount: number): string {
-  return callCount === 1
-    ? NATIVE_CHAT_TOOL_ACTIVITY_COPY.countOne
-    : NATIVE_CHAT_TOOL_ACTIVITY_COPY.countN.replaceAll('{{value0}}', String(callCount))
 }

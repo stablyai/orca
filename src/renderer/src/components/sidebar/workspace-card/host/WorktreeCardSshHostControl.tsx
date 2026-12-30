@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
-import { Loader2, Server, ServerOff } from 'lucide-react'
+import { Server, ServerOff } from 'lucide-react'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -248,7 +249,7 @@ export function WorktreeCardSshHostControl({
           }}
         >
           {connecting ? (
-            <Loader2 className="size-2.5 animate-spin motion-reduce:animate-none" />
+            <LoadingSpinner className="size-2.5" />
           ) : (
             iconOnly && <ServerOff className="size-2.5" />
           )}

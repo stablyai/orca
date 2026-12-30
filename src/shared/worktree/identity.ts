@@ -13,9 +13,17 @@ export type WorktreeIdentity = Omit<WorktreeIdentityRef, 'worktreeId'> & {
   key: string
 }
 
+const UNESCAPED_IDENTITY_PART = /^[A-Za-z0-9._~-]+$/
+
 /** Exclude the mutable locator so folder renames preserve occupant identity. */
 export function canonicalWorktreeIdentity(ref: WorktreeIdentityRef): string {
-  return `wt2:${encodeURIComponent(ref.executionHostId)}:${encodeURIComponent(ref.instanceId)}`
+  const host = UNESCAPED_IDENTITY_PART.test(ref.executionHostId)
+    ? ref.executionHostId
+    : encodeURIComponent(ref.executionHostId)
+  const instance = UNESCAPED_IDENTITY_PART.test(ref.instanceId)
+    ? ref.instanceId
+    : encodeURIComponent(ref.instanceId)
+  return `wt2:${host}:${instance}`
 }
 export function createWorktreeIdentity(ref: WorktreeIdentityRef): WorktreeIdentity {
   return {

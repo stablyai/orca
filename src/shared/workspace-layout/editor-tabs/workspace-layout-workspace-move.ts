@@ -1,5 +1,6 @@
-// The window resolves a restored editor tab’s sibling workspace owner; main moves it within the same partition (F42).
+// The window resolves a restored editor tab’s sibling workspace owner; main moves it within the same partition.
 
+import { splitGroup } from '../commands/workspace-layout-group-commands'
 import {
   applied,
   findTab,
@@ -8,47 +9,25 @@ import {
   workspaceOrEmpty,
   type Applied
 } from '../commands/workspace-layout-command-steps'
+import { pinnedRunEnd } from '../tab-groups/tab-order'
 import type { CommandOf, LayoutContext } from '../workspace-layout-command-types'
+import { EDITOR_KINDS } from './workspace-layout-group-files'
 import { sameEditorFile } from './workspace-layout-editor-tab-file'
 import type { LayoutTab, WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 import { removeTabFromWorkspace, withWorkspace } from '../commands/workspace-layout-removal'
 import { withoutKey } from '../persistence/stored-record-fields'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
-
-export const EDITOR_KINDS: ReadonlySet<LayoutTab['kind']> = new Set<LayoutTab['kind']>([
-  'editor',
-  'diff',
-  'conflict-review',
-  'check-details',
-  'git-graph'
-])
-
-/** A layout-owner group must show only one tab per file/kind; otherwise closing the visible tab leaves an unreachable duplicate. */
-export function groupShowsTabFile(
-  workspace: WorkspaceLayout,
-  groupId: string,
-  tab: Pick<LayoutTab, 'id' | 'kind' | 'entityId'>
-): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !EDITOR_KINDS.has(tab.kind)) {
-    return false
-  }
-  return (
-    workspace.groups
-      .find((group) => group.id === groupId)
-      ?.tabOrder.some((id) => {
-        const other = id === tab.id ? undefined : findTab(workspace, id)
-        return other?.kind === tab.kind && other.entityId === tab.entityId
-      }) === true
-  )
-}
+import { workspaceRootGroupId } from '../persistence/workspace-layout-minted-ids'
+import {
+  movesWholeTab,
+  moveWholeTab,
+  tabsById,
+  WHOLE_TAB_KINDS
+} from '../commands/workspace-layout-whole-tab-move'
 
 type Move = CommandOf<'moveTabToWorkspace'>['tabs'][number] & { tab: LayoutTab }
 
 function shownFiles(workspace: WorkspaceLayout, groupId: string): Map<string, string> {
   const shown = new Map<string, string>()
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return shown
-  }
   for (const id of workspace.groups.find((group) => group.id === groupId)?.tabOrder ?? []) {
     const tab = findTab(workspace, id)
     if (tab && EDITOR_KINDS.has(tab.kind)) {
@@ -58,13 +37,19 @@ function shownFiles(workspace: WorkspaceLayout, groupId: string): Map<string, st
   return shown
 }
 
-/** Move editor tabs and file records under new IDs, using the sender’s view when supplied. In layout-owner builds, fold files already shown by the destination, including earlier moves in this command. */
+/** Move editor tabs and file records under new IDs, using the sender’s view when supplied. Fold files already shown by the destination, including earlier moves in this command. */
 export function moveTabToWorkspace(
   model: WorkspaceLayoutModel,
   command: CommandOf<'moveTabToWorkspace'>,
   context: LayoutContext
 ): Applied {
   const { workspace: fromKey, toWorkspace: toKey } = command
+  const first = model.workspaces[fromKey]?.tabs.find((tab) => tab.id === command.tabs[0]?.tabId)
+  if (first && WHOLE_TAB_KINDS.has(first.kind) && movesWholeTab(command)) {
+    return moveWholeTab(model, command, context)
+  }
+  const groupId =
+    command.groupId ?? model.workspaces[toKey]?.groups[0]?.id ?? workspaceRootGroupId(toKey)
   const distinct = (ids: string[]) => new Set(ids).size === ids.length
   if (
     fromKey === toKey ||
@@ -80,11 +65,11 @@ export function moveTabToWorkspace(
   }
   let source = sourceLayout
   let target = workspaceOrEmpty(model, toKey)
-  const shown = shownFiles(target, command.groupId)
+  const shown = shownFiles(target, groupId)
   const moves: Move[] = []
   const folds: LayoutTab[] = []
   // Where the last tab named lands: under its new id, or as the tab it folded into.
-  let landed = command.groupId
+  let landed = groupId
   for (const move of command.tabs) {
     const tab = findTab(source, move.tabId)
     if (!tab) {
@@ -106,33 +91,52 @@ export function moveTabToWorkspace(
     if (held) {
       return refuse('tab_exists')
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      shown.set(key, move.newTabId)
-    }
+
+    shown.set(key, move.newTabId)
+
     moves.push({ tab, ...move })
     landed = move.newTabId
   }
-  if (!target.groups.some((group) => group.id === command.groupId)) {
+  if (!target.groups.some((group) => group.id === groupId)) {
     if (target.groups.length > 0) {
       return refuse('group_not_found')
     }
     // A workspace with no group takes the window's, as openEditorTab does.
-    target = { ...target, groups: [{ id: command.groupId, tabOrder: [] }] }
+    target = { ...target, groups: [{ id: groupId, tabOrder: [] }] }
   }
   for (const tab of folds) {
     source = withoutTab(source, tab.id)
   }
+  let after = command.afterTabId
+  const { visibility } = context
   for (const { tab, newTabId, newEntityId, view: newView } of moves) {
     const view = newView ?? source.editorViews?.[tab.id]
     source = withoutTab(source, tab.id)
-    const end = target.groups.find((group) => group.id === command.groupId)?.tabOrder.length ?? 0
+    const order = target.groups.find((group) => group.id === groupId)?.tabOrder ?? []
+    // An index counts only the tabs the sender sees.
+    const seen = new Set(target.tabs.filter(visibility?.tab ?? (() => true)).map(({ id }) => id))
     target = placeNewTab(
       target,
       toKey,
       { ...tab, id: newTabId, entityId: newEntityId },
-      { groupId: command.groupId, index: end },
+      {
+        groupId,
+        ...(after === undefined
+          ? { index: order.length }
+          : after === null
+            ? {
+                index: tab.isPinned
+                  ? 0
+                  : pinnedRunEnd(
+                      order.filter((id) => seen.has(id)),
+                      tabsById(target)
+                    )
+              }
+            : { afterTabId: after })
+      },
       context
     )
+    after = after === undefined ? undefined : newTabId
     if (view) {
       target = { ...target, editorViews: { ...target.editorViews, [newTabId]: view } }
     }
@@ -141,7 +145,24 @@ export function moveTabToWorkspace(
     ;({ source, target } = moveEditorFile(source, target, command.file))
   }
   const next = withWorkspace(withWorkspace(model, fromKey, source), toKey, target)
-  return applied(next, { tabId: landed, groupId: command.groupId })
+  if (!command.splitSide || moves.length === 0) {
+    return applied(next, { tabId: landed, groupId })
+  }
+  const split = splitGroup(
+    next,
+    {
+      type: 'splitGroup',
+      workspace: toKey,
+      tabId: landed,
+      besideGroupId: groupId,
+      direction: command.splitSide
+    },
+    context
+  )
+  // Its group held nothing else, so there is nothing to split it from.
+  return split.ok
+    ? applied(split.model, { tabId: landed, groupId: split.result.groupId ?? groupId })
+    : applied(next, { tabId: landed, groupId })
 }
 
 function withoutTab(workspace: WorkspaceLayout, tabId: string): WorkspaceLayout {

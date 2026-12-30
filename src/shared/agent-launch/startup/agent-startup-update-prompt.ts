@@ -31,3 +31,22 @@ export function startupUpdatePromptSuppression(agent: TuiAgent): {
     env: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[agent]
   }
 }
+
+/** Merges startup update-prompt suppression defaults without overriding or reordering explicit command assignments (case-insensitive for Windows). */
+export function withStartupUpdatePromptSuppressionEnv(
+  agent: TuiAgent,
+  explicitEnv: Readonly<Record<string, string>> | undefined
+): Record<string, string> | undefined {
+  const defaults = STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[agent]
+  if (!defaults && !explicitEnv) {
+    return undefined
+  }
+  const merged: Record<string, string> = {}
+  const explicitUpper = new Set(Object.keys(explicitEnv ?? {}).map((key) => key.toUpperCase()))
+  for (const [key, value] of Object.entries(defaults ?? {})) {
+    if (!explicitUpper.has(key.toUpperCase())) {
+      merged[key] = value
+    }
+  }
+  return { ...merged, ...explicitEnv }
+}

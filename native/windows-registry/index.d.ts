@@ -15,7 +15,15 @@ export type RegistryValue = {
   value?: string | number | number[] | string[]
 }
 
-/** Every value under `path`, keyed by value name. Null when the key cannot be opened or read. */
+export declare const REQUIRED_CONTRACT_VERSION: 2
+export declare const STALE_ADDON_ERROR_CODE: 'ERR_ORCA_STALE_NATIVE_ADDON'
+
+/**
+ * Every value under `path`, keyed by value name. Null only when the key does not exist; throws
+ * when it exists but cannot be read (access denied, enumeration failure, malformed string data)
+ * or when the loaded native addon predates the fail-closed contract, so policy readers fail
+ * closed instead of treating the key as absent.
+ */
 export declare function getRegistryKey(
   root: number,
   path: string

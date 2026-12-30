@@ -14,6 +14,7 @@ import {
   isAgentSessionProviderHandle,
   isAgentSessionProviderHandleInNamespace,
   isAgentSessionProviderHandleKeyFor,
+  isCompatibleProviderHandleTransportMigration,
   type PersistedAgentSessionProviderHandle
 } from './agent-session-provider-handle-encoding'
 
@@ -60,6 +61,7 @@ export type AgentSessionProviderHandleLink = {
   /** Runtime fence in force when this link was minted; never decreases along the chain. */
   mintedAtFence: number
   observedAt: number
+  codexRolloutSuffix?: string
   /** Key of the link a fork was seeded from. Only set when `origin` is `forked`. */
   forkedFromKey?: string
   /** Key of the unsaved creation this creation replaced. Only set when `origin` is `created`. */
@@ -73,7 +75,15 @@ export type AgentSessionProviderHandleChain = readonly AgentSessionProviderHandl
 /** Bounded so one session cannot grow an unbounded persisted record. */
 export const MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS = 256
 
-const LINK_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
+export const MAX_AGENT_SESSION_PROVIDER_HANDLE_LINK_ID_LENGTH = 128
+
+const LINK_ID_PATTERN = new RegExp(
+  `^[A-Za-z0-9_-]{1,${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINK_ID_LENGTH}}$`
+)
+
+export function isAgentSessionProviderHandleLinkId(value: string): boolean {
+  return LINK_ID_PATTERN.test(value)
+}
 
 /** Every field, resume cursor included: a resume that only moved the adapter's state is still news. */
 export function agentSessionProviderHandlesEqual(
@@ -119,7 +129,7 @@ export function isAgentSessionProviderHandleLink(
     link.origin === 'forked'
   return (
     typeof link.linkId === 'string' &&
-    LINK_ID_PATTERN.test(link.linkId) &&
+    isAgentSessionProviderHandleLinkId(link.linkId) &&
     originValid &&
     Number.isSafeInteger(link.mintedAtFence) &&
     (link.mintedAtFence as number) >= 0 &&
@@ -185,14 +195,16 @@ function appendLink(
     }
     return [link]
   }
-  if (!isAgentSessionProviderHandleInNamespace(link.handle, head.handle)) {
+  if (
+    !isAgentSessionProviderHandleInNamespace(link.handle, head.handle) &&
+    !isCompatibleProviderHandleTransportMigration(head.handle, link.handle)
+  ) {
     throw new Error('agent_session_provider_handle_provider_mismatch')
   }
   if (link.mintedAtFence < head.mintedAtFence) {
     throw new Error('agent_session_provider_handle_stale_fence')
   }
-  const sameRoot =
-    agentSessionProviderHandleRoot(link.handle) === agentSessionProviderHandleRoot(head.handle)
+  const sameRoot = sameConversationRoot(head.handle, link.handle)
   if (link.origin === 'created') {
     if (link.supersedesKey !== undefined && !supersededHead) {
       return supersedeUnsavedCreation(chain, head, link)
@@ -240,11 +252,49 @@ function appendNewLink(
     // Why: the lease names its exact proof by link id; reuse would make that reference ambiguous.
     throw new Error('agent_session_provider_handle_invalid')
   }
-  if (chain.length >= MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS) {
-    // Refuse at the cap and let the caller roll the journal epoch; dropping links would erase fork provenance.
+  if (chain.length < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS) {
+    return [...chain, link]
+  }
+  const elided = withoutOldestRepeatedResume(chain, link)
+  if (!elided) {
+    // Only identity changes remain; dropping one would erase fork or replacement provenance.
     throw new Error('agent_session_provider_handle_chain_overflow')
   }
-  return [...chain, link]
+  return [...elided, link]
+}
+
+/** Why: every restart of a long-lived chat appends a resume, so a full chain must not refuse the
+ *  next start. A resume followed by a resume of the same conversation is named by no later link
+ *  and adds no identity, so the oldest such link makes room. Null when none can go. */
+function withoutOldestRepeatedResume(
+  chain: AgentSessionProviderHandleChain,
+  incoming: AgentSessionProviderHandleLink
+): AgentSessionProviderHandleLink[] | null {
+  for (let index = 1; index < chain.length; index += 1) {
+    const before = chain[index - 1]!
+    const after = index + 1 < chain.length ? chain[index + 1]! : incoming
+    if (
+      chain[index]!.origin === 'resumed' &&
+      after.origin === 'resumed' &&
+      // The neighbours left adjacent must still read as two links, not one retried resume.
+      !(
+        agentSessionProviderHandlesEqual(before.handle, after.handle) &&
+        before.mintedAtFence === after.mintedAtFence
+      )
+    ) {
+      return [...chain.slice(0, index), ...chain.slice(index + 1)]
+    }
+  }
+  return null
+}
+
+function sameConversationRoot(
+  previous: AgentSessionProviderHandle,
+  next: AgentSessionProviderHandle
+): boolean {
+  return isCompatibleProviderHandleTransportMigration(previous, next)
+    ? previous.nativeId === next.nativeId
+    : agentSessionProviderHandleRoot(previous) === agentSessionProviderHandleRoot(next)
 }
 
 /** Replace only an unsaved created head with a named new identity root; resumed/forked/adopted heads prove saved conversations. Pass replacement provenance through supersession so lost history stays recorded. */
@@ -257,7 +307,7 @@ function supersedeUnsavedCreation(
   if (
     head.origin !== 'created' ||
     link.supersedesKey !== agentSessionProviderHandleKey(head.handle) ||
-    agentSessionProviderHandleRoot(link.handle) === agentSessionProviderHandleRoot(head.handle) ||
+    sameConversationRoot(head.handle, link.handle) ||
     (link.replaces !== undefined &&
       !agentSessionProviderHandleReplacementsEqual(link.replaces, head.replaces)) ||
     link.linkId === head.linkId

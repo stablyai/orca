@@ -4,6 +4,12 @@ import { postBodyForJson, postJsonForJson } from './diagnostic-upload-http'
 
 const TOKEN_REQUEST_TIMEOUT_MS = 10_000
 const UPLOAD_TIMEOUT_MS = 30_000
+const UPLOAD_MIN_THROUGHPUT_BYTES_PER_SECOND = 8 * 1024
+
+/** Fetch aborts on a total deadline rather than socket idle time, so scale upload deadlines with payload size. */
+function resolveUploadTimeoutMs(bytes: number): number {
+  return UPLOAD_TIMEOUT_MS + Math.ceil((bytes / UPLOAD_MIN_THROUGHPUT_BYTES_PER_SECOND) * 1_000)
+}
 
 export type UploadBundleOptions = {
   readonly tokenEndpoint: string
@@ -25,10 +31,6 @@ type TokenResponse = {
   readonly expires_at: string
   readonly upload_url: string
   readonly max_bytes: number
-}
-
-type UploadResponse = {
-  readonly ticket_id: string
 }
 
 export async function uploadBundle(opts: UploadBundleOptions): Promise<UploadBundleResult> {
@@ -59,18 +61,23 @@ export async function uploadBundle(opts: UploadBundleOptions): Promise<UploadBun
   // Validate the server-chosen destination before sending the token and diagnostic payload.
   validateUploadUrl(tokenRes.upload_url, opts.tokenEndpoint)
 
-  const uploadRes = (await postBodyForJson({
+  const uploadRes = await postBodyForJson({
     url: tokenRes.upload_url,
     body: opts.payload,
     headers: {
       authorization: `Bearer ${tokenRes.token}`,
-      'content-type': 'application/x-ndjson',
-      'content-length': String(bytes)
+      'content-type': 'application/x-ndjson'
     },
-    timeoutMs: UPLOAD_TIMEOUT_MS
-  })) as UploadResponse
+    timeoutMs: resolveUploadTimeoutMs(bytes)
+  })
 
-  if (typeof uploadRes.ticket_id !== 'string' || uploadRes.ticket_id.length === 0) {
+  if (
+    !uploadRes ||
+    typeof uploadRes !== 'object' ||
+    !('ticket_id' in uploadRes) ||
+    typeof uploadRes.ticket_id !== 'string' ||
+    uploadRes.ticket_id.length === 0
+  ) {
     throw new Error('malformed upload response: missing ticket_id')
   }
   return {

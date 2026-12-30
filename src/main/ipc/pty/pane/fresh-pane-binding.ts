@@ -1,13 +1,10 @@
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/terminal-bindings/pty-binding-persistence'
 import { ptyBindingIsRefused } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import {
-  isAbsentBindingReplay,
-  PaneOwnerContentionError,
-  type AbsentPaneBinding
-} from './pane-spawn-operation'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
+import { isAbsentBindingReplay, type AbsentPaneBinding } from './pane-spawn-operation'
 
 /** Runs inside the existing durable mutation, after source/topology checks and before any bind. */
 export async function persistFreshPaneBinding(
@@ -17,8 +14,8 @@ export async function persistFreshPaneBinding(
   absentOwner?: AbsentPaneBinding
 ): Promise<boolean> {
   let targetChanged = false
-  const hostId = connectionId ? toSshExecutionHostId(connectionId) : undefined
-  const persisted = await store.persistPtyBinding(() => {
+  const hostId = paneSessionPartition(binding.worktreeId, connectionId)
+  const persisted = await store.parts.ptyBindings.persistPtyBinding(() => {
     const session = store.getWorkspaceSession(hostId)
     const paneKey = makePaneKey(binding.tabId, binding.leafId)
     if (ptyBindingIsRefused(binding, session, binding.worktreeId, paneKey, [])) {

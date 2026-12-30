@@ -18,6 +18,9 @@ const GOOGLE_SERVICE_SET: ReadonlySet<string> = new Set(GOOGLE_SERVICE_CHOICES)
 
 export class GoogleSetupError extends Error {}
 
+/** A bot's change refused because only the owner's press on a card makes it. */
+export class GoogleSetupOwnerCardError extends GoogleSetupError {}
+
 /** Who asks for a change: the bot through its CLI, or its owner through a card. */
 export type GoogleSetupActor = 'bot' | 'owner'
 
@@ -43,6 +46,10 @@ export function startMode(
 
 export const BOT_CANNOT_TAKE_CLICKS =
   'Only your owner can hand the clicking back to you. Ask them to press Take over from here on the card.'
+
+// The bot may be answering in another of its chats; the cards are only in the run's Home Chat.
+const BOT_CANNOT_PICK_DO_IT_FOR_ME =
+  "Only your owner can pick Do it for me. Ask them to pick it on the Google setup card in the Home Chat where the setup's cards are."
 
 /** Steps only the person can finish: signing in with the new app. */
 const PERSON_STEPS: ReadonlySet<GoogleSetupStep> = new Set(['connect'])
@@ -88,7 +95,9 @@ export function recordAnswer(
     case 'path': {
       if (first === 'import' || first === 'not-now') {
         if (actor === 'bot') {
-          throw new GoogleSetupError('Only your owner imports a setup file or stops the setup.')
+          throw new GoogleSetupOwnerCardError(
+            'Only your owner imports a setup file or stops the setup.'
+          )
         }
         if (first === 'not-now') {
           run.state = 'cancelled'
@@ -105,7 +114,10 @@ export function recordAnswer(
         throw new GoogleSetupError('Choose do-it-for-me, guide-here or guide-browser.')
       }
       if (actor === 'bot' && mode === 'do-it-for-me' && run.mode !== 'do-it-for-me') {
-        throw new GoogleSetupError(BOT_CANNOT_TAKE_CLICKS)
+        // Before the owner picks a path, the path card is where they hand the clicks over.
+        throw new GoogleSetupOwnerCardError(
+          run.answers.path ? BOT_CANNOT_TAKE_CLICKS : BOT_CANNOT_PICK_DO_IT_FOR_ME
+        )
       }
       run.mode = mode
       delete run.personStep
@@ -113,7 +125,7 @@ export function recordAnswer(
     }
     case 'step': {
       if (OWNER_ONLY_STEP_ANSWERS.has(first ?? '') && actor === 'bot') {
-        throw new GoogleSetupError(OWNER_RECOVERS)
+        throw new GoogleSetupOwnerCardError(OWNER_RECOVERS)
       }
       if (first === 'resume' || first === 'start-over') {
         // Continue only wakes the bot here; a stopped run and Start over are the store's.
@@ -126,7 +138,7 @@ export function recordAnswer(
         }
       } else if (first === 'take-over') {
         if (actor === 'bot') {
-          throw new GoogleSetupError(BOT_CANNOT_TAKE_CLICKS)
+          throw new GoogleSetupOwnerCardError(BOT_CANNOT_TAKE_CLICKS)
         }
         run.mode = 'do-it-for-me'
         delete run.personStep
@@ -142,7 +154,7 @@ export function recordAnswer(
         // The person's own Done on a step card, their sign-in, or the app key Orca saved for them:
         // the only way a person-owned step finishes.
         if (actor === 'bot') {
-          throw new GoogleSetupError(PERSON_FINISHES)
+          throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
         }
         const theirs = isPersonOwnedStep(run, second) || !botClicks(run, second)
         run.steps[second] = { status: 'done', by: theirs ? 'user' : 'bot', at: now }

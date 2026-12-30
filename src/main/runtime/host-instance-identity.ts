@@ -9,9 +9,14 @@ import {
 } from '../../shared/secure-storage/secure-file'
 import { E2EE_KEYPAIR_FILENAME } from '../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
 import { writeNewE2EEKeypair } from './rpc/server/pairing/e2ee-keypair'
-import { DEVICE_REGISTRY_FILENAME } from './rpc/server/pairing/mobile-pairing-files'
+import {
+  BOT_SHARE_DEVICES_FILENAME,
+  DEVICE_REGISTRY_FILENAME
+} from './rpc/server/pairing/mobile-pairing-files'
 import { HOST_INSTALLATION_FILENAME } from './hosts/platform-probe/host-descriptor'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { isFileMissing } from '../../shared/errors/errno-code'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const HOST_INSTANCE_FILENAME = 'orca-host-instance.json'
 export const ORCA_INSTANCE_ID_ENV = 'ORCA_INSTANCE_ID'
@@ -19,6 +24,7 @@ const MAX_HOST_INSTANCE_FILE_BYTES = 4 * 1024
 const IDENTITY_FILENAMES = [
   E2EE_KEYPAIR_FILENAME,
   DEVICE_REGISTRY_FILENAME,
+  BOT_SHARE_DEVICES_FILENAME,
   HOST_INSTALLATION_FILENAME
 ] as const
 const STAGED_SUFFIX = '.next'
@@ -53,7 +59,7 @@ export type HostIdentityWrite = (path: string, value: unknown) => boolean
 export class HostIdentityRotationNotStartedError extends Error {
   constructor(cause: unknown) {
     super(
-      `Could not write the new pairing identity; the current one is unchanged: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Could not write the new pairing identity; the current one is unchanged: ${errorMessage(cause)}`,
       { cause }
     )
     this.name = 'HostIdentityRotationNotStartedError'
@@ -65,10 +71,6 @@ export function hostInstanceIdFromEnv(env: NodeJS.ProcessEnv = process.env): str
   return raw ? createHash('sha256').update(`orca-host-instance\0${raw}`).digest('hex') : null
 }
 
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /** `malformed` means a file exists but its contents could not be trusted. */
 function readMarkerFile(markerPath: string): {
   marker: HostInstanceMarker | null
@@ -78,7 +80,7 @@ function readMarkerFile(markerPath: string): {
   try {
     raw = readFileSync(markerPath, 'utf8')
   } catch (error) {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return { marker: null, malformed: false }
     }
     throw error
@@ -119,6 +121,7 @@ function stageNewIdentity(userDataPath: string, write: HostIdentityWrite): void 
   const stage: HostIdentityWrite = (path, value) => write(`${path}${STAGED_SUFFIX}`, value)
   writeNewE2EEKeypair(userDataPath, stage)
   stage(join(userDataPath, DEVICE_REGISTRY_FILENAME), [])
+  stage(join(userDataPath, BOT_SHARE_DEVICES_FILENAME), { v: 1, devices: [] })
   stage(join(userDataPath, HOST_INSTALLATION_FILENAME), { installationId: randomUUID() })
 }
 
@@ -184,7 +187,7 @@ function publishStagedIdentity(
     try {
       renameSync(staged, live)
     } catch (error) {
-      if (!isMissing(error)) {
+      if (!isFileMissing(error)) {
         throw error
       }
     }

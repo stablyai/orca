@@ -1,17 +1,20 @@
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../shared/text-generation/text-generation-client-timeout'
 import { localizeTextGenerationResult } from '@/lib/text-generation/text-generation-error-copy'
+import { antigravityGenerationCompatibilityError } from './antigravity-generation-compatibility'
 import {
   getRuntimeCommitMessageSettings,
   resolveLocalWorktreePath,
-  type RuntimeDiscoverCommitMessageModelsResult,
   type RuntimeGenerateCommitMessageOverrides,
-  type RuntimeGenerateCommitMessageResult,
   type RuntimeGeneratePullRequestFieldsOverrides,
-  type RuntimeGeneratePullRequestFieldsResult,
   type RuntimeGitContext,
   type RuntimePullRequestGenerationInput
 } from './runtime-git-client-context'
+import type {
+  RuntimeGenerateCommitMessageResult,
+  RuntimeGeneratePullRequestFieldsResult
+} from '../../../../../shared/rpc-contract/source-control/git-rpc-results'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -35,47 +38,33 @@ export async function generateRuntimeCommitMessage(
     })
     return localizeTextGenerationResult(result)
   }
-  const result = await callRuntimeRpc<RuntimeGenerateCommitMessageResult>(
+  const rpcParams = {
+    worktree: toRuntimeWorktreeSelector(context.worktreeId),
+    ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
+    ...(overrides?.sourceControlAiResolvedParams
+      ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
+      : {}),
+    ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
+    ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
+  }
+  const compatibilityError = await antigravityGenerationCompatibilityError(
+    target.environmentId,
+    'commitMessage',
+    rpcParams,
+    context.repo
+  )
+  if (compatibilityError) {
+    return { success: false, error: compatibilityError }
+  }
+  const result = await callRuntimeRpc<RpcResultByMethod['git.generateCommitMessage']>(
     target,
     'git.generateCommitMessage',
+    rpcParams,
     {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
-      ...(overrides?.sourceControlAiResolvedParams
-        ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
-        : {}),
-      ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
-      ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
-    },
-    { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
+      timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS
+    }
   )
   return localizeTextGenerationResult(result)
-}
-
-export async function discoverRuntimeCommitMessageModels(
-  context: RuntimeGitContext,
-  agentId: string
-): Promise<RuntimeDiscoverCommitMessageModelsResult> {
-  const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    return window.api.git.discoverCommitMessageModels({
-      agentId,
-      worktreePath: resolveLocalWorktreePath(context),
-      connectionId: context.connectionId
-    }) as Promise<RuntimeDiscoverCommitMessageModelsResult>
-  }
-  return callRuntimeRpc<RuntimeDiscoverCommitMessageModelsResult>(
-    target,
-    'git.discoverCommitMessageModels',
-    {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      agentId,
-      ...(context.prefs?.agentCmdOverrides
-        ? { agentCmdOverrides: context.prefs.agentCmdOverrides }
-        : {})
-    },
-    { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
-  )
 }
 
 export async function cancelRuntimeGenerateCommitMessage(
@@ -119,20 +108,32 @@ export async function generateRuntimePullRequestFields(
     })
     return localizeTextGenerationResult(result)
   }
-  const result = await callRuntimeRpc<RuntimeGeneratePullRequestFieldsResult>(
+  const rpcParams = {
+    worktree: toRuntimeWorktreeSelector(context.worktreeId),
+    ...input,
+    ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
+    ...(overrides?.sourceControlAiResolvedParams
+      ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
+      : {}),
+    ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
+    ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
+  }
+  const compatibilityError = await antigravityGenerationCompatibilityError(
+    target.environmentId,
+    'pullRequest',
+    rpcParams,
+    context.repo
+  )
+  if (compatibilityError) {
+    return { success: false, error: compatibilityError }
+  }
+  const result = await callRuntimeRpc<RpcResultByMethod['git.generatePullRequestFields']>(
     target,
     'git.generatePullRequestFields',
+    rpcParams,
     {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...input,
-      ...getRuntimeCommitMessageSettings(context.target, context.prefs, context.connectionId),
-      ...(overrides?.sourceControlAiResolvedParams
-        ? { sourceControlAiResolvedParams: overrides.sourceControlAiResolvedParams }
-        : {}),
-      ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
-      ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
-    },
-    { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
+      timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS
+    }
   )
   return localizeTextGenerationResult(result)
 }

@@ -7,13 +7,15 @@ import {
 } from '../../../../../shared/keybindings/modifier-double-tap-detector'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 type UseTabBarQuickCommandsShortcutParams = {
   isFocused: boolean
   menuOpen: boolean
   onOpenChange: (next: boolean) => void
+  /** False when the menu's trigger is hidden; the shortcut then leaves the keystroke alone. */
+  canOpen?: () => boolean
 }
 
 function targetHasClass(target: EventTarget | null, className: string): boolean {
@@ -34,13 +36,15 @@ function getQuickCommandsShortcutContext(target: EventTarget | null): Keybinding
 export function useTabBarQuickCommandsShortcut({
   isFocused,
   menuOpen,
-  onOpenChange
+  onOpenChange,
+  canOpen
 }: UseTabBarQuickCommandsShortcutParams): void {
-  const keybindings = useAppStore((s) => s.keybindings)
-  const terminalShortcutPolicy = useAppStore(
-    (s) => s.settings?.terminalShortcutPolicy ?? 'orca-first'
+  const keybindings = useAppStoreKey('keybindings')
+  const terminalShortcutPolicy = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalShortcutPolicy ?? 'orca-first'
   )
-  const activeView = useAppStore((s) => s.activeView)
+  const activeView = useAppStoreKey('activeView')
 
   // Why: every strip stays mounted for stable layout, but only the visible focused group owns shortcuts.
   useEffect(() => {
@@ -57,6 +61,9 @@ export function useTabBarQuickCommandsShortcut({
       })
     }
     const toggleMenu = (e: KeyboardEvent): void => {
+      if (!menuOpen && canOpen?.() === false) {
+        return
+      }
       e.preventDefault()
       e.stopImmediatePropagation()
       onOpenChange(!menuOpen)
@@ -132,20 +139,23 @@ export function useTabBarQuickCommandsShortcut({
       removeAppKeyListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [activeView, isFocused, keybindings, menuOpen, onOpenChange, terminalShortcutPolicy])
+  }, [activeView, canOpen, isFocused, keybindings, menuOpen, onOpenChange, terminalShortcutPolicy])
 
   useEffect(() => {
     if (!isFocused || activeView !== 'terminal') {
       return
     }
     const onToggleQuickCommandsMenu = (): void => {
+      if (!menuOpen && canOpen?.() === false) {
+        return
+      }
       onOpenChange(!menuOpen)
     }
     window.addEventListener(TOGGLE_QUICK_COMMANDS_MENU_EVENT, onToggleQuickCommandsMenu)
     return () => {
       window.removeEventListener(TOGGLE_QUICK_COMMANDS_MENU_EVENT, onToggleQuickCommandsMenu)
     }
-  }, [activeView, isFocused, menuOpen, onOpenChange])
+  }, [activeView, canOpen, isFocused, menuOpen, onOpenChange])
 
   // Why: the menu stays mounted after its group loses focus or its workspace hides, so it must not keep targeting that group.
   useEffect(() => {

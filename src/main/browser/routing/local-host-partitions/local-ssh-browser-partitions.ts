@@ -5,7 +5,10 @@ import {
   isBrowserRoutePartitionRetainedByAnyOwner,
   registerBrowserRoutePartitionRetentionProbe
 } from '../partitions/browser-route-partition-retention'
-import { waitForBrowserRoutePartitionRetirement } from '../partitions/browser-route-partition-retirement-gate'
+import {
+  waitForBrowserRoutePartitionRetirement,
+  whenBrowserRoutePartitionsReady
+} from '../partitions/browser-route-partition-retirement-gate'
 import { releaseEvictedBrowserRoutePartitionStorage } from '../partitions/browser-route-partition-storage-dependencies'
 import {
   prepareBrowserRouteSessionPolicy,
@@ -18,7 +21,7 @@ import {
   boundLocalSshBrowserPartitionsForProfile,
   deriveLocalSshBrowserPartition
 } from './local-ssh-browser-partition-bindings'
-import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
+import { persistedStore } from '../../../ssh/application/ssh-application-context'
 import {
   closeLocalSshBrowserRouteForTarget,
   probeLocalSshBrowserRouteForwarding,
@@ -265,13 +268,15 @@ registerBrowserRoutePartitionRetentionProbe(
 
 // Registry stays routing-agnostic; this module installs its own profile-deletion hook.
 browserSessionRegistry.onProfileDeleted = async (profileId) => {
+  await whenBrowserRoutePartitionsReady()
   const partitions = new Set<string>()
   try {
     await releasePreparedPartitions((pending) => pending.browserProfileId === profileId, partitions)
   } finally {
     // A jar an earlier launch or a Settings import bound has no prepared record; find it by host.
     // Runs even when a prepared jar failed to release, so the profile's other jars still go.
-    const targetIds = (getSshTargetRegistryStore()?.listTargets() ?? []).map((target) => target.id)
+    // Every persisted target: listTargets() hides recipe-VM hosts whose jars still hold this profile's cookies.
+    const targetIds = (persistedStore?.getSshTargets() ?? []).map((target) => target.id)
     for (const bound of boundLocalSshBrowserPartitionsForProfile(targetIds, profileId)) {
       partitions.add(bound)
     }

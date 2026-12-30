@@ -11,6 +11,7 @@ import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { build } from 'esbuild'
 import type { TestInfo } from '@playwright/test'
+import { docklessElectronDist } from '../electron-fixtures/dockless-electron'
 
 const TEMP_PREFIX = 'orca-9749-dg-'
 
@@ -29,6 +30,7 @@ export type DaemonGenerationRuntime = {
   daemonDir: string
   entryPath: string
   reconnectClientEntryPath: string
+  unroutedAttachEntryPath: string
   legacyCloseClientEntryPath: string
   canaryPath: string
   electronPath: string
@@ -95,7 +97,9 @@ export function resolveElectronExecutable(repoRoot: string): string {
     path.join(repoRoot, 'node_modules', 'electron', 'path.txt'),
     'utf8'
   ).trim()
-  const executable = path.join(repoRoot, 'node_modules', 'electron', 'dist', relativePath)
+  const dist =
+    docklessElectronDist(repoRoot) ?? path.join(repoRoot, 'node_modules', 'electron', 'dist')
+  const executable = path.join(dist, relativePath)
   if (!existsSync(executable)) {
     throw new Error(`Local Electron executable is missing: ${executable}`)
   }
@@ -127,6 +131,7 @@ export async function createDaemonGenerationRuntime(
   mkdirSync(daemonDir, { recursive: true })
   const entryPath = path.join(rootDir, 'daemon-generation-entry.cjs')
   const reconnectClientEntryPath = path.join(rootDir, 'daemon-generation-reconnect-client.cjs')
+  const unroutedAttachEntryPath = path.join(rootDir, 'daemon-generation-unrouted-attach.cjs')
   const legacyCloseClientEntryPath = path.join(rootDir, 'daemon-generation-legacy-close-client.cjs')
   const repoRoot = process.cwd()
   // ESM imports in the bundled fixture resolve from its temp directory, not NODE_PATH.
@@ -144,6 +149,10 @@ export async function createDaemonGenerationRuntime(
     reconnectClientEntryPath
   )
   await buildFixtureEntry(
+    path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-unrouted-attach.ts'),
+    unroutedAttachEntryPath
+  )
+  await buildFixtureEntry(
     path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-legacy-close-client.ts'),
     legacyCloseClientEntryPath
   )
@@ -153,6 +162,7 @@ export async function createDaemonGenerationRuntime(
     daemonDir,
     entryPath,
     reconnectClientEntryPath,
+    unroutedAttachEntryPath,
     legacyCloseClientEntryPath,
     canaryPath: path.join(repoRoot, 'tests/e2e/fixtures/daemon-generation-canary.cjs'),
     electronPath: resolveElectronExecutable(repoRoot),

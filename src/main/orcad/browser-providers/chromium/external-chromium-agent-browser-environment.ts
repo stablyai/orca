@@ -17,6 +17,7 @@ export function externalChromiumAgentBrowserEnvironment(options: {
     ...isolateFromUserAgentBrowserSettings(options.inheritedEnv, SOCKET_LOCATION_KEYS),
     AGENT_BROWSER_IDLE_TIMEOUT_MS:
       options.inheritedEnv.AGENT_BROWSER_IDLE_TIMEOUT_MS?.trim() || '0',
+    AGENT_BROWSER_NO_VERSION_CHECK: '1',
     AGENT_BROWSER_EXECUTABLE_PATH: options.executablePath,
     AGENT_BROWSER_PROFILE: options.profilePath,
     AGENT_BROWSER_SESSION: options.sessionName,

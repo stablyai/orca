@@ -2,17 +2,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
 import { AppState, Appearance } from 'react-native'
 import { applyMobileColorScheme } from './mobile-theme'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 // Same choices as desktop's theme setting; System follows the phone.
 export type MobileAppearancePreference = 'system' | 'light' | 'dark'
 
-const APPEARANCE_KEY = 'orca:appearance'
+export const APPEARANCE_STORAGE_KEY = 'orca:appearance'
 
 let preference: MobileAppearancePreference = 'system'
 // A choice made while the saved one is still loading wins over the stale read.
 let chosenThisLaunch = false
 let started: Promise<void> | null = null
-const preferenceListeners = new Set<() => void>()
+const preferenceListeners = createListenerSet()
 
 function isAppearancePreference(value: unknown): value is MobileAppearancePreference {
   return value === 'system' || value === 'light' || value === 'dark'
@@ -31,13 +32,11 @@ function adoptPreference(next: MobileAppearancePreference): void {
   preference = next
   Appearance.setColorScheme(next === 'system' ? 'unspecified' : next)
   applyAppearance()
-  for (const listener of preferenceListeners) {
-    listener()
-  }
+  preferenceListeners.notify()
 }
 
 // Resolves once the saved choice is applied, so the splash can cover the first themed frame.
-export function startMobileAppearance(): Promise<void> {
+export function startMobileAppearance(prefetchedStored?: Promise<string | null>): Promise<void> {
   if (started !== null) {
     return started
   }
@@ -48,7 +47,7 @@ export function startMobileAppearance(): Promise<void> {
       applyAppearance()
     }
   })
-  started = AsyncStorage.getItem(APPEARANCE_KEY)
+  started = (prefetchedStored ?? AsyncStorage.getItem(APPEARANCE_STORAGE_KEY))
     .then((stored) => {
       if (!chosenThisLaunch && isAppearancePreference(stored) && stored !== preference) {
         adoptPreference(stored)
@@ -61,16 +60,9 @@ export function startMobileAppearance(): Promise<void> {
 export function setMobileAppearancePreference(next: MobileAppearancePreference): Promise<void> {
   chosenThisLaunch = true
   adoptPreference(next)
-  return AsyncStorage.setItem(APPEARANCE_KEY, next)
-}
-
-function subscribePreference(listener: () => void): () => void {
-  preferenceListeners.add(listener)
-  return () => {
-    preferenceListeners.delete(listener)
-  }
+  return AsyncStorage.setItem(APPEARANCE_STORAGE_KEY, next)
 }
 
 export function useMobileAppearancePreference(): MobileAppearancePreference {
-  return useSyncExternalStore(subscribePreference, () => preference)
+  return useSyncExternalStore(preferenceListeners.subscribe, () => preference)
 }

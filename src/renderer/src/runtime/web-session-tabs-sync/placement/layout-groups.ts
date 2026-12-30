@@ -1,4 +1,7 @@
-import type { RuntimeMobileSessionTabGroup } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionTabGroup,
+  RuntimeMobileSessionTabsResult
+} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { MirroredAgentTab, MirroredBrowserTab, MirroredEditorTab } from '../state'
@@ -111,6 +114,56 @@ export function retainClientPlacedMirroredTabs(args: {
         : []
     }
   })
+}
+
+/** The nearest mirrored tab before each one in its host group, so a new tab keeps the host's place. */
+export function collectHostPredecessors(
+  snapshot: Pick<RuntimeMobileSessionTabsResult, 'tabs' | 'tabGroups'>,
+  hostToLocalTabId: ReadonlyMap<string, string>,
+  knownGroupTabIds: ReadonlySet<string>,
+  chatScoped: boolean
+): Map<string, string> {
+  const hostPredecessor = new Map<string, string>()
+  for (const group of snapshot.tabGroups ?? []) {
+    let previous: string | undefined
+    for (const hostTabId of group.tabOrder) {
+      const localTabId = hostToLocalTabId.get(hostTabId)
+      if (localTabId === undefined) {
+        continue
+      }
+      if (previous !== undefined) {
+        hostPredecessor.set(localTabId, previous)
+      }
+      previous = localTabId
+    }
+  }
+  // Why: a chat-scoped order hides the window's other tabs, so a chat the host appended has no
+  // true predecessor in it; a full order already lists them.
+  if (!chatScoped) {
+    return hostPredecessor
+  }
+  const appended = new Set(snapshot.tabs.filter(isUnplacedHostAppend).map((tab) => tab.id))
+  if (appended.size === 0) {
+    return hostPredecessor
+  }
+  for (const group of snapshot.tabGroups ?? []) {
+    // Only the unplaced run at the group's end appends; a tab the window placed after one pins it.
+    for (const hostTabId of group.tabOrder.toReversed()) {
+      const localTabId = hostToLocalTabId.get(hostTabId)
+      if (localTabId === undefined) {
+        continue
+      }
+      if (!appended.has(hostTabId) || knownGroupTabIds.has(localTabId)) {
+        break
+      }
+      hostPredecessor.delete(localTabId)
+    }
+  }
+  return hostPredecessor
+}
+
+function isUnplacedHostAppend(tab: RuntimeMobileSessionTabsResult['tabs'][number]): boolean {
+  return tab.type === 'agent-session' && tab.appendToGroup === true
 }
 
 export function buildMirroredHostGroups({

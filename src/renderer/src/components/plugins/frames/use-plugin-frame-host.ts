@@ -36,6 +36,8 @@ export function usePluginFrameHost(options: {
   onUnresponsive: () => void
   /** The guest's WebContents went away under an unchanged document (closed, crashed). */
   onGuestGone?: () => void
+  /** False while a kept panel is hidden: no pings, and nothing it sends counts as a user press. */
+  visible?: boolean
 }): { onFrameLoad: () => void } {
   const {
     surface,
@@ -45,17 +47,20 @@ export function usePluginFrameHost(options: {
     editor,
     declarative,
     consumeHostActivation,
-    trackHostCall
+    trackHostCall,
+    visible = true
   } = options
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
   const onUnresponsiveRef = useRef(options.onUnresponsive)
   const onGuestGoneRef = useRef(options.onGuestGone)
   // Why a ref: main rotates sessions without replacing the document or its in-flight calls.
   const sessionTokenRef = useRef(sessionToken)
+  const visibleRef = useRef(visible)
   useLayoutEffect(() => {
     onUnresponsiveRef.current = options.onUnresponsive
     onGuestGoneRef.current = options.onGuestGone
     sessionTokenRef.current = sessionToken
+    visibleRef.current = visible
   })
   const getFrameWindow = useMemo(() => () => pluginFrameWindowOf(frameRef.current), [frameRef])
   usePluginFrameThemeSync(getFrameWindow)
@@ -83,6 +88,7 @@ export function usePluginFrameHost(options: {
       getSessionToken: () => sessionTokenRef.current,
       isActive: () => active,
       onPong: (pingId: number) => watchdog.handlePong(pingId),
+      allowsActivation: () => visibleRef.current,
       editor,
       declarative,
       consumeHostActivation,
@@ -101,16 +107,14 @@ export function usePluginFrameHost(options: {
     const onMessage = (event: Event): void => {
       const message = readPluginGuestMessage(event, PLUGIN_FRAME_IPC_CHANNEL)
       if (message) {
-        handle(message.data, {
-          userActivation: message.gesture > 0,
-          transport: 'guest',
-          gesture: message.gesture
-        })
+        // A hidden guest is inert, so a stamp it sends is stale or forged: it never counts.
+        const gesture = visibleRef.current ? message.gesture : 0
+        handle(message.data, { userActivation: gesture > 0, transport: 'guest', gesture })
         return
       }
       // Trusted modifier chords: the preload saw these as real key presses in this guest.
       const chord = readPluginGuestMessage(event, PLUGIN_FRAME_KEY_CHANNEL)
-      if (chord) {
+      if (chord && visibleRef.current) {
         handle(pluginEvent(FRAME_EVENTS.editorKeydown, chord.data), {
           userActivation: true,
           transport: 'guest',
@@ -158,13 +162,15 @@ export function usePluginFrameHost(options: {
   }, [frameKey, getFrameWindow, sessionToken])
 
   useEffect(() => {
-    if (!frameKey || loadedFrameKey !== frameKey) {
+    // Why not while hidden: a hidden page's timers are throttled, so a late pong could suspend a
+    // healthy panel. Showing it again starts the watchdog, which pings at once.
+    if (!frameKey || loadedFrameKey !== frameKey || !visible) {
       return
     }
     // Install the shell's pong listener before pinging or a healthy frame may be suspended.
     watchdog.start()
     return () => watchdog.stop()
-  }, [frameKey, loadedFrameKey, watchdog])
+  }, [frameKey, loadedFrameKey, visible, watchdog])
 
   return { onFrameLoad: () => setLoadedFrameKey(frameKey) }
 }

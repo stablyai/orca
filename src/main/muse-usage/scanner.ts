@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import {
   createUsageWorktreeResolver,
@@ -70,7 +70,7 @@ export async function parseMuseUsageFile(
   const occurrencesByContentKey = new Map<string, number>()
   let hasDeferredClaims = false
   // A later size change reparses incomplete JSON tail lines.
-  for await (const { line } of readJsonlLinesFromOffset(input.info.path, 0)) {
+  await visitJsonlLinesFromOffset(input.info.path, 0, (line) => {
     for (const parsed of parseMuseUsageLine(line, context)) {
       // Ordinals distinguish identical records within one log while preserving fork-copy deduplication.
       const occurrence = occurrencesByContentKey.get(parsed.eventKey) ?? 0
@@ -86,7 +86,7 @@ export async function parseMuseUsageFile(
         events.push(attributed)
       }
     }
-  }
+  })
   return {
     path: input.info.path,
     mtimeMs: input.info.mtimeMs,
@@ -113,13 +113,17 @@ export async function scanMuseUsageFiles(
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
   const resolveWorktree = await createUsageWorktreeResolver(worktrees)
 
+  const STAT_BATCH_SIZE = 16
   const logs: MuseSessionLogInfo[] = []
-  for (const [index, ref] of refs.entries()) {
-    const info = await statSessionLog(ref)
-    if (info) {
-      logs.push(info)
+  for (let start = 0; start < refs.length; start += STAT_BATCH_SIZE) {
+    const batch = refs.slice(start, start + STAT_BATCH_SIZE)
+    const infos = await Promise.all(batch.map((ref) => statSessionLog(ref)))
+    for (const info of infos) {
+      if (info) {
+        logs.push(info)
+      }
     }
-    if ((index + 1) % YIELD_EVERY_FILES === 0) {
+    if ((start + batch.length) % YIELD_EVERY_FILES < batch.length) {
       await yieldToEventLoop()
     }
   }
@@ -151,12 +155,13 @@ export async function scanMuseUsageFiles(
       previous.size === log.size
     )
   }
-  // Register retained ownership before reparsing so other files cannot steal claims.
-  for (const log of logs) {
-    if (isStatUnchanged(log)) {
-      for (const eventKey of previousByPath.get(log.path)?.ownedEventKeys ?? []) {
-        if (!eventOwnerByKey.has(eventKey)) {
-          eventOwnerByKey.set(eventKey, log.path)
+  function registerRetainedOwners(): void {
+    for (const log of logs) {
+      if (isStatUnchanged(log)) {
+        for (const eventKey of previousByPath.get(log.path)?.ownedEventKeys ?? []) {
+          if (!eventOwnerByKey.has(eventKey)) {
+            eventOwnerByKey.set(eventKey, log.path)
+          }
         }
       }
     }
@@ -180,6 +185,10 @@ export async function scanMuseUsageFiles(
       }
     }
 
+    // Seed both passes before the first parse. Reused files never claim keys.
+    if (toParse.length > 0 && parsedCount === 0) {
+      registerRetainedOwners()
+    }
     for (const { log, inheritedCwd } of toParse) {
       try {
         processedByPath.set(

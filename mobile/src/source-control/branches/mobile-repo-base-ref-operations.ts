@@ -3,14 +3,11 @@ import { salvagedOptional, salvagingArray } from '../../../../src/shared/validat
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 export type MobileRepoBaseRefSummary = {
   readonly id: string
   readonly worktreeBaseRef: string | null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 const repoBaseRefSummariesReader: RpcCompatibleReader<
@@ -47,15 +44,26 @@ export const repoBaseRefListRead = bindDeferredRpcOperation(
   })
 )
 
-const defaultBaseRefReader: RpcCompatibleReader<unknown, 'default-base-ref', string | null> = (
-  raw
-) => ({
+export type MobileDefaultBaseRef = {
+  readonly baseRef: string | null
+  // The host's stopped WSL distro kept it from looking, so a null base is unknown rather than none.
+  readonly refused: boolean
+}
+
+const defaultBaseRefReader: RpcCompatibleReader<
+  unknown,
+  'default-base-ref',
+  MobileDefaultBaseRef
+> = (raw) => ({
   compatible: true,
   variant: 'default-base-ref',
-  value:
-    isRecord(raw) && typeof raw.defaultBaseRef === 'string'
-      ? raw.defaultBaseRef.trim() || null
-      : null,
+  value: {
+    baseRef:
+      isRecord(raw) && typeof raw.defaultBaseRef === 'string'
+        ? raw.defaultBaseRef.trim() || null
+        : null,
+    refused: isRecord(raw) && typeof raw.refusedWslDistro === 'string'
+  },
   salvage: { droppedPaths: [], droppedCount: 0 }
 })
 

@@ -1,6 +1,10 @@
-import { request as httpRequest, type ClientRequest, type IncomingMessage } from 'node:http'
-import { request as httpsRequest } from 'node:https'
 import { URL } from 'node:url'
+import {
+  FetchResponseBodyTooLargeError,
+  readFetchResponseTextWithinLimit
+} from '../../shared/network/fetch-response-body'
+import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 export const MAX_RESPONSE_BYTES = 1024 * 1024
 
@@ -30,121 +34,67 @@ export function postBodyForJson({
   return postRaw(url, body, { ...headers, accept: 'application/json' }, timeoutMs)
 }
 
-function postRaw(
+async function postRaw(
   url: string,
   body: string,
   headers: Record<string, string>,
   timeoutMs: number
 ): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    let req: ClientRequest | null = null
-    let res: IncomingMessage | null = null
-    const chunks: Buffer[] = []
-    let responseBytes = 0
-    function cleanupListeners(): void {
-      req?.off('timeout', onRequestTimeout)
-      res?.off('data', onResponseData)
-      res?.off('end', onResponseEnd)
-      res?.off('error', onResponseError)
-    }
-    function resolveOnce(value: unknown): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanupListeners()
-      resolve(value)
-    }
-    function rejectOnce(
-      error: Error,
-      options: { destroyRequest?: boolean; destroyResponse?: boolean } = {}
-    ): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      if (options.destroyRequest) {
-        req?.destroy()
-      }
-      if (options.destroyResponse) {
-        res?.destroy()
-      }
-      cleanupListeners()
-      reject(error)
-    }
-    function onResponseData(chunk: Buffer): void {
-      responseBytes += chunk.length
-      if (responseBytes > MAX_RESPONSE_BYTES) {
-        // Bound buffering even if a misconfigured endpoint returns a huge response.
-        rejectOnce(new Error('diagnostic response exceeded size limit'), {
-          destroyRequest: true,
-          destroyResponse: true
-        })
-        return
-      }
-      chunks.push(chunk)
-    }
-    function onResponseEnd(): void {
-      const status = res?.statusCode ?? 0
-      if (status >= 200 && status < 300) {
-        const text = Buffer.concat(chunks).toString('utf8')
-        try {
-          resolveOnce(text.length > 0 ? JSON.parse(text) : {})
-        } catch {
-          rejectOnce(new Error(`malformed JSON response (HTTP ${status})`))
-        }
-      } else {
-        // Errors reach renderer IPC; response bodies may expose infrastructure details.
-        rejectOnce(new Error(`HTTP ${status}`))
-      }
-    }
-    function onResponseError(): void {
-      rejectOnce(new Error('diagnostic network request failed'))
-    }
-    function onRequestError(): void {
-      // Network errors may expose endpoint hostnames across renderer IPC.
-      rejectOnce(new Error('diagnostic network request failed'))
-    }
-    function onRequestTimeout(): void {
-      rejectOnce(new Error('diagnostic network request timed out'), { destroyRequest: true })
-    }
-    let parsed: URL
-    try {
-      parsed = new URL(url)
-    } catch {
-      rejectOnce(new Error('diagnostic endpoint configuration is invalid'))
-      return
-    }
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      rejectOnce(new Error('diagnostic endpoint must use http(s)'))
-      return
-    }
-    const protocol = parsed.protocol === 'https:' ? httpsRequest : httpRequest
-    req = protocol(
-      {
-        protocol: parsed.protocol,
-        hostname: parsed.hostname,
-        port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
-        path: parsed.pathname + parsed.search,
-        method: 'POST',
-        timeout: timeoutMs,
-        headers: {
-          'content-length': Buffer.byteLength(body),
-          ...headers
-        }
-      },
-      (response) => {
-        res = response
-        res.on('data', onResponseData)
-        res.on('end', onResponseEnd)
-        res.on('error', onResponseError)
-      }
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error('diagnostic endpoint configuration is invalid')
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('diagnostic endpoint must use http(s)')
+  }
+
+  const signal = AbortSignal.timeout(timeoutMs)
+  const networkFailure = (): Error =>
+    new Error(
+      signal.aborted ? 'diagnostic network request timed out' : 'diagnostic network request failed'
     )
-    req.on('error', onRequestError)
-    req.once('close', () => req?.off('error', onRequestError))
-    req.on('timeout', onRequestTimeout)
-    req.write(body)
-    req.end()
-  })
+
+  let response: Response
+  try {
+    // Route through Orca's proxy-aware main HTTP stack and never follow redirects with upload tokens.
+    response = await mainSessionFetch(parsed.href, {
+      method: 'POST',
+      headers,
+      body,
+      redirect: 'error',
+      signal
+    })
+  } catch {
+    // Network errors may expose endpoint hostnames across renderer IPC.
+    throw networkFailure()
+  }
+
+  const status = response.status
+  if (status < 200 || status >= 300) {
+    await cancelUnreadResponseBody(response)
+    // Errors reach renderer IPC; response bodies may expose infrastructure details.
+    throw new Error(`HTTP ${status}`)
+  }
+
+  let text: string
+  try {
+    // Aborting the fetch signal errors the body stream, so the deadline also bounds this read.
+    text = await readFetchResponseTextWithinLimit(response, MAX_RESPONSE_BYTES)
+  } catch (error) {
+    if (error instanceof FetchResponseBodyTooLargeError) {
+      throw new Error('diagnostic response exceeded size limit')
+    }
+    throw networkFailure()
+  }
+
+  if (text.length === 0) {
+    return {}
+  }
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`malformed JSON response (HTTP ${status})`)
+  }
 }

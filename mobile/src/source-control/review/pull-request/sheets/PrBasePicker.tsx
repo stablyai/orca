@@ -8,6 +8,7 @@ import { MobileSearchField } from '../../../../components/controls/MobileSearchF
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { hostedReviewBaseLabel } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 
 // The Create PR sheet's base picker: desktop's ref search, as branch names.
 export function PrBasePicker({
@@ -26,27 +27,31 @@ export function PrBasePicker({
   const { client, worktreeId } = tab
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<string[] | null>(null)
+  const [answeredQuery, setAnsweredQuery] = useState('')
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     const trimmed = query.trim()
     if (!client || !trimmed) {
       setResults(null)
+      setFailed(false)
       return
     }
     let stale = false
+    setFailed(false)
     // Same debounce as desktop's base search.
     const timer = setTimeout(() => {
       void searchMobilePrBaseRefs(client, worktreeId, trimmed)
         .then((refs) => {
           if (!stale) {
             setResults(refs)
+            setAnsweredQuery(trimmed)
             setFailed(false)
           }
         })
         .catch(() => {
           if (!stale) {
-            setResults([])
+            setResults(null)
             setFailed(true)
           }
         })
@@ -57,7 +62,9 @@ export function PrBasePicker({
     }
   }, [client, query, worktreeId])
 
-  const options = results ?? [current]
+  const options = results ?? (current ? [current] : null)
+  const searching = answeredQuery !== query.trim()
+  const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
       <SheetHeader
@@ -75,20 +82,27 @@ export function PrBasePicker({
           <Text style={sheetStyles.error}>
             {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
           </Text>
-        ) : options.length === 0 ? (
-          <Text style={sheetStyles.note}>
+        ) : !options ? null : options.length === 0 ? (
+          // Hidden, not removed, while a newer search runs, so the sheet keeps its height.
+          <Text
+            style={[sheetStyles.note, searching && sheetStyles.noteHidden]}
+            aria-hidden={searching}
+          >
             {t('pullRequest.createSheet.noBranches', 'No matching branches')}
           </Text>
         ) : (
           <ListGroup>
-            {options.map((ref) => (
-              <ListRow
-                key={ref}
-                title={ref}
-                selected={ref === current}
-                onPress={() => onPick(ref)}
-              />
-            ))}
+            {options.map((ref) => {
+              const branch = hostedReviewBaseLabel(ref)
+              return (
+                <ListRow
+                  key={ref}
+                  title={branch}
+                  selected={branch === currentBranch}
+                  onPress={() => onPick(ref)}
+                />
+              )
+            })}
           </ListGroup>
         )}
       </View>

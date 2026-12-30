@@ -18,19 +18,38 @@ export const DEV_VERSION = '1.4.276-adhoc.20261125223543'
 const WIDE = 816
 const NARROW = 352
 
-const BUILDS: ReleaseBuild[] = [
-  ['20261125223543', 'main'],
-  ['20261125191204', 'fix/scroll-jank'],
-  ['20261124220917', 'feat/split-tabs']
-].map(([stamp, name]) => ({
-  tag: `v1.4.276-adhoc.${stamp}`,
-  version: `1.4.276-adhoc.${stamp}`,
-  channel: 'adhoc',
-  name: `1.4.276 · ${name}`,
-  publishedAt: null,
-  releaseUrl: 'https://example.test/release',
-  installerUrl: null
-}))
+export const CARD_520_FRAME = 616
+export const CARD_340_FRAME = 436
+
+export function makeBuilds(
+  count: number,
+  channel: ReleaseBuild['channel'] = 'adhoc'
+): ReleaseBuild[] {
+  const base = Date.UTC(2026, 11, 1, 20, 15, 0)
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(base - i * 34 * 60_000)
+    const stamp = d.toISOString().replace(/[-:T]/g, '').slice(0, 14)
+    const version =
+      i === 1 && channel === 'adhoc' ? DEV_VERSION : `1.4.${287 - i}-${channel}.${stamp}`
+    return {
+      tag: `v${version}`,
+      version,
+      channel,
+      name: `1.4.${287 - i} · ${d.toLocaleString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone: 'UTC'
+      })}`,
+      publishedAt: d.toISOString(),
+      releaseUrl: `https://example.test/release/${i}`,
+      installerUrl: null
+    }
+  })
+}
+
+const BUILDS: ReleaseBuild[] = makeBuilds(5)
 
 export function server(
   environmentId: string,
@@ -67,11 +86,18 @@ const SERVERS = new Map(
   ].map((entry) => [entry.environmentId, entry])
 )
 
-export function stubApi(version = VERSION): void {
+export function stubApi(
+  version = VERSION,
+  builds: ReleaseBuild[] = BUILDS,
+  options?: { listError?: string }
+): void {
   Reflect.set(window.api, 'updater', {
     ...window.api.updater,
     getVersion: async () => version,
-    listBuilds: async () => ({ ok: true, channel: 'adhoc', builds: BUILDS }),
+    listBuilds: async (channel: ReleaseBuild['channel']) =>
+      options?.listError
+        ? { ok: false as const, channel, message: options.listError }
+        : { ok: true as const, channel, builds },
     check: async () => {},
     download: async () => {},
     quitAndInstall: async () => {}

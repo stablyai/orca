@@ -1,4 +1,5 @@
 import { isEnterOrUnknownCode } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import type { KeybindingPlatform } from '../../../../../../shared/keybindings/types'
 import {
   capturePendingTerminalImeCompositionSessions,
   hasPendingTerminalImeComposition,
@@ -153,6 +154,19 @@ export function isTerminalImeProcessEnter(
     isTerminalImeConsumedKey(event) &&
     isEnterOrUnknownCode(event.code) &&
     getTerminalImeModifiedEnterKind(event) !== null
+  )
+}
+
+/** macOS Chromium redispatches the real Enter after the commit only when the IME passes it through (crbug.com/48161), so the 229 keydown itself sends nothing. WebKit and Firefox never redispatch. */
+export function isMacChromiumImeOwnedEnter(
+  event: Pick<KeyboardEvent, 'key' | 'keyCode'>,
+  platform: KeybindingPlatform
+): boolean {
+  return (
+    platform === 'darwin' &&
+    event.keyCode === 229 &&
+    event.key === 'Enter' &&
+    navigator.userAgent.includes('Chrome/')
   )
 }
 

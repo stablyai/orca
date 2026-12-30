@@ -1,24 +1,31 @@
 import type { OrcaCloudAuthConfig } from '../../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { ensureActiveOrcaProfile } from '../../../orca-profiles/profile-index-store'
-import { readFreshOrcaCloudSession } from '../../../orca-profiles/cloud-session/profile-cloud-session-refresh'
-import { relayAuthConfigAt } from '../session-lifecycle/relay-renewal-origin'
+import {
+  readFreshOrcaCloudSession,
+  refreshAfterRejectedAccessToken
+} from '../../../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import type { RelayAuthContext } from './relay-auth-identity'
 
 export async function readRelayAuthContext(
   authConfig: OrcaCloudAuthConfig,
   userDataPath: string,
-  // A director-provided origin for the session refresh (relay token renewal); see RelayRenewalOrigin.
-  authOrigin?: string
+  rejectedAccessToken?: string
 ): Promise<RelayAuthContext | null> {
   const active = ensureActiveOrcaProfile(userDataPath)
   if (!active.profile.cloud) {
     return null
   }
-  const session = await readFreshOrcaCloudSession(
-    authOrigin ? relayAuthConfigAt(authConfig, authOrigin) : authConfig,
-    active,
-    userDataPath
-  )
+  let session = await readFreshOrcaCloudSession(authConfig, active, userDataPath)
+  if (session.status === 'found' && session.session.accessToken === rejectedAccessToken) {
+    // The local clock may call an expired token fresh; the server's 401 outranks it.
+    const refreshed = await refreshAfterRejectedAccessToken(
+      authConfig,
+      active,
+      userDataPath,
+      session.session
+    )
+    session = refreshed.status === 'skipped' ? session : refreshed
+  }
   if (session.status !== 'found') {
     return null
   }

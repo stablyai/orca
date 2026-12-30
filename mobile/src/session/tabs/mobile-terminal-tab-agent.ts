@@ -29,6 +29,24 @@ export type MobileTerminalTabAgentIdentity = Partial<
   launchAgent?: TuiAgent | null
 }
 
+export function currentMobileTerminalAgentStatus(
+  tab: { type: string; terminal?: string | null; agentStatus?: AgentStatusEntry | null } | null
+): AgentStatusEntry | null {
+  const status = tab?.agentStatus
+  if (
+    tab?.type !== 'terminal' ||
+    !tab.terminal ||
+    !status?.providerSession?.id ||
+    status.resumeRetired ||
+    status.restoredUnconfirmed ||
+    status.paneSleep ||
+    (status.terminalHandle && status.terminalHandle !== tab.terminal)
+  ) {
+    return null
+  }
+  return status
+}
+
 export function getMobileTerminalTabHostAgentIdentity(
   tab: MobileSessionTab,
   terminals: readonly { handle: string; agentIdentity?: string }[]
@@ -112,7 +130,7 @@ export function resolveMobileTerminalTabAgentId(
 export function getMobileSessionTabTitle(
   tab: MobileSessionTab,
   t: Translate,
-  hostAgentIdentity?: string | null
+  agentId: string | null
 ): string {
   if (tab.type === 'browser') {
     const title = tab.title.trim()
@@ -134,7 +152,7 @@ export function getMobileSessionTabTitle(
     return tab.title || t('session.terminalTabAgent.chat', 'Chat')
   }
   // Strip status glyphs when showing provider icons; glyph-only iOS titles otherwise leave stray colored boxes.
-  if (resolveMobileTerminalTabAgentId(tab, hostAgentIdentity)) {
+  if (agentId) {
     return (
       stripLeadingAgentTitleDecorationOrEmpty(tab.title) ||
       t('session.terminalTabAgent.terminal', 'Terminal')

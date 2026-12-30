@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   PLUGIN_IMAGE_MIME,
   readPluginImageHeader
-} from '../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-format'
 
 const MAX_CACHED_IMAGE_BYTES = 2 * 1024 * 1024
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/
@@ -201,6 +201,15 @@ export class PluginImageCache {
   private async holds(target: string, sha256: string): Promise<boolean> {
     const existing = await readFile(target).catch(() => null)
     return existing !== null && sha256Hex(existing) === sha256
+  }
+
+  /** Fast presence check for an already-cached image hash; reads still re-verify SHA-256. */
+  async has(sha256: string): Promise<boolean> {
+    if (!SHA256_HEX_PATTERN.test(sha256)) {
+      return false
+    }
+    const info = await stat(join(this.directory, sha256)).catch(() => null)
+    return info !== null && info.isFile() && info.size > 0 && info.size <= MAX_CACHED_IMAGE_BYTES
   }
 
   /** The bytes and MIME type for a hash, re-verified on every read. */

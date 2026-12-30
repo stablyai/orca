@@ -3,6 +3,9 @@ import { jiraRequest, type JiraClientForSite } from './authenticated-request'
 export type JiraRecord = Record<string, unknown>
 
 export type JiraSearchResponse = {
+  startAt?: number
+  maxResults?: number
+  total?: number
   issues?: JiraRecord[]
   nextPageToken?: string
   isLast?: boolean
@@ -18,6 +21,8 @@ export type JiraPagedResponse<T> = {
   comments?: T[]
   fields?: T[] | Record<string, T>
 }
+
+export type JiraPageRequest = <T>(path: string) => Promise<T>
 
 export type JiraPageItemKey = 'values' | 'issueTypes' | 'comments'
 
@@ -79,14 +84,14 @@ export async function fetchPagedRecords(
   key: JiraPageItemKey,
   pathForPage: (startAt: number, maxResults: number) => string,
   maxResults = 100,
-  options?: { signal?: AbortSignal; requireComplete?: boolean }
+  options?: { requestPage?: JiraPageRequest; requireComplete?: boolean }
 ): Promise<JiraRecord[]> {
   const records: JiraRecord[] = []
   let startAt = 0
   for (let guard = 0; guard < 100; guard += 1) {
     const path = pathForPage(startAt, maxResults)
-    const response = options?.signal
-      ? await jiraRequest<JiraPagedResponse<JiraRecord>>(entry, path, { signal: options.signal })
+    const response = options?.requestPage
+      ? await options.requestPage<JiraPagedResponse<JiraRecord>>(path)
       : await jiraRequest<JiraPagedResponse<JiraRecord>>(entry, path)
     if (
       options?.requireComplete &&

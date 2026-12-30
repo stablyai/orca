@@ -24,7 +24,9 @@ export function previewSourceFromRoute(
             },
             readOnly: true as const
           }
-        : {})
+        : params.readOnly === '1'
+          ? { readOnly: true as const }
+          : {})
     }
   }
   if (!params.relativePath) {

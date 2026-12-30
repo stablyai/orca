@@ -7,6 +7,7 @@ import {
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
+import { resolveReadyBrowserTargetWindow } from './browser-target-window'
 import { resolveBrowserPageReference } from './browser-page-alias'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
@@ -24,16 +25,18 @@ export class RuntimeBrowserTabClose {
       | 'getBrowserHostLeaseRegistry'
       | 'retireRuntimeOwnedBrowserSessionTab'
       | 'notifyHeadlessBrowserSessionTabsChanged'
+      | 'notifyBrowserPageList'
       | 'getAgentBrowserBridge'
       | 'resolveWorkspaceSelector'
       | 'getAvailableAuthoritativeWindowId'
       | 'getOffscreenBrowserBackend'
       | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
     > &
       Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar'>>,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
-      'resolveBrowserWorktreeId' | 'retireGhostBrowserSessionRow'
+      'resolveBrowserCommandTarget' | 'retireGhostBrowserSessionRow'
     >
   ) {}
 
@@ -58,15 +61,14 @@ export class RuntimeBrowserTabClose {
     const bridge = this.host.getAgentBrowserBridge()
     if (!bridge) {
       // Even without a live browser session, a retained row may still need retirement.
-      if (
-        pageParam &&
-        params.worktree &&
-        this.targets.retireGhostBrowserSessionRow(
+      if (pageParam && params.worktree) {
+        const retired = this.targets.retireGhostBrowserSessionRow(
           (await this.host.resolveWorkspaceSelector(params.worktree)).id,
           pageParam
         )
-      ) {
-        return { closed: true }
+        if (retired instanceof Promise ? await retired : retired) {
+          return { closed: true }
+        }
       }
       throw new BrowserError('browser_no_tab', 'No browser session is active')
     }
@@ -87,13 +89,16 @@ export class RuntimeBrowserTabClose {
     const selected = indexed ?? current?.tab
     const namedPageId = pageParam ?? selected?.browserPageId ?? null
     const explicitPage = namedPageId !== null
-    const worktreeId = selected
-      ? (selected.worktreeId ?? undefined)
-      : explicitPage
-        ? params.worktree
-          ? (await this.host.resolveWorkspaceSelector(params.worktree)).id
-          : undefined
-        : await this.targets.resolveBrowserWorktreeId(params.worktree)
+    const explicitWs =
+      !selected && explicitPage && params.worktree
+        ? await this.host.resolveWorkspaceSelector(params.worktree)
+        : undefined
+    const fallbackTarget =
+      !selected && !explicitPage
+        ? await this.targets.resolveBrowserCommandTarget({ worktree: params.worktree })
+        : undefined
+    const worktreeId = selected?.worktreeId ?? explicitWs?.id ?? fallbackTarget?.worktreeId
+    const ownerHostId = explicitWs?.hostId ?? fallbackTarget?.hostId
 
     let tabId: string | null = null
     if (namedPageId !== null) {
@@ -127,7 +132,8 @@ export class RuntimeBrowserTabClose {
         return { closed: false }
       }
       if (explicitPage && !bridge.getRegisteredTabs(worktreeId).has(resolvedTabId)) {
-        if (this.targets.retireGhostBrowserSessionRow(worktreeId, resolvedTabId)) {
+        const retired = this.targets.retireGhostBrowserSessionRow(worktreeId, resolvedTabId)
+        if (retired instanceof Promise ? await retired : retired) {
           // A freed page keeps its history and downloads in the backend until closed there too.
           await offscreen.closeTab(resolvedTabId)
           return { closed: true }
@@ -155,15 +161,28 @@ export class RuntimeBrowserTabClose {
       tabId &&
       !bridge.getRegisteredTabs(worktreeId).has(tabId)
     ) {
-      if (this.targets.retireGhostBrowserSessionRow(worktreeId, tabId)) {
+      const retired = this.targets.retireGhostBrowserSessionRow(worktreeId, tabId)
+      if (retired instanceof Promise ? await retired : retired) {
         return { closed: true }
       }
       const scope = worktreeId ? ' in this worktree' : ''
       throw new BrowserError('browser_tab_not_found', `Browser page ${tabId} was not found${scope}`)
     }
 
-    const windowId = authoritativeWindowId ?? this.host.getAuthoritativeWindowId()
-    await closeBrowserTabInRenderer(windowId, tabId, worktreeId)
+    const ownerWorktreeId =
+      worktreeId ?? (tabId ? browserManager.getWorktreeIdForTab(tabId) : undefined) ?? undefined
+    const targetWindow = await resolveReadyBrowserTargetWindow(
+      this.host,
+      { worktreeId: ownerWorktreeId, hostId: ownerHostId, browserPageId: tabId ?? undefined },
+      10_000
+    )
+    if (targetWindow.remainingMs <= 0) {
+      throw new Error('Tab close timed out')
+    }
+    await closeBrowserTabInRenderer(targetWindow.windowId, tabId, worktreeId, {
+      skipReadinessWait: true,
+      timeoutMs: targetWindow.remainingMs
+    })
     if (tabId) {
       closeBrowserMemoryPage(tabId)
     }

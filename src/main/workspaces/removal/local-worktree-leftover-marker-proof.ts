@@ -1,5 +1,6 @@
 import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/removal'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { inspectFinderCleanupRoot } from '../../filesystem/host-tree-removal'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 import {
   toLocalWorktreeRuntimePaths,
@@ -44,22 +45,33 @@ export async function assertRemainingMarkerBelongsToRepoWorktree(
   if (rootBefore.kind === 'absent') {
     return null
   }
-  if (
-    rootBefore.kind !== 'directory' ||
-    leftover.root.kind !== 'directory' ||
-    (leftover.root.identity &&
-      rootBefore.identity &&
-      rootBefore.identity !== leftover.root.identity)
-  ) {
+  if (rootBefore.kind !== 'directory' || leftover.root.kind !== 'directory') {
+    throw differentCheckoutAtPathError(path)
+  }
+  const changed =
+    leftover.root.identity && rootBefore.identity && rootBefore.identity !== leftover.root.identity
+  const finderRootId = process.platform === 'darwin' && opts.checkoutRootId
+  if (changed) {
+    if (finderRootId) {
+      await inspectFinderCleanupRoot(path, finderRootId)
+    }
     throw differentCheckoutAtPathError(path)
   }
   const before = await readCheckoutMarkerState(path, opts)
   throwIfSignalAborted(signal)
   if (before.kind === 'absent') {
+    if (finderRootId) {
+      await inspectFinderCleanupRoot(path, finderRootId)
+    }
+    // `.git` vanished during read-only watcher teardown while a directory still sits at `path`;
+    // treat as a swapped-in folder even if the filesystem reused the freed directory inode.
+    if (leftover.marker.kind === 'file') {
+      throw differentCheckoutAtPathError(path)
+    }
     return {
       forbidAnyMarker: true,
-      // The folder cannot be told from one recreated in place: once a .git was accepted, only an empty one goes.
-      ...(expectedMarker !== undefined ? { requireMarker: true } : {}),
+      // Never recursively sweep a markerless folder: both marker-lost and markerless admissions only allow empty rmdir.
+      ...(expectedMarker !== undefined || forbidAnyMarker ? { requireMarker: true } : {}),
       ...(rootBefore.identity ? { expectedRoot: rootBefore.identity } : {})
     }
   }
@@ -93,7 +105,7 @@ export async function assertRemainingMarkerBelongsToRepoWorktree(
   }
   const expectedRoot = rootAfter.identity ?? rootBefore.identity
   if (after.kind === 'absent') {
-    return { forbidAnyMarker: true, requireMarker: true, ...(expectedRoot ? { expectedRoot } : {}) }
+    throw differentCheckoutAtPathError(path)
   }
   if (after.kind !== 'file' || after.identity !== before.identity) {
     throw differentCheckoutAtPathError(path)

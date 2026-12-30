@@ -5,9 +5,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { runWorktreeDelete } from '../../workspace-actions/deletion/delete-worktree-flow'
 import { deleteFolderWorkspaceUnlessUnsaved } from '../../workspace-actions/deletion/folder-workspace-delete'
+import {
+  requestThreadDelete,
+  threadDeleteTargets
+} from '../../workspace-actions/deletion/thread-workspace-delete'
+import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import type { ResolvedWorktreeCardProps } from './worktree-card-model'
-import '../../workspace-status/presentation/workspace-status'
 import { writeWorkspaceDragData } from '../../workspace-status/presentation/workspace-status-drag-data'
 import type { useWorktreeCardLinkedDetails } from '../details/use-worktree-card-linked-details'
 import type { useWorktreeCardReviewDetails } from '../details/use-worktree-card-review-details'
@@ -18,6 +22,7 @@ type ReviewDetails = ReturnType<typeof useWorktreeCardReviewDetails>
 
 export function useWorktreeCardWorkspaceActions({
   worktree,
+  compactLine,
   lineageChildCount,
   lineageCollapsed,
   onLineageToggle,
@@ -32,6 +37,7 @@ export function useWorktreeCardWorkspaceActions({
 }: Pick<
   ResolvedWorktreeCardProps,
   | 'worktree'
+  | 'compactLine'
   | 'lineageChildCount'
   | 'lineageCollapsed'
   | 'onLineageToggle'
@@ -51,6 +57,10 @@ export function useWorktreeCardWorkspaceActions({
       event.preventDefault()
       event.stopPropagation()
       if (showDeleteQuickAction) {
+        if (isThreadWorktree(worktree)) {
+          void requestThreadDelete(threadDeleteTargets([worktree]))
+          return
+        }
         if (folderWorkspaceId) {
           void deleteFolderWorkspaceUnlessUnsaved(
             useAppStore.getState,
@@ -63,10 +73,12 @@ export function useWorktreeCardWorkspaceActions({
         runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {})
       }
     },
-    [folderWorkspaceId, worktree.hostId, showDeleteQuickAction, worktree.id]
+    [folderWorkspaceId, showDeleteQuickAction, worktree]
   )
   const unreadTooltip = getUnreadToggleTooltip(worktree.isUnread)
-  const showLineageChildChip = lineageChildCount > 0 && onLineageToggle !== undefined
+  // A one-line card folds with the chevron at its end instead.
+  const showLineageChildChip =
+    !compactLine && lineageChildCount > 0 && onLineageToggle !== undefined
   const lineageChildAriaLabel = showLineageChildChip
     ? lineageCollapsed
       ? t(

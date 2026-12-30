@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { recomputeOn } from '../../../../hooks/recompute-on'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
@@ -15,16 +17,35 @@ import {
 } from '../../github-operations/github-pr-draft-mutations'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
+import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
+import type {
+  GitLabAssignableUser,
+  GitLabProjectRef
+} from '../../../../../../src/shared/gitlab/gitlab-types'
+import {
+  createGitLabPrActionMutations,
+  createGitLabReviewerMutationQueue
+} from './gitlab-pr-actions'
+import { gitlabAssignableUsersQuery } from '../mobile-pr-queries'
+import { hostQueryKey } from '../../../../query/host-query-key'
+import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 import { PrActionsEngine, type PrActionBusyKey } from './pr-actions-engine'
 import type { PrActionMutations } from './pr-action-mutation-contract'
 
 export type PrActionsInput = {
+  hostId?: string
+  provider?: PrSidebarProvider
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
   prNumber: number
   headSha?: string | null
   prRepo?: GitHubPrRepoSlug | null
+  gitlabProject?: GitLabProjectRef | null
+  checks?: readonly PRCheckDetail[]
+  gitlabReviewers?: readonly GitLabAssignableUser[] | null
+  gitlabAssignableUsers?: readonly GitLabAssignableUser[] | null
   refetch: (action: PrActionBusyKey) => void | Promise<void>
   mutations?: PrActionMutations
 }
@@ -42,17 +63,66 @@ function realMutations(client: UnvalidatedRpcRequestPort, worktreeId: string): P
   }
 }
 
+const NO_CHECKS: readonly PRCheckDetail[] = []
+const NO_REVIEWERS: readonly GitLabAssignableUser[] = []
+
 export function useMobilePrActions(input: PrActionsInput) {
-  const { client, connState, worktreeId, prNumber, headSha, prRepo, refetch } = input
+  const {
+    hostId = '',
+    provider = 'github',
+    client,
+    connState,
+    worktreeId,
+    prNumber,
+    headSha,
+    prRepo,
+    gitlabProject = null,
+    checks = NO_CHECKS,
+    gitlabReviewers,
+    gitlabAssignableUsers,
+    refetch
+  } = input
+  const queryClient = useQueryClient()
+  const exec = useWorkspaceExecutionHost() ?? 'local'
   const [, forceRender] = useReducer((n: number) => n + 1, 0)
+  const gitlabQueueIdentity = `${worktreeId}:${prNumber}:${gitlabProject ? `${gitlabProject.host}/${gitlabProject.path}` : ''}`
+  const reviewerQueue = useMemo(
+    () => recomputeOn([gitlabQueueIdentity], createGitLabReviewerMutationQueue),
+    [gitlabQueueIdentity]
+  )
+  const buildMutations = () =>
+    input.mutations ??
+    (!client
+      ? noopMutations()
+      : provider === 'gitlab'
+        ? createGitLabPrActionMutations(client, worktreeId, {
+            projectRef: gitlabProject,
+            checks,
+            reviewers: gitlabReviewers ?? NO_REVIEWERS,
+            reviewerQueue,
+            readAssignableUsers: () =>
+              gitlabAssignableUsers ??
+              queryClient.getQueryData<GitLabAssignableUser[]>(
+                hostQueryKey(
+                  hostId,
+                  gitlabAssignableUsersQuery.family,
+                  { exec, worktree: worktreeId },
+                  {}
+                )
+              ) ??
+              []
+          })
+        : realMutations(client, worktreeId))
 
   const engineRef = useRef<PrActionsEngine | null>(null)
   if (engineRef.current === null) {
     engineRef.current = new PrActionsEngine({
-      mutations: input.mutations ?? (client ? realMutations(client, worktreeId) : noopMutations()),
+      mutations: buildMutations(),
+      provider,
       prNumber,
       headSha,
       prRepo,
+      gitlabProject,
       refetch,
       onChange: forceRender
     })
@@ -61,14 +131,34 @@ export function useMobilePrActions(input: PrActionsInput) {
 
   useEffect(() => {
     engine.updateConfig({
-      mutations: input.mutations ?? (client ? realMutations(client, worktreeId) : noopMutations()),
+      mutations: buildMutations(),
+      provider,
       prNumber,
       headSha,
       prRepo,
+      gitlabProject,
       refetch,
       onChange: forceRender
     })
-  }, [engine, input.mutations, client, worktreeId, prNumber, headSha, prRepo, refetch])
+  }, [
+    engine,
+    input.mutations,
+    provider,
+    client,
+    worktreeId,
+    prNumber,
+    headSha,
+    prRepo,
+    gitlabProject,
+    checks,
+    gitlabReviewers,
+    reviewerQueue,
+    hostId,
+    exec,
+    queryClient,
+    gitlabAssignableUsers,
+    refetch
+  ])
 
   const ready = input.mutations !== undefined || (client !== null && connState === 'connected')
 

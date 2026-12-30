@@ -6,7 +6,10 @@ import {
 } from '../output/tail/terminal-tail-state'
 import { tailMayContainBlockedSignal } from '../output/tail/terminal-tail-sentinel-index'
 import { findActionableTerminalWaitBlockedSignal } from './terminal-wait-detection'
-import { terminalWaitBlockedSentinelRe } from '../../agent-state-rules/blocked-text-layer'
+import {
+  findTerminalWaitBlockedSignal,
+  terminalWaitBlockedSentinelRe
+} from '../../agent-state-rules/blocked-text-layer'
 
 type LazyPreview = string | (() => string)
 
@@ -117,12 +120,17 @@ export function tailGainedNewerBlockedReason(
   if (next.signal === null) {
     return false
   }
-  // Permission prompts span chunks; stamp first blocking or a newer prompt after stale blocked text.
-  if (previous.signal === null) {
+  // No blocked sentinel existed in the prior tail, so any signal now is genuinely new.
+  if (previous.waitText.length === 0) {
     return true
   }
+  // Uncovering an already-dismissed or scrolled-off blocker on a paste/redraw is not a newer prompt (#55072).
+  const previousBlockedIndex =
+    previous.signal?.index ??
+    findTerminalWaitBlockedSignal(previous.waitText.toLowerCase())?.index ??
+    -1
   const appendCandidateSignal = findActionableTerminalWaitBlockedSignal(
     `${previous.waitText}${appendedText}`.toLowerCase()
   )
-  return appendCandidateSignal !== null && appendCandidateSignal.index > previous.signal.index
+  return appendCandidateSignal !== null && appendCandidateSignal.index > previousBlockedIndex
 }

@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { BotTemplateCategory } from '../../../../../shared/bots/bot-templates'
+import type { BotTemplateCategory } from '../../../../../shared/bots/create/bot-templates'
 
 export function botTemplateCategoryLabel(category: BotTemplateCategory, t: Translate): string {
   switch (category) {

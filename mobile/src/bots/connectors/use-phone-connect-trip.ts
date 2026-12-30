@@ -9,6 +9,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject
@@ -57,6 +58,14 @@ type PhoneConnectTrips = {
   cancelSignIn: () => void
   /** Google's sign-in in this phone's browser: the address it ended on, pasted. */
   finish: ((address: string) => Promise<void>) | null
+}
+
+/** Where a cancelled sign-in returns: a page that opened on it would start it again, so its opener. */
+function beforeSignIn(back: ConnectorPage): ConnectorPage {
+  return back.kind === 'google-sign-in' ||
+    ((back.kind === 'linear-setup' || back.kind === 'github-setup') && back.signIn)
+    ? back.from
+    : back
 }
 
 export const PhoneConnectTripContext = createContext<PhoneConnectTrips | null>(null)
@@ -121,7 +130,7 @@ export function usePhoneConnectTrips(
           setCurrent({ source, trip })
         } else if (back) {
           setCurrent({ source, trip })
-          callbacks.current.reopen(back)
+          callbacks.current.reopen(trip.status === 'idle' ? beforeSignIn(back) : back)
         } else {
           // Nobody is looking: the next setup starts fresh, as it did before the trip.
           setCurrent(null)
@@ -142,7 +151,11 @@ export function usePhoneConnectTrips(
         }
         if (!started.ok) {
           if (current()) {
-            end(started.error === CANCELLED ? IDLE : { status: 'failed', error: started.error })
+            end(
+              started.error === CANCELLED
+                ? IDLE
+                : { status: 'failed', error: started.error, errorCode: started.errorCode }
+            )
           }
           return
         }
@@ -244,29 +257,24 @@ export function usePhoneConnectTrips(
     if (current) {
       cancel(current.source)
     }
-    // A page that opened on the sign-in would start it again, so Cancel returns where it came from.
-    callbacks.current.reopen(
-      back.kind === 'google-sign-in' ||
-        ((back.kind === 'linear-setup' || back.kind === 'github-setup') && back.signIn)
-        ? back.from
-        : back
-    )
+    callbacks.current.reopen(beforeSignIn(back))
   }, [cancel, current])
 
   const page = current?.trip.status === 'waiting' ? current.trip.page : null
   const here = current?.trip.status === 'waiting' ? current.trip.here : undefined
-  const { show } = signIn
-  const showSignIn = here
-    ? () => void openConnectorLink(here)
-    : show && page
-      ? (back: ConnectorPage) => {
-          away.current = back
-          show(page)
-        }
-      : null
-
+  const canShow = signIn.show !== null
   const shownFinish = here ? finish : null
-  return { current, start, cancel, release, shown, showSignIn, cancelSignIn, finish: shownFinish }
+  return useMemo(() => {
+    const showSignIn = here
+      ? () => void openConnectorLink(here)
+      : canShow && page
+        ? (back: ConnectorPage) => {
+            away.current = back
+            callbacks.current.show?.(page)
+          }
+        : null
+    return { current, start, cancel, release, shown, showSignIn, cancelSignIn, finish: shownFinish }
+  }, [canShow, cancel, cancelSignIn, current, here, page, release, shownFinish, start])
 }
 
 /** One setup page's view of the screen's trip: idle while another source's runs. */

@@ -95,8 +95,9 @@ const registrableDomainCache = new Map<string, string | null>()
 const REGISTRABLE_DOMAIN_CACHE_LIMIT = 4096
 
 /**
- * GetDomainAndRegistry with INCLUDE_PRIVATE_REGISTRIES and EXCLUDE_UNKNOWN_REGISTRIES:
- * hosts on unlisted TLDs, IPs and bare suffixes have no registrable domain.
+ * GetDomainAndRegistry with INCLUDE_PRIVATE_REGISTRIES. An unlisted TLD counts as the registry
+ * (Chromium looks it up with INCLUDE_UNKNOWN_REGISTRIES), so `a.app.test` and `b.app.test` share
+ * `app.test`. IPs, single labels and bare suffixes have no registrable domain.
  */
 function registrableDomain(host: string): string | null {
   const cached = registrableDomainCache.get(host)
@@ -107,8 +108,8 @@ function registrableDomain(host: string): string | null {
     return null
   }
   const parsed = parseDomain(host, { allowPrivateDomains: true, extractHostname: false })
-  const listed = parsed.isIcann === true || parsed.isPrivate === true
-  const domain = parsed.isIp || !listed ? null : parsed.domain
+  // Why: with a trailing dot tldts reports an empty suffix, so every `*.com.` host would share `com.`.
+  const domain = parsed.isIp || host.endsWith('.') ? null : parsed.domain
   if (registrableDomainCache.size >= REGISTRABLE_DOMAIN_CACHE_LIMIT) {
     registrableDomainCache.clear()
   }

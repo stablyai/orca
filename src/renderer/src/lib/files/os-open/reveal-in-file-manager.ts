@@ -13,6 +13,8 @@ import {
   showLocalPathOpenBlockedToast,
   type LocalPathOpenOwner
 } from './local-path-open-guard'
+import { getWindowsPathAccess } from './windows-path-access'
+import { resolveRuntimeOpenInOwner } from '../../workspace/ownership/worktree-row-open-in-owner'
 import { getResolvedExecutionHostIdForWorktree } from '../../workspace/ownership/resolved-worktree-execution-host'
 import type { WorktreeRuntimeOwnerState } from '../../workspace/ownership/worktree-runtime-owner-state'
 import { getConnectionIdFromState } from '../../workspace/ownership/connection-owner-resolution'
@@ -43,6 +45,14 @@ export function getWorkspaceFileRevealOwner(
   route: { connectionId?: string | null; runtimeEnvironmentId?: string | null }
 ): ExecutionHostId | 'unresolved' {
   const routeOwner = getLocalPathOpenOwnerForRoute(route)
+  if (worktreeId && getWindowsPathAccess(routeOwner)) {
+    return getLocalPathOpenOwnerForRoute(
+      resolveRuntimeOpenInOwner(state, worktreeId, {
+        executionHostId: null,
+        runtimeEnvironmentId: route.runtimeEnvironmentId ?? null
+      })
+    )
+  }
   if (routeOwner !== LOCAL_EXECUTION_HOST_ID || !worktreeId) {
     return routeOwner
   }

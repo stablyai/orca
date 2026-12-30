@@ -15,12 +15,13 @@ export function AutomationSessionField({
   onDraftChange
 }: AutomationSessionFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const sessionLabel = t('auto.components.automations.AutomationSessionField.5ad314118e', 'Session')
   return (
     <Field
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
       label={
         <span className="inline-flex items-center gap-1">
-          {t('auto.components.automations.AutomationSessionField.5ad314118e', 'Session')}
+          {sessionLabel}
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -46,6 +47,7 @@ export function AutomationSessionField({
     >
       <ToggleGroup
         type="single"
+        aria-label={sessionLabel}
         spacing={1}
         value={draft.workspaceMode === 'existing' && draft.reuseSession ? 'reuse' : 'fresh'}
         onValueChange={(value) => {

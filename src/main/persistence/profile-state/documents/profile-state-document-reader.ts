@@ -1,5 +1,4 @@
 import type Database from '../../../sqlite/sync-database'
-import '../automation-runs/profile-state-automation-runs'
 import { readProfileStateAutomationRunsDocument } from '../automation-runs/profile-state-automation-runs-reader'
 import {
   assertProfileStateDocumentRevision,

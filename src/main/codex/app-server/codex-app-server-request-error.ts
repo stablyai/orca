@@ -1,7 +1,7 @@
 import {
   providerDiagnostic,
   type ProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 
 /** Codex answered the call and refused it, rather than timing out or exiting. */
 export class CodexAppServerRequestError extends Error {
@@ -29,6 +29,14 @@ export class CodexAppServerRequestError extends Error {
 
 export function isCodexAppServerRequestError(error: unknown): error is CodexAppServerRequestError {
   return error instanceof Error && error.name === 'CodexAppServerRequestError'
+}
+
+/** Codex refuses every goal method this way while its config sets `[features] goals = false`. */
+export function isCodexGoalsDisabledError(error: unknown): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    /(?:^|: )goals feature is disabled[.!]?$/i.test(error.message)
+  )
 }
 
 /** Missing app-server subcommand or RPC method; only this class marks capability caches unsupported. */

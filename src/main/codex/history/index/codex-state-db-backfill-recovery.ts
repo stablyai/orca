@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCodexCommand } from '../../../codex-cli/command'
@@ -19,13 +18,15 @@ import {
 } from './codex-backfill-wsl-gate'
 import { withCodexBackfillSupervisorLock } from './codex-state-db-backfill-supervisor-lock'
 import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { initialBackfillRecoveryOutcome } from './codex-state-db-backfill-recovery-decision'
 import {
-  BACKFILL_PENDING_MIN_SESSION_FILES,
-  countCodexSessionFilesUpTo,
-  isCodexStateDbBackfillPending,
-  readCodexStateDbBackfillStatus,
-  type CodexStateDbBackfillStatus
-} from './codex-state-db'
+  forgetCodexStateDbBackfillRead,
+  readCodexStateDbBackfillOffMain,
+  readCodexStateDbBackfillPendingStateOffMain,
+  readCodexStateDbBackfillStatusOffMain,
+  type CodexStateDbBackfillPendingRead,
+  type CodexStateDbBackfillPollStatus
+} from './codex-state-db-off-main'
 
 const RECOVERY_POLL_INTERVAL_MS = 5_000
 const RECOVERY_RETRY_DELAY_MS = 2_000
@@ -41,8 +42,12 @@ export type CodexStateDbBackfillRecoverySummary = {
 type RecoveryDependencies = {
   spawnProcess: CodexAppServerSpawn
   resolveCommand: () => string
-  readStatus: (codexHomePath: string) => CodexStateDbBackfillStatus
-  countSessions: (sessionsRoot: string, limit: number) => number
+  // Both read on the SQLite reader worker; a WSL home's reads cross 9P.
+  readBackfill: (codexHomePath: string) => Promise<CodexStateDbBackfillPendingRead>
+  readStatus: (
+    codexHomePath: string,
+    signal: AbortSignal
+  ) => Promise<CodexStateDbBackfillPollStatus>
   now: () => number
   sleep: (ms: number, signal: AbortSignal) => Promise<void>
   terminate: (child: CodexBackfillRecoveryChild, supervised: boolean) => Promise<void>
@@ -52,8 +57,9 @@ type RecoveryDependencies = {
 const defaultDependencies: RecoveryDependencies = {
   spawnProcess: spawnCodexAppServerProcess,
   resolveCommand: resolveCodexCommand,
-  readStatus: readCodexStateDbBackfillStatus,
-  countSessions: countCodexSessionFilesUpTo,
+  // Fresh: a cached answer up to a minute old must not decide whether to spawn.
+  readBackfill: (codexHomePath) => readCodexStateDbBackfillOffMain(codexHomePath, { fresh: true }),
+  readStatus: readCodexStateDbBackfillStatusOffMain,
   now: Date.now,
   sleep: async (ms, signal) => await delay(ms, undefined, { signal }),
   terminate: stopCodexBackfillRecoveryProcess,
@@ -67,29 +73,6 @@ function finish(
   return { outcome, spawnCount }
 }
 
-function initialRecoveryDecision(
-  codexHomePath: string,
-  dependencies: RecoveryDependencies
-): CodexStateDbBackfillRecoverySummary['outcome'] | null {
-  const status = dependencies.readStatus(codexHomePath)
-  if (status.kind === 'complete') {
-    return 'already-complete'
-  }
-  if (status.kind === 'unreadable') {
-    return 'unreadable'
-  }
-  if (
-    (status.kind === 'missing' || status.kind === 'not-tracked') &&
-    dependencies.countSessions(
-      join(codexHomePath, 'sessions'),
-      BACKFILL_PENDING_MIN_SESSION_FILES
-    ) < BACKFILL_PENDING_MIN_SESSION_FILES
-  ) {
-    return 'not-needed'
-  }
-  return null
-}
-
 /** Keep an app-server claimant alive so Codex can finish its own backfill. */
 export async function runCodexStateDbBackfillRecovery(
   codexHomePath: string,
@@ -101,7 +84,9 @@ export async function runCodexStateDbBackfillRecovery(
   if ((await dependencies.distroState(codexHomePath)) !== 'running') {
     return finish('stopped', 0)
   }
-  const initialOutcome = initialRecoveryDecision(codexHomePath, dependencies)
+  const initialOutcome = initialBackfillRecoveryOutcome(
+    await dependencies.readBackfill(codexHomePath)
+  )
   if (initialOutcome) {
     return finish(initialOutcome, 0)
   }
@@ -145,14 +130,11 @@ export async function runCodexStateDbBackfillRecovery(
         if (childDown || distroState === 'unverifiable') {
           continue
         }
-        const status = dependencies.readStatus(codexHomePath)
-        if (status.kind === 'complete') {
+        // A worker 'no-answer' (busy 9P) says nothing of the index: keep the child, poll again.
+        const status = await dependencies.readStatus(codexHomePath, signal)
+        if (status.kind === 'complete' || status.kind === 'unreadable') {
           await terminate()
-          return finish('completed', spawnCount)
-        }
-        if (status.kind === 'unreadable') {
-          await terminate()
-          return finish('unreadable', spawnCount)
+          return finish(status.kind === 'complete' ? 'completed' : 'unreadable', spawnCount)
         }
       }
     } catch (error) {
@@ -194,20 +176,22 @@ const gaveUpRecoveryKeys = new Set<string>()
 let stopping = false
 
 type RecoveryCoordinatorDependencies = {
-  isPending: typeof isCodexStateDbBackfillPending
+  isPending: (codexHomePath: string) => Promise<boolean>
   run: typeof runCodexStateDbBackfillRecovery
   withLock: typeof withCodexBackfillSupervisorLock
   isDistroBlocked: (codexHomePath: string) => Promise<boolean>
 }
 
 const defaultCoordinatorDependencies: RecoveryCoordinatorDependencies = {
-  isPending: isCodexStateDbBackfillPending,
+  isPending: async (codexHomePath) =>
+    (await readCodexStateDbBackfillPendingStateOffMain(codexHomePath)) === 'pending',
   run: runCodexStateDbBackfillRecovery,
   withLock: withCodexBackfillSupervisorLock,
   isDistroBlocked: isBackfillDistroBlocked
 }
 
 function settleRecoveryEntry(
+  codexHomePath: string,
   key: string,
   task: ActiveRecovery['task'],
   summary: CodexStateDbBackfillRecoverySummary | null
@@ -215,6 +199,8 @@ function settleRecoveryEntry(
   if (activeRecoveries.get(key)?.task !== task) {
     return
   }
+  // Recovery may have completed the index; the next pending check must not reuse an old read.
+  forgetCodexStateDbBackfillRead(codexHomePath)
   if (summary?.outcome === 'gave-up') {
     coordinatorFailureCounts.delete(key)
     gaveUpRecoveryKeys.add(key)
@@ -236,7 +222,7 @@ function settleRecoveryEntry(
   activeRecoveries.delete(key)
 }
 
-/** Registers synchronously for a host home; a WSL home is gated first (its pending read is UNC). */
+/** A WSL home is gated first; the pending read then runs on the SQLite reader worker. */
 async function admitRecovery(
   codexHomePath: string,
   dependencies: RecoveryCoordinatorDependencies
@@ -251,7 +237,12 @@ async function admitRecovery(
   if (activeRecoveries.has(key) || stopping) {
     return activeRecoveries.get(key) ?? null
   }
-  if (!dependencies.isPending(codexHomePath)) {
+  const pending = await dependencies.isPending(codexHomePath)
+  // The read awaited: another caller may have registered, or shutdown begun, meanwhile.
+  if (activeRecoveries.has(key) || stopping) {
+    return activeRecoveries.get(key) ?? null
+  }
+  if (!pending) {
     coordinatorFailureCounts.delete(key)
     return null
   }
@@ -274,7 +265,7 @@ async function admitRecovery(
   const entry = { controller, ready, task }
   activeRecoveries.set(key, entry)
   void task.then((summary) => {
-    settleRecoveryEntry(key, task, summary)
+    settleRecoveryEntry(codexHomePath, key, task, summary)
   })
   return entry
 }

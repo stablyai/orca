@@ -25,6 +25,10 @@ export function buildCmdJBrowserNavigationAction(
   if (!target || target.kind === 'blocked') {
     return null
   }
+  const destination =
+    target.kind === 'file-url'
+      ? { filePath: target.filePath, ...(target.hash ? { hash: target.hash } : {}) }
+      : target.url
   return {
     id: BROWSER_NAVIGATION_ACTION_ID,
     kind: 'action',
@@ -35,6 +39,6 @@ export function buildCmdJBrowserNavigationAction(
     sourceQuery: input,
     isAvailable: getBrowserWorkspaceActionAvailability,
     run: (context) =>
-      runBrowserWorkspaceAction(context, (groupId) => context.openBrowserUrl(groupId, target.url))
+      runBrowserWorkspaceAction(context, (groupId) => context.openBrowserUrl(groupId, destination))
   }
 }

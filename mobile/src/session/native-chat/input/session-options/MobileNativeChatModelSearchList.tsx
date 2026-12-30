@@ -11,6 +11,7 @@ import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { nativeChatSessionChoiceLabel } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   nativeChatModelSearchIndex,
@@ -44,11 +45,14 @@ export function MobileNativeChatModelSearchList({
   model,
   disabled,
   moreChoices,
+  updateRow,
   onSetOption
 }: {
   model: SessionOptionDescriptor
   disabled: boolean
   moreChoices: { shown: boolean; onToggle: () => void }
+  /** The row for models a newer CLI would bring, or null when none match the search. */
+  updateRow?: (query: string) => React.JSX.Element | null
   onSetOption: (value: SessionOptionValue) => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -67,7 +71,14 @@ export function MobileNativeChatModelSearchList({
     const texts = nativeChatModelSearchIndex(choices, (choice) =>
       nativeChatSessionChoiceLabel(choice, say, model.id)
     )
-    items = choices.filter((choice) => matches(texts.get(choice.value) ?? ''))
+    items = modelPickerSections({
+      models: choices.filter((choice) => matches(texts.get(choice.value) ?? '')),
+      current: [
+        model.fallbackModel,
+        model.kind.type === 'select' ? model.kind.currentValue : undefined
+      ],
+      query
+    }).rows
   } else {
     items = browsedSelectItems(model, moreChoices)
   }
@@ -75,6 +86,7 @@ export function MobileNativeChatModelSearchList({
     Keyboard.dismiss()
     onSetOption(value)
   }
+  const update = updateRow?.(query)
   const only = matches && items.length === 1 ? items[0] : undefined
   return (
     <>
@@ -92,20 +104,27 @@ export function MobileNativeChatModelSearchList({
         style={styles.search}
       />
       {items.length === 0 ? (
-        <MobileNoMatchState
-          message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
-            query: query.trim()
-          })}
-          onClear={() => setQuery('')}
-        />
+        update ? null : (
+          <MobileNoMatchState
+            message={t('chat.sessionOptionPickers.noModelsMatch', 'No models match “{{query}}”', {
+              query: query.trim()
+            })}
+            onClear={() => setQuery('')}
+          />
+        )
       ) : (
         <FlatList
           data={items}
-          extraData={colorScheme}
+          extraData={`${colorScheme}:${Boolean(matches)}`}
           keyExtractor={selectListItemKey}
           // Rows are built as they scroll in, so a broad search over hundreds of models stays cheap.
           renderItem={({ item }) =>
-            selectItemRow(model, item, { disabled, onSetOption: pick, moreChoices }, t)
+            selectItemRow(
+              model,
+              item,
+              { disabled, onSetOption: pick, moreChoices, showLegacyTag: Boolean(matches) },
+              t
+            )
           }
           ItemSeparatorComponent={RowSeparator}
           style={styles.group}
@@ -115,6 +134,7 @@ export function MobileNativeChatModelSearchList({
           showsVerticalScrollIndicator={false}
         />
       )}
+      {update}
     </>
   )
 }

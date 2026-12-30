@@ -91,18 +91,45 @@ export class DaemonProcessGrowthMonitor {
       return
     }
     const rootPid = this.options.rootPid ?? process.pid
+    const sessionPids = sessions.map((session) => session.pid ?? 0)
     const counts = rows
       ? countDescendantsByRoot(
           rows,
-          [rootPid, ...sessions.map((session) => session.pid ?? 0)],
+          [rootPid, ...sessionPids],
           this.options.excludedRoots?.() ?? hostedProviderOwners
         )
       : null
+    let hostDescendants = counts?.get(rootPid) ?? null
+    if (rows && counts && hostDescendants !== null) {
+      // Adopted sessions live under a reparented terminal host rather than rootPid; include their trees once.
+      const parentByPid = new Map(rows.map((row) => [row.pid, row.ppid]))
+      const covered = new Set<number>([rootPid])
+      for (const pid of sessionPids) {
+        if (pid <= 0 || covered.has(pid)) {
+          continue
+        }
+        let cursor = parentByPid.get(pid)
+        const seen = new Set<number>([pid])
+        let underCovered = false
+        while (cursor !== undefined && cursor > 0 && !seen.has(cursor)) {
+          if (covered.has(cursor)) {
+            underCovered = true
+            break
+          }
+          seen.add(cursor)
+          cursor = parentByPid.get(cursor)
+        }
+        if (!underCovered) {
+          covered.add(pid)
+          hostDescendants += 1 + (counts.get(pid) ?? 0)
+        }
+      }
+    }
     const verdict = evaluateProcessGrowth(
       this.state,
       {
         atMs: this.now(),
-        hostDescendants: counts?.get(rootPid) ?? null,
+        hostDescendants,
         scopes: new Map(
           counts
             ? sessions.map((session) => [session.sessionId, counts.get(session.pid ?? 0) ?? 0])

@@ -12,6 +12,7 @@ import { refusesManagedSshHostRemoval } from './SshManagedHostRemoveDialog'
 import type { SshBulkRemoveRequest, SshBulkRemoveResult } from './SshTargetDestructiveActions'
 import { planSshBulkRemove, type SshBulkRemovePlan } from './ssh-target-list-model'
 import { summarizeSshBulkRemove } from './ssh-bulk-remove-summary'
+import { appStoreActions } from '@/store/actions'
 
 type PlainRemoveTarget = { id: string; label: string }
 
@@ -33,7 +34,7 @@ export function useSshBulkRemove(args: {
 } {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Retain click-time skip decisions until the confirmed removal finishes.
   const skippedRef = useRef<SshBulkRemovePlan['skipped']>([])
 

@@ -14,7 +14,7 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   },
   {
     id: 'terminal.equalizePaneSizes',
-    title: 'Equalize pane sizes',
+    title: 'Equalize panes',
     group: 'Terminal Panes',
     scope: 'terminal',
     searchKeywords: ['shortcut', 'pane', 'split', 'equalize', 'resize', 'balance', 'size'],
@@ -55,6 +55,46 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     scope: 'chat',
     searchKeywords: ['shortcut', 'chat', 'find', 'search'],
     defaultBindings: platformBindings(['Mod+F'])
+  },
+  {
+    id: 'chat.increaseEffort',
+    title: 'Increase reasoning effort',
+    group: 'Chat',
+    scope: 'chat',
+    // Why: global and tab chords run before the message box sees the key.
+    conflictGroups: ['global', 'tabs', 'chat'],
+    searchKeywords: [
+      'shortcut',
+      'chat',
+      'reasoning',
+      'effort',
+      'thinking',
+      'increase',
+      'raise',
+      'up'
+    ],
+    defaultBindings: platformBindings(['Shift+ArrowUp']),
+    allowShiftOnlyKeybindings: true
+  },
+  {
+    id: 'chat.decreaseEffort',
+    title: 'Decrease reasoning effort',
+    group: 'Chat',
+    scope: 'chat',
+    // Why: global and tab chords run before the message box sees the key.
+    conflictGroups: ['global', 'tabs', 'chat'],
+    searchKeywords: [
+      'shortcut',
+      'chat',
+      'reasoning',
+      'effort',
+      'thinking',
+      'decrease',
+      'lower',
+      'down'
+    ],
+    defaultBindings: platformBindings(['Shift+ArrowDown']),
+    allowShiftOnlyKeybindings: true
   },
   {
     id: 'terminal.toggleNativeChat',
@@ -121,10 +161,10 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   },
   {
     id: 'terminal.splitRight',
-    title: 'Split terminal right',
+    title: 'Split pane right',
     group: 'Terminal Panes',
     scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'split', 'right'],
+    searchKeywords: ['shortcut', 'terminal', 'pane', 'split', 'right'],
     defaultBindings: {
       darwin: ['Mod+D'],
       linux: ['Mod+Shift+D'],
@@ -133,10 +173,10 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   },
   {
     id: 'terminal.splitDown',
-    title: 'Split terminal down',
+    title: 'Split pane down',
     group: 'Terminal Panes',
     scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'split', 'down'],
+    searchKeywords: ['shortcut', 'terminal', 'pane', 'split', 'down'],
     defaultBindings: {
       darwin: ['Mod+Shift+D'],
       linux: ['Alt+Shift+D'],
@@ -217,5 +257,40 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     conflictGroups: ['global', 'tabs', 'botItem'],
     searchKeywords: ['shortcut', 'bot', 'item', 'items', 'next', 'down'],
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
+  },
+  {
+    id: 'editor.navigateBack',
+    title: 'Navigate Back',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'navigate', 'back', 'history', 'cursor', 'previous'],
+    // Why: matches VS Code per-platform (Ctrl+- on macOS preserves Cmd+[ outdent and Alt+Left word-jump).
+    defaultBindings: {
+      darwin: ['Ctrl+Minus'],
+      linux: ['Alt+ArrowLeft'],
+      win32: ['Alt+ArrowLeft']
+    }
+  },
+  {
+    id: 'editor.navigateForward',
+    title: 'Navigate Forward',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'navigate', 'forward', 'history', 'cursor', 'next'],
+    // Why: Shift+- emits key '_' (`Underscore`) on US/EU macOS layouts; keep Ctrl+Shift+Minus as secondary fallback.
+    defaultBindings: {
+      darwin: ['Ctrl+Shift+Underscore', 'Ctrl+Shift+Minus'],
+      linux: ['Alt+ArrowRight'],
+      win32: ['Alt+ArrowRight']
+    }
+  },
+  {
+    id: 'editor.goToSymbolInWorkspace',
+    title: 'Go to Symbol in Workspace',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'symbol', 'workspace', 'outline', 'jump', 'search'],
+    // Why: editor-pane-only shortcut so Mod+T stays `tab.newTerminal` across the app.
+    defaultBindings: platformBindings(['Mod+Shift+S'])
   }
 ]

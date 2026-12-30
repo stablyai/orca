@@ -1,4 +1,4 @@
-import { buildJiraCreateTextAdf } from '@/components/task-page/jira/creation/jira-create-adf'
+import { buildJiraCreateTextAdf } from '../../../../../../shared/jira/jira-create-adf'
 import type { JiraCreateField } from '../../../../../../shared/jira/jira-types'
 
 // 'assignee' is system here because the dialog renders a dedicated picker for it.
@@ -51,6 +51,35 @@ export function findJiraCreateAllowedValue(field: JiraCreateField, draftValue: s
   })
 }
 
+/** Values of fields the new type does not show are dropped too: a user picker forgets the name when it unmounts. */
+export function keepOfferedJiraChoices(
+  fields: readonly JiraCreateField[],
+  values: Record<string, string>
+): Record<string, string> {
+  const kept: Record<string, string> = {}
+  for (const field of fields.filter(isVisibleJiraCreateField)) {
+    const value = values[field.key]
+    if (!value) {
+      continue
+    }
+    if (!field.allowedValues?.length) {
+      kept[field.key] = value
+      continue
+    }
+    if (field.schema?.type === 'array') {
+      const parts = value.split(',')
+      kept[field.key] = parts
+        .filter((part) => findJiraCreateAllowedValue(field, part.trim()))
+        .join(',')
+        .trim()
+    } else {
+      const choice = findJiraCreateAllowedValue(field, value.trim())
+      kept[field.key] = choice?.id ?? choice?.value ?? choice?.name ?? ''
+    }
+  }
+  return kept
+}
+
 export function getJiraCreateOptionPayload(
   value: NonNullable<JiraCreateField['allowedValues']>[number] | undefined,
   fallback: string
@@ -74,6 +103,10 @@ export function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: st
   }
   if (isJiraScalarUserCreateField(field)) {
     return trimmed
+  }
+  // Why: Jira rejects a bare issue key, which blocks creating a sub-task.
+  if (field.schema?.type === 'issuelink') {
+    return { key: trimmed }
   }
   if (field.schema?.type === 'array') {
     const parts = trimmed

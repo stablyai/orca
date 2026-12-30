@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   createProject,
@@ -13,10 +12,10 @@ import {
   normalizeWorkspaceId,
   normalizeWorkspaceSelection
 } from './ipc-args'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
-export function registerLinearProjectHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerLinearProjectHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'linear:listProjects',
     async (

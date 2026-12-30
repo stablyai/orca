@@ -2,7 +2,6 @@ import React from 'react'
 import { GitFork } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import { describeForkPushTarget } from './fork-push-target-label'
 
 export function SourceControlForkPushNotice({
   pushTarget
@@ -34,4 +33,13 @@ export function SourceControlForkPushNotice({
       </span>
     </div>
   )
+}
+
+// Name fork push destinations as owner:branch when possible, falling back to a sanitized remote name.
+function describeForkPushTarget(pushTarget: GitPushTarget): string {
+  const ownerMatch = pushTarget.remoteUrl?.match(/[:/]([^/:]+)\/[^/]+?(?:\.git)?$/)
+  const owner = ownerMatch?.[1]
+  return owner
+    ? `${owner}:${pushTarget.branchName}`
+    : `${pushTarget.remoteName}/${pushTarget.branchName}`
 }

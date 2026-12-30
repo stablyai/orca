@@ -3,7 +3,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { byteLabel } from '../sharing/skill-share-preview-summary'
+import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
 import {
   checklistItemSummary,
   type SkillChecklistFile,
@@ -31,7 +31,9 @@ function FileRow({ file }: { file: SkillChecklistFile }): React.JSX.Element {
       {tags.length ? (
         <span className="shrink-0 text-muted-foreground">{tags.join(' · ')}</span>
       ) : null}
-      <span className="shrink-0 tabular-nums text-muted-foreground">{byteLabel(file.size)}</span>
+      <span className="shrink-0 tabular-nums text-muted-foreground">
+        {formatBytesOneDecimal(file.size)}
+      </span>
     </li>
   )
 }

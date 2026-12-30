@@ -4,6 +4,7 @@ import {
 } from '../session/children/acp-structured-child'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import {
   acpModeTakesLive,
@@ -27,19 +28,22 @@ function acpTurnInFlight(session: AcpStoppableSession): boolean {
 
 /** Stop reaches a running turn, held steers, or requests from the agent's own work. */
 export function acpStopHasWork(session: AcpStoppableSession): boolean {
-  return acpTurnInFlight(session) || session.turns.holdsSteers || session.prompts.size > 0
+  return acpTurnInFlight(session) || session.turns.holdsSteers() || session.prompts.size > 0
 }
 
 /** Do not await the cancel write; grace expiry must still close an unresponsive child. */
-export function interruptAcpTurn(session: AcpStoppableSession): void {
-  session.turns.stop(Date.now())
+export function interruptAcpTurn(
+  session: AcpStoppableSession,
+  reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'
+): void {
+  session.turns.stop(Date.now(), reason)
   // An open request means the agent's own work is waiting on the person.
   if (!acpTurnInFlight(session) && session.prompts.size === 0) {
     return
   }
-  session.prompts.withdrawAll()
+  session.prompts.withdrawAll(reason === 'close' ? 'agentEnded' : 'turnEnded')
   void session.connection.cancel().catch(() => undefined)
-  session.lane.agentTurn.end('cancelled')
+  session.lane.agentTurn.end('cancelled', reason)
 }
 
 /** Wait for turn completion or grace expiry using the Date.now clock. */
@@ -82,7 +86,7 @@ export async function windDownAcpTurn(
     return
   }
   if (turns.stoppedAt === null) {
-    interruptAcpTurn(session)
+    interruptAcpTurn(session, 'close')
   }
   await awaitAcpTurnEnd(session, turns.stoppedAt ?? Date.now(), graceMs)
 }
@@ -105,7 +109,7 @@ export async function settleAcpPermissionTransition(
     !session.ended &&
     !session.closeRequested &&
     !session.turns.running &&
-    !session.turns.holdsSteers &&
+    !session.turns.holdsSteers() &&
     session.lane.openTurnId === null
   // A kept or live-switchable agent takes the chat's mode in place where it can.
   if (acpModeTakesLive(session, input.mode)) {

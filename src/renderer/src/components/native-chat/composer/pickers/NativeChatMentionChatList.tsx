@@ -3,7 +3,7 @@
 import { Check, ChevronLeft, RotateCcw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { botMentionChatsMatching } from '../../../../../../shared/bots/bot-mention-context'
+import { botMentionChatsMatching } from '../../../../../../shared/bots/turns/bot-mention-context'
 import type {
   NativeChatBotChatPicker,
   NativeChatMentionChat

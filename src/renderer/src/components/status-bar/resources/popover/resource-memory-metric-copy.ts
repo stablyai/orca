@@ -49,10 +49,10 @@ export function getCommitPressureToneClass(args: {
 // Memory pressure stays neutral until 60% so healthy hosts never read as alarming.
 function memoryPressureTextClass(usedPercent: number): string {
   if (usedPercent >= 80) {
-    return 'text-red-500'
+    return 'text-destructive'
   }
   if (usedPercent >= 60) {
-    return 'text-yellow-500'
+    return 'text-status-warning-text'
   }
   return 'text-foreground'
 }

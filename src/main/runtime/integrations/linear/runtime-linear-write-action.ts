@@ -1,9 +1,11 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   linearError,
   sanitizeLinearErrorMessage,
   type LinearAgentAccessError
 } from '../../../linear/issues/context/linear-access-errors'
+import { mapLinearReadFailure } from './linear-read-failure'
 import { LinearWriteFailure } from '../../../linear/issues/linear-issue-write-support'
 
 export async function runLinearWriteAction<Owner, Result>(
@@ -13,7 +15,6 @@ export async function runLinearWriteAction<Owner, Result>(
     options: { signal: AbortSignal; beforeInvoke: () => void }
   ) => Promise<Result>,
   unconfirmed: (owner: Owner, cause?: string) => LinearAgentAccessError,
-  mapFailure: (error: unknown) => LinearAgentAccessError,
   cancellation?: AbortSignal,
   mapWriteFailure?: (error: LinearWriteFailure) => LinearAgentAccessError
 ): Promise<{ owner: Owner; result: Result }> {
@@ -71,15 +72,18 @@ export async function runLinearWriteAction<Owner, Result>(
       (signal.aborted || (error instanceof LinearWriteFailure && error.kind === 'unconfirmed'))
     ) {
       const cause = error instanceof LinearWriteFailure ? (error.cause ?? error) : error
-      throw unconfirmed(
-        owner,
-        sanitizeLinearErrorMessage(cause instanceof Error ? cause.message : String(cause))
-      )
+      throw unconfirmed(owner, sanitizeLinearErrorMessage(errorMessage(cause)))
     }
     if (signal.aborted || discoveryExpired) {
       throw timeout()
     }
     if (error instanceof LinearWriteFailure) {
+      if (error.kind === 'rate_limited') {
+        const limit = mapLinearReadFailure(error.cause)
+        throw mapWriteFailure
+          ? linearError('linear_rate_limited', 'Linear rate limit exceeded.', limit.data)
+          : limit
+      }
       if (mapWriteFailure) {
         throw mapWriteFailure(error)
       }
@@ -91,7 +95,7 @@ export async function runLinearWriteAction<Owner, Result>(
         sanitizeLinearErrorMessage(error.message)
       )
     }
-    throw mapFailure(error)
+    throw mapLinearReadFailure(error)
   } finally {
     clearTimeout(totalTimer)
     clearTimeout(discoveryTimer)

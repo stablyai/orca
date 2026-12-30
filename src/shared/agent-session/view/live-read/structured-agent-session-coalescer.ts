@@ -113,6 +113,12 @@ function mergeBatchHeader(left: Batch, right: Batch): Batch {
               : (left.promptSuggestion ?? null)
         }
       : {}),
+    ...(right.contextUsage !== undefined || left.contextUsage !== undefined
+      ? {
+          contextUsage:
+            right.contextUsage !== undefined ? right.contextUsage : (left.contextUsage ?? null)
+        }
+      : {}),
     ...(latestTurn !== undefined ? { latestTurn } : {}),
     ...(actionablePromptIds !== undefined ? { actionablePromptIds } : {}),
     ...(working !== undefined ? { working } : {}),

@@ -16,7 +16,7 @@ import {
   getOrCreateStructuredReadOwner,
   retireStructuredAgentSessionReadOwner,
   structuredReadOwnerKey
-} from '../../../session/structured/read/structured-agent-session-read-owner-registry'
+} from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const SESSION = 'fixture-command-session'
@@ -70,6 +70,7 @@ function tasks(scene: Scene): StructuredSessionBackgroundTasksView {
   return {
     show: true,
     isMonitoring: true,
+    holdsWork: true,
     tasks: [],
     settledTasks: [],
     children: [view(scene)],

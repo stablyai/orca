@@ -1,302 +1,374 @@
-import type {
-  BrowserCookieGetResult,
-  BrowserCookieSetResult,
-  BrowserCookieDeleteResult,
-  BrowserCookie,
-  BrowserViewportResult,
-  BrowserGeolocationResult,
-  BrowserInterceptEnableResult,
-  BrowserInterceptDisableResult,
-  BrowserCaptureStartResult,
-  BrowserCaptureStopResult,
-  BrowserConsoleResult,
-  BrowserNetworkLogResult
-} from '../../../shared/browser/runtime/runtime-browser-contracts'
-import { BrowserError } from '../browser-error'
-import { parseShellArgs } from '../../../shared/shell-args'
-import { assertAgentBrowserPassthroughStaysOnPage } from './protocol/agent-browser-passthrough-arguments'
+import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import {
-  resolveCallerPassthroughPaths,
-  type AgentBrowserPassthroughCaller
-} from './protocol/agent-browser-passthrough-paths'
-import { agentBrowserCookieSetArguments } from './protocol/agent-browser-cookie-set-arguments'
-import { AgentBrowserBridgeInteractionCommands } from './commands/agent-browser-bridge-interaction-commands'
-import { sendGuestCdpCommand } from '../cdp/debugger/guest-cdp-command'
-import {
-  toBrowserConsoleResult,
-  toBrowserNetworkLogResult,
-  type AgentBrowserConsoleOutput,
-  type AgentBrowserNetworkOutput
-} from './observation/agent-browser-log-entries'
-import { touchEmulationParams } from '../cdp/input/guest-touch-emulation'
+  createAgentBrowserBridgeParts,
+  type AgentBrowserBridgeOptions,
+  type AgentBrowserBridgeParts as Parts
+} from './agent-browser-bridge-parts'
+import type { AgentBrowserCommandGroups as Groups } from './commands/agent-browser-command-groups'
+import type { AgentBrowserCleanupOptions } from './session-lifecycle/agent-browser-cleanup-options'
 
-export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
-  async cookieGet(
-    _url?: string,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCookieGetResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, [
-        'cookies',
-        'get'
-      ])) as BrowserCookieGetResult
-    })
+type PageScope = [worktreeId?: string, browserPageId?: string]
+type TabPick = [webContentsId: number, worktreeId?: string]
+
+/** Runs agents' browser commands on Orca's pages through the agent-browser helper. */
+export class AgentBrowserBridge {
+  private readonly parts: Parts
+
+  constructor(
+    private readonly browser: BrowserManager,
+    options: AgentBrowserBridgeOptions = {}
+  ) {
+    this.parts = createAgentBrowserBridgeParts(browser, options)
   }
 
-  async cookieSet(
-    cookie: Partial<BrowserCookie>,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCookieSetResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const args = agentBrowserCookieSetArguments(cookie)
-      return (await this.execAgentBrowser(sessionName, args)) as BrowserCookieSetResult
-    })
+  readonly setActiveTab = (...tab: TabPick) => this.parts.tabs.setActiveTab(...tab)
+  readonly onTabChanged = (...tab: TabPick) => this.parts.tabs.onTabChanged(...tab)
+  readonly tabList = (worktreeId?: string) => this.parts.tabs.tabList(worktreeId)
+  readonly tabSwitch = async (index: number | undefined, ...scope: PageScope) =>
+    this.parts.tabs.tabSwitch(index, ...scope)
+  readonly getPageRowFields = (pageId: string) => this.parts.tabs.getPageRowFields(pageId)
+
+  readonly isRoutedPage = (pageId: string) => this.parts.routing.isRoutedPage(pageId)
+  readonly isAgentUsingPage = (pageId: string) => this.browser.control.isAgentUsingPage(pageId)
+  readonly getActiveWebContentsId = () => this.parts.targets.getActiveWebContentsId()
+  readonly getRoutedPageId = (worktreeId?: string) => this.parts.targets.getRoutedPageId(worktreeId)
+  readonly getPageInfo = (...scope: PageScope) => this.parts.targets.getPageInfo(...scope)
+  readonly getActivePageId = (...scope: PageScope) => this.parts.targets.getActivePageId(...scope)
+
+  readonly getRegisteredTabs = (...args: Parameters<Parts['pages']['getRegisteredTabs']>) =>
+    this.parts.pages.getRegisteredTabs(...args)
+  readonly getRegisteredPageWebContentsId = (pageId: string, worktreeId?: string) =>
+    this.parts.pages.getRegisteredPageWebContentsId(pageId, worktreeId)
+  readonly tabWorktreeIds = () => this.parts.pages.tabWorktreeIds()
+  readonly getRemoteTabFaviconUrl = (pageId: string) =>
+    this.browser.rowState.getBrowserPageRemoteTabFaviconUrl(pageId)
+  readonly getPageNavigationState = (pageId: string) =>
+    this.browser.rowState.getBrowserPageNavigationState(pageId)
+  readonly isListedServerPopupPage = (pageId: string) =>
+    this.browser.isListedServerPopupPage(pageId)
+  readonly hasListedServerPopupPages = (worktreeId?: string) =>
+    this.browser.hasListedServerPopupPages(worktreeId)
+  readonly closePopupPage = (pageId: string) => this.browser.closePopupPage(pageId)
+
+  readonly onTabClosed = (guestId: number) => this.parts.lifecycle.onTabClosed(guestId)
+  readonly onPageClosed = (pageId: string) => this.parts.lifecycle.onPageClosed(pageId)
+  readonly onProcessSwap = (...args: Parameters<Parts['lifecycle']['onProcessSwap']>) =>
+    this.parts.lifecycle.onProcessSwap(...args)
+  readonly holdsPageNetworkState = (pageId: string) =>
+    this.parts.lifecycle.holdsPageNetworkState(pageId)
+  readonly sweepOrphanedSessions = () => this.parts.sessions.sweepOrphans()
+  readonly destroyAllSessions = (options?: AgentBrowserCleanupOptions) =>
+    this.parts.sessions.destroyAll(options)
+
+  goto(...args: Parameters<Groups['navigation']['goto']>) {
+    return this.parts.groups.navigation.goto(...args)
   }
 
-  async cookieDelete(
-    name: string,
-    domain?: string,
-    url?: string,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCookieDeleteResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.requireTargetWebContents(target)
-      // agent-browser's `cookies clear` ignores filters and wipes the profile's whole cookie jar.
-      const { deleteCookieByName } = await import('../cookies/browser-cookie-delete-by-name')
-      return deleteCookieByName((method, params) => sendGuestCdpCommand(wc, method, params), name, {
-        domain,
-        url,
-        pageUrl: wc.getURL()
-      })
-    })
+  back(...args: Parameters<Groups['navigation']['back']>) {
+    return this.parts.groups.navigation.back(...args)
   }
 
-  async setViewport(
-    width: number,
-    height: number,
-    scale = 1,
-    mobile = false,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserViewportResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.getWebContents(target.webContentsId)
-      if (!wc) {
-        throw new BrowserError('browser_tab_not_found', 'Tab is no longer available')
-      }
-      const dbg = wc.debugger
-      if (!dbg.isAttached()) {
-        throw new BrowserError('browser_error', 'Debugger not attached')
-      }
-
-      // agent-browser lacks a mobile viewport flag; apply Orca's emulation through CDP.
-      await sendGuestCdpCommand(wc, 'Emulation.setDeviceMetricsOverride', {
-        width,
-        height,
-        deviceScaleFactor: scale,
-        mobile
-      })
-      await sendGuestCdpCommand(
-        wc,
-        'Emulation.setTouchEmulationEnabled',
-        touchEmulationParams(mobile)
-      )
-      // Metrics-only resize can leave the compositor at its old size and crop remote screencasts.
-      await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
-      this.browserManager.showAgentViewportInPane(target.webContentsId, {
-        width,
-        height,
-        deviceScaleFactor: scale,
-        mobile
-      })
-
-      return {
-        width,
-        height,
-        deviceScaleFactor: scale,
-        mobile
-      }
-    })
+  forward(...args: Parameters<Groups['navigation']['forward']>) {
+    return this.parts.groups.navigation.forward(...args)
   }
 
-  async setGeolocation(
-    lat: number,
-    lon: number,
-    _accuracy?: number,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserGeolocationResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, [
-        'set',
-        'geo',
-        String(lat),
-        String(lon)
-      ])) as BrowserGeolocationResult
-    })
+  stop(...args: Parameters<Groups['navigation']['stop']>) {
+    return this.parts.groups.navigation.stop(...args)
   }
 
-  async interceptEnable(
-    patterns?: string[],
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserInterceptEnableResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const urlPattern = patterns?.[0] ?? '**/*'
-      const args = ['network', 'route', urlPattern]
-      const result = (await this.execAgentBrowser(
-        sessionName,
-        args
-      )) as BrowserInterceptEnableResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        this.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = patterns?.length ? patterns : ['*']
-      }
-      return result
-    })
+  reload(...args: Parameters<Groups['navigation']['reload']>) {
+    return this.parts.groups.navigation.reload(...args)
   }
 
-  async interceptDisable(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserInterceptDisableResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'unroute'
-      ])) as BrowserInterceptDisableResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        this.pendingInterceptRestore.delete(sessionName)
-        session.activeInterceptPatterns = []
-      }
-      return result
-    })
+  click(...args: Parameters<Groups['elements']['click']>) {
+    return this.parts.groups.elements.click(...args)
   }
 
-  async interceptList(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<{ requests: unknown[] }> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['network', 'requests'])) as {
-        requests: unknown[]
-      }
-    })
+  dblclick(...args: Parameters<Groups['elements']['dblclick']>) {
+    return this.parts.groups.elements.dblclick(...args)
   }
 
-  // TODO: Per-request continue/block requires agent-browser support.
-
-  async captureStart(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCaptureStartResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'har',
-        'start'
-      ])) as BrowserCaptureStartResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = true
-      }
-      return result
-    })
+  hover(...args: Parameters<Groups['elements']['hover']>) {
+    return this.parts.groups.elements.hover(...args)
   }
 
-  async captureStop(
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserCaptureStopResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'har',
-        'stop'
-      ])) as BrowserCaptureStopResult
-      const session = this.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = false
-      }
-      return result
-    })
+  drag(...args: Parameters<Groups['elements']['drag']>) {
+    return this.parts.groups.elements.drag(...args)
   }
 
-  async consoleLog(
-    limit?: number,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserConsoleResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `console --json` data has this shape.
-      const output = (await this.execAgentBrowser(sessionName, [
-        'console'
-      ])) as AgentBrowserConsoleOutput
-      return toBrowserConsoleResult(output, limit)
-    })
+  focus(...args: Parameters<Groups['elements']['focus']>) {
+    return this.parts.groups.elements.focus(...args)
   }
 
-  async networkLog(
-    limit?: number,
-    worktreeId?: string,
-    browserPageId?: string
-  ): Promise<BrowserNetworkLogResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `network requests --json` data has this shape.
-      const output = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'requests'
-      ])) as AgentBrowserNetworkOutput
-      return toBrowserNetworkLogResult(output, limit)
-    })
+  fill(...args: Parameters<Groups['elements']['fill']>) {
+    return this.parts.groups.elements.fill(...args)
   }
 
-  async exec(
-    command: string,
-    worktreeId?: string,
-    browserPageId?: string,
-    caller?: AgentBrowserPassthroughCaller
-  ): Promise<unknown> {
-    const parsed = parseShellArgs(command.trim())
-    assertAgentBrowserPassthroughStaysOnPage(parsed)
-    const args = resolveCallerPassthroughPaths(parsed, caller)
-    return this.enqueueTargetedCommand(
-      worktreeId,
-      browserPageId,
-      async (sessionName) => await this.execAgentBrowser(sessionName, args, { cliArgv: true }),
-      // Raw commands and batches can click or press keys too.
-      { elements: passthroughElementArgs(args), blockFileChooser: true }
-    )
+  clear(...args: Parameters<Groups['elements']['clear']>) {
+    return this.parts.groups.elements.clear(...args)
   }
-}
 
-// Commands whose first operand is an element, where agent-browser reads a bare `e2` as a ref.
-const ELEMENT_FIRST_COMMANDS = new Set([
-  'click',
-  'dblclick',
-  'hover',
-  'focus',
-  'check',
-  'uncheck',
-  'fill',
-  'type',
-  'select',
-  'scrollintoview',
-  'upload',
-  'highlight',
-  'download',
-  'drag'
-])
+  select(...args: Parameters<Groups['elements']['select']>) {
+    return this.parts.groups.elements.select(...args)
+  }
 
-// Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
-function passthroughElementArgs([command, ...operands]: string[]): string[] {
-  const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
-  return command && ELEMENT_FIRST_COMMANDS.has(command) && operands[0]
-    ? [operands[0], ...explicit]
-    : explicit
+  selectAll(...args: Parameters<Groups['elements']['selectAll']>) {
+    return this.parts.groups.elements.selectAll(...args)
+  }
+
+  check(...args: Parameters<Groups['elements']['check']>) {
+    return this.parts.groups.elements.check(...args)
+  }
+
+  scroll(...args: Parameters<Groups['elements']['scroll']>) {
+    return this.parts.groups.elements.scroll(...args)
+  }
+
+  scrollIntoView(...args: Parameters<Groups['elements']['scrollIntoView']>) {
+    return this.parts.groups.elements.scrollIntoView(...args)
+  }
+
+  highlight(...args: Parameters<Groups['elements']['highlight']>) {
+    return this.parts.groups.elements.highlight(...args)
+  }
+
+  find(...args: Parameters<Groups['elements']['find']>) {
+    return this.parts.groups.elements.find(...args)
+  }
+
+  mouseMove(...args: Parameters<Groups['pointer']['mouseMove']>) {
+    return this.parts.groups.pointer.mouseMove(...args)
+  }
+
+  mouseDown(...args: Parameters<Groups['pointer']['mouseDown']>) {
+    return this.parts.groups.pointer.mouseDown(...args)
+  }
+
+  mouseUp(...args: Parameters<Groups['pointer']['mouseUp']>) {
+    return this.parts.groups.pointer.mouseUp(...args)
+  }
+
+  mouseWheel(...args: Parameters<Groups['pointer']['mouseWheel']>) {
+    return this.parts.groups.pointer.mouseWheel(...args)
+  }
+
+  mouseClick(...args: Parameters<Groups['mouseClicks']['mouseClick']>) {
+    return this.parts.groups.mouseClicks.mouseClick(...args)
+  }
+
+  keypress(...args: Parameters<Groups['keys']['keypress']>) {
+    return this.parts.groups.keys.keypress(...args)
+  }
+
+  type(...args: Parameters<Groups['keys']['type']>) {
+    return this.parts.groups.keys.type(...args)
+  }
+
+  keyboardInsertText(...args: Parameters<Groups['keys']['keyboardInsertText']>) {
+    return this.parts.groups.keys.keyboardInsertText(...args)
+  }
+
+  upload(...args: Parameters<Groups['files']['upload']>) {
+    return this.parts.groups.files.upload(...args)
+  }
+
+  download(...args: Parameters<Groups['files']['download']>) {
+    return this.parts.groups.files.download(...args)
+  }
+
+  dropFiles(...args: Parameters<Groups['files']['dropFiles']>) {
+    return this.parts.groups.files.dropFiles(...args)
+  }
+
+  snapshot(...args: Parameters<Groups['pageRead']['snapshot']>) {
+    return this.parts.groups.pageRead.snapshot(...args)
+  }
+
+  get(...args: Parameters<Groups['pageRead']['get']>) {
+    return this.parts.groups.pageRead.get(...args)
+  }
+
+  is(...args: Parameters<Groups['pageRead']['is']>) {
+    return this.parts.groups.pageRead.is(...args)
+  }
+
+  wait(...args: Parameters<Groups['pageRead']['wait']>) {
+    return this.parts.groups.pageRead.wait(...args)
+  }
+
+  screenshot(...args: Parameters<Groups['capture']['screenshot']>) {
+    return this.parts.groups.capture.screenshot(...args)
+  }
+
+  fullPageScreenshot(...args: Parameters<Groups['capture']['fullPageScreenshot']>) {
+    return this.parts.groups.capture.fullPageScreenshot(...args)
+  }
+
+  evaluate(...args: Parameters<Groups['capture']['evaluate']>) {
+    return this.parts.groups.capture.evaluate(...args)
+  }
+
+  pdf(...args: Parameters<Groups['capture']['pdf']>) {
+    return this.parts.groups.capture.pdf(...args)
+  }
+
+  setViewport(...args: Parameters<Groups['emulation']['setViewport']>) {
+    return this.parts.groups.emulation.setViewport(...args)
+  }
+
+  resetViewport(...args: Parameters<Groups['emulation']['resetViewport']>) {
+    return this.parts.groups.emulation.resetViewport(...args)
+  }
+
+  setGeolocation(...args: Parameters<Groups['emulation']['setGeolocation']>) {
+    return this.parts.groups.emulation.setGeolocation(...args)
+  }
+
+  setDevice(...args: Parameters<Groups['emulation']['setDevice']>) {
+    return this.parts.groups.emulation.setDevice(...args)
+  }
+
+  setOffline(...args: Parameters<Groups['emulation']['setOffline']>) {
+    return this.parts.groups.emulation.setOffline(...args)
+  }
+
+  setHeaders(...args: Parameters<Groups['emulation']['setHeaders']>) {
+    return this.parts.groups.emulation.setHeaders(...args)
+  }
+
+  setCredentials(...args: Parameters<Groups['emulation']['setCredentials']>) {
+    return this.parts.groups.emulation.setCredentials(...args)
+  }
+
+  setMedia(...args: Parameters<Groups['emulation']['setMedia']>) {
+    return this.parts.groups.emulation.setMedia(...args)
+  }
+
+  cookieGet(...args: Parameters<Groups['storage']['cookieGet']>) {
+    return this.parts.groups.storage.cookieGet(...args)
+  }
+
+  cookieSet(...args: Parameters<Groups['storage']['cookieSet']>) {
+    return this.parts.groups.storage.cookieSet(...args)
+  }
+
+  cookieDelete(...args: Parameters<Groups['storage']['cookieDelete']>) {
+    return this.parts.groups.storage.cookieDelete(...args)
+  }
+
+  storageLocalGet(...args: Parameters<Groups['storage']['storageLocalGet']>) {
+    return this.parts.groups.storage.storageLocalGet(...args)
+  }
+
+  storageLocalSet(...args: Parameters<Groups['storage']['storageLocalSet']>) {
+    return this.parts.groups.storage.storageLocalSet(...args)
+  }
+
+  storageLocalClear(...args: Parameters<Groups['storage']['storageLocalClear']>) {
+    return this.parts.groups.storage.storageLocalClear(...args)
+  }
+
+  storageSessionGet(...args: Parameters<Groups['storage']['storageSessionGet']>) {
+    return this.parts.groups.storage.storageSessionGet(...args)
+  }
+
+  storageSessionSet(...args: Parameters<Groups['storage']['storageSessionSet']>) {
+    return this.parts.groups.storage.storageSessionSet(...args)
+  }
+
+  storageSessionClear(...args: Parameters<Groups['storage']['storageSessionClear']>) {
+    return this.parts.groups.storage.storageSessionClear(...args)
+  }
+
+  clipboardRead(...args: Parameters<Groups['storage']['clipboardRead']>) {
+    return this.parts.groups.storage.clipboardRead(...args)
+  }
+
+  clipboardWrite(...args: Parameters<Groups['storage']['clipboardWrite']>) {
+    return this.parts.groups.storage.clipboardWrite(...args)
+  }
+
+  interceptEnable(...args: Parameters<Groups['network']['interceptEnable']>) {
+    return this.parts.groups.network.interceptEnable(...args)
+  }
+
+  interceptDisable(...args: Parameters<Groups['network']['interceptDisable']>) {
+    return this.parts.groups.network.interceptDisable(...args)
+  }
+
+  interceptList(...args: Parameters<Groups['network']['interceptList']>) {
+    return this.parts.groups.network.interceptList(...args)
+  }
+
+  captureStart(...args: Parameters<Groups['network']['captureStart']>) {
+    return this.parts.groups.network.captureStart(...args)
+  }
+
+  captureStop(...args: Parameters<Groups['network']['captureStop']>) {
+    return this.parts.groups.network.captureStop(...args)
+  }
+
+  consoleLog(...args: Parameters<Groups['network']['consoleLog']>) {
+    return this.parts.groups.network.consoleLog(...args)
+  }
+
+  networkLog(...args: Parameters<Groups['network']['networkLog']>) {
+    return this.parts.groups.network.networkLog(...args)
+  }
+
+  dialogAccept(...args: Parameters<Groups['dialogs']['dialogAccept']>) {
+    return this.parts.groups.dialogs.dialogAccept(...args)
+  }
+
+  dialogDismiss(...args: Parameters<Groups['dialogs']['dialogDismiss']>) {
+    return this.parts.groups.dialogs.dialogDismiss(...args)
+  }
+
+  zoom(...args: Parameters<Groups['pageView']['zoom']>) {
+    return this.parts.groups.pageView.zoom(...args)
+  }
+
+  siteDisplay(...args: Parameters<Groups['pageView']['siteDisplay']>) {
+    return this.parts.groups.pageView.siteDisplay(...args)
+  }
+
+  setSiteColorScheme(...args: Parameters<Groups['pageView']['setSiteColorScheme']>) {
+    return this.parts.groups.pageView.setSiteColorScheme(...args)
+  }
+
+  setSiteFitWidth(...args: Parameters<Groups['pageView']['setSiteFitWidth']>) {
+    return this.parts.groups.pageView.setSiteFitWidth(...args)
+  }
+
+  findInPage(...args: Parameters<Groups['pageView']['findInPage']>) {
+    return this.parts.groups.pageView.findInPage(...args)
+  }
+
+  stopFindInPage(...args: Parameters<Groups['pageView']['stopFindInPage']>) {
+    return this.parts.groups.pageView.stopFindInPage(...args)
+  }
+
+  setAudioMuted(...args: Parameters<Groups['pageView']['setAudioMuted']>) {
+    return this.parts.groups.pageView.setAudioMuted(...args)
+  }
+
+  replaceMisspelling(...args: Parameters<Groups['pageMenu']['replaceMisspelling']>) {
+    return this.parts.groups.pageMenu.replaceMisspelling(...args)
+  }
+
+  addWordToDictionary(...args: Parameters<Groups['pageMenu']['addWordToDictionary']>) {
+    return this.parts.groups.pageMenu.addWordToDictionary(...args)
+  }
+
+  saveImage(...args: Parameters<Groups['pageMenu']['saveImage']>) {
+    return this.parts.groups.pageMenu.saveImage(...args)
+  }
+
+  readImage(...args: Parameters<Groups['pageMenu']['readImage']>) {
+    return this.parts.groups.pageMenu.readImage(...args)
+  }
+
+  exec(...args: Parameters<Groups['passthrough']['exec']>) {
+    return this.parts.groups.passthrough.exec(...args)
+  }
 }

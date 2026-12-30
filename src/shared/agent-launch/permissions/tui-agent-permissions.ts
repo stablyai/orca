@@ -21,6 +21,7 @@ export const YOLO_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
   codex: '--dangerously-bypass-approvals-and-sandbox',
   qoder: '--dangerously-skip-permissions',
   'qoder-cn': '--dangerously-skip-permissions',
+  gemini: '--yolo',
   antigravity: '--dangerously-skip-permissions',
   aider: '--yes-always',
   amp: '--dangerously-allow-all',
@@ -49,7 +50,9 @@ export const YOLO_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
 }
 
 export const YOLO_TUI_AGENT_ENV: Partial<Record<TuiAgent, Record<string, string>>> = {
-  goose: { GOOSE_MODE: 'auto' }
+  goose: { GOOSE_MODE: 'auto' },
+  // Why: DSH 0.2 reads its launch permission plane from env; this is its official full-access preset.
+  dsh: { DSH_PERMISSION_MODE: 'danger-full-access' }
 }
 
 const PERMISSION_AGENT_IDS = Object.keys(TUI_AGENT_CONFIG).filter(

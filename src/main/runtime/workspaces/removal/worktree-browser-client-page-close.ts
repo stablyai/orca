@@ -1,27 +1,29 @@
-import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
 import { closeRuntimeBrowserClientPage } from '../../browser/client-pages/runtime-browser-client-page-creation'
-import {
-  releaseRuntimeBrowserClientPageRecord,
-  type RuntimeBrowserClientPageReleaseHost
-} from '../../browser/client-pages/runtime-browser-client-page-release'
+import { releaseRuntimeBrowserClientPageRecord } from '../../browser/client-pages/runtime-browser-client-page-release'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import type { RuntimeBrowserPart } from '../../browser/runtime-browser-part'
+import type { RuntimeKey } from '../../construction/runtime-key'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 
-export type WorktreeBrowserClientPageCloseHost = {
-  getRuntimeId(): string
-} & RuntimeBrowserClientPageReleaseHost
-
-/** Only the lease command reaches retained client webviews; host messages lack workspace scope. Drop runtime records even without acknowledgement so path-id reuse cannot republish dead tabs or recreate unreachable pages. */
+/** Its teammates' own workspaces' pages go with it. Only the lease command reaches retained client webviews; host messages lack workspace scope. Drop runtime records even without acknowledgement so path-id reuse cannot republish dead tabs or recreate unreachable pages. */
 export function closeClientHostedBrowserPagesForWorktree(
-  runtime: WorktreeBrowserClientPageCloseHost,
+  key: RuntimeKey,
+  browser: Pick<RuntimeBrowserPart, 'hostLeases' | 'retireRuntimeOwnedBrowserSessionTab'>,
   worktreeId: string
 ): void {
-  const openPages = getRuntimeBrowserPageRegistry(runtime).listPages(worktreeId)
+  const pages = getRuntimeBrowserPageRegistry(key)
+  const openPages = pages
+    .everyPage()
+    // A workspace's own pages, and a Home's its teammates' own workspaces hold too.
+    .filter(
+      (page) =>
+        page.workspaceId === worktreeId || toWireWorkspaceId(page.workspaceId) === worktreeId
+    )
   if (openPages.length === 0) {
     return
   }
-  const authority = getBrowserHostLeaseRegistry(runtime)
   for (const page of openPages) {
-    void closeRuntimeBrowserClientPage(authority, {
+    void closeRuntimeBrowserClientPage(browser.hostLeases, {
       browserPageId: page.browserPageId,
       placement: page.placement
     }).catch((error) => {
@@ -31,6 +33,8 @@ export function closeClientHostedBrowserPagesForWorktree(
         error
       })
     })
-    releaseRuntimeBrowserClientPageRecord(runtime, page.browserPageId, page.placement)
+    releaseRuntimeBrowserClientPageRecord(pages, page.browserPageId, page.placement, (...row) =>
+      browser.retireRuntimeOwnedBrowserSessionTab(...row)
+    )
   }
 }

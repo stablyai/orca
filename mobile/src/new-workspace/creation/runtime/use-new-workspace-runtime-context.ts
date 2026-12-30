@@ -1,7 +1,8 @@
 import { optionalSettingsRead } from '../../../settings/mobile-settings-read-operations'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { RpcAcceptedResult } from '../../../transport/rpc/rpc-accepted-result'
+import { readAcrossReconnect } from '../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import {
@@ -21,6 +22,10 @@ import { jiraConnectionStatusProbe } from '../../../tasks/providers/jira/mobile-
 import { useMobileJiraConnectionState } from '../../../tasks/providers/jira/use-mobile-jira-connection-state'
 import type { NewWorktreeRuntimeSettings } from './new-worktree-agent-selection'
 import { newWorkspaceUiStateRead } from './new-workspace-operations'
+import {
+  beginDefaultWorktreeHostRead,
+  writeCachedDefaultWorktreeHost
+} from './use-desktop-default-worktree-host'
 
 function readProbeMember(payload: unknown, key: string): unknown {
   return payload == null ? undefined : Object(payload)[key]
@@ -40,6 +45,9 @@ function settledValue(
 type OwnedRuntimeContext = {
   owner: { hostId: string | undefined; serverId: string | undefined }
   runtimeSettings: NewWorktreeRuntimeSettings | null
+  settingsPending: boolean
+  defaultWorktreeHostId: NewWorktreeRuntimeSettings['defaultWorktreeHostId']
+  defaultWorktreeHostAccepted: boolean
   trustedOrcaHooks: PersistedTrustedOrcaHooks
   availableProviders: TaskProvider[]
 }
@@ -48,20 +56,29 @@ export function useNewWorkspaceRuntimeContext(
   client: RpcClient | null,
   visible: boolean,
   hostId?: string,
-  serverId?: string
+  serverId?: string,
+  setDesktopStartsInLastWorkspace?: (last: boolean) => void
 ): {
   runtimeSettings: NewWorktreeRuntimeSettings | null
+  settingsPending: boolean
+  defaultWorktreeHostId: NewWorktreeRuntimeSettings['defaultWorktreeHostId']
+  defaultWorktreeHostAccepted: boolean
   setRuntimeSettings: (settings: NewWorktreeRuntimeSettings) => void
   trustedOrcaHooks: PersistedTrustedOrcaHooks
   setTrustedOrcaHooks: (trust: PersistedTrustedOrcaHooks) => void
   availableProviders: TaskProvider[]
   jiraConnection: MobileJiraConnection
 } {
+  // The paired desktop owns this preference even when its default project is on a server.
+  const desktopRead = useRef(0)
   // Owned by the selected host, not the client object, which is rebuilt when any server's relay
   // changes. A fresh owner per selection keeps A -> B -> A from reviving the first A's callbacks.
   const [context, setContext] = useState<OwnedRuntimeContext>(() => ({
     owner: { hostId, serverId },
     runtimeSettings: null,
+    settingsPending: true,
+    defaultWorktreeHostId: null,
+    defaultWorktreeHostAccepted: false,
     trustedOrcaHooks: {},
     availableProviders: []
   }))
@@ -71,11 +88,16 @@ export function useNewWorkspaceRuntimeContext(
     setContext({
       owner: { hostId, serverId },
       runtimeSettings: null,
+      settingsPending: true,
+      defaultWorktreeHostId: null,
+      defaultWorktreeHostAccepted: false,
       trustedOrcaHooks: {},
       availableProviders: []
     })
   }
   const runtimeSettings = matchesOwner ? context.runtimeSettings : null
+  const defaultWorktreeHostId = matchesOwner ? context.defaultWorktreeHostId : null
+  const defaultWorktreeHostAccepted = matchesOwner ? context.defaultWorktreeHostAccepted : false
   const trustedOrcaHooks = matchesOwner ? context.trustedOrcaHooks : {}
   const availableProviders = matchesOwner ? context.availableProviders : []
   const publish = useCallback(
@@ -85,7 +107,8 @@ export function useNewWorkspaceRuntimeContext(
     [owner]
   )
   const setRuntimeSettings = useCallback(
-    (settings: NewWorktreeRuntimeSettings) => publish({ runtimeSettings: settings }),
+    (settings: NewWorktreeRuntimeSettings) =>
+      publish({ runtimeSettings: settings, settingsPending: false }),
     [publish]
   )
   const setTrustedOrcaHooks = useCallback(
@@ -102,31 +125,63 @@ export function useNewWorkspaceRuntimeContext(
     if (!visible || !client) {
       return
     }
-    let stale = false
+    const reading = new AbortController()
+    const { signal } = reading
+    const read = (request: (host: RpcClient) => Promise<RpcResponse>) =>
+      readAcrossReconnect(client, () => request(client), signal)
     void (async () => {
       const probes = Promise.allSettled([
-        taskPreflightRead.request(client),
-        taskLinearStatusRead.request(client)
+        read(taskPreflightRead.request),
+        read(taskLinearStatusRead.request)
       ])
-      const jiraProbe = Promise.allSettled([jiraConnectionStatusProbe.request(client)])
-      const [settingsRes, uiRes] = await Promise.allSettled([
-        optionalSettingsRead.request(client),
-        newWorkspaceUiStateRead.request(client)
+      const jiraProbe = Promise.allSettled([read(jiraConnectionStatusProbe.request)])
+      const desktopRequest = serverId ? null : ++desktopRead.current
+      const defaultHostReadToken =
+        !serverId && hostId ? beginDefaultWorktreeHostRead(hostId) : undefined
+      // Publish an accepted defaultWorktreeHostId as soon as settings settles while keeping runtimeSettings batched with UI state.
+      const settingsPromise = read(optionalSettingsRead.request)
+        .then((reply) => {
+          const settingsResult = optionalSettingsRead.interpret(reply)
+          const value = settingsResult.accepted
+            ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
+              (settingsResult.value as NewWorktreeRuntimeSettings & {
+                visibleTaskProviders?: unknown
+              })
+            : null
+          if (desktopRequest === desktopRead.current && settingsResult.accepted) {
+            setDesktopStartsInLastWorkspace?.(value?.newChatsStartIn === 'last')
+          }
+          // Refresh the per-host cache from an accepted desktop reply even if repoServer switched mid-open.
+          if (!serverId && hostId && settingsResult.accepted) {
+            writeCachedDefaultWorktreeHost(
+              hostId,
+              value?.defaultWorktreeHostId ?? null,
+              defaultHostReadToken
+            )
+          }
+          if (!signal.aborted && !serverId && !hostId && settingsResult.accepted) {
+            publish({
+              defaultWorktreeHostId: value?.defaultWorktreeHostId ?? null,
+              defaultWorktreeHostAccepted: true
+            })
+          }
+          return value
+        })
+        .catch(() => null)
+      const [settingsValue, uiRes] = await Promise.all([
+        settingsPromise,
+        read(newWorkspaceUiStateRead.request).then(
+          (value) => ({ status: 'fulfilled' as const, value }),
+          (reason) => ({ status: 'rejected' as const, reason })
+        )
       ])
-      if (stale) {
+      if (signal.aborted) {
         return
       }
-
-      const settingsResult =
-        settingsRes.status === 'fulfilled'
-          ? optionalSettingsRead.interpret(settingsRes.value)
-          : null
-      const settingsValue = settingsResult?.accepted
-        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-          (settingsResult.value as NewWorktreeRuntimeSettings & { visibleTaskProviders?: unknown })
-        : null
       if (settingsValue) {
         setRuntimeSettings(settingsValue)
+      } else {
+        publish({ settingsPending: false })
       }
       if (uiRes.status === 'fulfilled') {
         const ui = newWorkspaceUiStateRead.interpret(uiRes.value)
@@ -136,7 +191,7 @@ export function useNewWorkspaceRuntimeContext(
       }
 
       const [preflightRes, linearRes] = await probes
-      if (stale) {
+      if (signal.aborted) {
         return
       }
       const glabInstalled =
@@ -154,19 +209,29 @@ export function useNewWorkspaceRuntimeContext(
       }).filter((provider) => visibleProviders.includes(provider))
       publish({ availableProviders })
       const [jiraRes] = await jiraProbe
-      if (!stale) {
+      if (!signal.aborted) {
         setJiraConnection(
           readJiraConnectionProbeReply(jiraRes.status === 'fulfilled' ? jiraRes.value : null)
         )
       }
     })()
-    return () => {
-      stale = true
-    }
-  }, [visible, client, hostId, publish, setRuntimeSettings, setTrustedOrcaHooks])
+    return () => reading.abort()
+  }, [
+    visible,
+    client,
+    hostId,
+    serverId,
+    publish,
+    setRuntimeSettings,
+    setTrustedOrcaHooks,
+    setDesktopStartsInLastWorkspace
+  ])
 
   return {
     runtimeSettings,
+    settingsPending: !matchesOwner || context.settingsPending,
+    defaultWorktreeHostId,
+    defaultWorktreeHostAccepted,
     setRuntimeSettings,
     trustedOrcaHooks,
     setTrustedOrcaHooks,

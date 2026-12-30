@@ -15,10 +15,12 @@ import { initialRemoteFileBrowserHighlight } from './remote-file-browser-highlig
 import type { PreviewState } from './remote-file-browser-path-preview-resolver'
 import { useRemoteFileBrowserFilterKeyCommands } from './use-remote-file-browser-filter-key-commands'
 import { useRemoteFileBrowserListing } from './use-remote-file-browser-listing'
+import { fetchExistingBrowseListing } from './remote-file-browser-existing-path'
 import { useRemoteFileBrowserPathPreview } from './use-remote-file-browser-path-preview'
 import { useTranslate } from '@/i18n/use-translate'
 import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 // Both IDs select an SSH host owned and listed by the paired server.
 type RemoteFileBrowserProps = (
@@ -113,14 +115,16 @@ export function RemoteFileBrowser({
   )
 
   const loadDir = useCallback(
-    async (dirPath: string) => {
+    async (dirPath: string, openExistingParent = false) => {
       const gen = ++genRef.current
       setLoading(true)
       setError(null)
       await runWithFinally(
         async () => {
           try {
-            const result = await fetchListing(dirPath)
+            const { listing: result, listedPath } = openExistingParent
+              ? await fetchExistingBrowseListing(dirPath, fetchListing)
+              : { listing: await fetchListing(dirPath), listedPath: dirPath }
             if (gen !== genRef.current) {
               return
             }
@@ -128,14 +132,14 @@ export function RemoteFileBrowser({
             setEntries(result.entries)
             setPathFlavor(result.pathFlavor)
             // Only bare ~ resolves the home anchor; ~/sub must not replace it.
-            if (dirPath === '~') {
+            if (listedPath === '~') {
               homePathRef.current = result.resolvedPath
             }
           } catch (err) {
             if (gen !== genRef.current) {
               return
             }
-            setError(err instanceof Error ? err.message : String(err))
+            setError(readIpcErrorDetail(err) ?? String(err))
             setEntries([])
           }
         },
@@ -161,7 +165,8 @@ export function RemoteFileBrowser({
   )
 
   useEffect(() => {
-    loadDir(initialPath)
+    // A suggested folder may not exist on the host yet.
+    loadDir(initialPath, true)
   }, [loadDir, initialPath])
 
   const navigateInto = useCallback(
@@ -265,6 +270,7 @@ export function RemoteFileBrowser({
     discardPreview,
     resolvedPath,
     pathFlavor,
+    fetchListing,
     navigate,
     navigateInto,
     navigateUp,
@@ -277,7 +283,7 @@ export function RemoteFileBrowser({
   const showPreviewLoading = isPreviewActive && preview!.loading
 
   // Disable Select while previewing another path so visible and selected directories cannot disagree.
-  const selectDisabled = loading || (isPreviewActive && filter !== '')
+  const selectDisabled = loading || !resolvedPath || (isPreviewActive && filter !== '')
 
   return (
     <div ref={setBrowserRootRef} className="flex flex-col gap-2 min-w-0 w-full">
@@ -326,7 +332,7 @@ export function RemoteFileBrowser({
         <p
           id="remote-file-browser-path-error"
           role="alert"
-          className="text-[11px] text-destructive px-0.5 -mt-1"
+          className="text-[11px] text-destructive px-0.5 -mt-1 [overflow-wrap:anywhere]"
         >
           {preview.error}
         </p>

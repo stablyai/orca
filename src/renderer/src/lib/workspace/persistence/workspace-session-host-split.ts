@@ -16,9 +16,9 @@ import {
   isWorkspaceSessionRecord,
   mergeWorkspaceSessionArrayField,
   mergeWorkspaceSessionRecordField,
-  worktreeIdForPaneKey,
   type WorkspaceSessionRecord
 } from '../../../../../shared/workspace-session/workspace-session-host-records'
+import { sessionEntryWorkspaceId } from '../../../../../shared/workspace-session/workspace-session-entry-workspace'
 
 /** Partition unified renderer sessions by execution host for writes and merge on hydration. FIELD_OWNERSHIP exhaustively classifies fields at compile time, matching workspace-session’s relevant-field gate. */
 
@@ -125,16 +125,35 @@ function assignKeyedByResolvedWorktree(
   }
 }
 
+type SplitWorkspaceSessionOptions = {
+  worktreeIdByTabId?: Map<string, string>
+  /** Hosts whose rows this write speaks for in full: a field it carries replaces theirs even when
+   *  none of their workspaces has an entry left, or main's fieldwise patch keeps the stale rows (#23914). */
+  emptyContainerHostIds?: readonly ExecutionHostId[]
+}
+
 /** Route unified entries by workspace owner, with globals local. Unknown orphan tabs/files/pages stay local rather than disappearing; worktreeIdByTabId supplies partial-payload routing. */
 export function splitWorkspaceSessionByHost(
   state: WorkspaceSessionState,
   hostIdByWorktreeId: HostIdByWorktreeId,
-  options: {
-    worktreeIdByTabId?: Map<string, string>
-    /** Hosts whose rows this write speaks for in full: a field it carries replaces theirs even when
-     *  none of their workspaces has an entry left, or main's fieldwise patch keeps the stale rows (#23914). */
-    emptyContainerHostIds?: readonly ExecutionHostId[]
-  } = {}
+  options: SplitWorkspaceSessionOptions = {}
+): HostSessionSlices {
+  return splitSessionByHostImpl(state, hostIdByWorktreeId, options)
+}
+
+/** Test-only oracle entrypoint sharing the exact split implementation without tripping production split spies. */
+export function splitWorkspaceSessionByHostForOracle(
+  state: WorkspaceSessionState,
+  hostIdByWorktreeId: HostIdByWorktreeId,
+  options: SplitWorkspaceSessionOptions = {}
+): HostSessionSlices {
+  return splitSessionByHostImpl(state, hostIdByWorktreeId, options)
+}
+
+function splitSessionByHostImpl(
+  state: WorkspaceSessionState,
+  hostIdByWorktreeId: HostIdByWorktreeId,
+  options: SplitWorkspaceSessionOptions
 ): HostSessionSlices {
   // Copy only present global own-keys: partial patches must not inject undefined over absent fields; explicit undefined remains intentional.
   const template = {} as WorkspaceSessionState
@@ -203,73 +222,18 @@ export function splitWorkspaceSessionByHost(
         break
       }
       case 'tabKeyed':
-        assignKeyedByResolvedWorktree(
-          slices,
-          templates,
-          field,
-          value,
-          (tabId) => ctx.worktreeIdByTabId.get(tabId),
-          ctx
-        )
-        break
       case 'fileKeyed':
-        assignKeyedByResolvedWorktree(
-          slices,
-          templates,
-          field,
-          value,
-          (fileId) => ctx.worktreeIdByFileId.get(fileId),
-          ctx
-        )
-        break
       case 'browserWorkspaceKeyed':
-        assignKeyedByResolvedWorktree(
-          slices,
-          templates,
-          field,
-          value,
-          (_workspaceId, pages) => {
-            const first = Array.isArray(pages)
-              ? (pages[0] as { worktreeId?: string } | undefined)
-              : undefined
-            return first?.worktreeId
-          },
-          ctx
-        )
-        break
       case 'sleepingAgentKeyed':
-        assignKeyedByResolvedWorktree(
-          slices,
-          templates,
-          field,
-          value,
-          (_paneKey, record) =>
-            isWorkspaceSessionRecord(record) && typeof record.worktreeId === 'string'
-              ? record.worktreeId
-              : undefined,
-          ctx
-        )
-        break
-      case 'paneKeyed':
-        assignKeyedByResolvedWorktree(
-          slices,
-          templates,
-          field,
-          value,
-          (paneKey) => worktreeIdForPaneKey(ctx.worktreeIdByTabId, paneKey),
-          ctx
-        )
-        break
       case 'surfaceTombstoneKeyed':
+      case 'paneKeyed':
+        // Every other kind routes each entry by the workspace it names; one with none stays local.
         assignKeyedByResolvedWorktree(
           slices,
           templates,
           field,
           value,
-          (_paneKey, record) =>
-            isWorkspaceSessionRecord(record) && typeof record.worktreeId === 'string'
-              ? record.worktreeId
-              : undefined,
+          (key, entry) => sessionEntryWorkspaceId(ownership, key, entry, ctx),
           ctx
         )
         break

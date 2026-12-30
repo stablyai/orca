@@ -1,6 +1,7 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import {
   structuredLaunchSlotIds,
@@ -14,7 +15,7 @@ import type {
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
 
-type PersistedUnifiedTabSessionData = Pick<
+export type PersistedUnifiedTabSessionData = Pick<
   WorkspaceSessionState,
   'activeGroupIdByWorktree' | 'tabGroupLayouts' | 'tabGroups' | 'unifiedTabs'
 >
@@ -46,6 +47,8 @@ function buildPersistedGroupsForWorktree(
   worktreeId: string
 ): TabGroup[] {
   const validTabIds = new Set(tabs.map((tab) => tab.id))
+  // Orca Web restores places for tabs its host has not sent yet; a save before then must keep them.
+  const isGroupTab = (tabId: string): boolean => validTabIds.has(tabId) || isWebClientLocation()
   const tabIdsByGroup = new Map<string, string[]>()
   for (const tab of tabs) {
     const groupTabs = tabIdsByGroup.get(tab.groupId) ?? []
@@ -57,17 +60,17 @@ function buildPersistedGroupsForWorktree(
     .map((group) => {
       const slots = structuredLaunchSlotIds(worktreeId, group.id)
       const orderedTabIds = new Set([
-        ...group.tabOrder.filter((tabId) => validTabIds.has(tabId) || slots.has(tabId)),
+        ...group.tabOrder.filter((tabId) => isGroupTab(tabId) || slots.has(tabId)),
         ...(tabIdsByGroup.get(group.id) ?? [])
       ])
       const tabOrder = Array.from(orderedTabIds)
       const activeTabId =
-        group.activeTabId && validTabIds.has(group.activeTabId) ? group.activeTabId : null
+        group.activeTabId && isGroupTab(group.activeTabId) ? group.activeTabId : null
       return {
         ...group,
         activeTabId,
         tabOrder,
-        recentTabIds: group.recentTabIds?.filter((tabId) => validTabIds.has(tabId))
+        recentTabIds: group.recentTabIds?.filter(isGroupTab)
       }
     })
     .filter((group) => group.tabOrder.length > 0)
@@ -92,10 +95,26 @@ type CachedWorktreeTabSession = {
 /** Saved tab sessions keyed by each worktree's live tab array: a save reuses a worktree's previous
  *  output while its tabs, groups, layout, active group and launch slots are the same objects, so one
  *  tab switch rebuilds one worktree instead of the fleet. */
-export type UnifiedTabSessionCache = WeakMap<Tab[], CachedWorktreeTabSession>
+export type UnifiedTabSessionCache = {
+  sessions: WeakMap<Tab[], CachedWorktreeTabSession>
+  /** From the last whole build: workspaces that received another's editor tabs, and the launch
+   *  slots it read. A build of some workspaces alone is only valid while both still hold. */
+  placementTargets: ReadonlySet<string> | null
+  slots: ReadonlyMap<string, string> | null
+  placementFiles: readonly OpenFile[] | undefined | null
+  browserPages: WorkspaceSessionSnapshot['browserPagesByWorkspace'] | undefined
+  browserHandles: WorkspaceSessionSnapshot['remoteBrowserPageHandlesByPageId'] | undefined
+}
 
 export function createUnifiedTabSessionCache(): UnifiedTabSessionCache {
-  return new WeakMap()
+  return {
+    sessions: new WeakMap(),
+    placementTargets: null,
+    slots: null,
+    placementFiles: null,
+    browserPages: undefined,
+    browserHandles: undefined
+  }
 }
 
 function buildWorktreeTabSession(
@@ -136,12 +155,26 @@ export function buildPersistedUnifiedTabSessionData(
   snapshot: UnifiedTabSnapshot & Partial<Pick<WorkspaceSessionSnapshot, 'openFiles'>>,
   cache?: UnifiedTabSessionCache
 ): PersistedUnifiedTabSessionData {
-  const { sourceTabs, sourceGroups } = editorPlacementsInContentOwners(
+  const { sourceTabs, sourceGroups, movedTabs } = editorPlacementsInContentOwners(
     snapshot.openFiles,
     snapshot.unifiedTabsByWorktree,
     snapshot.groupsByWorktree
   )
-  return buildUnifiedTabSessionData(snapshot, sourceTabs, sourceGroups, cache)
+  const slots = structuredLaunchSlotSignatures()
+  const data = buildUnifiedTabSessionData(
+    snapshot,
+    sourceTabs,
+    sourceGroups,
+    cache,
+    undefined,
+    slots
+  )
+  if (cache) {
+    cache.slots = slots
+    cache.placementTargets = new Set(movedTabs.map((tab) => tab.worktreeId))
+    cache.placementFiles = snapshot.openFiles
+  }
+  return data
 }
 
 /** Live layout readback retains transient placement; only persistence transfers views to owners. */
@@ -149,7 +182,9 @@ export function buildUnifiedTabSessionData(
   snapshot: UnifiedTabSnapshot,
   sourceTabs = snapshot.unifiedTabsByWorktree,
   sourceGroups = snapshot.groupsByWorktree,
-  cache?: UnifiedTabSessionCache
+  cache?: UnifiedTabSessionCache,
+  worktreeIds?: Iterable<string>,
+  slotsByWorktree = structuredLaunchSlotSignatures()
 ): PersistedUnifiedTabSessionData {
   const unifiedTabs: WorkspaceSessionState['unifiedTabs'] = {}
   const tabGroups: WorkspaceSessionState['tabGroups'] = {}
@@ -157,21 +192,20 @@ export function buildUnifiedTabSessionData(
   const activeGroupIdByWorktree: WorkspaceSessionState['activeGroupIdByWorktree'] = {}
   const sourceLayouts = snapshot.layoutByWorktree ?? {}
   const sourceActiveGroups = snapshot.activeGroupIdByWorktree ?? {}
-  const worktreeIds = new Set([
-    ...Object.keys(sourceTabs),
-    ...Object.keys(sourceGroups),
-    ...Object.keys(sourceLayouts)
-  ])
-
-  const slotsByWorktree = structuredLaunchSlotSignatures()
-
-  for (const worktreeId of worktreeIds) {
+  const candidates =
+    worktreeIds ??
+    new Set([
+      ...Object.keys(sourceTabs),
+      ...Object.keys(sourceGroups),
+      ...Object.keys(sourceLayouts)
+    ])
+  for (const worktreeId of candidates) {
     const liveTabs = sourceTabs[worktreeId]
     const groups = sourceGroups[worktreeId]
     const layout = sourceLayouts[worktreeId]
     const activeGroupId = sourceActiveGroups[worktreeId]
     const slots = slotsByWorktree.get(worktreeId) ?? ''
-    const cached = liveTabs ? cache?.get(liveTabs) : undefined
+    const cached = liveTabs ? cache?.sessions.get(liveTabs) : undefined
     let session: WorktreeTabSession | null
     if (
       cached &&
@@ -192,7 +226,7 @@ export function buildUnifiedTabSessionData(
         slots !== ''
       )
       if (liveTabs) {
-        cache?.set(liveTabs, { worktreeId, groups, layout, activeGroupId, slots, session })
+        cache?.sessions.set(liveTabs, { worktreeId, groups, layout, activeGroupId, slots, session })
       }
     }
     if (!session) {

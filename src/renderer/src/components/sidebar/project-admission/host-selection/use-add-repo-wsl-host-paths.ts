@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -7,7 +7,10 @@ import {
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
-import { pickWslHostFolder, type DroppedHostPath } from './add-repo-wsl-host-folder-picker'
+import {
+  pickWslHostFolder,
+  type DroppedHostPath
+} from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
 import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 
 /** Prefill the host-path step from Windows drops or the folder picker for a WSL distro. */
@@ -16,6 +19,7 @@ export function useAddRepoWslHostPaths({
   droppedHostPath,
   selectedHostId,
   setServerPath,
+  addServerPath,
   setStep,
   onWindowsDriveRefusal
 }: {
@@ -23,6 +27,7 @@ export function useAddRepoWslHostPaths({
   droppedHostPath: DroppedHostPath | null
   selectedHostId: ExecutionHostId | null
   setServerPath: (path: string) => void
+  addServerPath: (path: string) => void
   setStep: (step: AddRepoDialogStep) => void
   onWindowsDriveRefusal: (refusal: WslHostWindowsDriveRefusal) => void
 }): {
@@ -31,7 +36,7 @@ export function useAddRepoWslHostPaths({
   prefilledServerPath: string | null
   clearPrefilledServerPath: () => void
 } {
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   // Why a ref: every write is paired with setServerPath or setStep, which re-render the dialog.
   const prefilledServerPathRef = useRef<string | null>(null)
   const clearPrefilledServerPath = useCallback(() => {
@@ -70,7 +75,10 @@ export function useAddRepoWslHostPaths({
     handledDropRef.current = droppedHostPath
     setPickedServerPath(droppedHostPath.path)
     setStep('server-path')
-  }, [droppedHostPath, isOpen, selectedHostId, setPickedServerPath, setStep])
+    if (droppedHostPath.addNow) {
+      addServerPath(droppedHostPath.path)
+    }
+  }, [addServerPath, droppedHostPath, isOpen, selectedHostId, setPickedServerPath, setStep])
 
   const browseWslHost = useCallback(async (): Promise<void> => {
     const host = parseExecutionHostId(selectedHostId)

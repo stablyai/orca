@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
-import { notifyEditorFileCacheStale } from '../../autosave/editor-autosave'
+import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
 import { isEditorModelDirty } from '../../save/queue/editor-save-disk-precondition'
 
 /** Never push clean cached text that disagrees with its current disk baseline into a live model. */
@@ -53,4 +53,15 @@ export function mayPushTabTextIntoModel(fileId: string): boolean {
   }
   // A clean record draft is still shared text, e.g. rich undo differing from disk only in trailing space.
   return !isEditorModelDirty(state, file)
+}
+
+/** Whether the tab shows its file as read from disk: no draft, and no view of its model is dirty. */
+export function isTabShowingDiskText(fileId: string): boolean {
+  const state = useAppStore.getState()
+  const file = state.openFiles.find((openFile) => openFile.id === fileId)
+  return (
+    file !== undefined &&
+    state.editorDrafts[fileId] === undefined &&
+    !isEditorModelDirty(state, file)
+  )
 }

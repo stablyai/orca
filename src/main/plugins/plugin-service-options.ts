@@ -20,6 +20,8 @@ export type PluginServiceOptions = {
   getDevPluginPaths: () => string[]
   getKeybindings?: () => KeybindingOverrides
   getFloatingWorkspaceShortcutsActive?: () => boolean
+  /** False on a new profile: plugin aliases of the Workspace board own no chord there. */
+  getWorkspaceBoardAvailable?: () => boolean
   getPluginKillListEntry?: (pluginKey: string) => (PluginKillListEntry & PluginBlockNotice) | null
   hostEntryPath?: string
   /** Where this release's bundled plugins live; absent where nothing is shipped. */

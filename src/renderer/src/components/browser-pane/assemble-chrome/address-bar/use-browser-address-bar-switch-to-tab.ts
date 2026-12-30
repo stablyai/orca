@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type KeyboardEvent } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import {
@@ -12,8 +12,8 @@ import {
 } from '@/lib/browser/palette/browser-page-palette-activation'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { normalizeBrowserNavigationUrl } from '../../../../../../shared/browser/navigation/browser-url'
-import { requestBrowserFocus } from '../../host-guest/input/browser-focus'
-import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
+import { getBrowserPageAddress, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import type { BrowserAddressBarSuggestion } from './browser-address-bar-suggestions'
 
 type SwitchableRow = Pick<BrowserAddressBarSuggestion, 'url' | 'isSearch' | 'docLocation'>
@@ -124,7 +124,7 @@ export function useBrowserAddressBarSwitchToTab({
       if (activation.status === 'activated') {
         // Why: like Chrome, the tab you switched away from shows its own page again.
         const page = findPage(useAppStore.getState().browserPagesByWorkspace, pageId)
-        onChange(toDisplayUrl(page?.url ?? ''))
+        onChange(page ? toDisplayUrl(getBrowserPageAddress(page)) : '')
         requestBrowserFocus({ pageId: activation.pageId, target: activation.focusTarget })
       }
     },

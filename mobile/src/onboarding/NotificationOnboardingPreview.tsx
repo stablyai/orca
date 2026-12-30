@@ -5,7 +5,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 
 function sampleNotifications(t: Translate) {
   return [
@@ -36,12 +36,12 @@ export function NotificationOnboardingPreview({ active }: Props) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const notifications = sampleNotifications(t)
-  const reduceMotion = useReducedMotionEnabled()
+  const reduceMotion = useReduceMotion()
   const first = useRef(new Animated.Value(0)).current
   const second = useRef(new Animated.Value(0)).current
 
   useEffect(() => {
-    if (!active || reduceMotion === null) {
+    if (!active) {
       first.setValue(0)
       second.setValue(0)
       return

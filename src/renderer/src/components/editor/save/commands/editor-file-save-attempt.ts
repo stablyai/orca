@@ -1,8 +1,12 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { requestEditorFileSave, type EditorSaveFileTarget } from '../../autosave/editor-autosave'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
+import {
+  requestEditorFileSave,
+  type EditorSaveFileTarget
+} from '@/lib/editor/autosave/editor-autosave'
 import {
   EDITOR_NOT_UTF8_SAVE_MESSAGE,
   EDITOR_STALE_SAVE_MESSAGE
@@ -54,7 +58,8 @@ export async function attemptEditorFileSave(
     // Shortcut callers need non-throwing failures; dependent actions still must not treat refusals as saved.
     console.error('[editor] file save failed', error)
     toast.error(
-      error instanceof EditorSaveDeniedByPluginError
+      error instanceof EditorSaveDeniedByPluginError ||
+        (error instanceof Error && isMemberRefusalSentence(error.message))
         ? error.message
         : error instanceof Error && error.message === EDITOR_STALE_SAVE_MESSAGE
           ? translate('auto.components.editor.editor.save.stale.notice', EDITOR_STALE_SAVE_MESSAGE)

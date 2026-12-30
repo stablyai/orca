@@ -30,6 +30,7 @@ function worker(
     name,
     title,
     model: 'gpt-6.1-sol',
+    agent: 'codex',
     state,
     changedAt: minutes(startedMinutesAgo),
     startedAt: minutes(startedMinutesAgo),
@@ -54,11 +55,14 @@ const failed = worker(4, 'ORCA-21', 'Split the dock read model', 'failed', 8, {
 })
 const rows = [
   worker(1, 'ORCA-18', 'Fix streaming journal amplification', 'running', 12),
-  worker(2, 'ORCA-19', 'Fix repeated worktree catalog scans', 'running', 9),
+  worker(2, 'ORCA-19', 'Fix repeated worktree catalog scans', 'running', 9, {
+    progressNote: 'Running renderer typecheck',
+    progressUpdatedAt: minutes(1)
+  }),
   ask,
   failed
 ]
-function dock(expanded: boolean, list: readonly WorkerDockRowView[]) {
+function dock(expanded: boolean, list: readonly WorkerDockRowView[], footer?: ReactNode) {
   const workerRows = new Map(list.map((row) => [row.id, row]))
   const workerIdentities = list.map(
     ({ id, state, changedAt, settlement, ownerActionsAvailable }) => ({
@@ -88,6 +92,7 @@ function dock(expanded: boolean, list: readonly WorkerDockRowView[]) {
         workerIdentities={workerIdentities}
         onWorkerAction={noop}
       />
+      {footer}
     </NativeChatWorkerDockFrame>
   )
 }
@@ -110,13 +115,8 @@ function composerChat(expanded: boolean, footer?: ReactNode) {
           Both fix workers are running in parallel; ORCA-20 needs your approval.
         </p>
       </div>
+      {dock(expanded, rows, footer)}
       <NativeChatComposerField
-        dock={
-          <>
-            {dock(expanded, rows)}
-            {footer}
-          </>
-        }
         draftScopeKey="fixture:worker-dock-composer"
         textareaRef={{ current: null }}
         draft="Ship both fixes once ORCA-20 is approved"
@@ -283,4 +283,9 @@ export const foldedTwoOneNeedsYou300 = defineFixture({
 export const foldedTwoRunning300 = defineFixture({
   width: 300,
   render: () => dock(false, rows.slice(0, 2))
+})
+// Room above the chip for the open card, which floats over the chat.
+export const openRows360 = defineFixture({
+  width: 360,
+  render: () => <div className="pt-[260px]">{dock(true, rows)}</div>
 })

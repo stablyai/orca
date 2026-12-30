@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   addMobilePairingCustomAddress,
   normalizeMobilePairingCustomAddress,
@@ -7,13 +7,22 @@ import {
 } from '../../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
 
 export function useMobilePairingCustomAddress(): string | undefined {
-  const savedAddress = useAppStore((state) => state.settings?.mobilePairingCustomAddress)
+  const savedAddress = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobilePairingCustomAddress
+  )
   return normalizeMobilePairingCustomAddress(savedAddress) ?? undefined
 }
 
 export function useMobilePairingCustomAddresses(): string[] {
-  const savedAddresses = useAppStore((state) => state.settings?.mobilePairingCustomAddresses)
-  const savedAddress = useAppStore((state) => state.settings?.mobilePairingCustomAddress)
+  const savedAddresses = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobilePairingCustomAddresses
+  )
+  const savedAddress = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobilePairingCustomAddress
+  )
   return useMemo(() => {
     const normalized = normalizeMobilePairingCustomAddresses(savedAddresses)
     return typeof savedAddress === 'string'

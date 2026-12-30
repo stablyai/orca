@@ -38,11 +38,15 @@ export function describeQuoteStrippedJsonFlag(flagName: string, raw: string): st
     return null
   }
   // Shape alone cannot prove PowerShell was involved; other shells can receive the same invalid input.
+  const isArray = raw.trim().startsWith('[')
+  const escaped = isArray ? String.raw`'[\"a\",\"b\"]'` : String.raw`'{\"key\":\"value\"}'`
+  const spaced = isArray ? String.raw`"[\"a b\",\"c\"]"` : String.raw`"{\"key\":\"a b\"}"`
   return (
     `--${flagName} is not valid JSON: its quotes are missing.\n` +
     'If you ran this from Windows PowerShell 5.1, it strips inner quotes when building a native ' +
-    'command line, so a correct value can still arrive damaged.\n' +
-    `Pass it through a variable instead: $v = '<json>'; orca ... --${flagName} $v — or run the ` +
-    'command from cmd.exe, Git Bash, or PowerShell 7+.'
+    'command line, even from a variable, so a correct value can still arrive damaged.\n' +
+    `In Windows PowerShell 5.1, write each inner quote as \\": --${flagName} ${escaped}\n` +
+    `If the JSON contains spaces, put --% before the flag instead: --% --${flagName} ${spaced}\n` +
+    'Or run the command from PowerShell 7.3+ or Git Bash, which keep the quotes.'
   )
 }

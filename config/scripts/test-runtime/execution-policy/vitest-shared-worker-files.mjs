@@ -18,10 +18,23 @@ const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.mjs', '.js']
 
 function isFile(path) {
   try {
-    return statSync(path).isFile()
+    return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false
   } catch {
     return false
   }
+}
+
+function withSourceExtension(stem) {
+  if (/[\\/]node_modules[\\/]/.test(stem)) {
+    return null
+  }
+  for (const extension of SOURCE_EXTENSIONS) {
+    const candidate = stem + extension
+    if (isFile(candidate)) {
+      return candidate
+    }
+  }
+  return null
 }
 
 function resolveLocal(fromFile, specifier, aliases) {
@@ -35,17 +48,11 @@ function resolveLocal(fromFile, specifier, aliases) {
     }
     base = join(alias.replacement, specifier.slice(alias.find.length))
   }
+  if (!/[\\/]node_modules[\\/]/.test(base) && isFile(base)) {
+    return base
+  }
   const stem = base.replace(/\.[cm]?jsx?$/, '')
-  const candidates = [
-    base,
-    ...SOURCE_EXTENSIONS.map((extension) => stem + extension),
-    ...SOURCE_EXTENSIONS.map((extension) => join(base, `index${extension}`))
-  ]
-  return (
-    candidates.find(
-      (candidate) => !/[\\/]node_modules[\\/]/.test(candidate) && isFile(candidate)
-    ) ?? null
-  )
+  return withSourceExtension(stem) ?? withSourceExtension(join(base, 'index'))
 }
 
 /**
@@ -53,44 +60,83 @@ function resolveLocal(fromFile, specifier, aliases) {
  * Only the test file and the test-support files it imports are scanned, not production modules.
  */
 export function filesSafeToShareWorker(root, files, aliases = []) {
-  const sources = new Map()
-  const read = (file) => {
-    let source = sources.get(file)
-    if (source === undefined) {
-      source = readFileSync(file, 'utf8')
-      sources.set(file, source)
+  // A file ignored as an import may still need isolation when selected as a test.
+  const nonTestSupport = new Set()
+  const importers = new Map()
+  const isolated = new Set()
+  const scan = (file, imported = false) => {
+    if (imported && nonTestSupport.has(file)) {
+      return null
     }
-    return source
-  }
-  const isTestSupport = (file) =>
-    /(?:[.-]test[-.](?:fixture|support)|-test-harness)\.[cm]?[jt]sx?$/.test(file) ||
-    /\bfrom\s+['"]vitest['"]/.test(read(file))
-  const memo = new Map()
-  const visiting = new Set()
-  const requiresIsolation = (file) => {
-    const known = memo.get(file)
-    if (known !== undefined) {
+    const known = importers.get(file)
+    if (known) {
       return known
     }
-    if (visiting.has(file)) {
-      return false
-    }
-    visiting.add(file)
-    const source = read(file)
-    let result = ISOLATION_REQUIRING_API.test(source)
-    for (const match of result ? [] : source.matchAll(IMPORT_SPECIFIER)) {
-      const target = resolveLocal(file, match[1], aliases)
-      if (target && isTestSupport(target) && requiresIsolation(target)) {
-        result = true
-        break
+    const source = readFileSync(file, 'utf8')
+    const isTestSupport =
+      /(?:[.-]test[-.](?:fixture|support)|-test-harness)\.[cm]?[jt]sx?$/.test(file) ||
+      /\bfrom\s+['"]vitest['"]/.test(source)
+    if (!isTestSupport) {
+      nonTestSupport.add(file)
+      if (imported) {
+        return null
       }
     }
-    visiting.delete(file)
-    memo.set(file, result)
-    return result
+
+    const parents = []
+    importers.set(file, parents)
+    if (ISOLATION_REQUIRING_API.test(source)) {
+      isolated.add(file)
+      return parents
+    }
+    for (const match of source.matchAll(IMPORT_SPECIFIER)) {
+      const target = resolveLocal(file, match[1], aliases)
+      const targetImporters = target && scan(target, true)
+      if (!targetImporters) {
+        continue
+      }
+      if (isolated.has(target)) {
+        isolated.add(file)
+        break
+      }
+      targetImporters.push(file)
+    }
+    return parents
   }
-  return files
-    .map((file) => resolve(root, file))
-    .filter((file) => isFile(file) && !requiresIsolation(file))
+  const tests = files.map((file) => resolve(root, file)).filter(isFile)
+  for (const file of tests) {
+    scan(file)
+  }
+  // A cycle may be visited before a later import requires isolation. Propagate back to every importer.
+  for (const file of isolated) {
+    for (const importer of importers.get(file)) {
+      isolated.add(importer)
+    }
+  }
+  return tests
+    .filter((file) => !isolated.has(file))
     .map((file) => relative(root, file).replaceAll('\\', '/'))
+}
+
+// Vitest checks every path against every pattern. Keep the root literal so it can prune other trees.
+export function workerFilePatterns(files) {
+  const patterns = []
+  const byRoot = Map.groupBy(files, (file) => file.slice(0, file.indexOf('/') + 1))
+  for (const [root, paths] of byRoot) {
+    for (let i = 0; i < paths.length; i += 128) {
+      const batch = paths.slice(i, i + 128)
+      const choices = batch.map((file) => file.slice(root.length)).join(',')
+      // Keep metacharacters and patterns near picomatch's 64 KiB limit out of brace expansion.
+      if (
+        batch.length === 1 ||
+        choices.length > 32_768 ||
+        batch.some((file) => !/^[\w./-]+$/.test(file) || file.includes('..'))
+      ) {
+        patterns.push(...batch)
+      } else {
+        patterns.push(`${root}{${choices}}`)
+      }
+    }
+  }
+  return patterns
 }

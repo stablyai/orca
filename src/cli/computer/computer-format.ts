@@ -45,7 +45,8 @@ export function formatGetAppState(result: ComputerSnapshotResult): string {
   ].join('\n')
 }
 
-export function prepareComputerCliJsonResult<TResult>(
+/** Moves a computer result's inline screenshot into a temp file the caller can open, leaving its path. */
+export function saveComputerCliScreenshot<TResult>(
   response: RuntimeRpcSuccess<TResult>
 ): RuntimeRpcSuccess<TResult> {
   const record = response as RuntimeRpcSuccess<TResult> & {
@@ -155,14 +156,16 @@ export function formatComputerAction(
 ): string {
   const path = result.action?.path ? ` via ${result.action.path}` : ''
   const verification = formatActionVerification(result.action)
+  const scrollPosition = formatActionScrollPosition(result.action)
   const followUpCommand = formatComputerFollowUpCommand(result, target)
   const unverified = result.action?.verification?.state !== 'verified'
   const outcome = unverified ? 'attempted' : 'completed'
-  const screenshotFailure = formatComputerActionScreenshotFailure(result)
+  const screenshotFailure =
+    formatComputerActionScreenshotFailure(result) || formatComputerActionScreenshotPath(result)
   const inspectTail = unverified
     ? 'Inspect with the command above or use the --json result before assuming it worked.'
     : 'Use the --json result or rerun state before choosing the next element index.'
-  return `${formatActionVerb(verb)} ${outcome}${path}${verification}; ${result.snapshot.elementCount} visible elements in current window.${screenshotFailure} Use \`${followUpCommand}\` to inspect. ${inspectTail}${result.snapshot.treeText ? `\n\n${result.snapshot.treeText}` : ''}`
+  return `${formatActionVerb(verb)} ${outcome}${path}${verification}${scrollPosition}; ${result.snapshot.elementCount} visible ${result.snapshot.elementCount === 1 ? 'element' : 'elements'} in current window.${screenshotFailure} Use \`${followUpCommand}\` to inspect. ${inspectTail}${result.snapshot.treeText ? `\n\n${result.snapshot.treeText}` : ''}`
 }
 
 function formatComputerFollowUpCommand(
@@ -220,6 +223,34 @@ function formatActionVerification(action: ComputerActionMetadata | undefined): s
   return `, unverified (${verification.reason.replaceAll('_', ' ')})`
 }
 
+function formatActionScrollPosition(action: ComputerActionMetadata | undefined): string {
+  const position = action?.scrollPosition
+  if (!position || !Number.isFinite(position.before) || !Number.isFinite(position.after)) {
+    return ''
+  }
+  const [before, after] = formatScrollPositionPair(position.before, position.after)
+  return ` (${position.axis} ${before} -> ${after})`
+}
+
+function formatScrollPositionPair(before: number, after: number): [string, string] {
+  for (let decimals = 4; decimals <= 12; decimals += 1) {
+    const formattedBefore = formatScrollPositionValue(before, decimals)
+    const formattedAfter = formatScrollPositionValue(after, decimals)
+    if (before === after || formattedBefore !== formattedAfter) {
+      return [formattedBefore, formattedAfter]
+    }
+  }
+  return [String(before), String(after)]
+}
+
+function formatScrollPositionValue(value: number, decimals: number): string {
+  if (Number.isInteger(value)) {
+    return String(value)
+  }
+  const formatted = value.toFixed(decimals).replace(/0+$/u, '').replace(/\.$/u, '')
+  return formatted === '-0' ? '0' : formatted
+}
+
 function formatComputerActionScreenshotFailure(result: ComputerActionResult): string {
   if (result.screenshotStatus.state !== 'failed') {
     return ''
@@ -227,10 +258,18 @@ function formatComputerActionScreenshotFailure(result: ComputerActionResult): st
   return ` Screenshot failed (${result.screenshotStatus.code}): ${result.screenshotStatus.message}.`
 }
 
+function formatComputerActionScreenshotPath(result: ComputerActionResult): string {
+  if (result.screenshotStatus.state !== 'captured' || !result.screenshot) {
+    return ''
+  }
+  const path = result.screenshot.path
+  return path ? ` Screenshot saved to ${path}.` : ' Screenshot captured but not saved to a file.'
+}
+
 function formatComputerScreenshotStatus(result: ComputerSnapshotResult): string {
   if (result.screenshotStatus.state === 'captured' && result.screenshot) {
     const bytes = result.screenshot.data
-      ? formatBase64PayloadByteCount(result.screenshot.data)
+      ? `${formatBase64PayloadByteCount(result.screenshot.data)}, not saved to a file`
       : `saved to ${result.screenshot.path ?? 'temporary file'}`
     const dimensions = `${result.screenshot.width}x${result.screenshot.height}`
     const scale = result.screenshot.scale
@@ -239,9 +278,10 @@ function formatComputerScreenshotStatus(result: ComputerSnapshotResult): string 
         ? `, scale ${formatComputerScreenshotScale(scale)}; coordinate x/y = screenshot pixels / ${formatComputerScreenshotScale(scale)}`
         : ''
     const engine = result.screenshotStatus.metadata?.engine
-    const detail = engine
-      ? `${result.screenshot.format}, ${bytes}, ${dimensions}${scaleDetail}, ${engine}`
-      : `${result.screenshot.format}, ${bytes}, ${dimensions}${scaleDetail}`
+    const detail =
+      engine && engine !== 'unknown'
+        ? `${result.screenshot.format}, ${bytes}, ${dimensions}${scaleDetail}, ${engine}`
+        : `${result.screenshot.format}, ${bytes}, ${dimensions}${scaleDetail}`
     return `Screenshot captured (${detail})`
   }
   if (result.screenshotStatus.state === 'skipped') {

@@ -3,6 +3,7 @@ import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import { useDetectedOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { TERMINAL_MAC_YEN_SETTING_ID } from './terminal-advanced-platform-search'
 import {
   SettingsRow,
@@ -40,23 +41,29 @@ export function TerminalMacKeyboardSection({
         title={t('auto.components.settings.TerminalPane.0a10420e1a', 'Option as Alt')}
         description={t(
           'auto.components.settings.TerminalPane.2561d3fc1b',
-          'Controls whether the macOS Option key sends Alt/Esc sequences or composes characters.'
+          'Use Option for Alt/Esc shortcuts or to type special characters.'
         )}
-        keywords={[
-          'terminal',
-          'option',
-          'alt',
-          'key',
-          'meta',
-          'compose',
-          'mac',
-          'macos',
-          'keyboard',
-          'german',
-          'international',
-          'readline',
-          'ghostty'
-        ]}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.b37edfc65a', 'option'],
+            ['auto.components.settings.terminal.search.c4427dc5ff', 'alt'],
+            ['auto.components.settings.terminal.search.38f1b4f4cb', 'key'],
+            ['auto.components.settings.terminal.search.7ace5beec9', 'meta'],
+            ['auto.components.settings.terminal.search.983d45cf4c', 'compose'],
+            ['auto.components.settings.terminal.search.1ab57a0fbd', 'mac'],
+            ['auto.components.settings.terminal.search.d8d6f7a3c5', 'macos'],
+            ['auto.components.settings.terminal.search.abaa24752d', 'keyboard'],
+            ['auto.components.settings.terminal.search.dd4f6cb541', 'german'],
+            ['auto.components.settings.terminal.search.b3b94cfcb5', 'international'],
+            [
+              'auto.components.settings.terminal.search.fae142a354',
+              'readline',
+              { aliases: ['ghostty'] }
+            ]
+          ],
+          t
+        )}
       >
         <SettingsRow
           alignTop
@@ -87,11 +94,12 @@ export function TerminalMacKeyboardSection({
                     ),
             t(
               'settings.terminal.optionShortcutHint',
-              'Choose Both for Option shortcuts, Off for accents and symbols, or Left/Right to use one Option key for each.'
+              'Choose Both for shortcuts, Off for symbols, or Left or Right to split the two roles.'
             )
           ])}
           control={
             <SettingsSegmentedControl
+              wrap
               ariaLabel={t('auto.components.settings.TerminalPane.0a10420e1a', 'Option as Alt')}
               value={settings.terminalMacOptionAsAlt}
               onChange={(option) => updateSettings({ terminalMacOptionAsAlt: option })}
@@ -132,17 +140,20 @@ export function TerminalMacKeyboardSection({
           'auto.components.settings.TerminalPane.1c337bef4a',
           'Controls whether pressing the JIS Yen (¥) key sends a backslash (\\\\) instead.'
         )}
-        keywords={[
-          'terminal',
-          'yen',
-          'backslash',
-          'japanese',
-          'keyboard',
-          'mac',
-          'macos',
-          'jis',
-          'intl'
-        ]}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.9c35f56625', 'yen'],
+            ['auto.components.settings.terminal.search.98059d0944', 'backslash'],
+            ['auto.components.settings.terminal.search.24f7977756', 'japanese'],
+            ['auto.components.settings.terminal.search.abaa24752d', 'keyboard'],
+            ['auto.components.settings.terminal.search.1ab57a0fbd', 'mac'],
+            ['auto.components.settings.terminal.search.d8d6f7a3c5', 'macos'],
+            ['auto.components.settings.terminal.search.b495dc6a9f', 'jis'],
+            ['auto.components.settings.terminal.search.4cec42dbf7', 'intl']
+          ],
+          t
+        )}
       >
         <SettingsSwitchRow
           label={t(

@@ -1,0 +1,45 @@
+[data-imessage-setup] {
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
+
+  [data-slot='dialog-title'] {
+    font-size: 16px;
+    line-height: 20px;
+  }
+  [data-slot='dialog-description'] {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  [data-slot='dialog-header'] [data-size='lg'] {
+    width: 42px;
+    height: 42px;
+  }
+  [data-slot='dialog-footer'] button {
+    padding-inline: 15px;
+    font-size: 13px;
+  }
+  [data-slot='radio-group'] {
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  label + label {
+    position: relative;
+  }
+  label + label::before {
+    content: '';
+    position: absolute;
+    inset: -1px 14px auto;
+    border-top: 1px solid var(--border);
+  }
+  [data-slot='radio-group-item'] {
+    margin-top: 2px;
+    width: 15px;
+    height: 15px;
+    border-color: var(--muted-foreground);
+    &[data-state='checked'] {
+      border-color: var(--foreground);
+    }
+  }
+}

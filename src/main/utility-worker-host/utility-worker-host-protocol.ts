@@ -22,11 +22,13 @@ export type UtilityWorkerSpawn = {
   inProcessWorkerData?: Record<string, unknown>
   /** Where the worker logs sends big enough to take down a receiver; set only with log consent. */
   largeSendLog?: string
+  /** Optional per-worker reply relay budget when the host itself runs without a shared limit. */
+  relayBudgetBytes?: number
 }
 
 /** Main to host over the process channel; each spawn carries its worker's port and id. */
 export type UtilityWorkerHostRequest =
-  | ({ type: 'spawn'; id: number } & UtilityWorkerSpawn)
+  | ({ type: 'spawn'; id: number; backendOwned?: true } & UtilityWorkerSpawn)
   /** Bytes main may hold delivered but unconsumed; sent once, before any spawn. */
   | { type: 'budget'; bytes: number }
   /** Main consumed the reply relayed with this seq; on this channel, since a worker's port closes at exit. */
@@ -52,7 +54,10 @@ export type UtilityWorkerHostEvent =
 export type UtilityWorkerFailure = { name: string; message: string; code?: string }
 
 /** Consumer to worker, over the worker's own port. */
-export type UtilityWorkerPortRequest = { type: 'post'; message: unknown } | { type: 'terminate' }
+export type UtilityWorkerPortRequest =
+  | { type: 'start' }
+  | { type: 'post'; message: unknown }
+  | { type: 'terminate' }
 
 /**
  * Worker to consumer, over the worker's own port, so main can later hand a port to another
@@ -64,6 +69,8 @@ export type UtilityWorkerPortEvent =
   | { type: 'loaded' }
   /** `seq` on every chunk of a reply held against the relay budget; main acks it once consumed. */
   | { type: 'message'; bytes: Uint8Array; more: boolean; seq?: number }
+  /** UTF-8 JSON reply chunks used when the host runs in Bun AOT (`orca-runtime`) over IPC. */
+  | { type: 'json-message'; json: string; more: boolean; seq?: number }
   | { type: 'error'; error: UtilityWorkerFailure }
   | { type: 'exit'; code: number }
 

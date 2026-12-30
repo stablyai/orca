@@ -22,5 +22,4 @@ export type EditorFileTabProps = {
   onTogglePin: () => void
   dragData: TabDragItemData
   dropIndicator?: DropIndicator
-  includeTopTabBorder?: boolean
 }

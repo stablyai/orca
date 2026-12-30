@@ -16,7 +16,7 @@ import {
 type CodexAiVaultRuntimeHome = Pick<
   CodexRuntimeHomeService,
   | 'isHostSystemDefaultRealHomeSelected'
-  | 'resolveSelectedHostAccountCodexHomePathForResume'
+  | 'resolveSelectedHostAccountCodexHomePathForResumeAsync'
   | 'getHostCodexHomePathsForSessionDiscovery'
 >
 
@@ -53,8 +53,8 @@ export async function prepareCodexAiVaultSessionResume(
   const result = await prepareLegacySharedCodexSessionResume(args, {
     isHostSystemDefaultRealHomeSelected: () =>
       options.runtimeHome?.isHostSystemDefaultRealHomeSelected() === true,
-    getSelectedHostAccountCodexHomePath: () =>
-      options.runtimeHome?.resolveSelectedHostAccountCodexHomePathForResume() ?? null,
+    getSelectedHostAccountCodexHomePath: async () =>
+      (await options.runtimeHome?.resolveSelectedHostAccountCodexHomePathForResumeAsync()) ?? null,
     systemCodexHomePath: options.systemCodexHomePath
   })
   // Forks have no provider session to trigger spawn-time setup; ready retained row homes here.
@@ -82,7 +82,7 @@ async function readyForkLaunchHome(
     return
   }
   // Only a home this host lists that holds this rollout: the proof a resume needs before it pins one.
-  const home = resolveTrustedCodexSessionResumeHome({
+  const home = await resolveTrustedCodexSessionResumeHome({
     transcriptPath: args.filePath,
     trustedCodexHomes: trustedCodexResumeHomes(options.runtimeHome, getSystemCodexHomePath())
   })

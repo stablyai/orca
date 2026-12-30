@@ -1,6 +1,11 @@
 import React, { useState } from 'react'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -24,7 +29,7 @@ import {
   useGoogleHost
 } from './google-connect-client'
 import { useGoogleClientFile } from './use-google-client-file'
-import { useGoogleSignIn } from './use-google-sign-in'
+import { useGoogleSignIn, useGoogleSignInOpens } from './use-google-sign-in'
 
 /** No app on this host: a bot sets one up in its chat, or the person imports the team's file. */
 function NoApp({
@@ -70,7 +75,7 @@ function NoApp({
         </p>
       </div>
       {file.error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {file.error}
         </p>
       ) : null}
@@ -105,6 +110,7 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
   const [choices, setChoices] = useState<GoogleServiceChoice[]>(['gmail'])
   const signIn = useGoogleSignIn(target)
   const setup = useNewAppSetup(target, signIn)
+  const signInOpens = useGoogleSignInOpens(target)
   return (
     <div className="space-y-3">
       <p className="text-sm font-medium">
@@ -120,15 +126,21 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
       ) : (
         <div className="space-y-2">
           {signIn.state.kind === 'failed' ? (
-            <GoogleSignInFailed error={signIn.state.error} onNewApp={setup.newApp} />
+            <GoogleSignInFailed
+              error={signIn.state.error}
+              errorCode={signIn.state.errorCode}
+              onNewApp={setup.newApp}
+            />
           ) : null}
-          <Button
-            size="sm"
-            disabled={choices.length === 0}
-            onClick={() => void signIn.connect(choices)}
-          >
-            {t('bots.google.connect', 'Connect Google')}
-          </Button>
+          {signInOpens ? (
+            <Button
+              size="sm"
+              disabled={choices.length === 0}
+              onClick={() => void signIn.connect(choices)}
+            >
+              {t('bots.google.connect', 'Connect Google')}
+            </Button>
+          ) : null}
         </div>
       )}
       {setup.notices}
@@ -150,6 +162,7 @@ function AccountList({
   const intlLocale = useIntlLocale()
   const signIn = useGoogleSignIn(target)
   const setup = useNewAppSetup(target, signIn)
+  const signInOpens = useGoogleSignInOpens(target)
   const client = google.client
   // Absent from a host too old to keep a default, where a second account would break its calls.
   const defaultAccount = google.defaultAccount
@@ -160,7 +173,10 @@ function AccountList({
     void signIn.connect(services, account)
   return (
     <div className="space-y-3">
-      <div className="divide-y divide-border rounded-md border border-border">
+      <SettingsGroupInsetList
+        rowCount={google.accounts.length}
+        label={t('bots.google.title', 'Google')}
+      >
         {google.accounts.map((account) => (
           <GoogleAccountRow
             key={account.email}
@@ -170,10 +186,10 @@ function AccountList({
             isDefault={account.email === defaultAccount}
             nextDefault={nextDefault?.email ?? null}
             canSetDefault={canAdd}
-            signIn={connect}
+            signIn={signInOpens ? connect : null}
           />
         ))}
-      </div>
+      </SettingsGroupInsetList>
       {signIn.state.kind === 'waiting' ? (
         <GoogleSignInWaiting
           state={signIn.state}
@@ -181,13 +197,17 @@ function AccountList({
           onNewApp={setup.newApp}
         />
       ) : signIn.state.kind === 'failed' ? (
-        <GoogleSignInFailed error={signIn.state.error} onNewApp={setup.newApp} />
+        <GoogleSignInFailed
+          error={signIn.state.error}
+          errorCode={signIn.state.errorCode}
+          onNewApp={setup.newApp}
+        />
       ) : null}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 *:py-1">
         {canAdd ? (
           <GoogleUseAnotherAccountMenu
             disabled={signIn.state.kind === 'waiting'}
-            onSignIn={() => connect(googleSignInChoices(fallback))}
+            onSignIn={signInOpens ? () => connect(googleSignInChoices(fallback)) : undefined}
             onNewApp={setup.newApp}
           />
         ) : null}
@@ -262,14 +282,14 @@ export function GoogleAccountSettings({
   let body: React.ReactNode
   if (view.status === 'update-server') {
     body = (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {t('bots.google.updateServer', 'Update this server to connect Google.')}
       </p>
     )
   } else if (view.status === 'failed') {
     body = (
       <div className="flex items-center gap-3">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{view.error}</p>
+        <p className="min-w-0 flex-1 text-xs text-muted-foreground">{view.error}</p>
         <Button size="sm" variant="outline" onClick={() => void refreshGoogle(target)}>
           {t('bots.google.retry', 'Try again')}
         </Button>
@@ -285,7 +305,10 @@ export function GoogleAccountSettings({
   return (
     <section
       {...(noApp ? file.dropTarget : {})}
-      className="space-y-3 rounded-md outline-offset-4 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed data-[dragging=true]:outline-ring"
+      className={cn(
+        SETTINGS_GROUP_BLOCK_CLASS,
+        'outline-offset-4 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed data-[dragging=true]:outline-ring'
+      )}
     >
       {header}
       {body}

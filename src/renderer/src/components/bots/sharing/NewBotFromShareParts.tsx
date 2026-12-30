@@ -19,14 +19,22 @@ export function useShareOrigin(source: NewBotShareSource | undefined): string | 
 /** Back to the review the bot was made from. */
 export function NewBotShareBack({
   source,
+  onBack,
   disabled
 }: {
   source: NewBotShareSource
+  onBack?: () => void
   disabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={source.onBack}>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      disabled={disabled}
+      onClick={onBack ?? source.onBack}
+    >
       {t('bots.share.receive.back', 'Back')}
     </Button>
   )

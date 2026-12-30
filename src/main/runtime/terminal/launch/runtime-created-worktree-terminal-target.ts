@@ -1,19 +1,16 @@
 import type { Store } from '../../../persistence/loading-store/store'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { resolveWorktreeHostRouting } from '../../workspaces/catalog/worktree-launch-host-repo'
 import { isWorktreeMetaOwnedByRepo } from '../../../workspaces/catalog/worktree-metadata-ownership'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
-import { projectResolvedWorktreeLineage } from '../../../../shared/worktree/lineage/resolved-worktree-lineage'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
+import { projectResolvedWorktreeLineage } from '#shared/worktree/lineage/resolved-worktree-lineage'
 
 type CreationEvidenceStore = Pick<Store, 'getRepos' | 'getWorktreeMeta'> &
   Partial<Pick<Store, 'getWorktreeMetaForHost' | 'getAllWorktreeLineage'>>

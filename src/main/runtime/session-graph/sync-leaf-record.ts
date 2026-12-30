@@ -1,4 +1,4 @@
-import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING
@@ -75,4 +75,28 @@ export function buildSyncedLeafRecord(input: SyncLeafRecordInput): RuntimeLeafRe
     lastOscTitleAt,
     paneTitleUpdatedAt
   }
+}
+
+/** True when mounted/parked pane membership or PTY binding changed enough to move orchestration pane keys. */
+export function haveOrchestrationRelevantLeavesChanged(
+  previous: ReadonlyMap<string, RuntimeLeafRecord>,
+  next: ReadonlyMap<string, RuntimeLeafRecord>
+): boolean {
+  if (previous.size !== next.size) {
+    return true
+  }
+  for (const [key, leaf] of next) {
+    const prev = previous.get(key)
+    if (
+      !prev ||
+      prev.ptyId !== leaf.ptyId ||
+      prev.ptyGeneration !== leaf.ptyGeneration ||
+      prev.connected !== leaf.connected ||
+      prev.writable !== leaf.writable ||
+      prev.worktreeId !== leaf.worktreeId
+    ) {
+      return true
+    }
+  }
+  return false
 }

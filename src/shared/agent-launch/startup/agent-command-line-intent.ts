@@ -7,6 +7,7 @@ import {
   recognizeAgentProcessFromCommandLine,
   type RecognizedAgentProcess
 } from '../../agent-status/process/agent-process-recognition'
+import { POWERSHELL_PROGRAM_CALL_OPERATOR } from './powershell-call-operator'
 
 const SLEEP_PREFIX =
   /^[ \t]*(?:sleep|\/bin\/sleep|\/usr\/bin\/sleep)[ \t]+(?:\d+(?:\.\d+)?|\.\d+)[smhd]?[ \t]*&&[ \t]*/
@@ -16,7 +17,8 @@ export function extractAgentLaunchCommand(command: string): string {
   const prefix = command.slice(0, COMMAND_TOKEN_SCAN_MAX_CHARS)
   let offset = 0
   while (offset < prefix.length) {
-    const match = SLEEP_PREFIX.exec(prefix.slice(offset))
+    const rest = prefix.slice(offset)
+    const match = SLEEP_PREFIX.exec(rest) ?? POWERSHELL_PROGRAM_CALL_OPERATOR.exec(rest)
     if (!match) {
       break
     }

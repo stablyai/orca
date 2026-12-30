@@ -1,16 +1,17 @@
-import emojiShortcodes from 'emojibase-data/en/shortcodes/emojibase.json'
 import {
   getStandardEmojiShortcodeEntries,
-  setEmojiShortcodeDatasetLoader,
   type StandardEmojiShortcodeEntry
 } from '../../../../../shared/text/emoji-shortcode-catalog'
-
-// Keep transforms synchronous with eager catalog data; lazy loading once persisted literal :wink: during its unresolved window.
-setEmojiShortcodeDatasetLoader(() => emojiShortcodes)
+import { isWorkspaceEmojiShortcodeDatasetLoaded } from './workspace-emoji-shortcode-dataset'
 
 export type ActiveWorkspaceEmojiShortcode = {
   end: number
   query: string
+  start: number
+}
+
+export type WorkspaceEmojiShortcodeRange = {
+  end: number
   start: number
 }
 
@@ -51,7 +52,7 @@ export function searchWorkspaceEmojiShortcodes(
   limit = 8
 ): StandardEmojiShortcodeEntry[] {
   const normalizedQuery = query.trim().toLowerCase()
-  if (!normalizedQuery || limit <= 0) {
+  if (!normalizedQuery || limit <= 0 || !isWorkspaceEmojiShortcodeDatasetLoaded()) {
     return []
   }
 
@@ -99,23 +100,56 @@ export function getActiveWorkspaceEmojiShortcode(
   }
 }
 
-export function replaceCompletedWorkspaceEmojiShortcode(
+/** The shortcode, colons included, that ends at the caret. */
+export function completedWorkspaceEmojiShortcodeAt(
   value: string,
   cursor: number | null
-): WorkspaceEmojiReplacement | null {
+): WorkspaceEmojiShortcodeRange | null {
   if (cursor === null || cursor < 0 || cursor > value.length) {
     return null
   }
   const match = value.slice(0, cursor).match(/(^|\s):([a-z0-9_+-]{1,40}):$/i)
-  if (!match) {
+  return match ? { start: cursor - match[2].length - 2, end: cursor } : null
+}
+
+export function replaceCompletedWorkspaceEmojiShortcode(
+  value: string,
+  cursor: number | null
+): WorkspaceEmojiReplacement | null {
+  const completed = completedWorkspaceEmojiShortcodeAt(value, cursor)
+  return completed && replaceWorkspaceEmojiShortcodes(value, [completed], cursor)
+}
+
+/** Replaces the shortcodes at `ranges`, in order, keeping the caret beside the same text. */
+export function replaceWorkspaceEmojiShortcodes(
+  value: string,
+  ranges: readonly WorkspaceEmojiShortcodeRange[],
+  cursor: number | null = null
+): WorkspaceEmojiReplacement | null {
+  if (ranges.length === 0 || !isWorkspaceEmojiShortcodeDatasetLoaded()) {
     return null
   }
-  const suggestion = exactShortcodeIndex().get(match[2].toLowerCase())
-  if (!suggestion) {
-    return null
+  let nextValue = value
+  let nextCursor = cursor ?? value.length
+  let shift = 0
+  for (const range of ranges) {
+    const shortcode = value.slice(range.start + 1, range.end - 1).toLowerCase()
+    const emoji = exactShortcodeIndex().get(shortcode)?.emoji
+    if (!emoji) {
+      continue
+    }
+    const start = range.start + shift
+    const end = range.end + shift
+    const delta = emoji.length - (end - start)
+    if (nextCursor >= end) {
+      nextCursor += delta
+    } else if (nextCursor > start) {
+      nextCursor = start + emoji.length
+    }
+    nextValue = `${nextValue.slice(0, start)}${emoji}${nextValue.slice(end)}`
+    shift += delta
   }
-  const start = cursor - match[2].length - 2
-  return replaceWorkspaceEmojiRange(value, start, cursor, suggestion.emoji)
+  return nextValue === value ? null : { value: nextValue, cursor: nextCursor }
 }
 
 export function applyWorkspaceEmojiSuggestion(

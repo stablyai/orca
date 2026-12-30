@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import {
   acknowledgePRCommentsAfterAiLaunch,
@@ -6,9 +7,6 @@ import {
   setPendingPRCommentAiAck,
   takePendingPRCommentAiAck
 } from '../comments/pr-comments-ai-launch-ack'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelReviewDataState } from '../review-data/use-checks-panel-review-data'
-import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
 import { buildSnapshottedThreadResolver } from '../comments/pr-comment-snapshotted-thread-resolver'
 import { markPRCommentThreadResolved } from '@/lib/source-control/review/comments/pr-comment-thread-resolution'
 import { resolveGitLabMRDiscussionForChecks } from '../review-data/gitlab-review-client'
@@ -17,37 +15,31 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksAgentComposerState } from '../panel/panel-state-types'
 import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelAiAcknowledgementInput = Pick<
-  ChecksPanelControllerState,
-  | 'asyncResultKeyRef'
-  | 'claimedCommentResolutionRef'
-  | 'commentsSelectionClearTokenRef'
-  | 'pendingCommentResolutionRef'
-  | 'resolveReviewThread'
-  | 'setCommentResolutionAckBusyNow'
-  | 'setComments'
-  | 'setCommentsSelectionClearRequest'
-  | 'commentResolutionLaunchAcceptedRef'
-> &
-  Pick<ChecksPanelReviewDataState, 'fetchComments'> &
-  Pick<ChecksPanelPollingState, 'fetchGitLabDetails'>
-
-export function useChecksPanelAiAcknowledgement(model: ChecksPanelAiAcknowledgementInput) {
+export function useChecksPanelAiAcknowledgement({
+  commentsRead,
+  readTracking,
+  agentLaunch,
+  polling,
+  reviewData
+}: Pick<
+  ChecksPanelGroups,
+  'commentsRead' | 'readTracking' | 'agentLaunch' | 'polling' | 'reviewData'
+>) {
   const t = useTranslate()
+  const { commentsSelectionClearTokenRef, setComments, setCommentsSelectionClearRequest } =
+    commentsRead
+  const { asyncResultKeyRef } = readTracking
   const {
-    asyncResultKeyRef,
     claimedCommentResolutionRef,
-    commentsSelectionClearTokenRef,
-    fetchComments,
-    fetchGitLabDetails,
     pendingCommentResolutionRef,
-    resolveReviewThread,
     setCommentResolutionAckBusyNow,
-    setComments,
-    setCommentsSelectionClearRequest,
     commentResolutionLaunchAcceptedRef
-  } = model
+  } = agentLaunch
+  const { resolveReviewThread } = appStoreActions
+  const { fetchGitLabDetails } = polling
+  const { fetchComments } = reviewData
   const clearSentCommentSelection = useCallback(
     (reviewContextKey: string): void => {
       clearPRCommentsListSelection(reviewContextKey)
@@ -193,9 +185,6 @@ export function useChecksPanelAiAcknowledgement(model: ChecksPanelAiAcknowledgem
     }
   }
   return {
-    clearSentCommentSelection,
-    refreshCommentsAfterBulkResolve,
-    resolveSelectedThreadsAfterLaunch,
     commentLaunchCallbacks
   }
 }

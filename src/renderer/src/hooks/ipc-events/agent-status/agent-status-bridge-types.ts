@@ -1,5 +1,6 @@
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
+import type { createMissedAgentPanes } from './agent-status-missed-panes'
 import type { AgentStatusPaneRoutingIndex } from './agent-status-pane-routing-index'
 
 export type PendingAgentStatusEvent = {
@@ -7,6 +8,8 @@ export type PendingAgentStatusEvent = {
   firstSeenAt: number
   replay: boolean
 }
+
+export type MissedAgentPanes = ReturnType<typeof createMissedAgentPanes>
 
 export type AgentStatusApplyResult = 'applied' | 'pending' | 'dropped'
 
@@ -39,4 +42,5 @@ export type AgentStatusEventApplicatorArgs = {
   pendingAgentStatusEvents: PendingAgentStatusEvent[]
   transientClearWatermarkByConnectionId: Map<string, number>
   enqueuePendingAgentStatus: (data: AgentStatusIpcPayload, options?: { replay?: boolean }) => void
+  missedPanes: Pick<MissedAgentPanes, 'note' | 'settled'>
 }

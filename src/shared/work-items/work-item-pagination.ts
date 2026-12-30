@@ -34,3 +34,16 @@ export function getWorkItemCountedTotalPages(
     0
   )
 }
+
+/** Each repo is paged separately, so one full repo can have more rows even when the merged page is short. */
+export function hasRepoWithFullPage(rowRepoIds: readonly string[], perRepoLimit: number): boolean {
+  const rowsByRepo = new Map<string, number>()
+  for (const repoId of rowRepoIds) {
+    const rows = (rowsByRepo.get(repoId) ?? 0) + 1
+    if (rows >= perRepoLimit) {
+      return true
+    }
+    rowsByRepo.set(repoId, rows)
+  }
+  return false
+}

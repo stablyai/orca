@@ -10,8 +10,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
 import {
@@ -132,6 +132,54 @@ describe('WSL move orchestrator sidecar', () => {
 
     expect(stateOf(orchestrator, 'Ubuntu-A')).toEqual({ kind: 'pending' })
     expect(distrosOnDisk(path)[wslMoveJournalKey('Ubuntu-A')].state).toEqual({ kind: 'pending' })
+  })
+
+  it('keeps why a host did not connect across a restart', () => {
+    const state = {
+      kind: 'backoff',
+      nextAttemptAt: 5,
+      reason: 'wsl_move_host_unavailable',
+      error: 'no server'
+    } as const
+    createWslMoveOrchestratorStore(userDataPath).save(
+      new Map([[wslMoveJournalKey('Ubuntu'), { ...declined('Ubuntu'), state }]])
+    )
+    expect(stateOf(start(), 'Ubuntu')).toEqual(state)
+  })
+
+  it('keeps what the user has to save before a refused move can go, across a restart', async () => {
+    const first = start()
+    vi.mocked(ports.preview).mockResolvedValue({
+      outcome: 'refused',
+      code: 'wsl_move_scope_changed',
+      detail: 'unsaved-text-not-kept'
+    })
+    await first.trigger('Ubuntu', 'connect')
+    first.dispose()
+    expect(start().list()[0]?.state).toMatchObject({
+      kind: 'backoff',
+      detail: 'unsaved-text-not-kept'
+    })
+  })
+
+  it.each([
+    ['of an older build, without reasons', undefined, undefined],
+    ['with its reasons', { p: 'no_shell' }, { p: 'no_shell' }],
+    ["with a newer build's reason", { p: 'no_shell', q: 'from_a_newer_build' }, { p: 'no_shell' }]
+  ])('keeps a waiting move %s', (_name, causes, read) => {
+    const blocker = { kind: 'unverifiable', ids: ['p'], actions: ['wait', 'skip-project'] }
+    const record = {
+      ...declined('Ubuntu'),
+      state: { kind: 'deferred', blockers: [{ ...blocker, causes }], rechecks: 1 }
+    }
+    const key = wslMoveJournalKey('Ubuntu')
+    writeFileSync(path, JSON.stringify({ version: 1, distros: { [key]: record } }))
+    const loaded = createWslMoveOrchestratorStore(userDataPath).load()
+    expect(loaded.kind === 'readable' && loaded.records.get(key)?.state).toEqual({
+      kind: 'deferred',
+      blockers: [{ ...blocker, causes: read }],
+      rechecks: 1
+    })
   })
 
   it("leaves a newer build's sidecar in place and moves nothing on its own", async () => {

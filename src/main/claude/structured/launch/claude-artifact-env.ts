@@ -1,15 +1,19 @@
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../../../shared/shell/launch/environment-overlay'
+
 const CLAUDE_ARTIFACT_ENV = 'CLAUDE_CODE_ARTIFACT'
 
-// SDK entrypoints hide Claude's Artifact tools unless this is set; a user value still wins,
-// matched case-insensitively on Windows, where claude_code_artifact=0 is the same opt-out.
-export function withClaudeArtifactDefault(
+// Chats get Claude's Artifact tools unless told otherwise, so off is sent too. Only the user's
+// per-agent environment outranks the setting: an inherited value can be a parent chat's own.
+export function withClaudeArtifactChoice(
   env: Record<string, string>,
+  configured: Readonly<Record<string, string>> | undefined,
+  enabled: boolean,
   platform: NodeJS.Platform = process.platform
 ): Record<string, string> {
-  const chosen = Object.keys(env).some(
-    (key) =>
-      key === CLAUDE_ARTIFACT_ENV ||
-      (platform === 'win32' && key.toUpperCase() === CLAUDE_ARTIFACT_ENV)
-  )
-  return chosen ? env : { ...env, [CLAUDE_ARTIFACT_ENV]: '1' }
+  return readEnvironmentVariable(configured ?? {}, CLAUDE_ARTIFACT_ENV, platform) !== undefined
+    ? env
+    : overlayEnvironmentVariables(env, { [CLAUDE_ARTIFACT_ENV]: enabled ? '1' : '0' }, platform)
 }

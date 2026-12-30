@@ -3,22 +3,21 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  countPerFile,
+  describeCounts,
+  isProductTypeScriptPath,
+  readTrackedSourcesMatching,
+  runStrictCheck
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Clients read a chat card only through the shared readers (nativeChatBotCardOf,
 // nativeChatBotMessageCardOf), so a new card can't reach one platform and not the other.
 
-const BASELINE_PATH = 'config/bot-card-field-reader-baseline.txt'
 const FIELDS_PATH = 'src/shared/native-chat/bot-cards/native-chat-bot-card-fields.ts'
 // The declarations whose properties are the guarded card fields.
 const FIELD_TYPES = ['NativeChatBotCardFieldValues', 'NativeChatBotMessageCardFieldValues']
 const SCAN_ROOTS = ['src/renderer/src', 'mobile/src']
-const HEADER = [
-  '# Direct reads of a chat card field (block.botRequest, message.toolAdded, ...) per client file.',
-  '# This is a RATCHET: counts may only go DOWN. Read cards with nativeChatBotCardOf or',
-  '# nativeChatBotMessageCardOf (src/shared/native-chat/bot-cards/native-chat-bot-card-kind.ts).',
-  '# Prune after a fix: pnpm check:bot-card-field-reader-ratchet --prune'
-]
 
 /** The guarded field names, read from their declaration so a new field is guarded at once. */
 export function readCardFields(root = process.cwd()) {
@@ -45,14 +44,7 @@ export function readCardFields(root = process.cwd()) {
 }
 
 function isScannedPath(rel) {
-  return (
-    SCAN_ROOTS.some((root) => rel.startsWith(`${root}/`)) &&
-    /\.(ts|tsx)$/.test(rel) &&
-    !/\.(test|spec)\.tsx?$/.test(rel) &&
-    !/(?:^|[/.-])(?:test-fixture|test-support|test-harness|fixtures?)(?:[/.-]|$)|__fixtures__/.test(
-      rel
-    )
-  )
+  return SCAN_ROOTS.some((root) => rel.startsWith(`${root}/`)) && isProductTypeScriptPath(rel)
 }
 
 // `window.api.googleSetup` is the preload bridge, not a card.
@@ -162,33 +154,22 @@ export function countCardFieldReads(fileName, text, fields) {
 
 export function collectBotCardFieldReads(root = process.cwd()) {
   const fields = readCardFields(root)
-  const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
-    const count = countCardFieldReads(rel, source, fields)
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
-}
-
-export function main(root = process.cwd(), arg = undefined) {
-  return runCountRatchet(
-    {
-      name: 'bot-card-field-reader',
-      baselinePath: BASELINE_PATH,
-      header: HEADER,
-      collect: collectBotCardFieldReads,
-      unit: 'direct card field read(s)',
-      fix: [
-        'Read the card with nativeChatBotCardOf or nativeChatBotMessageCardOf (src/shared/native-chat/bot-cards/native-chat-bot-card-kind.ts).'
-      ]
-    },
-    root,
-    arg
+  return countPerFile(
+    readTrackedSourcesMatching(root, SCAN_ROOTS, [...fields], isScannedPath),
+    (source, rel) => countCardFieldReads(rel, source, fields)
   )
 }
 
+export function main(root = process.cwd()) {
+  return runStrictCheck({
+    name: 'bot-card-field-reader',
+    violations: describeCounts(collectBotCardFieldReads(root), 'direct card field read(s)'),
+    fix: [
+      'Read the card with nativeChatBotCardOf or nativeChatBotMessageCardOf (src/shared/native-chat/bot-cards/native-chat-bot-card-kind.ts).'
+    ]
+  })
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main(process.cwd(), process.argv[2]))
+  process.exit(main())
 }

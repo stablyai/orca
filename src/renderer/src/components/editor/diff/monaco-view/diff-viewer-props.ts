@@ -5,10 +5,13 @@ export type DiffViewerProps = {
   modelKey: string
   /** Open-file ID that owns the models, so closing the file releases every view scope. */
   modelOwnerKey?: string
+  /** Pane scope ID for pendingEditorFocusRequest matching; distinct from composite modelKey. */
+  viewStateId?: string
   originalModelKey?: string
   modifiedModelKey?: string
   originalContent: string
   modifiedContent: string
+  savedContent?: string
   language: string
   filePath: string
   relativePath: string
@@ -31,4 +34,6 @@ export type DiffViewerProps = {
   largeDiffRenderLimit?: LargeDiffRenderLimit
   // Render-limited IPC bodies are blank placeholders, never saveable drafts.
   largeDiffSaveContentAvailable?: boolean
+  /** Dispose the synthetic Monaco model pair on unmount for transient dialogs not owned by openFiles. */
+  disposeModelsOnUnmount?: boolean
 }

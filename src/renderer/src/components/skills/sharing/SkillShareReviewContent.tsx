@@ -139,22 +139,30 @@ function publishingPhaseLabel(
 
 /** Keep upload progress beside the initiating button, outside the scrolling review. */
 export function SkillSharePublishProgress({
-  progress,
-  progressPercent
+  progress
 }: {
   progress: SkillShareProgress | null
-  progressPercent: number
 }): React.JSX.Element {
   const t = useTranslate()
   const settled = progress?.phase === 'finalizing' || progress?.phase === 'publishing'
-  const value = settled ? 100 : progressPercent
   return (
     <section className="space-y-2" aria-live="polite">
       <div className="flex justify-between text-xs text-muted-foreground">
         <span id="skill-share-progress-label">{publishingPhaseLabel(progress, t)}</span>
-        <span>{`${value}%`}</span>
+        {settled ? <span>100%</span> : null}
       </div>
-      <Progress aria-labelledby="skill-share-progress-label" value={value} />
+      {settled ? (
+        <Progress aria-labelledby="skill-share-progress-label" value={100} />
+      ) : (
+        // Why: no mainSessionFetch transport reports upload progress, so uploading is indeterminate.
+        <div
+          role="progressbar"
+          aria-labelledby="skill-share-progress-label"
+          className="relative h-2 w-full overflow-hidden rounded-full bg-primary/20"
+        >
+          <div className="h-full w-2/5 animate-[skill-update-slide_1.35s_ease-in-out_infinite] rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40" />
+        </div>
+      )}
     </section>
   )
 }
@@ -162,18 +170,16 @@ export function SkillSharePublishProgress({
 export function SkillSharePublishedLink({
   shareUrl,
   packageDigest,
-  onCopy,
   onManageLinks
 }: {
   shareUrl: string
   packageDigest: string
-  onCopy: () => void
   onManageLinks: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="space-y-3">
-      <ShareLinkCopyRow url={shareUrl} onCopy={onCopy} />
+      <ShareLinkCopyRow url={shareUrl} />
       <p className="font-mono text-[11px] text-muted-foreground" title={packageDigest}>
         {t('auto.components.skills.SkillShareReviewContent.b3b1d4b911', 'SHA-256')}{' '}
         {shortDigest(packageDigest)}

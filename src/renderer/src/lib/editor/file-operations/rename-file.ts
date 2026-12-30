@@ -1,25 +1,21 @@
 import { toast } from 'sonner'
 import { basename, dirname, joinPath } from '@/lib/path'
-import { commitFileExplorerOp } from '@/components/right-sidebar/file-explorer/mutations/fileExplorerUndoRedo'
+import {
+  commitFileExplorerOp,
+  startFileExplorerOp
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
-import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import { translate } from '@/i18n/i18n'
-
-/** Strip ipcRenderer.invoke’s remote-method wrapper so toasts show the underlying error. */
-export function extractIpcErrorMessage(err: unknown, fallback: string): string {
-  if (!(err instanceof Error)) {
-    return fallback
-  }
-  const match = err.message.match(/Error invoking remote method '[^']*': (?:Error: )?(.+)/)
-  return match ? match[1] : err.message
-}
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type RenameFileArgs = {
   oldPath: string
+  /** A changed name from renamedFileName. */
   newName: string
   worktreeId: string
   worktreePath: string
@@ -29,35 +25,28 @@ type RenameFileArgs = {
   documentScoped?: boolean
 }
 
-/** Share explorer/editor rename transactions, undo/redo and unwrapped IPC errors; the move coordinator owns quiesce/rename/rekey and unchanged names no-op. */
+/** Share explorer/editor rename transactions, undo/redo and unwrapped IPC errors; the move coordinator owns quiesce/rename/rekey. */
 export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
   const { oldPath, newName, worktreeId, worktreePath, refreshDir } = args
-  const trimmed = newName.trim()
-  if (!trimmed) {
-    return
-  }
-  const existingName = basename(oldPath)
-  if (trimmed === existingName) {
-    return
-  }
   const parentDir = dirname(oldPath)
-  const newPath = joinPath(parentDir, trimmed)
-  const operationGuard = captureFileExplorerOperationGuard(
-    worktreeId,
-    args.operationOwner ?? getFileExplorerOperationOwner(worktreeId)
-  )
-  const operationRoute = operationGuard.route
-  const fileContext = {
-    target: operationRoute.target,
-    worktreeId,
-    worktreePath,
-    connectionId: operationRoute.connectionId,
-    expectedExecutionHostId: operationRoute.expectedExecutionHostId,
-    expectedSshTargetId: operationRoute.expectedSshTargetId,
-    expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
-  }
+  const newPath = joinPath(parentDir, newName)
+  const started = startFileExplorerOp()
 
   try {
+    const operationGuard = captureFileExplorerOperationGuard(
+      worktreeId,
+      args.operationOwner ?? getFileExplorerOperationOwner(worktreeId)
+    )
+    const operationRoute = operationGuard.route
+    const fileContext = {
+      target: operationRoute.target,
+      worktreeId,
+      worktreePath,
+      connectionId: operationRoute.connectionId,
+      expectedExecutionHostId: operationRoute.expectedExecutionHostId,
+      expectedSshTargetId: operationRoute.expectedSshTargetId,
+      expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
+    }
     operationGuard.assertCurrent()
     await executeOpenEditorPathMove({
       context: fileContext,
@@ -67,7 +56,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
       worktreePath,
       documentScoped: args.documentScoped
     })
-    commitFileExplorerOp({
+    commitFileExplorerOp(started, {
       undo: async () => {
         operationGuard.assertCurrent()
         await executeOpenEditorPathMove({
@@ -99,13 +88,15 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
     })
   } catch (err) {
     toast.error(
-      extractIpcErrorMessage(
+      stripIpcInvokeWrapper(
         err,
         translate('components.toastFallbacks.fileRenameFailed', "Failed to rename '{{name}}'.", {
-          name: existingName
+          name: basename(oldPath)
         })
       )
     )
+  } finally {
+    started.end()
   }
   if (refreshDir) {
     await refreshDir(parentDir)

@@ -26,32 +26,71 @@ function ThemeStepHarness({ initialTheme }: { initialTheme: GlobalSettings['them
   )
 }
 
+const seedWithoutGhostty = () => {
+  seedPluginThemes()
+  window.api.settings.previewGhosttyImport = async () => ({
+    found: false,
+    diff: {},
+    unsupportedKeys: []
+  })
+}
+
 export const darkMode = defineFixture({
   width: 1036,
-  setup: seedPluginThemes,
+  setup: seedWithoutGhostty,
   render: () => <ThemeStepHarness initialTheme="dark" />
 })
 
 export const systemNarrow = defineFixture({
   width: 760,
-  setup: seedPluginThemes,
+  setup: seedWithoutGhostty,
   render: () => <ThemeStepHarness initialTheme="system" />
 })
 
-const pickLook = (id: string) => (frame: HTMLElement) => {
-  frame.querySelector<HTMLElement>(`[data-theme-look="${id}"]`)?.click()
+const pickLook = (id: string) => async (frame: HTMLElement) => {
+  const card = frame.querySelector<HTMLElement>(`[data-theme-look="${id}"]`)
+  if (!card) {
+    throw new Error(`Missing theme look: ${id}`)
+  }
+  card.click()
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  if (card.getAttribute('aria-pressed') !== 'true') {
+    throw new Error(`Theme look was not selected: ${id}`)
+  }
+  card.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
 }
 
 export const pickedPalette = defineFixture({
   width: 1036,
-  setup: seedPluginThemes,
+  setup: seedWithoutGhostty,
   interact: pickLook('terminal:Dracula'),
   render: () => <ThemeStepHarness initialTheme="dark" />
 })
 
 export const pickedPluginLight = defineFixture({
   width: 1036,
-  setup: seedPluginThemes,
+  setup: seedWithoutGhostty,
   interact: pickLook('plugin:stablyai.orca-github-vscode-theme/github-light-default'),
   render: () => <ThemeStepHarness initialTheme="light" />
+})
+
+export const systemWithGhostty = defineFixture({
+  width: 1036,
+  setup: () => {
+    seedPluginThemes()
+    // Ghostty discovery only runs on macOS; pin the platform so non-Mac hosts capture the row too.
+    if (!navigator.userAgent.includes('Mac')) {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: `${navigator.userAgent} (Macintosh; Intel Mac OS X 14_0)`,
+        configurable: true
+      })
+    }
+    window.api.settings.previewGhosttyImport = async () => ({
+      found: true,
+      configPath: '/Users/preview/.config/ghostty/config',
+      diff: { terminalThemeDark: 'Dracula' },
+      unsupportedKeys: []
+    })
+  },
+  render: () => <ThemeStepHarness initialTheme="system" />
 })

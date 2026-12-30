@@ -3,7 +3,7 @@ import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshReason,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   deliverablePRBranchOutcome,
   type PRBranchReadResult,

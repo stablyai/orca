@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { lstatBigInt, rename } from '../../filesystem/asar-transparent-fs'
 import { removeHostTree, toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { describeRemovalFailure } from '../../filesystem/host-tree-removal-failure'
-import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/removal'
+import {
+  differentCheckoutAtPathError,
+  PARTIAL_WORKTREE_REMOVAL_WARNING
+} from '../../../shared/worktree/removal/removal'
+import { errorMessage } from '#shared/errors/error-message'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
@@ -11,9 +15,6 @@ export const WORKTREE_TRASH_SIBLING_PREFIX = '.orca-trash-'
 export const WORKTREE_TRASH_SIBLING_PATTERN =
   /^\.orca-trash-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const WORKTREE_TRASH_ROLLBACK_MARKER = '-orca-restored-'
-
-// Process-lifetime safety net if both rollback and non-trash rescue renames fail.
-export const protectedRollbackPaths = new Set<string>()
 
 export type WorktreeTrashRenameVerification = {
   expectedRoot?: string
@@ -25,6 +26,22 @@ export function isWorktreeTrashPath(targetPath: string): boolean {
   return WORKTREE_TRASH_SIBLING_PATTERN.test(pathOps.basename(targetPath))
 }
 
+export function movedCheckoutMessage(message: string): string {
+  return message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)
+    ? message
+    : `${PARTIAL_WORKTREE_REMOVAL_WARNING} ${message}`
+}
+
+export function movedCheckoutError(error: unknown): Error {
+  const message = movedCheckoutMessage(errorMessage(error))
+  if (error instanceof Error && message === error.message) {
+    return error
+  }
+  return Object.assign(new Error(message, { cause: error }), {
+    code: getErrorCode(error)
+  })
+}
+
 export async function removeWorktreeTrashPath(
   trashPath: string,
   signal?: AbortSignal
@@ -32,7 +49,11 @@ export async function removeWorktreeTrashPath(
   if (!isWorktreeTrashPath(trashPath)) {
     throw new Error(`Refusing to delete non-trash worktree path: ${trashPath}`)
   }
-  await removeHostTree(trashPath, { signal })
+  try {
+    await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
+  } catch (error) {
+    throw signal?.aborted ? error : movedCheckoutError(error)
+  }
 }
 
 export function createWorktreeTrashSiblingPath(worktreePath: string): string {
@@ -99,9 +120,6 @@ export async function renameDirectoryToWorktreeTrash(
   if (stats.isSymbolicLink() || !stats.isDirectory()) {
     throw new Error(`Refusing to delete unregistered worktree path: ${worktreePath}`)
   }
-  if (isWorktreeTrashPath(worktreePath)) {
-    return worktreePath
-  }
   if (verify && !(await verifyCheckoutIdentity(worktreePath, worktreePath, verify))) {
     return null
   }
@@ -133,13 +151,7 @@ export async function renameDirectoryToWorktreeTrash(
           pathOps.dirname(normalized),
           `${pathOps.basename(normalized)}${WORKTREE_TRASH_ROLLBACK_MARKER}${randomUUID()}`
         )
-        const rescued = await rename(hostTrash, toHostRemovalPath(rescuedPath)).then(
-          () => true,
-          () => false
-        )
-        if (!rescued) {
-          protectedRollbackPaths.add(hostTrash)
-        }
+        await rename(hostTrash, toHostRemovalPath(rescuedPath)).catch(() => {})
       }
       throw error
     }

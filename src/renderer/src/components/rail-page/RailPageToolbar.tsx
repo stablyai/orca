@@ -130,7 +130,7 @@ function ViewLabel({
 /**
  * Views of one list (radio semantics, stock ToggleGroup). Arrows move focus only; Enter/Space/click selects, so
  * arrowing never fires a provider fetch. With nothing selected the group itself is the tab stop.
- * Radix emits '' when the active item is pressed again; that is a re-press, never "no view" (D1 R3).
+ * Radix emits '' when the active item is pressed again; that is a re-press, never "no view".
  */
 export function RailPageViews<T extends string>({
   label,
@@ -220,7 +220,7 @@ export type RailPageNavItem = {
   itemProps?: Record<`data-${string}`, string>
 }
 
-/** Page locations with history (Automations / Runs): buttons with aria-current, no roving (D1 B2). */
+/** Page locations with history (Automations / Runs): buttons with aria-current, no roving. */
 export function RailPageNav({
   label,
   items
@@ -240,7 +240,9 @@ export function RailPageNav({
           className={cn(
             toggleVariants({ variant: 'default', size: 'sm' }),
             'w-auto min-w-0 shrink-0',
-            RAIL_UNDERLINE_ITEM_CLASS
+            RAIL_UNDERLINE_ITEM_CLASS,
+            // Sits inside the band: with no rule beneath to overlap, the views scroller would clip a hanging pixel.
+            'after:bottom-0'
           )}
           {...item.itemProps}
         >

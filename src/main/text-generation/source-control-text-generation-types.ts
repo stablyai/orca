@@ -55,6 +55,7 @@ export type TextGenerationOperation =
   | 'conversation-name'
   | 'bot-suggestions'
   | 'dictation-cleanup'
+  | 'prompt-suggestion'
 
 export type CommitMessageGenerationTarget =
   | { kind: 'local'; cwd: string; env?: NodeJS.ProcessEnv; wslDistro?: string; laneId?: string }
@@ -79,19 +80,20 @@ export type InternalTextGenerationResult =
     } & TextGenerationFailureFields)
 
 export type GenerateBranchNameResult =
-  | { success: true; slug: string; agentLabel?: string }
-  | {
+  | { success: true; slug: string; rawOutput: string; agentLabel?: string }
+  | ({
       success: false
-      error: string
       canceled?: boolean
       failureOutput?: AgentGenerationFailureOutput
-    }
+    } & TextGenerationFailureFields)
 
 export type GenerateConversationNameResult =
   | { success: true; name: string; agentLabel?: string }
   | {
       success: false
       error: string
+      /** A chat-naming or text-generation code; `error` stays English for older clients. */
+      errorCode?: string
       canceled?: boolean
       failureOutput?: AgentGenerationFailureOutput
     }
@@ -109,6 +111,8 @@ export type SpawnedSourceControlAgentProcess = Pick<
   Pick<ProviderChild, 'leaderExited' | 'ready' | 'outcomeLost'> & {
     /** True when the POSIX lifecycle adapter owns the agent group. */
     readonly supervised?: boolean
+    /** Terminates the full OS process container (e.g. a Windows Job Object) without PID walks. */
+    readonly terminateProcessTree?: () => boolean
   }
 
 export type LocalGenerationTarget = Extract<CommitMessageGenerationTarget, { kind: 'local' }>
@@ -126,6 +130,8 @@ export type SourceControlAgentSpawnInput = {
   literalArgIndices?: number[]
   stdinMode: 'ignore' | 'pipe'
   useCwdForNative: boolean
+  /** The run may start a browser sign-in or shared service that must outlive it. */
+  mayStartLastingProcess?: boolean
 }
 
 export type SpawnSourceControlAgent = (
@@ -140,6 +146,7 @@ export type LocalSourceControlPlanInput = {
   laneId?: string
   wslDistro?: string
   spawnAgent: SpawnSourceControlAgent
+  mayStartLastingProcess?: boolean
   /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number
 }

@@ -12,8 +12,8 @@ import {
   effectiveCustomWorktreeSourceVisibility
 } from '../../../../../../shared/worktree/visibility/visibility-sources'
 import { buildWorktreeSourcePreferenceUpdate } from '../../../../../../shared/worktree/visibility/visibility-source-preferences'
-import type { RepoUpdate } from '@/store/repos/repo-state'
-import type { WorktreeVisibilitySourceRow } from './WorktreeVisibilitySourceList'
+import type { RepoUpdate } from '#shared/rpc-contract/projects/repo-update'
+import type { WorktreeVisibilitySourceRow } from './worktree-visibility-source-rows'
 
 export type WorktreeVisibilitySourceMutation = {
   updates: RepoUpdate

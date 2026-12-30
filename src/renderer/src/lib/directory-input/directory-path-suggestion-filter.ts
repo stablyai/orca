@@ -1,4 +1,8 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../shared/quick-open/quick-open-path-search'
 
 export type WorktreeSymlinkPathSuggestion = {
   name: string
@@ -43,26 +47,24 @@ export function getWorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathS
     }
   }
 
-  const normalizedQuery = queryTrimmed.toLowerCase()
+  const searchQuery = toComposedSearchQuery(queryTrimmed)
+  const matches = (entry: T): boolean =>
+    includesComposedSearchText(entry.name.toLowerCase(), searchQuery)
   let filtered: T[]
-  if (normalizedQuery && Number.isInteger(maxSuggestions) && maxSuggestions >= 0) {
+  if (queryTrimmed && Number.isInteger(maxSuggestions) && maxSuggestions >= 0) {
     filtered = []
     for (let index = 0; index < suggestions.length && filtered.length < maxSuggestions; index++) {
       if (!(index in suggestions)) {
         continue
       }
       const entry = suggestions[index]
-      if (entry.name.toLowerCase().includes(normalizedQuery)) {
+      if (matches(entry)) {
         filtered.push(entry)
       }
     }
   } else {
     // Retain slice behavior for empty queries and unusual limits.
-    filtered = (
-      normalizedQuery
-        ? suggestions.filter((entry) => entry.name.toLowerCase().includes(normalizedQuery))
-        : suggestions
-    ).slice(0, maxSuggestions)
+    filtered = (queryTrimmed ? suggestions.filter(matches) : suggestions).slice(0, maxSuggestions)
   }
   const hasExactMatch = filtered.some((entry) => entry.name === queryTrimmed)
 

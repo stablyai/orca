@@ -3,6 +3,7 @@ import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 type PtyBinding = { ptyId: string; firstSeenAt: number; lastSeenAt: number }
 
@@ -17,7 +18,7 @@ export function observeHibernationPtyBindings(args: {
   idleMs: number
 }): void {
   const liveTabIds = new Set<string>()
-  for (const tabs of Object.values(args.tabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(args.tabsByWorktree)) {
     for (const tab of tabs) {
       liveTabIds.add(tab.id)
     }

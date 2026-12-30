@@ -5,6 +5,11 @@ import {
   structuredQuestionCard
 } from '../../../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
+import {
+  dropMobileNativeChatPromptDraft,
+  mobileNativeChatAskDrafts
+} from './mobile-native-chat-prompt-drafts'
+import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 
 /** Grouped structured prompts use the terminal ask card, as on desktop. */
 export function MobileNativeChatStructuredAsk({
@@ -13,7 +18,10 @@ export function MobileNativeChatStructuredAsk({
   onCancel,
   onCollapse,
   notice,
-  autoFocus
+  autoFocus,
+  files,
+  onStepChange,
+  draftKey
 }: {
   questions: readonly AgentJournalQuestion[]
   /** Receives the whole answer set in the shared answer encoding. */
@@ -22,18 +30,33 @@ export function MobileNativeChatStructuredAsk({
   onCollapse?: () => void
   notice?: string | null
   autoFocus?: boolean
+  files?: MobileNativeChatAskFiles | null
+  onStepChange?: (index: number) => void
+  /** Where the unsent answer is kept while the card is away. */
+  draftKey?: string
 }): React.JSX.Element {
+  const settle = async (request: Promise<boolean>): Promise<boolean> => {
+    const accepted = await request
+    if (accepted) {
+      dropMobileNativeChatPromptDraft(draftKey)
+    }
+    return accepted
+  }
   return (
     <MobileNativeChatAsk
       {...structuredQuestionCard(questions)}
+      questionKeys={questions.map((_, index) => String(index))}
+      drafts={mobileNativeChatAskDrafts(draftKey)}
       onAnswer={async (selections) => {
         const answers = structuredQuestionAnswers(questions, selections)
-        return answers ? onAnswer(encodeAgentSessionQuestionAnswers(answers)) : false
+        return answers ? settle(onAnswer(encodeAgentSessionQuestionAnswers(answers))) : false
       }}
-      onCancel={onCancel}
+      onCancel={onCancel && (() => settle(onCancel()))}
       onCollapse={onCollapse}
       notice={notice}
       autoFocus={autoFocus}
+      files={files}
+      onStepChange={onStepChange}
     />
   )
 }

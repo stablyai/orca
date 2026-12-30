@@ -8,10 +8,11 @@ import { BrowserClientPageRetainedRegistry } from './browser-client-page-retaine
 import type { BrowserClientPageRendererMemoryProfile } from './browser-client-page-retained-memory-profile'
 import type { BrowserClientPageVisibleAttachment } from './browser-client-page-visible-attachment'
 import {
-  markBrowserClientPageFreed,
+  beginBrowserClientPageDiscard,
   noteBrowserClientPageMounted
 } from './browser-client-page-freed-pages'
-import { preserveBrowserGuestRequestedDocument } from '../metadata/browser-guest-metadata-cache'
+import { preserveBrowserGuestRequestedDocument } from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { requestBrowserGuestDiscard } from '@/lib/browser/guest/browser-guest-page-retention'
 
 type PageKey = Pick<
   BrowserClientPageRendererRequest['page'],
@@ -25,9 +26,13 @@ type RendererPageRegistry = {
   ): BrowserClientPageVisibleAttachment
   dispose(): void
   findAttachedWebview?(browserPageId: string): Electron.WebviewTag | null
+  guestDestroyed?(webContentsId: number): void
   hasAttachedPage?(page: PageKey): boolean
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
-  mountPage(page: BrowserClientPageRendererRequest['page']): Promise<{ webContentsId: number }>
+  mountPage(
+    page: BrowserClientPageRendererRequest['page'],
+    restoresHistory?: boolean
+  ): Promise<{ webContentsId: number }>
   rekeyPage(
     previous: BrowserClientPageRendererRequest['page'],
     next: BrowserClientPageRendererRequest['page']
@@ -37,6 +42,10 @@ type RendererPageRegistry = {
 
 let activeRendererPageRegistry: RendererPageRegistry | null = null
 const mountedListeners = new Set<(page: PageKey) => void>()
+const inFlightClientPageDiscards = new Map<
+  string,
+  { webContentsId: number; promise: Promise<boolean> }
+>()
 
 export function attachBrowserClientPageToViewport(
   page: Pick<BrowserClientPageRendererRequest['page'], 'browserPageId' | 'pageHostGeneration'>,
@@ -51,19 +60,38 @@ export function findBrowserClientPageWebview(browserPageId: string): Electron.We
 }
 
 /** Hands a hidden This-device page to main, which retires its guest while the server keeps it. */
-export function freeBrowserClientPage(
+export async function freeBrowserClientPage(
   browserPageId: string,
   webview: Electron.WebviewTag,
   webContentsId: number,
   policyToken: BrowserGuestIdleDiscardToken
-): boolean {
-  const freed =
-    findBrowserClientPageWebview(browserPageId) === webview &&
-    window.api.browser.reserveGuestDiscard({ browserPageId, webContentsId, policyToken })
-  if (freed) {
-    markBrowserClientPageFreed(browserPageId)
+): Promise<boolean> {
+  if (findBrowserClientPageWebview(browserPageId) !== webview) {
+    return false
   }
-  return freed
+  const existing = inFlightClientPageDiscards.get(browserPageId)
+  if (existing) {
+    return existing.webContentsId === webContentsId ? existing.promise : false
+  }
+  const settle = beginBrowserClientPageDiscard(browserPageId)
+  const entry: { webContentsId: number; promise: Promise<boolean> } = {
+    webContentsId,
+    promise: Promise.resolve(false)
+  }
+  entry.promise = (async (): Promise<boolean> => {
+    let freed = false
+    try {
+      freed = await requestBrowserGuestDiscard(browserPageId, webview, webContentsId, policyToken)
+      return freed
+    } finally {
+      settle(freed)
+      if (inFlightClientPageDiscards.get(browserPageId) === entry) {
+        inFlightClientPageDiscards.delete(browserPageId)
+      }
+    }
+  })()
+  inFlightClientPageDiscards.set(browserPageId, entry)
+  return entry.promise
 }
 
 /** Asks main to remake a page Memory Saver freed and calls back once that guest is mounted again. */
@@ -101,8 +129,10 @@ export function wakeBrowserClientPage(
   }
   mountedListeners.add(listener)
   void (
-    window.api?.browser.wakeClientPage?.({ browserPageId: page.browserPageId }) ??
-    Promise.resolve(false)
+    window.api?.browser.wakeClientPage?.({
+      browserPageId: page.browserPageId,
+      pageHostGeneration: page.pageHostGeneration
+    }) ?? Promise.resolve(false)
   )
     .catch(() => false)
     .then((woken) => {
@@ -143,11 +173,8 @@ export function installBrowserClientPageRenderer(
   ) {
     return null
   }
-  const subscribe =
-    options.subscribe ??
-    (typeof window === 'undefined'
-      ? undefined
-      : (window as unknown as { api?: Window['api'] }).api?.browser.onClientPageRendererRequest)
+  const browser = typeof window === 'undefined' ? undefined : window.api?.browser
+  const subscribe = options.subscribe ?? browser?.onClientPageRendererRequest
   if (typeof subscribe !== 'function') {
     return null
   }
@@ -163,6 +190,9 @@ export function installBrowserClientPageRenderer(
       }
     })
   const unsubscribe = subscribe((request) => handleRequest(registry, request))
+  const unsubscribeDestroyed = browser?.onClientPageGuestDestroyed?.((id) =>
+    registry.guestDestroyed?.(id)
+  )
   activeRendererPageRegistry = registry
   let disposed = false
   return {
@@ -172,6 +202,7 @@ export function installBrowserClientPageRenderer(
       }
       disposed = true
       unsubscribe()
+      unsubscribeDestroyed?.()
       if (activeRendererPageRegistry === registry) {
         activeRendererPageRegistry = null
       }
@@ -187,7 +218,7 @@ async function handleRequest(
 ): Promise<BrowserClientPageRendererOutcome> {
   try {
     if (request.type === 'mountPage') {
-      const mounted = await registry.mountPage(request.page)
+      const mounted = await registry.mountPage(request.page, request.restoresHistory)
       return { type: 'mounted', webContentsId: mounted.webContentsId }
     }
     if (request.type === 'rekeyPage') {

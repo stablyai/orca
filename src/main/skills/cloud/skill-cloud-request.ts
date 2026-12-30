@@ -1,4 +1,5 @@
 import { resolveArtifactCloudApiUrl } from '../../artifacts/artifact-cloud-config'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { createSkillCloudDeadline } from './skill-cloud-deadline'
 import { SKILL_CLOUD_UNCODED_ERROR, SkillCloudRequestError } from './skill-cloud-request-error'
 
@@ -10,7 +11,9 @@ export async function skillCloudRequest<T>(input: {
   body?: unknown
   signal?: AbortSignal
   idempotencyKey?: string
-  fetcher?: typeof fetch
+  fetcher?: typeof mainSessionFetch
+  /** Runs once the network is ready, just before the request leaves; throwing stops it. */
+  beforeSend?: () => void
   timeoutMs?: number
 }): Promise<T> {
   const apiUrl = resolveArtifactCloudApiUrl(input.apiUrl)
@@ -24,7 +27,7 @@ export async function skillCloudRequest<T>(input: {
     timeoutMessage: 'skill-cloud-request-timeout'
   })
   try {
-    const response = await (input.fetcher ?? fetch)(url, {
+    const response = await (input.fetcher ?? mainSessionFetch)(url, {
       method: input.method ?? 'GET',
       headers: {
         ...(input.authToken ? { authorization: `Bearer ${input.authToken}` } : {}),
@@ -34,7 +37,8 @@ export async function skillCloudRequest<T>(input: {
       },
       ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
       signal: deadline.signal,
-      redirect: 'error'
+      redirect: 'error',
+      ...(input.beforeSend ? { beforeSend: input.beforeSend } : {})
     })
     if (response.status === 204) {
       return undefined as T

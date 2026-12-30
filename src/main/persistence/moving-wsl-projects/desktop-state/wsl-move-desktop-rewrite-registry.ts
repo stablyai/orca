@@ -4,7 +4,10 @@
  */
 import type { WslMoveBrowserCookieCopyDependencies } from './wsl-move-browser-cookie-copy'
 import { registerWslMoveBrowserCookieStore } from './wsl-move-browser-cookie-store'
-import { registerWslMoveRendererRewriteStores } from './wsl-move-desktop-rewrite-stores'
+import {
+  initializeWslMoveDesktopRewriteStores,
+  registerWslMoveRendererRewriteStores
+} from './wsl-move-desktop-rewrite-stores'
 import {
   registerWslMoveHostAutomationsStore,
   type WslMoveHostAutomations
@@ -30,12 +33,14 @@ export type WslMoveDesktopRewriteRegistryDependencies = {
 export function registerWslMoveDesktopRewriteRegistry(
   dependencies: WslMoveDesktopRewriteRegistryDependencies
 ): void {
-  registerWslMoveMainRewriteStores(dependencies.profile)
-  registerWslMoveOrchestrationHistoryStore(dependencies.orchestrationDatabasePath)
-  registerWslMoveRendererRewriteStores()
-  // Off here before on there: never two live copies, even for a moment.
-  registerWslMoveLocalAutomationsStore(dependencies.profile, dependencies.userDataPath)
-  registerWslMoveHostAutomationsStore(dependencies.hostAutomations, dependencies.userDataPath)
-  // Last among main-side stores: it throws until browser sessions exist, pausing any store after it.
-  registerWslMoveBrowserCookieStore(dependencies.browserCookies)
+  initializeWslMoveDesktopRewriteStores(() => {
+    registerWslMoveMainRewriteStores(dependencies.profile)
+    registerWslMoveOrchestrationHistoryStore(dependencies.orchestrationDatabasePath)
+    registerWslMoveRendererRewriteStores()
+    // Off here before on there: never two live copies, even for a moment.
+    registerWslMoveLocalAutomationsStore(dependencies.profile, dependencies.userDataPath)
+    registerWslMoveHostAutomationsStore(dependencies.hostAutomations, dependencies.userDataPath)
+    // Last among main-side stores: it throws until browser sessions exist, pausing any store after it.
+    registerWslMoveBrowserCookieStore(dependencies.browserCookies)
+  })
 }

@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import { findKeybindingConflicts } from '../../shared/keybindings/formatting'
 import { getKeybindingDefinition, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
@@ -12,6 +11,8 @@ import {
   normalizeKeybindingArrayForAction,
   normalizeKeybindingListForAction
 } from '../../shared/keybindings/normalization'
+import { settleKeybindingConflicts } from '../../shared/keybindings/profile-defaults'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
@@ -19,6 +20,7 @@ import type {
   KeybindingPlatform,
   KeybindingValidationResult
 } from '../../shared/keybindings/types'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type JsonObject = Record<string, unknown>
 
@@ -52,7 +54,7 @@ export function readJsonDocument(path: string): {
     return { exists: false, document: createEmptyDocument() }
   }
   try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as unknown
+    const parsed: unknown = JSON.parse(withoutByteOrderMark(readFileSync(path, 'utf8')))
     if (!isJsonObject(parsed)) {
       return {
         exists: true,
@@ -66,27 +68,13 @@ export function readJsonDocument(path: string): {
     return {
       exists: true,
       document: null,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }
 
-export function writeJsonDocument(path: string, document: JsonObject): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const tempPath = `${path}.tmp`
-  try {
-    writeFileSync(tempPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8')
-    renameSync(tempPath, path)
-  } catch (error) {
-    try {
-      if (existsSync(tempPath)) {
-        unlinkSync(tempPath)
-      }
-    } catch {
-      // Ignore cleanup failure; the original write error is more actionable.
-    }
-    throw error
-  }
+export function serializeJsonDocument(document: JsonObject): string {
+  return `${JSON.stringify(document, null, 2)}\n`
 }
 
 function normalizeBindingValue(
@@ -226,18 +214,14 @@ export function removeConflictingOverrides(
   let next = { ...overrides }
   for (let attempt = 0; attempt < 20; attempt++) {
     const conflicts = findKeybindingConflicts(platform, next, { ignoredActionIds })
-    const conflictingOverrides = new Set<KeybindingActionId>()
-
-    for (const conflict of conflicts) {
-      for (const actionId of conflict.actionIds) {
-        if (Object.hasOwn(next, actionId)) {
-          conflictingOverrides.add(actionId)
-        }
-      }
-    }
+    const { ignored: conflictingOverrides, yielded } = settleKeybindingConflicts(
+      platform,
+      conflicts,
+      next
+    )
 
     if (conflictingOverrides.size === 0) {
-      return next
+      return { ...next, ...yielded }
     }
 
     next = { ...next }

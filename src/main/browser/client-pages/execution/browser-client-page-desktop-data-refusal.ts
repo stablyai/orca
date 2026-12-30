@@ -1,4 +1,4 @@
-import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { isPasteChord } from '../../cdp/input/browser-paste-chord'
 
 export type BrowserClientPageDesktopDataRefusal = { code: string; message: string }

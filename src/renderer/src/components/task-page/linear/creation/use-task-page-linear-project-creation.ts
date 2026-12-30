@@ -1,24 +1,34 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import {
   taskProviderErrorMessage,
   taskProviderErrorText
 } from '@/lib/work-items/task-provider-error-copy'
-import type { TaskPageGitHubIssueCreationModel } from '../../github/issue-creation/use-task-page-github-issue-creation'
 import { useCallback } from 'react'
 import { linearCreateProject } from '@/runtime/linear/runtime-linear-project-client'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreationModel) {
+export function useTaskPageLinearProjectCreation(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'sourceHosts'
+    | 'linearProjectList'
+    | 'linearView'
+    | 'linearProject'
+    | 'linearNavigation'
+    | 'newLinearProject'
+  >
+) {
+  const { settings } = groups.taskPage
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { setLinearProjectSearchInput, setAppliedLinearProjectSearch, setLinearProjectsResult } =
+    groups.linearProjectList
+  const { setLinearRefreshNonce } = groups.linearView
+  const { setSelectedLinearProjectDetail } = groups.linearProject
+  const { openLinearProjectContext } = groups.linearNavigation
   const {
-    settings,
-    linearTaskSourceContext,
-    setLinearRefreshNonce,
-    setLinearProjectSearchInput,
-    setAppliedLinearProjectSearch,
-    setLinearProjectsResult,
-    setSelectedLinearProjectDetail,
-    openLinearProjectContext,
     setNewLinearProjectOpen,
     newLinearProjectName,
     setNewLinearProjectName,
@@ -42,7 +52,7 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
     setNewLinearProjectSubmitting,
     newLinearProjectTargetTeam,
     discardNewLinearProjectDraft
-  } = model
+  } = groups.newLinearProject
   const handleCreateNewLinearProject = useCallback(async (): Promise<void> => {
     if (!newLinearProjectTargetTeam) {
       return
@@ -152,10 +162,5 @@ export function useTaskPageLinearProjectCreation(model: TaskPageGitHubIssueCreat
     setNewLinearProjectSubmitting,
     setAppliedLinearProjectSearch
   ])
-  const nextModel = model as typeof model & {
-    handleCreateNewLinearProject: typeof handleCreateNewLinearProject
-  }
-  nextModel.handleCreateNewLinearProject = handleCreateNewLinearProject
-  return nextModel
+  return { handleCreateNewLinearProject }
 }
-export type TaskPageLinearProjectCreationModel = ReturnType<typeof useTaskPageLinearProjectCreation>

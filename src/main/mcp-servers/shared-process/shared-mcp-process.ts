@@ -23,6 +23,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
 import { ChildStdioMcpTransport, logChildStderr } from './child-stdio-mcp-transport'
+import { prepareLinuxFdClosingLaunch } from '../../daemon/launch/daemon-fd-closing-exec'
 import { answerNoSession, answerSessionGone, cut } from './shared-mcp-http-answers'
 import { SharedMcpResourceSubscriptions } from './shared-mcp-resource-subscriptions'
 import { abortAll, initializeChild, McpPeer, minLoggingLevel } from './shared-mcp-peer'
@@ -33,6 +34,7 @@ import {
   serveAgentSession,
   type AgentSession
 } from './shared-mcp-session'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** What starts the child: an absolute program, its args and env, run in the user's home. */
 export type SharedMcpLaunch = {
@@ -51,7 +53,7 @@ const STOP_GRACE_MS = 2_000
 /** The child couldn't be started, or didn't answer initialize. */
 export class SharedMcpStartFailed extends Error {
   constructor(readonly reason: unknown) {
-    super(reason instanceof Error ? reason.message : String(reason))
+    super(errorMessage(reason))
   }
 }
 
@@ -110,12 +112,12 @@ export class SharedMcpProcess {
    * One agent request; `body` is the parsed POST body. An unknown session id gets 404, so its agent
    * starts over. False when it stopped while an initialize waited, unanswered, for a new one.
    */
-  async handle(req: IncomingMessage, res: ServerResponse, body: unknown): Promise<boolean> {
+  async handle(req: IncomingMessage, res: ServerResponse, body: unknown, normalize?: boolean) {
     const sessionId = req.headers['mcp-session-id']
     if (typeof sessionId === 'string') {
       const session = this.sessions.get(sessionId)
       if (session) {
-        await serveAgentSession(session, req, res, body, () => this.stopped)
+        await serveAgentSession(session, req, res, body, () => this.stopped, normalize)
       } else {
         answerSessionGone(res)
       }
@@ -148,7 +150,7 @@ export class SharedMcpProcess {
       // An agent that gave up while the child started opens no session.
       if (!cut(res)) {
         const session = await this.open(this.child)
-        await serveAgentSession(session, req, res, body, () => this.stopped)
+        await serveAgentSession(session, req, res, body, () => this.stopped, normalize)
         if (session.transport.sessionId === undefined) {
           // The initialize was refused, so no session started.
           void session.server.close()
@@ -166,7 +168,6 @@ export class SharedMcpProcess {
 
   /** Ends every agent's session and the child; `now` kills it at once (Orca is quitting). */
   stop(now = false, requested = true): void {
-    this.stopRequested ||= requested
     if (this.stopped) {
       if (now && this.process) {
         void signalProcessTree(this.process, 'SIGKILL')
@@ -174,6 +175,7 @@ export class SharedMcpProcess {
       return
     }
     this.stopped = true
+    this.stopRequested = requested
     for (const session of this.sessions.values()) {
       closeAgentSession(session)
     }
@@ -192,15 +194,12 @@ export class SharedMcpProcess {
 
   private async start(prepare: () => Promise<SharedMcpLaunch>): Promise<void> {
     try {
-      const launch = await prepare()
+      const launch = await prepareLinuxFdClosingLaunch(prepare)
       if (this.stopped) {
         return
       }
       const child = this.spawn({
-        program: launch.program,
-        args: launch.args,
-        cwd: launch.cwd,
-        env: launch.env,
+        ...launch,
         stdio: 'pipe',
         // Its own process group on POSIX, so stopping it takes `npx`'s children too.
         detached: process.platform !== 'win32',
@@ -213,7 +212,8 @@ export class SharedMcpProcess {
         console.warn(`[mcp-servers] ${this.name}'s shared process failed to start`, error)
       })
       child.once('exit', (code, signal) => {
-        if (!this.stopped) {
+        // Its stdout ending usually stops it just before this; that wasn't Orca's request.
+        if (!this.stopRequested) {
           const reason = `${this.name}'s shared process exited (${signal ?? code})`
           console.warn(`[mcp-servers] ${reason}`)
           if (!this.child) {

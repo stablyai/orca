@@ -1,0 +1,5 @@
+@import './main.css';
+
+/* The fixture explorer imports main.css directly to include its own utilities. */
+@source not '../**/*.fixture.{ts,tsx}';
+@source not '../component-fixtures/**';

@@ -20,16 +20,19 @@ function matchesHistoryAgent(
 }
 
 /** Every terminal pane that exactly owns this provider session, across all its tabs. */
-export function findAllOriginalAiVaultSessionPaneTabIds(
+export function findAllOriginalAiVaultSessionPanes(
   state: OriginalPaneState,
   session: AiVaultSession
-): string[] {
-  const tabIds = new Set<string>()
+): AiVaultOriginalPaneTarget[] {
+  const panesByLeaf = new Map<string, AiVaultOriginalPaneTarget>()
   const add = (target: AiVaultOriginalPaneTarget | null): void => {
     if (!target || !tabMatchesSessionHost(state, target, session)) {
       return
     }
-    tabIds.add(target.tabId)
+    const key = `${target.tabId}\0${target.leafId}`
+    if (!panesByLeaf.has(key)) {
+      panesByLeaf.set(key, target)
+    }
   }
 
   for (const entry of Array.from(state.agentStatusByPaneKey.values())) {
@@ -81,7 +84,7 @@ export function findAllOriginalAiVaultSessionPaneTabIds(
       )
     }
   }
-  return [...tabIds]
+  return [...panesByLeaf.values()]
 }
 
 function tabMatchesSessionHost(

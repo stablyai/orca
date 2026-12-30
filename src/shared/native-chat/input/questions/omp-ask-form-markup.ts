@@ -1,4 +1,5 @@
 import { decodeHtmlEntities } from '../../../text/html-entities'
+import { readStartTagAttributes } from '../../../text/html-start-tag-attributes'
 import { htmlStartTagEnd } from '../../../text/html-start-tag-end'
 
 // OMP's ask form HTML as an element tree, read without a DOM because the phone has none.
@@ -18,7 +19,12 @@ type ImpliedEnd = { ends: ReadonlySet<string>; within: ReadonlySet<string> }
 export const formTagSet = (tags: string): ReadonlySet<string> => new Set(tags.split(' '))
 
 const VOID_TAGS = formTagSet('area base br col embed hr img input link meta param source track wbr')
-const RAW_TEXT_TAGS = formTagSet('script style textarea title')
+const RAW_TEXT_CLOSERS: Readonly<Record<string, RegExp>> = {
+  script: /<\/script[\s/>]/gi,
+  style: /<\/style[\s/>]/gi,
+  textarea: /<\/textarea[\s/>]/gi,
+  title: /<\/title[\s/>]/gi
+}
 const CLOSES_PARAGRAPH = formTagSet(
   'address article aside blockquote dd details div dl dt fieldset figcaption figure footer form ' +
     'h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table ul'
@@ -49,15 +55,8 @@ const MAX_FORM_DEPTH = 32
 
 function readAttributes(source: string): Record<string, string> {
   const attrs: Record<string, string> = Object.create(null)
-  if (!source.trim()) {
-    return attrs
-  }
-  const pattern = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g
-  for (const match of source.matchAll(pattern)) {
-    const name = match[1]!.toLowerCase()
-    if (!(name in attrs)) {
-      attrs[name] = decodeHtmlEntities(match[2] ?? match[3] ?? match[4] ?? '')
-    }
+  for (const [name, value] of readStartTagAttributes(source)) {
+    attrs[name] = decodeHtmlEntities(value)
   }
   return attrs
 }
@@ -183,8 +182,17 @@ export function readFormMarkup(html: string): FormMarkupElement {
       parent
     }
     parent.children.push(element)
-    if (RAW_TEXT_TAGS.has(name)) {
-      const closer = new RegExp(`</${name}[\\s/>]`, 'gi')
+    const closer =
+      name === 'script'
+        ? RAW_TEXT_CLOSERS.script
+        : name === 'style'
+          ? RAW_TEXT_CLOSERS.style
+          : name === 'textarea'
+            ? RAW_TEXT_CLOSERS.textarea
+            : name === 'title'
+              ? RAW_TEXT_CLOSERS.title
+              : undefined
+    if (closer) {
       closer.lastIndex = index
       const close = closer.exec(html)?.index ?? html.length
       const raw = html.slice(index, close)

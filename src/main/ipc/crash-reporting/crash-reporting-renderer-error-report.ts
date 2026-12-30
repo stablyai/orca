@@ -3,15 +3,17 @@ import { app } from 'electron'
 import type {
   ReactErrorBoundaryReportArgs,
   ReactErrorBoundaryReportResult
-} from '../../../shared/crash-reporting/crash-reporting'
+} from '#shared/crash-reporting/crash-reporting'
 import {
+  reactLoopCode,
   CRASH_REPORT_ATTRIBUTION_DETAIL_KEY,
   CRASH_REPORT_ATTRIBUTION_NOTE_DETAIL_KEY,
   UNRELIABLE_BOUNDARY_ATTRIBUTION,
   UNRELIABLE_BOUNDARY_ATTRIBUTION_NOTE
-} from '../../../shared/crash-reporting/react-update-depth-attribution'
+} from '#shared/crash-reporting/react-update-depth-attribution'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-breadcrumb-origin'
 import { getCrashBreadcrumbSnapshot } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 
@@ -44,7 +46,7 @@ function stringField(value: unknown, maxLength: number): string | undefined {
   if (!trimmed) {
     return undefined
   }
-  return trimmed.length > maxLength ? trimmed.slice(0, maxLength) : trimmed
+  return sliceAtCodeUnitLimit(trimmed, maxLength)
 }
 
 function nullableStringField(value: unknown, maxLength: number): string | null | undefined {
@@ -158,6 +160,7 @@ export async function recordRendererErrorReport(
 
   const origin =
     webContentsId === undefined ? undefined : rendererCrashBreadcrumbOrigin(webContentsId)
+  const loopCode = reactLoopCode(normalized.errorMessage)
   const report = await store.record({
     source: 'renderer',
     processType: 'react-render',
@@ -174,6 +177,7 @@ export async function recordRendererErrorReport(
       surface: normalized.surface,
       error_name: normalized.errorName,
       error_message: normalized.errorMessage,
+      ...(loopCode ? { react_loop_code: loopCode } : {}),
       ...(normalized.errorStack ? { error_stack: normalized.errorStack } : {}),
       ...(normalized.componentStack ? { component_stack: normalized.componentStack } : {}),
       ...(normalized.attribution
@@ -203,6 +207,7 @@ export async function recordRendererErrorReport(
       surface: normalized.surface,
       error_name: normalized.errorName,
       error_message: normalized.errorMessage,
+      ...(loopCode ? { react_loop_code: loopCode } : {}),
       ...(normalized.componentStack ? { component_stack: normalized.componentStack } : {})
     },
     undefined,

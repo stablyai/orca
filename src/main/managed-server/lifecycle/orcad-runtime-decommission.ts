@@ -23,7 +23,7 @@ import {
   resolveLinkedOrcadContext
 } from './orcad-managed-runtime-context'
 import { closeOrcadManagedTunnel, ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
-import { clearManagedOrcadUpdateDeferral } from './orcad-managed-update-deferrals'
+import { clearManagedOrcadUpdateDeferral } from './updates/orcad-managed-update-deferrals'
 import { removeOrcadMigrationJournalsForDestination } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import { decommissionRemoteOrcad } from '../install/orcad-remote-decommission'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
@@ -178,7 +178,13 @@ async function stopRemote(
     return { version: null, retirement: null }
   }
   const census = await collectManagedTerminalCensus(userDataPath, environment, record)
-  const result = await decommissionRemoteOrcad({ ...slot, record, census })
+  const result = await decommissionRemoteOrcad({
+    ...slot,
+    record,
+    census,
+    fencedCensus: (options) =>
+      collectManagedTerminalCensus(userDataPath, environment, record, undefined, options)
+  })
   if (result.outcome === 'refused') {
     return refuse(result.verdict, result.code, result.reason)
   }

@@ -1,70 +1,25 @@
-import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
-import { DaemonClientListeners } from '../../../../daemon/transport/client/daemon-client-listener-registry'
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
-import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { turnVerdictFromDeathEvidence } from '../../termination/structured-agent-session-stale-turn-verdict'
+import {
+  INSTANCE,
+  SESSION,
+  chat,
+  daemon,
+  exitedPid,
+  identity,
+  liveAgent,
+  relay,
+  relayed
+} from './provider-relay-kept-run.test-fixture'
 
 // Only a run's placement and its own daemon start decide whether its agent may still run: a held
 // approval survives any late or partial listing, and nothing but that start's word (or both its
 // daemon and agent proven gone) ever settles it.
-
-const SESSION = 'chat-with-held-approval'
-const INSTANCE = 'daemon-start-a'
-
-const relay = (relayId: string, exit: ProviderRelayInfo['exit'] = null): ProviderRelayInfo => ({
-  relayId,
-  chatKey: SESSION,
-  agent: 'codex-test',
-  pid: process.pid,
-  spawnedAtMs: 1,
-  attached: false,
-  exit,
-  nextSeq: 20,
-  ackedSeq: 18,
-  pendingCount: 1
-})
-
-/**
- * A daemon start whose listing answers what `relays()` returns; null never answers, and 'busy'
- * refuses (an unanswered listing as its timeout ends it).
- */
-function daemon(
-  instance: string,
-  relays: () => ProviderRelayInfo[] | null | 'busy',
-  requests: string[] = []
-) {
-  const client = {
-    getDaemonIdentity: () => ({
-      providerRelay: true,
-      pid: 1,
-      startedAtMs: 1,
-      launchNonce: instance
-    }),
-    ensureConnectedWithin: async () => {},
-    onEvent: () => () => {},
-    onDisconnected: () => () => {},
-    connectedListeners: new DaemonClientListeners<() => void>(),
-    request: (type: string) => {
-      requests.push(type)
-      if (type !== 'relayList') {
-        return Promise.resolve({})
-      }
-      const listed = relays()
-      if (listed === 'busy') {
-        return Promise.reject(new Error('relayList timed out'))
-      }
-      return listed
-        ? Promise.resolve({ relays: listed, daemonInstance: instance })
-        : new Promise(() => {})
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the liveness reads only these members
-  return client as unknown as DaemonClient
-}
 
 async function fresh(clients: DaemonClient[]) {
   vi.resetModules()
@@ -77,47 +32,6 @@ async function fresh(clients: DaemonClient[]) {
     idleStopMs: () => null
   })
   return relays
-}
-
-const identity = (pid: number) => ({
-  hostId: LOCAL_EXECUTION_HOST_ID,
-  pid,
-  processStartTimeMs: null,
-  spawnToken: 'kept-agent-token'
-})
-
-const relayed = (daemonPid: number, agentPid: number, instance = INSTANCE) => ({
-  fence: 3,
-  kind: 'relayed' as const,
-  relayId: 'r-1',
-  daemon: { instance, pid: daemonPid, startedAtMs: 1 },
-  agent: identity(agentPid)
-})
-
-const chat = (lastRunPlacement?: unknown) => ({
-  sessionId: SESSION,
-  provider: 'codex',
-  location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
-  ...(lastRunPlacement ? { lastRunPlacement } : {})
-})
-
-/** A running agent that carries its spawn token, as a relayed agent does. */
-function liveAgent() {
-  const agent = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
-    env: { ...process.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: 'kept-agent-token' }
-  })
-  if (agent.pid === undefined) {
-    throw new Error('no child pid')
-  }
-  return { pid: agent.pid, agent }
-}
-
-function exitedPid(): number {
-  const pid = spawnSync(process.execPath, ['-e', '0']).pid
-  if (pid === undefined) {
-    throw new Error('no child pid')
-  }
-  return pid
 }
 
 beforeEach(() => {
@@ -156,34 +70,6 @@ it.skipIf(process.platform === 'win32')(
     expect(await relays.providerRelayRunLiveness(record)).toBe('kept')
     expect(requests.filter((type) => type !== 'relayList')).toEqual(['relayClose'])
     expect(relays.keptRunningProviderRelayPid(SESSION)).toBe(process.pid)
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'a run that started in the app, or has no placement, is gone without asking any daemon',
-  async () => {
-    // This daemon never answers: a direct run must not wait on it (the test's timeout would).
-    const relays = await fresh([daemon(INSTANCE, () => null)])
-    expect(await relays.providerRelayRunLiveness(chat({ fence: 3, kind: 'direct' }))).toBe('gone')
-    expect(await relays.providerRelayRunLiveness(chat())).toBe('gone')
-    // A malformed placement reads as none, never as kept.
-    expect(await relays.providerRelayRunLiveness(chat({ fence: 3, kind: 'relayed' }))).toBe('gone')
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'an unanswered listing is unknown, and a later ask hears the answer instead of a cached timeout',
-  async () => {
-    let answers = false
-    const relays = await fresh([daemon(INSTANCE, () => (answers ? [relay('r-1')] : 'busy'))])
-    // Its agent still runs, so a refused listing can't end the run.
-    const { pid, agent } = liveAgent()
-    const record = chat(relayed(process.pid, pid))
-    expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
-    expect(relays.providerRelayKeptFromLastRun(SESSION)).toBe(true)
-    answers = true
-    expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
-    agent.kill('SIGKILL')
   }
 )
 
@@ -269,6 +155,207 @@ it('owner release keeps the run placement; only the next run replaces it', async
   expect(agentSessionRunPlacement(released)).toEqual(placement)
 })
 
+async function liveRelayedRecord(
+  daemon: { pid: number; startedAtMs: number },
+  options?: { agentPid?: number; relayId?: string; workload?: string }
+): Promise<AgentSessionRecord> {
+  const { commitAgentSessionProcessIdentity } =
+    await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
+  const committed = commitAgentSessionProcessIdentity({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: commit reads only sessionId/provider/location/lease fields
+    record: {
+      sessionId: SESSION,
+      provider: 'codex',
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: 'w',
+        workspaceKind: 'folder'
+      },
+      providerHandleChain: [],
+      lease: {
+        sessionId: SESSION,
+        runtimeKind: 'native',
+        runtimeFence: 3,
+        handoffStage: 'new-owner-proving',
+        provenHandleLinkId: null,
+        ownerProcess: null,
+        reservedSpawnToken: 'kept-agent-token',
+        leaseDeadlineAt: 10,
+        lastRenewedAt: 1,
+        handoffOperationId: null,
+        claimKeyId: 'k1',
+        claimStatus: 'reserved',
+        unreconciled: false,
+        deathEvidence: null
+      }
+    } as never,
+    sessionId: SESSION,
+    fence: 3,
+    process: identity(options?.agentPid ?? exitedPid()),
+    placement: {
+      kind: 'relayed',
+      relayId: options?.relayId ?? 'r-evicted',
+      daemon: { instance: 'daemon-start-alive', ...daemon },
+      ...(options?.workload ? { workload: options.workload } : {})
+    },
+    now: 2
+  })
+  return {
+    ...committed,
+    lease: { ...committed.lease, claimStatus: 'live' as const, handoffStage: null }
+  }
+}
+
+it.skipIf(process.platform === 'win32')(
+  'a proven-exited relayed run settles as gone (and releases ownership) while its old daemon is unreachable, respecting delete/pooled guards',
+  async () => {
+    const { evictAgentSessionOwner, reserveAgentSessionOwner } =
+      await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
+    const { releaseAgentSessionOwnerAfterSurfaceClose } =
+      await import('../../../../runtime/agent-session/ownership/agent-session-surface-release-transition')
+    const { applyAgentSessionRecordCommand } =
+      await import('../../../../runtime/agent-session/records/agent-session-record-command')
+    const { agentSessionConversationView } =
+      await import('../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view')
+
+    const relays = await fresh([daemon('daemon-start-b', () => [])])
+    const ownership = await import('../../../../provider-relay/provider-relay-ownership')
+    const stopTracking = ownership.trackManagedProviderRelayOwnership()
+    const { pid: liveDaemonPid, agent: liveDaemon } = liveAgent()
+    try {
+      const startedAtMs = await readProcessStartTimeMs(liveDaemonPid)
+      expect(startedAtMs).not.toBeNull()
+      const daemonInfo = { pid: liveDaemonPid, startedAtMs: startedAtMs! }
+      const live = await liveRelayedRecord(daemonInfo)
+
+      const evicted = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: live,
+        expectedFence: 3,
+        now: 3,
+        evictedIdle: true
+      })
+      // Concurrent asks (including observe) and unknown->gone both settle observation-only retention.
+      expect(
+        await Promise.all([
+          relays.providerRelayRunLiveness(evicted, { fresh: true, observe: true }),
+          relays.providerRelayRunLiveness(evicted, { fresh: true })
+        ])
+      ).toEqual(['gone', 'gone'])
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(true)
+
+      const unstampedBeforeGone = {
+        ...evicted,
+        lastRunPlacement: { ...evicted.lastRunPlacement!, rootExited: undefined }
+      }
+      expect(await relays.providerRelayRunLiveness(unstampedBeforeGone, { fresh: true })).toBe(
+        'unknown'
+      )
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(false)
+      expect(await relays.providerRelayRunLiveness(evicted, { fresh: true })).toBe('gone')
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(true)
+
+      // Preexisting ownership retention (spawn or unproven delete check) is preserved while daemon lives.
+      expect(
+        await relays.providerRelayRunLiveness(evicted, { fresh: true, requireTreeCloseProof: true })
+      ).toBe('unknown')
+      expect(await relays.providerRelayRunLiveness(evicted, { fresh: true })).toBe('gone')
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(false)
+      ownership.settleProviderRelay('daemon-start-alive', 'r-evicted')
+      expect(ownership.providerRelayStartsCovered(new Set())).toBe(true)
+
+      expect(
+        await relays.providerRelayRunLiveness(agentSessionConversationView(evicted), {
+          fresh: true
+        })
+      ).toBe('gone')
+
+      // rootExited persists across reserveAgentSessionOwner even after lease.deathEvidence clears.
+      const reservedNext = reserveAgentSessionOwner({
+        record: evicted,
+        expectedFence: 4,
+        probe: { outcome: 'reservation-unused' },
+        reservation: {
+          spawnToken: 'next-token',
+          claimKeyId: 'k1',
+          handoffOperationId: 'op-next',
+          leaseTtlMs: 10_000,
+          now: 4
+        }
+      }).record
+      expect(reservedNext.lease.deathEvidence).toBeNull()
+      expect(await relays.providerRelayRunLiveness(reservedNext, { fresh: true })).toBe('gone')
+
+      // kill-delivered stays unknown until exit-observed upgrades it; pid-absent eviction proves exit.
+      const killed = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: live,
+        expectedFence: 3,
+        now: 3,
+        deathEvidenceKind: 'kill-delivered'
+      })
+      expect(await relays.providerRelayRunLiveness(killed, { fresh: true })).toBe('unknown')
+      const upgraded = applyAgentSessionRecordCommand(killed, {
+        kind: 'exit-observed',
+        fence: 3,
+        observedAt: 4
+      }).record
+      expect(await relays.providerRelayRunLiveness(upgraded, { fresh: true })).toBe('gone')
+
+      // A probed exit, absent pid or not, proves the root gone and ends the turn at its last proof of life.
+      for (const outcome of ['pid-absent', 'exit-observed'] as const) {
+        const probedOut = evictAgentSessionOwner({
+          record: { ...live, lease: { ...live.lease, handoffStage: 'recovering' } },
+          expectedFence: 3,
+          probe: { outcome },
+          now: 5
+        })
+        expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
+        expect(turnVerdictFromDeathEvidence(probedOut.lease.deathEvidence, 3)).toEqual({
+          state: 'interrupted',
+          completedAt: 2
+        })
+      }
+
+      // Pooled workloads settle when their shared server PID is proven dead (except under delete's
+      // requireTreeCloseProof), stay unknown while their shared server PID is live, and unstamped
+      // pre-upgrade exit-observed non-pooled records stay unknown.
+      const pooledDeadServer = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: await liveRelayedRecord(daemonInfo, { workload: 'lease-1' }),
+        expectedFence: 3,
+        now: 3
+      })
+      expect(await relays.providerRelayRunLiveness(pooledDeadServer, { fresh: true })).toBe('gone')
+      expect(
+        await relays.providerRelayRunLiveness(pooledDeadServer, {
+          fresh: true,
+          requireTreeCloseProof: true
+        })
+      ).toBe('unknown')
+      const pooledLiveServer = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: await liveRelayedRecord(daemonInfo, {
+          agentPid: liveDaemonPid,
+          workload: 'lease-live'
+        }),
+        expectedFence: 3,
+        now: 3
+      })
+      expect(await relays.providerRelayRunLiveness(pooledLiveServer, { fresh: true })).toBe(
+        'unknown'
+      )
+      const unstampedLegacy = {
+        ...evicted,
+        lastRunPlacement: { ...evicted.lastRunPlacement!, rootExited: undefined }
+      }
+      expect(await relays.providerRelayRunLiveness(unstampedLegacy, { fresh: true })).toBe(
+        'unknown'
+      )
+    } finally {
+      stopTracking()
+      liveDaemon.kill('SIGKILL')
+    }
+  }
+)
+
 it.skipIf(process.platform === 'win32')(
   'a send to a chat held as unknown settles its gone run once, at the current fence, then starts fresh',
   async () => {
@@ -290,6 +377,7 @@ it.skipIf(process.platform === 'win32')(
       // A send's reservation already moved the fence; writes go at the current one.
       fence: () => 4,
       settle,
+      reattachKept: async () => 'attached',
       logger: { warn: () => {} }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
@@ -316,54 +404,116 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-// A launch reattach whose kept agent ended since must end as gone (its cut turn gets its offer),
-// never quietly start a new agent in its place.
-it.skipIf(process.platform === 'win32')(
-  'a launch reattach whose kept agent is gone ends as gone instead of starting a new agent',
-  async () => {
-    const spawned: string[] = []
-    const current = daemon(INSTANCE, () => [])
-    const relays = await fresh([current])
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the spy keeps the fake's other members
-    const client = current as unknown as { request: (type: string) => Promise<unknown> }
-    const request = client.request
-    client.request = (type) => {
-      spawned.push(type)
-      return request(type)
+it.skipIf(process.platform === 'win32').each(['attached', 'gone'] as const)(
+  "a closed chat's late '%s' reattach leaves the reopened chat waiting for its own",
+  async (staleOutcome) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    const relays = await fresh([daemon(INSTANCE, () => listing)])
+    const record = chat(relayed(process.pid, process.pid))
+    expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+    const { StructuredAgentSessionKeptOpens } =
+      await import('../../delivery/structured-agent-session-kept-open-reconciler')
+    const openChat = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
+      ({ child: null, journal: { cursor: () => ({ epoch: 'e', sequence: 5 }) } }) as never
+    const closed = openChat()
+    const reopened = openChat()
+    const sessions = new Map([[SESSION, closed]])
+    const stale = Promise.withResolvers<'attached' | 'gone'>()
+    const closedAsked = Promise.withResolvers<void>()
+    const reopenedAsked = Promise.withResolvers<void>()
+    const settle = vi.fn(async () => {})
+    const opens = new StructuredAgentSessionKeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (start) => start,
+      record: () => record,
+      fence: () => 4,
+      settle,
+      reattachKept: async (_id, open) => {
+        if (open === closed) {
+          closedAsked.resolve()
+          return stale.promise
+        }
+        reopenedAsked.resolve()
+        return 'attached'
+      },
+      logger: { warn: () => {} }
+    })
+    try {
+      opens.adopted(SESSION, closed)
+      listing = [relay('r-1')]
+      await vi.advanceTimersByTimeAsync(2_000)
+      await closedAsked.promise
+
+      opens.closed(SESSION)
+      sessions.set(SESSION, reopened)
+      expect(opens.adopted(SESSION, reopened, true)).toBe(true)
+      stale.resolve(staleOutcome)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      await reopenedAsked.promise
+      expect(settle).not.toHaveBeenCalled()
+    } finally {
+      opens.dispose()
+      vi.useRealTimers()
     }
-    relays.installProviderRelayRunGate(async () => 'gone')
-    const launch = relays.withProviderRelayRebind(SESSION, () =>
-      relays.launchRelayedProviderProcess(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an ended rebind reads no launch field
-        {} as never,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an ended rebind reads only chatKey
-        { chatKey: SESSION } as never
-      )
-    )
-    await expect(launch).rejects.toThrow('agent_kept_running_ended')
-    expect(spawned).not.toContain('relaySpawn')
   }
 )
 
-// A start refused beside a possibly running kept agent proves no exit: death evidence from it would
-// resettle the chat's last turn before the kept agent's buffered end replays.
-it('a start refused beside an unreachable kept agent settles as unproven, however it is wrapped', async () => {
-  vi.resetModules()
-  const { KeptProviderRelayUnreachableError } =
-    await import('../../../../provider-relay/provider-relay-kept-rebind')
-  const { failedAcquisitionSettlement } =
-    await import('../../acquisition/structured-agent-session-failed-create-refusal')
-  const { AgentSessionAcquisitionExitProvenError } =
-    await import('../../acquisition/structured-agent-session-acquisition-errors')
-  const { AgentSessionPreSpawnError } =
-    await import('../../providers/structured-agent-session-adapter-errors')
-  const refused = new KeptProviderRelayUnreachableError(SESSION)
-  const wording = { record: null, newSession: false }
-  for (const error of [
-    refused,
-    new AgentSessionAcquisitionExitProvenError(refused),
-    new AgentSessionPreSpawnError(refused)
-  ]) {
-    expect(failedAcquisitionSettlement(error, wording).exitProof).toBe('unproven')
+it.skipIf(process.platform === 'win32')(
+  "one chat's unfinished reattach never holds the next ask for its daemon start's other chats",
+  async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const OTHER = 'other-chat'
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    const relays = await fresh([daemon(INSTANCE, () => listing)])
+    const run = relayed(process.pid, process.pid)
+    const records = new Map([
+      [SESSION, chat(run)],
+      [OTHER, { ...chat({ ...run, relayId: 'r-2' }), sessionId: OTHER }]
+    ])
+    const { StructuredAgentSessionKeptOpens } =
+      await import('../../delivery/structured-agent-session-kept-open-reconciler')
+    const openChat = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
+      ({ child: null, journal: { cursor: () => ({ epoch: 'e', sequence: 5 }) } }) as never
+    const sessions = new Map([
+      [SESSION, openChat()],
+      [OTHER, openChat()]
+    ])
+    const asked = new Map([...records.keys()].map((id) => [id, Promise.withResolvers<void>()]))
+    const settled = Promise.withResolvers<string>()
+    const opens = new StructuredAgentSessionKeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (start) => start,
+      record: (id) => records.get(id) ?? null,
+      fence: () => 4,
+      settle: async (id) => settled.resolve(id),
+      reattachKept: async (id) => {
+        asked.get(id)?.resolve()
+        return id === SESSION ? new Promise(() => {}) : 'unresolved'
+      },
+      logger: { warn: () => {} }
+    })
+    try {
+      for (const [id, record] of records) {
+        expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+        opens.adopted(id, sessions.get(id)!)
+      }
+      const other = { ...relay('r-2'), chatKey: OTHER }
+      listing = [relay('r-1'), other]
+      await vi.advanceTimersByTimeAsync(2_000)
+      await Promise.all([...asked.values()].map(({ promise }) => promise))
+
+      listing = [relay('r-1'), { ...other, exit: { code: 0, signal: null } }]
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(await settled.promise).toBe(OTHER)
+    } finally {
+      opens.dispose()
+      vi.useRealTimers()
+    }
   }
-})
+)

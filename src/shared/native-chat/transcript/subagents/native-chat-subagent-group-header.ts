@@ -2,11 +2,8 @@
 
 import { normalizeSubagentState, summarizeSubagentGroup } from './native-chat-subagent-summary'
 import type { NativeChatSubagentEntry, NativeChatSubagentState } from '../../native-chat-types'
-import {
-  englishCopyText,
-  type CopyValues,
-  type CountedCopy
-} from '../../../i18n/counted-copy-english'
+import { formatContextTokenCount } from '../../native-chat-context-usage-summary'
+import type { CopyValues, CountedCopy } from '../../../i18n/counted-copy-english'
 
 export const NATIVE_CHAT_SUBAGENT_GROUP_COPY = {
   stateCompleted: 'completed',
@@ -35,20 +32,6 @@ export type NativeChatSubagentGroupSay = (
   id: NativeChatSubagentGroupCopyId,
   values?: CopyValues
 ) => string
-
-/** Any surface without translations. */
-export const sayNativeChatSubagentGroupEnglish: NativeChatSubagentGroupSay = (id, values) =>
-  englishCopyText(NATIVE_CHAT_SUBAGENT_GROUP_COPY[id], values)
-
-/** Compact token counts: the row shows scale, not an exact ledger. */
-export function formatSubagentTokens(tokens: number): string {
-  if (tokens < 1_000) {
-    return String(Math.round(tokens))
-  }
-  const scaled = tokens < 1_000_000 ? tokens / 1_000 : tokens / 1_000_000
-  const suffix = tokens < 1_000_000 ? 'k' : 'M'
-  return `${scaled.toFixed(1).replace(/\.0$/, '')}${suffix}`
-}
 
 /** Single-child verdicts omit count; multi-child verdicts include it, except completed means the whole group finished. */
 export function subagentStateLabel(
@@ -145,7 +128,7 @@ export function nativeChatSubagentGroupHeader(
     settledAt: summary.settledAt,
     tokens:
       summary.tokens !== null
-        ? say('tokens', { value0: formatSubagentTokens(summary.tokens) })
+        ? say('tokens', { value0: formatContextTokenCount(summary.tokens) })
         : null
   }
 }

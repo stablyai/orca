@@ -22,11 +22,14 @@ import {
 } from './commands/workspace-layout-content-commands'
 import {
   moveTab,
+  moveTabs,
   openInNewGroup,
   setGroupRatios,
   splitGroup
 } from './commands/workspace-layout-group-commands'
+import { closeEmptyGroup, createEmptyGroup } from './commands/workspace-layout-empty-group-commands'
 import { renameEditorFiles } from './editor-tabs/workspace-layout-editor-rekey'
+import { clearEditorFileUntitled } from './editor-tabs/workspace-layout-editor-untitled'
 import { openSimulatorTab } from './commands/workspace-layout-simulator-tab'
 import { updateLegacyPersistence } from './persistence/workspace-layout-legacy-persistence'
 import { runDroppedLeafStep } from './commands/workspace-layout-dropped-leaves'
@@ -42,6 +45,7 @@ import {
   setPaneRatios,
   splitPane
 } from './commands/workspace-layout-pane-commands'
+import { movePaneToTab } from './commands/workspace-layout-move-pane-to-tab'
 import { restartPane, sleep, startPane, wake } from './commands/workspace-layout-process-commands'
 import {
   closeTabs,
@@ -79,12 +83,24 @@ export function applyLayoutCommand(
   command: LayoutCommand,
   context: LayoutContext
 ): Applied {
-  const result = applyCommand(
-    model,
-    clientLayoutCommand(model, command, context.visibility),
-    context
-  )
-  if (!result.ok) {
+  if (context.visibility?.resolve) {
+    context = { ...context, visibility: context.visibility.resolve(model) }
+  }
+  const refusal = context.visibility?.validate?.(command)
+  if (refusal) {
+    return refuse(refusal)
+  }
+  const translated = clientLayoutCommand(model, command, context.visibility, context.mintId)
+  if (translated.type === 'refused') {
+    return refuse(translated.code)
+  }
+  const result = applyCommand(model, translated, context)
+  const hiddenResult = result.ok && context.visibility?.validate?.(command, result.result)
+  if (hiddenResult) {
+    return refuse(hiddenResult)
+  }
+  // An unchanged model stays the same object, so callers can tell a no-op from a write.
+  if (!result.ok || result.model === model) {
     return result
   }
   const next = updateLegacyPersistence(model, result.model)
@@ -127,14 +143,22 @@ function applyCommand(
       return closeTabs(model, command, context)
     case 'moveTab':
       return moveTab(model, command, context)
+    case 'moveTabs':
+      return moveTabs(model, command, context)
     case 'splitGroup':
       return splitGroup(model, command, context)
+    case 'createEmptyGroup':
+      return createEmptyGroup(model, command)
+    case 'closeEmptyGroup':
+      return closeEmptyGroup(model, command)
     case 'setGroupRatios':
-      return setGroupRatios(model, command)
+      return setGroupRatios(model, command, context.visibility)
     case 'setPaneRatios':
       return setPaneRatios(model, command)
     case 'movePane':
       return movePane(model, command)
+    case 'movePaneToTab':
+      return movePaneToTab(model, command, context)
     case 'equalizePanes':
       return equalizePanes(model, command)
     case 'movePaneToNewTab':
@@ -148,7 +172,7 @@ function applyCommand(
     case 'releasePaneTerminal':
       return releasePaneTerminal(model, command)
     case 'setTabProps':
-      return setTabProps(model, command)
+      return setTabProps(model, command, context)
     case 'setChatPane':
       return setChatPane(model, command)
     case 'openEditorTab':
@@ -157,6 +181,8 @@ function applyCommand(
       return openInNewGroup(model, command, (next) => openSimulatorTab(next, command, context))
     case 'promotePreviewTab':
       return promotePreviewTab(model, command)
+    case 'clearEditorFileUntitled':
+      return clearEditorFileUntitled(model, command)
     case 'moveTabToWorkspace':
       return moveTabToWorkspace(model, command, context)
     case 'renameEditorFiles':
@@ -180,7 +206,7 @@ function applyCommand(
     case 'restartPane':
       return restartPane(model, command)
     case 'sleep':
-      return sleep(model, command)
+      return sleep(model, command, context)
     case 'wake':
       return wake(model, command)
   }

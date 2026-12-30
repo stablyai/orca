@@ -1,8 +1,8 @@
+import { SqlJournalAppends } from '../../native-chat/agent-session-journal/store/journal-sql-appends'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import * as sessionFileResolver from '../../native-chat/session-file-resolver'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -10,16 +10,19 @@ import {
   type AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { openTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { openStructuredAgentSessionConversationJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { crashCutResumeMarker } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
+vi.mock('node:fs/promises', { spy: true })
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
 // Its transcript decides the turn: finished there, it is not cut, offered or resumed.
 
@@ -44,11 +47,18 @@ const row = (
 })
 const prompt = (uuid: string, parent: string | null, second: number, text: string) =>
   row(uuid, parent, second, { type: 'user', message: { role: 'user', content: text } })
-const reply = (uuid: string, parent: string, second: number, text: string, stop: string | null) =>
+const reply = (
+  uuid: string,
+  parent: string,
+  second: number,
+  text: string,
+  stop: string | null,
+  id = `msg-${uuid}`
+) =>
   row(uuid, parent, second, {
     type: 'assistant',
     message: {
-      id: `msg-${uuid}`,
+      id,
       role: 'assistant',
       content: [{ type: 'text', text }],
       stop_reason: stop
@@ -77,13 +87,21 @@ afterEach(async () => {
     await close()
   }
   for (const root of roots.splice(0)) {
+    await closeTestAgentSessionDatabase(join(root, 'state'))
     await rm(root, { recursive: true, force: true })
   }
 })
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {}
+  options: {
+    leafUuid?: string | null
+    savePartialReply?: boolean
+    transcriptHome?: string
+    clientMessageId?: string
+  } = {},
+  background?: true | typeof catchUpClaudeGoneRun,
+  newerHelper = false
 ) {
   const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
@@ -122,7 +140,9 @@ async function relaunchAfter(
   ).session.journal
   const appendOptions = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   const userItem = await live.appendItem(
-    { provider: 'claude', sessionId: PROVIDER, uuid: 'u1' },
+    options.clientMessageId
+      ? { provider: 'orca', clientMessageId: options.clientMessageId }
+      : { provider: 'claude', sessionId: PROVIDER, uuid: 'u1' },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Count to 600' }] },
     appendOptions
   )
@@ -144,6 +164,13 @@ async function relaunchAfter(
       { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
     )
   }
+  if (newerHelper) {
+    await live.appendItem(
+      { provider: 'orca', clientMessageId: 'new-helper' },
+      { kind: 'turn', turnId: 'helper', state: 'running', startedAt: NOW + 4_000 },
+      { ...appendOptions, agentId: 'helper' }
+    )
+  }
   await live.close()
 
   const store = {
@@ -157,17 +184,21 @@ async function relaunchAfter(
       agent === 'claude'
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open reads only the adapter's gone-run catch-up.
           ({
-            adapter: { catchUpGoneRun: catchUpClaudeGoneRun }
+            adapter: {
+              catchUpGoneRun: typeof background === 'function' ? background : catchUpClaudeGoneRun
+            }
           } as unknown as StructuredAgentRegistration)
         : null
   }
   const journal = (
     await openStructuredAgentSessionConversationJournal(
       { journalDatabase, logger, agents, store },
-      view
+      view,
+      { skipStaleOnIncomplete: !!background }
     )
   ).session.journal
   closers.push(() => journal.close())
+  const settled = readAgentJournalTurn((await journal.reads.item(turn.itemId))?.body)
   const frame = await journal.history({ direction: 'tail' })
   const items: readonly AgentJournalRenderItem[] = frame.result.ok ? frame.result.page.items : []
   const text = (item: AgentJournalRenderItem) =>
@@ -177,11 +208,15 @@ async function relaunchAfter(
   return {
     warnings: entries.map((entry) => `${entry.message} ${JSON.stringify(entry.fields)}`),
     turnItemId: turn.itemId,
+    kinds: items.map((item) => item.body.kind),
     turns: items.filter((item) => item.body.kind === 'turn'),
+    toolItems: items.filter((item) => item.body.kind === 'tool-call'),
     assistantItems: items.filter(
       (item) => item.body.kind === 'message' && item.body.role === 'assistant'
     ),
-    state: readAgentJournalTurn(items.find((item) => item.itemId === turn.itemId)?.body)?.state,
+    state: settled?.state,
+    outcome: settled?.outcome,
+    cut: await journal.reads.usageLimitCut(),
     stopRows: items.filter((item) => item.body.kind === 'status' && item.body.tone === 'error'),
     replies: items.map(text).filter(Boolean),
     // The offer a crash cut leaves: it drives both the automatic resume and the Continue button.
@@ -213,6 +248,22 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
 })
 
+it('keeps a finished reply on its running turn across Claude’s saved image paths', async () => {
+  const relaunched = await relaunchAfter(
+    [
+      ...before,
+      asked,
+      { ...prompt('image', 'u1', 4, '[Image: source: /chart.png]'), isMeta: true },
+      reply('a1', 'image', 5, 'Done', 'end_turn')
+    ],
+    { savePartialReply: false }
+  )
+  expect(relaunched.replies).toEqual(['Done'])
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.turns).toHaveLength(1)
+  expect(relaunched.stopRows).toEqual([])
+})
+
 it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {
   const relaunched = await relaunchAfter([...before, asked, firstPart])
   expect(relaunched.warnings).toEqual([])
@@ -232,90 +283,132 @@ it("the turn before's end never finishes a prompt Claude never wrote down", asyn
   expect(relaunched.offer?.activity?.state).toBe('working')
 })
 
-it('an auth or API error reply with stop_sequence stays interrupted and continuable', async () => {
-  const authError = row('a-auth-err', 'u1', 5, {
-    type: 'assistant',
-    error: 'authentication_failed',
-    is_api_error_message: true,
-    message: {
-      id: 'msg-auth-err',
-      role: 'assistant',
-      model: '<synthetic>',
-      content: [{ type: 'text', text: 'Not logged in · Please run /login' }],
-      stop_reason: 'stop_sequence',
-      stop_sequence: ''
-    }
-  })
-  const relaunched = await relaunchAfter([...before, asked, authError], {
-    savePartialReply: false
-  })
-  expect(relaunched.warnings).toEqual([])
+it('admits no terminal append when retirement races the exact turn read', async () => {
+  const retired = new AbortController()
+  const assertCurrent = () => retired.signal.throwIfAborted()
+  using append = vi.spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
+  const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  const catchUp: typeof catchUpClaudeGoneRun = async (input) => {
+    const { item } = input.journal.reads
+    using _read = vi.spyOn(input.journal.reads, 'item').mockImplementationOnce(async (id) => {
+      const held = await item(id)
+      retired.abort()
+      return held
+    })
+    return await catchUpClaudeGoneRun({ ...input, assertCurrent })
+  }
+  const opened = await relaunchAfter(transcript, {}, catchUp)
+  expect(retired.signal.aborted).toBe(true)
+  expect(opened.state).toBe('running')
+  const writes = append.mock.calls.map(([batch]) => batch.settlementId)
+  expect(writes.some((id) => id.startsWith('claude-transcript-turn-end:'))).toBe(false)
+})
 
+it('an external follow-up prompt that finishes does not complete an earlier interrupted user turn', async () => {
+  const followUp = prompt('u2', 'a1', 5, 'Follow-up outside Orca')
+  const followUpReply = reply('a2', 'u2', 6, 'Follow-up answer', 'end_turn')
+  const relaunched = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    followUp,
+    followUpReply,
+    turnEnded('d2', 'a2', 7)
+  ])
+  expect(relaunched.warnings).toEqual([])
   expect(relaunched.state).toBe('interrupted')
   expect(relaunched.stopRows.length).toBeGreaterThan(0)
-  expect(relaunched.offer?.activity?.state).toBe('working')
 })
 
-it('a stalled transcript lookup aborts at its deadline, releases its permit, and lets open settle', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const finished = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
-  let stalled = 0
-  let releaseGate!: () => void
-  const allFourStalled = new Promise<void>((resolve) => {
-    releaseGate = resolve
-  })
-  const spy = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockImplementation(() => {
-    stalled += 1
-    if (stalled === 4) {
-      releaseGate()
-    }
-    return new Promise<string | null>(() => {})
-  })
-
-  const opens = Array.from({ length: 4 }, () => relaunchAfter(finished))
-  await allFourStalled
-  await vi.advanceTimersByTimeAsync(5_000)
-
-  const settled = await Promise.all(opens)
-  for (const result of settled) {
-    expect(result.state).toBe('interrupted')
-    expect(result.offer?.activity?.state).toBe('working')
+it('a peer delivery after a partial reply gets its own turn and does not complete the interrupted user turn', async () => {
+  const peerDelivery = {
+    ...prompt('u2', 'a1', 5, '<cross-session-message>ping</cross-session-message>'),
+    isMeta: true,
+    origin: { kind: 'peer' },
+    turnOrigin: 'peer'
   }
-
-  spy.mockRestore()
-  vi.useRealTimers()
-
-  // All 4 permits were released, so a subsequent chat recovers immediately without waiting.
-  const recovered = await relaunchAfter(finished)
-  expect(recovered.warnings).toEqual([])
-  expect(recovered.state).toBe('completed')
-  expect(recovered.offer).toBeNull()
+  const peerReply = reply('a2', 'u2', 6, 'Peer answer', 'end_turn')
+  const relaunched = await relaunchAfter([
+    ...before,
+    asked,
+    firstPart,
+    peerDelivery,
+    peerReply,
+    turnEnded('d2', 'a2', 7)
+  ])
+  expect(relaunched.warnings).toEqual([])
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.stopRows.length).toBeGreaterThan(0)
+  expect(relaunched.turns).toHaveLength(2)
+  const peerAssistant = relaunched.assistantItems.find(
+    (item) =>
+      item.body.kind === 'message' &&
+      item.body.blocks.some((block) => block.type === 'text' && block.text === 'Peer answer')
+  )
+  expect(peerAssistant?.turnScope?.kind).toBe('turn')
+  expect(
+    peerAssistant?.turnScope?.kind === 'turn' ? peerAssistant.turnScope.turnItemId : null
+  ).not.toBe(relaunched.turnItemId)
 })
 
-it('probes known homes before enumerating profiles and discovers fallbacks asynchronously', async () => {
-  const finished = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
-  const fallbackRoot = await mkdtemp(join(tmpdir(), 'orca-claude-fallback-'))
-  roots.push(fallbackRoot)
-  const fallbackHome = join(fallbackRoot, 'profile-b')
-  const syncHomes = vi.fn(() => [fallbackHome])
-  const asyncHomes = vi.fn(async () => [fallbackHome])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: findTranscript reads only systemDefaultHome and accountHomesAsync.
-  installClaudeProfileRouter({
-    systemDefaultHome: () => join(fallbackRoot, 'unused-default'),
-    accountHomes: syncHomes,
-    accountHomesAsync: asyncHomes
-  } as unknown as ClaudeProfileRouter)
+it('a delivery stays in the turn while a call is open, and opens its own once a final reply ended that turn', async () => {
+  const call = (id: string, parent: string, second: number) =>
+    row(id, parent, second, {
+      type: 'assistant',
+      message: {
+        id: `msg-${id}`,
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: `toolu_${id}`, name: 'Read', input: {} }],
+        stop_reason: 'tool_use'
+      }
+    })
+  const result = (id: string, parent: string, second: number) =>
+    row(`${id}-result`, parent, second, {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: `toolu_${id}`, content: 'ok' }]
+      }
+    })
+  const delivery = (parent: string, second: number) => ({
+    ...prompt('hidden', parent, second, 'hidden'),
+    isMeta: true,
+    turnOrigin: 'system'
+  })
+  const scopesOf = (relaunched: Awaited<ReturnType<typeof relaunchAfter>>) =>
+    [...relaunched.toolItems, ...relaunched.assistantItems].map((item) =>
+      item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null
+    )
 
-  // Hit in the chat's own home: neither sync nor async profile enumeration runs.
-  const hit = await relaunchAfter(finished)
-  expect(hit.state).toBe('completed')
-  expect(syncHomes).not.toHaveBeenCalled()
-  expect(asyncHomes).not.toHaveBeenCalled()
+  // The second call's own message and result say nothing about the first, still open.
+  const open = await relaunchAfter([
+    ...before,
+    asked,
+    call('c1', 'u1', 4),
+    call('c2', 'c1', 5),
+    result('c2', 'c2', 6),
+    delivery('c2-result', 7),
+    result('c1', 'hidden', 8),
+    reply('a2', 'c1-result', 9, 'Answer after both', 'end_turn')
+  ])
+  expect(open.state).toBe('completed')
+  expect(open.turns).toHaveLength(1)
+  expect(new Set(scopesOf(open))).toEqual(new Set([open.turnItemId]))
 
-  // Miss in known homes: falls back asynchronously without touching sync accountHomes().
-  const miss = await relaunchAfter(finished, { transcriptHome: fallbackHome })
-  expect(miss.warnings).toEqual([])
-  expect(miss.state).toBe('completed')
-  expect(syncHomes).not.toHaveBeenCalled()
-  expect(asyncHomes).toHaveBeenCalledTimes(1)
+  // A final reply can reuse the message id of a call whose result was never saved.
+  const ended = await relaunchAfter(
+    [
+      ...before,
+      asked,
+      call('c1', 'u1', 4),
+      reply('a1', 'c1', 5, 'Earlier', 'end_turn', 'msg-c1'),
+      delivery('a1', 6),
+      reply('a2', 'hidden', 7, 'Later', 'end_turn')
+    ],
+    { savePartialReply: false }
+  )
+  expect(ended.state).toBe('completed')
+  expect(ended.turns).toHaveLength(2)
+  expect(scopesOf(ended).slice(0, 2)).toEqual([ended.turnItemId, ended.turnItemId])
+  expect(scopesOf(ended)[2]).toBe(ended.turns[1]!.itemId)
 })

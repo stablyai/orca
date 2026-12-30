@@ -10,13 +10,11 @@ import {
   getWorktreeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import {
-  makePaneKey,
-  isTerminalLeafId,
-  parsePaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
+// oxfmt-ignore
+import { readLiveRuntimePaneTitle, readLiveTerminalTabTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { recentStamp } from '../../../../../../shared/sidebar-list/sorting/stamp-order'
 import {
   selectActivityStampsFor,
@@ -58,14 +56,8 @@ export type ResourcePtyGroup = {
 }
 
 export function resourcePtyProcessBaseName(process: string | undefined): string {
-  return (
-    process
-      ?.trim()
-      .split(/[\\/]/)
-      .pop()
-      ?.toLowerCase()
-      .replace(/\.exe$/, '') ?? ''
-  )
+  const leaf = process?.trim().split(/[\\/]/).pop()
+  return leaf ? leaf.toLowerCase().replace(/\.exe$/, '') : ''
 }
 
 export function resourcePtyRowLabel(
@@ -83,7 +75,7 @@ export function resourcePtyRowLabel(
     const paneId = mounted?.getManager()?.getNumericIdForLeaf(leafId)
     const title =
       paneId != null && mounted?.getPtyIdForPane(paneId) === row.session.id
-        ? runtimePaneTitlesByTabId[row.tabId]?.[paneId]
+        ? readLiveRuntimePaneTitle(runtimePaneTitlesByTabId, row.tabId, paneId)
         : undefined
     const paneTitle = title?.trim() || layouts?.[row.tabId]?.titlesByLeafId?.[leafId]?.trim()
     if (paneTitle) {
@@ -91,7 +83,8 @@ export function resourcePtyRowLabel(
     }
   }
   const tab = getTerminalTab(liveTabs, row.tabId)
-  return tab?.defaultTitle?.trim() || tab?.title?.trim() || row.label
+  const fallback = tab ? readLiveTerminalTabTitle(tab.id, tab.title).trim() : ''
+  return tab?.defaultTitle?.trim() || fallback || row.label
 }
 
 export function buildResourcePtyRows(args: {
@@ -157,22 +150,6 @@ export function buildResourcePtyRows(args: {
       )
       .map((group) => [group.id, group.name])
   )
-  const paneKeys = new Map<string, string>()
-  for (const [tabId, layout] of Object.entries(args.bindings.terminalLayoutsByTabId ?? {})) {
-    if (!localTabIds.has(tabId)) {
-      continue
-    }
-    for (const [leafId, id] of Object.entries(layout.ptyIdsByLeafId ?? {})) {
-      if (
-        id &&
-        bindings.ptyIdToTabId.get(id) === tabId &&
-        isTerminalLeafId(leafId) &&
-        !paneKeys.has(id)
-      ) {
-        paneKeys.set(id, makePaneKey(tabId, leafId))
-      }
-    }
-  }
   const sessions = new Map(args.sessions.map((session) => [ptySessionIdentity(session), session]))
   const countsById = new Map<string, number>()
   for (const session of sessions.values()) {
@@ -223,7 +200,7 @@ export function buildResourcePtyRows(args: {
       workspacePath: workspace?.path ?? null,
       project: project ?? null,
       tabId,
-      paneKey: tabId ? (paneKeys.get(session.id) ?? null) : null,
+      paneKey: tabId ? (bindings.paneKeyByPtyId.get(session.id) ?? null) : null,
       binding:
         !args.bindings.workspaceSessionReady || routeUnknown
           ? 'pending'

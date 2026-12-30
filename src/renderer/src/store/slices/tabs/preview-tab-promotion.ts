@@ -1,9 +1,9 @@
-// Main-owned previews end in main’s frame; paired-server layouts and host_not_owned twins promote in the window copy.
+// Main-owned and frame-drawn paired-server previews end in their layout frame; mirror-only paired layouts and host_not_owned twins promote in the window copy.
 
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { AppState } from '../../types'
 import { patchTab } from './tab-group-state'
 
@@ -16,9 +16,10 @@ function endPreviewHere(set: SetTabs, tabId: string): void {
   set((state) => patchTab(state.unifiedTabsByWorktree, tabId, { isPreview: undefined }) ?? {})
 }
 
-/** Whether the window ends a preview in its own copy: always with the switch off. */
+/** Whether the window ends a preview in its own copy: only for paired-server workspaces not drawn by server layout frames. */
 export function endsPreviewHere(state: OwnerState, worktreeId: string): boolean {
-  return !ORCA_LAYOUT_OWNER_IS_MAIN || runtimeEnvironmentIdUnlessTwin(state, worktreeId) !== null
+  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+  return environmentId !== null && serverLayoutApplyRoute(environmentId, worktreeId) === null
 }
 
 /** Tabs whose promotion main has yet to answer: a second ask (a pin after its keep) is dropped. */
@@ -39,18 +40,22 @@ export function promotePreviewTabsThroughLayoutOwner(
     const done = (): void => {
       promoting.delete(key)
     }
-    sendLayoutApply(
+    const endHere = (): void => {
+      done()
+      endPreviewHere(set, tab.id)
+    }
+    const sent = sendLayoutApply(
       state,
       tab.worktreeId,
       { type: 'promotePreviewTab', tabId: tab.id },
       {
         apply: done,
-        asToday: () => {
-          done()
-          endPreviewHere(set, tab.id)
-        },
+        asToday: endHere,
         refused: done
       }
     )
+    if (!sent) {
+      endHere()
+    }
   }
 }

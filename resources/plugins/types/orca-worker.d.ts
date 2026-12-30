@@ -117,6 +117,7 @@ declare module 'orca/worker' {
   }
   /** A worker's `main` must export it as the DEFAULT export (`export default function
    *  activate(orca)`); Orca calls it once when the worker starts and never calls a named
-   *  `activate`. An optional `export function deactivate()` is awaited before it stops. */
+   *  `activate`. An optional `export function deactivate()` is awaited, for up to 2 seconds,
+   *  before it stops. */
   export type Activate = (orca: OrcaWorkerApi) => void | Promise<void>
 }

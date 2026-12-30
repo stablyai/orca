@@ -8,6 +8,7 @@ import type {
   PluginDeclarativeNode,
   PluginDeclarativeProps
 } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import {
   PluginDeclarativeInput,
   PluginDeclarativeSelect,
@@ -46,19 +47,40 @@ type ButtonVariant =
   | 'secondary'
   | 'outline'
   | 'ghost'
+  | 'ghost-destructive'
+  | 'ghost-success'
+  | 'ghost-warning'
   | 'destructive'
   | 'destructive-chip'
+  | 'success'
+  | 'success-chip'
+  | 'warning'
+  | 'warning-chip'
+
+const TONE_VARIANT = {
+  danger: { solid: 'destructive', chip: 'destructive-chip', ghost: 'ghost-destructive' },
+  success: { solid: 'success', chip: 'success-chip', ghost: 'ghost-success' },
+  warning: { solid: 'warning', chip: 'warning-chip', ghost: 'ghost-warning' }
+} as const
 
 /** The shared tone vocabulary on Orca's button variants: colour only where it marks a role. */
-function buttonVariant(props: PluginDeclarativeProps<'Button' | 'IconButton'>): ButtonVariant {
-  const variant = props.variant ?? 'outline'
-  if (props.tone === 'danger') {
-    return variant === 'solid' ? 'destructive' : 'destructive-chip'
+function buttonVariant(
+  props: PluginDeclarativeProps<'Button' | 'IconButton'>,
+  untonedDefault: 'outline' | 'ghost'
+): ButtonVariant {
+  const { variant } = props
+  const solid = variant === 'solid'
+  if (props.tone === 'danger' || props.tone === 'success' || props.tone === 'warning') {
+    const toneVariant = TONE_VARIANT[props.tone]
+    if (solid) {
+      return toneVariant.solid
+    }
+    return variant === 'ghost' ? toneVariant.ghost : toneVariant.chip
   }
-  if (variant === 'solid') {
+  if (solid) {
     return props.tone === 'accent' ? 'default' : 'secondary'
   }
-  return variant
+  return variant ?? untonedDefault
 }
 
 export type PluginDeclarativeViewProps = {
@@ -67,7 +89,7 @@ export type PluginDeclarativeViewProps = {
   /** Fires a guest callback; the caller adds the revision the tree came from. */
   onEvent: PluginDeclarativeEmit
   /** Opens a validated `http(s):`/`mailto:` href outside Orca, once `gestureId`'s control settled. */
-  onOpenLink?: (href: string, gestureId: string) => void
+  onOpenLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
   /** Object URL for a plugin-relative image file, or null when it cannot be shown. */
   onLoadImage?: (path: string) => Promise<string | null>
   /** Tracks where granting controls sit, so a press can be judged settled. */
@@ -76,7 +98,7 @@ export type PluginDeclarativeViewProps = {
 
 type RenderContext = {
   emit: PluginDeclarativeEmit
-  openLink?: (href: string, gestureId: string) => void
+  openLink?: (href: string, gestureId: string, click: PluginLinkClick) => void
   /** Inside Text or Heading, where Text flows inline instead of as a block. */
   inline: boolean
 }
@@ -185,7 +207,7 @@ function PluginDeclarativeNodeView({
       const button = (
         <Button
           type="button"
-          variant={buttonVariant(node.props)}
+          variant={buttonVariant(node.props, 'outline')}
           size={BUTTON_SIZE[node.props.size ?? 'sm']}
           disabled={node.props.disabled}
           ref={trackPress(node.props.onPress)}
@@ -212,7 +234,7 @@ function PluginDeclarativeNodeView({
           <TooltipTrigger asChild>
             <Button
               type="button"
-              variant={node.props.variant ? buttonVariant(node.props) : 'ghost'}
+              variant={buttonVariant(node.props, 'ghost')}
               size={ICON_BUTTON_SIZE[node.props.size ?? 'sm']}
               disabled={node.props.disabled}
               aria-label={node.props.label}
@@ -305,7 +327,7 @@ function PluginDeclarativeNodeView({
           trackRef={gestureId && gestures ? gestures.refFor(gestureId) : undefined}
           onOpen={
             href
-              ? (url) => context.openLink?.(url, pluginDeclarativeGestureId.href(url))
+              ? (url, click) => context.openLink?.(url, pluginDeclarativeGestureId.href(url), click)
               : undefined
           }
           onPress={
@@ -356,7 +378,7 @@ export function PluginDeclarativeView({
       <PluginDeclarativeHostServicesContext.Provider value={services}>
         <div
           ref={containerRef}
-          className="scrollbar-sleek flex h-full min-h-0 flex-col overflow-y-auto p-3 text-sm text-foreground"
+          className="scrollbar-sleek flex h-full min-h-0 flex-col overflow-y-auto p-3 text-sm text-foreground [scrollbar-gutter:stable]"
         >
           {tree ? (
             <PluginDeclarativeNodeView

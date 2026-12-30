@@ -19,14 +19,14 @@ const KEYWORDS = [
 function getTitle(t: Translate = translate): string {
   return t(
     'auto.components.settings.GeneralEditorSettingsSection.916c5582f2',
-    'Collapse unchanged regions'
+    'Collapse unchanged lines'
   )
 }
 
 function getDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GeneralEditorSettingsSection.collapseUnchangedDescription',
-    'Show only changed lines and a little surrounding context in a file diff, hiding the rest behind expandable bands. The View All Changes diff always collapses this way.'
+    'Show changes with surrounding lines. Expand hidden lines as needed. View All Changes always collapses unchanged lines.'
   )
 }
 
@@ -47,9 +47,9 @@ export function CollapseUnchangedRegionsSetting({
       title={title}
       description={description}
       keywords={KEYWORDS}
-      className="flex items-center justify-between gap-4 py-3"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
     >
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 grow basis-44 space-y-0.5">
         <Label>{title}</Label>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>

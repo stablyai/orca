@@ -1,7 +1,7 @@
 import type {
   GoogleSetupFileResult,
   GoogleSetupFoundKey
-} from '../../shared/google/google-setup-ipc-types'
+} from '#shared/google/google-setup-ipc-types'
 
 /** Window-only help for Settings › Google; see main/ipc/google-setup.ts. */
 export type GoogleSetupApi = {

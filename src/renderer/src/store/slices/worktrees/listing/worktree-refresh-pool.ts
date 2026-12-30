@@ -1,4 +1,19 @@
+import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { WORKTREE_REFRESH_CONCURRENCY } from './worktree-slice-constants'
+
+// Let local listings already in the IPC queue share a render without waiting for slow scans.
+export function createStartupWorktreeBatch(repoCount: number): (() => Promise<void>) | undefined {
+  if (repoCount < 2) {
+    return
+  }
+  let nextTurn: Promise<void> | undefined
+  return () => {
+    nextTurn ??= yieldToEventLoop().then(() => {
+      nextTurn = undefined
+    })
+    return nextTurn
+  }
+}
 
 export async function mapReposForWorktreeRefresh<TRepo extends { id: string }, TResult>(
   repos: readonly TRepo[],

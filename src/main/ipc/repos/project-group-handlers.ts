@@ -1,6 +1,18 @@
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
 import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
+import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
+import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
+import type { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -8,7 +20,8 @@ import type {
   NestedRepoScanResult,
   ProjectGroup
 } from '../../../shared/project/groups/project-group-types'
-import { notifyReposChanged } from './repos-changed-notification'
+import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   ProjectGroupCancelNestedScanArgs,
   ProjectGroupCreateArgs,
@@ -25,27 +38,54 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { activeNestedRepoScans, runNestedRepoScanForIpc } from './nested-repo-scan-ipc'
 import { runtimeVisibleProjectGroups } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
+import {
+  projectMemberCount,
+  trackMultiRepoProjectChanged
+} from '../../telemetry/multi-repo-project-telemetry'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type NestedRepoScanIpcModule = {
   activeNestedRepoScans: typeof activeNestedRepoScans
   runNestedRepoScanForIpc: typeof runNestedRepoScanForIpc
 }
 
-let nestedRepoScanModulePromise: Promise<NestedRepoScanIpcModule> | null = null
-
-function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
-  if (!nestedRepoScanModulePromise) {
-    nestedRepoScanModulePromise = import('./nested-repo-scan-ipc')
-  }
-  return nestedRepoScanModulePromise
-}
+const loadNestedRepoScanModule = memoizeSuccessfulLoad(
+  (): Promise<NestedRepoScanIpcModule> => import('./nested-repo-scan-ipc')
+)
 
 export function registerProjectGroupHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'checkProjectGroupHooks'>
+  runtime: Pick<OrcaRuntimeService, 'checkProjectGroupHooks'> & {
+    readonly parts: {
+      readonly catalog: Pick<
+        WorkspaceLookupsPart,
+        'invalidateResolvedWorktreeCache' | 'invalidateWorktreeScanCacheForRepo'
+      >
+      readonly chats: {
+        readonly workspaceChatRecords: Pick<
+          ChatTabsPart['workspaceChatRecords'],
+          'assertWritable' | 'rekeyMigrated'
+        >
+      }
+      readonly tabs: Pick<SessionTabListsPart, 'migrateClientSessionTabSelections'>
+      readonly projects: {
+        readonly projectGroups: Pick<
+          RuntimeProjectGroupController,
+          'assertGroupHasNoLiveChildWorker'
+        >
+      }
+      readonly window: {
+        readonly windowOwnership: Pick<
+          RuntimeWindowPart['windowOwnership'],
+          'migrateLocalWorktreeIds'
+        >
+      }
+    }
+  },
+  ipc: IpcHandleRegistrar
 ): void {
-  ipcMain.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
+  ipc.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupHooksCheck,
       rawArgs,
@@ -53,9 +93,9 @@ export function registerProjectGroupHandlers(
     )
     return runtime.checkProjectGroupHooks(args.groupId, { background: args.background })
   })
-  ipcMain.handle('projectGroups:list', () => runtimeVisibleProjectGroups(store))
+  ipc.handle('projectGroups:list', () => runtimeVisibleProjectGroups(store))
 
-  ipcMain.handle('projectGroups:create', (_event, rawArgs: unknown): ProjectGroup => {
+  ipc.handle('projectGroups:create', (_event, rawArgs: unknown): ProjectGroup => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupCreateArgs,
       rawArgs,
@@ -72,7 +112,7 @@ export function registerProjectGroupHandlers(
     return group
   })
 
-  ipcMain.handle('projectGroups:update', (_event, rawArgs: unknown): ProjectGroup | null => {
+  ipc.handle('projectGroups:update', (_event, rawArgs: unknown): ProjectGroup | null => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupUpdateArgs,
       rawArgs,
@@ -85,7 +125,7 @@ export function registerProjectGroupHandlers(
     return updated
   })
 
-  ipcMain.handle('projectGroups:updateMany', (_event, rawArgs: unknown): ProjectGroup[] | null => {
+  ipc.handle('projectGroups:updateMany', (_event, rawArgs: unknown): ProjectGroup[] | null => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupUpdateManyArgs,
       rawArgs,
@@ -98,12 +138,13 @@ export function registerProjectGroupHandlers(
     return updated
   })
 
-  ipcMain.handle('projectGroups:delete', (_event, rawArgs: unknown): boolean => {
+  ipc.handle('projectGroups:delete', (_event, rawArgs: unknown): boolean => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupSelectorArgs,
       rawArgs,
       'invalid_project_group_delete_args'
     )
+    runtime.parts.projects.projectGroups.assertGroupHasNoLiveChildWorker(args.groupId)
     const deleted = store.deleteProjectGroup(args.groupId)
     if (deleted) {
       notifyReposChanged(mainWindow)
@@ -111,7 +152,96 @@ export function registerProjectGroupHandlers(
     return deleted
   })
 
-  ipcMain.handle('projectGroups:moveProject', (_event, rawArgs: unknown): Repo | null => {
+  ipc.handle(
+    'projectGroups:upgradeToMultiRepoProject',
+    async (
+      _event,
+      rawArgs: unknown
+    ): Promise<{
+      upgraded: boolean
+      projectId?: string
+      repoId?: string
+      migratedWorktreeIds?: readonly (readonly [string, string])[]
+      sessionRekeyFailed?: boolean
+    }> => {
+      const args = parseProjectGroupIpcArgs(
+        ProjectGroupSelectorArgs,
+        rawArgs,
+        'invalid_project_group_upgrade_args'
+      )
+      const groups = store.getProjectGroups()
+      const localGroups = groups.filter(
+        (entry) => !entry.connectionId && getRepoExecutionHostId(entry) === LOCAL_EXECUTION_HOST_ID
+      )
+      const groupSubtree = getProjectGroupSubtreeIds(localGroups, args.groupId)
+      const hasLocalFolderWorkspaces = store
+        .getFolderWorkspaces()
+        .some(
+          (workspace) =>
+            groupSubtree.has(workspace.projectGroupId) &&
+            getFolderWorkspaceHostId(workspace, groups) === LOCAL_EXECUTION_HOST_ID
+        )
+      if (hasLocalFolderWorkspaces) {
+        await runtime.parts.chats.workspaceChatRecords.assertWritable()
+      }
+      const beforeCounts = new Map(
+        store.getProjects().map((entry) => [entry.id, projectMemberCount(entry)])
+      )
+      const result = store.parts.projects.upgradeProjectGroupToMultiRepoProject({
+        groupId: args.groupId
+      })
+      if (!result.upgraded) {
+        return result
+      }
+      if (result.projectId) {
+        const upgradedProject = store.getProjects().find((entry) => entry.id === result.projectId)
+        trackMultiRepoProjectChanged(
+          'group_upgraded',
+          beforeCounts.get(result.projectId) ?? 0,
+          projectMemberCount(upgradedProject)
+        )
+      }
+      let sessionRekeyFailed = false
+      try {
+        runtime.parts.catalog.invalidateResolvedWorktreeCache()
+        if (result.repoId) {
+          runtime.parts.catalog.invalidateWorktreeScanCacheForRepo(result.repoId)
+        }
+        if (result.migratedWorktreeIds?.length) {
+          // Remap main-owned window claims and views synchronously before layout flushes or catalog refreshes publish.
+          runtime.parts.window.windowOwnership.migrateLocalWorktreeIds(result.migratedWorktreeIds)
+          runtime.parts.tabs.migrateClientSessionTabSelections(result.migratedWorktreeIds)
+          try {
+            await store.flushPendingOrThrowAsync({
+              drainToStableGeneration: false,
+              trackedOnly: true
+            })
+            const rekey = await runtime.parts.chats.workspaceChatRecords.rekeyMigrated(
+              result.migratedWorktreeIds
+            )
+            sessionRekeyFailed = rekey.incomplete
+          } catch (error) {
+            // Profile is already upgraded in memory with priorWorktreeIds; return the id pairs so the renderer preserves open tabs and startup reconciliation can retry.
+            console.warn(
+              '[project-groups] Failed to flush/rekey upgraded workspace sessions:',
+              error
+            )
+            sessionRekeyFailed = true
+          }
+        }
+      } finally {
+        notifyReposChanged(mainWindow)
+        if (result.repoId) {
+          broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', {
+            repoId: result.repoId
+          })
+        }
+      }
+      return sessionRekeyFailed ? { ...result, sessionRekeyFailed: true } : result
+    }
+  )
+
+  ipc.handle('projectGroups:moveProject', (_event, rawArgs: unknown): Repo | null => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupMoveProjectArgs,
       rawArgs,
@@ -133,7 +263,7 @@ export function registerProjectGroupHandlers(
     return moved
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'projectGroups:scanNested',
     async (event, rawArgs: unknown): Promise<NestedRepoScanResult> => {
       const args = parseProjectGroupIpcArgs(
@@ -146,7 +276,7 @@ export function registerProjectGroupHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'projectGroups:cancelNestedScan',
     async (_event, rawArgs: unknown): Promise<boolean> => {
       const args = parseProjectGroupIpcArgs(
@@ -154,10 +284,11 @@ export function registerProjectGroupHandlers(
         rawArgs,
         'invalid_project_group_cancel_nested_scan_args'
       )
-      if (!nestedRepoScanModulePromise) {
+      const scanModule = loadNestedRepoScanModule.peek()
+      if (!scanModule) {
         return false
       }
-      const { activeNestedRepoScans: activeScans } = await nestedRepoScanModulePromise
+      const { activeNestedRepoScans: activeScans } = await scanModule
       const controller = activeScans.get(args.scanId)
       if (!controller) {
         return false

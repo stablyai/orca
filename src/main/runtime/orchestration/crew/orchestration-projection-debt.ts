@@ -1,3 +1,4 @@
+import { createProjectionDebtReader } from '../db/cache-revisions/orchestration-cache-revisions'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 const state = 'orchestration_projection_state'
@@ -18,6 +19,15 @@ export function markProjectionCandidate(row: string): string {
 
 export function projectionNeedsRebuild(db: OrchestrationDb): boolean {
   return db.db.prepare(`SELECT rebuild FROM temp.${state} WHERE id = 1`).get()?.rebuild === 1
+}
+
+const readDebt = createProjectionDebtReader(
+  `SELECT (SELECT rebuild FROM temp.${state} WHERE id = 1) IS 1
+    OR EXISTS (SELECT 1 FROM temp.${dirty}) AS queued`
+)
+
+export function readProjectionDebt(db: OrchestrationDb): { queued: boolean; version: string } {
+  return readDebt(db.db)
 }
 
 /** Retire debt only after current source facts have loaded successfully. */

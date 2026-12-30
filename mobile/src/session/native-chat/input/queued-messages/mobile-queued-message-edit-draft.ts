@@ -29,19 +29,23 @@ import {
   setMobileNativeChatDraftText,
   type MobileComposerWriter
 } from '../../composer/drafts/mobile-native-chat-draft-store'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { nativeChatTextWithFileReferences } from '../../composer/attachments/mobile-native-chat-file-attachment'
 
 export type MobileQueuedMessageInlineEditor = {
   messageId: string
   scopeKey: string
-  client: RpcClient
-  sessionId: string
+  client: RpcClient | null
+  sessionId: string | null
+  agent?: string
   imagesCapable: boolean
   text: string
   saving: boolean
   canSave: boolean
   insertDictation?: (insert: (draft: string) => string) => boolean
   change: (text: string) => void
+  /** Lets a skill picked during the edit keep reading as chat, as a composer pick does. */
+  pickSkill?: (token: string) => void
   save: () => Promise<boolean>
   removeImage: (id: string) => void
   cancel: () => void
@@ -101,7 +105,11 @@ export function closeMobileQueuedEditDraft(
   edit.lease.end()
   if (handBack && (edit.destination?.active ?? true)) {
     const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
-    const dirty = edit.uncertain || mobileQueuedEditValueKey(edit.text, inputs) !== edit.baseKey
+    // An emptied edit has nothing to hand back.
+    const attached = inputs.images.length + inputs.files.length + (inputs.pending ?? 0)
+    const emptied = !edit.text.trim() && attached === 0
+    const dirty =
+      !emptied && (edit.uncertain || mobileQueuedEditValueKey(edit.text, inputs) !== edit.baseKey)
     const kept = edit.kept.filter((entry) =>
       inputs.images.some((image) => sameMobileQueuedEditImage(entry.image, image))
     )
@@ -128,7 +136,7 @@ export function closeMobileQueuedEditDraft(
       !dirty
     )
     if (dirty) {
-      notice?.('Your edit is in the chat box.')
+      notice?.(translate('chat.queuedMessages.editInChatBox', 'Your edit is in the chat box.'))
     }
   } else {
     closeMobileNativeChatEditInputs(edit.scopeKey)
@@ -237,6 +245,8 @@ export type MobileStructuredQueuedEditArgs = {
   submissions?: readonly AgentJournalSubmission[]
   cards: readonly MobileQueuedMessageCard[]
   mutate: MobileStructuredAgentMutate
+  /** The card's own Delete, which saving an emptied message runs. */
+  remove: (messageId: string) => Promise<boolean>
   appendComposerText: MobileComposerWriter | undefined
   onQueuedEditNotice?: (text: string) => void
   onSendError: (text: string) => void

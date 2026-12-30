@@ -19,24 +19,30 @@ import {
   readAgentJournalTurnOutcome
 } from '../lifecycle/records/agent-session-turn-record'
 import { classifyDispatchRejection } from './structured-agent-session-dispatch-rejection'
-import { withoutNativeChatVisualDirectiveLines } from '../../native-chat/visuals/native-chat-visual-directive'
 import { isUnansweredStructuredAgentSessionDispatch } from './structured-agent-session-unanswered-dispatch'
 import {
   commandTurnsOf,
   isStructuredAgentSessionCommandEntry,
   isStructuredAgentSessionCommandRow,
+  structuredAgentSessionCommandTurnItemIds,
   type AgentJournalBodyLookup
 } from './structured-agent-session-command-entry'
 import type { NativeChatBlock } from '../../native-chat/native-chat-types'
-import { assistantProse } from './structured-agent-session-assistant-prose'
+import { isQuietAssistantRow, rootAssistantProse } from './structured-agent-session-assistant-prose'
 import { tookOverPrompt } from '../../native-chat/took-over-notice'
 import { BOT_CREATED_STATUS_LABEL } from '../../bot-created-kickoff'
-import { isQuietBotResult } from '../../bot-quiet-result'
+import { stripQuietBotMarker } from '../../bot-quiet-result'
+import { antigravityUserDisplayText } from '../view/messages/antigravity-orca-context-prefix'
+import { claudeSavedPromptBlocks } from '../view/messages/claude-saved-prompt'
+
+export { rootAssistantProse }
 
 export type StructuredAgentSessionLatestRequest = {
   kind: 'turn' | 'refused-send'
   /** The turn's id, or the refused send's journal item key. Unique only within its kind. */
   id: string
+  /** A provider can reuse a turn ID after the prior turn has ended. */
+  startedAt?: number
   /** The turn's lifecycle state: what the host observed of it. Null for a refused send. */
   turnState: AgentJournalTurnLifecycleState | null
   /** The provider's verdict. Null while the turn runs, and for a turn whose end carried none. */
@@ -104,9 +110,11 @@ export function structuredAgentSessionRequestFromItem(
   }
   const turn = readAgentJournalTurn(item.body)
   if (turn) {
+    const startedAt = turn.startedAt ?? turn.requestedAt
     return {
       kind: 'turn',
       id: turn.turnId,
+      ...(startedAt !== undefined && { startedAt }),
       turnState: turn.state,
       outcome: readAgentJournalTurnOutcome(turn),
       settledAt: turn.state === 'running' ? undefined : turnEndedAt(item, turn),
@@ -178,7 +186,7 @@ function rejectedSubmissionsByItem(
 }
 
 /** Recovery dates its own settle; older provider ends without clocks use their turn publication. */
-function turnEndedAt(
+export function turnEndedAt(
   item: AgentJournalRenderItem,
   turn: AgentJournalTurnLifecycle
 ): number | undefined {
@@ -193,14 +201,20 @@ function messageProse(blocks: readonly NativeChatBlock[]): string {
 export function latestStructuredAgentSessionPrompt(
   items: readonly AgentJournalRenderItem[]
 ): string {
-  const body = latestStructuredAgentSessionUserItem(items)?.body
-  if (body?.kind !== 'message') {
+  const item = latestStructuredAgentSessionUserItem(items)
+  const body = item?.body
+  if (!item || body?.kind !== 'message') {
     return ''
   }
   // Orca's kickoff to a new bot is not the owner's words; a hand-over's goal is.
-  return body.origin === 'bot-created'
-    ? BOT_CREATED_STATUS_LABEL
-    : (tookOverPrompt(body) ?? messageProse(connectorMessageShownBlocks(body)))
+  if (body.origin === 'bot-created') {
+    return BOT_CREATED_STATUS_LABEL
+  }
+  const agyUser = antigravityUserDisplayText(item)
+  return agyUser !== undefined
+    ? (agyUser ?? '')
+    : (tookOverPrompt(body) ??
+        messageProse(claudeSavedPromptBlocks(item) ?? connectorMessageShownBlocks(body)))
 }
 
 export function latestStructuredAgentSessionUserItem(
@@ -212,7 +226,8 @@ export function latestStructuredAgentSessionUserItem(
       item?.body.kind === 'message' &&
       item.body.role === 'user' &&
       isRootAgentJournalItem(item) &&
-      !isStructuredAgentSessionCommandEntry(item.body)
+      !isStructuredAgentSessionCommandEntry(item.body) &&
+      antigravityUserDisplayText(item) !== null
     ) {
       return item
     }
@@ -234,10 +249,15 @@ export function latestStructuredAgentSessionFailure(
     )
     return readAgentSessionFailureFact(submission?.rejection)
   }
+  const commandTurns = structuredAgentSessionCommandTurnItemIds(items)
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     const body = item?.body
-    if (!item || !isRootAgentJournalItem(item)) {
+    if (
+      !item ||
+      !isRootAgentJournalItem(item) ||
+      isStructuredAgentSessionCommandRow(item, commandTurns)
+    ) {
       continue
     }
     if (body?.kind === 'message' && body.role === 'user') {
@@ -251,29 +271,10 @@ export function latestStructuredAgentSessionFailure(
   return undefined
 }
 
-/** Newest root-agent prose written inside one turn; empty when it wrote none, never an earlier turn's. */
-export function structuredAgentSessionTurnAssistantMessage(
+function latestRootAssistantRow(
   items: readonly AgentJournalRenderItem[],
-  turnItemId: string
-): string {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const item = items[index]
-    if (item?.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turnItemId) {
-      const prose = rootAssistantProse(item)
-      if (prose.trim()) {
-        return prose
-      }
-    }
-  }
-  return ''
-}
-
-/** Newest root-agent prose in the latest user turn; skip child/tool-only output and clear at the user boundary. */
-export function latestStructuredAgentSessionAssistantMessage(
-  items: readonly AgentJournalRenderItem[],
-  bodyOf?: AgentJournalBodyLookup
-): string {
-  const commandTurns = commandTurnsOf(items, bodyOf)
+  commandTurns: Pick<ReadonlySet<string>, 'has'>
+): { item: AgentJournalRenderItem; prose: string } | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     const body = item?.body
@@ -281,14 +282,22 @@ export function latestStructuredAgentSessionAssistantMessage(
       continue
     }
     if (body?.kind === 'message' && body.role === 'user') {
-      return ''
+      return null
     }
     const prose = rootAssistantProse(item)
     if (prose.trim()) {
-      return prose
+      return { item, prose }
     }
   }
-  return ''
+  return null
+}
+
+/** Newest root-agent prose in the latest user turn; skip child/tool-only output and clear at the user boundary. */
+export function latestStructuredAgentSessionAssistantMessage(
+  items: readonly AgentJournalRenderItem[],
+  bodyOf?: AgentJournalBodyLookup
+): string {
+  return latestRootAssistantRow(items, commandTurnsOf(items, bodyOf))?.prose ?? ''
 }
 
 /** What a preview shows: the latest answer, or after a bot's quiet one, its newest answer that said something. */
@@ -298,29 +307,23 @@ export function latestStructuredAgentSessionReportedMessage(
   /** Only a bot's quiet marker is no answer; any other agent's is its words. */
   botSession: boolean
 ): string {
-  const latest = latestStructuredAgentSessionAssistantMessage(items, bodyOf)
-  if (!botSession || !isQuietBotResult(latest)) {
-    return latest
-  }
   const commandTurns = commandTurnsOf(items, bodyOf)
+  const latest = latestRootAssistantRow(items, commandTurns)
+  if (!botSession || !latest) {
+    return latest?.prose ?? ''
+  }
+  if (!isQuietAssistantRow(latest.item, latest.prose)) {
+    return stripQuietBotMarker(latest.prose)
+  }
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (!item || isStructuredAgentSessionCommandRow(item, commandTurns)) {
       continue
     }
     const prose = rootAssistantProse(item)
-    if (prose.trim() && !isQuietBotResult(prose)) {
-      return prose
+    if (prose.trim() && !isQuietAssistantRow(item, prose)) {
+      return stripQuietBotMarker(prose)
     }
   }
   return ''
-}
-
-/** A root agent message's prose, without visual directives, which belong only in the transcript;
- *  empty for any other row. */
-export function rootAssistantProse(item: AgentJournalRenderItem): string {
-  const { body } = item
-  return isRootAgentJournalItem(item) && body.kind === 'message' && body.role === 'assistant'
-    ? withoutNativeChatVisualDirectiveLines(assistantProse(body.blocks))
-    : ''
 }

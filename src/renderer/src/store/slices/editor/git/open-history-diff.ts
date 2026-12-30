@@ -3,9 +3,8 @@ import {
   buildEditorActiveResult,
   resolveEditorOpenTargetGroupId
 } from '../tabs/editor-open-target-group'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
 import { withDiffContentReloadRequest } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
@@ -16,10 +15,11 @@ import {
   openWorkspaceEditorItem,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenHistoryDiff(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openBranchDiff' | 'openCommitDiff'> {
   return {
     openBranchDiff: (worktreeId, worktreePath, entry, compare, language, options) => {
@@ -31,7 +31,10 @@ export function createOpenHistoryDiff(
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )
       const placementId = options?.placementWorkspaceId ?? worktreeId
-      const intent = editorPlacementIntent(get, placementId)
+      const intent = editorPlacementIntent(get, placementId, {
+        action: 'openBranchDiff',
+        args: [worktreeId, worktreePath, entry, compare, language, options]
+      })
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
       let editorItemTargetGroupId = options?.targetGroupId
       set((s) => {
@@ -62,7 +65,7 @@ export function createOpenHistoryDiff(
         }
         const newFile: OpenFile = {
           id,
-          filePath: joinPath(worktreePath, entry.path),
+          filePath: joinGitFilePath(worktreePath, entry.path),
           relativePath: entry.path,
           worktreeId,
           language,
@@ -119,7 +122,10 @@ export function createOpenHistoryDiff(
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )
       const placementId = options?.placementWorkspaceId ?? worktreeId
-      const intent = editorPlacementIntent(get, placementId)
+      const intent = editorPlacementIntent(get, placementId, {
+        action: 'openCommitDiff',
+        args: [worktreeId, worktreePath, entry, compare, language, options]
+      })
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
       let editorItemTargetGroupId = options?.targetGroupId
       set((s) => {
@@ -150,7 +156,7 @@ export function createOpenHistoryDiff(
         }
         const newFile: OpenFile = {
           id,
-          filePath: joinPath(worktreePath, entry.path),
+          filePath: joinGitFilePath(worktreePath, entry.path),
           relativePath: entry.path,
           worktreeId,
           language,

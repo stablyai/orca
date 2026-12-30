@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { BotToolSignInStatus } from '../bot-tool-sign-in'
+import type { BotToolRevision } from '#shared/bot-tools'
 import { isFloatingWorkspaceId } from '../workspace/identity/floating-workspace-worktree'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
@@ -61,20 +62,32 @@ export const MCP_SERVER_AGENTS = [
   'amp',
   'grok',
   'cursor',
-  'droid'
+  'droid',
+  'antigravity',
+  'muse'
 ] as const
-export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
-
 /** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
 export function normalizeMcpAgentId(agent: string): string {
   return agent === 'opencode2' ? 'opencode' : agent
 }
 
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
-export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid'] as const
+export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
-/** Per agent, whether the user let Orca keep its servers in that agent's file. */
-export type McpAgentFiles = Record<McpFileAgent, boolean>
+/** Per agent, whether the user let Orca keep its servers in that agent's file. Hosts before v1.4.288 omit `antigravity`. */
+export type McpAgentFiles = Record<Exclude<McpFileAgent, 'antigravity'>, boolean> & {
+  antigravity?: boolean
+}
+
+/** Every file agent's answer from `allowed`. */
+export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): McpAgentFiles {
+  return {
+    grok: allowed('grok'),
+    cursor: allowed('cursor'),
+    droid: allowed('droid'),
+    antigravity: allowed('antigravity')
+  }
+}
 
 /** Why no server from Orca reaches an agent's sessions, whichever server it is. */
 export type McpAgentProblem = {
@@ -90,6 +103,8 @@ export type McpHostList = {
   agentFiles: McpAgentFiles
   /** By agent id; an agent with no problem is absent. */
   agentProblems?: Record<string, McpAgentProblem>
+  /** Home folder keys (`folder:<id>`) of bots whose host MCP servers are controlled by a bound project repo. */
+  projectBoundBotHomeKeys?: string[]
 }
 
 /** One server in a host's list, as a client shows it. */
@@ -104,6 +119,14 @@ export type McpServer = {
   remote: boolean
   /** Present only on a server Orca signs in to itself. */
   signIn?: BotToolSignInStatus
+  /**
+   * Its saved key is missing or doesn't open on this computer, and its server offers no sign-in.
+   * One that doesn't open also has `signIn` lost and unreadable, for clients that predate this:
+   * read this first.
+   */
+  keyMissing?: true
+  /** Absent from older hosts. */
+  revision?: BotToolRevision
   /** Agents it's off for; on for every other agent. */
   agentsOff: string[]
   workspaces: McpServerWorkspaces
@@ -160,6 +183,7 @@ export const MCP_SERVER_TYPED_FAILURE_CODES = [
   'mcp_server_not_command',
   'mcp_server_from_plugin',
   'mcp_server_not_for_caller',
+  'mcp_servers_off',
   'mcp_servers_not_yet'
 ] as const
 

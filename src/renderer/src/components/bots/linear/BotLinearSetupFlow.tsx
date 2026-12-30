@@ -1,8 +1,9 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 // The steps of "Add <bot> to Linear" inside its dialog: sign in, pick a workspace, install, turn on.
 import React, { useEffect, useState } from 'react'
-import { Copy, ExternalLink, Loader2 } from 'lucide-react'
+import { ExternalLink, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -14,15 +15,18 @@ import {
   useBotLinear,
   useLinearAwait
 } from '@/lib/bot-linear-state'
-import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
+import { cancelConnectorConnect } from '@/lib/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
-import { BotHostSignInButton } from '../BotHostSignInButton'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
-import { signedOutHere } from '../bot-host-copy'
+import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   ConnectWaiting,
   ConnectorMoreLink,
@@ -30,10 +34,10 @@ import {
   ConnectorWorkspacePicker,
   SignedInAs,
   connectorSetupFor
-} from '../connector-connect-parts'
-import { ConnectorTryIt } from '../ConnectorTryIt'
-import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
-import type { useSetupStepAside } from '../connector-setup-surface'
+} from '../connectors/connector-connect-parts'
+import { ConnectorTryIt } from '../connectors/ConnectorTryIt'
+import { useConfirmConnectorSignOut } from '../connectors/connector-sign-out-confirm'
+import type { useSetupStepAside } from '../connectors/connector-setup-surface'
 import {
   botLinearErrorMessage,
   linearActsAs,
@@ -43,7 +47,8 @@ import {
 } from './bot-linear-copy'
 import { LinkedPeople } from './LinearSetupParts'
 import { botLinearSetupStep, withLinearWorkspace } from './linear-setup-step'
-import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 export const LINEAR = { id: 'linear', Icon: LinearIcon } as const
 
@@ -256,10 +261,19 @@ export function BotLinearSetupFlow({
             ) : null}
             <DialogFooter>
               {closeButton}
-              <Button autoFocus onClick={() => void signIn.start({ bot })}>
-                {t('bots.linear.connect.button', 'Connect Linear')}
-                <ExternalLink />
-              </Button>
+              <ConnectorPageBrowserPicker
+                bot={bot}
+                service="Linear"
+                label={t('bots.linear.connect.button', 'Connect Linear')}
+                choices={connectorBrowserChoices('loopback', {
+                  hostId: bot.hostId,
+                  pairedFallback: true
+                })}
+                onChoose={(destination) => void signIn.start({ bot, destination })}
+                disabled={connect.status === 'waiting'}
+                className="w-auto"
+                autoFocus
+              />
             </DialogFooter>
           </div>
         )
@@ -320,18 +334,15 @@ export function BotLinearSetupFlow({
             {/* The label lives in the text above: inside a button, a long one pushed this off the dialog. */}
             <DialogFooter>
               {closeButton}
-              <Button
+              <CopyTextButton
                 variant="outline"
-                onClick={() => {
-                  void window.api.ui.writeClipboardText(step.installUrl).then(() => {
-                    void awaitLinearChange(bot.hostId)
-                    toast.success(t('bots.linear.setup.copied', 'Link copied.'))
-                  })
-                }}
-              >
-                <Copy />
-                {t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
-              </Button>
+                size="default"
+                text={step.installUrl}
+                showLabel
+                writeText={copyLinkText}
+                label={t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
+                onCopied={() => void awaitLinearChange(bot.hostId)}
+              />
             </DialogFooter>
           </div>
         )

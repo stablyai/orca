@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 export type SetupGuideProgressSnapshot = {
   ready: boolean
   done: number
@@ -6,7 +7,7 @@ export type SetupGuideProgressSnapshot = {
 }
 
 let snapshot: SetupGuideProgressSnapshot | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 /** Published by the app-level setup observer; replaced only when a value changes so readers don't re-render. */
 export function publishSetupGuideProgress(next: SetupGuideProgressSnapshot | null): void {
@@ -21,19 +22,12 @@ export function publishSetupGuideProgress(next: SetupGuideProgressSnapshot | nul
     return
   }
   snapshot = next
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+  listeners.notify()
 }
 
 const getSnapshot = (): SetupGuideProgressSnapshot | null => snapshot
 
 /** Latest setup progress, or null while unknown. Reading it starts no setup checks. */
 export function useSetupGuideProgressSnapshot(): SetupGuideProgressSnapshot | null {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useSyncExternalStore(listeners.subscribe, getSnapshot, getSnapshot)
 }

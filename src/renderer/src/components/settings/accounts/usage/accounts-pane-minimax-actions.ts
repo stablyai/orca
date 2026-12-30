@@ -5,6 +5,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
   callMiniMaxCredentials,
   UsageCredentialsHostOutdatedError,
@@ -14,6 +15,8 @@ import type { UsageCredentialAccess } from './usage-credential-host'
 
 type MiniMaxCredentialActionContext = {
   owner: RuntimeClientTarget
+  cookieSaved: { confirm: (message: string) => void; clear: () => void }
+  apiKeySaved: { confirm: (message: string) => void; clear: () => void }
   miniMaxApiKeyDraft: string
   setMiniMaxApiKeyDraft: Dispatch<SetStateAction<string>>
   miniMaxCookieDraft: string
@@ -50,6 +53,11 @@ export function createMiniMaxCredentialActions(
       }
     }
   ): Promise<void> => {
+    const feedback =
+      action === 'saveCookie' || action === 'clearCookie'
+        ? context.cookieSaved
+        : context.apiKeySaved
+    feedback.clear()
     setMiniMaxCredentialBusy(true)
     try {
       const status = await callMiniMaxCredentials(owner, action, options.value)
@@ -60,14 +68,15 @@ export function createMiniMaxCredentialActions(
       options.clearDraft()
       recordFeatureInteraction('usage-tracking')
       if (options.saved) {
-        toast.success(options.saved.ok)
+        feedback.confirm(options.saved.ok)
       }
     } catch (error) {
       if (error instanceof UsageCredentialsHostOutdatedError) {
         setAccess('outdated')
       }
       toast.error(options.failureMessage, {
-        description: error instanceof Error ? error.message : String(error)
+        description:
+          error instanceof Error ? displayIpcErrorMessage(error.message, t) : String(error)
       })
     } finally {
       setMiniMaxCredentialBusy(false)
@@ -88,9 +97,6 @@ export function createMiniMaxCredentialActions(
   const saveMiniMaxCookie = async (): Promise<void> => {
     const cookie = context.miniMaxCookieDraft.trim()
     if (!cookie) {
-      toast.error(
-        t('auto.components.settings.AccountsPane.2f24f244a4', 'MiniMax cookie is required.')
-      )
       return
     }
     await run('saveCookie', {
@@ -111,9 +117,6 @@ export function createMiniMaxCredentialActions(
   const saveMiniMaxApiKey = async (): Promise<void> => {
     const apiKey = context.miniMaxApiKeyDraft.trim()
     if (!apiKey) {
-      toast.error(
-        t('auto.components.settings.AccountsPane.d6f1b9b6a2', 'MiniMax API key is required.')
-      )
       return
     }
     await run('saveApiKey', {

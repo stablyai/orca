@@ -33,16 +33,19 @@ export const forkAgentSessionFromMenuPane = async (
   }
 }
 
-export const continueAgentSessionFromMenuPane = (
+let latestContinuationRequestId = 0
+
+export const continueAgentSessionFromMenuPane = async (
   context: TerminalPaneMenuAgentSessionContext,
   pane: ManagedPane | null
-): void => {
+): Promise<void> => {
   if (!pane) {
     return
   }
+  const requestId = ++latestContinuationRequestId
   const { tabId, worktreeId, groupId, fallbackCwd } = context
   const initialCwd = context.paneCwdRef.current.get(pane.id)?.cwd || fallbackCwd
-  const request = prepareAgentSessionContinuationFromPane({
+  const request = await prepareAgentSessionContinuationFromPane({
     pane,
     tabId,
     worktreeId,
@@ -50,7 +53,10 @@ export const continueAgentSessionFromMenuPane = (
     workspacePath: fallbackCwd,
     initialCwd
   })
-  if (request) {
+  // A closed pane or a newer hand-off click makes this lookup's result stale.
+  const isCurrent =
+    requestId === latestContinuationRequestId && context.paneCwdRef.current.has(pane.id)
+  if (request && isCurrent) {
     context.onAgentSessionContinuationReady(request)
   }
 }
@@ -76,7 +82,7 @@ export function createTerminalPaneMenuAgentSessionActions({
     forkAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
 
   const onContinueAgentSessionInNewSession = (): void =>
-    continueAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
+    void continueAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
 
   const onCopyAgentSessionContext = async (): Promise<void> =>
     copyAgentSessionContextFromMenuPane(resolveMenuPane())

@@ -8,6 +8,11 @@ import {
   ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX
 } from '../../../orchestration/approvals/worker-approval-payload'
 import { approvalRecordTool } from './agent-session-approval-tool'
+import {
+  approvalJournalOptionLabel,
+  approvalJournalTitle,
+  type NativeChatApprovalJournalSay
+} from '../../../native-chat/input/approvals/native-chat-approval-journal-copy'
 
 export type OwnApprovalRecordSentence =
   | 'cancelled'
@@ -29,9 +34,13 @@ export type OwnApprovalRecord = {
 }
 
 /** The chat's own prompt, answered here, on another device, or by its coordinator through Orca. */
-export function ownApprovalRecord(body: AgentJournalApprovalItem): OwnApprovalRecord {
+export function ownApprovalRecord(
+  body: AgentJournalApprovalItem,
+  say: NativeChatApprovalJournalSay
+): OwnApprovalRecord {
   const { resolution } = body
-  const tool = approvalRecordTool(body.toolName, body.displayName ?? body.title)
+  const title = body.displayName ?? approvalJournalTitle(body, say)
+  const tool = approvalRecordTool(body.toolName, title)
   if (resolution.state !== 'resolved') {
     return { tone: 'closed', sentence: 'cancelled', tool }
   }
@@ -60,8 +69,10 @@ export function ownApprovalRecord(body: AgentJournalApprovalItem): OwnApprovalRe
     case 'reject_once':
     case 'reject_always':
       return { tone: 'denied', sentence: 'youDenied', tool }
-    case undefined:
+    case undefined: {
       // An option that neither grants nor refuses (a stop), or one this build cannot read.
-      return { tone: 'closed', sentence: 'youAnswered', tool, answer: option?.label ?? null }
+      const answer = option ? approvalJournalOptionLabel(option, say) : null
+      return { tone: 'closed', sentence: 'youAnswered', tool, answer }
+    }
   }
 }

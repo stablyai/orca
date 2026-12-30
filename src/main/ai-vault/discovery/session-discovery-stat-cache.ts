@@ -20,7 +20,7 @@ type DirectoryObservation = { mtimeMs: number; observedAt: number; changes: numb
 type QuietStat = SessionCommittedStat & { sizeBytes: number }
 
 // A directory changed this close to its observation may change again within the same mtime tick.
-const DIRECTORY_MTIME_GRANULARITY_MS = 2_000
+export const DIRECTORY_MTIME_GRANULARITY_MS = 2_000
 // A directory that changes between probes saves nothing, so its probes back off to about one per sweep.
 const DIRECTORY_PROBE_BACKOFF_MAX_PASSES = 15
 
@@ -45,6 +45,10 @@ export class SessionDiscoveryStatCache {
   private reuse = false
 
   constructor(private readonly committed: (path: string) => SessionCommittedStat | undefined) {}
+
+  get isReusing(): boolean {
+    return this.reuse
+  }
 
   beginPass(quietBeforeMs: number, reuse: boolean): void {
     this.quietBeforeMs = quietBeforeMs

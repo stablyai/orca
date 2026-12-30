@@ -1,3 +1,8 @@
+import type { BundledSkillOp } from '../../../../shared/skills/bundled/bundled-skill-plan'
+import {
+  normalizeRuntimePathForComparison,
+  resolveRuntimePath
+} from '../../../../shared/file-access/cross-platform-path'
 import type {
   DiscoveredSkill,
   SkillDiscoverySource
@@ -44,6 +49,22 @@ export function agentHasOrchestrationSkill(
   )
 }
 
+/** The global install plan covers the shared folder. Codex also reads its own home. */
+export function codexHomeOrchestrationSkill(
+  skills: readonly DiscoveredSkill[],
+  sources: readonly SkillDiscoverySource[]
+): 'ready' | 'missing' | 'unknown' {
+  const homes = sources.filter(
+    (source) =>
+      source.owner === 'codex' && source.sourceKind === 'home' && source.readers !== 'borrowers'
+  )
+  const readable = homes.filter((source) => source.exists && !source.skippedReason)
+  if (agentHasOrchestrationSkill('codex', skills, readable)) {
+    return 'ready'
+  }
+  return homes.some((source) => source.skippedReason === 'unavailable') ? 'unknown' : 'missing'
+}
+
 export function sortOrchestrationAgents(agents: readonly TuiAgent[]): TuiAgent[] {
   const order = new Map<TuiAgent, number>()
   for (const [index, agent] of TUI_AGENT_AUTO_PICK_ORDER.entries()) {
@@ -65,4 +86,21 @@ export function getOrchestrationSkillAgentStatuses(
     label: getAgentLabel(agent),
     installed: agentHasOrchestrationSkill(agent, skills, sources)
   }))
+}
+
+/** A kept link to the shared copy is planned before that copy is written, so it may not read yet. */
+export function keptSkillReadableNow(op: BundledSkillOp, shared?: BundledSkillOp): boolean {
+  if (op.kind !== 'keep') {
+    return false
+  }
+  if (op.observed.kind !== 'link' || !shared || shared.kind === 'keep') {
+    return true
+  }
+  if (shared.observed.kind === 'folder' && shared.observed.skillDigest !== null) {
+    return true
+  }
+  const target = resolveRuntimePath(`${op.path}/..`, op.observed.target)
+  return (
+    normalizeRuntimePathForComparison(target) !== normalizeRuntimePathForComparison(shared.path)
+  )
 }

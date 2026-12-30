@@ -68,8 +68,8 @@ export function subscribeAutoAckPresenceSignals(
   }
   document.addEventListener('visibilitychange', onRescan)
   window.addEventListener('focus', onRescan)
-  window.addEventListener('pointerdown', input)
-  window.addEventListener('pointermove', input)
+  window.addEventListener('pointerdown', input, { passive: true })
+  window.addEventListener('pointermove', input, { passive: true })
   window.addEventListener('wheel', input, { passive: true })
   // Why capture: xterm stops the keydowns it handles before they bubble to the window.
   addAppKeyListener('keydown', input)

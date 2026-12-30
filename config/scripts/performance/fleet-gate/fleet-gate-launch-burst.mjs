@@ -107,7 +107,7 @@ export async function createChatBurst(page, count, offset, prompt) {
       const worktrees = list.result.worktrees
         .filter((worktree) => /\/wt\/wt-\d{4}$/.test(worktree.path))
         .sort((a, b) => (a.path < b.path ? -1 : 1))
-        .slice(skip, skip + total)
+        .slice(skip, skip < 0 && skip + total === 0 ? undefined : skip + total)
       const replies = await Promise.all(
         worktrees.map(async (worktree) => {
           const sessionId = crypto.randomUUID()
@@ -195,11 +195,13 @@ export function countOwnershipRefusals(stderrText, userDataDir) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory() && depth < 3) {
         visit(full, depth + 1)
-      } else if (entry.isFile() && /\.(log|ndjson|jsonl)$/.test(entry.name)) {
-        if (fs.statSync(full).size < 64 * 1024 * 1024) {
-          const text = fs.readFileSync(full, 'utf8')
-          count += (text.match(new RegExp(OWNERSHIP_REFUSAL.source, 'gi')) ?? []).length
-        }
+      } else if (
+        entry.isFile() &&
+        /\.(log|ndjson|jsonl)$/.test(entry.name) &&
+        fs.statSync(full).size < 64 * 1024 * 1024
+      ) {
+        const text = fs.readFileSync(full, 'utf8')
+        count += (text.match(new RegExp(OWNERSHIP_REFUSAL.source, 'gi')) ?? []).length
       }
     }
   }

@@ -21,6 +21,10 @@ import { isResourceSessionActivationKey } from '../session-actions/resource-sess
 import { ChatRows } from './resource-usage-chat-row'
 import { firstRuntimePaneTitle } from '../workspace-attribution/resource-session-labels'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { ConnectorAvatar } from '@/components/ConnectorAvatar'
+import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { useLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 
 type SessionRowProps = {
   session: UnifiedSessionRow
@@ -40,13 +44,18 @@ export function RuntimePaneTitlesProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- one selection serves every live-titled label in the open panel; a change re-renders only those labels.
-  const titles = useAppStore((s) => s.runtimePaneTitlesByTabId)
+  const titles = useAppStoreKey('runtimePaneTitlesByTabId')
   return (
     <RuntimePaneTitlesContext.Provider value={titles}>{children}</RuntimePaneTitlesContext.Provider>
   )
 }
 
 const ROW_NAME_CLS = 'min-w-0 flex-1 truncate'
+
+function useLiveSessionTitle(tabId: string, fallback: string): string {
+  const baseline = React.useContext(RuntimePaneTitlesContext)[tabId]
+  return firstRuntimePaneTitle(useLiveRuntimePaneTitles(tabId, baseline)) || fallback
+}
 
 /** A label named by a live pane title; a title change re-renders just these labels. */
 function LiveTitleLabel({
@@ -56,7 +65,7 @@ function LiveTitleLabel({
   tabId: string
   fallback: string
 }): React.JSX.Element {
-  const label = firstRuntimePaneTitle(React.useContext(RuntimePaneTitlesContext)[tabId]) || fallback
+  const label = useLiveSessionTitle(tabId, fallback)
   return (
     <span className={ROW_NAME_CLS} title={label}>
       {label}
@@ -68,7 +77,9 @@ function LiveTitleLabel({
 function currentLabel(session: UnifiedSessionRow): string {
   const tabId = session.liveTitleTabId
   const liveTitle = tabId
-    ? firstRuntimePaneTitle(useAppStore.getState().runtimePaneTitlesByTabId[tabId])
+    ? firstRuntimePaneTitle(
+        readLiveRuntimePaneTitles(useAppStore.getState().runtimePaneTitlesByTabId, tabId)
+      )
     : undefined
   return liveTitle || session.label
 }
@@ -188,8 +199,8 @@ function LiveTitleKillButton({
   session: UnifiedSessionRow
   onKill: (session: UnifiedSessionRow) => void
 }): React.JSX.Element {
-  const liveTitle = firstRuntimePaneTitle(React.useContext(RuntimePaneTitlesContext)[tabId])
-  return <SessionKillButton name={liveTitle || session.label} session={session} onKill={onKill} />
+  const name = useLiveSessionTitle(tabId, session.label)
+  return <SessionKillButton name={name} session={session} onKill={onKill} />
 }
 
 function BrowserRow({
@@ -245,7 +256,7 @@ export const WorktreeRow = React.memo(function WorktreeRow({
   // Why: synthetic buckets (orphan/unattributed) have no sidebar target to reveal; real and SSH-resolved worktrees stay navigable.
   const isSynthetic =
     worktree.worktreeId === ORPHAN_WORKTREE_ID || worktree.repoId === UNATTRIBUTED_REPO_ID
-  const isNavigable = !isSynthetic
+  const isNavigable = !isSynthetic && !worktree.teammate
   // Why: Delete needs a sidebar worktree record; hidden for synthetic/SSH-only rows and the active worktree, but the row stays navigable.
   const showWorktreeActions = !isSynthetic && storeRecord !== null && !isActive
   const isMainWorktree = storeRecord?.isMainWorktree ?? false
@@ -296,16 +307,20 @@ export const WorktreeRow = React.memo(function WorktreeRow({
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left focus-visible:outline-none focus-visible:underline disabled:cursor-default"
             disabled={!isNavigable}
           >
-            <span className="truncate font-medium">{rowLabel}</span>
+            <span className="truncate font-medium">
+              {worktree.teammate && (
+                <ConnectorAvatar
+                  avatarUrl={null}
+                  name={worktree.teammate.name}
+                  className="mr-1.5 inline-flex size-4 align-text-bottom"
+                />
+              )}
+              {rowLabel}
+            </span>
             {/* Use execution-host evidence; missing samples also occur during local warm reattach. */}
             {worktree.isRemote && (
               <span className="shrink-0 text-2xs text-muted-foreground">
-                {worktree.hostLabel
-                  ? `· ${worktree.hostLabel}`
-                  : t(
-                      'auto.components.status.bar.ResourceUsageStatusSegment.21cacb16d1',
-                      '· remote'
-                    )}
+                {t('auto.components.status.bar.ResourceUsageStatusSegment.21cacb16d1', '· remote')}
               </span>
             )}
           </button>

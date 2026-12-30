@@ -38,9 +38,11 @@ export const CreateTerminalTabCommand = lazyZodSchema(() =>
     tabId: z.string().refine(isValidHostTerminalTabId),
     leafId: z.string().refine(isTerminalLeafId),
     groupId: z.string().min(1).optional(),
+    afterTabId: z.string().min(1).optional(),
     viewMode: z.enum(['terminal', 'chat']).optional(),
     createdAt: z.number().int().nonnegative().optional(),
     quickCommandLabel: z.string().trim().min(1).optional(),
+    usedOrdinals: z.array(z.number().int().positive()).optional(),
     creation: TerminalCreation.optional(),
     /** Only into a workspace with no tab in main's copy; otherwise nothing is created. */
     initial: z.literal('activation').optional(),

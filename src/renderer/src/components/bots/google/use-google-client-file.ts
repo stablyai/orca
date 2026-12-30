@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../../../../shared/google/google-client-config'
 import {
   KEPT_PROMPT_VIEWS,
@@ -64,7 +65,8 @@ export function useGoogleClientFile(
         await onFile(text)
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure))
+      // A host refusal of the file arrives coded, so it shows in the UI language.
+      setError(failure instanceof Error ? hostRpcErrorText(failure, t) : String(failure))
     } finally {
       setBusy(false)
     }

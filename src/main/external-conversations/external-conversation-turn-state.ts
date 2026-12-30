@@ -7,7 +7,9 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
-import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
+import { promptRaisedBy } from './external-conversation-prompt-audience'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 
 /** The lead agent's own state; background work can keep the combined row working across turns. */
 export function leadOf(row: AgentStatusIpcPayload): {
@@ -33,6 +35,21 @@ export function conversationOwnsTurn(
     facts.delivered(link.sessionId) ||
     (link.bot?.kind !== 'bot-chat' && facts.reported(link.sessionId))
   )
+}
+
+/** Which mail audience a linked chat's running turn may read; null when no audience split applies. */
+export function conversationMailReadAudience(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'bot'> | undefined,
+  ownedByConversation: boolean,
+  opener: AgentJournalRenderItem | null
+): 'conversation' | 'orca' | null {
+  if (!link) {
+    return null
+  }
+  if (ownedByConversation || promptRaisedBy(link, opener) === 'conversation') {
+    return 'conversation'
+  }
+  return link.bot?.kind === 'bot-chat' ? null : 'orca'
 }
 
 /** A chat's turn is its lead's; background work alone is no turn. */
@@ -80,9 +97,52 @@ function journalTurnOpening({
       (body.origin === 'connector' ||
         body.connectorDelivery ||
         body.connectorConversation ||
-        body.connectorClaim))
+        body.connectorClaim?.origin.length))
   ) {
     return 'delivery'
   }
   return body?.kind === 'message' && stamps ? 'local' : 'unknown'
+}
+
+/** Tracks asynchronously settling turn ends per pane; each release is idempotent and scoped to its reset epoch. */
+export class TurnEndSettler {
+  private counts = new Map<string, number>()
+
+  has(paneKey: string): boolean {
+    return this.counts.has(paneKey)
+  }
+
+  begin(
+    paneKey: string,
+    onDone: () => void
+  ): { finish: () => void; track: (work: Promise<unknown>) => void } {
+    const counts = this.counts
+    counts.set(paneKey, (counts.get(paneKey) ?? 0) + 1)
+    let done = false
+    const finish = () => {
+      if (done) {
+        return
+      }
+      done = true
+      const next = (counts.get(paneKey) ?? 0) - 1
+      if (next > 0) {
+        counts.set(paneKey, next)
+      } else {
+        counts.delete(paneKey)
+      }
+      onDone()
+    }
+    return {
+      finish,
+      track: (work) => {
+        void work
+          .catch((error: unknown) => console.warn('[connector] settling turn end failed', error))
+          .finally(finish)
+      }
+    }
+  }
+
+  clear(): void {
+    this.counts = new Map()
+  }
 }

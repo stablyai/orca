@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { revealFloatingWorkspacePanel } from '../../../components/floating-terminal/workspace/floating-workspace-panel-reveal'
+import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 import { markVisited, readPreviousActive } from './worktree-activation-visit'
 import {
   getActiveWorkspaceExecutionHostId,
@@ -27,25 +28,29 @@ export function revealWorkspaceSurface(
       | 'activeWorkspaceExecutionHostId'
     >,
   worktreeId: string,
-  createdTabIds?: readonly string[]
+  createdTabIds?: readonly string[],
+  /** The copy to open when its ID repeats across hosts; without it the selected one is kept. */
+  executionHostId?: ExecutionHostId
 ): void {
   if (isFloatingWorkspaceId(worktreeId)) {
     revealFloatingWorkspacePanel(state)
     return
   }
   const previousActive = readPreviousActive(state)
-  state.setActiveView('terminal')
-  if (createdTabIds) {
-    // Why the host: re-revealing the active workspace by id alone clears its selected twin.
-    state.setActiveWorktree(
-      worktreeId,
-      getActiveWorkspaceExecutionHostId(state, worktreeId) ?? undefined,
-      { createdTabIds }
-    )
-  } else {
-    reselectWorkspaceKeepingHost(state, worktreeId)
+  const activated =
+    createdTabIds || executionHostId
+      ? // Why the host: re-revealing the active workspace by id alone clears its selected twin.
+        state.setActiveWorktree(
+          worktreeId,
+          executionHostId ?? getActiveWorkspaceExecutionHostId(state, worktreeId) ?? undefined,
+          createdTabIds && { createdTabIds }
+        )
+      : reselectWorkspaceKeepingHost(state, worktreeId)
+  if (activated === false) {
+    return
   }
-  markVisited(state, worktreeId, previousActive)
+  state.setActiveView('terminal')
+  markVisited(state, worktreeId, previousActive, executionHostId)
   if (!state.isNavigatingHistory) {
     state.recordWorktreeVisit(worktreeId)
   }

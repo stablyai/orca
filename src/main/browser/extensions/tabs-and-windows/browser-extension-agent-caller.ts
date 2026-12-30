@@ -55,10 +55,10 @@ export function findBrowserExtensionCallerAgentPage(
     return input.byAgent ? pageOfGuest(input.guestWebContentsId) : null
   }
   // Why before userGesture: an agent's click on an extension page also activates that page.
-  if (caller.webContents && browserManager.isAgentLeadingGuest(caller.webContents.id)) {
+  if (caller.webContents && browserManager.control.isAgentLeadingGuest(caller.webContents.id)) {
     return pageOfGuest(caller.webContents.id)
   }
-  return caller.userGesture ? null : browserManager.findAgentPageInSession(caller.session)
+  return caller.userGesture ? null : browserManager.control.findAgentPageInSession(caller.session)
 }
 
 /** An agent's extension tab opens in the background beside its page, never in the user's view. */

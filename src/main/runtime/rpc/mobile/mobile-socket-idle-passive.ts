@@ -1,10 +1,16 @@
 import type { AuthenticatedMobileSocket } from './mobile-socket-wiring'
 import {
+  IDLE_HOLDING_BROWSER_STREAMS,
   IDLE_PASSIVE_CLIENT_CAPABILITY,
   IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY
-} from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
-import { ORCAD_DECLARE_CLIENT_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
-import { DECLARE_ORCA_ACCOUNT_METHOD } from '../../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
+} from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import { ORCAD_DECLARE_CLIENT_METHOD } from '#shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
+import { DECLARE_ORCA_ACCOUNT_METHOD } from '#shared/remote-runtime/pairing/paired-desktop-account-contract'
+import {
+  BinaryChannelOpcode,
+  decodeBinaryChannelFrame
+} from '#shared/remote-runtime/protocol/runtime-binary-channel'
 
 type CapabilityHolder = Pick<AuthenticatedMobileSocket, 'clientCapabilities'>
 
@@ -41,13 +47,17 @@ const DESKTOP_BOOKKEEPING_METHODS: ReadonlySet<string> = new Set([
   DECLARE_ORCA_ACCOUNT_METHOD,
   'notifications.reportDesktopPresence'
 ])
+// The phone bundle download: if it were exempt, an idle stop could cut it off halfway.
+const IDLE_HOLDING_BUNDLE_STREAMS: ReadonlySet<string> = new Set<RpcMethodName>([
+  'mobileWeb.bundle.packStream'
+])
 // Exempt messages are small; a bigger one is treated as use rather than parsed twice.
 const EXEMPT_MESSAGE_MAX_CHARS = 16 * 1024
 
 /**
  * Whether a passive socket's message is not use: the bookkeeping above, requests the desktop
- * tagged background, and every streaming method (a subscription would otherwise hold the host for
- * as long as it stays open).
+ * tagged background, and every streaming method but the phone bundle download or a person's browser
+ * view (a subscription would otherwise hold the host for as long as it stays open; those two should).
  */
 export function isIdleExemptControlMessage(
   plaintext: string,
@@ -73,6 +83,21 @@ export function isIdleExemptControlMessage(
   return (
     ('idlePassive' in request && request.idlePassive === true) ||
     DESKTOP_BOOKKEEPING_METHODS.has(method) ||
-    isStreamingMethod(method)
+    (isStreamingMethod(method) &&
+      !IDLE_HOLDING_BROWSER_STREAMS.has(method) &&
+      !IDLE_HOLDING_BUNDLE_STREAMS.has(method))
+  )
+}
+
+/** Whether a binary frame on this socket is not use: on a passive socket, a channel's Close is the
+ *  client ending a stream it opened, and as that stream's opening wasn't use, neither is its end.
+ *  Channel data (terminal input, uploads) always is. */
+export function isIdleExemptBinaryFrame(
+  socket: CapabilityHolder | undefined,
+  bytes: Uint8Array<ArrayBufferLike>
+): boolean {
+  return (
+    (isIdlePassiveSocket(socket) || isIdlePassiveControlSocket(socket)) &&
+    decodeBinaryChannelFrame(bytes)?.opcode === BinaryChannelOpcode.Close
   )
 }

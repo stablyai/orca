@@ -6,6 +6,7 @@ import {
   isPrSidebarDetailsPlaceholder,
   prSidebarResourceKey,
   type PrSidebarData,
+  type PrSidebarProvider,
   type PrSidebarState
 } from './mobile-pr-sidebar-state'
 import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
@@ -20,7 +21,7 @@ import { useMobilePrAiTriage, type MobilePrAiTriage } from '../agent-launch/use-
 import { usePRBotAuthorOverrides } from './comments/use-pr-bot-author-overrides'
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useMobilePrPolling, type PrTabLive } from './use-mobile-pr-polling'
-import { unlinkMobilePr } from '../creation/mobile-pr-link'
+import { unlinkMobileHostedReview } from '../creation/mobile-pr-link'
 import { translate } from '../../../i18n/mobile-i18n'
 import { usePrCheckRunDetails } from './checks/use-pr-check-run-details'
 import {
@@ -34,6 +35,7 @@ export type PrTabScreen = 'checks' | 'comments'
 
 type Input = {
   hostId: string
+  provider?: PrSidebarProvider
   state: PrSidebarState
   /** The reads behind `state`, which writes patch and polling keeps fresh. */
   queries: PrQueryScope | null
@@ -90,15 +92,23 @@ export function useMobilePrTab(input: Input) {
     onOpenScreen
   } = input
   const launchWorkspaceLabel = input.workspaceLabel || gitBranch
+  const provider: PrSidebarProvider =
+    state.kind === 'ready'
+      ? (state.data.provider ?? input.provider ?? 'github')
+      : (input.provider ?? 'github')
   const prNumber = state.kind === 'ready' ? state.data.pr.number : 0
   // Keep stable PRInfo.prRepo identity; cloning owner/repo thrashes mutation/comment/title hooks.
   const prRepo = state.kind === 'ready' ? (state.data.pr.prRepo ?? null) : null
+  const gitlabProject = state.kind === 'ready' ? (state.data.gitlabProject ?? null) : null
+  const readyChecks = state.kind === 'ready' ? state.data.checks : undefined
+  const gitlabReviewers = state.kind === 'ready' ? (state.data.gitlabReviewers ?? null) : null
   // The complete PR resource, not its number: fork #N and upstream #N are different owners of every cache and sheet.
   const prScope = useSelectedScope({
     client,
     worktreeId,
     branch: gitBranch,
-    resource: state.kind === 'ready' ? prSidebarResourceKey(state.data.pr) : null
+    resource:
+      state.kind === 'ready' ? prSidebarResourceKey(state.data.pr, provider, gitlabProject) : null
   })
   const branchScope = useSelectedScope({ client, worktreeId, branch: gitBranch, resource: null })
   const requests = usePrTabRequests(prScope, branchScope)
@@ -109,30 +119,39 @@ export function useMobilePrTab(input: Input) {
     [rereadSlices]
   )
   const ownActions = useMobilePrActions({
+    hostId,
+    provider,
     client,
     connState,
     worktreeId,
     prNumber,
     headSha: input.headSha,
     prRepo,
+    gitlabProject,
+    checks: readyChecks,
+    gitlabReviewers,
     refetch: rereadAfterAction
   })
   const commentActions = useMobilePrCommentActions({
+    provider,
     hostId,
     client,
     connState,
     worktreeId,
     prNumber,
     prRepo,
+    gitlabProject,
     queries
   })
   const textAction = useMobilePrTextAction({
+    provider,
     hostId,
     client,
     connState,
     worktreeId,
     prNumber,
     prRepo,
+    gitlabProject,
     queries
   })
   const clearTextError = textAction.clearError
@@ -165,9 +184,11 @@ export function useMobilePrTab(input: Input) {
   const detailsOwner: PrTabScope = prScope
   const { checkDetails, ensureCheckDetail } = usePrCheckRunDetails({
     owner: detailsOwner,
+    provider,
     client,
     worktreeId,
-    prRepo
+    prRepo,
+    gitlabProject
   })
 
   const afterSheetCloseRef = useRef<(() => void) | null>(null)
@@ -196,7 +217,7 @@ export function useMobilePrTab(input: Input) {
     setUnlinking(true)
     setUnlinkFailure(null)
     try {
-      const outcome = await unlinkMobilePr(client, worktreeId, prNumber)
+      const outcome = await unlinkMobileHostedReview(client, worktreeId, provider, prNumber)
       if (outcome.ok) {
         void refetch()
       } else {
@@ -216,10 +237,11 @@ export function useMobilePrTab(input: Input) {
     } finally {
       setUnlinking(false)
     }
-  }, [client, detailsOwner, prNumber, refetch, unlinking, worktreeId])
+  }, [client, detailsOwner, prNumber, provider, refetch, unlinking, worktreeId])
 
   return {
     ...input,
+    provider,
     workspaceLabel: launchWorkspaceLabel,
     actions,
     commentActions,

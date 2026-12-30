@@ -7,13 +7,13 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkupToolbar } from './markup-tools/MarkupToolbar'
 import { MarkupPaletteTools, type MarkupPaletteDensity } from './palette/MarkupPaletteTools'
-import type { MarkupBaseImage } from './capture/markup-base-image'
+import type { MarkupBackdrop } from './capture/useMarkupMode'
 import type { MarkupShape } from './drawing/markup-drawing-model'
 import { TEXT_FONT_FAMILY } from './drawing/markup-shape-render'
 import { useMarkupEditor } from './drawing/useMarkupEditor'
 
 export type MarkupOverlayProps = {
-  baseImage: MarkupBaseImage
+  baseImage: MarkupBackdrop
   busy: boolean
   onComplete: (input: { imageElement: HTMLImageElement; shapes: MarkupShape[] }) => void
   onCancel: () => void
@@ -30,7 +30,7 @@ export type MarkupOverlayProps = {
   initialShapes?: readonly MarkupShape[]
   /** Latest strokes, so leaving Draw can offer Undo. */
   onShapesChange?: (shapes: readonly MarkupShape[]) => void
-  /** The page this drawing belongs to, for Esc ownership. */
+  /** The page this drawing belongs to; Undo/Redo and Esc act only for keys that resolve to it. */
   ownerPageId?: string
 }
 
@@ -51,7 +51,7 @@ export function MarkupOverlay({
   const t = useTranslate()
   const baseImgRef = useRef<HTMLImageElement | null>(null)
   const [baseLoaded, setBaseLoaded] = useState(false)
-  const editor = useMarkupEditor(busy, onCancel, initialShapes, ownerPageId)
+  const editor = useMarkupEditor(baseImage, busy, onCancel, initialShapes, ownerPageId)
   useEffect(() => {
     onShapesChange?.(editor.shapes)
   }, [editor.shapes, onShapesChange])
@@ -85,6 +85,7 @@ export function MarkupOverlay({
         onRedo={editor.redo}
         onClear={editor.clear}
         canClear={editor.shapes.length > 0}
+        ownerPageId={ownerPageId}
       />
       {/* Narrow palettes show Copy as an icon, so it stays on the tools' row instead of wrapping alone. */}
       <Button
@@ -130,6 +131,7 @@ export function MarkupOverlay({
           onUndo={editor.undo}
           onRedo={editor.redo}
           onClear={editor.clear}
+          ownerPageId={ownerPageId}
         />
       </div>
       <div className="pointer-events-auto flex items-center gap-2 rounded-md border border-border bg-card/95 p-1.5 shadow-md backdrop-blur">
@@ -213,8 +215,10 @@ export function MarkupOverlay({
           // Match canvas typography with no input chrome; the canvas owns the selection frame and outside clicks remain reachable.
           className="absolute z-30 min-w-0 border-0 bg-transparent p-0 leading-none outline-none [field-sizing:content]"
           style={{
-            left: pendingText.x,
-            top: pendingText.y,
+            left: pendingText.x * editor.scaleX,
+            top: pendingText.y * editor.scaleY,
+            transformOrigin: 'top left',
+            transform: `scale(${editor.scaleX}, ${editor.scaleY})`,
             color: editor.color,
             fontSize: editor.fontSize,
             fontWeight: 600,

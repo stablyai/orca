@@ -1,11 +1,13 @@
-// Launch-only args spliced in right after an agent's executable in a startup command, so a prompt,
-// a `--` or a resume selector after it keeps its meaning.
+// Launch-only args spliced into an agent's startup command (after its executable, or after its own
+// options before `--`), so a prompt, a `--` or a resume selector keeps its meaning.
 import {
   isPosixStartupShell,
   tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import { unwrapAgentCommandSlice } from './agent-command-setup-prefix'
+import type { AgentType } from '../../agent-status/contracts/agent-status-types'
+import { agentArgTerminatorIndex } from '../../agent-session/options/launch/agent-session-option-agent-args'
 export {
   unwrapAgentCommandSlice,
   type UnwrappedAgentCommandSlice
@@ -96,19 +98,12 @@ export function findAgentExecutableIndex(
   return -1
 }
 
-/**
- * `command` with `quotedArgs` (already quoted for `shell`, led by a space) right after the agent's
- * executable, or after the `subcommand` that must follow it (`orca claude-teams`); null when that
- * can't be done safely: a wrapper or prefix the args might not reach, or a span whose shell parse
- * differs from Orca's.
- */
-export function withArgsAfterAgentExecutable(
+function parseSafeAgentInvocation(
   command: string,
   shell: AgentStartupShell,
   findIndex: (tokens: readonly string[], shell: AgentStartupShell) => number,
-  quotedArgs: string,
   subcommand?: string
-): string | null {
+) {
   const { start, end: sliceEnd } = unwrapAgentCommandSlice(command, shell)
   const inner = command.slice(start, sliceEnd)
   const parsed = tokenizeStartupCommand(inner, shell)
@@ -145,6 +140,59 @@ export function withArgsAfterAgentExecutable(
       return null
     }
   }
-  const spliceAt = start + parsed.spans[subcommand === undefined ? index : index + 1].end
+  return { start, inner, parsed, head: subcommand === undefined ? index : index + 1 }
+}
+
+/**
+ * `command` with `quotedArgs` (already quoted for `shell`, led by a space) right after the agent's
+ * executable, or after the `subcommand` that must follow it (`orca claude-teams`); null when that
+ * can't be done safely: a wrapper or prefix the args might not reach, or a span whose shell parse
+ * differs from Orca's.
+ */
+export function withArgsAfterAgentExecutable(
+  command: string,
+  shell: AgentStartupShell,
+  findIndex: (tokens: readonly string[], shell: AgentStartupShell) => number,
+  quotedArgs: string,
+  subcommand?: string
+): string | null {
+  const invocation = parseSafeAgentInvocation(command, shell, findIndex, subcommand)
+  if (!invocation) {
+    return null
+  }
+  const spliceAt = invocation.start + invocation.parsed.spans[invocation.head].end
+  return `${command.slice(0, spliceAt)}${quotedArgs}${command.slice(spliceAt)}`
+}
+
+/**
+ * `command` with `quotedArgs` (already quoted for `shell`, led by a space) after the args the
+ * launch already gives the agent (or the `subcommand` that must follow it), before `agent`'s `--`
+ * option terminator. Where that spot can't be known statically (an arg the shell expands, a
+ * PowerShell `--%`, or options ending on one still missing its value) they go right after the
+ * executable instead; null only where `withArgsAfterAgentExecutable` is null.
+ */
+export function withArgsBeforeAgentTerminator(
+  command: string,
+  shell: AgentStartupShell,
+  findIndex: (tokens: readonly string[], shell: AgentStartupShell) => number,
+  quotedArgs: string,
+  agent: AgentType,
+  subcommand?: string
+): string | null {
+  const invocation = parseSafeAgentInvocation(command, shell, findIndex, subcommand)
+  if (!invocation) {
+    return null
+  }
+  const { start, inner, parsed, head } = invocation
+  // The appended `--` ends the scan, so landing past it means a value-taking option has no value.
+  const terminator = agentArgTerminatorIndex(agent, [...parsed.tokens, '--'], head + 1)
+  const isStatic =
+    terminator <= parsed.tokens.length &&
+    parsed.spans.slice(head + 1, terminator).every((span) => !span.shellExpands) &&
+    !(
+      shell === 'powershell' &&
+      parsed.spans.slice(head + 1).some((span) => inner.slice(span.start, span.end) === '--%')
+    )
+  const spliceAt = start + parsed.spans[isStatic ? terminator - 1 : head].end
   return `${command.slice(0, spliceAt)}${quotedArgs}${command.slice(spliceAt)}`
 }

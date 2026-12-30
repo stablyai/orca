@@ -1,8 +1,5 @@
-import {
-  automaticDueAt,
-  candidateReadRequest,
-  isBudgetedBackground
-} from './pr-refresh-candidate-policy'
+import { automaticDueAt } from './pr-refresh-automatic-due'
+import { candidateReadRequest, isBudgetedBackground } from './pr-refresh-candidate-policy'
 import { exactRequestMatcher } from '../../client/lookup/pr-read-identity'
 import { usesActiveRefreshPacing, type PRRefreshPacing } from './pr-refresh-pacing'
 import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'

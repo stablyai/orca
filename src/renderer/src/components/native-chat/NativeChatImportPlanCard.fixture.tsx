@@ -1,8 +1,8 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotOfferAnswer } from '../../../../shared/bots/bot-offer-answers'
-import type { BotImportPlan } from '../../../../shared/bots/bot-import-cards'
+import type { BotOfferAnswer } from '../../../../shared/bots/requests/bot-offer-answers'
+import type { BotImportPlan } from '../../../../shared/bots/create/bot-import-cards'
 import { NativeChatImportPlanCard } from './NativeChatImportPlanCard'
 
 const atlas: Bot = {

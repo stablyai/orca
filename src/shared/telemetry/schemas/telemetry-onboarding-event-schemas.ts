@@ -181,7 +181,7 @@ export const activationChecklistItemCompletedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-// Distinguish shell-hydration failure from an absent binary; see docs/agent-on-path-detection.md.
+// Distinguish shell-hydration failure from an absent binary.
 export const pathSourceSchema = lazyZodSchema(() => z.enum(['shell_hydrate', 'sync_seed_only']))
 export const pathFailureReasonSchema = lazyZodSchema(() =>
   z.enum(['none', 'no_shell', 'timeout', 'spawn_error', 'empty_path'])
@@ -216,7 +216,7 @@ export const onboardingAgentPickedSchema = lazyZodSchema(() =>
       detection_state: z.enum(['complete', 'pending']),
       // `true` when the agent lived under the "Show N more" disclosure — signals demand for less-popular agents.
       from_collapsed_section: z.boolean(),
-      // Optional so pre-deploy events still validate; see docs/agent-on-path-detection.md.
+      // Optional so pre-deploy events still validate.
       path_source: pathSourceSchema.optional(),
       path_failure_reason: pathFailureReasonSchema.optional(),
       cohort: cohortSchema

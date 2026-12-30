@@ -24,7 +24,6 @@ export async function postConversationReply(args: {
   comment: PRComment
   replyBody: string
   onCommentAdded: (comment: PRComment) => void
-  onReplied: () => void
 }): Promise<boolean> {
   if (!args.canUseRepoMutationContext) {
     toast.error(
@@ -45,7 +44,7 @@ export async function postConversationReply(args: {
         prNumber: args.item.number,
         prRepo: args.prRepo,
         commentId: args.comment.id,
-        body: args.replyBody,
+        body: args.replyBody.trim(),
         threadId: args.comment.threadId,
         path: args.comment.path,
         line: args.comment.line
@@ -71,7 +70,6 @@ export async function postConversationReply(args: {
   args.onCommentAdded(
     isReviewThreadReply ? attachPRReviewReplyParent(result.comment, args.comment) : result.comment
   )
-  args.onReplied()
   toast.success(translate('auto.components.PullRequestPage.11505c7a71', 'Reply posted.'))
   return true
 }

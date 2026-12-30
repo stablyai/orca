@@ -2,6 +2,9 @@ import type {
   PersistedMobileClientTabSelection,
   PersistedMobileClientTabSelections
 } from '../../../../shared/orca-profiles/persisted-state-types'
+import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
+import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
+import type { ClientSessionTabSelection } from './client-session-tab-selection-projection'
 
 function normalizeClientSessionTabSelection(
   raw: unknown
@@ -66,4 +69,137 @@ export function normalizePersistedMobileClientTabSelections(
     }
   }
   return normalized
+}
+
+export function serializeClientSessionTabSelections(
+  statesByClient: ReadonlyMap<string, ReadonlyMap<string, StoredClientSessionTabSelection>>
+): PersistedMobileClientTabSelections {
+  const persisted: PersistedMobileClientTabSelections = {}
+  for (const [clientNavigationId, statesByWorktree] of statesByClient) {
+    // A view's picks die with it: a restart reopens the owner's own workspace.
+    if (isTeammateViewDevice(clientNavigationId)) {
+      continue
+    }
+    const entries: Record<string, ClientSessionTabSelection> = {}
+    for (const [worktreeId, state] of statesByWorktree) {
+      if (state.shouldPersist) {
+        entries[worktreeId] = state.selection
+      }
+    }
+    if (Object.keys(entries).length > 0) {
+      persisted[clientNavigationId] = entries
+    }
+  }
+  return persisted
+}
+
+export function hydrateClientSessionTabSelections(
+  persisted: PersistedMobileClientTabSelections,
+  getStatesByWorktree: (clientNavigationId: string) => Map<string, StoredClientSessionTabSelection>,
+  onHydratedWorktree: (clientNavigationId: string, worktreeId: string) => void
+): void {
+  for (const [clientNavigationId, selectionsByWorktree] of Object.entries(
+    normalizePersistedMobileClientTabSelections(persisted)
+  )) {
+    const statesByWorktree = getStatesByWorktree(clientNavigationId)
+    for (const [worktreeId, selection] of Object.entries(selectionsByWorktree)) {
+      statesByWorktree.set(worktreeId, {
+        selection,
+        revision: 0,
+        shouldPersist: true,
+        closedTabIds: new Set()
+      })
+      onHydratedWorktree(clientNavigationId, worktreeId)
+    }
+  }
+}
+
+function mergeClosedTabIds(
+  primary: ReadonlySet<string>,
+  secondary: ReadonlySet<string>,
+  activeTabId: string | null
+): ReadonlySet<string> {
+  if (secondary.size === 0) {
+    return primary
+  }
+  const merged = new Set(primary)
+  for (const tabId of secondary) {
+    if (tabId !== activeTabId) {
+      merged.add(tabId)
+    }
+  }
+  return merged
+}
+
+export function migrateClientSessionTabWorktree(
+  statesByClient: ReadonlyMap<string, Map<string, StoredClientSessionTabSelection>>,
+  oldWorktreeId: string,
+  newWorktreeId: string,
+  onMigrated: (clientNavigationId: string, state: StoredClientSessionTabSelection) => void
+): boolean {
+  let changed = false
+  for (const [clientNavigationId, statesByWorktree] of statesByClient) {
+    const state = statesByWorktree.get(oldWorktreeId)
+    if (!state) {
+      continue
+    }
+    const existing = statesByWorktree.get(newWorktreeId)
+    let next: StoredClientSessionTabSelection
+    if (!existing) {
+      next = state
+    } else {
+      // Explicit picks beat unpicked projections; break ties by newer revision, then canonical key.
+      const preferOld =
+        state.shouldPersist !== existing.shouldPersist
+          ? state.shouldPersist
+          : state.revision > existing.revision
+      const winner = preferOld ? state : existing
+      const loser = preferOld ? existing : state
+      next = {
+        ...winner,
+        revision: Math.max(existing.revision, state.revision),
+        closedTabIds: mergeClosedTabIds(
+          winner.closedTabIds,
+          loser.closedTabIds,
+          winner.selection.activeTabId
+        )
+      }
+    }
+    statesByWorktree.set(newWorktreeId, next)
+    statesByWorktree.delete(oldWorktreeId)
+    onMigrated(clientNavigationId, next)
+    changed = state.shouldPersist || changed
+  }
+  return changed
+}
+
+export function forgetClientSessionTabWorktree(
+  statesByClient: Map<string, Map<string, StoredClientSessionTabSelection>>,
+  worktreeId: string,
+  sees: (clientNavigationId: string) => boolean,
+  onForgotten: (clientNavigationId: string) => void
+): boolean {
+  let changed = false
+  for (const [clientNavigationId, statesByWorktree] of statesByClient) {
+    if (!sees(clientNavigationId)) {
+      continue
+    }
+    const state = statesByWorktree.get(worktreeId)
+    changed = Boolean(state?.shouldPersist) || changed
+    statesByWorktree.delete(worktreeId)
+    onForgotten(clientNavigationId)
+    if (statesByWorktree.size === 0) {
+      statesByClient.delete(clientNavigationId)
+    }
+  }
+  return changed
+}
+
+export function forgetClientSessionTabClient(
+  statesByClient: Map<string, Map<string, StoredClientSessionTabSelection>>,
+  clientNavigationId: string
+): boolean {
+  const statesByWorktree = statesByClient.get(clientNavigationId)
+  const hadPersisted = [...(statesByWorktree?.values() ?? [])].some((s) => s.shouldPersist)
+  return statesByClient.delete(clientNavigationId) && hadPersisted
 }

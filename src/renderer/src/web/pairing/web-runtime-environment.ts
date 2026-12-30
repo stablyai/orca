@@ -2,6 +2,7 @@ import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { LAST_USED_PERSIST_INTERVAL_MS } from '../../../../shared/remote-runtime/host-store/runtime-environment-used-throttle'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   RuntimeHostDescriptorSchema,
@@ -119,6 +120,16 @@ function keepMigratedPlaceholders(
   }
 }
 
+// A background reply from an old tab must never select its server again.
+// Explicit pairing still uses saveStoredWebRuntimeEnvironment directly.
+function persistCurrentPairingUpdate(next: StoredWebRuntimeEnvironment): void {
+  const stored = readStoredWebRuntimeEnvironment()
+  if (!stored || stored.id !== next.id || pairingRevision(stored) !== pairingRevision(next)) {
+    return
+  }
+  saveStoredWebRuntimeEnvironment(next)
+}
+
 function pairingRevision(environment: StoredWebRuntimeEnvironment): number {
   return environment.pairingRevision ?? environment.createdAt
 }
@@ -221,14 +232,24 @@ export function updateStoredEnvironmentRuntimeId(
   runtimeId: string | null,
   pairedDeviceId?: string
 ): StoredWebRuntimeEnvironment {
+  const now = Date.now()
+  if (
+    runtimeId === environment.runtimeId &&
+    (!pairedDeviceId || pairedDeviceId === environment.pairedDeviceId) &&
+    environment.lastUsedAt != null &&
+    now >= environment.lastUsedAt &&
+    now - environment.lastUsedAt < LAST_USED_PERSIST_INTERVAL_MS
+  ) {
+    return environment
+  }
   const next = {
     ...environment,
     runtimeId,
     ...(pairedDeviceId ? { pairedDeviceId } : {}),
-    updatedAt: Date.now(),
-    lastUsedAt: Date.now()
+    updatedAt: now,
+    lastUsedAt: now
   }
-  saveStoredWebRuntimeEnvironment(next)
+  persistCurrentPairingUpdate(next)
   return next
 }
 
@@ -248,7 +269,7 @@ export function replaceStoredTokenWithDeviceKey(
       deviceToken: `${MIGRATED_DEVICE_TOKEN_PREFIX}${deviceId}`
     }))
   }
-  saveStoredWebRuntimeEnvironment(next)
+  persistCurrentPairingUpdate(next)
   return next
 }
 

@@ -5,13 +5,12 @@ import { decodeBase64Bytes, encodeBase64Bytes } from './base64-byte-codec'
 
 // Provide native secure randomness for Hermes environments without crypto.getRandomValues.
 nacl.setPRNG((_x: Uint8Array, n: number) => {
-  const bytes = ExpoCrypto.getRandomBytes(n)
-  _x.set(bytes)
+  ExpoCrypto.getRandomValues(_x.subarray(0, n))
 })
 
 // Normalize Hermes/native typed-array prototypes for tweetnacl’s instanceof checks.
 function u8(x: Uint8Array): Uint8Array {
-  return new Uint8Array(x)
+  return x instanceof Uint8Array && x.constructor === Uint8Array ? x : new Uint8Array(x)
 }
 
 export function generateKeyPair(): { publicKey: Uint8Array; secretKey: Uint8Array } {
