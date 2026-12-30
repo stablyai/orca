@@ -81,6 +81,7 @@ describe('whether closing a terminal ends only its agent', () => {
     const launchers = [
       'npm exec claude',
       'node /usr/bin/npx claude',
+      '/usr/bin/uv tool uvx claude',
       'node /usr/bin/claude',
       'bash -c eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'
     ]
