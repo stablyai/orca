@@ -831,7 +831,7 @@
       "permissionOwnLegacyDescription": "Orca 不在终端中添加权限标志；聊天使用设置 → 聊天",
       "permissionOwnDescription": "终端和聊天遵循智能体自己的权限设置",
       "permissionOwnShort": "自己的设置",
-      "permissionWithoutAuto": "未使用“替我批准”的智能体",
+      "permissionWithoutAuto": "不支持“替我批准”的智能体",
       "permissionSurfaceDifference": "终端使用智能体自己的设置；新聊天使用 {{mode}}",
       "permissionModeSurfaceDifference": "终端使用 {{terminal}}；新聊天使用 {{mode}}",
       "permissionSameAsAll": "与所有智能体相同",
@@ -8807,7 +8807,7 @@
         },
         "WorktreeOpenInMenu": {
           "1417fd8380": "自定义应用程序...",
-          "8009ab69a6": "打开于",
+          "8009ab69a6": "打开方式",
           "bd0e8159f8": "检查本机上的编辑器命令或文件管理器配置",
           "9a5381eb09": "无法打开工作区文件夹",
           "0bed8727db": "它可能已被移动或删除。请刷新工作区，或将其从 Orca 中移除。",
@@ -8982,7 +8982,7 @@
                 "unverified": "旧版主机运行时无法确认终端已关闭，工作区已保持打开，请更新主机后重试"
               },
               "output": {
-                "unsaved": "部分终端输出无法保存到磁盘，因此工作区保持打开状态。请检查可用磁盘空间后重试"
+                "unsaved": "部分终端输出无法保存到磁盘，因此工作区保持打开状态。请确认磁盘有可用空间，且 Orca 可以访问其数据文件夹，然后重试"
               },
               "twin": {
                 "unattributed": "Orca 无法判断此工作区的终端在哪台主机上运行，因此工作区保持打开状态。请重新连接其主机并重试"
@@ -13366,7 +13366,6 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "自定义"
             },
-            "ask_before_closing_running_terminals_description": "关闭有活动命令或智能体的终端前要求确认。",
             "scrollSpeed": {
               "description": "调整普通、快速和全屏终端滚动。",
               "dd481aaad2": "滚动速度"
@@ -13383,11 +13382,6 @@
             "wheel": "滚轮",
             "trackpad": "触控板",
             "tui": "TUI",
-            "a0c44061ee": "确认",
-            "close_terminal": "关闭",
-            "running": "运行中",
-            "command": "命令",
-            "agent": "智能体",
             "process": "进程",
             "prompt": "提示词",
             "stop": "停止",
@@ -22047,8 +22041,7 @@
       },
       "errors": {
         "hostChangedInFlight": "执行 {{method}} 期间主机发生了变化；请刷新查看是否已执行。",
-        "linearFilterUpdateRequired": "需要更新此远程运行时才能筛选 Linear 议题。",
-        "remoteDownloadUpdateRequired": "远程文件下载需要更新版本的 Orca 服务器。请更新无头服务器后重试。"
+        "linearFilterUpdateRequired": "需要更新此远程运行时才能筛选 Linear 议题。"
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 及另外 {{count}} 处",
@@ -23048,7 +23041,11 @@
         "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
         "changedFromCli": "已从命令行更改 · {{when}}",
         "changedInChat": "已在此聊天中更改 · {{when}}",
-        "changedAt": "已更改 · {{when}}"
+        "changedAt": "已更改 · {{when}}",
+        "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更高版本。",
+        "modelRequiresNewerCli": "{{model}} 需要更新版本的 {{cli}}。",
+        "cliUpdatedSendAgain": "{{cli}} 已更新。请重新发送。",
+        "cliUpdatedNewChat": "{{cli}} 已更新。开始新对话即可使用新版本。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节",
@@ -26234,6 +26231,7 @@
       "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留"
     },
     "agentNotes": {
+      "customCliUnavailable": "备注仍可编辑。如可用，请选择内置智能体",
       "targetSelected": "所选",
       "targetActive": "当前",
       "empty": "没有可发送的备注",
@@ -29067,6 +29065,9 @@
     "switchSessions": {
       "notChecked": "无法检查正在运行的 {{agent}} 会话。仍在运行的会话会继续使用之前的账户，直到你重启它们"
     },
+    "usage": {
+      "otherAccount": "其他账户"
+    },
     "cliLogin": {
       "add": "添加到 Orca",
       "addHint": "再登录一次，自动切换即可使用此账户。",
@@ -30581,7 +30582,8 @@
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
       "clientTooOld": "此 Orca 客户端版本过旧，无法连接所选服务器。请更新本机上的 Orca。客户端协议版本为 {{clientProtocol}}，服务器要求的客户端协议版本为 {{requiredProtocol}}",
-      "serverTooOld": "此应用需要 {{host}} 上有更新版本的 Orca。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本。在此之前，该电脑上正在运行的内容会继续运行"
+      "serverTooOld": "此应用需要 {{host}} 上有 Orca {{version}} 或更新版本。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本，然后重新启动 Orca。在此之前，该电脑上正在运行的内容会继续运行。",
+      "serverTooOldOpenUpdates": "此应用需要 {{host}} 上有 Orca {{version}} 或更新版本。打开状态栏的“更新”即可更新或查看更新方法。在此之前，该电脑上正在运行的内容会继续运行。"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配对码无效。需要 orca://pair?... URL 或原始配对数据",
@@ -32595,7 +32597,7 @@
       "colorSlate": "岩灰",
       "colorGraphite": "石墨灰",
       "colorInk": "墨黑",
-      "computer": "电脑",
+      "computer": "主机",
       "computerAccountHint": "bot 运行的位置，以 {{account}} 身份登录 Orca",
       "useChatDefaults": "使用聊天默认设置",
       "chatDefault": "聊天默认",
@@ -35814,6 +35816,7 @@
       "removeNote": "其登录信息将被删除，之后任何人都无法在那里向 {{name}} 提问。插件仍保持安装。",
       "removeConfirm": "移除",
       "removeFailed": "无法移除 {{app}}。",
+      "unreachable": "目前无法连接 {{app}}。Orca 会继续尝试。",
       "through": "通过插件 {{plugin}}",
       "removeAction": "移除 {{app}}…",
       "notRunning": "插件 {{plugin}} 未在运行。",
@@ -36991,6 +36994,8 @@
     "usage": {
       "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
       "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
+      "limitReached": "已达到 {{limit}} 上限 · {{usage}}",
+      "modelWeekly": "{{model}} 每周",
       "cursorModelsPool": "Cursor 模型"
     }
   },

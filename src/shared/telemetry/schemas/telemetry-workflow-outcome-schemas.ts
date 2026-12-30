@@ -5,26 +5,21 @@ import {
   editorExternalChangeConflictShownSchema
 } from './telemetry-feature-education-event-schemas'
 
-export const WORKFLOW_OUTCOME_INSTALL_ID_PREFIX = '00'
+const WORKFLOW_OUTCOME_INSTALL_ID_PREFIX = '00'
 export type WorkflowOutcomeEventName =
   | 'git_remote_outcome'
   | 'workspace_delete_outcome'
   | 'editor_external_refresh_outcome'
 export type WorkflowOutcomeResultClass = 'success' | 'blocked' | 'failed'
-export const GIT_OPS = ['sync', 'push', 'pull', 'force_push', 'fast_forward'] as const
-export const DELETE_MODES = [
-  'confirmed',
-  'force_override',
-  'always_force',
-  'archive_override'
-] as const
-export const EDITOR_OPS = ['content', 'diff', 'watch_install', 'watch_lost'] as const
+const GIT_OPS = ['sync', 'push', 'pull', 'force_push', 'fast_forward'] as const
+const DELETE_MODES = ['confirmed', 'force_override', 'always_force', 'archive_override'] as const
+const EDITOR_OPS = ['content', 'diff', 'watch_install', 'watch_lost'] as const
 const GIT_STAGES = ['fetch', 'upstream', 'pull', 'push', 'verify'] as const
 const DELETE_ARCHIVES = ['none_reported', 'ran', 'skipped', 'failed', 'waived'] as const
 const strict = <T extends z.ZodRawShape>(shape: T) => z.object(shape).strict()
 const [lit, oneOf] = [z.literal, z.enum]
 
-export const gitRemoteOutcomeSchema = lazyZodSchema(() => {
+const gitRemoteOutcomeSchema = lazyZodSchema(() => {
   const [operation, stage] = [oneOf(GIT_OPS), oneOf(GIT_STAGES)]
   const blocked = oneOf([
     'force_push_required',
@@ -63,7 +58,7 @@ export const gitRemoteOutcomeSchema = lazyZodSchema(() => {
     strict({ operation, stage, result: lit('failed'), reason: failed })
   ])
 })
-export const workspaceDeleteOutcomeSchema = lazyZodSchema(() => {
+const workspaceDeleteOutcomeSchema = lazyZodSchema(() => {
   const [mode, archive] = [oneOf(DELETE_MODES), oneOf(DELETE_ARCHIVES)]
   const blocked = oneOf([
     'submodule_guard',
@@ -98,7 +93,7 @@ export const workspaceDeleteOutcomeSchema = lazyZodSchema(() => {
     strict({ mode, archive, result: lit('failed'), reason: failed })
   ])
 })
-export const editorExternalRefreshOutcomeSchema = lazyZodSchema(() => {
+const editorExternalRefreshOutcomeSchema = lazyZodSchema(() => {
   const [failed, base] = [lit('failed'), ['missing', 'permission', 'offline', 'timeout'] as const]
   const watch = oneOf(['watch_unavailable', 'watch_rejected'])
   return z.union([

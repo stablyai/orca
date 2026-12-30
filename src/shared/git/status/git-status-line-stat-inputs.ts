@@ -4,7 +4,7 @@ type GitStatusLineStatEntry = {
   status?: unknown
 }
 
-export type GitStatusLineStatInputs = {
+type GitStatusLineStatInputs = {
   hasStaged: boolean
   hasUnstaged: boolean
   hasStagedRenames: boolean
