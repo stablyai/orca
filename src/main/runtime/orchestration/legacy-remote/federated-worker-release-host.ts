@@ -194,6 +194,20 @@ async function completeRemoteAttachmentRelease(
       ...(output ? { output } : {})
     }
   }
+  if (!remoteAttachmentLeaseIsCurrent(runtime, attachment, observation, resource)) {
+    const retained = archives.revertWorkerTerminalReleaseToRetained(
+      resource.id,
+      'identity_unproven'
+    )
+    return {
+      dispatchId,
+      state: 'retained',
+      reason: retainedReason(retained),
+      processAction: 'none',
+      archive: archiveSummary(retained)
+    }
+  }
+  const liveHandle = observation.terminalHandle ?? observation.terminal.handle
   const liveness =
     observation.status === 'unverifiable'
       ? 'unverifiable'
@@ -208,7 +222,7 @@ async function completeRemoteAttachmentRelease(
       : releaseCommitFieldsForCapturedArchive(
           captureWorkerOutputReference({
             workers: runtime.parts.workers,
-            terminalHandle: observation.terminal.handle,
+            terminalHandle: liveHandle,
             attachedAtMs: orchestrationTimestampToMs(attachment.created_at)
           })
         )
@@ -254,7 +268,7 @@ async function completeRemoteAttachmentRelease(
   }
   // Close the exited worker's remaining record/tab before reporting closed_exited_terminal, as local release does.
   try {
-    const close = await runtime.parts.tabClose.closeTerminal(observation.terminal.handle)
+    const close = await runtime.parts.tabClose.closeTerminal(liveHandle)
     // A host-certified exit survives a no-op kill; other state surviving close remains uncertain.
     if (!close.ptyKilled && observation.status !== 'exited') {
       const reason = describeUnconfirmedAgentStop(close)

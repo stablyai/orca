@@ -210,22 +210,34 @@ export async function resolveRetainedRemoteAttachmentRelease(args: {
 export function remoteAttachmentLeaseIsCurrent(
   runtime: WorkerObservationRuntime,
   attachment: RemoteDispatchAttachmentRow,
-  observation: { exact: boolean; terminal: { handle: string } | null },
+  observation: {
+    exact: boolean
+    terminal: { handle: string } | null
+    terminalHandle?: string | null
+  },
   resource: WorkerTerminalResourceRow
 ): boolean {
   const db = runtime.parts.orchestration.getOrchestrationDb()
+  // Probe the live reminted handle; compare durable attachment/resource handles only for stored identity.
+  const liveTerminalHandle = observation.terminalHandle ?? observation.terminal?.handle ?? null
+  if (!observation.exact || !liveTerminalHandle) {
+    return false
+  }
+  const authority =
+    runtime.parts.orchestration.getOrchestrationDispatchAuthority(liveTerminalHandle)
+  // Exited PTYs keep identity/host evidence but cannot mint launch authority.
   return Boolean(
-    observation.exact &&
-    observation.terminal?.handle === resource.terminal_handle &&
     attachment.terminal_handle === resource.terminal_handle &&
     resource.owner_dispatch_id === attachment.dispatch_id &&
     resource.ownership_state === 'owned' &&
+    (authority
+      ? resource.host_scope === JSON.stringify(authority.hostScope)
+      : runtime.parts.registry.getTerminalLivenessVerdict(liveTerminalHandle)?.status ===
+        'exited') &&
     db.remoteAuthority.isRemoteAttachmentProcessCurrent({
       dispatchId: attachment.dispatch_id,
-      paneKey: runtime.parts.records.getTerminalPaneKey(resource.terminal_handle),
-      processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(
-        resource.terminal_handle
-      )
+      paneKey: runtime.parts.records.getTerminalPaneKey(liveTerminalHandle),
+      processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(liveTerminalHandle)
     }) &&
     !db.terminalTransfers.workerTerminalResourceHasIdentityConflict(resource.id)
   )
