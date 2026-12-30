@@ -20,6 +20,9 @@ export type JournalSendAdmission = {
   expectedContinuationLaunch?: JournalContinuationLaunch
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  /** Manual drafts record the last observed position before the draft was saved. */
+  manualSequence?: number
+  expectedAgent?: string
 }
 
 export type JournalSendAdmissionResult =

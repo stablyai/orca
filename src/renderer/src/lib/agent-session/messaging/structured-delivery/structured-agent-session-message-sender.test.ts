@@ -57,6 +57,17 @@ describe('structured agent session message sender', () => {
     vi.useRealTimers()
   })
 
+  it('explains a refused manual send without replacing the composer with the saved draft', async () => {
+    mocks.call.mockResolvedValue(refusedSend)
+    const draft = send('ask later', {
+      callerKeepsText: true,
+      requireIdleContext: { epoch: 'e', sequence: 1 }
+    })
+    expect(await draft.outcome).toBe('returned')
+    expect(mocks.handBack).not.toHaveBeenCalled()
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
+  })
+
   it('chains a second send behind an in-flight send in FIFO order without fake upload state, and refuses during a hold', async () => {
     const calls = deferredCalls()
     const a = send('a')

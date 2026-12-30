@@ -1,3 +1,4 @@
+import { saveQuestionAction } from './saved/save-composer-question'
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
@@ -445,6 +446,25 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onChooseMentionFile={mentions.chooseMention}
             onRemoveImageAttachment={attachments.removeImageAttachment}
             onAttach={fileDrops.pickAttachments}
+            saveQuestion={saveQuestionAction({
+              transport: structuredTransport,
+              scope: draftScopeKey,
+              agent,
+              editing: Boolean(editSession),
+              starting: Boolean(pending || launchPrompt),
+              room: Boolean(room),
+              ownedByCard: inputOwnedByCard,
+              goal: goalMode.active,
+              message: Boolean(submission.messageDelivery && !submission.orcaCommand),
+              draft,
+              hasImages: imageAttachments.length > 0,
+              preparing:
+                fileDrops.preparingDrop ||
+                attachments.pastedTextSaving ||
+                imageAttachments.some((image) => image.pending),
+              isComposing: imeEnterGesture.isComposing,
+              resetCaret: () => setCaret(0)
+            })}
             {...{ onSend: sendDraft, steerPreview: steerChord.preview }}
             onSteerPreview={steerChord.runPreview}
             onStop={interrupt}

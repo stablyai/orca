@@ -24,7 +24,8 @@ export function QueuedMessageSendButton({
   sending,
   busy,
   held,
-  onSend
+  onSend,
+  manual = false
 }: {
   sendNow: ReturnType<typeof queuedMessageCardSendNow>
   /** Why the last send failed; null unless this button retries it. */
@@ -37,6 +38,7 @@ export function QueuedMessageSendButton({
   busy: boolean
   /** The chat is stopping. */
   held: boolean
+  manual?: boolean
   onSend: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -49,8 +51,14 @@ export function QueuedMessageSendButton({
           variant={showsShortcut && !busy ? 'queued-head-steer' : 'ghost'}
           size="xs"
           className="min-h-[24px] min-w-[24px]"
-          data-queued-message-send
-          onClick={onSend}
+          data-queued-message-send={manual ? undefined : true}
+          data-manual-send={manual ? '' : undefined}
+          onMouseDown={manual ? (event) => event.preventDefault() : undefined}
+          onClick={(event) => {
+            if (!manual || event.detail <= 1) {
+              onSend()
+            }
+          }}
           disabled={held || busy}
         >
           <NativeChatPendingIcon pending={sending} className={STEER_GLYPH}>

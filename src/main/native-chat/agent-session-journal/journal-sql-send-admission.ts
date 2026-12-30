@@ -1,3 +1,4 @@
+import { journalDomainContextFloor } from './continuation/journal-sql-continuation-context'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -110,9 +111,12 @@ export function applyJournalSqlSendAdmission(
       : empty({ kind: 'admitted', value: { clientMessageId: id, submission: existing } })
   }
   if (
-    operation.expectedEpoch !== undefined &&
-    journalDomainPublicCursor(db, target, Number(head.last_sequence)).epoch !==
-      operation.expectedEpoch
+    (operation.expectedEpoch !== undefined &&
+      journalDomainPublicCursor(db, target, Number(head.last_sequence)).epoch !==
+        operation.expectedEpoch) ||
+    (operation.manualSequence !== undefined &&
+      ((journalDomainContextFloor(db, target)?.sequence ?? 0) > operation.manualSequence ||
+        operation.manualSequence > Number(head.last_sequence)))
   ) {
     return refused(
       refuse(
@@ -193,6 +197,24 @@ export function applyJournalSqlSendAdmission(
   const post =
     (input.origin !== 'host' || input.source) && !orchestrationMailNotice(input.body.from)
   queue ||= operation.owesWork === true || (!!post && journalRoomPostWaits(db, scope, facts))
+  if (
+    operation.manualSequence !== undefined &&
+    (queue ||
+      eligibility.prompts.length ||
+      eligibility.work.working() ||
+      eligibility.pending ||
+      (operation.expectedAgent && operation.expectedAgent !== eligibility.record?.provider) ||
+      (input.targetSelection?.agent &&
+        input.targetSelection.agent !== eligibility.record?.provider))
+  ) {
+    return refused(
+      refuse(
+        'agent_session_operation_invalid',
+        { reason: 'messagesUnsettled' },
+        'Check the chat before sending this draft.'
+      )
+    )
+  }
   if (failedTurn && queue) {
     return staleCard
       ? empty({

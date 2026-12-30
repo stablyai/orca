@@ -86,6 +86,7 @@ export type NativeChatComposerFieldProps = {
   onDictationToggle: () => void
   onDictationHoldStart: () => void
   onDictationHoldEnd: () => void
+  saveQuestion?: (() => Promise<void>) | null
   onSend: () => void
   /** Held Cmd/Ctrl: Send shows, and a click runs, what Cmd/Ctrl+Enter would do. */
   steerPreview?: NativeChatSteerChordPreview | null

@@ -157,7 +157,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     state.epoch
   )
 
-  const contextFloor = options.contextUsage?.contextFloor ?? options.threadGoal?.contextFloor
+  const contextFloor =
+    options.contextUsage?.contextFloor ??
+    options.threadGoal?.contextFloor ??
+    options.reportedThreadGoal?.contextFloor
   const railOutline = useStructuredAgentSessionRailOutline({
     sessionId,
     target,
@@ -238,6 +241,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     capturePresentation
   })
   return {
+    journalSequence: state.cursor?.sequence ?? 0,
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
     contextClear: transcript.contextClear,

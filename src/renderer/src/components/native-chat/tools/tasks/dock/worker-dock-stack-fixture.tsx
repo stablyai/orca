@@ -141,6 +141,7 @@ export function RealComposer() {
   return (
     <div data-native-chat-composer-scope="fixture:dock-alignment">
       <NativeChatComposerField
+        saveQuestion={null}
         draftScopeKey="fixture:dock-alignment"
         textareaRef={{ current: null }}
         draft=""

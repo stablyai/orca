@@ -23,6 +23,7 @@ export type StructuredAgentSessionPendingSend = {
   options?: Readonly<Record<string, string>>
   optionsAgent?: string
   targetSelection?: StructuredAgentSessionTargetSelection
+  requireIdleContext?: AgentJournalCursor
   usageLimitContinuationOfTurnItemId?: string
   /** Only sending is live work; settled content stays until the host records it or the chat closes. */
   phase: 'sending' | 'recorded' | 'unconfirmed'

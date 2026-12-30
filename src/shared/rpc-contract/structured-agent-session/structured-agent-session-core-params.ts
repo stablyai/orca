@@ -7,6 +7,7 @@ import {
 } from './structured-agent-session-message-params'
 import {
   Identifier,
+  JournalCursor,
   SessionId,
   WorkspaceIdentifier,
   WorktreeIdentifier
@@ -117,6 +118,8 @@ export const SendParams = lazyZodSchema(() =>
       /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v2. */
       optionsAgent: StructuredAgent.optional(),
       targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).optional(),
+      // An explicit manual send must not cross a clear, a rewind or the start of another turn.
+      requireIdleContext: JournalCursor.optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
       usageLimitContinuation: z

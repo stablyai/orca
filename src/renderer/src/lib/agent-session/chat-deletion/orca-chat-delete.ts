@@ -1,3 +1,4 @@
+import { savedQuestionOwner, savedQuestions } from '@/store/native-chat/drafts/saved-questions'
 // Delete chat, the one flow every chat row's menu uses: the host that owns the chat deletes it.
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -91,21 +92,31 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         toast.error(hostUpdateReason(hostLabel))
         return false
       }
-      if (!state.settings?.skipDeleteChatConfirm) {
+      const owner = savedQuestionOwner(environmentId, target.sessionId)
+      const reviewed = await savedQuestions(owner).catch(() => null)
+      const warn = reviewed === null || reviewed.length > 0
+      if (warn || !state.settings?.skipDeleteChatConfirm) {
         const confirmed = await confirm({
           title: translate('chats.delete.title', 'Delete this chat?'),
-          description: hostLabel
+          description: warn
             ? translate(
-                'chats.delete.descriptionHost',
-                "Removes this chat from {{host}}. This can't be undone.",
-                { host: hostLabel }
+                'components.native-chat.savedQuestions.deleteChat',
+                'Deleting this chat also removes its saved drafts on this device. This cannot be undone.'
               )
-            : translate('chats.delete.undone', "This can't be undone."),
+            : hostLabel
+              ? translate(
+                  'chats.delete.descriptionHost',
+                  "Removes this chat from {{host}}. This can't be undone.",
+                  { host: hostLabel }
+                )
+              : translate('chats.delete.undone', "This can't be undone."),
           confirmLabel: translate('chats.delete.action', 'Delete'),
           confirmVariant: 'destructive',
-          dontAskAgain: {
-            onConfirmed: () => persistConfirmationSkipPreference('skipDeleteChatConfirm')
-          }
+          dontAskAgain: warn
+            ? undefined
+            : {
+                onConfirmed: () => persistConfirmationSkipPreference('skipDeleteChatConfirm')
+              }
         })
         if (!confirmed) {
           return false
@@ -122,6 +133,20 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         )
         // Not found: another delete got there first, so the chat is gone all the same.
         if (result.outcome === 'deleted' || result.reason === 'not-found') {
+          const reportCleanupFailure = () =>
+            toast.error(
+              translate(
+                'components.native-chat.savedQuestions.cleanup',
+                'Chat deleted, but saved drafts could not be removed from this device.'
+              )
+            )
+          if (reviewed === null) {
+            reportCleanupFailure()
+          } else if (reviewed.length) {
+            await savedQuestions(owner, { kind: 'deleteChat', reviewed }).catch(
+              reportCleanupFailure
+            )
+          }
           return true
         }
         toast.error(orcaChatDeleteRefusalText(translate, result.reason))

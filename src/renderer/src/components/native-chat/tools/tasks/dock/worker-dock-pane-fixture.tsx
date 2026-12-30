@@ -251,6 +251,7 @@ export function workerDockFixturePane(
     goal?: React.ReactNode
     mcp?: React.ReactNode
     find?: FixtureOverlay
+    savedDrafts?: React.ReactNode
     queued?: number
     promptReplacesComposer?: boolean
     /** The real message box in place of the stand-in. */
@@ -299,10 +300,12 @@ export function workerDockFixturePane(
             {prompt ? null : more.mcp}
             {sections === 'queue' || sections === 'both' ? (
               <NativeChatQueuedMessageList
+                sharingRoom={Boolean(more.savedDrafts)}
                 controller={queue(more.queued ?? 1)}
                 chatWorktreeId={null}
               />
             ) : null}
+            {more.savedDrafts}
           </NativeChatComposerTrayStack>
           {prompt && more.promptReplacesComposer ? null : more.composer ? (
             more.composer

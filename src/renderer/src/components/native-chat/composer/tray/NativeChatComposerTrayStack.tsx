@@ -44,7 +44,7 @@ export function useNativeChatComposerTasksSlot(): {
   return { hosted, slot }
 }
 
-/** Unified composer tray stack holding Tasks, Goal, MCP, and Queue directly above the dock footer. */
+/** Unified composer tray stack holding Tasks, Goal, MCP, Queue and saved drafts directly above the dock footer. */
 export function NativeChatComposerTrayStack({
   children
 }: {

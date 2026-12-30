@@ -24,6 +24,9 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NativeChatSideChat } from '../../messages/actions/use-native-chat-side-chat'
 
 export type NativeChatStructuredComposerTransport = {
+  questionEpoch?: string
+  questionSequence?: number
+  questionFloor?: number
   capturePresentation: CaptureStructuredAgentSessionPresentation
   /** A group addresses a quoted reply before the composer adds its quote; a command goes without one. */
   addressReply?: (

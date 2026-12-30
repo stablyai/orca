@@ -2,6 +2,7 @@ import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { agentSessionContextFloorSequence } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -170,6 +171,15 @@ export function useNativeChatStructuredComposerTransport(args: {
           : undefined,
       mcpPanel,
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
+      questionEpoch:
+        transportEnabled && !starting && !controller.contextClear.clearing
+          ? (controller.epoch ?? undefined)
+          : undefined,
+      questionSequence: controller.journalSequence,
+      questionFloor: Math.max(
+        controller.contextClear.floor,
+        agentSessionContextFloorSequence(controller.contextFloor, controller.epoch)
+      ),
       capturePresentation: controller.capturePresentation,
       ...(sideChat ? { sideChat } : {}),
       send: (text, attachments, ...request) => {

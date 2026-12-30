@@ -1,4 +1,5 @@
 // `codex app-server`: answers what Orca asks of the process and hands each conversation to a wire.
+import { codexForkHistory } from './codex-fork-history.ts'
 import { randomUUID } from 'node:crypto'
 import { createCodexWire, type CodexThread } from './codex-wire.ts'
 import { asObject, asText, type JsonObject } from './json-lines.ts'
@@ -59,11 +60,11 @@ const FACTS: Record<string, () => JsonObject> = {
   'skills/extraRoots/set': () => ({}),
   'hooks/list': () => ({ data: [] }),
   'mcpServerStatus/list': () => ({ data: [], nextCursor: null }),
-  'thread/turns/list': () => ({ data: [], nextCursor: null }),
   'thread/unsubscribe': () => ({})
 }
 
-export function runCodex({ workspace, openChat }: LabProgram): void {
+export function runCodex({ workspace, openChat, scratch }: LabProgram): void {
+  const history = codexForkHistory(scratch)
   const threads = new Map<string, CodexThread>()
 
   const openThread = (threadId: string, params: JsonObject): JsonObject => {
@@ -78,6 +79,7 @@ export function runCodex({ workspace, openChat }: LabProgram): void {
         chatId,
         threadId,
         workspace,
+        onTurnFinished: history.finish,
         model: MODEL
       })
       threads.set(threadId, thread)
@@ -95,6 +97,10 @@ export function runCodex({ workspace, openChat }: LabProgram): void {
   }
 
   const rpc = serveJsonRpc({}, (method, params) => {
+    const historyAnswer = history.request(method, params)
+    if (historyAnswer) {
+      return historyAnswer
+    }
     const fact = FACTS[method]
     if (fact) {
       return fact()

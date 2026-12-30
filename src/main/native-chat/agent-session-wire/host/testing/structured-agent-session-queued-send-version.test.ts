@@ -1,6 +1,9 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import { QueuedMessageSendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import {
+  QueuedMessageSendParams,
+  SendParams
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   HOST_TEST_SESSION as sessionId,
   hostTestOperationId
@@ -70,4 +73,36 @@ it('only sends the returned draft the window reviewed, even after another window
   expect(rig.dispatch.mock.calls[1]![0].body.blocks).toEqual([
     { type: 'text', text: 'edited elsewhere' }
   ])
+})
+
+it('refuses a manual draft if work wins admission or the original context is gone', async () => {
+  const rig = await createQueuedMessageTestRig()
+  onTestFinished(() => rig.dispose())
+  const history = await rig.host.history({ sessionId, direction: 'tail' })
+  if (!history.ok) {
+    throw new Error('No history')
+  }
+  const ask = (epoch: string) => {
+    const fields = {
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Saved question' }] },
+      requireIdleContext: { epoch, sequence: 0 }
+    } as const
+    return rig.host.send(
+      QUEUED_RIG_CALLER,
+      SendParams.parse({
+        ...fields,
+        envelope: rig.envelope(fields, 'agentSession.send', hostTestOperationId())
+      })
+    )
+  }
+  expect(await ask('replaced')).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'continuationSuperseded' } }
+  })
+  await rig.workingSend()
+  expect(await ask(history.page.epoch)).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'messagesUnsettled' } }
+  })
+  expect(await rig.drafts()).toEqual([])
 })

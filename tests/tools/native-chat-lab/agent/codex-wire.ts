@@ -33,6 +33,7 @@ export function createCodexWire({
   chatId,
   threadId,
   workspace,
+  onTurnFinished,
   model
 }: {
   rpc: RpcServer
@@ -40,6 +41,7 @@ export function createCodexWire({
   chatId: string
   threadId: string
   workspace: string
+  onTurnFinished: (threadId: string, id: string, status: string) => void
   model: string
 }): { wire: LabWire; thread: CodexThread } {
   let turn: Turn | null = null
@@ -84,6 +86,9 @@ export function createCodexWire({
   }
   const finishTurn = (at: Turn, status: string, error: JsonObject | null): void => {
     const now = Date.now()
+    if (at.threadId === threadId) {
+      onTurnFinished(threadId, at.id, status)
+    }
     notify('turn/completed', {
       threadId: at.threadId,
       turn: turnBody(at, {
@@ -269,7 +274,6 @@ export function createCodexWire({
       setGoal(null)
       return { cleared: true }
     },
-    'thread/read': () => ({ thread: { id: threadId, turns: [] } }),
     'thread/settings/update': (params) => {
       const { threadId: _, ...threadSettings } = params
       notify('thread/settings/updated', { threadId, threadSettings: { model, ...threadSettings } })

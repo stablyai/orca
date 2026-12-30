@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
@@ -21,6 +22,7 @@ export type StructuredAgentSessionSendControl = {
   optionsAgent?: StructuredAgentId
   /** A cross-agent composer choice belongs to this send, not the chat's live selection. */
   targetSelection?: StructuredAgentSessionTargetSelection
+  requireIdleContext?: AgentJournalCursor
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
@@ -48,6 +50,7 @@ export function agentSessionSendControlFields(
     ...(send.selection !== undefined ? { selection: send.selection } : {}),
     ...(send.optionsAgent ? { optionsAgent: send.optionsAgent } : {}),
     ...(send.targetSelection ? { targetSelection: send.targetSelection } : {}),
+    ...(send.requireIdleContext ? { requireIdleContext: send.requireIdleContext } : {}),
     ...(send.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: send.usageLimitContinuationOfTurnItemId }
       : {}),
