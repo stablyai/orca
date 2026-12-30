@@ -95,13 +95,20 @@ export class ThreadRecordStore {
     )
   }
 
-  /** Under the pane while the thread is open there, else under its own key. An end goes over what it ends. */
+  /** Under the pane while the thread is open there, else under its own key. */
   saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze): void {
+    const store = this.host.requireStore()
+    const key = thread.chat || isOpen ? thread.pane : threadKey(thread)
     const saved = this.savedSnooze(thread)
-    const own = ('cleared' in snooze && saved?.key) || threadKey(thread)
-    const key = thread.chat || isOpen ? thread.pane : own
     this.keepOther(key, thread)
-    writeThreadSnooze(this.host.requireStore(), key, snooze, saved?.row.revision)
+    writeThreadSnooze(store, key, snooze, saved?.row.revision)
+    if (saved && saved.key !== key && !('cleared' in saved.row)) {
+      // What it replaces must not go on muting the pane it was saved under.
+      const { until, revision, setAt, agent, provider } = saved.row
+      const ended = { cleared: true as const, until, revision, setAt, agent, provider }
+      const rows = { ...threadSnoozes(store), [saved.key]: ended }
+      store.updateUI?.({ threadNotificationSnoozes: rows })
+    }
   }
 
   /** Under the same revision, so the desktop that set it can still wake it. */
