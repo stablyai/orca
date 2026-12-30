@@ -86,7 +86,7 @@ const EMPTY_CALLERS_OUTPUT = {
       namespace: 'empty-callers-output'
     }))
     build.onLoad({ filter: /.*/, namespace: 'empty-callers-output' }, () => ({
-      contents: 'export const DECLARED_RPC_CALLERS = {}'
+      contents: 'export const DECLARED_RPC_CALLERS = {}; export const STREAMING_RPC_METHODS = []'
     }))
   }
 }
@@ -146,14 +146,16 @@ async function readRegistry(loadAllRpcMethods, schemaModules) {
 }
 
 // Schema identity defines wire contracts; structurally equal objects remain distinct.
-function buildSchemaIndex(schemaModules) {
+function buildSchemaIndex(schemaModules, methods) {
+  const pending = new Set(methods.map((method) => method.params))
   const index = new Map()
   for (const [modulePath, moduleExports] of Object.entries(schemaModules)) {
     for (const [exportName, value] of Object.entries(moduleExports)) {
-      if (!value || typeof value !== 'object' || typeof value.safeParse !== 'function') {
+      // Reading safeParse materializes lazy schemas. Only inspect the first export of each param.
+      if (!pending.delete(value)) {
         continue
       }
-      if (index.has(value)) {
+      if (!value || typeof value !== 'object' || typeof value.safeParse !== 'function') {
         continue
       }
       index.set(value, { modulePath, exportName })
@@ -180,7 +182,7 @@ function localNameFor(origin, taken) {
 }
 
 function renderParamsCatalog({ methods, schemaModules }) {
-  const index = buildSchemaIndex(schemaModules)
+  const index = buildSchemaIndex(schemaModules, methods)
   const entries = []
   const uncataloged = []
   const imports = new Map()
@@ -258,11 +260,23 @@ export type RpcParams<Method extends RpcMethodName> =
 `
 }
 
+// Teammate methods from before team Members, all refused to them. Never raise it.
+const UNDECIDED_FOR_MEMBERS = 538
+
 function renderDeclaredCallers({ methods }) {
   // The type check asks for `callers` too; a cast could still leave a method out, and refused, in silence.
   const undeclared = methods.filter((method) => !method.callers)
   if (undeclared.length > 0) {
     throw new Error(`Declare \`callers\` on: ${undeclared.map(({ name }) => name).join(', ')}`)
+  }
+  const undecided = methods.filter(
+    ({ callers }) => callers.teammate?.class && callers.teammate.member === undefined
+  )
+  if (undecided.length !== UNDECIDED_FOR_MEMBERS) {
+    throw new Error(
+      `${undecided.length} methods teammates may call don't say whether a team Member may (expected ${UNDECIDED_FOR_MEMBERS}). ` +
+        'On a new one, set `member: true` or `member: false` in its `callers.teammate`; `false` when it changes the agent or reaches the computer. If you removed or decided one, lower UNDECIDED_FOR_MEMBERS.'
+    )
   }
   // Intern repeated caller policies so Bun AOT allocates each unique policy object once at startup.
   const counts = new Map()
@@ -293,29 +307,38 @@ ${sharedSection}
 export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = {
 ${entries.join(',\n')}
 }
+
+// Why: the server must know a stream by name before its lazy method loads.
+export const STREAMING_RPC_METHODS: readonly string[] = [
+${methods
+  .filter(({ stream }) => stream)
+  .map(({ name }) => `  '${name}'`)
+  .join(',\n')}
+]
 `
 }
 
 // Emit formatter-exact bytes or drift check fails every run.
-function formatted(source) {
+function formatCatalogs({ params, callers }) {
   const buildDir = scratchDir('rpc-params-catalog-fmt-')
   try {
-    const file = path.join(buildDir, 'generated.ts')
-    writeFileSync(file, source)
+    const paramsFile = path.join(buildDir, path.basename(OUTPUT_PATH))
+    const callersFile = path.join(buildDir, path.basename(CALLERS_OUTPUT_PATH))
+    writeFileSync(paramsFile, params)
+    writeFileSync(callersFile, callers)
     const { command, prefixArgs } = resolveOxcCliInvocation('oxfmt', 'oxfmt', REPO_ROOT)
     const flags = typeof Bun === 'undefined' ? [] : BUN_FLAGS
-    execFileSync(command, [...flags, ...prefixArgs, '--write', file], {
+    execFileSync(command, [...flags, ...prefixArgs, '--write', paramsFile, callersFile], {
       stdio: 'ignore',
       windowsHide: true
     })
-    return readFileSync(file, 'utf8')
+    return { params: readFileSync(paramsFile, 'utf8'), callers: readFileSync(callersFile, 'utf8') }
   } finally {
     rmSync(buildDir, { recursive: true, force: true })
   }
 }
 
-function writeOrCheck(outputPath, source, check) {
-  const generated = formatted(source)
+function writeOrCheck(outputPath, generated, check) {
   const current = existsSync(outputPath) ? readFileSync(outputPath, 'utf8') : null
   if (generated === current) {
     if (!check) {
@@ -359,7 +382,7 @@ if (process.argv[2] === '--render') {
 } else {
   const check = process.argv.includes('--check')
   const bun = typeof Bun === 'undefined' && resolvePinnedBunExecutable(REPO_ROOT)
-  const { params, callers } = bun ? renderWithBun(bun) : await renderCatalogs()
+  const { params, callers } = formatCatalogs(bun ? renderWithBun(bun) : await renderCatalogs())
   writeOrCheck(OUTPUT_PATH, params, check)
   writeOrCheck(CALLERS_OUTPUT_PATH, callers, check)
 }

@@ -1,7 +1,7 @@
 import {
   appendMainHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../terminal/pty/pty-window-holder-bridge'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type { ClaimRefusalCode } from '#shared/window-ownership/window-ownership-contracts'
 import type { WorkspaceOwnerChange } from '#shared/window-ownership/window-owner-resolution'

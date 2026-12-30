@@ -95,7 +95,7 @@ const ENVELOPE_SCAN_OPTIONS = {
  */
 function scannedName(line: string): string | null | undefined {
   const prefix = line.length > ENVELOPE_SCAN_CHARS ? line.slice(0, ENVELOPE_SCAN_CHARS) : line
-  const { properties, complete } = leadingJsonEnvelope(prefix, ENVELOPE_SCAN_OPTIONS)
+  const { properties, complete, containerKey } = leadingJsonEnvelope(prefix, ENVELOPE_SCAN_OPTIONS)
   let methodSeen = false
   let methodValue: unknown
   let typeSeen = false
@@ -122,10 +122,14 @@ function scannedName(line: string): string | null | undefined {
   if (typeSeen && typeof typeValue === 'string') {
     return typeValue
   }
-  if (methodSeen || typeSeen) {
+  if (methodSeen || typeSeen || !complete) {
     return undefined
   }
-  return complete ? null : undefined
+  // A JSON-RPC reply can put its id after the payload. Claude errors may precede type.
+  const reply =
+    (containerKey === 'result' || containerKey === 'error') &&
+    properties.some(({ key, value }) => key === 'id' || (key === 'jsonrpc' && value === '2.0'))
+  return containerKey === undefined || reply ? null : undefined
 }
 
 /** False for a reply (no name before its `result` or `error`) or a line named in `forgettable`:
@@ -207,7 +211,7 @@ export class ProviderRelayWorkReader {
     })
   }
 
-  private mayMatch(line: string): boolean {
+  private mayMatch(line: string, carried: boolean): boolean {
     const scanned = scannedName(line)
     if (scanned === null) {
       return false
@@ -216,6 +220,9 @@ export class ProviderRelayWorkReader {
     let hides: boolean | undefined
     const needles = this.needles
     for (let i = 0; i < needles.length; i += 1) {
+      if (carried && this.markers[i].effect === 'start') {
+        continue
+      }
       const marker = needles[i]
       if (scanned === undefined ? !line.includes(marker.quoted) : marker.name !== scanned) {
         continue
@@ -255,8 +262,8 @@ export class ProviderRelayWorkReader {
     return work.hasOpenIn(this.endableGroups)
   }
 
-  read(line: string): ProviderRelayWorkChange[] {
-    if (!this.mayMatch(line)) {
+  read(line: string, scope?: 'carried'): ProviderRelayWorkChange[] {
+    if (!this.mayMatch(line, scope === 'carried')) {
       return []
     }
     let value: unknown
@@ -265,11 +272,11 @@ export class ProviderRelayWorkReader {
     } catch {
       return []
     }
-    return this.readValue(value)
+    return this.readValue(value, scope)
   }
 
   /** A message already parsed (a reader that has it needn't parse its line again). */
-  readValue(value: unknown): ProviderRelayWorkChange[] {
+  readValue(value: unknown, scope?: 'carried'): ProviderRelayWorkChange[] {
     if (typeof value !== 'object' || value === null) {
       return []
     }
@@ -279,7 +286,7 @@ export class ProviderRelayWorkReader {
     const changes: ProviderRelayWorkChange[] = []
     for (let i = 0; i < this.markers.length; i += 1) {
       const marker = this.markers[i]
-      if (marker.name !== name) {
+      if (marker.name !== name || (scope === 'carried' && marker.effect === 'start')) {
         continue
       }
       const when = marker.when

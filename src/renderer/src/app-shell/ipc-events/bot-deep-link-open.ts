@@ -19,6 +19,7 @@ import {
   connectorConnectedMessage,
   connectorTripErrorMessage
 } from '@/components/bots/connectors/connector-trip-copy'
+import { openTeamsItsMe } from '@/components/bots/teams/teams-its-me-open'
 import { openTeamsSetup } from '@/components/bots/teams/teams-setup-request'
 import { redeemConnectorLink, redeemTeamsLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
@@ -67,6 +68,8 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
     openBotShareLink(outcome.shareId)
   } else if (outcome.kind === 'access-request') {
     void openAccessRequestLink(outcome.token)
+  } else if (outcome.kind === 'teams-its-me') {
+    void openTeamsItsMe(outcome.pressed)
   } else if (outcome.kind === 'connector-link') {
     // The "Open Orca" fallback of a connect trip: redeemed at once; an open setup dialog carries on.
     const { source, token } = outcome

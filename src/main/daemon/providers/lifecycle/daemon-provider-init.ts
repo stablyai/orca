@@ -38,6 +38,10 @@ import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provide
 import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { reportAdoptedDaemonRuntimes } from '../../observability/daemon-runtime-health'
+import {
+  beginDaemonStart,
+  noteDaemonStartStage
+} from '../../observability/daemon-start-failure-event'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
@@ -74,6 +78,7 @@ function logDaemonMilestone(event: string, details: Record<string, unknown> = {}
 
 export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
   manualRestart?: boolean
+  onDemand?: boolean
   restartOwner?: DaemonEndpointIdentity
   shouldInstall?: () => boolean
   shouldKillOnAbort?: () => boolean
@@ -97,6 +102,7 @@ export async function initDaemonPtyProvider(
     options.shouldKillOnAbort?.() === true ||
     getFullDaemonShutdownSeq() !== startShutdownSeq
   logDaemonMilestone('daemon-init-start')
+  beginDaemonStart(options.onDemand === true)
   // Exercise startup-gate timeout by making daemon init deterministically outlast it.
   const e2eInitDelayMs = Number(process.env.ORCA_E2E_DAEMON_INIT_DELAY_MS)
   if (Number.isFinite(e2eInitDelayMs) && e2eInitDelayMs > 0) {
@@ -128,6 +134,7 @@ export async function initDaemonPtyProvider(
     const historyDir = getHistoryDir()
     let handle: DaemonProcessHandle | null = null
     try {
+      noteDaemonStartStage('find_running')
       await newSpawner.ensureRunning(
         signal,
         options.manualRestart ? (options.restartOwner ?? null) : undefined
@@ -142,6 +149,7 @@ export async function initDaemonPtyProvider(
         return
       }
 
+      noteDaemonStartStage('connect')
       newAdapter = createCurrentDaemonAdapter(newSpawner, endpoint, runtimeDir, historyDir)
       noteDaemonIncarnationLeasedAtInit(newSpawner, handle?.observedIdentity)
       // Overlap temporary and permanent leases so adoption never leaves a gap.
@@ -165,6 +173,7 @@ export async function initDaemonPtyProvider(
     if (!startFailure) {
       // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
       newAdapter.watchStaleBundleDaemon()
+      noteDaemonStartStage('older_daemons')
     }
 
     // Adopt older daemons (handing over v69+ Rust-backed sessions into current); newer protocols only hold their tabs.
