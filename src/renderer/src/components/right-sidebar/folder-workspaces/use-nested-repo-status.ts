@@ -17,6 +17,7 @@ import { useGitStatusTurnCompletion } from '../source-control/sync/use-git-statu
 import { useGitStatusWindowPresence } from '../source-control/sync/use-git-status-window-presence'
 import { GIT_STATUS_CADENCE } from '../source-control/sync/use-worktree-git-status-observation'
 import {
+  askForFolderRead,
   mergeNestedRepoStatus,
   noNestedRepoReads,
   rootsHoldingChanges,
@@ -68,7 +69,7 @@ export function useNestedRepoStatus(
     }
     if (!result) {
       // After an automatic read the shown list stays; the next signal reads what this one missed.
-      reads.current.folder ??= 'automatic'
+      askForFolderRead(reads.current)
       if (isFullRead) {
         latest.current = null
         setShown(null)
@@ -95,11 +96,11 @@ export function useNestedRepoStatus(
     folderSchedulerRef.current = {
       ...scheduler,
       signal: () => {
-        reads.current.folder ??= 'automatic'
+        askForFolderRead(reads.current)
         scheduler.signal()
       },
       refreshNow: (options) => {
-        reads.current.folder ??= 'automatic'
+        askForFolderRead(reads.current)
         scheduler.refreshNow(options)
       },
       retime: () => {

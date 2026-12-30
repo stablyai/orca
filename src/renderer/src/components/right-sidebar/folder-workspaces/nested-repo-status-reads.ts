@@ -31,6 +31,11 @@ export function noNestedRepoReads(): NestedRepoReads {
   return { folder: null, changedRoots: new Set(), movedGitState: false }
 }
 
+/** An `all` read already asked for stays one. */
+export function askForFolderRead(reads: NestedRepoReads): void {
+  reads.folder ??= 'automatic'
+}
+
 /** The folders holding a path that discovery would probe, spelled as discovery spells them. */
 function possibleRootsHolding(workspaceRoot: string, path: string): string[] {
   const relativePath = relativePathInsideRoot(workspaceRoot, path)
