@@ -14,6 +14,7 @@ import {
   readAgentJournalTurnOutcome
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   hasOnlyPlainTextBlocks,
   isQuietAssistantRow
@@ -34,7 +35,7 @@ import {
 
 /** What unread is judged by: the newest words before a quiet answer, and the quiet turns after them. */
 export type JournalQuietFallback = {
-  reply: JournalStatusItem
+  reply?: JournalStatusItem
   quietTurnItemIds: ReadonlySet<string>
 }
 
@@ -158,8 +159,16 @@ type ResolvedAssistant = {
 const turnOf = ({ item }: JournalStatusItem): string | undefined =>
   item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
 
+function isFoldedMail(row: JournalStatusItem | undefined): boolean {
+  const body = row?.item.body
+  const mail = body?.kind === 'message' && orchestrationMailNotice(body.from)
+  return !!mail && mail.messages.length > 1
+}
+
 /** The settled latest turn's quiet marker, when a newer outside user or mail row hides it. */
-function hiddenQuietMarker(input: QuietSqlInput): JournalStatusItem | undefined {
+function hiddenQuietMarker(
+  input: QuietSqlInput
+): { marker: JournalStatusItem; onlyFoldedMail: boolean } | undefined {
   const { selects, floor, commands, bodyOf, blockingUser, latestRequest, latestTurnOrdinal } = input
   if (
     latestRequest?.kind !== 'turn' ||
@@ -184,29 +193,24 @@ function hiddenQuietMarker(input: QuietSqlInput): JournalStatusItem | undefined 
     if (!prose.trim()) {
       continue
     }
-    return isQuietAssistantRow(row.item, prose) && !wasSteeredAfter(input, row, turnItemId)
-      ? row
-      : undefined
+    if (!isQuietAssistantRow(row.item, prose)) {
+      return undefined
+    }
+    let onlyFoldedMail = isFoldedMail(blockingUser)
+    for (const user of selects({
+      kind: 'users',
+      after: row.position,
+      before: blockingUser?.position,
+      floor
+    })) {
+      if (turnOf(user) === turnItemId) {
+        return undefined
+      }
+      onlyFoldedMail &&= isFoldedMail(user)
+    }
+    return { marker: row, onlyFoldedMail }
   }
   return undefined
-}
-
-function wasSteeredAfter(
-  { selects, blockingUser, floor }: QuietSqlInput,
-  { position }: JournalStatusItem,
-  turnItemId: string
-): boolean {
-  for (const user of selects({
-    kind: 'users',
-    after: position,
-    before: blockingUser?.position,
-    floor
-  })) {
-    if (turnOf(user) === turnItemId) {
-      return true
-    }
-  }
-  return false
 }
 
 /** The newest answer that said something before a bot's quiet marker, in the whole chat or only in `turnItemId`. */
@@ -258,20 +262,30 @@ function newestAnswerBefore(
       return { assistant: prose, quietAnswer, quietFallback }
     }
   }
+  if (
+    turnItemId === undefined &&
+    !quietFallback &&
+    markedTurnItemId !== undefined &&
+    input.latestTurnOrdinal &&
+    markers.has(input.latestTurnOrdinal.itemId)
+  ) {
+    quietFallback = { quietTurnItemIds: new Set(markers.keys()) }
+  }
   return { assistant: quietTurn?.preview() ?? '', quietAnswer: true, quietFallback }
 }
 
 export function resolveQuietSqlAssistant(input: QuietSqlInput): ResolvedAssistant {
   const { assistant, assistantRow, latestTurnOrdinal } = input
   if (!assistantRow) {
-    // The newer user row still waits for words, so only whether the turn was quiet counts.
-    const marker = hiddenQuietMarker(input)
-    return {
-      assistant: '',
-      quietAnswer:
-        marker !== undefined &&
-        newestAnswerBefore(marker, input, latestTurnOrdinal?.itemId).quietAnswer
-    }
+    const hidden = hiddenQuietMarker(input)
+    const quietAnswer =
+      !!hidden && newestAnswerBefore(hidden.marker, input, latestTurnOrdinal?.itemId).quietAnswer
+    // A later prompt hides the preview. Folded mail can still keep the prior unread clock.
+    const quietFallback =
+      quietAnswer && hidden.onlyFoldedMail
+        ? newestAnswerBefore(hidden.marker, input).quietFallback
+        : undefined
+    return { assistant: '', quietAnswer, ...(quietFallback ? { quietFallback } : {}) }
   }
   if (!isQuietAssistantRow(assistantRow.item, assistant)) {
     return { assistant, quietAnswer: false }
@@ -289,55 +303,46 @@ function showsMoreThanProse(item: JournalStatusItem['item']): boolean {
   )
 }
 
-/** When the shown reply's turn ended, if before `statusStartedAt`; undefined unless only successful quiet turns that showed nothing followed it. */
+/** End of the last shown reply, or zero if there was none. Only successful quiet turns may follow. */
 export function readJournalSqlQuietReplyEndedAt(
   state: JournalSqlStatusContext,
   floor: number,
   fallback: JournalQuietFallback | undefined,
   statusStartedAt = 0
 ): number | undefined {
-  const turnScope = fallback?.reply.item.turnScope
-  if (!fallback || turnScope?.kind !== 'turn') {
+  if (!fallback) {
     return undefined
   }
   const { reply, quietTurnItemIds } = fallback
-  const after = reply.position
+  const replyTurnId = reply && turnOf(reply)
+  if (reply && replyTurnId === undefined) {
+    return undefined
+  }
+  const after = reply?.position
   const unknownUsers = state.select({ kind: 'users', unknown: true, after, floor })
   const refusedSend = state.failedItems(floor)[Symbol.iterator]().next().value
   if (
     unknownUsers[Symbol.iterator]().next().value ||
-    (refusedSend && compareJournalStatusPositions(refusedSend.position, after) > 0)
+    (refusedSend && (!after || compareJournalStatusPositions(refusedSend.position, after) > 0))
   ) {
     return undefined
   }
   const commands = commandTurnsByBody(agentSessionCurrentContextBody(state.displayed, floor))
-  for (const { item, position } of state.select({ kind: 'turns', root: true, floor })) {
+  let shownTurn: QuietSqlInput['latestTurnOrdinal']
+  let attentionTurnAt = 0
+  for (const row of state.select({ kind: 'turns', root: true, floor })) {
+    const { item } = row
     const displayed = state.displayed(item.itemId)
     const turn = readAgentJournalTurn(displayed?.body)
-    if (item.itemId === turnScope.turnItemId) {
+    if (item.itemId === replyTurnId) {
       const endedAt =
         displayed && turn && turn.state !== 'running' ? turnEndedAt(displayed, turn) : undefined
       if (endedAt === undefined || endedAt >= statusStartedAt) {
         return undefined
       }
-      for (const { item: later, position: laterPosition } of state.select({
-        kind: 'assistant-after-turn',
-        turnItemId: item.itemId,
-        afterOrdinal: position.ordinal,
-        floor
-      })) {
-        // Cards have no turn, so one from the shown reply's own turn is told by its place.
-        if (
-          later.body.kind !== 'message' &&
-          compareJournalStatusPositions(laterPosition, after) < 0
-        ) {
-          continue
-        }
-        if (!isStructuredAgentSessionCommandRow(later, commands) && showsMoreThanProse(later)) {
-          return undefined
-        }
-      }
-      return endedAt
+      shownTurn = { itemId: item.itemId, ordinal: row.position.ordinal }
+      attentionTurnAt = endedAt
+      break
     }
     const quiet =
       quietTurnItemIds.has(item.itemId) &&
@@ -347,5 +352,25 @@ export function readJournalSqlQuietReplyEndedAt(
       return undefined
     }
   }
-  return undefined
+  if (reply && !shownTurn) {
+    return undefined
+  }
+  for (const { item, position } of state.select({
+    kind: 'assistant-output',
+    afterTurn: shownTurn,
+    floor
+  })) {
+    // Cards have no turn, so one from the shown reply's own turn is told by its place.
+    if (
+      after &&
+      item.body.kind !== 'message' &&
+      compareJournalStatusPositions(position, after) < 0
+    ) {
+      continue
+    }
+    if (!isStructuredAgentSessionCommandRow(item, commands) && showsMoreThanProse(item)) {
+      return undefined
+    }
+  }
+  return attentionTurnAt
 }

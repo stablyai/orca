@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { normalizeAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionAttentionAssistantMessage,
@@ -16,13 +17,13 @@ import { readJournalSqlStatusState } from './journal-sql-status-state'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 
-const turn = (id: string, userItemId: string): AgentJournalItemBody => ({
+const turn = (id: string, userItemId: string, completedAt = 1): AgentJournalItemBody => ({
   kind: 'turn',
   turnId: id,
   userItemId,
   state: 'completed',
   outcome: 'success',
-  completedAt: 1
+  completedAt
 })
 const runningTurn = (id: string, userItemId: string): AgentJournalItemBody => ({
   kind: 'turn',
@@ -44,8 +45,7 @@ const toolCall = (callId: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-function openAlertedChat(db: Database) {
-  let childWork: AgentChildWorkLivenessCandidate[] | undefined
+function openChatJournal(db: Database) {
   migrateJournalDomainSchema(db)
   db.exec(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
     VALUES('chat','workspace','epoch',0,1)`)
@@ -66,18 +66,26 @@ function openAlertedChat(db: Database) {
         ownerFence: 1
       })
     })
-  const readState = () =>
+  const readState = (botSession = false) =>
     readJournalSqlStatusState(
       new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
-      1
+      1,
+      undefined,
+      botSession
     )
+  return { write, readState, cursor: () => ({ epoch: 'epoch', sequence }) }
+}
+
+function openAlertedChat(db: Database) {
+  let childWork: AgentChildWorkLivenessCandidate[] | undefined
+  const { write, readState, cursor } = openChatJournal(db)
   const edges: AgentSessionAttentionEdge[] = []
   const feed = new StructuredAgentSessionTurnCompletionFeed({
     sessions: new Map([
       [
         'chat',
         {
-          journal: { cursor: () => ({ epoch: 'epoch', sequence }) },
+          journal: { cursor },
           params: {
             location: {
               executionHostId: 'local',
@@ -103,7 +111,7 @@ function openAlertedChat(db: Database) {
   })
   const alertText = (mirroredReply?: string): string | undefined => {
     const state = readState()
-    feed.observeProjection('chat', { epoch: 'epoch', sequence, state })
+    feed.observeProjection('chat', { ...cursor(), state })
     const edge = edges.at(-1)
     const preview = mirroredReply ?? state.summary.lastAssistantMessage
     return edge && agentSessionAttentionAssistantMessage(edge, preview)
@@ -196,6 +204,27 @@ it('alerts with a reply whose turn end was never observed before the next turn r
     expect(alertText()).toBeUndefined()
     expect(edges).toHaveLength(2)
     close()
+  } finally {
+    db.close()
+  }
+})
+
+it('keeps a silent first exchange read across status replay when the earlier marker arrives last', () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, readState } = openChatJournal(db)
+    write('turn-1', turn('agent:1', 'turn-1'))
+    write('turn-2', turn('agent:2', 'turn-2', 2))
+    write('reply-2', message('assistant', 'NO_REPLY'), 'turn-2')
+    write('reply-1', message('assistant', 'NO_REPLY'), 'turn-1')
+
+    const { summary } = readState(true)
+    const replay = normalizeAgentStatusPayload({
+      state: 'done',
+      attentionTurnAt: summary.attentionTurnAt
+    })
+    expect(summary.statusStartedAt).toBe(2)
+    expect(replay?.attentionTurnAt).toBe(0)
   } finally {
     db.close()
   }
