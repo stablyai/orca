@@ -1,3 +1,5 @@
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalInspectionOptions } from './inspect-terminal-process'
 import type {
   RuntimeTerminalRead,
   RuntimeTerminalRename,
@@ -28,6 +30,10 @@ import type { RestoredHandlePanes } from '../surface/restored-handle-panes'
 
 /** List, show, read, resolve, rename and focus terminals. */
 export type TerminalQueries = {
+  inspectTerminalProcess(
+    handle: string,
+    options?: TerminalInspectionOptions
+  ): Promise<TerminalProcessInspection>
   readonly restoredTerminals: RestoredTerminalPlacement
   readonly restoredHandlePanes: RestoredHandlePanes
   readonly terminalFocus: TerminalFocus

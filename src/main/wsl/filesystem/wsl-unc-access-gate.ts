@@ -46,9 +46,16 @@ export {
 export function runAsWslUserAct<T>(
   distro: string | null | readonly (string | null)[],
   act: () => Promise<T>,
-  didStart?: () => boolean
+  options?:
+    | (() => boolean)
+    | {
+        didStart?: () => boolean
+        defaultDistro?: string
+        requireLaunch?: boolean
+      }
 ): Promise<T> {
-  return runScopedWslUserAct(distro, act, { onSettled: noteWslDistroWoken, didStart })
+  const normalized = typeof options === 'function' ? { didStart: options } : options
+  return runScopedWslUserAct(distro, act, { onSettled: noteWslDistroWoken, ...normalized })
 }
 
 export class WslDistroStoppedError extends Error {
@@ -196,7 +203,9 @@ export function noteWslDistroWokenForPath(
 ): void {
   const distros = wslDistrosForPath(path, wslDistro)
   for (const distro of distros) {
-    noteWslDistroWoken(distro, actStartedAt)
+    if (!wasWslDistroMayHaveStoppedSince(distro, actStartedAt)) {
+      noteWslDistroWoken(distro, actStartedAt)
+    }
     releaseWslDistroWorkAfterAct(distro, actStartedAt)
   }
 }

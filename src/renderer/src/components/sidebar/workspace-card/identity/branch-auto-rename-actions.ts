@@ -2,17 +2,17 @@ import { useAppStore } from '@/store/index'
 import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import type { RpcMethodName } from '../../../../../../shared/rpc-contract/rpc-params-catalog.generated'
-import { WORKTREE_AUTO_NAME_ACTIONS_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import { WORKTREE_AUTO_NAME_ACTIONS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   AUTO_NAME_RETRY_TIMEOUT_MS,
   AUTO_NAME_RPC_METHODS,
   type BranchAutoRenameDismissResult,
   type BranchAutoRenameRetryAvailability,
   type BranchAutoRenameRetryResult
-} from '../../../../../../shared/worktree/branch-auto-rename-attempt'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/worktree/branch-auto-rename-attempt'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type AutoNameTarget = { worktreeId: string; executionHostId: ExecutionHostId | undefined }
 

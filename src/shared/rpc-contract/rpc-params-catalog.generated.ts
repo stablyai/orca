@@ -243,6 +243,12 @@ import {
   BotLinearMembers,
   BotLinearWorkspace,
   BotLinkedAccount,
+  BotPluginAccountRef,
+  BotPluginConnect,
+  BotPluginPeople,
+  BotPluginSignIn,
+  BotPluginSignInRef,
+  BotResultPlacesAsk,
   BotSlackBot,
   BotSlackGrant,
   BotSlackMembers,
@@ -457,6 +463,16 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import {
+  ChatMoveCreateParams,
+  ChatMoveDiscardParams,
+  ChatMoveFinishParams,
+  ChatMoveIdentity,
+  ChatMoveLockParams,
+  ChatMovePackParams,
+  ChatMoveReadParams,
+  ChatMoveStageParams
+} from './chat-move/chat-move-params'
+import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
   ClientEventsUnsubscribeParams
@@ -610,6 +626,7 @@ import {
   PullRequestComments,
   PullRequestFileContents,
   PullRequestFileViewed,
+  RerunPullRequestCheck,
   RerunPullRequestChecks,
   ReviewThread
 } from './github/github-pull-request-params'
@@ -1097,7 +1114,8 @@ import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
   HostedReviewDetectProvider,
-  HostedReviewForBranch
+  HostedReviewForBranch,
+  HostedReviewProperties
 } from './source-control/hosted-review-params'
 import {
   DictationChunk,
@@ -1252,6 +1270,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
+import { ThreadsChangeParams, ThreadsListParams } from './threads/threads-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
@@ -1691,7 +1710,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.offer.reservation': BotOfferKey,
   'bots.offer.reserve': BotRemoteOfferReserve,
   'bots.offer.settle': BotRemoteOfferReceipt,
+  'bots.plugin.claimState': BotPluginAccountRef,
+  'bots.plugin.connect': BotPluginConnect,
+  'bots.plugin.disconnect': BotPluginAccountRef,
+  'bots.plugin.people': BotPluginPeople,
+  'bots.plugin.retry': BotPluginAccountRef,
+  'bots.plugin.signIn': BotPluginSignIn,
+  'bots.plugin.state': null,
+  'bots.plugin.stopSignIn': BotPluginSignInRef,
   'bots.request.outcome': BotRequestOutcomeParams,
+  'bots.resultPlaces': BotResultPlacesAsk,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,
   'bots.session.start': BotSessionStart,
@@ -1706,6 +1734,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.forgetGrant': BotSlackTeam,
   'bots.slack.handOff': BotSlackSetUp,
   'bots.slack.members': BotSlackMembers,
+  'bots.slack.ownerSignInOffered': null,
   'bots.slack.remove': BotSlackBot,
   'bots.slack.saveGrant': BotSlackGrant,
   'bots.slack.setPostAs': BotSlackPostAs,
@@ -1902,6 +1931,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'chatMove.cancel': ChatMoveIdentity,
+  'chatMove.create': ChatMoveCreateParams,
+  'chatMove.decision': ChatMoveIdentity,
+  'chatMove.discard': ChatMoveDiscardParams,
+  'chatMove.finish': ChatMoveFinishParams,
+  'chatMove.lock': ChatMoveLockParams,
+  'chatMove.pack': ChatMovePackParams,
+  'chatMove.readChunk': ChatMoveReadParams,
+  'chatMove.stageChunk': ChatMoveStageParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
@@ -1942,6 +1980,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.result': DesktopBrowserBridgeResultParams,
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
   'desktopBrowserBridge.setUnroutedStatus': DesktopBrowserBridgeSetUnroutedStatusParams,
+  'diagnostics.hostLoad': null,
   'diagnostics.memory': DiagnosticsMemoryParams,
   'emulator.addFile': AddFileParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
@@ -2124,6 +2163,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.repoSlug': RepoIdentityRead,
   'github.repoUpstream': RepoIdentityRead,
   'github.requestPRReviewers': RequestPrReviewers,
+  'github.rerunPRCheck': RerunPullRequestCheck,
   'github.rerunPRChecks': RerunPullRequestChecks,
   'github.resolveReviewThread': ReviewThread,
   'github.setPRAutoMerge': SetPrAutoMerge,
@@ -2220,6 +2260,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.detectProvider': HostedReviewDetectProvider,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
+  'hostedReview.properties': HostedReviewProperties,
   'jira.addIssueComment': IssueCommentOfJiraParams,
   'jira.attachmentImage': AttachmentImage,
   'jira.cancelGenerateIssueSummary': CancelGenerateIssueSummary,
@@ -2692,6 +2733,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'threads.change': ThreadsChangeParams,
+  'threads.list': ThreadsListParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

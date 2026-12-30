@@ -73,6 +73,10 @@ vi.mock(
     ensureCodexStateDbBackfillRecoveryStarted: async () => {}
   })
 )
+// No Codex CLI here, so an archived thread cannot be restored first.
+vi.mock(import('../../../codex/history/archive/codex-thread-command'), () => ({
+  runCodexThreadCommand: async () => false
+}))
 
 let dataDir = ''
 
