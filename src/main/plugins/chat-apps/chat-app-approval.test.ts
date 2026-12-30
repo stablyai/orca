@@ -202,7 +202,8 @@ it('ends the automations and terminals of a version that Orca takes back, and of
   const paused: string[] = []
   const closed: string[] = []
   type Automations = Parameters<typeof installPluginAutomationOwnershipEnd>[1]
-  installPluginAutomationOwnershipEnd(service, {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these fields of an automation.
+  const automations = {
     listForScope: () => ({
       automations: [by(KEY), by('samples.other')].filter(({ id }) => !paused.includes(id))
     }),
@@ -210,7 +211,8 @@ it('ends the automations and terminals of a version that Orca takes back, and of
       paused.push(...entries.map(({ id }) => id))
       return []
     }
-  } as unknown as Automations)
+  } as unknown as Automations
+  installPluginAutomationOwnershipEnd(service, automations)
   terminals.installPluginOpenedTerminalPruning(service, async (id) => closed.push(id))
   publish('2026-01-01T00:00:00Z', { contentHash })
   expect(await load()).toBe(1)
