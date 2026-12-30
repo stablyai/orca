@@ -121,6 +121,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         const restoreGeneration = session.hiddenRestore.generation
         // Captured before the fetch: the snapshot can only cover drops main reported by now.
         const coveredDropEpisode: number | null = session.hiddenDropEpisodes.latest
+        session.restoredSnapshot.noteAsked(currentPtyId)
         session.hiddenRestore.beginSnapshot()
         let snapshotResult: HiddenOutputSnapshotResult
         try {

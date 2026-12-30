@@ -66,7 +66,6 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'page-metadata-worker-entry',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
-  'worktree-stat-worker-entry',
   'worker-thread-child-process-entry',
   'browser-extension-manifest-worker-entry',
   'cdp-screenshot-stitch-worker-entry'
