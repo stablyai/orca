@@ -11,3 +11,9 @@ A failed case blocks. Judged once.
 
 RUN 52638166580: VOID on x64 and arm64, in case 6 only, and with it 7 and 8, which need its card. Cases 1 to 5 passed. "No command was written down" was the fault of my check: the host's ssh server reads the login shell once per login, and I set the shell
 that writes the commands down after the login. The app's own log shows three failed starts and none after them, but that is not the proof asked for. The shell is now set before the fresh login. No case, limit or build changes; both jobs run once more, whole.
+
+RUN 52641591748, judged once: FAILED on x64 and arm64, in case 6. The card was shown as broken after about 12 s and stayed so, no reinstall, and no start behind it, but the app went on sending commands: 174 (x64) and 180 (arm64) in 2 minutes, six reads every 5 s, about 0.6 MB.
+They look up the server's port each time the app dials the dead tunnel again. Case 7 and 8 need case 6 and were not reached. Cases 1 to 5 passed.
+THE FIX, commit 110cb073bfd7918f42efdc1d31016cb1fe9e3d82: once the files are given up on a connection, that lookup ends too. The price is the case named above under NOT COVERED: a server that another desktop starts on another port is found only by Connect. On the same port it is still found, because
+the app goes on dialling the tunnel, which runs no command on the host.
+THIRD RUN: that commit, version 1.4.328-hourly.202612291900, all cases again, the same limits, x64 and arm64, judged once.
