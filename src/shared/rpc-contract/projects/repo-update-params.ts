@@ -7,7 +7,7 @@ import {
   FORK_SYNC_MODES,
   ISSUE_SOURCE_PREFERENCES
 } from '../../repository/repo-types'
-import { SETUP_AGENT_STARTUP_POLICIES } from '../../workspace-setup/orca-yaml-hook-types'
+import { hookSettingsChangeFields } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import { AGENT_WORKSPACE_TRUST_DECISIONS } from '../../agent-launch/permissions/agent-workspace-trust-decision'
 import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
 import { normalizeGhAccountBinding } from '../../github/accounts/account-binding'
@@ -68,8 +68,8 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
         .optional(),
       upstream: RepoUpstream,
       hookSettings: z.unknown().optional(),
-      // Changes only this hook setting on the row as saved now; older hosts strip it and change nothing.
-      setupAgentStartupPolicy: z.enum(SETUP_AGENT_STARTUP_POLICIES).optional(),
+      // Change only these hook settings on the row as saved now; older hosts strip them and change nothing.
+      ...hookSettingsChangeFields(),
       editorFormatter: editorFormatterSchema.optional(),
       worktreeBaseRef: OptionalString,
       worktreeBasePath: OptionalString,

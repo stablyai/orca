@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildWindowsGuardedCmdHookCommand,
-  parseWindowsGuardedCmdHookCommand,
+  parseWindowsGuardedCmdHookCommandDetails,
   shouldRepairOrphanedWindowsHookCommand,
   wrapWindowsGuardedBatchHookCommand
 } from './windows-guarded-cmd-hook-command'
@@ -26,7 +26,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
       `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${preToolPath} (call ${preToolPath} 2^>nul ^|^| exit /b 0)`
     )
     expect(silent).not.toContain('"')
-    expect(parseWindowsGuardedCmdHookCommand(silent!)).toBe(preToolPath)
+    expect(parseWindowsGuardedCmdHookCommandDetails(silent!)?.scriptPath).toBe(preToolPath)
     expect(shouldRepairOrphanedWindowsHookCommand(silent!)).toBe(false)
     expect(createManagedCommandMatcher('antigravity-pre-tool-use.cmd')(silent!)).toBe(true)
 
@@ -38,7 +38,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
       `C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist ${stopPath} (call ${stopPath} 2^>nul ^|^| exit /b 0) else (echo {})`
     )
     expect(withFallback).not.toContain('"')
-    expect(parseWindowsGuardedCmdHookCommand(withFallback!)).toBe(stopPath)
+    expect(parseWindowsGuardedCmdHookCommandDetails(withFallback!)?.scriptPath).toBe(stopPath)
     expect(shouldRepairOrphanedWindowsHookCommand(withFallback!)).toBe(false)
     expect(createManagedCommandMatcher('antigravity-stop.cmd')(withFallback!)).toBe(true)
 
