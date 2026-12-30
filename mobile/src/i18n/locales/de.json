@@ -3755,7 +3755,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Bereit",
-      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden"
+      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden",
+      "title": "Neue Arbeitsbereiche",
+      "creatingSeveral_one": "{{count}} Arbeitsbereich wird erstellt…",
+      "creatingSeveral_other": "{{count}} Arbeitsbereiche werden erstellt…",
+      "someReady": "{{ready}} von {{total}} Arbeitsbereichen bereit",
+      "allReady_one": "{{count}} Arbeitsbereich bereit",
+      "allReady_other": "{{count}} Arbeitsbereiche bereit",
+      "needAttention_one": "{{count}} Arbeitsbereich braucht Aufmerksamkeit",
+      "needAttention_other": "{{count}} Arbeitsbereiche brauchen Aufmerksamkeit"
     },
     "loadingDrawer": {
       "downloadProgress": "Wird heruntergeladen… {{progress}}",

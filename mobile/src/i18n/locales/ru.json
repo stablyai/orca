@@ -3859,7 +3859,21 @@
   "newWorkspace": {
     "sent": {
       "ready": "Готово",
-      "unconfirmed": "Не удалось подтвердить рабочее пространство"
+      "unconfirmed": "Не удалось подтвердить рабочее пространство",
+      "title": "Новые рабочие пространства",
+      "someReady": "Готово рабочих пространств: {{ready}} из {{total}}",
+      "creatingSeveral_one": "Создание {{count}} рабочего пространства…",
+      "creatingSeveral_other": "Создание {{count}} рабочих пространств…",
+      "creatingSeveral_few": "Создание {{count}} рабочих пространств…",
+      "creatingSeveral_many": "Создание {{count}} рабочих пространств…",
+      "allReady_one": "{{count}} рабочее пространство готово",
+      "allReady_other": "{{count}} рабочих пространства готовы",
+      "allReady_few": "{{count}} рабочих пространства готовы",
+      "allReady_many": "{{count}} рабочих пространств готовы",
+      "needAttention_one": "{{count}} рабочее пространство требует внимания",
+      "needAttention_other": "{{count}} рабочих пространства требуют внимания",
+      "needAttention_few": "{{count}} рабочих пространства требуют внимания",
+      "needAttention_many": "{{count}} рабочих пространств требуют внимания"
     },
     "loadingDrawer": {
       "downloadProgress": "Скачивание… {{progress}}",

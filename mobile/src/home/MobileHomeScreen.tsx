@@ -15,6 +15,7 @@ import { getHostListActionSheetActions } from '../host-list-action-sheet-actions
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useShowPutAside } from '../agents/threads/use-show-put-aside'
+import { ACTIVITY_UNREAD_TOGGLE_HEIGHT } from '../activity/MobileActivityUnreadToggle'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -54,7 +55,8 @@ import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
-import { HomeBottomNotices } from './HomeBottomNotices'
+import { BotOpeningToast } from './bots/BotOpeningToast'
+import { HomeSentTray } from './HomeSentTray'
 import { botLinkPublishGeneration, subscribeToPendingBotLink } from '../bots/links/pending-bot-link'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
@@ -65,6 +67,8 @@ import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
+
+const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'bots'])
 
 function useHomeFocus(cancelBot: () => void): boolean {
   useAppScreenFocus(
@@ -138,6 +142,7 @@ export function MobileHomeScreen() {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
     agents: agentsBarHeight,
     bots: botsBarHeight,
+    activity: ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg,
     automations: automationsHasFab ? FAB_CLEARANCE : 0
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
@@ -497,12 +502,19 @@ export function MobileHomeScreen() {
           onCancel={() => setConfirmRemove(null)}
         />
       </SafeAreaView>
-      <HomeBottomNotices
-        message={agentActions.message}
-        action={agentActions.action}
-        onCancel={tab === 'bots' ? null : cancelOpening}
+      <HomeSentTray
         bottomInset={bottomCovered}
-      />
+        overSearchBar={SEARCH_BAR_TABS.has(tab) && (barHeights[tab] ?? 0) > 0}
+      >
+        {(toastInset) => (
+          <BotOpeningToast
+            message={agentActions.message}
+            action={agentActions.action}
+            onCancel={tab === 'bots' ? null : cancelOpening}
+            bottomInset={toastInset}
+          />
+        )}
+      </HomeSentTray>
     </GestureHandlerRootView>
   )
 }

@@ -13,11 +13,8 @@ import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import {
-  getTaskPageGitHubDuplicateCandidates,
-  validateTaskPageGitHubDuplicateTarget,
   type TaskPageGitHubCloseAction,
-  buildTaskPageGitHubCloseUpdate,
-  getTaskPageGitHubDuplicateTargetErrorMessage
+  buildTaskPageGitHubCloseUpdate
 } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,7 +27,6 @@ import { cn } from '@/lib/class-names'
 import { CircleDot, ChevronDown, Copy, CheckCircle2, Ban, ChevronRight } from 'lucide-react'
 import type { TaskPageGitHubWorkItemMutationRunner } from '../mutations/task-page-github-work-item-mutation-types'
 import { TaskPageGitHubDuplicatePicker } from './DuplicatePicker'
-import { useGitHubDuplicateIssueCandidates } from '@/components/github/github-duplicate-issue-candidates'
 
 export function GHStatusCell({
   item,
@@ -50,31 +46,10 @@ export function GHStatusCell({
   const [open, setOpen] = useState(false)
   const [statusUpdating, setStatusUpdating] = useState(false)
   const [duplicatePickerOpen, setDuplicatePickerOpen] = useState(false)
-  const [duplicateSearch, setDuplicateSearch] = useState('')
-  const [duplicateError, setDuplicateError] = useState<string | null>(null)
-  const duplicateIssueCandidates = useGitHubDuplicateIssueCandidates(item, duplicatePickerOpen)
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, repo?.id ?? null, sourceContext))
   )
   const parsedIssueLink = useMemo(() => parseGitHubIssueOrPRLink(item.url), [item.url])
-  const filteredDuplicateCandidates = useMemo(
-    () =>
-      getTaskPageGitHubDuplicateCandidates(duplicateIssueCandidates, item.number, duplicateSearch),
-    [duplicateIssueCandidates, duplicateSearch, item.number]
-  )
-  const directDuplicateTarget = useMemo(() => {
-    const trimmed = duplicateSearch.trim()
-    const validation = validateTaskPageGitHubDuplicateTarget(trimmed, item.number)
-    if (!trimmed || !validation.ok) {
-      return null
-    }
-    if (
-      filteredDuplicateCandidates.some((candidate) => candidate.number === validation.duplicateOf)
-    ) {
-      return null
-    }
-    return validation.duplicateOf
-  }, [duplicateSearch, filteredDuplicateCandidates, item.number])
   const duplicatePickerTitle = parsedIssueLink?.slug
     ? `${parsedIssueLink.slug.owner}/${parsedIssueLink.slug.repo}`
     : (repo?.displayName ?? t('auto.components.TaskPage.repository', 'Repository'))
@@ -196,40 +171,10 @@ export function GHStatusCell({
       workItemMutation
     ]
   )
-  const closeAsDuplicate = useCallback(
-    (targetIssueNumber: number | string) => {
-      const validation = validateTaskPageGitHubDuplicateTarget(
-        String(targetIssueNumber),
-        item.number
-      )
-      if (!validation.ok) {
-        setDuplicateError(getTaskPageGitHubDuplicateTargetErrorMessage(validation, translate))
-        return
-      }
-      setDuplicateError(null)
-      handleStateChange('closed', {
-        stateReason: 'duplicate',
-        duplicateOf: validation.duplicateOf
-      })
-      setOpen(false)
-      setDuplicatePickerOpen(false)
-    },
-    [handleStateChange, item.number]
-  )
-  const handleDuplicateSearchSubmit = useCallback(() => {
-    const validation = validateTaskPageGitHubDuplicateTarget(duplicateSearch, item.number)
-    if (!validation.ok) {
-      setDuplicateError(getTaskPageGitHubDuplicateTargetErrorMessage(validation, translate))
-      return
-    }
-    closeAsDuplicate(validation.duplicateOf)
-  }, [closeAsDuplicate, duplicateSearch, item.number])
   const handlePopoverOpenChange = useCallback((nextOpen: boolean) => {
     setOpen(nextOpen)
     if (!nextOpen) {
       setDuplicatePickerOpen(false)
-      setDuplicateSearch('')
-      setDuplicateError(null)
     }
   }, [])
   if (item.type !== 'issue' || (!repo && !parsedIssueLink?.slug)) {
@@ -267,16 +212,14 @@ export function GHStatusCell({
       >
         {duplicatePickerOpen ? (
           <TaskPageGitHubDuplicatePicker
-            closeAsDuplicate={closeAsDuplicate}
-            directDuplicateTarget={directDuplicateTarget}
-            duplicateError={duplicateError}
-            duplicatePickerTitle={duplicatePickerTitle}
-            duplicateSearch={duplicateSearch}
-            filteredDuplicateCandidates={filteredDuplicateCandidates}
-            handleDuplicateSearchSubmit={handleDuplicateSearchSubmit}
-            setDuplicateError={setDuplicateError}
-            setDuplicatePickerOpen={setDuplicatePickerOpen}
-            setDuplicateSearch={setDuplicateSearch}
+            item={item}
+            title={duplicatePickerTitle}
+            ClosedIssueIcon={CheckCircle2}
+            onPick={(duplicateOf) => {
+              handleStateChange('closed', { stateReason: 'duplicate', duplicateOf })
+              handlePopoverOpenChange(false)
+            }}
+            onBack={() => setDuplicatePickerOpen(false)}
           />
         ) : (
           <>
@@ -325,11 +268,7 @@ export function GHStatusCell({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setDuplicatePickerOpen(true)
-                setDuplicateSearch('')
-                setDuplicateError(null)
-              }}
+              onClick={() => setDuplicatePickerOpen(true)}
               className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
             >
               <Copy className="size-4 text-muted-foreground" />
