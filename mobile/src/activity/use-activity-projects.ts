@@ -27,6 +27,7 @@ import type {
 import { hostObserverOptions } from '../query/host-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import type { ActivityEntry } from './activity-entries'
 
 export type ActivityProject = Readonly<{
   name: string
@@ -75,13 +76,19 @@ function catalogProjects(
 
 /** Each agent row's project. Reads only the hosts whose rows are listed, and only while `subscribed`. */
 export function useActivityProjects(
-  rows: readonly AgentListRow[],
+  entries: readonly ActivityEntry[],
   clients: readonly { hostId: string; client: RpcClient }[],
   subscribed: boolean
 ): (row: AgentListRow) => ActivityProject {
   // A string, so the reads keep their identity while the list's rows change.
   const placeKeys = [
-    ...new Set(rows.flatMap((row) => (row.entry.bot ? [] : [placeKey(row.hostId, execOf(row))])))
+    ...new Set(
+      entries.flatMap((entry) =>
+        entry.kind === 'agent' && !entry.row.entry.bot
+          ? [placeKey(entry.row.hostId, execOf(entry.row))]
+          : []
+      )
+    )
   ]
     .sort()
     .join('\0')

@@ -94,7 +94,8 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     error: BridgeErrorCaptureSchema,
     // For the crash report the shell offers; shells from before it drop these keys, and a bad one costs only itself.
     stack: pageFaultStackSchema,
-    componentStack: pageFaultStackSchema
+    componentStack: pageFaultStackSchema,
+    contained: z.literal(true).optional()
   }),
   z.object({ v: versionSchema, ...BRIDGE_HAPTICS_NOTIFY_FIELDS }),
   z.object({ v: versionSchema, ...BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS }),

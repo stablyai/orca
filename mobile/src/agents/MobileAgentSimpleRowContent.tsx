@@ -1,6 +1,5 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Platform, Pressable, Text, View } from 'react-native'
-import type { ActivityProject } from '../activity/use-activity-projects'
 import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
@@ -9,7 +8,6 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { MobileRepoIcon } from '../components/icons/MobileRepoIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { spacing, type } from '../theme/mobile-theme'
@@ -35,8 +33,8 @@ export function MobileAgentSimpleRowContent(props: {
   feedLead?: FeedRowLead
   /** A Threads row's right-hand slot; without one the row shows its age and no pull request, as Feed's do. */
   slot?: AgentRowSlot
-  /** A Threads row names it under its text. */
-  project?: ActivityProject
+  /** A Threads row goes by its own title, over this: its project and host. */
+  origin?: string
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -60,18 +58,16 @@ export function MobileAgentSimpleRowContent(props: {
     props.slot === 'working' || row.timeAt <= 0 ? null : (
       <SimpleRowSlot row={row} slot={props.slot} />
     )
-  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+  const lines =
+    props.origin === undefined
+      ? simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+      : {
+          title: markdownPreviewLine(row.title) || row.title,
+          chatTitle: true,
+          detail: props.origin || null,
+          place: null
+        }
   const where = lines.detail || lines.place
-  // A folder's own workspace already goes by its project's name.
-  const project =
-    props.project && props.project.name !== lines.title ? (
-      <View style={styles.project}>
-        <MobileRepoIcon repoIcon={props.project.icon} color={colors.textMuted} size={13} grey />
-        <Text style={styles.projectName} numberOfLines={1}>
-          {props.project.name}
-        </Text>
-      </View>
-    ) : null
   const mark = row.entry.bot ? (
     <MobileBotAvatar
       avatar={mobileBotAvatarSource(
@@ -120,7 +116,7 @@ export function MobileAgentSimpleRowContent(props: {
   )
   // Keep the text parent mounted on Android when a reconnect clears stale opacity (RN #60018).
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
-  if (!where && !workers && !project) {
+  if (!where && !workers) {
     return (
       <View
         collapsable={Platform.OS !== 'android'}
@@ -140,10 +136,8 @@ export function MobileAgentSimpleRowContent(props: {
         {title}
         {mark}
       </View>
-      {where || project || slot ? (
+      {where || slot ? (
         <View style={styles.whereLine}>
-          {/* With nothing said under the name, the project takes that line. */}
-          {where ? null : project}
           {lines.detail ? (
             <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
               {lines.detail}
@@ -157,7 +151,6 @@ export function MobileAgentSimpleRowContent(props: {
           {slot}
         </View>
       ) : null}
-      {where ? project : null}
       {workers ? (
         <Pressable
           accessibilityRole="button"
@@ -241,8 +234,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
-  project: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0, flexShrink: 1 },
-  projectName: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   // A chat or request stops well short of the age, so long ones don't run the width of the row.
   whereCapped: { maxWidth: '80%' },
   age: {

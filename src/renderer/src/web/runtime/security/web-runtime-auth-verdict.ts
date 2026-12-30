@@ -6,7 +6,7 @@ import type {
   WebRuntimeCredentialSource
 } from './web-runtime-credential-source'
 
-export type WebRuntimeAuthOutcome =
+type WebRuntimeAuthOutcome =
   | { kind: 'failed'; reason: WebRuntimeAuthFailureReason }
   // Storage trouble on the host: keep everything and reconnect with backoff.
   | { kind: 'retry' }

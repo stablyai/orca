@@ -6,7 +6,7 @@ import {
 
 const lastUntypedInput = new WeakMap<PtyTransport, { at: number | undefined; typedAt?: number }>()
 
-/** Last user input in the pane, looking past clicks and paths a drop pasted: neither is a typed draft. */
+/** When the user last typed into the current prompt, looking past clicks and paths a drop pasted; undefined once it was sent. */
 export function readTerminalTypedAt(
   tabId: string,
   leafId: string,
@@ -15,6 +15,17 @@ export function readTerminalTypedAt(
   const inputAt = readTerminalUserInputAtForLeaf(tabId, leafId)
   const untyped = lastUntypedInput.get(transport)
   return untyped && untyped.at === inputAt ? untyped.typedAt : inputAt
+}
+
+/** True when text typed since `typedAt` is still waiting in the prompt. */
+export function hasTerminalDraftSince(
+  tabId: string,
+  leafId: string,
+  transport: PtyTransport,
+  typedAt: number | undefined
+): boolean {
+  const current = readTerminalTypedAt(tabId, leafId, transport)
+  return current !== undefined && current !== typedAt
 }
 
 export function recordTerminalUntypedInput(

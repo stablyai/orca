@@ -4,7 +4,6 @@ import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-nam
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import type { ActivityProject } from '../activity/use-activity-projects'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
 import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
@@ -15,6 +14,7 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
+import { RowBoundary } from '../components/feedback/RowBoundary'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeFullActions } from '../components/list/SwipeFullActions'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
@@ -117,8 +117,7 @@ export function MobileAgentListRows(props: {
   return <View style={homeListStyles.group}>{renderRows(withWorkers(props.rows, ''), false)}</View>
 }
 
-// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
-export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
+type AgentListRowProps = {
   handlers: AgentListRowHandlers
   row: AgentListRow
   host: HostProfile | null
@@ -134,9 +133,20 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
-  /** A Threads row names it under its text. */
-  project?: ActivityProject
-}) {
+  /** On Threads, the section it is in: a heading that names its project or computer says that for it. */
+  under?: AgentListSection['kind']
+}
+
+// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
+export const MobileAgentListRow = memo(function MobileAgentListRow(props: AgentListRowProps) {
+  return (
+    <RowBoundary of={[props.row]}>
+      <AgentListRowContent {...props} />
+    </RowBoundary>
+  )
+}, areStructurallyEqual)
+
+function AgentListRowContent(props: AgentListRowProps) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
@@ -161,14 +171,23 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       : needsYou
         ? needsYouWord
         : (slotWord?.text ?? stateWord)
+  // Where a Threads row runs: its project, then its host, and that host's computer when several are listed.
+  const { executionHost, repo } = row.entry
+  const origin =
+    slot && row.depth === 0 && !row.entry.bot
+      ? [
+          props.under === 'project' ? null : repo || row.entry.workspaceName,
+          executionHost?.label,
+          props.under !== 'desktop' && (props.nameDesktop || !executionHost) ? desktop : null
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : undefined
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
-    props.project?.name,
-    row.entry.executionHost?.label,
-    props.nameDesktop ? desktop : null
+    ...(origin ? [origin] : [executionHost?.label, props.nameDesktop ? desktop : null])
   ]
-    // A folder's own workspace goes by its project's name.
-    .filter((name, at, names) => name && names.indexOf(name) === at)
+    .filter(Boolean)
     .join(' · ')
   const workerCount = row.workers.length
   const workersLabel =
@@ -206,7 +225,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const lines = props.simple
     ? simpleSessionLines(row, props.footer, computer, props.feedLead)
     : null
-  const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
+  const lone =
+    !!lines && props.workersOpen === undefined && !origin && !lines.detail && !lines.place
   return (
     <RowSwipe row={row} handlers={props.handlers} threads={slot !== undefined}>
       {(guardPress, dragged) => {
@@ -246,7 +266,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 computer={computer}
                 feedLead={props.feedLead}
                 slot={slot}
-                project={props.project}
+                origin={origin}
               />
             ) : (
               <View
@@ -384,7 +404,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       }}
     </RowSwipe>
   )
-}, areStructurallyEqual)
+}
 
 /** On Threads a thread's row swipes to Snooze and Done; every other row keeps Read and Clear. */
 function RowSwipe(props: {
