@@ -26,15 +26,10 @@ export function usePairingLinks(): void {
       if (disposed) {
         return
       }
-      const currentRoute = (): { name: string } | undefined => container.getCurrentRoute()
-      const over = container.isReady() ? currentRoute()?.name : undefined
       const code = extractPairingCodeFromUrl(url)
       if (code) {
-        // Back returns to the screen the link opened over. Pairing screens are not one, and Home's or the launcher's
-        // open sheet is a native modal that would cover the confirm screen.
-        const replaces = !over || /^(index|pair(-confirm|-scan)?|new-workspace)$/.test(over)
-        const open = replaces ? router.replace : router.push
-        open({ pathname: '/pair-confirm', params: { code } })
+        // Replace, so a sheet open on the screen closes with it and pairing again never stacks the same computer twice.
+        router.replace({ pathname: '/pair-confirm', params: { code } })
         return
       }
       takeSignInReturn(url)
@@ -47,9 +42,12 @@ export function usePairingLinks(): void {
       }
       const botLink = parseBotLinkTarget(url)
       if (botLink) {
-        // The launcher's sheet is a native modal, which would cover the bot.
-        if (over === 'new-workspace') {
-          router.back()
+        // Back returns to the computer's page the link was tapped on. The app's own screens close first: a sheet
+        // open on one is a native modal that would cover the bot.
+        const currentRoute = (): { name: string } | undefined => container.getCurrentRoute()
+        const over = container.isReady() ? currentRoute()?.name : undefined
+        if (!/^\[hostId\]\/(?!edit$)/.test(over ?? '')) {
+          router.dismissTo('/')
         }
         publishBotLink(botLink)
       }

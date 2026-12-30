@@ -64,8 +64,7 @@ export const BRIDGE_CHAT_DISMISS_ZONE_GRANT = 'chatDismissZone'
 // This shell's app has its own launcher; a page asks for it by its Create Workspace route.
 export const BRIDGE_NATIVE_LAUNCHER_GRANT = 'nativeLauncher'
 
-// This shell goes Home when a page asks for Back with nothing beneath it, and marks a session opened from outside its
-// host as standalone; older shells ignore that Back and put every tapped session over the list.
+// This shell goes Home when a page asks for Back with nothing beneath it; older shells ignore that Back.
 export const BRIDGE_BACK_OR_HOME_GRANT = 'backOrHome'
 
 // Granted to every page this shell opens, whatever its route declares.

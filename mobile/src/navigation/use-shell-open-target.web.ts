@@ -7,16 +7,12 @@ import { getRouteInfoFromState } from 'expo-router/build/global-state/getRouteIn
 import type { ExpoLinkingOptions } from 'expo-router/build/getLinkingConfig'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge-init-route'
-import {
-  BRIDGE_OPEN_INTENT_ROUTE_PARAM,
-  BRIDGE_OPEN_ROUTE_PARAM
-} from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
-import { BRIDGE_BACK_OR_HOME_GRANT } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { createRefusalReporter, handOffRoute, servedHere } from './route-handoff.web'
 import { isSameScreen, paramExecutionHost } from './host-stack-route-match'
 import { replaceBotRequest } from '../session/session-pane-intent'
-import { isStandaloneSessionHref, STANDALONE_SESSION_PARAM } from './host-stack-navigation'
+import { isStandaloneSessionHref } from './host-stack-navigation'
 
 type StackState = ReturnType<typeof Navigator.useContext>['state']
 type StackRoute = { name: string; params: Record<string, string> }
@@ -73,7 +69,6 @@ function stackRouteForHref(
 function planOpenSplice(
   state: StackState,
   linking: ExpoLinkingOptions | undefined,
-  shellPlacesSessions: boolean,
   opensHere: (target: string) => boolean
 ): OpenSplice | null {
   const [only, ...others] = state.routes
@@ -87,14 +82,8 @@ function planOpenSplice(
     return null
   }
   delete params[BRIDGE_OPEN_ROUTE_PARAM]
-  // Older apps open every tap over the list, though this document has never shown it. Only a tap carries an intent;
-  // a reopened place keeps its list.
-  if (!shellPlacesSessions && opened.params[BRIDGE_OPEN_INTENT_ROUTE_PARAM]) {
-    opened.params[STANDALONE_SESSION_PARAM] = '1'
-  }
   // A standalone session takes the list's place, leaving no in-page Back to the list.
-  const routes =
-    opened.params[STANDALONE_SESSION_PARAM] === '1' ? [opened] : [{ ...only, params }, opened]
+  const routes = isStandaloneSessionHref(target) ? [opened] : [{ ...only, params }, opened]
   return { target, state: { ...state, index: routes.length - 1, routes } }
 }
 
@@ -154,11 +143,9 @@ export function useShellOpenTarget(): boolean {
   const linking = use(RouterConfigContext)?.linking
   const [splice] = useState(() => {
     const opensHere = (target: string): boolean => opensInDocument(client, target)
-    const session = client.getShellSession()
-    const shellPlacesSessions = session?.grants.native.includes(BRIDGE_BACK_OR_HOME_GRANT) === true
     return (
-      planTrailSplice(state, linking, session?.route, opensHere) ??
-      planOpenSplice(state, linking, shellPlacesSessions, opensHere)
+      planTrailSplice(state, linking, client.getShellSession()?.route, opensHere) ??
+      planOpenSplice(state, linking, opensHere)
     )
   })
   const [opening, setOpening] = useState(splice !== null)

@@ -1,3 +1,4 @@
+import { STANDALONE_SESSION_PARAM } from '../../navigation/host-stack-navigation'
 import { stringifyRouteHref } from '../../navigation/route-href'
 import {
   parseMobileSessionAccessTarget,
@@ -52,10 +53,11 @@ function hrefParts(href: string): HrefParts {
   }
 }
 
-// Sort query for Expo URL equality; omit empty params because screens use empty strings to clear requests.
+// Sort query for Expo URL equality; omit empty params because screens use empty strings to clear requests, and
+// standalone because a page reports it for a session whose entry was opened without it.
 function exactKey({ segments, query }: HrefParts): string {
   const params = [...query]
-    .filter(([, value]) => value !== '')
+    .filter(([key, value]) => value !== '' && key !== STANDALONE_SESSION_PARAM)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   return JSON.stringify([segments, params])
 }
