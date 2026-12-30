@@ -27,6 +27,15 @@ export type ExplicitTabCloseHost = {
   notifyWindowOfPtyClose(pty: { ptyId: string; worktreeId: string }, tabId: string): void
 }
 
+type MissingTabStop = {
+  handle: string
+  worktreeId: string
+  tabId: string
+  pty: { ptyId: string; worktreeId: string }
+  owed: OwedPtyIncarnations
+  notifyWindow: boolean
+}
+
 /** Closes a tab the caller named, through its host or its window, and stops the terminals main then owes a stop. */
 export class ExplicitTabClose {
   constructor(
@@ -95,7 +104,14 @@ export class ExplicitTabClose {
       ) {
         throw error
       }
-      const close = await this.stopMissing(handle, worktreeId, tabId, pty, owed, false)
+      const close = await this.stopMissing({
+        handle,
+        worktreeId,
+        tabId,
+        pty,
+        owed,
+        notifyWindow: false
+      })
       return { ...close, closeMode: 'tab' }
     }
     return { handle, tabId, closeMode: 'tab', ptyKilled: false }
@@ -142,7 +158,14 @@ export class ExplicitTabClose {
         return this.stops.stopOwedThenRethrow(error, leaf, owed, ptyId)
       }
       const pty = { ptyId, worktreeId: leaf.worktreeId }
-      return this.stopMissing(handle, leaf.worktreeId, leaf.tabId, pty, owed, false)
+      return this.stopMissing({
+        handle,
+        worktreeId: leaf.worktreeId,
+        tabId: leaf.tabId,
+        pty,
+        owed,
+        notifyWindow: false
+      })
     }
     const stop = await this.stops.stop([...owed.keys()], ptyId, owed)
     return this.stops.describe(handle, leaf.tabId, ptyId, stop)
@@ -169,7 +192,14 @@ export class ExplicitTabClose {
       ) {
         const notifyWindow =
           !args.acceptStaleAuthority && args.ptyIdsToKill.every((id) => id === args.pty.ptyId)
-        return this.stopMissing(args.handle, args.list, args.tabId, args.pty, owed, notifyWindow)
+        return this.stopMissing({
+          handle: args.handle,
+          worktreeId: args.list,
+          tabId: args.tabId,
+          pty: args.pty,
+          owed,
+          notifyWindow
+        })
       }
       if (msg !== 'workspace_session_unavailable') {
         return this.stops.stopOwedThenRethrow(
@@ -195,14 +225,14 @@ export class ExplicitTabClose {
   }
 
   /** When a tab close finds the tab already gone, stop only the addressed PTY and report its real verdict (#18191). */
-  private async stopMissing(
-    handle: string,
-    worktreeId: string,
-    tabId: string,
-    pty: { ptyId: string; worktreeId: string },
-    owed: OwedPtyIncarnations,
-    notifyWindow: boolean
-  ): Promise<RuntimeTerminalClose> {
+  private async stopMissing({
+    handle,
+    worktreeId,
+    tabId,
+    pty,
+    owed,
+    notifyWindow
+  }: MissingTabStop): Promise<RuntimeTerminalClose> {
     if (this.stops.isReplaced(pty.ptyId, owed)) {
       throw new Error('terminal_handle_stale')
     }
