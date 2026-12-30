@@ -106,6 +106,18 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../files/file.js')).FILE_HANDLERS
   },
   {
+    name: 'outbound-webhook',
+    keys: [
+      'outbound-webhook register',
+      'outbound-webhook list',
+      'outbound-webhook update',
+      'outbound-webhook delete',
+      'outbound-webhook test'
+    ],
+    load: async () =>
+      (await import('../outbound-webhooks/outbound-webhooks.js')).OUTBOUND_WEBHOOK_HANDLERS
+  },
+  {
     name: 'terminal',
     keys: [
       'terminal list',

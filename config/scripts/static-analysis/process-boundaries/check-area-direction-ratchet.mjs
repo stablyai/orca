@@ -86,6 +86,11 @@ const EXCEPTIONS = [
     from: 'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
     to: 'src/main/worker-threads/worker-send-ledger',
     why: 'the worker above reports its large messages as every other worker does'
+  },
+  {
+    from: 'src/packages/orca-mcp/src/',
+    to: 'src/shared/',
+    why: 'standalone MCP CLI bundles Orca shared E2EE pairing/RPC client and outbound-webhook contracts'
   }
 ]
 

@@ -7,13 +7,14 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Pair a phone or another Orca with the Orca already running here, without restarting it',
     usage:
-      'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control] [--rotate] [--json]',
+      'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control] [--grant-webhooks] [--rotate] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'mobile',
       'relay',
       'address',
       'grant-desktop-control',
+      'grant-webhooks',
       'rotate'
     ],
     notes: [

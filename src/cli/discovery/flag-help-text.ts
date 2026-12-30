@@ -157,5 +157,10 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
-  format: '--format <png|jpeg>    Screenshot image format'
+  format: '--format <png|jpeg>    Screenshot image format',
+  'grant-webhooks':
+    '--grant-webhooks       Allow the paired runtime client to register, list, update, test and delete outbound webhooks',
+  events: '--events <csv>         Comma-separated agent lifecycle event types',
+  'active-only': '--active-only          Show only active enabled webhooks',
+  'rotate-secret': '--rotate-secret        Generate and save a new signing secret'
 }

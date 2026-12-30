@@ -234,12 +234,16 @@ export async function createOwnerPairingOffer(
       qr: await renderServePairingQr(offer.pairingUrl)
     }
   }
+  const grants: RuntimeDeviceGrant[] = [
+    ...(params.grantDesktopControl ? (['desktop-control'] as const) : []),
+    ...(params.grantWebhooks ? (['outbound-webhooks'] as const) : [])
+  ]
   const offer = await requestRuntimePairingOffer(
     server,
     {
       address: params.address,
       rotate: params.rotate,
-      grants: params.grantDesktopControl ? ['desktop-control'] : [],
+      grants,
       createdByDeviceId
     },
     lookup

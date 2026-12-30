@@ -1,0 +1,26 @@
+{
+  "name": "@orca/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone MCP server bridging PersonalAgents to local or paired remote Orca runtimes with outbound webhook management",
+  "bin": {
+    "orca-mcp": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "node ../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=src/packages/orca-mcp/tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "tweetnacl": "^1.0.3",
+    "ws": "^8.18.0",
+    "zod": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

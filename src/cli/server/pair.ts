@@ -95,12 +95,19 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
         '--grant-desktop-control applies only to an access link, not --mobile'
       )
     }
+    if (flags.get('grant-webhooks') === true && mobile) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--grant-webhooks applies only to an access link, not --mobile'
+      )
+    }
     requirePairingOwner(client)
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',
       address: getOptionalStringFlag(flags, 'address'),
       relay: flags.get('relay') === true,
       grantDesktopControl: flags.get('grant-desktop-control') === true,
+      ...(flags.get('grant-webhooks') === true ? { grantWebhooks: true } : {}),
       rotate: flags.get('rotate') === true,
       ...(await callerTerminal(client))
     }

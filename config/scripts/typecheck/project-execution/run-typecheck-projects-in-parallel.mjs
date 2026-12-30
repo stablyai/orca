@@ -24,7 +24,8 @@ export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.cli.json', heapGib: 2 },
   { config: 'config/tsconfig.tc.bot-evals.json', heapGib: 2 },
   // Root projects exclude workspace package tests; each runs with its package's compiler.
-  { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 }
+  { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 },
+  { config: 'src/packages/orca-mcp/tsconfig.json', heapGib: 1 }
 ]
 
 // Selected only by --project: mobile is a separate install, and process-host source is already covered by tsconfig.node.json.

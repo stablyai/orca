@@ -7,6 +7,8 @@ export type RpcMethodPermission =
   | 'workspace'
   /** Drives this machine's own desktop: clicks, keys and app state outside Orca. */
   | 'desktop-control'
+  /** Registers, edits, tests and removes outbound agent-event webhooks on this host. */
+  | 'outbound-webhooks'
   /** Adds, removes or switches agent and integration accounts and their credentials. */
   | 'accounts-admin'
   /** Changes Orca settings. */
@@ -22,6 +24,7 @@ export type RpcMethodPermission =
 
 /** Administrative permissions a paired runtime client holds only when granted at pairing time. */
 export const RUNTIME_DEVICE_GRANTS = [
-  'desktop-control'
+  'desktop-control',
+  'outbound-webhooks'
 ] as const satisfies readonly RpcMethodPermission[]
 export type RuntimeDeviceGrant = (typeof RUNTIME_DEVICE_GRANTS)[number]

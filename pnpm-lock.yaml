@@ -784,6 +784,21 @@ importers:
         specifier: ^8.9.2
         version: 8.9.2
 
+  src/packages/orca-mcp:
+    dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
+      tweetnacl:
+        specifier: ^1.0.3
+        version: 1.0.3
+      ws:
+        specifier: ^8.18.0
+        version: 8.23.2
+      zod:
+        specifier: ^4.0.0
+        version: 4.6.7
+
   src/packages/process-host:
     devDependencies:
       '@types/node':

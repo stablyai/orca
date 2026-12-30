@@ -117,6 +117,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS = [
     async () => (await import('./link-preview/link-preview')).LINK_PREVIEW_METHODS
   ),
   prefixRpcMethodGroup(
+    ['outboundWebhooks.'],
+    async () => (await import('./outbound-webhooks/outbound-webhooks')).OUTBOUND_WEBHOOK_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['diagnostics.'],
     async () => (await import('./host-management/diagnostics')).DIAGNOSTICS_METHODS
   ),

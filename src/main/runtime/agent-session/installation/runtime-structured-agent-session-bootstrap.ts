@@ -111,6 +111,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   readOrchestrationForPaneKey: NonNullable<StructuredAttentionDeps['readOrchestration']>
   dispatchMobileNotification: StructuredAttentionDeps['dispatch']
   settleStructuredPrompts: StructuredAttentionDeps['reconcile']
+  onStructuredTurnLifecycle?: StructuredHostDeps['onStructuredTurnLifecycle']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
   /** One bounded pass at host start to close finished task and quiet side chats, then the
@@ -264,6 +265,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         dispatch: context.dispatchMobileNotification.bind(context),
         reconcile: (state) => context.settleStructuredPrompts(state)
       }),
+      onStructuredTurnLifecycle: context.onStructuredTurnLifecycle,
       createTurnAttention: () =>
         chatWorkerTurnStopReporter({
           ...context.workerTurnStopReportDeps,

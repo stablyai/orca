@@ -1,3 +1,5 @@
+import { startUnrefTimeout } from '#shared/timers/unref-timeout'
+import { onHostShutdown } from '../../../host/host-shutdown-state'
 import {
   followAgentPhasesForBots,
   followWorktreeLifecycleForBots
@@ -5,6 +7,8 @@ import {
 import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
+import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type { RuntimeParts } from '../../parts/runtime-part-list'
 import { watchMovedWorkerResumeSessions } from '../../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
 
@@ -21,6 +25,51 @@ export function followAgentChanges(parts: RuntimeParts): void {
   agentTransitions.subscribeHostLists((change) =>
     phoneAlerts.terminalAgentPhonePush.observe(change)
   )
+  // Start persisted outbound webhooks immediately on runtime boot and attach terminal turn news.
+  events.outboundWebhooks.start()
+  const terminalLifecycleNews = new TerminalAgentTurnNews({
+    readHookRow: (paneKey) => agents.agentTransitions.latestRow(paneKey),
+    prepare: ({ paneKey, worktreeId, row }) => {
+      const pty = parts.records.getPtyRecordForPaneKey(paneKey)
+      return {
+        paneKey,
+        worktreeId,
+        terminalHandle: pty ? parts.records.terminalHandles.issuePty(pty) : undefined,
+        orchestration: agents.getAgentStatusOrchestrationContextForPaneKey(paneKey),
+        row
+      }
+    },
+    deliver: (prepared, row) => {
+      if (agentTransitions.isOwnerWorkPane?.(prepared.paneKey, prepared.worktreeId) === false) {
+        return
+      }
+      events.agentLifecycle.publishTerminalNews({
+        hostId: host.runtimeId,
+        paneKey: prepared.paneKey,
+        workspaceId: toWireWorkspaceId(prepared.worktreeId),
+        terminalHandle: prepared.terminalHandle,
+        row,
+        orchestration: prepared.orchestration
+      })
+    },
+    stopped: ({ paneKey, worktreeId, row }) => {
+      if (agentTransitions.isOwnerWorkPane?.(paneKey, worktreeId) === false) {
+        return
+      }
+      const pty = parts.records.getPtyRecordForPaneKey(paneKey)
+      events.agentLifecycle.publishTerminalNews({
+        hostId: host.runtimeId,
+        paneKey,
+        workspaceId: toWireWorkspaceId(worktreeId),
+        terminalHandle: pty ? parts.records.terminalHandles.issuePty(pty) : undefined,
+        row,
+        orchestration: agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)
+      })
+    },
+    setTimer: startUnrefTimeout,
+    onHostStop: onHostShutdown
+  })
+  agentTransitions.subscribeHostLists((change) => terminalLifecycleNews.observe(change))
   followAgentsForBots(parts)
   // A paired computer that comes back is asked again at once, not after its unreachable backoff.
   inputs.orchestrationEnvironmentTransport?.onEnvironmentVerified?.((environmentId) =>

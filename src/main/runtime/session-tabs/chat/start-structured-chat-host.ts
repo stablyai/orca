@@ -1,4 +1,6 @@
 import { backfillInstalledBotBackgroundChats } from '../../../bots/runs/bot-background-chat-backfill'
+import { isOwnerWork, workPersonOfSession } from '../../../bots/team-share/work-person'
+import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
@@ -117,6 +119,29 @@ function sessionEventDeps(
     // Gives installed bots' older background chats their rows once the chat host is up.
     backfillBotBackgroundChats: () => backfillInstalledBotBackgroundChats(() => bots.wiredBots()),
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
-    settleStructuredPrompts: (state) => events.promptSettlements.settle(state)
+    settleStructuredPrompts: (state) => events.promptSettlements.settle(state),
+    onStructuredTurnLifecycle: (event, summary) => {
+      if (event.type === 'end') {
+        return
+      }
+      const scope = event.type === 'prompt' ? event.prompt.scope : event.completion.scope
+      const sessionId =
+        event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
+      if (!isOwnerWork(workPersonOfSession(host.service, sessionId))) {
+        return
+      }
+      const db = orchestration.openedDb
+      const worker = db ? resolveStructuredWorkerIdentityForSession(sessionId, db) : null
+      const orchestrationContext = worker
+        ? host.service.parts.agents.getAgentStatusOrchestrationContextForPaneKey(worker.paneKey)
+        : undefined
+      events.agentLifecycle.publishStructuredTurnEvent({
+        hostId: host.runtimeId,
+        event,
+        summary,
+        workspaceId: scope.workspaceId,
+        orchestration: orchestrationContext
+      })
+    }
   } satisfies Partial<ChatHostBootstrap>
 }

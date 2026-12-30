@@ -9,6 +9,7 @@ import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descri
 import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
+import type { RuntimeEventsPart } from '../../../events/runtime-events-part'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -32,6 +33,7 @@ type HostPairingIdentityDeps = {
       bots: Pick<RuntimeBotsPart, 'records' | 'phoneAccess'>
       host: Pick<RuntimeHostPart, 'getRuntimeId'>
       browser: Pick<RuntimeBrowserPart, 'republishClientHostedBrowserRows'>
+      events: Pick<RuntimeEventsPart, 'outboundWebhooks'>
     }
   }
   pairedDevicesChanged: (change: PairedDevicesChange) => void
@@ -97,9 +99,21 @@ export class HostPairingIdentity {
     this.keypair = identity.ok ? identity.e2eeKeypair : null
     setThisComputerKey(this.publicKeyB64)
     this.failure = identity.ok ? null : identity.failure
+    const isWebhookDeviceAuthorized = (deviceId: string): boolean => {
+      const registry = this.registry
+      if (!registry) {
+        return false
+      }
+      const device = registry.getDevice(deviceId)
+      return Boolean(device && device.grants?.includes('outbound-webhooks'))
+    }
+    this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(isWebhookDeviceAuthorized)
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
         this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
+        this.deps.runtime.parts.events.outboundWebhooks.reconcileDeviceAccess(
+          isWebhookDeviceAuthorized
+        )
       }
       this.deps.pairedDevicesChanged(change)
     })
