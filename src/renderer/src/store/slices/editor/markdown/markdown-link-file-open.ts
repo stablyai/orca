@@ -11,6 +11,7 @@ import { getLinkSourceLocalOpenOwner } from '@/lib/browser/navigation/link-sourc
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import type { AppState, AppStoreGet } from '@/store/types'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
 import type { MarkdownLinkContext, MarkdownLinkSource } from './markdown-link-source'
@@ -33,8 +34,19 @@ type LinkedFile = {
   readOnly?: true
 }
 
-function openLinkedFile({ get, target, isCurrent }: MarkdownFileLinkClick, file: LinkedFile): void {
+async function openLinkedFile(
+  { get, target, isCurrent }: MarkdownFileLinkClick,
+  file: LinkedFile
+): Promise<void> {
   const { line, column, anchor } = target
+  // A line target needs the source; a granted file is outside every workspace.
+  if (line === undefined && !file.terminalArtifactGrantId && isHtmlFilePath(file.filePath)) {
+    // Why dynamic import: store slices must not statically import store-consuming modules.
+    const { openLinkedHtmlPage } = await import('@/lib/browser/documents/open-linked-html-page')
+    if (!isCurrent() || openLinkedHtmlPage({ ...file, anchor })) {
+      return
+    }
+  }
   const language = detectLanguage(file.filePath)
   const opened = get().openFile(
     {
@@ -124,7 +136,7 @@ export async function openWorktreeFileLink(click: MarkdownFileLinkClick): Promis
   if (!(await canOpenLinkTarget(click, displayPath))) {
     return
   }
-  openLinkedFile(click, {
+  await openLinkedFile(click, {
     filePath: target.absolutePath,
     relativePath: displayPath,
     worktreeId: ctx.worktreeId,
@@ -170,7 +182,7 @@ export async function openRemoteHostFileLink(
       executionHostId: resolution.executionHostId
     })
   }
-  openLinkedFile(click, {
+  await openLinkedFile(click, {
     filePath: resolution.absolutePath,
     relativePath: resolution.relativePath,
     worktreeId: resolution.worktreeId,
@@ -211,7 +223,7 @@ export async function openOutsideFileLink(
   }
   const ownerActivated =
     owner !== null && activateAndRevealWorkspace(owner.worktreeId, { providesInitialSurface: true })
-  openLinkedFile(click, {
+  await openLinkedFile(click, {
     filePath: target.absolutePath,
     relativePath: ownerActivated ? owner.relativePath : target.absolutePath,
     worktreeId: ownerActivated ? owner.worktreeId : ctx.worktreeId,
