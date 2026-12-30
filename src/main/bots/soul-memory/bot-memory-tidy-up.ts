@@ -319,15 +319,14 @@ const teamMark = (body: AgentJournalItemBody) => {
   return typedBy && typedBy.by !== 'host' && typedBy.share ? typedBy : undefined
 }
 
-/** A chat's name can be the words of anyone who wrote in it, from long before tonight too: none on a
- *  shared bot, or in a chat with a teammate's message. */
-export async function tidyUpChatTitle(
+/** A chat's name can be the words of anyone who wrote in it: none on a shared bot, or in a chat with a
+ *  teammate's message among what tonight reads. */
+export function tidyUpChatTitle(
   bot: Pick<Bot, 'shares'>,
   name: string | undefined,
-  wholeChat: () => Promise<Pick<NativeChatTurnJournal, 'items'>>
-): Promise<string | null> {
-  const canName = name && !bot.shares?.length
-  return canName && !(await wholeChat()).items.some(({ body }) => teamMark(body)) ? name : null
+  { items }: Pick<NativeChatTurnJournal, 'items'>
+): string | null {
+  return name && !bot.shares?.length && !items.some(({ body }) => teamMark(body)) ? name : null
 }
 
 /** `ownerChatLines`' `leftOut`: every turn with a message by someone a team shares the bot with, unless

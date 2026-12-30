@@ -137,10 +137,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         const journal = await reads.messagesSince(sessionId, since)
         const lines = ownerChatLines(journal, since, teamMemberItems(journal, shareRoles, bot.id))
         if (lines.some(({ by }) => by === 'owner')) {
-          const title = await tidyUpChatTitle(bot, record.conversationName, () =>
-            reads.messagesSince(sessionId, 0)
-          )
-          chats.push({ title, lines })
+          chats.push({ title: tidyUpChatTitle(bot, record.conversationName, journal), lines })
         }
       }
       return chats

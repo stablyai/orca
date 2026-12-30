@@ -355,14 +355,14 @@ describe('Tidy-up chats of a bot a team has', () => {
     expect(read([...turn('lea', 'Remember blue.', typed('lea')), ...later])).toEqual([])
   })
 
-  it('gives no chat names of a shared bot, or of a chat a teammate wrote in', async () => {
+  it('gives no chat names of a shared bot, or of a chat a teammate wrote in', () => {
     const title = (items: AgentJournalRenderItem[], shares?: Bot['shares']) =>
-      tidyUpChatTitle({ shares }, 'Blue is our colour', async () => ({ items }))
+      tidyUpChatTitle({ shares }, 'Blue is our colour', { items })
     const own = turn('desk', 'Report on Mondays.', host)
     const share = { kind: 'invite' as const, shareId: 's', email: 'lea@example.com', addedAt: 1 }
-    expect(await title(own)).toBe('Blue is our colour')
-    expect(await title(own, [share])).toBeNull()
-    expect(await title([...turn('lea', 'Blue?', typed('lea')), ...own])).toBeNull()
+    expect(title(own)).toBe('Blue is our colour')
+    expect(title(own, [share])).toBeNull()
+    expect(title([...turn('lea', 'Blue?', typed('lea')), ...own])).toBeNull()
   })
 
   it('reads every line as before when no team ever had the bot', () => {
