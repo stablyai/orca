@@ -116,7 +116,7 @@ export function ProjectSecretConnectorsSection({
           [
             'settings.project.search.connector',
             'connector',
-            { aliases: ['oidc', 'aws', '1password', 'iam'] }
+            { aliases: ['oidc', 'aws', '1password', 'iam', 'bitwarden', 'vaultwarden'] }
           ],
           ['auto.components.settings.accounts.search.9f70aa706c', 'provider'],
           ['settings.project.search.secretsManager', 'secrets manager'],
@@ -244,6 +244,24 @@ export function ProjectSecretConnectorsSection({
                 ? t('settings.project.connectors.manage', 'Manage')
                 : t('settings.project.connectors.setUp', 'Set up')}
             </Button>
+          }
+        />
+        <ProjectKeyValueRow
+          label={
+            <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-foreground">
+              <span className="flex w-6 shrink-0 items-center justify-center">
+                <Shield className="size-4.5 text-foreground/85" />
+              </span>
+              {t('settings.project.secrets.bitwardenTitle', 'Bitwarden Password Manager')}
+            </span>
+          }
+          value={
+            <span className="text-xs text-muted-foreground">
+              {t(
+                'settings.project.secrets.bitwardenSetup',
+                'Sign in with bw on the project host, then choose Bitwarden when adding a secret.'
+              )}
+            </span>
           }
         />
       </SettingsGroup>

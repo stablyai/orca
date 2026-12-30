@@ -1,4 +1,4 @@
-import { CheckCircle2, Lock, MoreHorizontal, ShieldAlert, Terminal } from 'lucide-react'
+import { CheckCircle2, Lock, MoreHorizontal, Shield, ShieldAlert, Terminal } from 'lucide-react'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-config-types'
 import type {
   ProjectSecretBindingSummary,
@@ -92,8 +92,12 @@ export function ProjectSecretRow({
     const isAws = summary.kind === 'aws-secrets-manager'
     const isDisconnected = isAws
       ? !connectors?.awsSecretsManager?.enabled
-      : !connectors?.onepassword?.enabled
-    const prefix = isAws ? 'AWS' : '1Password'
+      : summary.kind === 'onepassword' && !connectors?.onepassword?.enabled
+    const prefix = isAws
+      ? 'AWS'
+      : summary.kind === 'bitwarden'
+        ? t('settings.project.secrets.providerBitwarden', 'Bitwarden')
+        : '1Password'
     const refText = summary.referenceDisplay || ''
     return (
       <span
@@ -102,6 +106,8 @@ export function ProjectSecretRow({
       >
         {isAws ? (
           <AwsBrandIcon className="h-3.5 w-5 opacity-85" />
+        ) : summary.kind === 'bitwarden' ? (
+          <Shield className="size-4 shrink-0 opacity-85" />
         ) : (
           <OnePasswordBrandIcon className="size-4 opacity-85" />
         )}

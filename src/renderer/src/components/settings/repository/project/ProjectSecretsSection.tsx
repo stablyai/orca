@@ -11,6 +11,9 @@ import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStore } from '@/store/index'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { useTranslate } from '@/i18n/use-translate'
+import { PROJECT_BITWARDEN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { getProjectSetupRuntimeTarget } from '@/store/projects/project-host-routing'
 import { Button } from '../../../ui/button'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { HostCombobox } from '@/components/host-picker/HostCombobox'
@@ -130,6 +133,20 @@ export function ProjectSecretsSection({
     name: string
     binding: SecretBindingSaveInput | null
   }): Promise<void> => {
+    if (binding?.kind === 'bitwarden') {
+      const target = getProjectSetupRuntimeTarget(state.activeHostId)
+      if (target.kind === 'environment') {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          PROJECT_BITWARDEN_RUNTIME_CAPABILITY,
+          t(
+            'settings.project.secrets.bitwardenUpdate',
+            'Update Orca on this host to use Bitwarden.'
+          ),
+          15_000
+        )
+      }
+    }
     let syncedConfig: ProjectConfig | undefined
     if (dialogState?.mode === 'create') {
       const latestConfig =
@@ -175,7 +192,11 @@ export function ProjectSecretsSection({
       description={baseDescription}
       keywords={searchKeywords(
         [
-          ['settings.project.secrets.secretsTitle', 'Secrets', { aliases: ['aws', '1password'] }],
+          [
+            'settings.project.secrets.secretsTitle',
+            'Secrets',
+            { aliases: ['aws', '1password', 'bitwarden', 'vaultwarden'] }
+          ],
           ['auto.components.settings.repository.search.0a3a582794', 'env'],
           ['settings.browser.passwords.searchKeywords.vault', 'vault'],
           ['auto.components.settings.accounts.search.7118d2f908', 'credentials']

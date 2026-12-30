@@ -5,6 +5,7 @@ describe('stripInheritedAgentSessionEnv host credential boundary', () => {
   it('strips inherited Orca host integration tokens on POSIX and Windows (case-insensitively)', () => {
     const posixEnv: NodeJS.ProcessEnv = {
       PATH: '/usr/bin',
+      BW_SESSION: 'vault-session',
       ORCA_AZURE_DEVOPS_API_BASE_URL: 'https://tfs.example',
       ORCA_AZURE_DEVOPS_TOKEN: 'secret-1',
       ORCA_AZURE_DEVOPS_PAT: 'secret-2',
@@ -21,6 +22,7 @@ describe('stripInheritedAgentSessionEnv host credential boundary', () => {
 
     const winEnv: NodeJS.ProcessEnv = {
       PATH: 'C:\\Windows',
+      Bw_Session: 'vault-session',
       orca_azure_devops_token: 'secret-1',
       Orca_Azure_Devops_Pat: 'secret-2',
       ORCA_AZURE_DEVOPS_ACCESS_TOKEN: 'secret-3',

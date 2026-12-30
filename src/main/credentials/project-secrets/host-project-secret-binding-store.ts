@@ -7,6 +7,7 @@ import type {
   ProjectSecretDeclaration
 } from '../../../shared/project/project-config-types'
 import {
+  BITWARDEN_ITEM_ID_RE,
   summarizeSecretBinding,
   type HostProjectSecretBinding,
   type HostSecretBindingValue,
@@ -61,6 +62,7 @@ export type SetProjectSecretBindingInput =
       reference: string
       account?: string
     }
+  | { projectId: string; name: string; kind: 'bitwarden'; itemId: string; sessionKey: string }
   | {
       projectId: string
       name: string
@@ -175,7 +177,7 @@ export class HostProjectSecretBindingStore {
       const existing = data.bindings.find(
         (entry) => entry.projectId === input.projectId && entry.name === name
       )
-      if (existing?.value.kind === 'host-vault') {
+      if (existing?.value.kind === 'host-vault' || existing?.value.kind === 'bitwarden') {
         delete data.sealedBlobs[existing.value.sealedRef]
       }
 
@@ -184,6 +186,18 @@ export class HostProjectSecretBindingStore {
         const sealedRef = `sb_${crypto.randomUUID()}`
         data.sealedBlobs[sealedRef] = await sealProjectSecretString(input.literalValue)
         value = { kind: 'host-vault', sealedRef }
+      } else if (input.kind === 'bitwarden') {
+        const itemId = typeof input.itemId === 'string' ? input.itemId.trim().toLowerCase() : ''
+        if (!BITWARDEN_ITEM_ID_RE.test(itemId)) {
+          throw new Error('Invalid Bitwarden item ID. Enter a login item UUID.')
+        }
+        const sessionKey = typeof input.sessionKey === 'string' ? input.sessionKey.trim() : ''
+        if (!sessionKey || /[\s\0]/.test(sessionKey)) {
+          throw new Error('Enter the session key from bw unlock --raw.')
+        }
+        const sealedRef = `sb_${crypto.randomUUID()}`
+        data.sealedBlobs[sealedRef] = await sealProjectSecretString(sessionKey)
+        value = { kind: 'bitwarden', itemId, sealedRef }
       } else if (input.kind === 'aws-secrets-manager') {
         const secretId = input.secretId.trim()
         if (!secretId) {
@@ -243,7 +257,7 @@ export class HostProjectSecretBindingStore {
         return false
       }
       for (const target of taken.removed) {
-        if (target.value.kind === 'host-vault') {
+        if (target.value.kind === 'host-vault' || target.value.kind === 'bitwarden') {
           delete data.sealedBlobs[target.value.sealedRef]
         }
       }

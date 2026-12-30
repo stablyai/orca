@@ -1,7 +1,10 @@
 import { useFieldError } from '@/components/ui/field-error'
 import { Eye, EyeOff } from 'lucide-react'
+import {
+  BITWARDEN_ITEM_ID_RE,
+  type ProjectSecretProviderKind
+} from '#shared/project/secrets/project-secret-types'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-types'
-import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { DialogDisclosure } from '../../../ui/dialog-parts'
@@ -16,6 +19,9 @@ type ProjectSecretBindingFieldsProps = {
   normalizedName: string
   connectors?: ProjectSecretConnectorsConfig
   primaryInput: string
+  sessionKey: string
+  onSessionKeyChange: (value: string) => void
+  attempted: boolean
   primaryInputRef: React.RefObject<HTMLInputElement | null>
   revealValue: boolean
   awsJsonKey: string
@@ -31,31 +37,99 @@ type ProjectSecretBindingFieldsProps = {
   onRequestProviderSetup: (provider: 'aws' | 'onepassword') => void
 }
 
-export function ProjectSecretBindingFields({
+function BitwardenFields({
   isCreate,
-  providerKind,
-  normalizedName,
-  connectors,
   primaryInput,
   primaryInputRef,
-  revealValue,
-  awsJsonKey,
-  awsRegion,
-  saving,
-  missing,
-  isWhitespaceOnly,
-  opReferenceValid,
   onPrimaryInputChange,
-  onToggleReveal,
-  onAwsJsonKeyChange,
-  onAwsRegionChange,
-  onRequestProviderSetup
+  sessionKey,
+  onSessionKeyChange,
+  attempted,
+  saving
 }: ProjectSecretBindingFieldsProps): React.JSX.Element {
+  const t = useTranslate()
+  const itemError = useFieldError(
+    attempted && !BITWARDEN_ITEM_ID_RE.test(primaryInput.trim())
+      ? t('settings.project.secrets.bitwardenInvalidId', 'Enter a Bitwarden login item UUID.')
+      : null
+  )
+  const sessionError = useFieldError(attempted && !sessionKey.trim())
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <Label htmlFor="secret-bw-id" variant="dialog-field">
+          {t('settings.project.secrets.bitwardenId', 'Login item ID')}
+        </Label>
+        <Input
+          ref={primaryInputRef}
+          id="secret-bw-id"
+          value={primaryInput}
+          autoFocus={!isCreate}
+          disabled={saving}
+          {...itemError.props}
+          onChange={(e) => onPrimaryInputChange(e.target.value)}
+          variant="code"
+        />
+        {itemError.hint}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="secret-bw-session" variant="dialog-field">
+          {t('settings.project.secrets.bitwardenSession', 'Bitwarden session key')}
+        </Label>
+        <Input
+          id="secret-bw-session"
+          type="password"
+          autoComplete="off"
+          value={sessionKey}
+          disabled={saving}
+          {...sessionError.props}
+          onChange={(e) => onSessionKeyChange(e.target.value)}
+          variant="code"
+        />
+        {sessionError.hint}
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'settings.project.secrets.bitwardenHelp',
+            'Run bw unlock --raw on this host and paste the key here. Orca encrypts the key on this host and passes only the login password to the project.'
+          )}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export function ProjectSecretBindingFields(
+  props: ProjectSecretBindingFieldsProps
+): React.JSX.Element {
+  const {
+    isCreate,
+    providerKind,
+    normalizedName,
+    connectors,
+    primaryInput,
+    primaryInputRef,
+    revealValue,
+    awsJsonKey,
+    awsRegion,
+    saving,
+    missing,
+    isWhitespaceOnly,
+    opReferenceValid,
+    onPrimaryInputChange,
+    onToggleReveal,
+    onAwsJsonKeyChange,
+    onAwsRegionChange,
+    onRequestProviderSetup
+  } = props
   const t = useTranslate()
   const awsConnected = connectors?.awsSecretsManager?.enabled === true
   const opConnected = connectors?.onepassword?.enabled === true
   const required = useFieldError(missing && !(providerKind === 'host-vault' && isWhitespaceOnly))
   const trimmedPrimary = primaryInput.trim()
+
+  if (providerKind === 'bitwarden') {
+    return <BitwardenFields {...props} />
+  }
 
   if (providerKind === 'host-vault') {
     return (

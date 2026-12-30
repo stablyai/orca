@@ -6,6 +6,7 @@ import type {
   ProjectSecretReadinessResult
 } from '../../../shared/project/secrets/project-secret-types'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { readBitwardenPassword } from './bitwarden-secret-provider'
 import {
   resolveAwsSecretsBatch,
   type AwsSecretFetchFn,
@@ -58,7 +59,7 @@ function copyResult(result: ProjectSecretReadinessResult): ProjectSecretReadines
 }
 
 /** Fail-closed host-side secret resolver for Project secret declarations.
- * Resolves built-in host vault, AWS Secrets Manager, 1Password CLI, and host env bindings locally. */
+ * Resolves built-in host vault, AWS Secrets Manager, 1Password, Bitwarden and host env bindings locally. */
 export class ProjectSecretResolver {
   private readonly cache = new Map<string, CacheEntry>()
   // Concurrent cold resolves of one key share a run so the user sees one 1Password/SSO prompt.
@@ -112,6 +113,22 @@ export class ProjectSecretResolver {
     })
     const now = (this.deps.now ?? Date.now)()
     const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
+    // Recheck bw after lock or rotation, without repeating other providers' biometric prompts.
+    const usesBitwarden = (d: ProjectSecretDeclaration): boolean =>
+      bindingByName.get(d.name)?.value.kind === 'bitwarden'
+    const bitwarden = activeDeclarations.filter(usesBitwarden)
+    if (bitwarden.length > 0 && bitwarden.length < activeDeclarations.length) {
+      const others = await this.resolve({
+        ...args,
+        declarations: activeDeclarations.filter((d) => !usesBitwarden(d))
+      })
+      const current = await this.resolve({ ...args, declarations: bitwarden })
+      return {
+        ready: others.ready && current.ready,
+        entries: [...others.entries, ...current.entries],
+        resolvedEnv: { ...others.resolvedEnv, ...current.resolvedEnv }
+      }
+    }
     // Key by each secret's binding source (refs, never values) so a run over replaced bindings
     // can neither serve nor overwrite the result for their replacement.
     const sources = JSON.stringify(
@@ -124,6 +141,7 @@ export class ProjectSecretResolver {
       // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately,
       // and never re-seed the cache if `invalidate()` ran while this resolve was in flight.
       if (
+        bitwarden.length === 0 &&
         result.entries.every((entry) => entry.status === 'resolved') &&
         this.generationFor(args.projectId) === startGeneration
       ) {
@@ -198,6 +216,21 @@ export class ProjectSecretResolver {
             providerKind: value.kind,
             error: errorMessage(error)
           })
+        }
+      } else if (value.kind === 'bitwarden') {
+        const sessionKey = await this.deps.readHostVaultSecret(value.sealedRef).catch(() => null)
+        const result = await readBitwardenPassword(value.itemId, sessionKey)
+        if ('error' in result) {
+          entries.push({
+            name: decl.name,
+            required,
+            status: 'resolution-failed',
+            providerKind: value.kind,
+            error: result.error
+          })
+        } else {
+          resolvedEnv[decl.name] = result.password
+          entries.push({ name: decl.name, required, status: 'resolved', providerKind: value.kind })
         }
       } else if (value.kind === 'host-env') {
         const readEnv = this.deps.readHostEnv ?? ((envName) => process.env[envName])

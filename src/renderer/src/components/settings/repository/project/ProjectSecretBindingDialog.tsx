@@ -1,8 +1,11 @@
 import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
-import { Lock } from 'lucide-react'
+import { Lock, Shield } from 'lucide-react'
+import {
+  BITWARDEN_ITEM_ID_RE,
+  type ProjectSecretProviderKind
+} from '#shared/project/secrets/project-secret-types'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-types'
-import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
@@ -46,7 +49,7 @@ type ProjectSecretBindingDialogProps = {
 }
 
 function toProviderKind(v: string): SelectableSecretProviderKind {
-  return v === 'aws-secrets-manager' || v === 'onepassword' ? v : 'host-vault'
+  return v === 'aws-secrets-manager' || v === 'onepassword' || v === 'bitwarden' ? v : 'host-vault'
 }
 
 function splitAwsReference(ref: string | undefined): { secretId: string; jsonKey: string } {
@@ -80,12 +83,7 @@ export function ProjectSecretBindingDialog({
   const opConnected = connectors?.onepassword?.enabled === true
   const isCreate = mode === 'create'
 
-  const defaultKind: SelectableSecretProviderKind =
-    initialKind === 'aws-secrets-manager'
-      ? 'aws-secrets-manager'
-      : initialKind === 'onepassword'
-        ? 'onepassword'
-        : 'host-vault'
+  const defaultKind = toProviderKind(initialKind ?? '')
 
   const initialAws =
     defaultKind === 'aws-secrets-manager' ? splitAwsReference(initialReference) : null
@@ -98,6 +96,9 @@ export function ProjectSecretBindingDialog({
     if (defaultKind === 'aws-secrets-manager') {
       return initialAws?.secretId ?? ''
     }
+    if (defaultKind === 'bitwarden') {
+      return initialReference ?? ''
+    }
     if (defaultKind === 'onepassword') {
       if (initialReference) {
         return initialReference
@@ -107,6 +108,7 @@ export function ProjectSecretBindingDialog({
     return ''
   })
   const [primaryInput, setPrimaryInput] = useState(initialPrimaryInput)
+  const [sessionKey, setSessionKey] = useState('')
   const [revealValue, setRevealValue] = useState(false)
   const [initialAwsJsonKey] = useState(() => initialAws?.jsonKey ?? '')
   const [awsJsonKey, setAwsJsonKey] = useState(initialAwsJsonKey)
@@ -119,6 +121,7 @@ export function ProjectSecretBindingDialog({
       nameInput !== initialSecretName ||
       providerKind !== initialProviderKind ||
       primaryInput !== initialPrimaryInput ||
+      sessionKey !== '' ||
       awsJsonKey !== initialAwsJsonKey ||
       awsRegion !== ''
   )
@@ -134,6 +137,7 @@ export function ProjectSecretBindingDialog({
       return
     }
     setProviderKind(next)
+    setSessionKey('')
     setRevealValue(false)
     setErrorText(null)
     if (next === 'onepassword') {
@@ -150,7 +154,11 @@ export function ProjectSecretBindingDialog({
   const trimmedPrimary = primaryInput.trim()
   const isWhitespaceOnly = primaryInput.length > 0 && trimmedPrimary.length === 0
   const opReferenceValid = providerKind !== 'onepassword' || OP_REFERENCE_RE.test(trimmedPrimary)
-  const hasValue = trimmedPrimary.length > 0 && opReferenceValid
+  const hasValue =
+    trimmedPrimary.length > 0 &&
+    opReferenceValid &&
+    (providerKind !== 'bitwarden' ||
+      (BITWARDEN_ITEM_ID_RE.test(trimmedPrimary) && sessionKey.trim().length > 0))
   const allowEmptyValue = isCreate && providerKind === 'host-vault' && primaryInput.length === 0
   const [attempted, setAttempted] = useSubmitAttempt(open)
 
@@ -202,15 +210,23 @@ export function ProjectSecretBindingDialog({
                 ? { profile: connectors.awsSecretsManager.localProfile }
                 : {})
             }
-          : {
-              projectId,
-              name: normalizedName,
-              kind: 'onepassword',
-              reference: trimmedPrimary,
-              ...(connectors?.onepassword?.account
-                ? { account: connectors.onepassword.account }
-                : {})
-            }
+          : providerKind === 'bitwarden'
+            ? {
+                projectId,
+                name: normalizedName,
+                kind: 'bitwarden',
+                itemId: trimmedPrimary,
+                sessionKey: sessionKey.trim()
+              }
+            : {
+                projectId,
+                name: normalizedName,
+                kind: 'onepassword',
+                reference: trimmedPrimary,
+                ...(connectors?.onepassword?.account
+                  ? { account: connectors.onepassword.account }
+                  : {})
+              }
 
     void onSave({ name: normalizedName, binding }).then(
       () => {
@@ -286,6 +302,8 @@ export function ProjectSecretBindingDialog({
             <ToggleGroup
               type="single"
               variant="segmented-pill"
+              className="max-w-full flex-wrap"
+              disabled={saving}
               value={providerKind}
               onValueChange={handleKindChange}
             >
@@ -301,6 +319,10 @@ export function ProjectSecretBindingDialog({
                 <OnePasswordBrandIcon className="size-3.5" />
                 {t('settings.project.secrets.providerOnePassword', '1Password')}
               </ToggleGroupItem>
+              <ToggleGroupItem value="bitwarden">
+                <Shield className="size-3.5" />
+                {t('settings.project.secrets.providerBitwarden', 'Bitwarden')}
+              </ToggleGroupItem>
             </ToggleGroup>
           </div>
 
@@ -310,6 +332,9 @@ export function ProjectSecretBindingDialog({
             normalizedName={normalizedName}
             connectors={connectors}
             primaryInput={primaryInput}
+            sessionKey={sessionKey}
+            onSessionKeyChange={setSessionKey}
+            attempted={attempted}
             primaryInputRef={primaryInputRef}
             revealValue={revealValue}
             awsJsonKey={awsJsonKey}
