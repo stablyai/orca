@@ -16,12 +16,15 @@ const NativeChatMoveDialog = lazyWithRetry(() => import('./NativeChatMoveDialog'
   reloadKey: 'native-chat-move-dialog'
 })
 
-/** The chat whose computer's name can be clicked: it can move, and a server is paired. */
+/** The chat whose computer's name can be clicked: it can move, and a server is paired. One on a
+ *  server needs that server paired here too; a teammate's viewed computer never is. */
 export function useMovableChat(supported: boolean): MovableChat | null {
   const chat = useContext(NativeChatMoveContext)
-  const paired = useAppStoreKey('runtimeEnvironments', (environments) =>
-    environments.some(isMoveHost)
-  )
+  const paired = useAppStoreKey('runtimeEnvironments', (environments) => {
+    const hosts = environments.filter(isMoveHost)
+    const home = chat?.target.kind === 'environment' ? chat.target.environmentId : null
+    return home === null ? hosts.length > 0 : hosts.some(({ id }) => id === home)
+  })
   return CHAT_MOVE_OFFERED && supported && paired ? chat : null
 }
 

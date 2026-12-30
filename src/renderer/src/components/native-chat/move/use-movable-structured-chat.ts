@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
@@ -22,11 +21,7 @@ export function useMovableStructuredChat({
   )
   return useMemo(
     () =>
-      stays &&
-      !worker &&
-      !isBotGroupMemberSession(sessionId) &&
-      !isWebClientLocation() &&
-      !answersAsTeammateDevice(target)
+      stays && !worker && !isBotGroupMemberSession(sessionId) && !isWebClientLocation()
         ? { sessionId, target, agent }
         : null,
     [agent, sessionId, stays, target, worker]
