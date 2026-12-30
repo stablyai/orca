@@ -7,6 +7,7 @@ import {
 import { optionCatalogAgent } from '../../agent-session/options/option-catalog-agent'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
+import { isRecord } from '../../validation/record'
 import {
   FALLBACK_AGENT_CHOICES,
   FALLBACK_AGENTS_MAX,
@@ -116,9 +117,6 @@ export function fallbackEffortChoices(
     .map((choice) => ({ value: choice.value, label: choice.label }))
 }
 
-const isFields = (raw: unknown): raw is Record<string, unknown> =>
-  typeof raw === 'object' && raw !== null
-
 const isKnownAgent = (agent: string): boolean =>
   FALLBACK_AGENT_CHOICES.some((known) => known === agent)
 
@@ -126,7 +124,7 @@ function readEntry<A extends string>(
   raw: unknown,
   allowed: readonly A[]
 ): FallbackAgentEntry<A> | null {
-  const fields = typeof raw === 'string' ? { agent: raw } : isFields(raw) ? raw : null
+  const fields = typeof raw === 'string' ? { agent: raw } : isRecord(raw) ? raw : null
   const agent = allowed.find((entry) => entry === fields?.agent)
   if (!fields || agent === undefined) {
     return null
@@ -151,7 +149,7 @@ const UNKNOWN_AGENT_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
 /** Agent ids in `list` this build does not know, such as a newer host's agent. */
 function unknownFallbackAgents(list: unknown): string[] {
   return (Array.isArray(list) ? list : [])
-    .map((raw) => (typeof raw === 'string' ? raw : isFields(raw) ? raw.agent : undefined))
+    .map((raw) => (typeof raw === 'string' ? raw : isRecord(raw) ? raw.agent : undefined))
     .filter(
       (agent): agent is string =>
         typeof agent === 'string' && UNKNOWN_AGENT_ID.test(agent) && !isKnownAgent(agent)
