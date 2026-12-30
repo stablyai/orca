@@ -398,6 +398,12 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'docker run -p 80:80 nginx; echo ``; echo a ``; dir'
   ],
   [
+    'PowerShell backticks at a line end inside quotes, which are text',
+    'powershell',
+    ["echo 'keep `", "  literal' `", '  next', 'echo "a `', 'b"', 'dir'],
+    'echo \'keep `; literal\' next; echo "a `; b"; dir'
+  ],
+  [
     'PowerShell curly quotes and text after `--%`',
     'powershell',
     [
