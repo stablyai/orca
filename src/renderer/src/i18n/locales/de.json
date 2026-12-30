@@ -484,6 +484,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Deine Antwort ist nicht angekommen. Versuche es erneut oder brich ab und beginne von vorn."
+    },
     "googleCookieClear": {
       "signInKeyword": "Anmeldung",
       "unavailable": "Für dieses Profil auf dem ausgewählten Host nicht verfügbar.",
