@@ -94,6 +94,7 @@ export function NativeChatUserMessageFold({
             variant="ghost"
             size="xs"
             className="h-auto min-h-6 max-w-full whitespace-normal wrap-anywhere"
+            data-native-chat-message-fold=""
             aria-expanded={open}
             aria-controls={clipId}
             onClick={() => {
