@@ -2,17 +2,17 @@ import { useMemo } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { AgentSessionLatestTurn } from '../../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatSubagentRow } from '#shared/native-chat/transcript/native-chat-transcript-projection'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import { createNativeChatMessageListProjection } from './native-chat-message-list-projection'
 import { createNativeChatConversationProjection } from './native-chat-conversation-projection'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import {
   noteStreamedTextDerivation,
   rowsBesideStreamedText
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 /** Separate conversation/subagent rows, using journal turn placement when available. */
 export function useNativeChatTranscriptProjection(

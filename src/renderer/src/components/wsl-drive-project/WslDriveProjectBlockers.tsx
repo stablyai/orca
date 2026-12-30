@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { runWslWorktreeRepairClick } from '../wsl-move/wsl-worktree-repair-feedback'
-import type { WslDriveProjectBlocker } from '../../../../shared/wsl-move/wsl-drive-project-types'
+import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
 /** Blockers "Repair" can fix: Git for Windows can rewrite links WSL Git wrote on a drive. */

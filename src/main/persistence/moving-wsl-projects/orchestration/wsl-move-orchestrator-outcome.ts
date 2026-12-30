@@ -52,7 +52,8 @@ export type WslMoveOutcome =
     }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
-  | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+  /** `later`: how many projects wait for the next move, as one could not carry them all. */
+  | ({ next: 'done'; migrationId: string; later?: number } & WslMoveOutcomeSkipped)
   | { next: 'distro-replaced' }
 
 /** The projects a move left on this computer, as its notice keeps them. */
@@ -184,7 +185,12 @@ export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): 
     case 'refused':
       return refusalOutcome(result.code, result)
     case 'moved':
-      return { next: 'done', migrationId: result.migrationId, ...skippedOf(result.refused) }
+      return {
+        next: 'done',
+        migrationId: result.migrationId,
+        ...(result.later?.length ? { later: result.later.length } : {}),
+        ...skippedOf(result.refused)
+      }
     case 'reset':
       return pathConflictOutcome(result.detail) ?? { next: 'transient', reason: result.detail }
     case 'waiting-for-host':

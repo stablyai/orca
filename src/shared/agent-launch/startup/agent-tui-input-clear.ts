@@ -4,10 +4,10 @@
 export const AGENT_TUI_CLEAR_INPUT_LINE = '\x15'
 
 /** Ctrl+K — clears toward the end of the input buffer. */
-export const AGENT_TUI_CLEAR_INPUT_FORWARD = '\x0b'
+const AGENT_TUI_CLEAR_INPUT_FORWARD = '\x0b'
 
 /** Clear up to `lineCount` logical lines from any cursor position. */
-export function buildAgentTuiClearInput(lineCount: number): string {
+function buildAgentTuiClearInput(lineCount: number): string {
   const lines = Math.max(1, Math.min(AGENT_TUI_CLEAR_MAX_LINES, Math.floor(lineCount)))
   const repetitions = 2 * lines - 1
   return (
@@ -17,7 +17,7 @@ export function buildAgentTuiClearInput(lineCount: number): string {
 }
 
 /** Injected line count is a lower bound because users type too. Bias upward: 41 Ctrl+U cleanly cleared a one-line buffer on both agents; undershoot leaves residue for the next send. */
-export const AGENT_TUI_CLEAR_LINE_SLACK = 8
+const AGENT_TUI_CLEAR_LINE_SLACK = 8
 
 /** Claude Code 2.1 reads a 64-byte input chunk as a paste and drops its keys; 15 lines keeps a burst at 58 bytes. */
 export const AGENT_TUI_CLEAR_MAX_LINES = 15

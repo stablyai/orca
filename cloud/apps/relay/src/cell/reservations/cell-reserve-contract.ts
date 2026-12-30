@@ -9,7 +9,7 @@ export const CELL_RESERVE_MAX_ITEMS = 64
 export const CELL_RESERVE_TTL_MS = 30_000
 export const CELL_INTAKE_BURST = 20
 
-export const ReserveItemSchema = z.object({
+const ReserveItemSchema = z.object({
   userId: z.string().min(1).max(256),
   relayHostId: z.string().regex(/^[A-Za-z0-9_-]{16}$/),
   epoch: z.number().int().positive(),

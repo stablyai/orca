@@ -3,14 +3,14 @@ import { join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   CheckoutIdentityRefusal,
   differentCheckoutAtPathError,
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
-} from '../../../../shared/worktree/removal/removal'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/worktree/removal/removal'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   inspectFinderCleanupRoot,
   removeHostEmptyDirectory
@@ -28,7 +28,7 @@ import {
   stageAndDisposeLinkedWorktreeAdminDir,
   verifyRegistrationRemovedFromGit
 } from './missing-worktree-registration-removal'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const RMDIR_REMAINS_CODES = new Set(['ENOTEMPTY', 'EEXIST', 'EACCES', 'EPERM', 'EBUSY'])
 

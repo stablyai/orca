@@ -10,6 +10,7 @@ import {
   isCodexUsageWaitingForCodex,
   isUsageRateLimitError
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { isUsageSpent } from './usage-health-tone'
 import { validResetAt } from './usage-reset-caption'
 import { isConfirmedSignedOut } from './usage-roster-row-state'
 
@@ -99,7 +100,8 @@ export function needsUsageRefresh(p: ProviderRateLimits, now: number): boolean {
     }
     const resetsAt = validResetAt(window.resetsAt)
     return (
-      window.usedPercent >= 100 || (window.usedPercent > 0 && resetsAt !== null && resetsAt <= now)
+      isUsageSpent(window.usedPercent) ||
+      (window.usedPercent > 0 && resetsAt !== null && resetsAt <= now)
     )
   })
   return hasStaleWindow || isRetryableUsageError(p, now)

@@ -1,6 +1,6 @@
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { workspaceRootGroupId } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { workspaceRootGroupId } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   replaceRecordEntries,
   replaceTabBuckets

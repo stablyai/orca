@@ -6,7 +6,7 @@ import {
   declineWslDriveRuntimeGlobalAsk,
   markWslDriveRuntimeAskAnswered,
   snoozeWslDriveRuntimeAsk
-} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+} from '#shared/wsl-move/wsl-drive-runtime-ask'
 import type { AskWriteDeps } from './wsl-drive-runtime-ask-writes'
 
 /** The store's current state and writes, read at click time. */

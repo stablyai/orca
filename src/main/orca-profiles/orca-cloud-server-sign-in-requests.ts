@@ -1,5 +1,5 @@
 import { mainSessionFetch } from '../network/main-session-fetch'
-import type { OrcaAccountMachinePlatform } from '../../shared/orca-account-server-sign-in'
+import type { OrcaAccountMachinePlatform } from '#shared/orca-account-server-sign-in'
 import type { OrcaCloudAuthConfig } from './cloud-auth/profile-cloud-auth-config'
 import { isRecord } from '#shared/validation/record'
 
