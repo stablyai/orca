@@ -16,7 +16,11 @@ export type WslHostReadOutage = StoppedWslHost & { connecting: boolean }
 export function selectStartableStoppedWslDistro(
   state: Pick<
     AppState,
-    'wslHostStatuses' | 'wslHostServerFiles' | 'settings' | 'runtimeEnvironments'
+    | 'wslHostStatuses'
+    | 'wslHostServerFiles'
+    | 'wslBridgeOffline'
+    | 'settings'
+    | 'runtimeEnvironments'
   >,
   environmentId: string | null | undefined
 ): string | null {

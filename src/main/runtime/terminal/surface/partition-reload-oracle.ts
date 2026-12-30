@@ -26,7 +26,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { ProjectedLayout } from './workspace-layout-projection'
 
 function partitionFacts(loaded: LoadedWorkspaceLayoutRead) {

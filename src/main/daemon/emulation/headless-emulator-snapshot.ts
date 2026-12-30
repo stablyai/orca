@@ -46,7 +46,12 @@ export function buildHeadlessTerminalSnapshot(
   const buffers = splitTerminalSnapshotAnsi(serializedAnsi, modes)
   return {
     ...buffers,
-    oscLinks: collectHeadlessOscLinkRanges(terminal, opts.scrollbackRows, restoredOscLinks),
+    oscLinks: collectHeadlessOscLinkRanges(
+      terminal,
+      opts.scrollbackRows,
+      restoredOscLinks,
+      serializedAnsi
+    ),
     rehydrateSequences: buildRehydrateSequences(modes, buffers.scrollbackAnsi),
     ...buildFrameRestoreSnapshotFields(serializer, terminal, modes),
     ...metadata,

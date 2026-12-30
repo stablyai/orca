@@ -60,6 +60,7 @@ export type MobilePushRegisterResult =
   | { registered: true; registrationId: string }
   | {
       registered: false
+      hasActivePushRoute?: boolean
       // Storage failures require registration to be retried; throttling leaves the prior route intact.
       reason:
         | 'gateway_unreachable'

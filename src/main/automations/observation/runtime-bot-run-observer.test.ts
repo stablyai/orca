@@ -48,15 +48,17 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       error: null,
       startedAt: 1_000,
       dispatchedAt: 1_000,
-      createdAt: 1_700_000_000_000
+      createdAt: 1_700_000_000_000,
+      resultsTo: { linearIssue: 'ENG-7' }
     }
+    // Edited since the run started: its result still goes where it was to go then.
     const automation = testAutomation({
       id: 'auto-1',
       name: 'Daily report',
       prompt: 'Summarize today.',
       enabled: true,
       dtstart: 1_000,
-      bot: { botId: BOT.id, runsIn: 'new', resultsTo: { linearIssue: 'ENG-7' } }
+      bot: { botId: BOT.id, runsIn: 'new', resultsTo: { linearIssue: 'ENG-8' } }
     })
     const messageId = automationRunOperationId(run, 'run-message')
     let turnState: 'running' | 'completed' = 'running'

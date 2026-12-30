@@ -1,3 +1,4 @@
+import { isPlainRecord } from '../../../src/shared/validation/plain-record'
 import { parsePaneKey } from '../../../src/shared/workspace-layout/stable-pane-id'
 
 export type SidebarSessionTab = {
@@ -9,10 +10,6 @@ export type SidebarSessionTab = {
   terminal?: string
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function optionalString(record: Record<string, unknown>, key: string): string | undefined {
   const value = record[key]
   return typeof value === 'string' ? value : undefined
@@ -20,12 +17,12 @@ function optionalString(record: Record<string, unknown>, key: string): string | 
 
 /** Tabs from a session.tabs.list snapshot. Null when the reply is not a tab list. */
 export function sidebarSessionTabs(snapshot: unknown): SidebarSessionTab[] | null {
-  if (!isRecord(snapshot) || !Array.isArray(snapshot.tabs)) {
+  if (!isPlainRecord(snapshot) || !Array.isArray(snapshot.tabs)) {
     return null
   }
   const tabs: SidebarSessionTab[] = []
   for (const entry of snapshot.tabs) {
-    if (!isRecord(entry) || typeof entry.id !== 'string' || typeof entry.type !== 'string') {
+    if (!isPlainRecord(entry) || typeof entry.id !== 'string' || typeof entry.type !== 'string') {
       continue
     }
     const terminal = optionalString(entry, 'terminal')

@@ -8,15 +8,12 @@ import type {
   CustomWorktreeVisibilitySource,
   Repo,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult
-} from '../../../../../../shared/worktree/types'
+} from '#shared/repository/repo-types'
+import type { DetectedWorktree, DetectedWorktreeListResult } from '#shared/worktree/types'
 import {
   getHiddenImportableExternalWorktrees,
   getVisibleNonOrcaWorktrees
-} from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
+} from '#shared/worktree/visibility/external-worktree-inbox'
 import type { WorktreeVisibilitySourceRow } from '../sources/worktree-visibility-source-rows'
 import {
   WorktreeVisibilitySourceAddForm,

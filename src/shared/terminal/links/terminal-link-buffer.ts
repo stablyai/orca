@@ -1,5 +1,5 @@
 // Structural subset of xterm's buffer API so desktop xterm and the mobile document both fit.
-export type TerminalLinkBufferCell = { getWidth?(): number; getChars?(): string }
+type TerminalLinkBufferCell = { getWidth?(): number; getChars?(): string }
 
 export type TerminalLinkBufferLine = {
   readonly isWrapped: boolean
