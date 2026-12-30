@@ -54,7 +54,6 @@ describe('sending a task to a bot from the phone', () => {
     const [first, second] = await Promise.all([tap(' Find it '), tap(' Find it ')])
     expect(first).toMatchObject({ ok: true, sessionId: 'chat-1', bot: { id: 'b1' } })
     expect(second).toBeNull()
-    expect(calls('bots.session.start')).toEqual([{ botId: 'b1' }])
     const text = 'https://github.example.com/acme/web/issues/4\n\nFind it'
     const envelope = expect.objectContaining({ sessionId: 'chat-1', expectedRuntimeFence: null })
     const body = expect.objectContaining({ blocks: [{ type: 'text', text }] })

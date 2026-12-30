@@ -176,6 +176,7 @@ patchedDependencies:
   '@xterm/addon-webgl@0.20.0-beta.333': faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383
   '@xterm/xterm@6.1.0-beta.340': d1087c907f53a00d14cb107f98d6822da38b90b293e34f0a953e462f3aa2acda
   expo-router@58.1.0: fab44bb6bffb3c44f12f9d19c485cf36c740adffce5d8bcba0f265af042b2f82
+  expo-task-manager@58.0.15: 717da45de38804c934adaf666d31b1271834210fea32bf052ed9408787422f84
   react-native-gesture-handler@3.4.0: 95cdc761c414c82017e83503b4529c11b96fd01560572189de12fc5bb5b41154
   react-native-libsodium@1.7.0: e46ed1b8a9457ecdf094ecaaac179ecd2c1acb82d068e15687c1ba26902d8d3b
   react-native-webview@14.0.1: d6807755ae92e65868534baef3aa3a33a644cc95c7e913e2ea35139551c44e9f
@@ -292,7 +293,7 @@ importers:
         version: 58.0.6(@types/react@19.3.4)(expo@58.1.3)(react-native@0.88.2(patch_hash=865e36ca686610425c0e05a16d338434cb2fa8b37ef7e8e08df5743112617780)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)
       expo-task-manager:
         specifier: ~58.0.15
-        version: 58.0.15(expo@58.1.3)(react-native@0.88.2(patch_hash=865e36ca686610425c0e05a16d338434cb2fa8b37ef7e8e08df5743112617780)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))
+        version: 58.0.15(patch_hash=717da45de38804c934adaf666d31b1271834210fea32bf052ed9408787422f84)(expo@58.1.3)(react-native@0.88.2(patch_hash=865e36ca686610425c0e05a16d338434cb2fa8b37ef7e8e08df5743112617780)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))
       expo-web-browser:
         specifier: ~58.1.0
         version: 58.1.0(expo@58.1.3)(react-native@0.88.2(patch_hash=865e36ca686610425c0e05a16d338434cb2fa8b37ef7e8e08df5743112617780)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1))
@@ -12399,7 +12400,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  expo-task-manager@58.0.15(expo@58.1.3)(react-native@0.88.2(patch_hash=865e36ca686610425c0e05a16d338434cb2fa8b37ef7e8e08df5743112617780)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)):
+  expo-task-manager@58.0.15(patch_hash=717da45de38804c934adaf666d31b1271834210fea32bf052ed9408787422f84)(expo@58.1.3)(react-native@0.88.2(patch_hash=865e36ca686610425c0e05a16d338434cb2fa8b37ef7e8e08df5743112617780)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)):
     dependencies:
       expo: 58.1.3(85c2fcf27df3fa05a5bee79869a92c43)
       react-native: 0.88.2(patch_hash=865e36ca686610425c0e05a16d338434cb2fa8b37ef7e8e08df5743112617780)(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@react-native/metro-config@0.88.2(@babel/core@7.29.7(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(supports-color@8.1.1))(@types/babel__core@7.20.5)(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)
