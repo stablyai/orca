@@ -143,7 +143,7 @@ function setVariable(variables: StartupVariables, name: string, value: string | 
   }
 }
 
-const RUNS_UNREAD_CODE = /(?:^|[\s;&|(){}\\])(?:source\b|eval\b|\.\s)/
+const RUNS_UNREAD_CODE = /(?:^|[\s;&|(){}\\'"`])(?:source\b|eval\b|\.\s)/
 
 /** Forgets each variable that a line may change in a way this parser can't follow; sourced or evaluated code may change any. */
 function markUncertain(line: string, variables: StartupVariables): void {
@@ -157,7 +157,7 @@ function markUncertain(line: string, variables: StartupVariables): void {
   if (!changesByName && !line.includes('=')) {
     return
   }
-  const names = changesByName ? /(?<![\w$-])[A-Za-z_]\w*/g : /(?<![\w$-])[A-Za-z_]\w*(?=[+:]?=)/g
+  const names = changesByName ? /(?<![\w$-])[A-Za-z_]\w*/g : /(?<![\w$-])[A-Za-z_]\w*(?=[+:]*=)/g
   for (const [name] of line.matchAll(names)) {
     setVariable(variables, name, undefined)
   }

@@ -128,6 +128,7 @@ describe('readBashStartupEnvVar', () => {
         '[ -f ~/.l ] && . ~/.l',
         '[ -s ~/.l ] && \\. ~/.l',
         'eval "$(cmd)"',
+        "emulate sh -c '. ~/.l'",
         'read -r XDG < ~/.v',
         'export A=$(b c); source ~/.l'
       ].map((line): [string, string] => [
