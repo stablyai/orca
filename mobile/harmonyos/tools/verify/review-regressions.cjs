@@ -780,11 +780,13 @@ test('a network change replaces a stranded handshake and ignores the old socket 
   const currentPath = createRpcPeer()
   let availablePath = previousPath
   let now = 10_000
+  // Constructed through whichever path is current, so the session's next socket comes from the new one.
+  function PathRpcClient() {
+    return new availablePath.SpikeRpcClient()
+  }
   const { HostSession } = loadArkts('transport/HostSession.ets', ['HostSession'], {
     ...currentPath,
-    SpikeRpcClient: function () {
-      return new availablePath.SpikeRpcClient()
-    },
+    SpikeRpcClient: PathRpcClient,
     Date: { now: () => now },
     directPath: () => 'lan',
     LOG_LEVEL_INFO: 'info',
