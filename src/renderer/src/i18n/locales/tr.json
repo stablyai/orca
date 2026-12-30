@@ -3752,17 +3752,6 @@
           "startup": "başlangıç"
         }
       },
-      "slackQuestionCards": {
-        "title": "Bots için Slack soru kartları",
-        "description": "Bir öğe için yanıtınız gerektiğinde Bots Slack'te bir soru kartı gönderir.",
-        "kw": {
-          "slack": "slack",
-          "question": "soru",
-          "cards": "kartlar",
-          "bots": "botlar",
-          "items": "öğeler"
-        }
-      },
       "shallowCloneRepack": {
         "title": "Sığ klonlarda Git depolamayı düzenle",
         "description": "Kısmi geçmişe sahip bir klon çok fazla paket dosyası topladığında Git'in paket dosyalarını birleştirerek Git'in hızlı kalmasını sağlar. Orca bunu tam klonlarda zaten yapıyor. Git 2.56 veya sonrası gerekir.",
@@ -10214,6 +10203,9 @@
               "8bc3fc0671": "Çalışma alanı uyutulamadı",
               "legacy": {
                 "unverified": "Eski host çalışma zamanı terminal kapanışını doğrulayamadı. Çalışma alanı açık tutuldu; host'u güncelleyip tekrar deneyin."
+              },
+              "output": {
+                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Boş disk alanını kontrol edip tekrar deneyin."
               },
               "twin": {
                 "unattributed": "Orca, bu çalışma alanının terminallerinin hangi ana makinede çalıştığını belirleyemediğinden çalışma alanı açık tutuldu. Ana makinelerini yeniden bağlayıp tekrar deneyin."
