@@ -1,6 +1,8 @@
 import { parseSync } from 'rolldown/utils'
 
 export const ANY_NAME = '*'
+// `import './x'` runs the module and reads no export.
+const NO_NAME = ''
 const DEFAULT = 'default'
 
 // A quoted module path outside an import statement: import(), require(), an import type, vi.importActual(), new URL().
@@ -75,6 +77,9 @@ export function readModuleExportFacts(file, text) {
   const statements = []
   for (const { start, end, moduleRequest, entries } of module.staticImports) {
     statements.push([start, end])
+    if (entries.length === 0) {
+      uses.push([moduleRequest.value, NO_NAME])
+    }
     for (const { importName, localName } of entries) {
       const names =
         importName.kind === 'NamespaceObject'

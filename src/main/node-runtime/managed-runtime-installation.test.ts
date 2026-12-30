@@ -15,6 +15,7 @@ import {
   type ManagedRuntime,
   type ManagedRuntimePin
 } from './managed-runtime-release'
+import { installFailureKind } from './managed-runtime-release-install'
 
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -296,6 +297,30 @@ describe('limits on automatic attempts', () => {
       vi.setSystemTime(Date.now() + 60 * 60_000)
     }
     expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('still publishes and runs the next install when the result callback throws', async () => {
+    await seedRelease(OLD)
+    const kinds: string[] = []
+    const report: Parameters<ManagedRuntimeInstallation['updateIfBehind']>[0] = (run) => {
+      kinds.push(run.committed ? 'updated' : installFailureKind(run.failure))
+      throw new Error('reporting broke')
+    }
+    // A cut-off body fails its checksum too, but only a whole archive proves a mismatch.
+    const cutOff = installation(serve(PINNED.bytes.subarray(1)))
+    await cutOff.updateIfBehind(report)
+    expect((await settled(cutOff)).operation?.phase).toBe('failed')
+    await rm(recordFile(), { force: true })
+
+    const fetcher = serve(republished())
+    const subject = installation(fetcher)
+    await subject.updateIfBehind(report)
+    expect((await settled(subject)).operation?.phase).toBe('failed')
+    await vi.waitFor(() => expect(kinds).toEqual(['download_failed', 'checksum']))
+    fetcher.mockImplementation(async () => new Response(new Uint8Array(PINNED.bytes)))
+    subject.install()
+    expect((await settled(subject)).operation?.phase).toBe('succeeded')
+    expect(kinds).toHaveLength(2)
   })
 
   it('sweeps temporaries an interrupted write left, and forgets the record on Remove', async () => {

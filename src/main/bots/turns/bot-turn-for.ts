@@ -8,7 +8,9 @@ import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/s
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
 import {
+  askedBy,
   distinctAskers,
+  whoAsked,
   type BotRequestAsker,
   type BotRequestPerson
 } from '#shared/bots/access/bot-acts-for'
@@ -70,6 +72,32 @@ export function peopleTurnIsFor(turn: BotActingTurn): BotRequestAsker[] {
     ...(notOwner ? [{ kind: 'unknown' as const, notOwner }] : [])
   ])
 }
+
+/** Whether `whom` alone wrote the turn, by Orca's record of each message. */
+export function wroteAlone(turn: BotActingTurn, whom: BotRequestPerson): boolean {
+  const [writer, another] = distinctAskers([...(turn.wrote ?? []), whom])
+  return (
+    Boolean(turn.wrote?.length) && !another && writer?.kind === 'person' && writer.relayed !== true
+  )
+}
+
+/** Whoever opened a turn, or whom the work behind the mail that did is for; nobody where Orca keeps no
+ *  record of who asked for it. */
+export function openerOf(turn: BotActingTurn): readonly BotRequestAsker[] {
+  const { reportFor, nobodysMail, isFor } = turn.goesOn ?? turn
+  return reportFor ? whoAsked(reportFor) : nobodysMail ? [] : (isFor?.asked ?? [])
+}
+
+/** What a turn others wrote in too starts for `whom` brings no permission of theirs. */
+export const relayedUnlessAlone = (turn: BotActingTurn, whom: BotRequestAsker): BotRequestAsker =>
+  whom.kind === 'person' && !wroteAlone(turn, whom) ? { ...whom, relayed: true } : whom
+
+/** Everyone the work a turn starts is for, whoever asked first and marked so: what everything that takes
+ *  work into another turn keeps (a request, an item, its question, a helper), here or on another computer. */
+export const turnsWorkIsFor = (turn: BotActingTurn): BotRequestAsker[] =>
+  distinctAskers([...openerOf(turn).map(askedBy), ...peopleTurnIsFor(turn)]).map((one) =>
+    relayedUnlessAlone(turn, one)
+  )
 
 /** The one a list of people comes to: the owner, a teammate with full access counting as them; the one
  *  person who may only ask; or someone Orca can't name. */
