@@ -6,10 +6,7 @@ import {
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { legacyBlockerWindow } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import {
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
-  type UsageLimitHoldCut
-} from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
@@ -68,21 +65,14 @@ export const stoppingWindowRecovered = (
 }
 
 /** Codex names no window once its own numbers read low, so an earlier refusal in the chain names it. */
-const chainStoppingWindow = ({
-  window,
-  blockers,
-  chain = 0,
-  refused,
-  resetsAt
-}: UsageLimitHoldCut) =>
-  // The last automatic try waits for the date: a spent chain never continues by itself.
-  window || blockers?.length || chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT - 1
-    ? window
-    : refused?.find(
-        (earlier) =>
-          earlier.window &&
-          Math.abs(resetsAt - (earlier.resetsAt ?? Infinity)) <= TEXT_RESET_ROUNDING_MS
-      )?.window
+const chainStoppingWindow = ({ window, blockers, chain, refused, resetsAt }: UsageLimitHoldCut) => {
+  // Once per chain: every early try spends one of the few continues that later resets need.
+  const earlier = !window && !blockers?.length && chain === 1 ? refused?.[0] : undefined
+  return earlier?.resetsAt !== undefined &&
+    Math.abs(resetsAt - earlier.resetsAt) <= TEXT_RESET_ROUNDING_MS
+    ? earlier.window
+    : window
+}
 
 /** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
 const deadlineOnlyStopRecovered = (

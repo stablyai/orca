@@ -435,29 +435,30 @@ it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex 
   expect(await postPick.pass(NOW + 30_000, freshRoom('claude'))).toHaveLength(1)
 })
 
-it('retries a Codex refusal that lost its window early, but keeps the last try for the date', async () => {
-  const resetsAt = NOW + 2 * HOUR_MS
+it('retries a Codex refusal that lost its window once, and keeps the other tries for later resets', async () => {
+  const firstReset = NOW + 2 * HOUR_MS
+  const named = (resetsAt: number) =>
+    usageLimitFromBlockers([{ provider: 'codex', scope: 'window', minutes: 300, resetsAt }])!
   const { current, fence, pass } = await sameAccountLimitedChat({
     accountId: 'account',
-    usageLimit: usageLimitFromBlockers([
-      { provider: 'codex', scope: 'window', minutes: 300, resetsAt }
-    ])!
+    usageLimit: named(firstReset)
   })
   const journal = (await current.host.conversation(SESSION)).journal
-  const room = (at: number, session = 0) =>
+  const room = (at: number, resetsAt: number, session = 0) =>
     sameAccountReading(at, {
       session: rateWindow(session, resetsAt, 300),
-      weekly: rateWindow(0, NOW + 24 * HOUR_MS, 10_080)
+      weekly: rateWindow(0, NOW + 7 * 24 * HOUR_MS, 10_080)
     })
-  let at = NOW
-  for (let chain = 1; chain <= 4; chain++) {
-    expect(await pass(at + 30_000, room(at + 10_000, 100))).toEqual([])
-    const sent = await pass(at + 60_000, room(at + 40_000))
-    expect(sent, `try ${chain}`).toHaveLength(1)
+  const refuse = async (
+    sent: { clientMessageId: string }[],
+    chain: number,
+    at: number,
+    usageLimit: AgentSessionUsageLimit
+  ) => {
+    expect(sent, `continue ${chain}`).toHaveLength(1)
     const id = sent[0]!.clientMessageId
     await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
-    await current.settleAccepted(id, `try-${chain}`)
-    at += 70_000
+    await current.settleAccepted(id, `continue-${chain}`)
     await appendFailedTurn(
       journal,
       {
@@ -466,14 +467,29 @@ it('retries a Codex refusal that lost its window early, but keeps the last try f
         at,
         userItemId: agentJournalSubmissionKey(id)
       },
-      agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: resetsAt + 60_000 } })
+      agentSessionFailureFact('usageLimitReached', { usageLimit })
     )
     expect(await journal.reads.usageLimitCut()).toMatchObject({ chain })
-    // The reading that released this try is older than its refusal.
-    expect(await pass(at + 20_000, room(at - 30_000))).toEqual([])
   }
-  expect(await pass(at + 60_000, room(at + 40_000))).toEqual([])
-  expect(await pass(resetsAt + 80_000, room(resetsAt + 65_000))).toHaveLength(1)
+  const dateOnly = { resetsAt: firstReset + 60_000 }
+  let at = NOW
+  for (const chain of [1, 2]) {
+    expect(await pass(at + 30_000, room(at + 10_000, firstReset, 100))).toEqual([])
+    const sent = await pass(at + 60_000, room(at + 40_000, firstReset))
+    at += 70_000
+    await refuse(sent, chain, at, dateOnly)
+    // The reading that released this try is older than its refusal.
+    expect(await pass(at + 20_000, room(at - 30_000, firstReset))).toEqual([])
+  }
+  expect(await pass(at + 60_000, room(at + 40_000, firstReset))).toEqual([])
+
+  let reset = dateOnly.resetsAt
+  for (const chain of [3, 4, 5]) {
+    const next = reset + 5 * HOUR_MS
+    const sent = await pass(reset + 20_000, room(reset + 5_000, next))
+    await refuse(sent, chain, next - HOUR_MS, named(next))
+    reset = next
+  }
 })
 
 it('takes the window only from an earlier refusal with the same reset', () => {
