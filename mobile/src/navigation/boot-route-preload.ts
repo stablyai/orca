@@ -1,14 +1,13 @@
-import { createElement, lazy, useState, type ComponentType } from 'react'
-import { matchesRoutePattern } from '../src/mobile-web-shell/routing/page-route-policy'
+import { createElement, useEffect, useState, type ComponentType } from 'react'
+import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 
 type RouteComponent = ComponentType<Record<string, unknown>>
 type RouteModule = { default: RouteComponent }
 type Preload = () => Promise<unknown>
 
 const layouts: Preload[] = []
-const screens: { pattern: string; preload: Preload }[] = []
+const screens: { pattern: string; preload: Preload; isLoaded: () => boolean }[] = []
 
-// A route loaded before its first render mounts without suspending; a boot fallback holds the screen back 300 ms.
 export function bootRoute(
   load: () => Promise<RouteModule>,
   /** 'layout', the screen's route pattern, or null for an entry the page never preloads. */
@@ -23,26 +22,37 @@ export function bootRoute(
         return module
       },
       (error: unknown) => {
-        // Let the lazy path import again rather than replay this failure.
+        // Let the route import again rather than replay this failure.
         pending = null
         throw error
       }
     ))
-  const Lazy = lazy(preload)
+  // Not React.lazy: React keeps a suspended screen hidden for 300 ms, even once its code is here.
   function BootRoute(props: Record<string, unknown>) {
-    // Keep the first pick: swapping the lazy for the loaded component would remount the route.
-    const [Route] = useState<RouteComponent>(() => loaded ?? Lazy)
-    return createElement(Route, props)
+    const [Route, setRoute] = useState(() => loaded)
+    const [failure, setFailure] = useState<{ error: unknown } | null>(null)
+    useEffect(() => {
+      if (Route === null) {
+        preload().then(
+          (module) => setRoute(() => module.default),
+          (error: unknown) => setFailure({ error })
+        )
+      }
+    }, [Route])
+    if (failure !== null) {
+      throw failure.error
+    }
+    return Route === null ? null : createElement(Route, props)
   }
   if (scope === 'layout') {
     layouts.push(preload)
   } else if (scope !== null) {
-    screens.push({ pattern: scope, preload })
+    screens.push({ pattern: scope, preload, isLoaded: () => loaded !== null })
   }
   return { default: BootRoute }
 }
 
-// Every page route sits under every page layout, so all layouts load. Failed preloads boot through the lazy path.
+// Every page route sits under every page layout, so all layouts load. A route whose preload failed imports again.
 export async function preloadBootRoutes(pathname: string): Promise<void> {
   const matching = screens.filter(({ pattern }) => matchesRoutePattern(pathname, pattern))
   // Expo Router prefers a fixed route over a catch-all one.
@@ -53,4 +63,10 @@ export async function preloadBootRoutes(pathname: string): Promise<void> {
     ...layouts.map((preload) => preload()),
     ...(fixed.length > 0 ? fixed : matching).map(({ preload }) => preload())
   ])
+}
+
+export function unloadedScreens(patterns: readonly string[]) {
+  return patterns.flatMap((pattern) =>
+    screens.filter((screen) => screen.pattern === pattern && !screen.isLoaded())
+  )
 }

@@ -7,7 +7,7 @@ import type { PRRefreshErrorType as PRRefreshUpstreamErrorType } from '#shared/g
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type ChecksPanelErrorCopy = { title: string; description: string }
+type ChecksPanelErrorCopy = { title: string; description: string }
 
 /** Attribute outages to GitHub; return null for actionable auth/permission/unknown errors so callers retain generic copy. */
 export function getGitHubUnavailableEmptyStateCopy(
