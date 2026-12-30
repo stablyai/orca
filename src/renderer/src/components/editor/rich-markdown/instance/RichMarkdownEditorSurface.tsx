@@ -58,6 +58,7 @@ type RichMarkdownEditorSurfaceProps = {
   scrollContainerCallbackRef: (node: HTMLDivElement | null) => void
   headerSlot?: React.ReactNode
   pageStartersSlot?: React.ReactNode
+  hasPageStarters?: boolean
   reviewRailExpanded: boolean
   reviewRailVisible: boolean
   notePositions: RichMarkdownReviewNotePosition[]
@@ -152,6 +153,7 @@ export function RichMarkdownEditorSurface({
   scrollContainerCallbackRef,
   headerSlot,
   pageStartersSlot,
+  hasPageStarters = false,
   reviewRailExpanded,
   reviewRailVisible,
   notePositions,
@@ -227,6 +229,7 @@ export function RichMarkdownEditorSurface({
         onFocusLeave={onFocusLeave}
         scrollContainerRef={scrollContainerRef}
         reviewRailExpanded={reviewRailExpanded}
+        hasPageStarters={Boolean(pageStartersSlot && hasPageStarters)}
         annotationPopoverFrom={annotationPopover?.from}
       >
         <RichMarkdownToolbar
@@ -243,9 +246,7 @@ export function RichMarkdownEditorSurface({
             className="relative h-full overflow-auto scrollbar-editor has-[.katex]:translate-0 [overflow-anchor:none]"
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
-              const hasStarters = !!event.currentTarget.querySelector(
-                '[data-rich-markdown-page-starters]'
-              )
+              const hasStarters = Boolean(pageStartersSlot && hasPageStarters)
               if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor, hasStarters)) {
                 return
               }

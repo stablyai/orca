@@ -25,7 +25,7 @@ export const RICH_MARKDOWN_PAGE_STARTERS: readonly {
   {
     id: 'project-tracker',
     markdown:
-      '## 🔴 Needs immediate attention\n\n- Communication systems test for launch\n\n## ⛰️ Milestones\n\n| Milestone | Status |\n| --- | --- |\n| [ ] Project brief | Complete |\n| [ ] Prototype review | In progress |\n| [ ] Launch readiness | Upcoming |\n\n## ✅ Tasks\n\n| Task | Owner | Status |\n| --- | --- |\n| [ ] Confirm scope | Product | Done |\n| [ ] Review designs | Design | In progress |\n| [ ] Test the core flow | Engineering | Next |\n| [ ] Prepare launch notes | Marketing | Next |'
+      '## 🔴 Needs immediate attention\n\n- Communication systems test for launch\n\n## ⛰️ Milestones\n\n| Milestone | Status |\n| --- | --- |\n| [ ] Project brief | Complete |\n| [ ] Prototype review | In progress |\n| [ ] Launch readiness | Upcoming |\n\n## ✅ Tasks\n\n| Task | Owner | Status |\n| --- | --- | --- |\n| [ ] Confirm scope | Product | Done |\n| [ ] Review designs | Design | In progress |\n| [ ] Test the core flow | Engineering | Next |\n| [ ] Prepare launch notes | Marketing | Next |'
   },
   {
     id: 'weekly-update',
@@ -35,7 +35,7 @@ export const RICH_MARKDOWN_PAGE_STARTERS: readonly {
   {
     id: 'feedback-tracker',
     markdown:
-      '## 🔎 Top themes\n\n1. Make onboarding easier to follow\n2. Help people find the right resource\n3. Clarify what happens after sharing\n\n## 🗂️ Feedback register\n\n| Theme | Source | Next step |\n| --- | --- |\n| Onboarding | Research notes | Review the first-run flow |\n| Navigation | Team channel | Group related resources |\n| Sharing | Support email | Clarify confirmation copy |\n\n## 📝 Summary\n\nPeople need clearer guidance at key moments. Start with onboarding, then review navigation and sharing.\n\n## ▶️ Follow-ups\n\n- Schedule user interviews for next week'
+      '## 🔎 Top themes\n\n1. Make onboarding easier to follow\n2. Help people find the right resource\n3. Clarify what happens after sharing\n\n## 🗂️ Feedback register\n\n| Theme | Source | Next step |\n| --- | --- | --- |\n| Onboarding | Research notes | Review the first-run flow |\n| Navigation | Team channel | Group related resources |\n| Sharing | Support email | Clarify confirmation copy |\n\n## 📝 Summary\n\nPeople need clearer guidance at key moments. Start with onboarding, then review navigation and sharing.\n\n## ▶️ Follow-ups\n\n- Schedule user interviews for next week'
   }
 ]
 

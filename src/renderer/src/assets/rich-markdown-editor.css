@@ -595,13 +595,15 @@
   margin: 0.75em 0;
   overflow: visible;
 }
-.rich-markdown-editor-shell:has([data-rich-markdown-page-starters])
+.rich-markdown-editor-shell.has-rich-markdown-page-starters
   :is(.rich-markdown-editor-content, .rich-markdown-editor) {
   height: auto;
   min-height: auto;
   padding-bottom: 0;
 }
+/* Why: padding-top keeps the 12px gap constant whether or not a trailing p.is-body-empty blocks margin collapse. */
 .rich-markdown-page-starters {
+  padding-top: 12px;
   padding-bottom: 96px;
   user-select: none;
 }
@@ -609,7 +611,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 12px 0;
+  margin: 0 0 12px;
 }
 .rich-markdown-editor-shell .rich-markdown-editor.rich-markdown-page-starter-preview {
   padding: 0;

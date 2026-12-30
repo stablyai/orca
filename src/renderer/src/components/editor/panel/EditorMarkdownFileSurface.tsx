@@ -146,6 +146,7 @@ export function EditorMarkdownFileSurface({
               viewStateId={viewStateScopeId}
               content={editorContent}
               filePath={activeFile.filePath}
+              relativePath={activeFile.relativePath}
               worktreeId={activeFile.worktreeId}
               externalSshTargetId={activeFile.externalSshTargetId}
               runtimeEnvironmentId={activeFile.runtimeEnvironmentId}

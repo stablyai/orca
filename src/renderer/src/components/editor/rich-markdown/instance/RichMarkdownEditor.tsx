@@ -13,7 +13,10 @@ import { useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
 import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
 import { RichMarkdownEditorSurface } from './RichMarkdownEditorSurface'
-import { RichMarkdownPageStarters } from './RichMarkdownPageStarters'
+import {
+  RichMarkdownPageStarters,
+  useRichMarkdownPageStartersVisible
+} from './RichMarkdownPageStarters'
 import { useRichMarkdownEditorInstance } from './useRichMarkdownEditorInstance'
 import { useRichMarkdownMenuController } from '../commands/useRichMarkdownMenuController'
 import { useRichMarkdownProgrammaticSync } from './useRichMarkdownProgrammaticSync'
@@ -44,6 +47,7 @@ export default function RichMarkdownEditor({
   viewStateId,
   content,
   filePath,
+  relativePath,
   worktreeId,
   externalSshTargetId,
   runtimeEnvironmentId,
@@ -263,6 +267,7 @@ export default function RichMarkdownEditor({
     selector: (snapshot) =>
       getSelectedHtmlSuperscriptLinkStatus(snapshot.editor, htmlSuperscriptLinkContext)
   })
+  const pageStartersVisible = useRichMarkdownPageStartersVisible(editor, pageTitleMode)
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
   useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
@@ -359,12 +364,14 @@ export default function RichMarkdownEditor({
       scrollContainerRef={scrollContainerRef}
       scrollContainerCallbackRef={bindContainer}
       headerSlot={headerSlot}
+      hasPageStarters={pageStartersVisible}
       pageStartersSlot={
         pageTitleMode ? (
           <RichMarkdownPageStarters
             editor={editor}
             codec={codec}
-            owner={{ ...fileOwner, fileId, operationProvenance }}
+            visible={pageStartersVisible}
+            owner={{ ...fileOwner, fileId, relativePath, operationProvenance }}
             flushPendingSerialization={flushPendingSerialization}
             onApplyRawMarkdownDocument={onApplyRawMarkdownDocument}
           />

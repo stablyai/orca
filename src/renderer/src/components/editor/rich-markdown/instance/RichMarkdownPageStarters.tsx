@@ -4,6 +4,7 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import { CalendarDays, ChartColumn, Ellipsis, ListTodo, MessageSquareText } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -13,6 +14,7 @@ import * as docTemplates from '@/lib/editor/markdown/documents/markdown-document
 import { requestMarkdownTemplateSelection } from '@/lib/editor/markdown/documents/markdown-template-picker-request'
 import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import { getCachedMarkdownRichModeEligibility } from '../../markdown/render-mode/markdown-rich-mode-eligibility-cache'
+import { getUntitledFileRoot } from '../../panel/untitled-rename/untitled-file-rename-path'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { TABLE_CELL_CHECKBOX_NODE } from '../tables/rich-markdown-cell-checkbox'
 import { isEmptyPageBodyForStarters } from '../schema/rich-markdown-placeholder'
@@ -22,9 +24,11 @@ type StarterId = pageTemplates.RichMarkdownPageStarterId
 type Props = {
   editor: Editor | null
   codec: RichMarkdownEditorCodec
+  visible?: boolean
   owner: Parameters<typeof getEditorFileReadContext>[1] & {
     fileId: string
     filePath: string
+    relativePath?: string
     worktreeRoot: string | null
   }
   flushPendingSerialization: () => boolean
@@ -45,10 +49,41 @@ const BTN = {
   variant: 'outline-muted' as const,
   onMouseDown: (e: React.MouseEvent): void => e.preventDefault()
 }
-const isEditorReady = (ed: Editor | null): ed is Editor =>
+const isRichMarkdownPageStartersReady = (ed: Editor | null): ed is Editor =>
   Boolean(
     ed && !ed.isDestroyed && ed.isEditable && isEmptyPageBodyForStarters(ed.state.doc, ed.state)
   )
+
+// Subscribe only when enabled so ordinary documents pay zero editor-state overhead.
+export function useRichMarkdownPageStartersVisible(
+  editor: Editor | null,
+  enabled: boolean
+): boolean {
+  return (
+    useEditorState({
+      editor: enabled ? editor : null,
+      selector: ({ editor: e }) => isRichMarkdownPageStartersReady(e)
+    }) === true
+  )
+}
+
+export function resolveRichMarkdownPageTemplateRoot(owner: {
+  filePath: string
+  relativePath?: string
+  worktreeRoot: string | null
+}): string | null {
+  if (owner.worktreeRoot?.trim()) {
+    return owner.worktreeRoot
+  }
+  if (!owner.filePath.trim() || (!owner.filePath.includes('/') && !owner.filePath.includes('\\'))) {
+    return null
+  }
+  const root = getUntitledFileRoot(
+    { filePath: owner.filePath, relativePath: owner.relativePath ?? '' },
+    owner.worktreeRoot
+  ).trim()
+  return root || null
+}
 
 function renderPreviewNode(node: JSONContent, key: number): React.ReactNode {
   const kids = node.content?.map(renderPreviewNode)
@@ -76,33 +111,55 @@ function renderPreviewNode(node: JSONContent, key: number): React.ReactNode {
 export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null {
   const { editor, codec, owner } = props
   const t = useTranslate()
-  const visible = useEditorState({ editor, selector: ({ editor: e }) => isEditorReady(e) }) === true
+  const derivedVisible = useRichMarkdownPageStartersVisible(editor, props.visible === undefined)
+  const visible = props.visible ?? derivedVisible
   const [previewId, setPreviewId] = useState<StarterId | null>(null)
   const [loaded, setLoaded] = useState<[string, docTemplates.MarkdownDocumentTemplate[]]>()
-  const key = `${owner.worktreeId}\0${owner.worktreeRoot ?? ''}\0${owner.runtimeEnvironmentId ?? ''}\0${owner.externalSshTargetId ?? ''}`
-  const refs = useRef({ mounted: true, picking: false, key, owner })
+  const templateRoot = resolveRichMarkdownPageTemplateRoot(owner)
+  const key = `${owner.worktreeId}\0${templateRoot ?? ''}\0${owner.runtimeEnvironmentId ?? ''}\0${owner.externalSshTargetId ?? ''}`
+  const refs = useRef({ mounted: true, picking: false, key, owner, templateRoot })
 
-  useLayoutEffect(() => void Object.assign(refs.current, { key, owner }))
+  useLayoutEffect(() => void Object.assign(refs.current, { key, owner, templateRoot }))
+  // Clear hover previews when the starter row hides or the user edits the document.
+  useEffect(() => {
+    if (!visible) {
+      if (previewId !== null) {
+        setPreviewId(null)
+      }
+      return
+    }
+    if (!previewId || !editor || editor.isDestroyed) {
+      return
+    }
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged || !isRichMarkdownPageStartersReady(editor)) {
+        setPreviewId(null)
+      }
+    }
+    editor.on('transaction', onTransaction)
+    return () => {
+      editor.off('transaction', onTransaction)
+    }
+  }, [editor, previewId, visible])
   // List workspace `.orca/templates` once per eligible page/owner; unavailable hosts quietly hide `…`.
   useEffect(() => {
     const state = refs.current
     state.mounted = true
-    const root = owner.worktreeRoot
-    if (root) {
+    if (templateRoot) {
       const done = (list: docTemplates.MarkdownDocumentTemplate[]) =>
         state.mounted && state.key === key && setLoaded([key, list])
-      const ctx = () => getEditorFileReadContext(useAppStore.getState(), state.owner, root)
+      const ctx = () => getEditorFileReadContext(useAppStore.getState(), state.owner, templateRoot)
       void Promise.resolve()
-        .then(() => docTemplates.listMarkdownDocumentTemplates(ctx(), root))
+        .then(() => docTemplates.listMarkdownDocumentTemplates(ctx(), templateRoot))
         .then(done, () => done([]))
     }
     return () => void (state.mounted = false)
-  }, [key, owner.worktreeRoot])
+  }, [key, templateRoot])
 
   const clear = () => setPreviewId(null)
   const moreLabel = t('editor.richMarkdown.page.moreTemplates', 'More templates')
-  const templates = owner.worktreeRoot && loaded?.[0] === key ? loaded[1] : []
-  const preview = pageTemplates.getStarterPreviewDocument(editor, previewId)
+  const templates = templateRoot && loaded?.[0] === key ? loaded[1] : []
+  const preview = visible ? pageTemplates.getStarterPreviewDocument(editor, previewId) : null
   const labels = [
     t('editor.richMarkdown.page.starterTodo', 'To-do list'),
     t('editor.richMarkdown.page.starterTracker', 'Project tracker'),
@@ -114,7 +171,7 @@ export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null
       refs.current.mounted &&
       refs.current.key === key &&
       refs.current.owner.fileId === owner.fileId &&
-      isEditorReady(editor) &&
+      isRichMarkdownPageStartersReady(editor) &&
       useAppStore
         .getState()
         .openFiles.some((f) => f.id === owner.fileId && f.worktreeId === owner.worktreeId)
@@ -130,7 +187,7 @@ export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null
         return
       }
       const cur = refs.current.owner
-      const ctx = getEditorFileReadContext(useAppStore.getState(), cur, cur.worktreeRoot)
+      const ctx = getEditorFileReadContext(useAppStore.getState(), cur, refs.current.templateRoot)
       const raw = await docTemplates.readMarkdownDocumentTemplateContent(ctx, sel.template)
       const typed = editor!.state.doc.firstChild?.textContent.trim() ?? ''
       const filename = basename(cur.filePath)
@@ -173,7 +230,7 @@ export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null
               onBlur={() => setPreviewId((c) => (c === s.id ? null : c))}
               onClick={() => {
                 clear()
-                if (isEditorReady(editor)) {
+                if (isRichMarkdownPageStartersReady(editor)) {
                   pageTemplates.insertStarterMarkdownIntoEditor(editor, codec, s.markdown)
                 }
               }}
@@ -184,18 +241,26 @@ export function RichMarkdownPageStarters(props: Props): React.JSX.Element | null
           )
         })}
         {templates.length > 0 && (
-          <Button
-            {...BTN}
-            size="icon-toolbar"
-            aria-label={moreLabel}
-            title={moreLabel}
-            data-page-starter-more
-            onMouseEnter={clear}
-            onFocus={clear}
-            onClick={openWorkspacePicker}
-          >
-            <Ellipsis className="size-3.5" />
-          </Button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  {...BTN}
+                  size="icon-toolbar"
+                  aria-label={moreLabel}
+                  data-page-starter-more
+                  onMouseEnter={clear}
+                  onFocus={clear}
+                  onClick={openWorkspacePicker}
+                >
+                  <Ellipsis className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={4}>
+                {moreLabel}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         )}
       </div>
       {preview?.content && (

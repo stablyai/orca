@@ -8,6 +8,7 @@ export type RichMarkdownEditorProps = {
   viewStateId: string
   content: string
   filePath: string
+  relativePath?: string
   worktreeId: string
   externalSshTargetId?: string
   runtimeEnvironmentId?: string | null
