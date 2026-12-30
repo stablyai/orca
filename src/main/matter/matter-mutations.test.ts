@@ -508,6 +508,27 @@ describe('Matter write-back RPC', () => {
     }
   })
 
+  it('skips setAssignees when the pre-write detail read fails instead of writing blind', async () => {
+    const state: FakeMatter = assignedState(['u1'])
+    withFake(state)
+    vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
+      const method = String(url).split('/api/')[1]
+      if (method === 'matterIssues/get') {
+        return jsonResponse({ ok: false, error: { code: 'http/unreachable', message: 'offline' } })
+      }
+      return fakeFetch(state)(url, init)
+    })
+    const result = await setMatterIssueAssignees(settings, {
+      issueId: 'ISS-1',
+      memberIds: ['u2']
+    })
+    expect(result).toMatchObject({ ok: false, errorCode: 'matter.requestFailed' })
+    expect(state.assignees.get('ISS-1')).toEqual(['u1'])
+    expect(
+      state.requests.some((entry) => recordOf(entry)['method'] === 'matterIssues/setAssignees')
+    ).toBe(false)
+  })
+
   it('keeps the request timeout armed through the response body read', async () => {
     vi.stubGlobal('fetch', async (_url: string | URL | Request, init?: RequestInit) => {
       const signal = init?.signal
@@ -539,6 +560,49 @@ describe('Matter write-back RPC', () => {
       patch: { title: 'Stale' }
     })
     expect(result).toMatchObject({ ok: false, errorCode: 'matter.conflict' })
+  })
+
+  it('keeps the stored URL and token unchanged when testConnection fails for a new URL', async () => {
+    const state: FakeMatter = newState()
+    withFake(state)
+    let store: { matterBaseUrl: string; matterToken: string } = {
+      matterBaseUrl: 'http://old.matter.local:3211',
+      matterToken: 'old-token'
+    }
+    const runtime = {
+      parts: {
+        host: {
+          store: {
+            getSettings: () => store,
+            updateSettings: (patch: Partial<typeof store>) => {
+              store = { ...store, ...patch }
+              return store
+            }
+          }
+        }
+      }
+    }
+    vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
+      const method = String(url).split('/api/')[1]
+      if (method === 'matterIdentity/whoami') {
+        return jsonResponse({
+          ok: false,
+          error: { code: 'identity/unauthorized', message: 'bad token' }
+        })
+      }
+      return fakeFetch(state)(url, init)
+    })
+    const handler = method('matter.testConnection').handler
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes the handler directly with a minimal runtime stub, as other method tests do.
+    const result = await (handler as (p: unknown, ctx: unknown) => Promise<unknown>)(
+      { baseUrl: 'http://new.matter.local:3211', token: 'new-token' },
+      { runtime, caller: { kind: 'desktop' } }
+    )
+    expect(result).toMatchObject({ ok: false, errorCode: 'matter.notAuthorized' })
+    expect(store).toEqual({
+      matterBaseUrl: 'http://old.matter.local:3211',
+      matterToken: 'old-token'
+    })
   })
 
   it('routes a single write to the configured Matter service', async () => {

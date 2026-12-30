@@ -6,6 +6,7 @@ import { buildSmartWorkspaceSourceRows } from './smart-workspace-source-results'
 function githubItem(index: number): GitHubWorkItem {
   return {
     id: `issue:${index}`,
+    repoId: 'repo-1',
     type: 'issue',
     number: index,
     title: `Issue ${index}`,

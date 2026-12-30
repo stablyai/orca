@@ -20,13 +20,18 @@ export function useSmartWorkspaceMatterSearch(
     setMatterIssues,
     setMatterLoading
   } = foundation
-  const query = mode === 'matter' || mode === 'smart' ? value.trim() || debouncedQuery.trim() : ''
+  const searchableMode = mode === 'smart' || mode === 'matter'
+  const query = searchableMode ? value.trim() || debouncedQuery.trim() : ''
   const scope = useMemo(
     () =>
-      matterSourceContext && matterStatus?.connected && matterAvailable && !textOnly
+      searchableMode &&
+      matterSourceContext &&
+      matterStatus?.connected &&
+      matterAvailable &&
+      !textOnly
         ? { query, contextKey: matterSourceContext.hostId }
         : null,
-    [matterSourceContext, matterStatus?.connected, matterAvailable, textOnly, query]
+    [matterSourceContext, matterStatus?.connected, matterAvailable, searchableMode, textOnly, query]
   )
   const { setFailed: setMatterFailed, revision, failed, retry } = useSourceSearchRecovery(scope)
   useEffect(() => {

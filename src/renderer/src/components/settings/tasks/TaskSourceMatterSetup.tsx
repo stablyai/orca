@@ -19,16 +19,10 @@ type MatterSetupProps = ConnectStepProps & {
 
 type MatterConnectOutcome = { ok: true } | { ok: false; error: string }
 
-async function connectMatter(
-  baseUrl: string,
-  previousBaseUrl: string,
-  token: string,
-  updateSettings: typeof appStoreActions.updateSettings
-): Promise<MatterConnectOutcome> {
+async function connectMatter(baseUrl: string, token: string): Promise<MatterConnectOutcome> {
   try {
-    if (baseUrl.trim() !== previousBaseUrl) {
-      await updateSettings({ matterBaseUrl: baseUrl.trim() })
-    }
+    // testConnection saves base URL + token itself only after Matter accepts them, so a failed
+    // test never pairs a new URL with the previously stored token.
     const result = await matterTestConnection({ baseUrl: baseUrl.trim(), token })
     return result.ok ? { ok: true } : { ok: false, error: result.error }
   } catch (caught) {
@@ -48,7 +42,6 @@ async function disconnectMatter(): Promise<MatterConnectOutcome> {
 
 export function MatterSetupSteps(props: MatterSetupProps): React.JSX.Element {
   const t = useTranslate()
-  const updateSettings = appStoreActions.updateSettings
   const [baseUrl, setBaseUrl] = useState(props.baseUrl)
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,13 +49,14 @@ export function MatterSetupSteps(props: MatterSetupProps): React.JSX.Element {
   const saveAndTest = async (): Promise<void> => {
     setBusy(true)
     setError(null)
-    const outcome = await connectMatter(baseUrl, props.baseUrl, token, updateSettings)
+    const outcome = await connectMatter(baseUrl, token)
     setBusy(false)
     if (!outcome.ok) {
       setError(outcome.error)
       return
     }
     setToken('')
+    appStoreActions.invalidateMatterStatus()
     toast.success(t('taskProviders.matter.connected', 'Connected to Matter'))
     props.onChanged()
   }

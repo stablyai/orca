@@ -46,3 +46,26 @@ it('reconciles only the saved section so unsaved drafts in other sections surviv
   act(() => result.current.reconcileContent(savedContent))
   expect(result.current.md).toBe('server body')
 })
+
+it('keeps a separate base revision per section so another section save cannot advance it', () => {
+  const { result } = renderHook(() => useMatterIssueDraft(issue))
+  expect(result.current.fieldsBaseRev).toBe(3)
+  expect(result.current.statusBaseRev).toBe(3)
+  expect(result.current.contentBaseRev).toBe(2)
+
+  // Saving fields advances only the fields base rev; content stays on the revision its draft came from.
+  act(() => result.current.reconcileFields({ ...issue, rev: 4, contentRev: 3 }))
+  expect(result.current.fieldsBaseRev).toBe(4)
+  expect(result.current.statusBaseRev).toBe(3)
+  expect(result.current.contentBaseRev).toBe(2)
+
+  // Saving content advances only contentRev; fields base stays as opened.
+  act(() => result.current.reconcileContent({ ...issue, contentRev: 4 }))
+  expect(result.current.contentBaseRev).toBe(4)
+  expect(result.current.fieldsBaseRev).toBe(4)
+  expect(result.current.statusBaseRev).toBe(3)
+
+  // Saving status advances the status base only.
+  act(() => result.current.reconcileStatus({ ...issue, rev: 5 }))
+  expect(result.current.statusBaseRev).toBe(5)
+})

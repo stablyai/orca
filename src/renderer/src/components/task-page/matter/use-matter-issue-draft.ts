@@ -32,6 +32,11 @@ export function useMatterIssueDraft(issue: MatterIssue) {
   const [status, setStatus] = useState(issue.status)
   const [md, setMd] = useState(issue.md ?? '')
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>(issue.assignees)
+  // Each section saves against the revision its draft was opened/edited from; another section's
+  // save never advances this base, so a stale draft conflicts instead of overwriting a teammate.
+  const [fieldsBaseRev, setFieldsBaseRev] = useState(issue.rev)
+  const [statusBaseRev, setStatusBaseRev] = useState(issue.rev)
+  const [contentBaseRev, setContentBaseRev] = useState(issue.contentRev)
   const fieldsDirty =
     title.trim() !== issue.title ||
     issueType !== issue.issueType ||
@@ -58,14 +63,17 @@ export function useMatterIssueDraft(issue: MatterIssue) {
     setAreas(joinMatterList(saved.areas))
     setStartDate(saved.startDate ?? '')
     setDueDate(saved.dueDate ?? '')
+    setFieldsBaseRev(saved.rev)
   }
 
   const reconcileContent = (saved: MatterIssue): void => {
     setMd(saved.md ?? '')
+    setContentBaseRev(saved.contentRev)
   }
 
   const reconcileStatus = (saved: MatterIssue): void => {
     setStatus(saved.status)
+    setStatusBaseRev(saved.rev)
   }
 
   const reconcileAssignees = (saved: MatterIssue): void => {
@@ -111,6 +119,9 @@ export function useMatterIssueDraft(issue: MatterIssue) {
     contentDirty,
     statusDirty,
     assigneesDirty,
+    fieldsBaseRev,
+    statusBaseRev,
+    contentBaseRev,
     toggleAssignee,
     buildFieldsPatch,
     reconcileFields,

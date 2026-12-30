@@ -440,8 +440,9 @@ export async function setMatterIssueAssignees(
   }
   try {
     const members = await client.listMembers().catch(() => [])
-    // Keep the pre-write detail so a failed post-write re-read still returns a complete issue.
-    const before = await client.getIssue(input.issueId).catch(() => null)
+    // Read before writing: a failed pre-read skips the write instead of returning a synthetic issue
+    // (and gives the post-write re-read a complete snapshot to fall back on).
+    const before = await client.getIssue(input.issueId)
     const memberIds = await client.setAssignees({
       issueId: input.issueId,
       memberIds: input.memberIds.filter((id) => typeof id === 'string' && id.trim().length > 0)
@@ -449,9 +450,7 @@ export async function setMatterIssueAssignees(
     const memberNames = memberNameMap(members)
     // The write already succeeded; a failed detail re-read must not report it as failed.
     const detail = (await client.getIssue(input.issueId).catch(() => null)) ?? before
-    const issue = detail
-      ? mapMatterIssue(detail.issue, { baseUrl: client.baseUrl, memberNames })
-      : mapMatterIssue({ id: input.issueId }, { baseUrl: client.baseUrl, memberNames })
+    const issue = mapMatterIssue(detail.issue, { baseUrl: client.baseUrl, memberNames })
     issue.assignees = memberIds
     issue.assigneeNames = memberIds.flatMap((id) => {
       const name = memberNames.get(id)

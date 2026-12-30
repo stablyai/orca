@@ -8,7 +8,7 @@ import type {
   TaskSourceHostAvailability
 } from './source-selection/task-source-context-summary'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getTaskSourceHostAvailabilityForHost } from './task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 import { getRepoBackedProviderAvailability } from '@/components/task-page/source-selection/task-source-provider-availability'

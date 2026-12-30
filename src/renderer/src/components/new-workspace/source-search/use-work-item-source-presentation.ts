@@ -204,7 +204,7 @@ export function useWorkItemSourcePresentation(
   const isQueryStale =
     !linearUrlIntentOwnsInput && trimmedValue.length > 0 && trimmedDebouncedQuery !== trimmedValue
   // Why: unambiguous refs highlight their source row instead of the typed-text fallback.
-  const sourceIntent = useMemo<'github' | 'gitlab' | 'linear' | 'jira' | 'matter' | null>(() => {
+  const sourceIntent = useMemo<'github' | 'gitlab' | 'linear' | 'jira' | null>(() => {
     if (!isSmartWorkspaceSourceQueryWithinLimit(value)) {
       return null
     }
@@ -214,9 +214,6 @@ export function useWorkItemSourcePresentation(
     }
     if (jiraSource.intent) {
       return 'jira'
-    }
-    if (matterAvailable && mode === 'matter' && rows.some((row) => row.kind === 'matter')) {
-      return 'matter'
     }
     if (/^#\d+$/.test(trimmed) || githubUrlIntent !== null) {
       return 'github'
@@ -237,7 +234,7 @@ export function useWorkItemSourcePresentation(
       }
     }
     return null
-  }, [githubUrlIntent, jiraSource.intent, linearAvailable, matterAvailable, mode, rows, value])
+  }, [githubUrlIntent, jiraSource.intent, linearAvailable, rows, value])
   // Why: a slow host status read must not let Enter accept a pasted Linear URL as plain text.
   const unresolvedLinearUrlIntent =
     linearUrlIntentOwnsInput &&
@@ -274,7 +271,7 @@ export function useWorkItemSourcePresentation(
       branchesLoading ||
       visibleLinearLoading ||
       jiraLoading ||
-      matterLoading ||
+      (matterLoading && (mode === 'smart' || mode === 'matter')) ||
       (mode === 'jira' && !foundation.disabled && !foundation.jiraConnection.loaded)
   // Why: only spin on first load, not refreshes with retained rows.
   const showSearchSpinner = loading && searchResultRows.length === 0

@@ -81,22 +81,20 @@ export function useMatterIssueMutations(args: {
   )
 
   const saveFields = useCallback(
-    (issue: MatterIssue, patch: MatterFieldPatchInput) =>
-      mutate(() => matterUpdateIssue({ issueId: issue.id, baseRev: issue.rev, patch }, context)),
+    (issue: MatterIssue, baseRev: number, patch: MatterFieldPatchInput) =>
+      mutate(() => matterUpdateIssue({ issueId: issue.id, baseRev, patch }, context)),
     [context, mutate]
   )
 
   const saveContent = useCallback(
-    (issue: MatterIssue, md: string) =>
-      mutate(() =>
-        matterUpdateContent({ issueId: issue.id, baseContentRev: issue.contentRev, md }, context)
-      ),
+    (issue: MatterIssue, baseContentRev: number, md: string) =>
+      mutate(() => matterUpdateContent({ issueId: issue.id, baseContentRev, md }, context)),
     [context, mutate]
   )
 
   const saveStatus = useCallback(
-    (issue: MatterIssue, status: string) =>
-      mutate(() => matterSetStatus({ issueId: issue.id, baseRev: issue.rev, status }, context)),
+    (issue: MatterIssue, baseRev: number, status: string) =>
+      mutate(() => matterSetStatus({ issueId: issue.id, baseRev, status }, context)),
     [context, mutate]
   )
 

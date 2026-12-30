@@ -38,9 +38,9 @@ function MatterDetail({
   saving: boolean
   mutationError: string | null
   onClearMutationError: () => void
-  onSaveFields: (patch: MatterFieldPatch) => Promise<MatterIssue | null>
-  onSaveContent: (md: string) => Promise<MatterIssue | null>
-  onSaveStatus: (status: string) => Promise<MatterIssue | null>
+  onSaveFields: (patch: MatterFieldPatch, baseRev: number) => Promise<MatterIssue | null>
+  onSaveContent: (md: string, baseContentRev: number) => Promise<MatterIssue | null>
+  onSaveStatus: (status: string, baseRev: number) => Promise<MatterIssue | null>
   onSaveAssignees: (memberIds: string[]) => Promise<MatterIssue | null>
   onBack: () => void
   onUse: (issue: MatterIssue) => void
@@ -408,9 +408,9 @@ export function TaskPageMatterContent({
         saving={saving}
         mutationError={mutationError}
         onClearMutationError={clearMutationError}
-        onSaveFields={(patch) => saveFields(detail.issue, patch)}
-        onSaveContent={(md) => saveContent(detail.issue, md)}
-        onSaveStatus={(status) => saveStatus(detail.issue, status)}
+        onSaveFields={(patch, baseRev) => saveFields(detail.issue, baseRev, patch)}
+        onSaveContent={(md, baseContentRev) => saveContent(detail.issue, baseContentRev, md)}
+        onSaveStatus={(status, baseRev) => saveStatus(detail.issue, baseRev, status)}
         onSaveAssignees={(memberIds) => saveAssignees(detail.issue, memberIds)}
         onBack={() => setSelectedIssueId(null)}
         onUse={handleUseMatterItem}

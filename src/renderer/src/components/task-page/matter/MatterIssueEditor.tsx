@@ -40,9 +40,9 @@ export function MatterIssueEditor({
   issue: MatterIssue
   members: readonly MatterMember[]
   saving: boolean
-  onSaveFields: (patch: MatterFieldPatch) => Promise<MatterIssue | null>
-  onSaveContent: (md: string) => Promise<MatterIssue | null>
-  onSaveStatus: (status: string) => Promise<MatterIssue | null>
+  onSaveFields: (patch: MatterFieldPatch, baseRev: number) => Promise<MatterIssue | null>
+  onSaveContent: (md: string, baseContentRev: number) => Promise<MatterIssue | null>
+  onSaveStatus: (status: string, baseRev: number) => Promise<MatterIssue | null>
   onSaveAssignees: (memberIds: string[]) => Promise<MatterIssue | null>
   onCancel: () => void
 }): React.JSX.Element {
@@ -58,6 +58,9 @@ export function MatterIssueEditor({
     contentDirty,
     assigneesDirty,
     toggleAssignee,
+    fieldsBaseRev,
+    statusBaseRev,
+    contentBaseRev,
     buildFieldsPatch,
     reconcileFields,
     reconcileContent,
@@ -69,13 +72,13 @@ export function MatterIssueEditor({
     if (!patch) {
       return
     }
-    const saved = await onSaveFields(patch)
+    const saved = await onSaveFields(patch, fieldsBaseRev)
     if (saved) {
       reconcileFields(saved)
     }
   }
   const saveStatus = async (): Promise<void> => {
-    const saved = await onSaveStatus(draft.status)
+    const saved = await onSaveStatus(draft.status, statusBaseRev)
     if (saved) {
       reconcileStatus(saved)
     }
@@ -87,7 +90,7 @@ export function MatterIssueEditor({
     }
   }
   const saveContent = async (): Promise<void> => {
-    const saved = await onSaveContent(md)
+    const saved = await onSaveContent(md, contentBaseRev)
     if (saved) {
       reconcileContent(saved)
     }
