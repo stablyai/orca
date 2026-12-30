@@ -15,6 +15,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
+import { useClientState } from '../query/host-mutation'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { useHostEventRouter } from '../query/host-event-router'
 import { hostQueryKey, type HostQueryTarget } from '../query/host-query-key'
@@ -122,7 +123,7 @@ export function useAutomationCatalog(
   // The automation of the last action; null for one not created yet.
   const [actedOn, setActedOn] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [connected, setConnected] = useState(client?.getState() === 'connected')
+  const connected = useClientState(client) === 'connected'
   const latestClient = useRef(client)
   useLayoutEffect(() => {
     latestClient.current = client
@@ -138,10 +139,8 @@ export function useAutomationCatalog(
 
   useEffect(() => {
     mounted.current = true
-    setConnected(client?.getState() === 'connected')
     const stopState = client?.onStateChange(() => {
       epoch.current++
-      setConnected(client.getState() === 'connected')
     })
     return () => {
       mounted.current = false
@@ -193,6 +192,37 @@ export function useAutomationCatalog(
     [client, queryClient, queryKey, tapKey, setActionWarning]
   )
 
+  /** Sends a write and hands its answer to `accept`; resolves to why it failed, null once saved or the
+   *  screen is gone. */
+  async function send<T>(
+    action: (port: RpcClient, current: () => boolean) => Promise<T>,
+    accept: (value: T) => void
+  ): Promise<ActionWarning | null> {
+    if (!client) {
+      return { failure: new Error('Disconnected') }
+    }
+    const at = epoch.current
+    const generation = client.getGeneration?.()
+    const current = () =>
+      mounted.current &&
+      latestClient.current === client &&
+      at === epoch.current &&
+      generation === client.getGeneration?.()
+    try {
+      const value = await action(client, current)
+      if (current()) {
+        accept(value)
+        return null
+      }
+      return mounted.current ? OUTCOME_UNKNOWN : null
+    } catch (failure) {
+      return current() ? { failure } : mounted.current ? OUTCOME_UNKNOWN : null
+    } finally {
+      // Replaces any list read sent before the write, which would land over the accepted rows.
+      void queryClient.refetchQueries({ queryKey, exact: true })
+    }
+  }
+
   async function perform<T>(
     automationId: string | null,
     action: (port: RpcClient, current: () => boolean) => Promise<T>,
@@ -205,35 +235,18 @@ export function useAutomationCatalog(
     setBusy(true)
     setActedOn(automationId)
     setActionWarning(null)
-    const at = epoch.current
-    const generation = client.getGeneration?.()
-    const current = () =>
-      mounted.current &&
-      latestClient.current === client &&
-      at === epoch.current &&
-      generation === client.getGeneration?.()
-    try {
-      const value = await action(client, current)
-      if (current()) {
-        accept(value)
-      } else if (mounted.current) {
-        setActionWarning(OUTCOME_UNKNOWN)
+    const warning = await send(action, accept)
+    locked.current = false
+    if (!mounted.current) {
+      return
+    }
+    setBusy(false)
+    if (warning) {
+      // An unknown outcome may have landed, so only a known failure buzzes.
+      if (warning !== OUTCOME_UNKNOWN) {
+        triggerError()
       }
-    } catch (failure) {
-      if (mounted.current) {
-        // An unknown outcome may have landed, so only a known failure buzzes.
-        if (current()) {
-          triggerError()
-        }
-        setActionWarning(current() ? { failure } : OUTCOME_UNKNOWN)
-      }
-    } finally {
-      locked.current = false
-      // Replaces any list read sent before the write, which would land over the accepted rows.
-      void queryClient.refetchQueries({ queryKey, exact: true })
-      if (mounted.current) {
-        setBusy(false)
-      }
+      setActionWarning(warning)
     }
   }
   // Reads while disconnected fail fast; the screen already says it is offline.
@@ -284,6 +297,7 @@ export function useAutomationCatalog(
       )
     },
     refresh,
+    send,
     perform
   }
 }

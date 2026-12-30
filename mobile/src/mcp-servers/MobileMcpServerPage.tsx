@@ -216,8 +216,8 @@ export function MobileMcpServerPage(props: {
       />
       {server.transport === 'command' ? (
         <McpServerSharedProcessSection
-          server={server}
-          disabled={locked || actions.sharedBusy}
+          on={actions.sharedOn(server)}
+          disabled={locked}
           onChange={(shared) => actions.setShared(server, shared)}
         />
       ) : null}
