@@ -18,16 +18,32 @@ import type { ThreadsListResult } from '#shared/threads/thread-wire'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  endThreadSnoozeOnNews,
+  markThreadsSeen,
+  setThreadNotificationSnooze,
+  SNOOZE_NEWS_STANDS_MS,
+  standingRequests,
+  threadSnoozes
+} from '../push/notifications/thread-notification-snoozes'
 import { contentSnapshotId } from '../rpc/workspace-client-views/content-snapshot-id'
+import { jsonWithoutCountdowns } from '../rpc/workspace-client-views/worktree-catalog-snapshot'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
+import type { RuntimeWorktreeAgentSource } from '../workspaces/process-listing/runtime-worktree-agent-source'
 import {
   buildRuntimeWorktreeSummaryPathIndex,
   createRuntimeWorktreePsSummaryLookup
 } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { closedThreads } from './closed-thread-list'
-import { openThreadIdentity } from './open-thread-states'
+import {
+  openThreadIdentity,
+  openThreadState,
+  runningPanes,
+  withChatFacts
+} from './open-thread-states'
 import { ThreadRecordStore } from './thread-record-store'
 import type { Threads, ThreadsDeps } from './threads-contract'
+import { threadsAskedByWorker } from './worker-questions'
 
 const MAX_TITLE_CHARS = 200
 
@@ -56,6 +72,9 @@ export class ThreadsPart implements Threads {
   private readonly store: ThreadRecordStore
   /** By pane: a tab takes its name with it when it closes, before its agent's row goes. */
   private readonly lastSeen = new Map<string, { title: string | null; worker: boolean }>()
+  private readonly waiting = new Map<string, NodeJS.Timeout>()
+  /** By pane: the questions and faults that have yet to stand, and since when. */
+  private readonly news = new Map<string, ReadonlyMap<string, number>>()
 
   constructor(private readonly deps: ThreadsDeps) {
     this.store = new ThreadRecordStore(deps.host)
@@ -75,13 +94,117 @@ export class ThreadsPart implements Threads {
     })
   }
 
+  openStates(
+    ...[rowSources, orchestration, worktrees]: Parameters<Threads['openStates']>
+  ): ReturnType<Threads['openStates']> {
+    const now = Date.now()
+    const running = runningPanes(rowSources, orchestration, now)
+    // A workspace a dispatch made is work of the thread that sent it, as on the desktop.
+    const dispatched = new Set(
+      worktrees.flatMap(({ id, orchestrationProvenance }) => (orchestrationProvenance ? [id] : []))
+    )
+    return (source: RuntimeWorktreeAgentSource) =>
+      dispatched.has(source.worktreeId ?? '')
+        ? undefined
+        : openThreadState(this.store, source, {
+            running: running.has(source.paneKey),
+            newsYetToStand: this.news.has(source.paneKey),
+            now
+          })
+  }
+
+  agentRowChanged(row: AgentStatusIpcPayload): void {
+    if (this.hasUnsettledNews(row)) {
+      this.lookAgain(row.paneKey)
+    }
+  }
+
+  /** Ends its own snooze, and that of a thread that started it, on news. Answers whether some has yet to stand. */
+  private hasUnsettledNews(row: AgentStatusIpcPayload): boolean {
+    const { store } = this.deps.host
+    const asks = row.state === 'waiting' || row.state === 'blocked'
+    if (!store || !(this.store.hasSnooze(row.paneKey) || (asks && this.store.hasSnoozes()))) {
+      return false
+    }
+    const facts = withChatFacts(row)
+    const known = this.news.get(row.paneKey)
+    const seenAt = (ids: readonly string[]) =>
+      Math.min(...ids.map((id) => known?.get(id) ?? Date.now()))
+    const pending = new Set(endThreadSnoozeOnNews(store, facts, seenAt))
+    const orchestration = asks ? this.orchestrationOf(row.paneKey) : undefined
+    const rows = threadSnoozes(store)
+    for (const { pane, revision, news } of threadsAskedByWorker(
+      facts,
+      orchestration,
+      (lead) => rows?.[lead]
+    )) {
+      if (Date.now() - seenAt(news) < SNOOZE_NEWS_STANDS_MS) {
+        news.forEach((id) => pending.add(id))
+      } else {
+        const change = { paneKey: pane, revision, snooze: null }
+        setThreadNotificationSnooze(store, change, { returnedAt: Date.now() })
+      }
+    }
+    if (pending.size === 0) {
+      this.news.delete(row.paneKey)
+      return false
+    }
+    this.news.set(row.paneKey, new Map([...pending].map((id) => [id, seenAt([id])])))
+    return true
+  }
+
+  /** The whole map is costly to rebuild, so it is read only for a chat or a terminal known as a worker. */
+  private orchestrationOf(pane: string) {
+    const { agents, bots } = this.deps
+    return chatPaneKeySessionId(pane) || agents.getAgentStatusOrchestrationContextForPaneKey(pane)
+      ? bots.agentOrchestrationByPaneKey()
+      : undefined
+  }
+
+  /** News ends a snooze only once it has stood as long as an alert would wait for it. */
+  private lookAgain(pane: string): void {
+    if (this.waiting.has(pane)) {
+      return
+    }
+    const oldest = Math.min(...(this.news.get(pane)?.values() ?? []), Date.now())
+    const timer = setTimeout(
+      () => {
+        this.waiting.delete(pane)
+        const [row] = this.deps.agents.readAgentStatusOfPanes([pane])
+        if (row) {
+          this.agentRowChanged(row)
+        }
+        // A timer can fire a little before the clock says so.
+      },
+      oldest + SNOOZE_NEWS_STANDS_MS + 50 - Date.now()
+    )
+    timer.unref()
+    this.waiting.set(pane, timer)
+  }
+
+  noteRead(paneKeys: readonly string[]): void {
+    if (this.deps.host.store) {
+      markThreadsSeen(this.deps.host.store, paneKeys)
+    }
+  }
+
+  standingRequests(paneKey: string): readonly string[] | undefined {
+    const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
+    return row && standingRequests(withChatFacts(row))
+  }
+
   /** Its row can outlive the tab, or go before this is told. */
   chatTabHidden(sessionId: string): void {
     const [row] = this.deps.agents.readAgentStatusOfPanes([chatPaneKey(sessionId)])
     const saved = row ? undefined : this.savedChat(sessionId)
     if (row) {
       this.captureChat(sessionId, row)
-    } else if (saved && !this.deps.bots.botOfWorkspace(saved.workspace)) {
+    } else if (
+      saved &&
+      isOwnerFiled(saved.workspace) &&
+      !this.deps.bots.botOfWorkspace(saved.workspace) &&
+      !findThreadRecord(this.store.records(), saved)?.last
+    ) {
       this.store.put(saved)
     }
   }
@@ -95,6 +218,7 @@ export class ThreadsPart implements Threads {
       this.capture(row)
     }
     this.lastSeen.delete(row.paneKey)
+    this.news.delete(row.paneKey)
   }
 
   async listClosed(revision?: string): Promise<ThreadsListResult> {
@@ -127,13 +251,15 @@ export class ThreadsPart implements Threads {
     const summaryOf = createRuntimeWorktreePsSummaryLookup(summaries, () =>
       buildRuntimeWorktreeSummaryPathIndex(summaries, platformByRepoId)
     )
+    const now = Date.now()
     const threads = closedThreads(records, {
-      now: Date.now(),
+      now,
       summaryOf: (workspace) => summaryOf(workspace) ?? undefined,
       isOpen: (record) => open.has(threadKey(record)) || this.stillRuns(record),
-      titleOf: this.titles()
+      titleOf: this.titles(),
+      snoozeOf: (record) => this.store.snoozeState(record, undefined, now)
     })
-    const next = contentSnapshotId(JSON.stringify(threads))
+    const next = contentSnapshotId(jsonWithoutCountdowns(threads))
     return next === revision ? { revision: next, unchanged: true } : { revision: next, threads }
   }
 

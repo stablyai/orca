@@ -1,13 +1,11 @@
 import { app } from 'electron'
 import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
-import { errorMessage } from '../../../shared/errors/error-message'
 import type {
   ChangelogData,
   UpdateCheckOptions,
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { UpdateCheckSchedule } from '../checks/update-check-schedule'
 import type { InstallHandoff } from '../install/install-handoff'
@@ -29,42 +27,21 @@ import type { TeamUpdateRules } from './team-update-rules'
 import type { UpdateStatusPublisher } from './update-status-publisher'
 import type { UpdaterSettings } from './updater-settings'
 import {
+  classifyDownloadError,
+  createActiveDownload,
+  evaluateDownloadingProgress,
+  recordDownloadOutcome,
+  type ActiveDownload
+} from './update-download-attempt'
+import {
   AUTO_DOWNLOAD_STALL_TIMEOUT_MS,
   AUTO_UPDATE_RETRY_INTERVAL_MS,
-  MAX_AUTO_DOWNLOAD_ATTEMPTS,
-  createDownloadCancellationToken,
-  recordUpdaterOutcome,
-  type DownloadCancellationToken
+  MAX_AUTO_DOWNLOAD_ATTEMPTS
 } from './updater-state'
-
-type ActiveDownload = {
-  id: number
-  version: string
-  automatic: boolean
-  required: boolean
-  localBuild: boolean
-  pinnedBuild: boolean
-  waitingForPriorTransfer: boolean
-  lastTransferred: number
-  lastPercent: number
-  stallTimer: ReturnType<typeof setTimeout> | null
-  token: DownloadCancellationToken
-}
-
-type DownloadOutcome = Parameters<typeof recordUpdaterOutcome>[0]
-
-function recordDownloadOutcome(
-  automatic: boolean,
-  required: boolean,
-  result: DownloadOutcome['result'],
-  reason: DownloadOutcome['reason']
-): void {
-  const trigger = required ? 'team' : automatic ? 'background' : 'manual'
-  recordUpdaterOutcome({ stage: 'download', trigger, result, reason })
-}
 
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
 export class UpdateDownloads {
+  private checkingLinuxInstallabilityGeneration: number | null = null
   private nextAttemptId = 0
   private failedAutomaticAttempt: { version: string; count: number } | null = null
   private offeredChangelog: { version: string; changelog: ChangelogData | null } | null = null
@@ -111,8 +88,9 @@ export class UpdateDownloads {
       quitTimeInstall.applyToOffer(required)
     }
     const isAvail = offer.state === 'available'
-    available.setAutomaticOffer(eligible && backgroundCheck && isAvail ? offer.version : null)
-    const canAuto = backgroundCheck && check.queuedUserCheck === null && isAvail
+    const autoEligible = isAvail && !offer.externallyManaged
+    available.setAutomaticOffer(eligible && backgroundCheck && autoEligible ? offer.version : null)
+    const canAuto = backgroundCheck && check.queuedUserCheck === null && autoEligible
     const autoDownload = canAuto && this.canDownloadAutomatically(offer.version)
     status.send(
       required
@@ -121,7 +99,7 @@ export class UpdateDownloads {
           ? { ...offer, automaticDownload: true }
           : offer
     )
-    if (required && isAvail && !offer.externallyManaged) {
+    if (required && autoEligible) {
       this.download()
     } else if (autoDownload) {
       this.downloadOfferAutomatically()
@@ -210,6 +188,7 @@ export class UpdateDownloads {
 
   dispose(): void {
     this.invalidateActiveAttempt()
+    this.checkingLinuxInstallabilityGeneration = null
     this.failedAutomaticAttempt = null
     this.metered.clear()
     this.offeredChangelog = null
@@ -220,8 +199,12 @@ export class UpdateDownloads {
     if (options?.recheckMetered) {
       this.metered.allowRecheck()
     }
-    const version = status.current.state === 'available' ? status.current.version : null
-    if (!check.launchPending && version && this.canDownloadAutomatically(version)) {
+    if (
+      !check.launchPending &&
+      status.current.state === 'available' &&
+      !status.current.externallyManaged &&
+      this.canDownloadAutomatically(status.current.version)
+    ) {
       this.download(true)
     }
   }
@@ -242,35 +225,19 @@ export class UpdateDownloads {
     download: Extract<UpdateStatus, { state: 'downloading' }>,
     transferred?: number
   ): boolean {
-    const { macStaging } = this.updater
     const attempt = this.activeDownload
-    if (macStaging.version !== null && transferred === undefined) {
-      if (attempt) {
-        this.clearStallTimer(attempt)
-      }
-      return true
-    }
-    if (
-      !attempt ||
-      attempt.waitingForPriorTransfer ||
-      attempt.version !== download.version ||
-      (transferred !== undefined &&
-        (!Number.isFinite(transferred) ||
-          transferred < 0 ||
-          transferred === attempt.lastTransferred))
-    ) {
+    const action = evaluateDownloadingProgress(
+      attempt,
+      download,
+      this.updater.macStaging.version !== null,
+      transferred
+    )
+    if (action === 'reject') {
       return false
     }
-    const reset = transferred !== undefined && transferred < attempt.lastTransferred
-    const advanced =
-      transferred !== undefined ? transferred > 0 : download.percent > attempt.lastPercent
-    if (transferred !== undefined) {
-      attempt.lastTransferred = transferred
-    }
-    attempt.lastPercent = reset ? download.percent : Math.max(attempt.lastPercent, download.percent)
-    if (macStaging.version !== null) {
+    if (action === 'clear-timer' && attempt) {
       this.clearStallTimer(attempt)
-    } else if (advanced) {
+    } else if (action === 'arm-timer' && attempt) {
       this.armStallTimer(attempt)
     }
     return true
@@ -323,10 +290,7 @@ export class UpdateDownloads {
   }
 
   private settleDownloadError(attempt: ActiveDownload, err: unknown): void {
-    const message = errorMessage(err)
-    const reason = isWindowsSignatureCheckUnavailableFailure(message)
-      ? 'signature_check_blocked'
-      : 'download_error'
+    const { message, reason } = classifyDownloadError(err)
     this.settleAttemptFailure(attempt, reason, message, err)
   }
 
@@ -381,8 +345,8 @@ export class UpdateDownloads {
     }
   }
 
-  private isDownloadBlocked(automatic: boolean): boolean {
-    const { available, feed, handoff, macStaging } = this.updater
+  private isDownloadBusy(automatic: boolean): boolean {
+    const { feed, available, macStaging, handoff } = this.updater
     return (
       feed.isSelectingBuild ||
       handoff.isAdmitted ||
@@ -392,9 +356,12 @@ export class UpdateDownloads {
     )
   }
 
-  download(automatic = false, skipMeteredCheck = false): void {
+  download(automatic = false): void {
     const { feed, available, status, teamRules } = this.updater
-    if (this.isDownloadBlocked(automatic)) {
+    if (
+      this.isDownloadBusy(automatic) ||
+      this.checkingLinuxInstallabilityGeneration === available.offerGeneration
+    ) {
       return
     }
     // Retain the available version after errors so Retry Download still works.
@@ -406,17 +373,54 @@ export class UpdateDownloads {
     if (!version || teamRules.hold(version) || exhausted) {
       return
     }
-    // Enforce host installability in main for older renderers and direct IPC callers.
-    if (isExternallyManagedLinuxInstall()) {
-      recordUpdaterLifecycle('linux_package_externally_managed_download_blocked', { version })
-      recordDownloadOutcome(automatic, false, 'deferred', 'externally_managed')
-      // A refused Linux pin still owns the release feed; unwind it or background checks remain disabled.
-      available.clear()
-      feed.restoreRelease()
-      const coded = updaterCodedMessage('linuxPackageExternallyManaged')
-      status.send({ state: 'error', ...coded, version, retryable: false })
+    if (process.platform !== 'linux') {
+      this.continueDownload(version, automatic)
       return
     }
+    // Enforce host installability in main for older renderers and direct IPC callers.
+    const offerGeneration = available.offerGeneration
+    const isRoutineRelease = available.isRoutineOffer
+    this.checkingLinuxInstallabilityGeneration = offerGeneration
+    void isExternallyManagedLinuxInstall({ version, isRoutineRelease })
+      .catch(() => false)
+      .then((externallyManaged) => {
+        if (this.checkingLinuxInstallabilityGeneration === offerGeneration) {
+          this.checkingLinuxInstallabilityGeneration = null
+        }
+        const stillSameOffer =
+          available.offerGeneration === offerGeneration &&
+          ((status.current.state === 'available' && status.current.version === version) ||
+            (status.current.state === 'error' &&
+              available.isInstallable() &&
+              available.version === version))
+        if (
+          this.isDownloadBusy(automatic) ||
+          !stillSameOffer ||
+          teamRules.hold(version) ||
+          (automatic && !this.canDownloadAutomatically(version))
+        ) {
+          return
+        }
+        if (externallyManaged) {
+          recordUpdaterLifecycle('linux_package_externally_managed_download_blocked', { version })
+          recordDownloadOutcome(automatic, false, 'deferred', 'externally_managed')
+          // A refused Linux pin still owns the release feed; unwind it or background checks remain disabled.
+          available.clear()
+          feed.restoreRelease()
+          status.send({
+            state: 'error',
+            ...updaterCodedMessage('linuxPackageExternallyManaged'),
+            version,
+            retryable: false
+          })
+          return
+        }
+        this.continueDownload(version, automatic)
+      })
+  }
+
+  private continueDownload(version: string, automatic: boolean, skipMeteredCheck = false): void {
+    const { feed, available, status, teamRules } = this.updater
     const required = teamRules.requires(version)
     if (this.updater.preparation.deferUnsupervisedServe('download', version)) {
       recordDownloadOutcome(automatic, required, 'deferred', 'serve_unsupervised')
@@ -430,9 +434,12 @@ export class UpdateDownloads {
       return
     }
     if (automatic && !required && !skipMeteredCheck) {
+      const offerGeneration = available.offerGeneration
       this.metered.gateAutomaticDownload(version, {
         isBlocked: () =>
-          this.isDownloadBlocked(true) ||
+          this.isDownloadBusy(true) ||
+          this.checkingLinuxInstallabilityGeneration !== null ||
+          available.offerGeneration !== offerGeneration ||
           available.version !== version ||
           status.current.state !== 'available' ||
           status.current.version !== version ||
@@ -441,7 +448,7 @@ export class UpdateDownloads {
         isRequired: () => teamRules.requires(version),
         revealOffer: () => this.revealSuppressedOffer(),
         onDeferred: () => recordDownloadOutcome(true, false, 'deferred', 'metered_network'),
-        proceed: () => this.download(true, true)
+        proceed: () => this.continueDownload(version, true, true)
       })
       return
     }
@@ -451,19 +458,15 @@ export class UpdateDownloads {
       this.invalidateActiveAttempt()
     }
     this.nextAttemptId += 1
-    const attempt: ActiveDownload = {
+    const attempt = createActiveDownload({
       id: this.nextAttemptId,
       version,
       automatic,
       required,
       localBuild: feed.source === 'local',
       pinnedBuild: feed.isPinnedBuild,
-      waitingForPriorTransfer: this.activeNativeDownload !== null,
-      lastTransferred: 0,
-      lastPercent: 0,
-      stallTimer: null,
-      token: createDownloadCancellationToken()
-    }
+      waitingForPriorTransfer: this.activeNativeDownload !== null
+    })
     this.activeDownload = attempt
     available.beginDownload(version, automatic)
     beginMacUpdateDownload()
