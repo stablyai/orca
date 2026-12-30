@@ -323,7 +323,14 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {health ? (
                     <View style={styles.trouble}>
                       {place}
-                      <Text style={[styles.where, styles.health]} numberOfLines={1}>
+                      <Text
+                        style={[
+                          styles.where,
+                          styles.health,
+                          session || where ? styles.healthAfterName : undefined
+                        ]}
+                        numberOfLines={1}
+                      >
                         {/* On the web a one-line text drops a plain leading space. */}
                         {session || where ? `\u00a0· ${health}` : health}
                       </Text>
@@ -432,6 +439,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trouble: { flex: 1, flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   // The names before a host's trouble word truncate first, then the word itself.
   health: { flexShrink: 0, maxWidth: '100%', color: colors.statusAmber },
+  healthAfterName: { maxWidth: '80%' },
   when: {
     ...type.meta,
     marginLeft: 'auto',
