@@ -1,10 +1,11 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync, truncateSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { TerminalHistoryLockedError } from '../../history/restoration/history-reader'
+import { getHistorySessionDirName } from '../../history/storage/history-paths'
 import { readHistoryDepthFrom } from '../../history/restoration/terminal-history-depth'
 import { readWslMoveSleptScrollbackFromHistory } from '../../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
 
@@ -21,7 +22,7 @@ async function print(sessionId: string, from: number, to: number, pad = ''): Pro
   await vi.waitFor(async () => {
     const seen = await harness.adapter.getBufferSnapshot(sessionId, { scrollbackRows: 24 })
     expect(seen?.data).toContain(`row ${to - 1};`)
-  })
+  }, 10_000)
 }
 
 const rowsIn = (text = ''): number[] => [...text.matchAll(/row (\d+);/g)].map((row) => +row[1])
@@ -46,6 +47,30 @@ it('keeps every row of a deep terminal through saves, a quit and a reopen', asyn
   } finally {
     reopened.dispose()
   }
+})
+
+it.each([
+  ['default', undefined],
+  ['deep', 50_000]
+])('keeps the rows around a log that was cut short, %s setting', async (_, depth) => {
+  readHistoryDepthFrom(() => depth)
+  const sessionId = 'cut'
+  const { checkpoints, historyReader } = harness.adapter['parts']
+  await harness.adapter.spawn({ ...size, sessionId })
+  await print(sessionId, 0, 3000)
+  await checkpoints.takeSnapshotAndCheckpoint(sessionId, { teardown: false })
+  await print(sessionId, 3000, 3200)
+  await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  await print(sessionId, 3200, 3300)
+  await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  const log = join(harness.options.historyPath, getHistorySessionDirName(sessionId), 'output.log')
+  truncateSync(log, statSync(log).size - 5)
+  await print(sessionId, 3300, 3400)
+  await harness.adapter.disconnectOnly()
+
+  expect(rowsIn((await historyReader!.detectColdRestore(sessionId))?.snapshotAnsi)).toEqual(
+    upTo(3400)
+  )
 })
 
 it('keeps the older rows of a deep terminal when a burst outruns what the terminal host holds', async () => {
@@ -114,8 +139,9 @@ it.each([
   await harness.adapter.disconnectOnly()
 
   const saved = await harness.adapter['parts'].historyReader!.detectColdRestore(sessionId)
-  const old = rowsIn(saved?.snapshotAnsi).filter((row) => row < 8000)
-  expect(old).toEqual(keeps ? upTo(8000) : [])
+  const rows = rowsIn(saved?.snapshotAnsi)
+  expect(rows.filter((row) => row < 8000)).toEqual(keeps ? upTo(8000) : [])
+  expect(rows).toEqual(expect.arrayContaining(upTo(44_010).slice(44_000)))
 })
 
 it.each([
@@ -175,13 +201,19 @@ it('does not bring back rows cleared in a woken terminal before its first save',
 it.each([
   ['', 4400],
   ['\x1b[2J\x1b[3J\x1b[H', 4400],
-  ['\x1b[2J\x1b[3J\x1b[H', 40_300]
+  ['\x1b[2J\x1b[3J\x1b[H', 40_300],
+  ['', 40_300]
 ])(
-  'fills the gap of a lost reply when the files are locked right after it, after %j, %i rows',
+  'fills or marks the gap of a lost reply when the files are locked right after it, after %j, %i rows',
   async (clear, end) => {
     const sessionId = 'gap-locked'
     await harness.adapter.spawn({ ...size, sessionId })
     await print(sessionId, 0, 4100)
+    const isMarked = end > 4400 && !clear
+    if (isMarked) {
+      // The note must not land on the text around the cursor.
+      harness.subprocess.emitData('\x1b[10A')
+    }
     await harness.adapter.spawn({ ...size, sessionId })
     const { checkpoints, client, historyReader, needs } = harness.adapter['parts']
     const save = async (): Promise<string> => {
@@ -206,10 +238,15 @@ it.each([
     }
     expect(await save()).toBe('done')
 
-    const rows = rowsIn((await historyReader!.detectColdRestore(sessionId))?.snapshotAnsi)
+    const saved = (await historyReader!.detectColdRestore(sessionId))?.snapshotAnsi
+    const rows = rowsIn(saved)
     if (end > 4400) {
       // The burst pushed the lost rows out of the terminal host, but not the kept ones.
-      expect(rows.slice(0, 100)).toEqual(upTo(4300).slice(4200))
+      const older = clear ? [] : upTo(4100)
+      expect(rows.slice(0, older.length + 100)).toEqual([...older, ...upTo(4300).slice(4200)])
+      if (isMarked) {
+        expect(saved?.split('row 4200;')[0].split('row 4099;')[1]).toContain('missing here]')
+      }
       expect(rows.at(-1)).toBe(end - 1)
     } else {
       expect(rows).toEqual(upTo(end).slice(clear ? 4100 : 0))
