@@ -240,25 +240,25 @@ export async function profile(
     version: string | null = '1.0.1',
     owns: boolean | (() => boolean) = true,
     lock = native ? acquireJournalLegacyFileLock : fakeLease,
-    eligibility?: ConstructorParameters<typeof JournalLegacyRetirement>[9],
+    eligibility?: ConstructorParameters<typeof JournalLegacyRetirement>[0]['eligibility'],
     // A build that deletes unless a test says otherwise: most of these test what the proof requires.
     deletes: boolean | (() => boolean) = true,
     boundary: () => Promise<boolean> = async () => true
   ) =>
-    new JournalLegacyRetirement(
-      root,
+    new JournalLegacyRetirement({
+      directory: root,
       writer,
       readers,
       conversions,
       boundary,
-      (error) => errors.push(error),
-      typeof owns === 'function' ? owns : () => owns,
+      report: (error) => errors.push(error),
+      ownsProfile: typeof owns === 'function' ? owns : () => owns,
       lock,
-      undefined,
-      eligibility ?? (native ? undefined : { check: async () => {}, present: () => {} }),
+      eligibility:
+        eligibility ?? (native ? undefined : { check: async () => {}, present: () => {} }),
       version,
       deletes
-    )
+    })
   return {
     root,
     filename,

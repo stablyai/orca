@@ -14,6 +14,12 @@ export const FIELD_PADDING_TOP = 14
 /** From the sheet's inset to where the task's words start. */
 export const FIELD_TEXT_INSET = FIELD_EDGE + FIELD_PADDING + MESSAGE_PADDING_HORIZONTAL
 
+export const TAG_ICON_SIZE = 15
+const TAG_HEIGHT = 30
+const TAG_PADDING = 10
+export const MENTIONS_FADE_START = spacing.sm
+export const MENTIONS_FADE_END = spacing.lg
+
 export const launcherStylesSheet = themedStyleSheet((colors) => ({
   // A raised fill, not a bright outline, is what says "write here", most of all on a dark sheet.
   field: {
@@ -33,9 +39,16 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0,
     height: 44,
-    marginVertical: (COMPOSER_CONTROL_SIZE - 44) / 2
+    marginVertical: (COMPOSER_CONTROL_SIZE - 44) / 2,
+    marginLeft: -MENTIONS_FADE_START
   },
-  mentionsContent: { alignItems: 'center', gap: spacing.sm },
+  // At rest each fade lies over this padding, not over a pill.
+  mentionsContent: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: MENTIONS_FADE_START,
+    paddingRight: MENTIONS_FADE_END
+  },
   mentionTarget: { height: 44, justifyContent: 'center' },
   mentionPill: {
     height: COMPOSER_CONTROL_SIZE,
@@ -43,13 +56,13 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xsm,
-    paddingLeft: spacing.xsm,
+    paddingLeft: spacing.sm,
     paddingRight: spacing.md,
     borderRadius: radii.pill,
-    // Offered, not chosen: the agent beside it is grey.
-    backgroundColor: colors.skillTokenSurface
+    // Offered, not chosen: the agent beside it is filled.
+    borderWidth: 1,
+    borderColor: colors.floatingCardBorder
   },
-  mentionText: { ...type.chatMeta, flexShrink: 1, color: colors.skillToken },
   tags: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -59,13 +72,12 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
   },
   tag: {
     maxWidth: '100%',
-    minHeight: 30,
+    minHeight: TAG_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.tile,
-    backgroundColor: colors.skillTokenSurface
+    paddingHorizontal: TAG_PADDING,
+    borderRadius: radii.pill,
+    backgroundColor: colors.translucentFill
   },
   // The page ignores hitSlop, so both targets have their full size and overhang the tag instead.
   tagPress: {
@@ -73,18 +85,23 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     minHeight: 44,
     marginVertical: -spacing.sm,
-    justifyContent: 'center'
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xsm
   },
+  tagIcon: { flexShrink: 0, width: TAG_ICON_SIZE, alignItems: 'center' },
   tagRemove: {
     width: 44,
     height: 44,
     marginVertical: -spacing.sm,
-    marginLeft: -spacing.md,
-    marginRight: -spacing.md,
+    // The cross itself sits 6 pt after the name and TAG_PADDING before the end.
+    marginLeft: spacing.xsm - (44 - TAG_ICON_SIZE) / 2,
+    marginRight: -(44 - TAG_ICON_SIZE) / 2,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  tagText: { ...type.chatMeta, color: colors.skillToken },
+  tagText: { ...type.chatMeta, flexShrink: 1, color: colors.textPrimary },
+  tagMoreText: { color: colors.textSecondary },
   addButton: {
     flexShrink: 0,
     width: COMPOSER_CONTROL_SIZE,

@@ -3,6 +3,10 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Jira HTTP sent by the backend through main's Chromium networking (own rpc bucket per integration). */
 export const DESKTOP_JIRA_HTTP_FETCH_METHOD = 'jira.http'
+/** Usage data HTTP sent by the backend through main's Chromium networking (own rpc bucket). */
+export const DESKTOP_TELEMETRY_HTTP_FETCH_METHOD = 'telemetry.http'
+export const DESKTOP_TELEMETRY_HOST = 'https://us.i.posthog.com'
+export const DESKTOP_TELEMETRY_BATCH_URL = `${DESKTOP_TELEMETRY_HOST}/batch/`
 export const DESKTOP_HTTP_DEFAULT_MAX_BYTES = 32 * 1024 * 1024
 
 const header = () => z.tuple([z.string().max(256), z.string().max(16_384)])
@@ -23,6 +27,19 @@ export const DesktopHttpFetchParamsSchema = lazyZodSchema(() =>
     .strip()
 )
 export type DesktopHttpFetchParams = z.infer<typeof DesktopHttpFetchParamsSchema>
+
+export const DesktopTelemetryHttpFetchParamsSchema = lazyZodSchema(() =>
+  z
+    .object({
+      url: z.literal(DESKTOP_TELEMETRY_BATCH_URL),
+      method: z.literal('POST'),
+      headers: z.array(header()).max(256),
+      body: z.string().nullable(),
+      redirect: z.literal('error'),
+      maxBytes: z.number().int().positive().max(DESKTOP_HTTP_DEFAULT_MAX_BYTES)
+    })
+    .strip()
+)
 
 // JSON crosses as text (always UTF-8); every other body is base64 so no bytes are lost.
 export const DesktopHttpFetchResultSchema = lazyZodSchema(() =>

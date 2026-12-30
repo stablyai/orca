@@ -53,7 +53,7 @@ export type BrowserPageWebviewNavigationHandlers = {
   handleDidRedirectNavigation: (event: Electron.DidRedirectNavigationEvent) => void
   handleFullDidNavigate: (event: BrowserPageNavigateEvent) => void
   handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => boolean
-  handleTitleUpdate: (event: { title?: string }) => void
+  handleTitleUpdate: (event: { title?: string }, isNewVisit: boolean) => void
   handleFaviconUpdate: (event: { favicons?: string[] }) => void
   handleAnnotationViewportMessage: (event: { message?: string }) => void
 }
@@ -192,12 +192,12 @@ export function createBrowserPageWebviewNavigationHandlers({
     return urlChanged
   }
 
-  const handleTitleUpdate = (event: { title?: string }): void => {
+  const handleTitleUpdate = (event: { title?: string }, isNewVisit: boolean): void => {
     const currentUrl = cachedBrowserGuestMetadata(webview)?.url || browserTabUrl
     const browserModelUrl = redactKagiSessionToken(currentUrl)
     const title = getBrowserDisplayTitle(event.title, browserModelUrl)
     addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current, {
-      bump: visitPending
+      bump: visitPending || isNewVisit
     })
     visitPending = false
   }

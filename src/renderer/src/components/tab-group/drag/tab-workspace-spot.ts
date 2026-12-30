@@ -1,6 +1,6 @@
 import { resolvePaneColumnEdgeZone } from './tab-drop-zone'
 import { resolveGroupTabFromVisibleId } from '../workspace-model/tab-group-visible-id'
-import { isWorkspaceShown, opensHere } from './workspace-hold-preview'
+import { opensHere } from './workspace-hold-preview'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { useAppStore } from '@/store/index'
@@ -169,7 +169,7 @@ export function tabSpotAt(x: number, y: number, from: WindowWorkspaceRef): Hover
         return {
           kind: 'row',
           rect: { left, top, width, height },
-          spot: isWorkspaceShown(workspace) ? workspace : { ...workspace, opening: true }
+          spot: workspace
         }
       }
     )

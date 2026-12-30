@@ -37,6 +37,9 @@ export async function getIssue(
 ): Promise<JiraIssue | null> {
   const entries = await getClients(siteId)
   requireStrictJiraSite(entries, siteId, strict)
+  if (siteId && siteId !== 'all' && entries.length === 0) {
+    throw new Error('Not connected to Jira.')
+  }
   for (const entry of entries) {
     let mediaRequest: MediaRequest | undefined
     let issue: JiraRecord | undefined
@@ -66,13 +69,12 @@ export async function getIssue(
     } catch (error) {
       if (isAuthError(error)) {
         await clearToken(entry)
-        if (shouldSurfaceSiteFailure(siteId, entries.length)) {
-          throw error
-        }
       } else {
         console.warn('[jira] getIssue failed:', error)
       }
-      if (strict) {
+      // Null means Jira has no such issue, so only a 404 may end that way.
+      const missing = getErrorStatus(error) === 404
+      if (strict || (!missing && shouldSurfaceSiteFailure(siteId, entries.length))) {
         throw error
       }
       continue

@@ -142,11 +142,16 @@ export const RichMarkdownParagraph = Paragraph.extend({
   }
 })
 
-/** For an editor that hides indentation: saved, it would reopen as a code block. */
+/** Indentation that a file cannot hold: as wide as a code block's, or any between a list marker and its text. */
+function unsavedIndent(index: number, parentType: string): RegExp {
+  return index === 0 && LIST_PARENT_TYPES.has(parentType) ? /^[ \t]+/ : CODE_INDENT
+}
+
+/** For an editor that hides indentation. */
 export const RichMarkdownUnindentedParagraph = RichMarkdownParagraph.extend({
   renderMarkdown(node, helpers, ctx) {
     const [first, ...rest] = node.content ?? []
-    const text = first?.text?.replace(CODE_INDENT, '')
+    const text = first?.text?.replace(unsavedIndent(ctx?.index ?? 0, ctx?.parentType ?? ''), '')
     const content = text === first?.text ? node.content : [{ ...first, text }, ...rest]
     return RichMarkdownParagraph.config.renderMarkdown!.call(
       this,
@@ -157,14 +162,19 @@ export const RichMarkdownUnindentedParagraph = RichMarkdownParagraph.extend({
   }
 })
 
-function withoutCodeIndents(node: ProseMirrorNode): ProseMirrorNode {
+function withoutUnsavedIndents(node: ProseMirrorNode, index = 0, parentType = ''): ProseMirrorNode {
   if (node.type.name === 'paragraph') {
-    return node.cut(CODE_INDENT.exec(node.firstChild?.text ?? '')?.[0].length ?? 0)
+    const indent = unsavedIndent(index, parentType).exec(node.firstChild?.text ?? '')
+    return node.cut(indent?.[0].length ?? 0)
   }
-  return node.isTextblock ? node : node.copy(Fragment.from(node.children.map(withoutCodeIndents)))
+  if (node.isTextblock) {
+    return node
+  }
+  const children = node.children.map((child, i) => withoutUnsavedIndents(child, i, node.type.name))
+  return node.copy(Fragment.from(children))
 }
 
 /** Whether nothing but the indentation that is not saved got lost. */
 export function reopensAsShown(reopened: ProseMirrorNode, shown: ProseMirrorNode): boolean {
-  return reopened.eq(shown) || reopened.eq(withoutCodeIndents(shown))
+  return reopened.eq(shown) || reopened.eq(withoutUnsavedIndents(shown))
 }
