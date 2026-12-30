@@ -1,3 +1,5 @@
+import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import { isHostAttachTimeout } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
 import { RelayConnectivityHandoff } from './relay-connectivity-handoff'
 import { isRelayGoingAway } from './relay-credential-eligibility'
@@ -7,6 +9,7 @@ export class RelayRecoveryFailureCount {
   private attachTimeoutRedialSpent = false
   private goingAwayRedialSpent = false
   private spareFailures = 0
+  private spareRefused = false
   private reporter: ((count: number) => void) | null = null
   /** The connectivity handoffs this streak was counted across (STA-20052). */
   readonly handoffs = new RelayConnectivityHandoff()
@@ -15,12 +18,22 @@ export class RelayRecoveryFailureCount {
 
   constructor(private readonly stableConnectionMs: number) {}
 
-  /** The failed spare-dial streak, kept apart from the live session's; any relay connection ends it. */
-  noteSpareFailure(): number {
+  noteSpareFailure(error: Error | null): number {
+    // A live socket answering does not mean the director or cell will admit a new one.
+    this.spareRefused ||=
+      error instanceof RelayDirectorHttpError ||
+      (error instanceof RelayOuterError && error.code >= 4000)
     return ++this.spareFailures
   }
 
+  resetTransportFailures(): void {
+    if (!this.spareRefused) {
+      this.resetSpareFailures()
+    }
+  }
+
   resetSpareFailures(): void {
+    this.spareRefused = false
     this.spareFailures = 0
   }
 
