@@ -209,6 +209,9 @@ SILENT  Added before any run. The PR that lets one confirmation restart a termin
           Run 52656841361 (arm64): 42 FAILED. The Restart under test was recorded in every row, but the later healthy Restart called the PR's handler as a function and broke
           off. Repaired, rules unchanged, the whole part rerun on both chips, both runs reported; the Intel job had the same fault and was stopped unread.
           Row U failed on BASE and FIX alike: without a launch nonce Restart never succeeds, five questions, 186 s. It stays in the rule and is reported as failed.
+          Row U is not a state users can have (read from the code and tags, no run): the record is daemon-v<protocol>.pid; protocol 75 began in v1.4.314, the nonce in v1.4.147
+          (protocol 24). v1.4.314 to v1.4.327 all write it, the service refuses to start with a record path but no nonce, and the app's own repair copies it from the
+          service's hello, which is rejected without one. The start time is the service's own clock, never empty. A service from before v1.4.147 has another file.
           Panes, box and pictures are checked apart in a signed full build of the PR, on Node only because no Bun file can be built for it before a merge.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
