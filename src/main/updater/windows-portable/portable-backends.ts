@@ -17,7 +17,7 @@ function localDirectory(path: string): boolean {
   return /^[a-z]:\\/i.test(path) && !/[;"%\r\n\0]/.test(path)
 }
 
-// Only inspect the drop-in folders and their bin children. Never crawl workspaces or network paths.
+// Only inspect the drop-in folders and their bin children. Reject UNC paths; startup bounds wait time so an offline mapped drive in paths.txt cannot hang launch.
 export async function discoverPortableBackends(root: string): Promise<Inventory> {
   const folder = win32.join(root, 'backends')
   const files: string[] = []
@@ -100,6 +100,31 @@ export async function discoverPortableBackends(root: string): Promise<Inventory>
 }
 
 export const portableBackends = portableRoot ? discoverPortableBackends(portableRoot) : null
+
+const PORTABLE_BACKEND_STARTUP_TIMEOUT_MS = 2_000
+
+/** Bounds startup discovery wait so an offline mapped drive in paths.txt cannot block launch. */
+export async function waitForPortableBackendsAtStartup(
+  timeoutMs = PORTABLE_BACKEND_STARTUP_TIMEOUT_MS
+): Promise<Inventory | null> {
+  if (!portableBackends) {
+    return null
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      portableBackends,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), timeoutMs)
+        timer.unref?.()
+      })
+    ])
+  } finally {
+    if (timer) {
+      clearTimeout(timer)
+    }
+  }
+}
 
 export async function portableBackendVersion(index: number): Promise<string | null> {
   if (!Number.isSafeInteger(index) || index < 0) {

@@ -66,7 +66,8 @@ import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-h
 import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
 import {
   portableBackends,
-  portableBackendVersion
+  portableBackendVersion,
+  waitForPortableBackendsAtStartup
 } from './updater/windows-portable/portable-backends'
 import { portableRoot } from './portable/portable-package'
 import { applyPortableAgentPaths } from './startup/configure-process'
@@ -283,8 +284,14 @@ if (preflightReady) {
   void app.whenReady().then(async () => {
     try {
       if (portableBackends) {
-        const inventory = await portableBackends
-        applyPortableAgentPaths([...new Set(inventory.files.map((file) => win32.dirname(file)))])
+        const inventory = await waitForPortableBackendsAtStartup()
+        if (inventory) {
+          applyPortableAgentPaths([...new Set(inventory.files.map((file) => win32.dirname(file)))])
+        } else {
+          console.warn(
+            '[portable] Portable backend discovery exceeded startup timeout; continuing without portable backend PATH entries.'
+          )
+        }
       }
       await wslHostsGateReady
       await initializeMainProcessReady({

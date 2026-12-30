@@ -3552,48 +3552,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # The installer is already on the draft: a portable failure must not block installer availability.
-      - name: Package Windows x64 portable archive
-        if: steps.rerun-gate.outputs.sign_x64 == 'true' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
-        timeout-minutes: 20
-        shell: pwsh
-        env:
-          TAG: ${{ needs.cut.outputs.tag }}
-        run: |
-          ./config/scripts/desktop-distribution/windows/package-windows-portable.ps1 -Version $env:TAG.Substring(1)
-
-      - name: Upload signed portable archive for same-run retries
-        if: steps.rerun-gate.outputs.sign_x64 == 'true' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: orca-windows-x64-portable-${{ needs.cut.outputs.tag }}
-          path: |
-            dist/orca-windows-x64-portable.zip
-            dist/orca-windows-x64-portable.zip.sha256
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-
-      - name: Download signed portable archive for publication retry
-        if: steps.rerun-gate.outputs.publish_portable_x64 == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          name: orca-windows-x64-portable-${{ needs.cut.outputs.tag }}
-          path: portable-release
-
-      - name: Publish Windows x64 portable archive
-        if: (steps.rerun-gate.outputs.sign_x64 == 'true' || steps.rerun-gate.outputs.publish_portable_x64 == 'true') && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
-        timeout-minutes: 20
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.cut.outputs.tag }}
-          SIGN_X64: ${{ steps.rerun-gate.outputs.sign_x64 }}
-        run: |
-          $dir = if ($env:SIGN_X64 -eq 'true') { 'dist' } else { 'portable-release' }
-          gh release upload $env:TAG "$dir/orca-windows-x64-portable.zip" "$dir/orca-windows-x64-portable.zip.sha256" --clobber --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE) { throw 'Portable archive upload failed' }
-
       - name: Publish signed Windows ARM64 release artifacts
         if: steps.rerun-gate.outputs.sign_arm64 == 'true'
         uses: nick-fields/retry@v4
@@ -3655,6 +3613,48 @@ jobs:
           if [ "$REPAIR_ARM64" = "true" ]; then
             repair_manifest "latest-arm64.yml" "stable-arm64.yml"
           fi
+
+      # Both Windows installers are already on the draft: a portable failure must not block installer availability or same-run recovery.
+      - name: Package Windows x64 portable archive
+        if: steps.rerun-gate.outputs.sign_x64 == 'true' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          TAG: ${{ needs.cut.outputs.tag }}
+        run: |
+          ./config/scripts/desktop-distribution/windows/package-windows-portable.ps1 -Version $env:TAG.Substring(1)
+
+      - name: Upload signed portable archive for same-run retries
+        if: steps.rerun-gate.outputs.sign_x64 == 'true' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-windows-x64-portable-${{ needs.cut.outputs.tag }}
+          path: |
+            dist/orca-windows-x64-portable.zip
+            dist/orca-windows-x64-portable.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Download signed portable archive for publication retry
+        if: steps.rerun-gate.outputs.publish_portable_x64 == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-x64-portable-${{ needs.cut.outputs.tag }}
+          path: portable-release
+
+      - name: Publish Windows x64 portable archive
+        if: (steps.rerun-gate.outputs.sign_x64 == 'true' || steps.rerun-gate.outputs.publish_portable_x64 == 'true') && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          SIGN_X64: ${{ steps.rerun-gate.outputs.sign_x64 }}
+        run: |
+          $dir = if ($env:SIGN_X64 -eq 'true') { 'dist' } else { 'portable-release' }
+          gh release upload $env:TAG "$dir/orca-windows-x64-portable.zip" "$dir/orca-windows-x64-portable.zip.sha256" --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE) { throw 'Portable archive upload failed' }
 
       - name: Verify release remains draft after artifact upload
         if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.publish_portable_x64 == 'true' || steps.carry-forward-arm64.outputs.prepared == 'true' || steps.carry-forward-arm64.outputs.repair_bridge_manifest == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'

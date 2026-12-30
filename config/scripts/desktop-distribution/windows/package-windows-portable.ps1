@@ -8,7 +8,7 @@ param(
   [switch]$Preview
 )
 $ErrorActionPreference = 'Stop'
-if ($Version -notmatch '^\d+\.\d+\.\d+(-rc\.\d+(\.perf)?)?$') { throw "Invalid release version: $Version" }
+if ($Version -notmatch '^\d+\.\d+\.\d+(-rc\.\d+(\.(0|[1-9]\d*|[0-9A-Za-z]*[A-Za-z][0-9A-Za-z]*))?)?$') { throw "Invalid release version: $Version" }
 $source = (Resolve-Path -LiteralPath $UnpackedDir).Path
 $out = [IO.Directory]::CreateDirectory([IO.Path]::GetFullPath($OutDir, $PWD.Path)).FullName
 $stage = Join-Path $out ('.portable-' + [guid]::NewGuid().ToString('N'))

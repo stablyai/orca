@@ -45,7 +45,8 @@ async function refreshLauncher(): Promise<void> {
 export async function stagePortableUpdate(
   version: string,
   signal: AbortSignal,
-  onProgress: (percent: number, bytes: number) => void
+  onProgress: (percent: number, bytes: number) => void,
+  onDownloadComplete?: () => void
 ): Promise<void> {
   stagedVersion = undefined
   const archive = portablePath('.portable', 'download.zip')
@@ -73,6 +74,8 @@ export async function stagePortableUpdate(
       }
     )
     signal.throwIfAborted()
+    // Download finished; disarm download stall tracking before bounded local extraction and staging.
+    onDownloadComplete?.()
     // Relative paths keep a non-ASCII portable folder out of tar's arguments.
     const unpacked = await runProcess({
       program: getTarProgram(),

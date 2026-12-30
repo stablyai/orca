@@ -272,14 +272,30 @@ fn is_usable(directory: &Path) -> Outcome<bool> {
     }
 }
 
-// 1.2.3, 1.2.3-rc.4 or 1.2.3-rc.4.perf
+// 1.2.3, 1.2.3-rc.4, or 1.2.3-rc.4.<identifier> (matching release-cut.yml's version_suffix grammar).
 pub fn is_version(text: &str) -> bool {
     let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let valid_suffix = |suffix: &str| {
+        if suffix.is_empty() || !suffix.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+            return false;
+        }
+        if suffix.bytes().all(|byte| byte.is_ascii_digit()) {
+            return suffix == "0" || !suffix.starts_with('0');
+        }
+        true
+    };
     let (base, prerelease) = match text.split_once("-rc.") {
-        Some((base, rest)) => (base, Some(rest.strip_suffix(".perf").unwrap_or(rest))),
+        Some((base, rest)) => (base, Some(rest)),
         None => (text, None),
     };
-    base.split('.').count() == 3 && base.split('.').all(number) && prerelease.is_none_or(number)
+    let prerelease_ok = match prerelease {
+        None => true,
+        Some(rest) => match rest.split_once('.') {
+            Some((rc, suffix)) => number(rc) && valid_suffix(suffix),
+            None => number(rest),
+        },
+    };
+    base.split('.').count() == 3 && base.split('.').all(number) && prerelease_ok
 }
 
 fn exists(path: &Path) -> Outcome<bool> {
@@ -319,4 +335,44 @@ fn rename(from: &Path, to: &Path) -> Outcome<()> {
         sleep(Duration::from_millis(150));
     }
     fs::rename(from, to).map_err(at(from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_version;
+
+    #[test]
+    fn accepts_stable_rc_and_release_workflow_suffixes() {
+        for version in [
+            "1.4.229",
+            "1.4.229-rc.0",
+            "1.4.229-rc.4",
+            "1.4.229-rc.4.perf",
+            "1.4.229-rc.4.foo",
+            "1.4.229-rc.4.0",
+            "1.4.229-rc.4.1",
+            "1.4.229-rc.4.12",
+            "1.4.229-rc.4.01a",
+            "1.4.229-rc.4.canary2",
+        ] {
+            assert!(is_version(version), "expected valid version: {version}");
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_versions_and_leading_zero_numeric_suffixes() {
+        for version in [
+            "1.4",
+            "1.4.229.1",
+            "1.4.229-rc.",
+            "1.4.229-rc.4.",
+            "1.4.229-rc.4.01",
+            "1.4.229-rc.4.00",
+            "1.4.229-rc.4.foo-bar",
+            "1.4.229-rc.4.perf.extra",
+            "1.4.229-beta.1",
+        ] {
+            assert!(!is_version(version), "expected invalid version: {version}");
+        }
+    }
 }

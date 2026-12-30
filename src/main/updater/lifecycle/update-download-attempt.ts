@@ -100,6 +100,11 @@ export function evaluateDownloadingProgress(
   return advanced ? 'arm-timer' : 'keep'
 }
 
+export function clearAttemptStallTimer(attempt: ActiveDownload): void {
+  clearTimeout(attempt.stallTimer ?? undefined)
+  attempt.stallTimer = null
+}
+
 export function startUpdateTransfer(
   attempt: ActiveDownload,
   {
@@ -130,11 +135,20 @@ export function startUpdateTransfer(
     try {
       const { stagePortableUpdate } = await import('../windows-portable/portable-update')
       controller.signal.throwIfAborted()
-      await stagePortableUpdate(version, controller.signal, (percent, bytes) => {
-        if (isCurrent()) {
-          publish({ state: 'downloading', version, percent }, bytes)
+      await stagePortableUpdate(
+        version,
+        controller.signal,
+        (percent, bytes) => {
+          if (isCurrent()) {
+            publish({ state: 'downloading', version, percent }, bytes)
+          }
+        },
+        () => {
+          if (isCurrent()) {
+            clearAttemptStallTimer(attempt)
+          }
         }
-      })
+      )
     } finally {
       token?.off('cancel', cancel)
     }

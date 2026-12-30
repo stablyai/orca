@@ -26,6 +26,7 @@ import type { TeamUpdateRules } from './team-update-rules'
 import type { UpdateStatusPublisher } from './update-status-publisher'
 import type { UpdaterSettings } from './updater-settings'
 import {
+  clearAttemptStallTimer,
   startUpdateTransfer,
   classifyDownloadError,
   createActiveDownload,
@@ -236,7 +237,7 @@ export class UpdateDownloads {
       return false
     }
     if (action === 'clear-timer' && attempt) {
-      this.clearStallTimer(attempt)
+      clearAttemptStallTimer(attempt)
     } else if (action === 'arm-timer' && attempt) {
       this.armStallTimer(attempt)
     }
@@ -265,13 +266,8 @@ export class UpdateDownloads {
     return this.activeDownload === attempt && this.nextAttemptId === attempt.id
   }
 
-  private clearStallTimer(attempt: ActiveDownload): void {
-    clearTimeout(attempt.stallTimer ?? undefined)
-    attempt.stallTimer = null
-  }
-
   private clearActiveDownload(attempt: ActiveDownload): void {
-    this.clearStallTimer(attempt)
+    clearAttemptStallTimer(attempt)
     this.pendingRetry = this.pendingRetry === attempt ? null : this.pendingRetry
     this.updater.macStaging.finish()
     attempt.token?.dispose()
@@ -279,7 +275,7 @@ export class UpdateDownloads {
   }
 
   private armStallTimer(attempt: ActiveDownload): void {
-    this.clearStallTimer(attempt)
+    clearAttemptStallTimer(attempt)
     attempt.stallTimer = setTimeout(() => {
       if (this.isAttemptActive(attempt)) {
         attempt.token?.cancel()
