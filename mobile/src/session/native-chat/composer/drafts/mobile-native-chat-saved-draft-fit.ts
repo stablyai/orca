@@ -510,7 +510,9 @@ export function fitSavedDrafts<Encoded>(
     const before = saved && fallbackSavedDraft(saved, draft, clearedText?.has(tabId) ?? false)
     if (!tryKeep(tabId, draft) && before) {
       const { closedAt, inFlight, queued } = draft
-      if (!tryKeep(tabId, { ...before, closedAt, inFlight, queued }) && !kept.has(tabId)) {
+      const keptWithSends = tryKeep(tabId, { ...before, closedAt, inFlight, queued })
+      // With nothing to send, that was all of it.
+      if (!keptWithSends && !kept.has(tabId) && deliveryOnlyFallback(draft)) {
         tryKeep(tabId, { ...before, closedAt })
       }
     }
