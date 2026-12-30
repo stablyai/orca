@@ -1143,7 +1143,12 @@
     },
     "richMarkdown": {
       "tooLarge": "Dosya, {{limit}} zengin düzenleme sınırından daha büyük. Bunun yerine kaynak modu gösteriliyor.",
-      "openAnyway": "Yine de aç"
+      "openAnyway": "Yine de aç",
+      "toolbar": {
+        "insert": "Ekle",
+        "codeBlock": "Kod bloğu",
+        "math": "Matematik"
+      }
     },
     "markdownPreview": {
       "tooLarge": "Dosya, {{limit}} önizleme sınırını aşıyor. Kaynağını görüntülemek için dosyayı açın.",
@@ -1210,6 +1215,11 @@
         "stoppedBySignal": "{{signal}} sinyaliyle durduruldu.",
         "timedOut": "Zaman aşımına uğradı."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Markdown kopyalandı",
+      "copyAsMarkdownFailed": "Markdown kopyalanamadı.",
+      "copyAsMarkdown": "Markdown olarak kopyala"
     }
   },
   "githubChecks": {
@@ -12264,6 +12274,7 @@
           "serverReplaced": "{{value0}}, bu bilgisayarın eşleştiği Orca sunucusu değil: Orca ana makineye farklı bir SSH kullanıcısı olarak bağlanıyor veya sunucu yeniden yüklendi. Buradaki ⋯ menüsünü açıp Unut… seçeneğini seçin, ardından mevcut sunucuyla eşleştirmek için SSH ana makinesine bağlanın.",
           "6f303a89a3": "Sunucu Değiştir",
           "4ae8a4a381": "Sunucuyu Kaldır",
+          "removeForgottenWebDefault": "Bu sunucuyu kaldırmak, onu yeni projeler için varsayılan olmaktan da çıkarır.",
           "removeDefaultServerRowMenuDescription": "Bu sunucu yeni projeler için varsayılan ana makinedir. Kaldırmadan önce bir sunucunun ⋯ menüsünden varsayılan ana makineyi değiştirin. Ana makinedeki mevcut oturumlar olduğu gibi kalır.",
           "connectedNewProjectsRowMenuHint": "{{value0}} sunucusuna bağlanıldı. Yeni projeleri varsayılan olarak bu sunucuda oluşturmak için sunucunun ⋯ menüsünden “Yeni projeleri burada aç” seçeneğini seçin.",
           "removeDefaultServerRowMenuBlocked": "Bu sunucu yeni projeler için varsayılan ana makinedir. Kaldırmadan önce bir sunucunun ⋯ menüsünden varsayılan ana makineyi değiştirin.",
@@ -29260,6 +29271,11 @@
       "retry": "Yeniden dene",
       "batchRow": "<branch/>: <reason/>"
     },
+    "branchRestored": "Git, \"{{branch}}\" dalının ucunu geri yükledi",
+    "branchReflogWarning": "Önceki reflog girişleri kaybolmuş olabilir.",
+    "branchMissing": "Yerel dal \"{{branch}}\" eksik",
+    "branchRecoveryUnconfirmed": "\"{{branch}}\" dalının kurtarıldığı doğrulanamadı",
+    "keepLastCommit": "Bilinen son commit'ini korumak için {{head}} konumunda yeni bir dal oluşturun.",
     "reviewKeptBranches": "Korunan branch'leri incele",
     "reviewKeptBranchesWarning": "Bir branch'i silmek merge edilmemiş commit'lerin kaybolmasına neden olabilir.",
     "protectedBranchLabel": "Korumalı",
