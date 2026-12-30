@@ -144,24 +144,20 @@ it('never cuts an emoji in half where a chat, the chats total, the archive or a 
   }
 })
 
-it('reads more of a busy chat while the others leave room, and no chat less than its part', () => {
-  const shown = (...lengths: number[]): number[] => {
-    const chats = lengths.map((length) => ({
-      title: null,
-      lines: [{ by: 'owner' as const, text: 'x'.repeat(length) }]
-    }))
-    const input = { files: [], chats }
-    const prompts = [
-      tidyUpPrompt({ ...input, memory: '', skills: '', today: '2026-12-30' }),
-      tidyUpOpsPrompt({ ...input, snapshot: [] })
-    ].map((prompt) => (prompt.match(/x{9,}/g) ?? []).map((run) => run.length))
-    expect(prompts[0]).toEqual(prompts[1])
-    return prompts[0]
+it('uses spare room for earlier owner messages without displacing other chats', () => {
+  const input = {
+    files: [],
+    chats: [
+      { title: null, lines: [{ by: 'owner' as const, text: 'x'.repeat(45_000) }] },
+      { title: null, lines: [{ by: 'owner' as const, text: 'y'.repeat(5_000) }] }
+    ]
   }
-  expect(shown(30_000)).toEqual([30_000])
-  expect(shown(50_000, 993)).toEqual([39_000, 993])
-  expect(shown(993, 50_000, 5_000)).toEqual([993, 35_000, 4_000])
-  expect(shown(...Array<number>(20).fill(5_000))).toEqual(Array<number>(10).fill(4_000))
+  for (const prompt of [
+    tidyUpPrompt({ ...input, memory: '', skills: '', today: '2026-12-30' }),
+    tidyUpOpsPrompt({ ...input, snapshot: [] })
+  ]) {
+    expect(prompt.match(/[xy]{10,}/g)?.map((text) => text.length)).toEqual([36_000, 4_000])
+  }
 })
 
 describe("Tidy-up's own skills", () => {

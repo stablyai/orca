@@ -48,7 +48,7 @@ export const TIDY_UP_TARGET_FACTS = 60
 export const TIDY_UP_MAX_NEW_FACTS = 6
 /** Lines a tidy-up may file into topic files in one run. */
 export const TIDY_UP_MAX_FILED = 20
-/** Chats read, newest first, how much of each, and of all: what quiet chats leave goes to busy ones. */
+/** Maximum chats, initial share per chat and shared budget in UTF-16 code units. */
 export const TIDY_UP_CHATS = { max: 20, chars: 4_000, total: 40_000 } as const
 /** How much of the topic files and the archive the run reads. */
 export const TIDY_UP_MEMORY_FILES = { topic: 3_000, topics: 12_000, archive: 6_000 } as const
@@ -312,30 +312,39 @@ export function ownerChatLines(
   })
 }
 
-/** The newest chats first, each cut to its latest lines, until the total is used. The newest that
- *  need more than their part also get what the others leave of the total. */
+/** Reserve each chat's usual share, then give the spare room to the newest chats first. */
 export function tidyUpChatsText(
   chats: readonly TidyUpChat[],
   linesOf: (line: TidyUpChat['lines'][number]) => readonly string[]
 ): string {
-  const read = chats
-    .slice(0, TIDY_UP_CHATS.max)
-    .map(({ title, lines }) => ({ title, text: lines.flatMap(linesOf).join('\n') }))
-  let left: number = TIDY_UP_CHATS.total
-  let spare = read.reduce(
-    (room, { text }) => room - Math.min(text.length, TIDY_UP_CHATS.chars),
-    left
-  )
-  const parts: string[] = []
-  for (const { title, text } of read) {
-    const room = Math.min(TIDY_UP_CHATS.chars + Math.max(spare, 0), left)
-    const shown = sliceTailAtCodeUnitLimit(text, room)
-    if (shown === '') {
-      continue
+  const read: { title: string | null; text: string; reserved: number }[] = []
+  let spare: number = TIDY_UP_CHATS.total
+  for (const { title, lines } of chats.slice(0, TIDY_UP_CHATS.max)) {
+    if (!spare) {
+      break
     }
-    left -= shown.length
-    spare -= Math.max(shown.length - TIDY_UP_CHATS.chars, 0)
-    parts.push(`## Chat${title ? ` "${title}"` : ''}\n${shown}`)
+    // Even with all the spare room this chat can only show its tail.
+    const tail: string[] = []
+    let length = 0
+    for (let i = lines.length - 1; i >= 0 && length < spare; i--) {
+      const row = linesOf(lines[i]).join('\n')
+      if (row) {
+        length += row.length + (tail.length ? 1 : 0)
+        tail.push(row)
+      }
+    }
+    const text = tail.toReversed().join('\n')
+    const reserved = sliceTailAtCodeUnitLimit(text, Math.min(TIDY_UP_CHATS.chars, spare)).length
+    spare -= reserved
+    read.push({ title, text, reserved })
+  }
+  const parts: string[] = []
+  for (const { title, text, reserved } of read) {
+    const shown = sliceTailAtCodeUnitLimit(text, reserved + spare)
+    spare += reserved - shown.length
+    if (shown) {
+      parts.push(`## Chat${title ? ` "${title}"` : ''}\n${shown}`)
+    }
   }
   return parts.join('\n\n')
 }
