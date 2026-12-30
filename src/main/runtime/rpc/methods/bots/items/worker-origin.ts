@@ -7,6 +7,7 @@ import { assertBotItemLinkRoom } from '../../../../../bots/items/bot-items-input
 import { lineageAncestors } from '../../../../../bots/items/bot-item-dispatch-facts'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../../core'
+import { botItemHandoffMailId } from '#shared/bots/items/bot-item-note-runs'
 import { itemsWriter } from './items-caller'
 import { resolveItem } from './write-support'
 
@@ -25,16 +26,18 @@ export async function checkedWorkerOrigin(
   origin: string
   itemUid: string
   linkedItem: LinkedBotItem
+  /** The mail that handed the item over (`bot item add --for`), and the chat holding the item now. */
+  itemHandoff?: { messageId: string; chatId: string }
   itemWaitEvent?: number
 }> {
   if (!origin.startsWith(BOT_ITEM_ORIGIN_PREFIX)) {
     throw new BotItemError('invalid_argument', 'A worker origin is set by `worker-start --item`.')
   }
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
   // The caller's session comes from its credentials, not its say-so.
   const writer = itemsWriter(sessionId, { runtime: context.runtime, pairedDeviceId: undefined })
-  const store = context.runtime.botItems.store()
+  const store = context.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, origin.slice(BOT_ITEM_ORIGIN_PREFIX.length))
   if (!isOpenBotItemStatus(item.status)) {
     const closed = item.status === 'done' ? 'done' : 'canceled'
@@ -48,7 +51,7 @@ export async function checkedWorkerOrigin(
   // Refused before the worker starts: a full item would leave it running unlinked.
   const links = await store.links(item.uid)
   const continues = followUpOf
-    ? lineageAncestors(context.runtime.getOrchestrationDb(), followUpOf)
+    ? lineageAncestors(context.runtime.parts.orchestration.getOrchestrationDb(), followUpOf)
     : []
   const linked = links.some((link) => link.kind === 'dispatch' && continues.includes(link.ref))
   if (!linked) {
@@ -57,6 +60,9 @@ export async function checkedWorkerOrigin(
   return {
     origin: `${BOT_ITEM_ORIGIN_PREFIX}${item.uid}`,
     itemUid: item.uid,
+    ...(item.madeBy
+      ? { itemHandoff: { messageId: botItemHandoffMailId(item.uid), chatId: item.chatId } }
+      : {}),
     // An implicit follow-up inherits the same origin, but only an explicit one takes up this wait.
     itemWaitEvent:
       linked && item.status === 'waiting' && item.ownerBotId === writer.bot.id
@@ -65,7 +71,7 @@ export async function checkedWorkerOrigin(
     linkedItem: {
       number: item.number,
       title: item.title,
-      chatTitle: context.runtime.botItems.owningChat(item).title
+      chatTitle: context.runtime.parts.bots.botItems.owningChat(item).title
     }
   }
 }

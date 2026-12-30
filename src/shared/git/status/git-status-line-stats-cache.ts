@@ -28,7 +28,7 @@ function branchLineTotalResult(
 }
 
 // TTL bounds stale counts after missed watcher signals even if porcelain stays modified; counts are excluded from reuse identity.
-export const GIT_STATUS_LINE_STATS_CACHE_MAX_AGE_MS = 2 * 60_000
+const GIT_STATUS_LINE_STATS_CACHE_MAX_AGE_MS = 2 * 60_000
 const GIT_STATUS_LINE_STATS_CACHE_MAX_ENTRIES = 128
 const lineStatsByWorktree = new Map<string, CachedLineStats>()
 
@@ -50,7 +50,7 @@ function trimLineStatsCache(now: number): void {
   }
 }
 
-export function applyCachedGitStatusLineStats(input: {
+function applyCachedGitStatusLineStats(input: {
   cacheKey: string
   head?: string
   entries: GitStatusLineStatsEntry[]
@@ -84,7 +84,7 @@ export function applyCachedGitStatusLineStats(input: {
 }
 
 /** Read only after successful applyCachedGitStatusLineStats proves fresh matching entries; merge base must also match. */
-export function readCachedGitBranchLineTotal(input: {
+function readCachedGitBranchLineTotal(input: {
   cacheKey: string
   mergeBase: string
 }): GitBranchLineTotal | null | undefined {
@@ -97,7 +97,7 @@ export function readCachedGitBranchLineTotal(input: {
 }
 
 /** Backfill an exact total or unavailability on a matching snapshot without retiring older entry-stat scans. */
-export function updateCachedGitBranchLineTotal(input: {
+function updateCachedGitBranchLineTotal(input: {
   cacheKey: string
   head?: string
   entries: GitStatusLineStatsEntry[]
@@ -130,7 +130,7 @@ export function updateCachedGitBranchLineTotal(input: {
   cached.branchLineTotalWriteSeq = input.writeToken.beginSeq
 }
 
-export function storeGitStatusLineStats(input: {
+function storeGitStatusLineStats(input: {
   cacheKey: string
   head?: string
   entries: GitStatusLineStatsEntry[]

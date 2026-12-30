@@ -244,7 +244,17 @@ export function acpSessionUpdate(
       if (call) {
         applyIdleWork(call)
       }
-      const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
+      const subagentUpdates = call
+        ? (dialect.toolSubagents?.(update, call, {
+            pending: tools.isPending(update.toolCallId),
+            rememberedSubagentId: tools.subagentId(update.toolCallId)
+          }) ?? [])
+        : []
+      if (update.status === 'completed' || update.status === 'failed') {
+        tools.forgetSubagentId(update.toolCallId)
+      } else if (subagentUpdates[0]?.id) {
+        tools.rememberSubagentId(update.toolCallId, subagentUpdates[0].id)
+      }
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
       const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call, at) ?? []) : []).filter(

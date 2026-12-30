@@ -42,7 +42,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       if (signal?.aborted) {
         return
       }
-      let leaf = runtime.resolveLeafForHandle(params.terminal)
+      let leaf = runtime.parts.records.resolveLeafForHandle(params.terminal)
       const serializerGenerationBeforeAnyMount = isMobile
         ? runtime.parts.screens.rendererTerminalSerializer.getGenerationForHandle(params.terminal)
         : 0
@@ -65,7 +65,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         if (!leaf?.ptyId && params.client) {
           rendererMountRequestedBeforePty =
             runtime.parts.screens.rendererTerminalSerializer.requestTabMount(params.terminal)
-          const ptyId = await runtime.paneWaits
+          const ptyId = await runtime.parts.records.paneWaits
             .waitForPtyId(params.terminal, 10_000, registration.signal)
             .catch(() => null)
           if (registration.released) {

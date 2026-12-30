@@ -27,5 +27,10 @@ export const BotTeamSharesRemove = lazyZodSchema(() =>
   })
 )
 
-/** Sends an invite's email again. */
-export const BotTeamSharesResend = BotTeamSharesRemove
+/** Sends an invite's email again, or asks a declined account again. */
+export const BotTeamSharesResend = lazyZodSchema(() =>
+  BotTeamSharesRemove.extend({
+    /** From Resend, which never asks again. Older clients leave it out of both. */
+    emailOnly: z.boolean().optional()
+  })
+)

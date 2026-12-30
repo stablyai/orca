@@ -1,9 +1,9 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { botHostTarget, ownBotHost } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -52,7 +52,7 @@ export function usePairedServerAgentAccess(environmentIds: readonly string[]): {
       })
       .catch((error: unknown) => {
         // An older Orca keeps no switch.
-        if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
+        if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_291)) {
           console.error('Failed to read paired server access:', error)
         }
       })

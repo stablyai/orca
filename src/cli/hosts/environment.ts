@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatEnvironment, formatEnvironmentList } from './environment-format'
 import { formatHostList, formatHostName, type HostNameResult } from './host-format'
@@ -6,9 +7,7 @@ import { parseHostFlag } from './execution-host-flag'
 import {
   fetchSshTargetSummaries,
   formatSavedEnvironmentSelector,
-  listSshTargets,
-  LOCAL_HOST_LIST_NAME,
-  type SshTargetSummary
+  LOCAL_HOST_LIST_NAME
 } from './host-selector-alternatives'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
@@ -28,8 +27,6 @@ import {
   type EnvironmentAddResult,
   type EnvironmentRemoveResult
 } from '../runtime/pairing/environments'
-import { probeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
-import { exchangeSavedEnvironmentPairing } from '../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 
@@ -41,7 +38,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     }
     if (typeof requestedName === 'string') {
       // Check name support before an older settings schema can reject the write as invalid_params.
-      const current = await client.call<RuntimeStatus>('status.get')
+      const current = await client.call('status.get')
       if (current.result.machineName === undefined) {
         throw new RuntimeClientError(
           'incompatible_runtime',
@@ -51,7 +48,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       await client.call('settings.update', { machineName: requestedName })
     }
     // A blank override restores the detected name; read it from the runtime after writing.
-    const status = await client.call<RuntimeStatus>('status.get')
+    const status = await client.call('status.get')
     printResult({ ...status, result: describeRuntimeHost(status.result) }, json, formatHostName)
   },
   'environment add': async ({ flags, json }) => {
@@ -61,6 +58,10 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     const name = getRequiredStringFlag(flags, 'name', usage)
     refuseReservedEnvironmentName(name)
     const pairingCode = getRequiredStringFlag(flags, 'pairing-code', usage)
+    const [{ probeCliPairingCode }, { exchangeSavedEnvironmentPairing }] = await Promise.all([
+      import('../runtime/pairing/environment-pairing-exchange.js'),
+      import('../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange.js')
+    ])
     const probe = await probeCliPairingCode(pairingCode)
     const userDataPath = getDefaultUserDataPath()
     // Only a host that just accepted this code may replace a saved pairing (#52599).
@@ -101,7 +102,14 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       '`orca host list`. It answers from this machine\u2019s own pairing store, so a routed answer would name servers paired with a different machine.',
       'Run `orca host list` on that machine to see the SSH targets registered there.'
     )
-    const sshTargets = (await listSshTargets(client)).map((target) => ({
+    const { targets } = await fetchSshTargetSummaries(client).catch((error: unknown) => {
+      // An older running Orca must say so instead of seeming to have no SSH hosts.
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
+        throw error
+      }
+      return { targets: [] }
+    })
+    const sshTargets = targets.map((target) => ({
       kind: 'ssh' as const,
       name: target.label,
       id: target.id,
@@ -149,7 +157,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     )
     const targetId = requireSshHostFlag(flags)
     // Unlike listSshTargets, this keeps runtime_unavailable instead of reporting an unknown target.
-    const { targets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+    const { targets } = await fetchSshTargetSummaries(client)
     const target = targets.find((candidate) => candidate.id === targetId)
     if (!target) {
       throw new RuntimeClientError(
@@ -242,7 +250,9 @@ async function listRelayedWslHostsForCli(
   })
 }
 
-function describeRuntimeHost(status: RuntimeStatus): HostNameResult {
+function describeRuntimeHost(
+  status: Pick<RuntimeStatus, 'machineName' | 'hostPlatform'>
+): HostNameResult {
   return {
     ...(status.machineName ? { machineName: status.machineName } : {}),
     ...(status.hostPlatform ? { platform: status.hostPlatform } : {})
@@ -252,7 +262,7 @@ function describeRuntimeHost(status: RuntimeStatus): HostNameResult {
 /** The local row of `host list` still prints when this machine's runtime is not running. */
 async function readLocalHostDescriptor(client: RuntimeClient): Promise<HostNameResult> {
   try {
-    return describeRuntimeHost((await client.call<RuntimeStatus>('status.get')).result)
+    return describeRuntimeHost((await client.call('status.get')).result)
   } catch {
     return {}
   }

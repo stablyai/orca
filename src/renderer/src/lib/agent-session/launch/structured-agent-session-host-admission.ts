@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   isAgentSessionCreateAdmissionRefusal,
   isDefinitiveAgentSessionCreateRefusal
@@ -56,7 +55,7 @@ export type StructuredLaunchAdmission =
  *  caller closes before create. */
 export type StructuredLaunchResumeAdmission = {
   providerSessionId: string
-  closingPaneKeys?: readonly string[]
+  closingPaneKeys?: string[]
 }
 
 export type ResumeWritersAnswer = 'checked' | 'legacy' | 'unknown'
@@ -74,7 +73,7 @@ export type HostCreateSupport =
 export async function askHostCreateSupport(
   target: RuntimeClientTarget,
   worktree: string,
-  agent: TuiAgent,
+  agent: string,
   resumeFrom?: StructuredLaunchResumeAdmission,
   options?: { signal?: AbortSignal }
 ): Promise<HostCreateSupport> {
@@ -97,11 +96,7 @@ export async function askHostCreateSupport(
   const rpcOptions = signal ? { signal, abortableLocal: true } : undefined
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const support = await callStructuredAgentSession<{
-        supported: boolean
-        reason?: string
-        seedOptions?: unknown
-      }>(
+      const support = await callStructuredAgentSession(
         target,
         'agentSession.createSupport',
         { worktree, agent, ...(asksWriters ? { resumeFrom } : {}) },
@@ -151,7 +146,7 @@ export const LOCAL_ADMISSION_WAIT_MS = 3_000
 export async function admitStructuredLaunchOnHost(
   target: RuntimeClientTarget,
   worktree: string,
-  agent: TuiAgent,
+  agent: string,
   resumeFrom?: StructuredLaunchResumeAdmission
 ): Promise<StructuredLaunchAdmission> {
   const asked = askHostCreateSupport(target, worktree, agent, resumeFrom).then(

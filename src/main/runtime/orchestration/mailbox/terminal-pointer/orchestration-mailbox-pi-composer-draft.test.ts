@@ -68,13 +68,13 @@ describe('orchestration mail to a Pi terminal with a reported draft', () => {
       const run = createBoundRun(db, 'Pi coordinator')
       insertDirectRunMessage(db, run.id, 'Worker finished')
 
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
 
       await postPi({ hook_event_name: 'composer_draft', composer_draft: false })
       expect(pointerCount(write)).toBe(0)
-      expect(runtime.readTerminalMailHold(`run:${run.id}`)).toBeNull()
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toBeNull()
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       await vi.waitFor(() => expect(pointerCount(write)).toBe(1))
     } finally {
       db.close()

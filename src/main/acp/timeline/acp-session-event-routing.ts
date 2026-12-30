@@ -1,4 +1,5 @@
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
+import type { StructuredAgentSessionOptionsReportedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
 import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
@@ -16,21 +17,26 @@ const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
 function emitOptionsReported(
   session: Pick<
     AcpStructuredSession,
-    'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
+    'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes' | 'spec'
   >,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
   steering: 'inject' | 'queue' | undefined = session.options.dialect.steerCommand
     ? session.options.hasSteerCommand
       ? 'inject'
       : 'queue'
-    : undefined
+    : undefined,
+  commandSelection?: StructuredAgentSessionOptionsReportedEvent['commandSelection']
 ): void {
   onEvent?.({
     type: 'options-reported',
+    ...(commandSelection ? { commandSelection } : {}),
     sessionId: session.sessionId,
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
-    reportedOptions: session.options.observedCurrent(session.permissionModes),
+    reportedOptions: {
+      ...session.options.observedCurrent(session.permissionModes),
+      ...(session.spec.agent === 'omp' ? { fallbackModel: session.options.answering?.model } : {})
+    },
     ...(steering ? { steering } : {}),
     catalogListing: session.options.modelListing.update()
   })
@@ -41,15 +47,57 @@ export function reportAcpReadySessionUpdate(
   session: AcpStructuredSession,
   update: SessionUpdate,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
-  steeringChanged = false
+  steeringChanged: boolean,
+  live: boolean
 ): void {
+  const send = live ? session.turns.activePrompt : undefined
   if (update.sessionUpdate === 'usage_update' || reportsAcpOptions(update)) {
     noteAcpDeferredPermissionActivity(session, 'settled')
   } else if (STREAMING_UPDATES.has(update.sessionUpdate)) {
     noteAcpDeferredPermissionActivity(session, 'streaming')
   }
+  // After a command starts generating, a switch may just be a temporary fallback.
+  if (
+    send?.commandSelection &&
+    (STREAMING_UPDATES.has(update.sessionUpdate) ||
+      update.sessionUpdate.startsWith('plan') ||
+      update.sessionUpdate.startsWith('compaction_'))
+  ) {
+    send.commandSelection = undefined
+  }
   if (reportsAcpOptions(update) || steeringChanged) {
-    emitOptionsReported(session, onEvent)
+    const change =
+      send?.commandSelection &&
+      update.sessionUpdate === 'config_option_update' &&
+      session.turns.acceptsRequests
+        ? send.commandSelection(update.configOptions)
+        : undefined
+    if (live && session.spec.agent === 'omp' && update.sessionUpdate === 'config_option_update') {
+      observeOmpAnswer(session, !!change)
+    }
+    emitOptionsReported(session, onEvent, undefined, change)
+  }
+}
+
+// ACP reports a model change without a cause. Only compare an ordinary live prompt with its applied selection.
+function observeOmpAnswer(session: AcpStructuredSession, commanded: boolean): void {
+  const { options, turns } = session
+  const source = turns.activePrompt?.answeringFor
+  const selection = options.settledSelection
+  const model = selection?.model
+  if (
+    source &&
+    turns.acceptsRequests &&
+    model &&
+    model !== 'default' &&
+    model !== source.original
+  ) {
+    options.answering = { ...source, model }
+  } else if (
+    commanded ||
+    (options.answering && options.currentModel() !== options.answering.model)
+  ) {
+    options.answering = undefined
   }
 }
 
@@ -63,9 +111,23 @@ export function reportAcpSteeringConfirmed(
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
 export function reportAcpModelOptionSwitch(
-  session: Parameters<typeof emitOptionsReported>[0],
+  session: AcpStructuredSession,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
+  const prompt = session.turns.activePrompt
+  if (prompt?.answeringFor) {
+    prompt.answeringFor = undefined
+  }
+  if (session.options.answering) {
+    session.options.answering = undefined
+    onEvent?.({
+      type: 'options-reported',
+      sessionId: session.sessionId,
+      fence: session.fence,
+      acquisitionGeneration: session.acquisitionGeneration,
+      reportedOptions: { fallbackModel: undefined }
+    })
+  }
   if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
     emitOptionsReported(session, onEvent)
   }

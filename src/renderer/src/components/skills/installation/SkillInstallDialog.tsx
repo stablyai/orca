@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -35,10 +36,8 @@ import { resolveSkillShareForInstall } from './preview/skill-warning-preview-gat
 import { useSkillInstallRisk } from './use-skill-install-risk'
 import { SkillInstallDialogFooter } from './SkillInstallDialogFooter'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export function SkillInstallDialog({
   open,
@@ -54,7 +53,7 @@ export function SkillInstallDialog({
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
   const repos = useAppStoreKey('repos')
-  const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
+  const folderWorkspaces = useFoldersOnOffer()
   const [link, setLink] = useState(initialLink)
   const [preview, setPreview] = useState<ResolvedSkillShare | null>(null)
   const [environmentId, setEnvironmentId] = useState<string>('local')
@@ -67,6 +66,7 @@ export function SkillInstallDialog({
   )
   const [busy, setBusy] = useState(false)
   const [bundleBusy, setBundleBusy] = useState(false)
+  const [bundleDirty, setBundleDirty] = useState(false)
   const autoResolved = useRef(false)
   const resolveGeneration = useRef(0)
   const [error, setError] = useState<string | null>(null)
@@ -78,7 +78,8 @@ export function SkillInstallDialog({
     environmentId,
     wslDistro: executionTarget?.distro ?? null
   })
-  const providers = providerChoice ?? defaultSelectedSkillProviders(detectedAgents)
+  const defaultProviders = defaultSelectedSkillProviders(detectedAgents)
+  const providers = providerChoice ?? defaultProviders
   const installRisk = useSkillInstallRisk(preview?.version ?? null)
 
   const workspaceChoices = useMemo(
@@ -192,6 +193,7 @@ export function SkillInstallDialog({
             checked.value.currentState
           )
         ) {
+          setResult(null)
           return
         }
       }
@@ -206,6 +208,11 @@ export function SkillInstallDialog({
         providers: [...providers],
         ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' } : {})
       })
+      if (operation.status === 'cancelled') {
+        const { name, packageDigest } = preview.version
+        setResult({ operationId, name, packageDigest, status: 'cancelled', placements: [] })
+        return
+      }
       if (operation.status === 'unsupported') {
         setError(operation.message)
         return
@@ -268,10 +275,25 @@ export function SkillInstallDialog({
     setWorkspace('')
     setExecutionTarget(null)
     setBundleBusy(false)
+    setBundleDirty(false)
     onOpenChange(false)
   }
 
   const bundleVersion = preview && isSkillBundleVersion(preview.version) ? preview.version : null
+  const hasManualLink = !initialLink && link.trim() !== ''
+  const hasUnsavedDraft = !preview
+    ? link.trim() !== initialLink.trim()
+    : bundleVersion
+      ? bundleDirty
+      : (!result || result.status === 'conflict') &&
+        (hasManualLink ||
+          environmentId !== 'local' ||
+          scope !== 'global' ||
+          executionTarget !== null ||
+          (providerChoice !== null &&
+            (providerChoice.size !== defaultProviders.size ||
+              [...providerChoice].some((id) => !defaultProviders.has(id)))))
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => hasUnsavedDraft)
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && !bundleBusy && close()}>
@@ -279,6 +301,8 @@ export function SkillInstallDialog({
       <DialogContent
         className="max-h-[calc(100vh-3rem)] overflow-x-hidden overflow-y-auto scrollbar-sleek sm:max-w-xl [&>*]:min-w-0"
         aria-describedby={undefined}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
       >
         <DialogHeader>
           <DialogTitle>
@@ -308,8 +332,10 @@ export function SkillInstallDialog({
           <SkillBundleInstallFlow
             shareId={preview.shareId}
             version={bundleVersion}
+            hasManualLink={hasManualLink}
             onClose={close}
             onBusyChange={setBundleBusy}
+            onDirtyChange={setBundleDirty}
           />
         ) : result && result.status !== 'conflict' ? (
           <>

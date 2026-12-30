@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { BellRing, Check, Settings, TriangleAlert } from 'lucide-react'
 import type { NotificationDeliveryProbeResult } from '../../../../shared/notifications/notification-settings-types'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type MacNotificationPermissionState =
@@ -105,22 +105,15 @@ export function MacNotificationPermissionCard({
   state: MacNotificationPermissionState | null
 }): React.JSX.Element {
   const t = useTranslate()
-  // Latch last non-null state so hiding the card glides closed instead of flashing empty.
-  const [lastState, setLastState] = useState<MacNotificationPermissionState | null>(state)
-  if (state !== null && state !== lastState) {
-    setLastState(state)
-  }
-  const displayState = state ?? lastState
-
   const card =
-    displayState === 'checking' ? (
+    state === 'checking' ? (
       <section className="flex min-h-[76px] items-center rounded-lg border border-border px-4 py-3.5 text-[13px] text-muted-foreground">
         {t(
           'auto.components.onboarding.NotificationStep.56b836215c',
           'Checking notification permission…'
         )}
       </section>
-    ) : displayState === 'enabled' ? (
+    ) : state === 'enabled' ? (
       <section className="flex min-h-[76px] items-center gap-3 rounded-lg border border-border px-4 py-3.5">
         <Check className="size-4 shrink-0 text-foreground" />
         <div className="min-w-0 space-y-0.5">
@@ -138,7 +131,7 @@ export function MacNotificationPermissionCard({
           </p>
         </div>
       </section>
-    ) : displayState === 'awaiting-permission' ? (
+    ) : state === 'awaiting-permission' ? (
       <section className="flex min-h-[76px] items-center rounded-lg border border-border px-4 py-3.5">
         <div className="flex w-full flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
@@ -170,7 +163,7 @@ export function MacNotificationPermissionCard({
           </Button>
         </div>
       </section>
-    ) : displayState === 'blocked' ? (
+    ) : state === 'blocked' ? (
       <section
         role="alert"
         className="flex min-h-[76px] items-center rounded-lg border border-status-warning-border px-4 py-3.5"
@@ -207,8 +200,8 @@ export function MacNotificationPermissionCard({
     ) : null
 
   return (
-    <Collapse open={state !== null} className="data-[state=closed]:!mb-0">
-      {card}
-    </Collapse>
+    <CollapsePresence value={card} className="data-[state=closed]:!mb-0">
+      {(shown) => shown}
+    </CollapsePresence>
   )
 }

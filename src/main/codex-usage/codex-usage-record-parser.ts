@@ -83,6 +83,10 @@ export function parseCodexUsageRecord(
   line: string,
   context: CodexUsageParseContext
 ): CodexUsageParsedEvent | null {
+  // Skip large tool results, but keep escaped spellings of any ASCII record type.
+  if (!/"(?:session_meta|turn_context|thread_settings_applied|token_count)"|\\u00/.test(line)) {
+    return null
+  }
   let parsed: CodexUsageRawRecord
   try {
     parsed = JSON.parse(line) as CodexUsageRawRecord

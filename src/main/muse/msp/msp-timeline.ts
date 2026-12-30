@@ -23,24 +23,12 @@ import {
   extractFirstDiffPath,
   translateMspGoalChanged,
   translateMspRootItem,
-  translateMspTodoList
+  MspTodoLists,
+  type MspViewPage,
+  type MuseMspTimelineCallbacks
 } from './msp-timeline-items'
 
 const DIFF_READ_MAX_BYTES = 256 * 1024
-
-export type MuseMspTimelineCallbacks = {
-  onTurnStarted?: (turnId: string, at: number) => void
-  onTurnEnded?: (turnId: string, terminal: string, at: number) => void
-  onCommandAccepted?: (commandId: string, turnId: string | undefined, at: number) => void
-  onModelChanged?: (modelId: string) => void
-  onEffortChanged?: (effort: string) => void
-  onApprovalModeChanged?: (mode: string | undefined) => void
-  onNameChanged?: (name: string) => void
-  onSkillsChanged?: () => void
-  onViewCursor?: (cursor: string) => void
-  onViewGap?: (after: string | undefined, next: string | undefined) => void
-  onAsyncEvents: (events: ProviderTimelineEvent[]) => void
-}
 
 export class MuseMspTimeline {
   private openTurnId: string | null = null
@@ -50,6 +38,7 @@ export class MuseMspTimeline {
   private readonly toolOutputBuffers = new Map<string, string>()
   private readonly fetchedPatches = new Set<string>()
   private readonly commandToClientId = new Map<string, string>()
+  readonly todos = new MspTodoLists()
 
   constructor(
     private readonly connection: MspConnection,
@@ -105,7 +94,12 @@ export class MuseMspTimeline {
     }
   }
 
-  handleNotification(method: string, params: unknown, at = Date.now()): ProviderTimelineEvent[] {
+  handleNotification(
+    method: string,
+    params: unknown,
+    at = Date.now(),
+    page?: MspViewPage
+  ): ProviderTimelineEvent[] {
     const record = isMspRecord(params) ? params : null
     const sessionId = typeof record?.sessionId === 'string' ? record.sessionId : undefined
 
@@ -116,24 +110,32 @@ export class MuseMspTimeline {
         : []
     }
 
-    if (typeof record?.viewCursor === 'string') {
+    if (!page && typeof record?.viewCursor === 'string') {
       this.callbacks.onViewCursor?.(record.viewCursor)
     }
     if (method === 'view/gap') {
       this.callbacks.onViewGap?.(
         typeof record?.after === 'string' ? record.after : undefined,
-        typeof record?.next === 'string' ? record.next : undefined
+        typeof record?.next === 'string' ? record.next : undefined,
+        this.todos.replay(
+          this.join(),
+          (name, data, gap) => this.handleNotification(name, data, Date.now(), gap),
+          this.callbacks.onAsyncEvents
+        )
       )
       return []
     }
     if (method.startsWith('turn/')) {
-      return this.handleTurnNotification(method, params, record, at)
+      return this.todos.afterTurn(this.handleTurnNotification(method, params, record, at))
     }
     if (method.startsWith('item/')) {
-      return this.handleItemNotification(method, record, at)
+      return this.handleItemNotification(method, record, at, page)
     }
     if (method.startsWith('approval/') || method.startsWith('userInput/')) {
       return this.handlePromptNotification(method, params, record)
+    }
+    if (method === 'session/todoListChanged') {
+      return this.todos.translate(record, page?.join ?? this.join(), at, page)
     }
     return this.handleSessionNotification(method, record, at)
   }
@@ -204,7 +206,8 @@ export class MuseMspTimeline {
   private handleItemNotification(
     method: string,
     record: Record<string, unknown> | null,
-    at: number
+    at: number,
+    page?: MspViewPage
   ): ProviderTimelineEvent[] {
     if (method === 'item/delta') {
       return this.handleItemDelta(record)
@@ -216,7 +219,7 @@ export class MuseMspTimeline {
     if (!parsed.success) {
       return []
     }
-    return translateMspRootItem({
+    const events = translateMspRootItem({
       method,
       item: parsed.data,
       at,
@@ -235,6 +238,8 @@ export class MuseMspTimeline {
         return clientMessageId
       }
     })
+    this.todos.noteItem(events, page)
+    return events
   }
 
   private handlePromptNotification(
@@ -270,9 +275,6 @@ export class MuseMspTimeline {
   ): ProviderTimelineEvent[] {
     if (method === 'session/contextUsage') {
       return this.handleContextUsage(record, at)
-    }
-    if (method === 'session/todoListChanged') {
-      return translateMspTodoList(record, this.openTurnId, this.join())
     }
     if (method === 'session/goalChanged') {
       return translateMspGoalChanged(record, at, this.join())

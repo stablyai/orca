@@ -14,6 +14,8 @@ export type NativeChatPendingSend = {
   outsideChat?: true
   /** When a write's acknowledgment was lost, so a remount keeps the original hold deadline. */
   writeUnconfirmedAt?: number
+  /** A server never confirmed it. Only the notice changes: matching still treats it as in flight. */
+  unanswered?: { since: number; shown?: true }
   text: string
   imagePaths?: string[]
   /** Client clock at send time; display placement never compares it with the host clock. */
