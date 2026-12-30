@@ -58,8 +58,8 @@ export async function fetchExistingBrowseListing(
   const home = share && dirPath.startsWith('//') ? tryListing('~') : undefined
   // If home is inaccessible, keep the old parent walk and surface that error only if we need home.
   const unc = share && (!home || (await home.catch(() => null))?.listing.pathFlavor === 'win32')
-  // A disconnected share must not cost one network timeout per parent.
-  const signal = unc ? AbortSignal.timeout(UNC_PARENT_BUDGET_MS) : undefined
+  // Bounds waits on a disconnected share. SSH hosts spell shares with // and can need longer.
+  const signal = unc && !home ? AbortSignal.timeout(UNC_PARENT_BUDGET_MS) : undefined
   let path = dirPath
   for (let i = 0; i < MAX_PARENT_ATTEMPTS && !signal?.aborted; i++) {
     const parent = parentBrowsePath(path, unc)
