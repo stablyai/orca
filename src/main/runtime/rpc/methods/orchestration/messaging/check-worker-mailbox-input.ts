@@ -3,7 +3,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import type { RemintedWorkerReporter } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 
