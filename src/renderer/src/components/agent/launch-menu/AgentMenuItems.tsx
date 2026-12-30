@@ -17,6 +17,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAgentMenuShortcutLabels } from './agent-menu-shortcut-labels'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   agentMenuRowReady,
   type NewTabAgentMenuRow
@@ -174,7 +175,8 @@ export function ProjectedAgentMenuItems({
               </DropdownMenuItem>
             )
           }
-          const shortcutLabel = agentMenuRowReady(row) ? shortcutLabels?.get(agent) : undefined
+          const shortcutLabel =
+            agentMenuRowReady(row) && isTuiAgent(agent) ? shortcutLabels?.get(agent) : undefined
           const pendingReason = terminalPendingReason(model.terminalPending, row, t)
           const rowContent = (
             <>
@@ -254,7 +256,9 @@ function otherSurfaceRow(
 ): NewTabAgentMenuRow | null {
   const { agent, executionHostId } = row
   if (row.kind === 'chat') {
-    return detectedIds?.includes(agent) ? { kind: 'cli', agent, executionHostId } : null
+    return isTuiAgent(agent) && detectedIds?.includes(agent)
+      ? { kind: 'cli', agent, executionHostId }
+      : null
   }
   return row.kind === 'cli' && row.chat ? { kind: 'chat', agent, executionHostId } : null
 }

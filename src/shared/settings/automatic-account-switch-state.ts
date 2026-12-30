@@ -3,6 +3,7 @@ import {
   finiteTimestamp,
   mergeAutomaticAccountSwitchHandledCuts
 } from './automatic-switch-walk-cuts'
+import { isAutomaticSwitchingOn } from './automatic-account-switching'
 import type {
   AutomaticAccountSwitchFloors,
   AutomaticAccountSwitchProvider,
@@ -13,7 +14,7 @@ export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
   provider?: AutomaticAccountSwitchProvider
 ): number {
-  if (settings.automaticAccountSwitching !== true) {
+  if (!isAutomaticSwitchingOn(settings, provider)) {
     return Infinity
   }
   if (!provider) {

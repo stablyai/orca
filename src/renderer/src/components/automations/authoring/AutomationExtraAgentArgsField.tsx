@@ -2,11 +2,12 @@ import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   getExtraAgentArgsPlaceholder,
   hasExtraAgentArgs,
   supportsExtraAgentArgs
-} from '../../../../../shared/agent-launch/startup/automation-extra-agent-args'
+} from '#shared/agent-launch/startup/automation-extra-agent-args'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS } from '../automation-page-parts'
 import {
   draftExtraAgentArgsNeedFreshSession,
@@ -26,13 +27,13 @@ export function AutomationExtraAgentArgsField({
   onDraftChange
 }: AutomationExtraAgentArgsFieldProps): React.JSX.Element {
   const t = useTranslate()
-  const supported = supportsExtraAgentArgs(draft.agentId)
+  const supported = isTuiAgent(draft.agentId) && supportsExtraAgentArgs(draft.agentId)
   const error = getDraftExtraAgentArgsError(draft)
   const needsFreshSession = supported && draftExtraAgentArgsNeedFreshSession(draft)
   const inputId = useId()
   const messageId = useId()
   return (
-    <div>
+    <div className="mt-4">
       <div className={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}>
         {t('auto.components.automations.extraAgentArgs.advanced', 'Advanced')}
       </div>
@@ -48,7 +49,7 @@ export function AutomationExtraAgentArgsField({
           disabled={disabled || !supported}
           aria-invalid={Boolean(error) || needsFreshSession}
           aria-describedby={messageId}
-          placeholder={getExtraAgentArgsPlaceholder(draft.agentId)}
+          placeholder={isTuiAgent(draft.agentId) ? getExtraAgentArgsPlaceholder(draft.agentId) : ''}
           onChange={(event) => {
             const value = event.target.value
             onDraftChange((current) => ({ ...current, extraAgentArgs: value }))

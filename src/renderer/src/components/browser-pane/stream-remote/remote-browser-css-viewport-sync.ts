@@ -5,7 +5,7 @@ import {
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserViewportSize
-} from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-tokens'
 
 export type RemoteBrowserCssViewportSyncDeps = {
   readTarget: () => RemoteBrowserRuntimeTarget | null

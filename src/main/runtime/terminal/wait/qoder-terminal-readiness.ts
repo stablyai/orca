@@ -2,8 +2,8 @@ import {
   COMPOSER_FRAME_LINE,
   COMPOSER_TOP_FRAME_PREFIX,
   type TerminalCursorContext
-} from '../../../../shared/terminal/input/terminal-composer-draft'
-import { QODER_EMPTY_BUFFER_HINT } from '../../../../shared/agent-launch/startup/readiness/qoder-composer-ready'
+} from '#shared/terminal/input/terminal-composer-draft'
+import { QODER_EMPTY_BUFFER_HINT } from '#shared/agent-launch/startup/readiness/qoder-composer-ready'
 
 /** Rows read around the cursor; a wrapped prompt suggestion pushes the bottom rule down. */
 const COMPOSER_CURSOR_ROWS = 6

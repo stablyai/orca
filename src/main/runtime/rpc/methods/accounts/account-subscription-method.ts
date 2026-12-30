@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { defineStreamingMethod, type RpcContext } from '../../core'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../../../shared/agent-accounts/automatic-switch-providers'
 import {
@@ -26,14 +27,21 @@ function getSwitchingStore(runtime: RpcContext['runtime']) {
 }
 
 function readSwitching(
-  settings?: Pick<GlobalSettings, 'automaticAccountSwitching' | 'pausedAccounts'>
+  settings?: Pick<
+    GlobalSettings,
+    'automaticAccountSwitching' | 'automaticAccountSwitchingByProvider' | 'pausedAccounts'
+  >
 ): SwitchingSnapshot | null {
-  return settings?.automaticAccountSwitching === true
-    ? {
-        automaticAccountSwitching: true,
-        pausedAccounts: normalizePausedAccounts(settings.pausedAccounts)
-      }
-    : null
+  if (!settings || !isAutomaticSwitchingOn(settings)) {
+    return null
+  }
+  const pausedAccounts = normalizePausedAccounts(settings.pausedAccounts)
+  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    if (!isAutomaticSwitchingOn(settings, provider)) {
+      delete pausedAccounts[provider]
+    }
+  }
+  return { automaticAccountSwitching: true, pausedAccounts }
 }
 
 // Same-millisecond subscriptions must not evict each other's cleanup.
@@ -170,7 +178,11 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
             if (!active || !ready) {
               return
             }
-            if (!('automaticAccountSwitching' in updates || 'pausedAccounts' in updates)) {
+            if (!(
+              'automaticAccountSwitching' in updates ||
+              'automaticAccountSwitchingByProvider' in updates ||
+              'pausedAccounts' in updates
+            )) {
               return
             }
             const switching = readSwitching(settings)

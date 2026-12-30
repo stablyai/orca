@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { WslHostStatus } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { PtyTransport } from '../../pty-transport-types'
 import { isPaneOpening, noWaitingPanes } from './wsl-start-waiting-panes'
 

@@ -1,4 +1,9 @@
-import type { ReservedRect } from '../../modules/orca-reserved-regions/src'
+type Rect = {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
 
 /** The part of a side inset strip below what occludes it, in window points. */
 export type SideRailStrip = {
@@ -27,7 +32,7 @@ export function getSideRailStrip(args: {
   windowWidth: number
   windowHeight: number
   insets: { top: number; right: number; bottom: number; left: number }
-  occlusions: readonly ReservedRect[]
+  occlusions: readonly Rect[]
 }): SideRailStrip | null {
   const { windowWidth, windowHeight, insets, occlusions } = args
   for (const side of ['right', 'left'] as const) {

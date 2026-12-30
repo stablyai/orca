@@ -1,5 +1,6 @@
 import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../../../shared/terminal/input/terminal-input'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
+import { noteRuntimePtyAnswer } from './runtime-terminal-answer-watch'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import type { RemotePtyOwner } from '../streams/runtime-terminal-data-subscription'
@@ -58,7 +59,7 @@ function sendRuntimePtyInputWithinLimit(
     return true
   }
 
-  void callRuntimeRpc(
+  const accepted = callRuntimeRpc(
     owner.target,
     'terminal.send',
     // Agent-directed writes only: a chat pane whose agent is gone refuses them instead of typing into its shell.
@@ -69,9 +70,10 @@ function sendRuntimePtyInputWithinLimit(
       if (result.send.accepted === true) {
         recordRuntimeTerminalInputForPtyId(ptyId)
       }
+      return result.send.accepted === true
     })
-    .catch(() => {
-      // Mirror can retire handles while xterm flushes final input; next host snapshot reattaches.
-    })
+    // Mirror can retire handles while xterm flushes final input; next host snapshot reattaches.
+    .catch(() => false)
+  noteRuntimePtyAnswer(ptyId, accepted)
   return true
 }

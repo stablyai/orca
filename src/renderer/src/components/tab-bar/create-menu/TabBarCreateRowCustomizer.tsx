@@ -30,7 +30,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ShortcutRecorderButton } from '../../settings/shortcuts/ShortcutRecorderButton'
 import { useKeybindingActionEditor } from '../../settings/shortcuts/use-keybinding-action-editor'
-import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
 import type { TabBarCreateRowItem } from './tab-bar-create-row-item'
 
 const HIDDEN_DIVIDER_ID = 'create-row:hidden'

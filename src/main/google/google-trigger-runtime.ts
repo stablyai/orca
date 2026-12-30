@@ -1,6 +1,6 @@
 // Google rules ride the host's automation tick beside Look around, on desktop and `orca serve` alike.
 import { access } from 'node:fs/promises'
-import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isGoogleTrigger } from '#shared/automation-google-triggers'
 import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeAutomationCommands } from '../runtime/integrations/automations/runtime-automation-commands'
@@ -61,8 +61,8 @@ export function bindGoogleTriggersToAutomations(
                 ),
               defaultAccount: readGoogleDefaultAccount,
               api: (account) => googleApi(account),
-              runForEvent: (automationId, event) =>
-                runtime.parts.commands.automations.runForEvent(automationId, event),
+              runForEvent: (automationId, event, skip) =>
+                runtime.parts.commands.automations.runForEvent(automationId, event, skip),
               readState: () => readGoogleTriggerState(),
               writeState: (state) => writeGoogleTriggerState(state),
               now: () => Date.now(),

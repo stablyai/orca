@@ -102,6 +102,15 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
+  it('keeps the soft breaks of two list items that Delete joins', async () => {
+    await withEditor('- one\n  two\n- three\n  four\n', (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'two'))
+      expect(editor.commands.joinItemForward()).toBe(true)
+      expect(editor.state.doc.firstChild?.childCount).toBe(1)
+      expect(editor.state.doc.textContent).toBe('one\ntwothree\nfour')
+    })
+  })
+
   it('restores the break the browser rewrote and keeps the caret after the typed letter', async () => {
     await withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))

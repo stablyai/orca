@@ -33,7 +33,11 @@ import {
 } from './orchestration/wsl-move-orchestrator-queued-wakes'
 import { readWslMoveUserAction } from './orchestration/wsl-move-orchestrator-user-action'
 import { WslMoveOrchestratorTimers } from './orchestration/wsl-move-orchestrator-timers'
-import { trackWslMoveCommit, trackWslMoveSeen } from './orchestration/wsl-move-orchestrator-notice'
+import {
+  trackWslMoveCommit,
+  trackWslMoveSeen,
+  withWslMoveUnlistedWorkspaces
+} from './orchestration/wsl-move-orchestrator-notice'
 import {
   applyWslMoveHostAddedByUser,
   applyWslMoveReleasedByUser,
@@ -60,6 +64,7 @@ export class WslMoveOrchestrator {
   /** A wake that arrived while the distro was busy, run once the current step ends. */
   private readonly queued = new WslMoveOrchestratorQueuedWakes()
   private readonly turns: WslMoveOneAtATime
+  private readonly cutOffSetUps = new Set<string>()
   private readonly everyDistro: WslMoveEveryDistroCheck
   private readonly toldOverADay = new Set<string>()
   private readonly inFlight = new Set<Promise<void>>()
@@ -352,6 +357,7 @@ export class WslMoveOrchestrator {
         ports: this.queued.withoutOwnConnects(this.ports),
         record: this.recordFor(key, distro),
         newHost,
+        cutOffSetUps: this.cutOffSetUps,
         ownTurn: () => this.turns.take(key),
         awayRecheck: trigger === 'timer' && this.timers.takeAwayRecheck(key),
         changedUnder: (seen) => this.changedUnder(key, seen),
@@ -369,6 +375,17 @@ export class WslMoveOrchestrator {
   /** The user's own move from a project's menu ended: a parked choice no longer hides the replaced-distro check. */
   userMoveEnded(distro: string, result: 'moved' | 'distro-replaced'): void {
     this.choose(distro, (record) => applyWslMoveMenuMove(record, this.ports.now(), result))
+  }
+
+  /** After any move, the user's own too: the notice names them until dismissed. */
+  noteUnlistedWorkspaces(distro: string, names: readonly string[]): void {
+    if (this.disposed) {
+      return
+    }
+    this.retryLoad()
+    const key = wslMoveJournalKey(distro)
+    const take: Take = (record) => withWslMoveUnlistedWorkspaces(record, names)
+    this.commit(key, 'timer', take(this.recordFor(key, distro)), undefined, take)
   }
 
   /** The move dialog's check; a running step counts for itself, and a changed record drops its result. */

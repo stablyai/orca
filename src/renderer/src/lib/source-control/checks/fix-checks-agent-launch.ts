@@ -240,8 +240,9 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       agent,
       { renderedPrompt: prompt, settings: store.settings }
     )
-    const inBackground =
-      args.keepsViewIfLeft === true && !isActiveWorkspaceCopy(targetWorktreeId, hostId)
+    const inBackground = args.isStillOnPage
+      ? !args.isStillOnPage()
+      : args.keepsViewIfLeft === true && !isActiveWorkspaceCopy(targetWorktreeId, hostId)
     const result = launchAgentInNewTabWithOutcome({
       requestId: args.requestId ?? createNonSecureContextUuid(),
       workspaceExecutionHostId: hostId,

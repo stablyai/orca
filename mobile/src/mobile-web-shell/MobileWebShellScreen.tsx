@@ -30,6 +30,7 @@ import { processDeviceStore } from '../device-store/device-store'
 import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-server'
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
+import { BRIDGE_BACK_SWIPE_PROGRESS_GRANT } from './bridge/native-capabilities/bridge-back-swipe'
 import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
@@ -57,6 +58,7 @@ import {
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
 import { ShellPageCover, shellOpeningLabel } from './presentation/ShellWaitingFrame'
+import type { BridgeNavigateBackOutcome } from './host-bridge/bridge-host-contract'
 import { ShellStateScreen } from './presentation/ShellStateScreen'
 import {
   useReportedShellOverlayLoad,
@@ -154,7 +156,7 @@ export function MobileWebShellScreen({
   const noticeShown = banner !== null
   // Edge-to-edge disables adjustResize and zeroes WebView IME insets, so visualViewport never shrinks; publish native keyboard height to the page.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
-  const pageFold = usePageFoldDivision()
+  const pageFold = usePageFoldDivision(routeGrants)
   const pageInsets = pageSafeAreaInsets({
     insets: pageFold.safeAreaInsets,
     topCovered: noticeShown
@@ -246,6 +248,15 @@ export function MobileWebShellScreen({
       ? router.replace(href)
       : router.push(href))
   }
+  // A cold link or a first pairing can leave this screen with nothing beneath it.
+  const backOrHome = (): BridgeNavigateBackOutcome => {
+    const outcome = popShellStack()
+    if (outcome !== 'nothing-to-pop') {
+      return outcome
+    }
+    openPageRoute('/', true)
+    return 'popped'
+  }
   useOfferPageCrashOnFailure(state)
   const openTarget = usePageOpenTarget({
     route,
@@ -328,7 +339,7 @@ export function MobileWebShellScreen({
     // Reuse the app’s platform haptics mapping; device failures are already swallowed there.
     onHaptic: playPageHaptic,
     // The page has one history entry; only the native stack can handle Back.
-    onNavigateBack: popShellStack,
+    onNavigateBack: backOrHome,
     // The stream survives dropped frames; keep a count because diagnostics print only once per host.
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
@@ -387,10 +398,7 @@ export function MobileWebShellScreen({
           retry()
         }}
         onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
-        // Pop one level when possible; fall back to Home on cold deep-link entry.
-        onBackToHosts={() =>
-          void (popShellStack() === 'nothing-to-pop' && openPageRoute('/', true))
-        }
+        onBackToHosts={backOrHome}
         downloadProgress={downloadProgress}
         host={snapshot?.host ?? null}
       />
@@ -422,6 +430,7 @@ export function MobileWebShellScreen({
         {...bridge.viewProps}
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
+        backSwipeProgress={routeGrants.includes(BRIDGE_BACK_SWIPE_PROGRESS_GRANT)}
         onExternalNavigation={(event) => {
           // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.
           const target = cancelledShellNavigationTarget(event.nativeEvent.url)
