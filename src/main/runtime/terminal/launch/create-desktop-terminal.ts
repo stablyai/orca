@@ -1,9 +1,9 @@
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import type { TerminalTabCreateReply } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { TerminalTabCreateReply } from '#shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import type { TerminalCreateOptions } from './terminal-create-options'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { ownerSurfacing } from './terminal-presentation'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
@@ -11,7 +11,7 @@ import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookup
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { AgentLaunchControls } from './agent-launch-controls'
 import type { SpawnedTerminals } from './spawned-terminals'
-import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalPresentation } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 // Without a window, the missing piece the caller can supply is the workspace, so name that.
 const NO_WORKSPACE_OR_WINDOW_MESSAGE =

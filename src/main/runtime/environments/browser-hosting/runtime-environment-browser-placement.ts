@@ -93,10 +93,14 @@ export async function prepareRuntimeEnvironmentBrowserPlacement(
 
 /** By the host's last answer; before any, only a WSL host is known to have no browser. */
 function mayHaveServerBrowser(environment: KnownRuntimeEnvironment): boolean {
-  const capabilities = getRuntimeEnvironmentStatusSnapshot(environment.id)?.status?.capabilities
-  return capabilities
-    ? capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
-    : !isWslHostRuntimeEnvironment(environment)
+  return lastKnownServerCanStream(environment.id) ?? !isWslHostRuntimeEnvironment(environment)
+}
+
+/** Undefined for a host with no answer kept (a manual disconnect drops it); one that can't stream leaves its tabs to this desktop. */
+export function lastKnownServerCanStream(environmentId: string): boolean | undefined {
+  return getRuntimeEnvironmentStatusSnapshot(environmentId)?.status?.capabilities?.includes(
+    BROWSER_SCREENCAST_RUNTIME_CAPABILITY
+  )
 }
 
 function requireConnected(environmentId: string): void {

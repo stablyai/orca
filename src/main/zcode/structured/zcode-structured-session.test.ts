@@ -356,14 +356,15 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
 
   it('syncs Plan with local and inline images and only uses legacy Plan when confirmed', async () => {
     const dir = makeTempDir('orca-zcode-img-')
-    const imgPath = join(dir, 'shot.png')
-    writeFileSync(imgPath, PNG_1X1)
+    const webp = Buffer.from('UklGRhwAAABXRUJQVlA4TBAAAAAvAAAAAAdQwChg/wMR0f8A', 'base64')
+    const imgPath = join(dir, 'shot')
+    writeFileSync(imgPath, webp)
 
     const file = { type: 'image-ref' as const, alt: 'shot.png', path: imgPath }
     const inline = {
       type: 'image-ref' as const,
       alt: 'inline.png',
-      url: `data:image/png;base64,${PNG_1X1.toString('base64')}`
+      url: `data:image/png;base64,${webp.toString('base64')}`
     }
     const sendImage = (
       providerSessionId: string,
@@ -404,7 +405,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         mode: 'yolo',
         planEnabled: true,
         attachments: [
-          { ref: imgPath, fileName: 'shot.png', mime: 'image/png', bytes: PNG_1X1.byteLength }
+          { ref: imgPath, fileName: 'shot.png', mime: 'image/webp', bytes: webp.byteLength }
         ]
       }
     })
@@ -439,7 +440,10 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
 
     const out2 = await sendImage('sess_in', inlineRpc, opts2, 'Build this now', inline, 'default')
     expect(out2.state).toBe('admitted')
-    expect(Buffer.concat(uploaded)).toEqual(PNG_1X1)
+    expect(inlineRpc.calls.find((c) => c.method === 'v4/attachment/begin')?.params).toMatchObject({
+      mime: 'image/webp'
+    })
+    expect(Buffer.concat(uploaded)).toEqual(webp)
     onUpload = () =>
       opts2.writeOption(inlineRpc.connection, 'sess_in', 'interactionMode', 'default', 5_000)
     const planOnly = sendImage('sess_in', inlineRpc, opts2, 'Plan only', inline)
@@ -455,8 +459,8 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
             {
               ref: 'zcode-artifact://sess_in/att-1',
               fileName: 'inline.png',
-              mime: 'image/png',
-              bytes: PNG_1X1.byteLength
+              mime: 'image/webp',
+              bytes: webp.byteLength
             }
           ]
         }
@@ -480,7 +484,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     expect(oldRpc.calls.find((c) => c.method === 'session/send')?.params).toMatchObject({
       sessionId: 'sess_old',
       attachments: [
-        { kind: 'image', filename: 'shot.png', mimeType: 'image/png', localPath: imgPath }
+        { kind: 'image', filename: 'shot.png', mimeType: 'image/webp', localPath: imgPath }
       ]
     })
     expect(opts3.modes.needsPlanSync).toBe(false)

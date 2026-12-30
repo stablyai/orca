@@ -23,6 +23,7 @@ const host = (publicKeyB64: string, openedBy?: string) => ({
   profile: null,
   ...(openedBy ? { openedBy } : {})
 })
+const ALL = { keys: [SCANNED, OPENED, OTHER, FOURTH], olderComputers: false, check: 'on' as const }
 const scanned = host(SCANNED)
 const opened = host(OPENED, 'me')
 const row = (publicKey: string, more: object = {}) => ({
@@ -44,7 +45,7 @@ const shown = (
   list: AccountList | null,
   stored = [scanned, opened],
   signIn: string | null = 'me'
-) => withAccountComputers(stored, { list }, signIn).map((one) => one.publicKeyB64)
+) => withAccountComputers(stored, { list, known: ALL }, signIn).map((one) => one.publicKeyB64)
 
 it('lists each computer once, also one that is paired by code too', () => {
   expect(shown(read([row(SCANNED), row(OPENED), row(OTHER), row(OTHER)]))).toEqual([

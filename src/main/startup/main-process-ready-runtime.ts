@@ -24,8 +24,6 @@ import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-cra
 import { mainProcessState as state } from './main-process-state'
 import { mainWindow } from '../window/app-window-registry'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
-import { trackGpuProcessCrash } from '../telemetry/animation-offload-telemetry'
-import { noteGpuCrashForAnimationOffload } from './animation-offload/animation-offload'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -44,7 +42,7 @@ import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopWindowStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 
@@ -77,8 +75,6 @@ function startProcessCrashObservers(): void {
     })
     if (details.type === 'GPU' && details.reason !== 'clean-exit') {
       noteGpuProcessGone()
-      void noteGpuCrashForAnimationOffload()
-      trackGpuProcessCrash(details.reason)
     }
     if (
       isGpuFallbackCrashCandidate({

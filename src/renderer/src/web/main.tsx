@@ -1,6 +1,6 @@
 import '../assets/renderer.css'
 
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { ignoreAnimationIterationEvents } from '@/app-shell/startup/ignore-animation-iteration-events'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import ReactDOM from 'react-dom/client'
@@ -45,56 +45,42 @@ type WebRootProps = {
 }
 
 function WebRoot({ keylessPairingRevision }: WebRootProps): React.JSX.Element {
-  const initialPairingInput = useMemo(() => readPairingInputFromLocation(window.location), [])
-  // Why: current runtime links carry scope metadata. Runtime-scope offers keep
-  // the instant save path; mobile/legacy-unknown offers must be shown/probed.
-  const startupDecision = useMemo(() => {
-    const decision = decideWebPairingStartup({
-      initialPairingInput,
-      storedEnvironment: readStoredWebRuntimeEnvironment()
-    })
-    if (
+  const [connectProps, setConnectProps] = useState(() => {
+    const initialPairingInput = readPairingInputFromLocation(window.location)
+    const stored = readStoredWebRuntimeEnvironment()
+    const canUseSavedServer =
+      stored !== null && pairingRevisionOf(stored) !== keylessPairingRevision
+    const decision = decideWebPairingStartup({ initialPairingInput, storedEnvironment: stored })
+    const hasPairingInput =
       decision.kind === 'auto-save-runtime-offer' ||
       decision.kind === 'confirm-replace-saved-server' ||
       (decision.kind === 'show-connect' && decision.initialPairingInput !== null)
-    ) {
+    if (hasPairingInput) {
       clearPairingInputFromAddressBar()
     }
-    return decision
-  }, [initialPairingInput])
-  const [hasEnvironment, setHasEnvironment] = useState(() => {
-    if (startupDecision.kind === 'auto-save-runtime-offer') {
+    // Only replace a usable saved server after WebConnect succeeds.
+    if (decision.kind === 'auto-save-runtime-offer' && !canUseSavedServer) {
       saveStoredWebRuntimeEnvironment(
         createStoredWebRuntimeEnvironment({
           name: 'Orca Server',
-          offer: startupDecision.offer,
-          previousEnvironment: readStoredWebRuntimeEnvironment()
+          offer: decision.offer,
+          previousEnvironment: stored
         })
       )
-      return true
+      return null
     }
-    // Why keep it stored: re-pairing reuses its id, which this browser's saved sessions are keyed by.
-    const stored = readStoredWebRuntimeEnvironment()
-    return (
-      startupDecision.kind === 'use-stored-environment' &&
-      stored !== null &&
-      pairingRevisionOf(stored) !== keylessPairingRevision
-    )
+    if (decision.kind === 'use-stored-environment' && canUseSavedServer) {
+      return null
+    }
+    return {
+      initialPairingInput: hasPairingInput ? initialPairingInput : null,
+      confirmReplacingSavedServer: decision.kind === 'confirm-replace-saved-server',
+      canKeepSavedServer: canUseSavedServer
+    }
   })
 
-  if (!hasEnvironment) {
-    return (
-      <WebConnect
-        initialPairingInput={
-          startupDecision.kind === 'show-connect' ||
-          startupDecision.kind === 'confirm-replace-saved-server'
-            ? startupDecision.initialPairingInput
-            : null
-        }
-        confirmReplacingSavedServer={startupDecision.kind === 'confirm-replace-saved-server'}
-        onConnected={() => setHasEnvironment(true)}
-      />
-    )
+  if (connectProps) {
+    return <WebConnect {...connectProps} onConnected={() => setConnectProps(null)} />
   }
 
   installWebPreloadApi()

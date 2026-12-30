@@ -1,8 +1,8 @@
-import { formatKeybinding } from '../../../../shared/keybindings/formatting'
+import { formatKeybinding } from '#shared/keybindings/formatting'
 import {
   NATIVE_CHAT_SEND_BINDINGS,
   type NativeChatSendShortcut
-} from '../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+} from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { getShortcutPlatform } from './shortcut-platform'
 
 type Sends = 'send' | 'alternate'

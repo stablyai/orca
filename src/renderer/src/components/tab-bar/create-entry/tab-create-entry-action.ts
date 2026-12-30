@@ -1,8 +1,14 @@
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { openQuickOpenFile } from '@/components/file-actions/quick-open/quick-open-file-navigation'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { isUncHostAccessCancelledError } from '#shared/file-access/local-file-access'
 import { joinPath } from '@/lib/path'
 import { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
-import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import {
+  isMissingRuntimePathError,
+  statRuntimePath
+} from '@/runtime/files/metadata/runtime-file-metadata-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -30,6 +36,7 @@ import {
   TabEntrySelectionRequired,
   getTabEntryCannotOpenDirectoryMessage,
   getTabEntryFileNoLongerExistsMessage,
+  getTabEntryFileNotFoundMessage,
   getTabEntryNoActiveWorktreeMessage
 } from './tab-create-entry-copy'
 import {
@@ -63,7 +70,7 @@ export type TabCreateEntryArgs = {
   fileList: RuntimeFileListState
 }
 
-export type TabEntryOperations = {
+type TabEntryOperations = {
   createRuntimePath: typeof createRuntimePath
   openWorkspaceBrowserTab: typeof openWorkspaceBrowserTab
   openHtmlFilePreview: typeof openHtmlFilePreview
@@ -127,7 +134,7 @@ async function openExistingFile(args: {
   )
 }
 
-export async function openTabEntryWithOperations({
+async function openTabEntryWithOperations({
   allowAbsolutePaths,
   classification: selectedClassification,
   explicitSelection,
@@ -193,12 +200,46 @@ export async function openTabEntryWithOperations({
     return
   }
 
+  const memberReason = workspaceMemberReason(useAppStore.getState(), worktreeId)
+  if (classification.kind === 'new-file' && memberReason) {
+    throw new Error(memberReason)
+  }
   const { worktreePath, runtimeContext, assertCurrent } = getFileContext()
 
-  if (classification.kind === 'absolute-file') {
-    if (!allowAbsolutePaths) {
-      throw new Error(getTabEntryAbsolutePathRemoteBlockedMessage())
+  if (classification.kind === 'absolute-file' && !allowAbsolutePaths) {
+    throw new Error(getTabEntryAbsolutePathRemoteBlockedMessage())
+  }
+  if (classification.kind !== 'new-file' && classification.location) {
+    const path =
+      classification.kind === 'absolute-file'
+        ? classification.filePath
+        : classification.relativePath
+    try {
+      await openQuickOpenFile(
+        path,
+        worktreeId,
+        worktreePath,
+        classification.location,
+        query,
+        () => {
+          if (isCurrent?.() === false) {
+            throw new Error('New tab selection was cancelled.')
+          }
+        },
+        { targetGroupId: groupId }
+      )
+    } catch (error) {
+      if (isUncHostAccessCancelledError(error)) {
+        return
+      }
+      throw isMissingRuntimePathError(error)
+        ? new Error(getTabEntryFileNotFoundMessage(path))
+        : error
     }
+    return
+  }
+
+  if (classification.kind === 'absolute-file') {
     await openAbsoluteTabEntryFile({
       assertCurrent,
       context: runtimeContext,

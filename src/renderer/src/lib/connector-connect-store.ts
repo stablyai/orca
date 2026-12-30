@@ -2,22 +2,23 @@ import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { PairedConnectorReturn } from './connector-return-host'
 import { signedInOrcaAccount } from './signed-in-orca-account'
-import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
 import {
   CONNECTOR_TRIP_SOURCES,
   type ConnectorConnectSource
-} from '../../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 /** `linked` carries what the trip linked; the account's state is refreshed before it shows. */
 export type ConnectorConnectView =
   | { status: 'idle' }
-  /** `allowUrl`: Microsoft's page where an admin allows Orca, for a person it stops. */
-  | { status: 'waiting'; allowUrl?: string }
+  /** `allowUrl`: Microsoft's page where an admin allows Orca, for a person it stops. `starting`: a held
+   *  Slack sign-in the host hasn't begun, so no page is open yet. */
+  | { status: 'waiting'; allowUrl?: string; starting?: true }
   | { status: 'linked'; link: ConnectorLinkedAccount }
   | { status: 'failed'; error: string }
 
@@ -29,6 +30,10 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
+  /** A held Slack sign-in's trip on the host, by which alone it is cancelled there. */
+  hostTrip?: string
+  /** Teams: the start's place among the questions about Teams. */
+  question?: number
   /** Where a client-returned trip begun here comes back. */
   paired?: PairedConnectorReturn
   redemption?: {
@@ -114,12 +119,14 @@ export function subscribeToConnectorTrips(listener: () => void): () => void {
 
 export function useConnectorConnect(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource
+  source: ConnectorConnectSource,
+  /** Reads only a trip this surface started (see `owner` in Trip): another's is idle here. */
+  owner?: string
 ): ConnectorConnectView {
-  return useSyncExternalStore(
-    subscribeToConnectorTrips,
-    () => readConnectorTrip(hostId, source)?.view ?? IDLE
-  )
+  return useSyncExternalStore(subscribeToConnectorTrips, () => {
+    const trip = readConnectorTrip(hostId, source)
+    return trip && (owner === undefined || trip.owner === owner) ? trip.view : IDLE
+  })
 }
 
 let watching = false

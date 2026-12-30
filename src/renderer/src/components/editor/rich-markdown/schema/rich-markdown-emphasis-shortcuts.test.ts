@@ -2,6 +2,8 @@
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { expect, it } from 'vitest'
+import { createGitHubComposerSourceSync } from '@/components/github/github-markdown-composer-source-sync'
+import { mergeRichMarkdownSource } from '../document/rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 
@@ -43,12 +45,74 @@ it('saves `**` and `~~` typed after CJK text as typed, without escaping or dropp
     '请**不要**删除：**旧接口**。',
     'これは~~古い~~です',
     '이것은**중요**합니다',
-    '用`变量**2**`表示，参数**kwargs`a**b`'
+    '用`变量**2**`表示，参数**kwargs`a**b`',
+    '**`npm`**安装依赖'
   ]) {
     expect(savedAfterTyping(line)).toBe(line)
     expect(savedAfterPasting(line)).toBe(line)
   }
   expect(savedAfterTyping('见 https://a.com/中**x** 吧')).toContain('](https://a.com/中**x**)')
+})
+
+it('keeps emphasis on inline code that is read back from the page or cut in two', () => {
+  const line = '**`a`** and **b `c d`** e'
+  const readBack = savedAfter((view) => {
+    const topNode = view.state.doc.child(0)
+    const dom = view.dom.querySelector('p')!
+    const { content } = view
+      .someProp('domParser')!
+      .parse(dom, { topNode, preserveWhitespace: true })
+    view.dispatch(view.state.tr.replaceWith(1, 1 + topNode.content.size, content))
+  }, line)
+  expect(readBack).toBe(line)
+  const boldTail = savedAfter((view) => {
+    const { tr, schema } = view.state
+    view.dispatch(tr.addMark(3, 4, schema.marks.bold.create()))
+  }, '`a b`')
+  expect(boldTail).toBe('``a ``**`b`**')
+  const besideStars = savedAfter((view) => {
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)))
+    typeText(view, 'q')
+  }, '**`c`**** z')
+  expect(besideStars).toBe('**`c`**** zq')
+
+  const dense = Array.from({ length: 125 }, () => 'word ***`a`*** *and **`b`** too*').join(' ')
+  const codec = createRichMarkdownEditorCodec()
+  const editor = new Editor({
+    element: document.createElement('div'),
+    extensions: createRichMarkdownExtensions({ codec })
+  })
+  const sync = createGitHubComposerSourceSync('', codec)
+  sync.showSource(editor, `Intro\n\n${dense}`)
+  editor.view.dispatch(editor.state.tr.insertText('!', 6))
+  expect(sync.readEdit(editor)).toBe(`Intro!\n\n${dense}`)
+  expect(mergeRichMarkdownSource(editor, `Intro\n\n${dense}`)).toBe(`Intro!\n\n${dense}`)
+  editor.view.dispatch(editor.state.tr.insertText('x', 9))
+  expect(sync.readEdit(editor)).toBe(`Intro!\n\nx${dense}`)
+  editor.commands.undo()
+  expect(sync.readEdit(editor)).toBe(`Intro!\n\n${dense}`)
+  editor.destroy()
+})
+
+it('never saves emphasis around code that would reopen as visible asterisks', () => {
+  const crossing = savedAfter((view) => {
+    const { tr, schema } = view.state
+    view.dispatch(tr.addMark(5, 21, schema.marks.italic.create()))
+  }, '**Run `npm i` first** then wait')
+  expect(crossing).toBe('**Run *`npm i` first*** *then* wait')
+  const pasted = savedAfter((view) => {
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)))
+    view.pasteHTML('<strong><code>npm</code></strong>')
+  }, '使用安装')
+  expect(pasted).toBe('使用`npm`安装')
+  const rest = ` ${'word '.repeat(20)}**\`a\`**`.repeat(300)
+  const long = savedAfter((view) => {
+    view.dispatch(view.state.tr.insert(2, view.state.schema.text('s')))
+  }, `**\`a\`**${rest}`)
+  expect(long).toBe(`\`a\`s${rest}`)
+  for (const line of ['call `__init__` first', '`a *b` c* d']) {
+    expect(savedAfterPasting(line)).toBe(line)
+  }
 })
 
 it('never marks the words between two pairs when an earlier pair stays text', () => {

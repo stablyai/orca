@@ -273,7 +273,10 @@ function TabBarItemRow({
         }}
         titleIsUserNamed={showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
-        agent={agentTypeToIconAgent(nativeChat.agent)}
+        agent={
+          agentTypeToIconAgent(nativeChat.agent) ??
+          (nativeChat.agent && nativeChat.agent !== 'unknown' ? nativeChat.agent : null)
+        }
         isExpanded={false}
         onActivate={actions.activateAgentSession}
         onToggleExpand={() => {}}

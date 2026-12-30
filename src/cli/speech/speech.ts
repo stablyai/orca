@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { OpenAiSpeechKeyStatus } from '#shared/rpc-contract/speech/speech-rpc-results'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -48,7 +49,7 @@ export async function callOpenAiKeyMethod(
       ? await client.call<unknown>(method)
       : await client.call<unknown>(method, params)
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_236)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca server cannot store a voice dictation key yet. Update Orca on the server and try again.'

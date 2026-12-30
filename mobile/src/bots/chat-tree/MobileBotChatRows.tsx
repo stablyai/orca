@@ -92,7 +92,12 @@ function ChatRowComponent({
   const identity = (
     <>
       <View style={styles.chatSlot}>
-        <ChatBadgedIcon origin={chat.origin} live={chat.live} homeOf={chat.homeOf} />
+        <ChatBadgedIcon
+          origin={chat.origin}
+          live={chat.live}
+          homeOf={chat.homeOf}
+          waitsOnBackground={chat.waitsOnBackground}
+        />
       </View>
       <Text
         style={[styles.title, chat.unread && styles.unread, dimmed && styles.titleDimmed]}
@@ -234,6 +239,7 @@ function WorkerLineComponent({
   const agent = groupBotLineAgents(item.agents ?? [])
   return (
     <Pressable
+      accessibilityRole="button"
       style={item.isActive ? styles.active : undefined}
       disabled={isReadOnly}
       onPress={() => onPress(item)}

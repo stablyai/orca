@@ -9,6 +9,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../co
 import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { callerHomeOf } from './caller-home'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** A kickoff retry reads each send's fingerprint first, and the chat from its start only once that
  *  shows Orca's kickoff (and, on Try again, the owner's sends to check none reached the agent).
@@ -54,7 +55,7 @@ export const BOT_KICKOFF_METHODS = [
     name: 'bots.chat.open',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context

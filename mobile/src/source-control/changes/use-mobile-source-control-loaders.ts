@@ -12,21 +12,16 @@ import { useUserOpenRead } from '../../query/user-open-intent'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { isSyntheticWorkspaceRoute } from '../../session/synthetic-workspace-route'
-import { defineHostQuery, readHostQueryLive, useHostQuery } from '../../query/host-query'
+import { readHostQueryLive, useHostQuery } from '../../query/host-query'
 import { hostScreenState } from '../../query/host-query-screen-state'
-import { useLastShownData } from '../../query/use-last-shown-data'
-import {
-  readBranchCompareForBases,
-  type BranchCompareOutcome
-} from '../branches/mobile-branch-compare-outcome'
 import {
   gitStatusOpenKey,
   gitStatusQuery,
   publishGitStatusSummary,
+  rowsReadAt,
   type GitStatusRead
 } from './mobile-git-status-query'
-import { useChangesBaseRefs } from './use-changes-base-refs'
-import type { MobileBranchCompareBases } from '../branches/mobile-branch-base-ref'
+import { useChangesBranchCompare } from './use-changes-branch-compare'
 import { hostQueryKey } from '../../query/host-query-key'
 import type {
   LoadStatusOptions,
@@ -46,37 +41,25 @@ type Params = {
 
 const NO_INPUT = {}
 
-// Keyed by the bases rather than the review or upstream behind them, so only a moved base compares again.
-type ChangesCompareInput = { read: number } & MobileBranchCompareBases
-
-const NO_COMPARE_INPUT: ChangesCompareInput = {
-  read: 0,
-  compareBaseRef: null,
-  missingReviewBaseFallback: null
-}
-
-// One compare per status read: going back and forth finds it, and a failed one is read again when Changes is back on top.
-const changesBranchCompareQuery = defineHostQuery<ChangesCompareInput, BranchCompareOutcome>({
-  family: 'git.changesBranchCompare',
-  staleTime: (query) => (query.state.data?.kind === 'failed' ? 0 : Infinity),
-  gcTime: 60_000,
-  fetch: (client, target, input) => readBranchCompareForBases(client, target.worktree ?? '', input)
-})
-
 export type MobileSourceControlLoaders = {
   screenState: ScreenState
   branchCompareState: MobileBranchCompareState
+  // Undefined while no compare has named one.
+  commitCount: number | undefined
+  folderProject: boolean
   mountedRef: MutableRefObject<boolean>
   setRootRef: (node: HostInstance | null) => void
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   // Shown rows are being re-read; feeds the header's refresh line.
   refreshing: boolean
   statusReadAt: number
+  rowsReadAt: number | null
   focused: boolean
   settings: MobileSourceControlSettings
   baseReview: SourceControlReviewBase | null
   // Desktop's rebase target; kept apart from the compare so a failed or unsupported compare keeps it.
   rebaseBaseRef: string | null
+  markCompareStale: (basesToo?: boolean) => void
 }
 
 export function useMobileSourceControlLoaders(params: Params): MobileSourceControlLoaders {
@@ -154,58 +137,28 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     mountedRef.current = node !== null
   }, [])
 
-  // Each status read that lands, and a new compare setting, brings its compare; Review shares the status
-  // entry, so its reads wait until Changes is back on top and then compare once.
   const { data: statusRead, error: statusError, isFetching: statusFetching } = statusQuery
   const review = useShownReviewBase(hostId, client, target, statusRead)
-  // A read in flight brings its own compare, so a revisit compares once, after its status lands.
-  const compareEnabled =
-    statusRead?.kind === 'ready' && !statusFetching && connState === 'connected'
-  const { compareBases, effectiveBaseRef, baseReview, error } = useChangesBaseRefs({
+  const branch = useChangesBranchCompare({
     hostId,
     client,
+    connState,
     target,
     statusRead,
     statusReadAt: statusQuery.dataUpdatedAt,
+    statusFetching,
     compareAgainstUpstream,
     review,
-    enabled: compareEnabled,
-    subscribed: focused
-  })
-  const compareQuery = useHostQuery(
-    changesBranchCompareQuery,
-    { hostId, client },
-    target,
-    compareBases ? { read: statusQuery.dataUpdatedAt, ...compareBases } : NO_COMPARE_INPUT,
-    { enabled: compareEnabled && compareBases !== null, subscribed: focused }
-  )
-  const outcome = useMemo(
-    (): BranchCompareOutcome | undefined =>
-      error === null ? compareQuery.data : { kind: 'failed', message: error },
-    [compareQuery.data, error]
-  )
-  const attempt = useLastShownData(outcome, statusIdentityKey)
-  // Clearing ready state on a failed or unsupported compare would claim No Changes despite retained branch commits.
-  const readyCompare = useLastShownData(
-    compareQuery.data?.kind === 'ready' ? compareQuery.data.result : undefined,
+    focused,
     statusIdentityKey
-  )
-  const branchCompareState = useMemo((): MobileBranchCompareState => {
-    if (readyCompare) {
-      return { kind: 'ready', result: readyCompare }
-    }
-    if (compareEnabled && outcome === undefined) {
-      return { kind: 'loading' }
-    }
-    return attempt?.kind === 'failed'
-      ? { kind: 'error', message: attempt.message }
-      : { kind: 'idle' }
-  }, [attempt, compareEnabled, outcome, readyCompare])
+  })
+  const { markCompareStale } = branch
 
   const loadStatus = useCallback(
     async (options?: LoadStatusOptions) => {
       if (options?.rereadSettings) {
         reloadSettings()
+        markCompareStale(true)
       }
       if (!client || !statusEnabled) {
         return false
@@ -236,6 +189,7 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     [
       client,
       hostId,
+      markCompareStale,
       onStatusLoadSuccess,
       queryClient,
       reloadSettings,
@@ -256,7 +210,8 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
         message: t('sourceControl.loaders.needsNewerOrca', 'Source control needs a newer version.')
       }
     }
-    if (!statusEnabled) {
+    // The route's client can trail its state by a frame.
+    if (!statusEnabled || (!client && connState === 'connected')) {
       return { kind: 'loading' }
     }
     const empty = client
@@ -270,8 +225,8 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
         kind: 'error',
         message:
           connState === 'connected'
-            ? t('common.connectingToHost', 'Connecting to host…')
-            : t('common.waitingForHost', 'Waiting for host…')
+            ? t('common.connectingToHost', 'Connecting to your computer…')
+            : t('common.waitingForHost', 'Waiting for your computer…')
       }
     }
     if (empty === 'empty-error') {
@@ -286,16 +241,15 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
   }, [statusRead, statusError, statusFetching, statusEnabled, client, connState, t])
 
   return {
+    ...branch,
     screenState,
-    branchCompareState,
     mountedRef,
     setRootRef,
     loadStatus,
     refreshing: statusQuery.isRefetching,
     statusReadAt: statusQuery.dataUpdatedAt,
+    rowsReadAt: rowsReadAt(statusQuery.data, statusQuery.dataUpdatedAt),
     focused,
-    settings,
-    baseReview,
-    rebaseBaseRef: effectiveBaseRef ?? null
+    settings
   }
 }

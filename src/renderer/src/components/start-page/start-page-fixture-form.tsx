@@ -53,9 +53,9 @@ export const MANY_WORKSPACES = [
   ...WORKSPACES,
   ...[
     'fix-connectors-say-so-when-a-long-approval-is-waiting',
-    'cart-badge',
-    'payment-retries',
-    'mobile-nav',
+    'ana/cart-badge',
+    'ana/payment-retries',
+    'ana/mobile-nav',
     'invoice-export',
     'dark-mode',
     'rate-limits',
@@ -142,10 +142,12 @@ export function StartPage({
             box: task.box,
             hasTask: task.hasTask,
             worktreeId: undefined,
-            hostId: 'local',
+            // Only a paired server takes an update.
+            hostId: page?.hostUpdate ? 'runtime:fixture-box' : 'local',
             holdsFiles: true,
             onUploadingChange: noop
           },
+          quickOpen: { disabled: false, onOpen: noop },
           command: { value: command, onChange: setCommand },
           modelPill: agent ? { model: 'Opus 5.5', options: 'High' } : undefined,
           showsName: selection?.kind === 'branch',
@@ -157,7 +159,7 @@ export function StartPage({
             onPick: noop,
             onCleared: noop
           },
-          noProject: { selected: false, onSelect: noop },
+          noProject: { selected: false, onSelect: noop, onNewChat: noop },
           contacts: {
             offered: true,
             list: CONTACTS,
@@ -170,6 +172,7 @@ export function StartPage({
               options={options}
               value={place}
               workspaces={workspaces}
+              readLastUsed={() => workspaces[1] ?? null}
               isGit
               onChange={setPlace}
               onName={noop}

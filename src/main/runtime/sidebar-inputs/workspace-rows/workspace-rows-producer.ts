@@ -1,13 +1,13 @@
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   buildWorkspaceRows,
   type WorkspaceRowsSnapshot
-} from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/sidebar-list/feed-facts/workspace-rows'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { ResolvedWorktreeSnapshot } from '../../workspaces/catalog/runtime-resolved-worktree-cache'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { runtimeVisibleFolderWorkspaces } from '../../workspaces/catalog/runtime-visible-catalog'
 import type {
   ResolvedWorktreeRepoScans,
@@ -147,6 +147,10 @@ export class WorkspaceRowsProducer {
   /** Every resolved workspace (before visibility) from the cached scan; null before the first. */
   resolvedWorktrees(): readonly ResolvedWorktree[] | null {
     return this.join()?.all ?? null
+  }
+
+  scannedRepoKeys(): Joined['scannedRepoKeys'] | undefined {
+    return this.join()?.scannedRepoKeys
   }
 
   private join(): Joined | null {

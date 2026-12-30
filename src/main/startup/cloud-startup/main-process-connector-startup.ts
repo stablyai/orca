@@ -12,6 +12,7 @@ import { retireStateOfEndedSharedHosts } from '../../runtime/environments/saved-
 import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
 import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { mainProcessState as state } from '../main-process-state'
+import { installChatAppAccounts } from '../plugin-startup/install-chat-app-accounts'
 import {
   isMainProcessCloudFenced,
   mainProcessConnectorCloud,
@@ -42,6 +43,9 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       kind: serve ? 'serve' : 'desktop',
       isFenced: isMainProcessCloudFenced
     })
+    if (!serve) {
+      installChatAppAccounts(runtime, state.store, userDataPath)
+    }
     if (deferred) {
       connectWhenProxyReady()
       // Shares read while no connector ran found none.
@@ -76,7 +80,7 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   const store = state.store
   const sharedBotHosts = registerSharedBotHostsHandlers({
     userDataPath,
-    cloud: () => runtime.getConnectorCloud(),
+    cloud: () => runtime.parts.bots.getConnectorCloud(),
     isFenced: isMainProcessCloudFenced,
     // Old homes go through the runtime's own delete, as a bot home's do.
     homes: {
@@ -84,12 +88,12 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       deleteFolderWorkspace: (id) =>
         runtime.deleteFolderWorkspace(id, { discardUnsavedDrafts: true })
     },
-    phoneSharesChanged: () => runtime.notifySharedBotsChanged(),
+    phoneSharesChanged: () => runtime.parts.bots.notifySharedBotsChanged(),
     ownAgents: () => ({
       bots: store.getBots(),
       hostKey: runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null
     }),
-    onOwnKeyReady: (listener) => runtime.onBotShareHostKeyReady(listener)
+    onOwnKeyReady: (listener) => runtime.parts.bots.onBotShareHostKeyReady(listener)
   })
   setMainProcessSharedBotHosts(sharedBotHosts)
   onSystemResume(() => {

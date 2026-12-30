@@ -65,7 +65,8 @@ export function relayedWslHostRefusal(
       message: translate(
         'relayedWsl.errors.computerDisconnected',
         'The computer this WSL host runs on is disconnected.'
-      )
+      ),
+      data: { requestSent: false }
     }
   }
   const snapshot = getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)

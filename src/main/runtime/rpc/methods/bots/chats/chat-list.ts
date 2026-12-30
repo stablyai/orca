@@ -25,7 +25,7 @@ import {
 } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { botChatTakingMailNow, type BotChatReadRuntime } from './chat-reach'
 import { refuseUndeliverableSessionRecipientWith } from '../../orchestration/messaging/session-recipient'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import {
   isBotBackgroundRun,
@@ -34,8 +34,11 @@ import {
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */
 export function readBotChatsNow(
-  runtime: Pick<OrcaRuntimeService, 'lookAround'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'lookAround'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
   },
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
@@ -47,7 +50,7 @@ export function readBotChatsNow(
     runtime.parts.orchestration.getOrchestrationDb(),
     bot,
     callerSessionId,
-    runtime.lookAround,
+    runtime.parts.bots.lookAround,
     view
   )
   return all ? rows : rows.filter((row) => !row.closed)

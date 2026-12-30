@@ -4,10 +4,10 @@
 // sees the items acting for someone in it; any other chat the owner's. It only picks the default
 // view: teammates are trusted, so any caller still reads and changes any item it names, and lists
 // everyone's when it asks (`--everyone`).
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
+import { stampedActsFor } from '../access/bot-stamped-askers'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
@@ -102,17 +102,6 @@ export function botItemAccessOfCaller(
     return BOT_ITEMS_EVERYONE
   }
   return botItemAccessOfAudience(botTurnAudienceOf(stampedActsFor(dispatch.acts_for)))
-}
-
-function stampedActsFor(stamp: string): BotRequestAsker[] {
-  try {
-    const parsed: unknown = JSON.parse(stamp)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the Dispatch insert writes it, copied from an acts-for record
-    return Array.isArray(parsed) ? (parsed as BotRequestAsker[]) : [{ kind: 'unknown' }]
-  } catch {
-    // An unreadable stamp names no one, which reaches only the owner's own items.
-    return [{ kind: 'unknown' }]
-  }
 }
 
 /** The list query's part for `access`: its people's items by default, or everyone's when asked. */

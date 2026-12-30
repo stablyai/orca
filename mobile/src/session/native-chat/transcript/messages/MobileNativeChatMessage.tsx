@@ -68,7 +68,6 @@ function MobileNativeChatMessageImpl({
   turnStatus,
   turnStatusAbove = false,
   turnStatusWithin = false,
-  turnStatusLive = false,
   turnStatusGap = 0,
   turnSummary,
   beforeActions,
@@ -83,6 +82,7 @@ function MobileNativeChatMessageImpl({
   workRun,
   joinsWorkRun = false,
   foldedAway = false,
+  keptOpen,
   openReasoning,
   structuredActivityUi = false,
   reasoningIsLive = false,
@@ -117,6 +117,7 @@ function MobileNativeChatMessageImpl({
   const run = useMemo(() => (workRun ? nativeChatWorkRunEntries(workRun) : null), [workRun])
   const tools = run?.blocks ?? ownTools
   const asides = useMobileNativeChatRunAsides(run, {
+    t,
     fontScale,
     live: activeTurnIsWorking === true,
     openReasoning,
@@ -181,7 +182,6 @@ function MobileNativeChatMessageImpl({
         expanded={turnExpanded ?? false}
         fontScale={fontScale}
         onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
-        live={turnStatusLive}
         summary={turnSummary}
       />
     </View>
@@ -242,6 +242,7 @@ function MobileNativeChatMessageImpl({
       draws && (
         <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
           <MobileNativeChatReasoningRow
+            t={t}
             message={message}
             markdown={markdown}
             fontScale={fontScale}
@@ -380,7 +381,7 @@ function MobileNativeChatMessageImpl({
               {askRow}
               {showToolRun ? (
                 <ToolRun
-                  flat={turnExpanded === true && activeTurnIsWorking !== true}
+                  flat={turnExpanded === true && !keptOpen && activeTurnIsWorking !== true}
                   blocks={tools}
                   disclosureId={runOwner ?? rowId}
                   asides={asides}

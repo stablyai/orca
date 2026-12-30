@@ -187,6 +187,7 @@ function WorktreeListRowComponent({
 
   return (
     <SwipeRowActions
+      inMenu={openActions !== undefined}
       enabled={!isReadOnly}
       leading={
         onToggleRead
@@ -375,6 +376,8 @@ function WorktreeListRowComponent({
                   pressed && styles.lineageTogglePressed
                 ]}
                 hitSlop={LINEAGE_TOGGLE_HIT_SLOP}
+                accessibilityRole="button"
+                aria-expanded={!view.lineageCollapsed}
                 onPress={(event) => {
                   event.stopPropagation()
                   guardDragRelease(() => onToggleLineage({ row: item, view }))()

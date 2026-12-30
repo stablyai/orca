@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
-} from './item-detail/mobile-tasks-error-text'
-import { describeLoadError } from '../components/feedback/load-error-description'
-import {
-  MobileTasksOfflineBanner,
-  mobileTasksListShowsError
-} from './task-list/mobile-tasks-list-state'
+} from './item-detail/tasks-github-update-notice'
+import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
+import { TaskErrorBanner } from './screen/task-error-banner'
+import { SetUpGitHubBanner } from './screen/set-up-github'
+import { TaskItemToast } from './item-detail/mobile-tasks-item-detail-page'
+import { mobileTasksListShowsError } from './task-list/mobile-tasks-list-state'
 import type { ConnectionPresentationModel } from './screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -25,10 +26,10 @@ import {
   getHostedMergeConfirmMessage,
   getProjectGitHubMergeConfirmMessage,
   getHostedStateConfirmTitle,
-  getHostedStateConfirmMessage,
   getHostedStateConfirmLabel
 } from './hosted-review/mobile-tasks-hosted-review'
 import { renderMobileTasksChrome } from './screen/mobile-tasks-screen-chrome'
+import { newTaskTabLists } from './task-list/use-task-list-place'
 import { renderMobileTasksListSurface } from './task-list/mobile-tasks-list-surface'
 import { renderMobileTasksJiraConnectDrawer } from './providers/jira/MobileTasksJiraConnectDrawer'
 import { renderMobileTasksSearchControl } from './screen/mobile-tasks-search-control'
@@ -45,34 +46,40 @@ import {
 } from './workspace-creation/mobile-tasks-create-drawers'
 import type { WorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
+import type { ProjectBoard } from './project-board/use-project-board'
 import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
+import { resolveGitHubPRMergeMethods } from '../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { useSendTaskToBot } from '../bots/send-to-bot/use-send-task-to-bot'
 import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
 export function MobileTasksLegacySurface({
   screen,
+  projectBoard,
   projectRow,
   workspaceCreation
 }: {
   screen: ConnectionPresentationModel
+  projectBoard: ProjectBoard
   projectRow: ProjectRowOwner
   workspaceCreation: WorkspaceCreation
 }) {
-  const projectRowSheet = { ...screen, ...projectRow }
+  // Kept while only this surface renders again, so the bars and list are not drawn anew.
+  const boardScreen = useMemo(() => ({ ...screen, ...projectBoard }), [screen, projectBoard])
+  const projectRowSheet = { ...boardScreen, ...projectRow }
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
+  const [tabLists] = useState(newTaskTabLists)
   const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
-  const sendToBot = useSendTaskToBot(screen)
+  const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
     error,
     githubMode,
-    githubProjectTable,
     githubSourceErrors,
     githubSourceFallbacks,
     listsGitHub,
@@ -93,27 +100,32 @@ export function MobileTasksLegacySurface({
     setPendingProjectGitHubMerge,
     taskUiReady,
     tasksView,
-    toggleGitHubStatus,
-    toggleGitLabStatus
+    toggleHostedState
   } = screen
-  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr } = projectRow
+  const { githubProjectTable } = projectBoard
+  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <View style={styles.container}>
       <MobileTasksItemDetailPush
         model={screen}
         workspaceCreation={workspaceCreation}
         sendToBot={sendToBot}
       >
-        <View style={styles.container}>
-          {renderMobileTasksChrome(screen)}
+        <SafeAreaView style={styles.container} edges={['top']}>
+          {renderMobileTasksChrome(boardScreen, tabLists)}
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
+          ) : error && !mobileTasksListShowsError(screen) && screen.githubNeedsSetup ? (
+            <SetUpGitHubBanner model={screen} />
           ) : error && !mobileTasksListShowsError(screen) ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
-            </View>
+            <TaskErrorBanner
+              error={error}
+              onRetry={taskUiReady ? () => void screen.refreshTasks() : undefined}
+            />
           ) : null}
+
+          <TaskItemFailures model={screen} />
 
           {!error && tasksView !== 'board' && listsGitHub
             ? githubSourceFallbacks.map((fallback) => (
@@ -194,23 +206,31 @@ export function MobileTasksLegacySurface({
             </View>
           ) : null}
 
-          <MobileTasksOfflineBanner model={screen} />
+          <RouteOfflineBanner hasData={screen.showsKeptRows} asOf={screen.rowsReadAt} live />
 
-          {renderMobileTasksListSurface(screen, colorScheme, bottomBarHeight)}
+          {renderMobileTasksListSurface(
+            boardScreen,
+            setProjectRowItem,
+            colorScheme,
+            bottomBarHeight,
+            tabLists
+          )}
 
-          {renderMobileTasksSearchControl(screen, setBottomBarHeight)}
-        </View>
+          {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
+        </SafeAreaView>
       </MobileTasksItemDetailPush>
+
+      <TaskItemToast model={screen} />
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>
-        {renderMobileTasksGitHubProjectPicker(screen)}
+        {renderMobileTasksGitHubProjectPicker(boardScreen)}
 
-        {renderMobileTasksGitHubProjectViewPicker(screen)}
+        {renderMobileTasksGitHubProjectViewPicker(boardScreen)}
 
         {renderMobileTasksLinearStatusPicker(screen)}
 
-        <MobileTasksFilterSheet model={screen} />
+        <MobileTasksFilterSheet model={boardScreen} />
 
         {renderMobileTasksCreateDrawer(screen)}
 
@@ -226,7 +246,7 @@ export function MobileTasksLegacySurface({
           colorScheme={colorScheme}
         />
 
-        {renderMobileTasksProjectMissingRepoDrawer(screen, addProject)}
+        {renderMobileTasksProjectMissingRepoDrawer(screen, projectRow, addProject)}
 
         {renderMobileTasksProjectDetailDrawer(
           projectRowSheet,
@@ -245,13 +265,15 @@ export function MobileTasksLegacySurface({
           )}
           actions={
             mergeMethodProjectRow
-              ? (['squash', 'merge', 'rebase'] as const).map((method) => ({
-                  label: getHostedReviewMergeMethodLabel(t, method),
-                  icon: GitBranch,
-                  onPress: () => {
-                    setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
-                  }
-                }))
+              ? resolveGitHubPRMergeMethods(mergeMethodProjectRow.mergeMethodSettings).methods.map(
+                  (method) => ({
+                    label: getHostedReviewMergeMethodLabel(t, method),
+                    icon: GitBranch,
+                    onPress: () => {
+                      setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
+                    }
+                  })
+                )
               : []
           }
           onClose={() => setMergeMethodProjectRow(null)}
@@ -274,7 +296,8 @@ export function MobileTasksLegacySurface({
             mergeMethodTaskItem
               ? (mergeMethodTaskItem.item.provider === 'gitlab'
                   ? (['merge', 'squash', 'rebase'] as const)
-                  : (['squash', 'merge', 'rebase'] as const)
+                  : resolveGitHubPRMergeMethods(mergeMethodTaskItem.item.source.mergeMethodSettings)
+                      .methods
                 ).map((method) => ({
                   label:
                     mergeMethodTaskItem.item.provider === 'gitlab' && method === 'merge'
@@ -348,11 +371,6 @@ export function MobileTasksLegacySurface({
               ? getHostedStateConfirmTitle(pendingHostedStateChange, t)
               : t('tasks.legacySurface.updateItemTitle', 'Update Item')
           }
-          message={
-            pendingHostedStateChange
-              ? getHostedStateConfirmMessage(pendingHostedStateChange, t)
-              : undefined
-          }
           confirmLabel={
             pendingHostedStateChange
               ? getHostedStateConfirmLabel(pendingHostedStateChange, t)
@@ -364,11 +382,7 @@ export function MobileTasksLegacySurface({
               return
             }
             if (pendingHostedStateChange.source === 'task') {
-              if (pendingHostedStateChange.item.provider === 'gitlab') {
-                void toggleGitLabStatus(pendingHostedStateChange.item)
-                return
-              }
-              void toggleGitHubStatus(pendingHostedStateChange.item)
+              void toggleHostedState(pendingHostedStateChange.item)
               return
             }
             void mutateProjectRowIssueOrPr(pendingHostedStateChange.row, {
@@ -378,6 +392,6 @@ export function MobileTasksLegacySurface({
           onCancel={() => setPendingHostedStateChange(null)}
         />
       </BottomDrawerModalHost>
-    </SafeAreaView>
+    </View>
   )
 }

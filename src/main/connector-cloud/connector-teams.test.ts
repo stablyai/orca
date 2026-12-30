@@ -11,7 +11,6 @@ import {
   CONNECTOR_CONNECT_SOURCES,
   CONNECTOR_PATHS
 } from '#shared/connectors/connector-cloud-contract'
-import { CONNECTOR_LINK_SOURCES } from '#shared/connectors/connector-links-contract'
 import { availableChatAppCommands, refSourceOf } from '#shared/connectors/chat-app-registry'
 import { stampBotLinkOwners } from '#shared/bot-link-owners'
 import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
@@ -23,7 +22,7 @@ import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-t
 import { ConnectorCloud } from './connector-cloud'
 import { connectorHello, connectorHelloSaid } from './connector-hello'
 import { connectorBots } from './connector-places'
-import { base, SERVER_NOW } from './connector-poll-client.test-fixture'
+import { base, SERVER_NOW } from './polling/connector-poll-client.test-fixture'
 import { DeepLinkState } from '../startup/deep-link-state'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { FakeConnectorCloud } from './fake-connector-cloud.test-fixture'
@@ -99,11 +98,13 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
       bot = updates ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account) : bot
     }
   }
-  const runtime = {
-    notifyConnectorStatusChanged: () => void told++,
+  const countNotice = () => void told++
+  const bots = {
+    notifyConnectorStatusChanged: countNotice,
     getConnectorCloud: () => cloud,
-    parts: { bots: { records } }
+    records
   }
+  const runtime = { parts: { bots } }
   const method = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS].find((m) => m.name === name)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params!.parse(params) as never
@@ -129,10 +130,9 @@ describe('Teams on this computer', () => {
     expect(teamsRequests()).toBe(0)
     expect(JSON.stringify(fake.hellos)).not.toMatch(/"teams"/i)
     expect(JSON.stringify(bot)).toBe(before)
-    // What setup menus, linked accounts, agent commands and the agent list are made from.
+    // What setup menus, agent commands and the agent list are made from.
     const offered = [
       ...CONNECTOR_CONNECT_SOURCES,
-      ...CONNECTOR_LINK_SOURCES,
       ...availableChatAppCommands().map(({ source }) => source),
       ...botLinkedPlaces(bot)
     ]
@@ -148,19 +148,25 @@ describe('Teams on this computer', () => {
     }
     expect(said(new Set(['slack.teams']))).not.toContain('teams')
     expect(said(new Set(['teams']))).toContain(`"source":"teams","workspaceId":"${ACME}"`)
+    // The cloud then names the command that saves a picture. Said only once it listed Teams itself.
+    expect(said(new Set(['teams']))).toContain('"teams.read"')
+    expect(said(null)).not.toContain('"teams.read"')
     // Before the first answer, so a restart never tells the cloud that only the owner may ask.
     expect(said(null)).toContain(`"source":"teams","workspaceId":"${ACME}"`)
   })
 
   it('saves each readable company, and keeps them over a restart', async () => {
     fake.features = ['slack.teams', 'teams']
+    const team = { id: '19:design', name: 'Design' }
     answerState(
       company('NOT-A-COMPANY', 'installed', 5),
-      { ...company(ACME, 'review', 5), actionUrl: 'not a url' },
+      { ...company(ACME, 'review', 5), actionUrl: 'not a url', unreadableTeams: [team, team, {}] },
       company(GLOBEX, 'a_newer_state', 6)
     )
     const companies = [company(ACME, 'review', 5), company(GLOBEX, 'unknown', 6)]
-    expect(await readState()).toEqual({ ok: true, value: { companies } })
+    // Teams it can't read messages in are said, never saved.
+    const said = [{ ...companies[0], unreadableTeams: [team] }, companies[1]]
+    expect(await readState()).toEqual({ ok: true, value: { companies: said } })
     const links = companies.map((entry) => ({ ...entry, ownerUserId: 'ada' }))
     expect(savedBot({ ...bot }).teamsCompanies).toEqual(links)
     // A record one entry of which this build can't read loses that entry alone.
@@ -425,6 +431,8 @@ describe('a Teams setup’s sign-in', () => {
     links.capture([`orca://teams/link?t=${RESULT}`])
     const { source, token } = links.consumeConnectorLink()!
     expect(source).toBe('teams')
+    links.capture(['orca://teams/connect?p=abc_-9', 'orca://teams/connect?p=<x>'])
+    expect(links.drainArguments()).toEqual(['orca://teams/connect?p=abc_-9'])
     for (const features of [['slack.teams'], ['teams']]) {
       fake.features = features
       fake.requests.length = 0
@@ -665,7 +673,7 @@ describe('what the screens for Teams ask', () => {
     expect(await answer(256 * 1024 + 4)).toMatchObject({ ok: false })
   })
 
-  it('links who pressed “It’s me”, and makes no assistant', async () => {
+  it('links who pressed “Link Orca account”, and makes no assistant', async () => {
     fake.features = ['teams']
     const start = `${CONNECTOR_PATHS.teams}/connect`
     const authorizeUrl = 'https://sign-in.example/start'
@@ -864,15 +872,11 @@ describe('the limits of a report', () => {
     })
     expect(full.members).toHaveLength(200)
     const oneMore = { addMembers: people('teams', 1, () => guid(901)) }
-    expect(() => applyBotUpdates(full, oneMore)).toThrow(
-      'bot_members_full:{"scope":"bot","limit":200'
-    )
+    expect(() => applyBotUpdates(full, oneMore)).toThrow(/^bot_members_full:.*"bot","limit":200/)
     // One company takes 50, as the cloud does.
-    const one = people('teams', 51, guid).map((who) => ({ ...who, workspaceId: guid(1) }))
-    const packed = savedBot({ teamsCompanies, members: one.slice(1) })
-    expect(() => applyBotUpdates(packed, { addMembers: one.slice(0, 1) })).toThrow(
-      'bot_members_full:{"scope":"workspace","limit":50'
-    )
+    const crowd = people('teams', 51, guid).map((who) => ({ ...who, workspaceId: guid(1) }))
+    const crowded = savedBot({ teamsCompanies })
+    expect(() => applyBotUpdates(crowded, { addMembers: crowd })).toThrow(/"workspace","limit":50/)
     // A company's five people leave with it, and make room.
     const left = applyBotUpdates(full, { teamsCompanies: teamsCompanies.slice(0, 7) })
     expect(left.members).toHaveLength(195)

@@ -9,9 +9,9 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
-import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
 import { makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 
 const noop = (): void => {}
 
@@ -31,7 +31,6 @@ function PendingRenameHover(): React.JSX.Element {
               comment={null}
               workspaceTitle={title}
               hoverControl={control}
-              openDelay={0}
               onRenameWorkspaceTitle={(nextTitle) =>
                 new Promise<void>((resolve) => {
                   completeSave.current = () => {
@@ -110,7 +109,6 @@ function OpenHover(
         comment={null}
         {...props}
         hoverControl={{ ...control, hoverOpen: true }}
-        openDelay={0}
       >
         <span style={{ display: 'inline-block', width: 1, height: 1 }} />
       </WorktreeCardDetailsHover>

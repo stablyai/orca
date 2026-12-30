@@ -135,13 +135,15 @@ function parseVisualStudioUrl(url: URL): AzureDevOpsRepoRef | null {
   if (!organization) {
     return null
   }
+  const protocol = url.protocol.toLowerCase()
+  const origin = protocol === 'http:' || protocol === 'https:' ? url.origin : `https://${host}`
   return {
     host,
     organization,
     project: parsed.project,
     repository: parsed.repository,
-    apiBaseUrl: joinUrl(url.origin, [...parsed.prefix, parsed.project]),
-    webBaseUrl: joinUrl(url.origin, [...parsed.prefix, parsed.project, '_git', parsed.repository])
+    apiBaseUrl: joinUrl(origin, [...parsed.prefix, parsed.project]),
+    webBaseUrl: joinUrl(origin, [...parsed.prefix, parsed.project, '_git', parsed.repository])
   }
 }
 

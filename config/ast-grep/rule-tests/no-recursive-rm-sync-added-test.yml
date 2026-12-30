@@ -1,0 +1,10 @@
+id: no-recursive-rm-sync-added
+valid:
+  - 'removeTreeKeepingLinkTargetsSync(folder)'
+  - 'rmSync(file, { force: true })'
+  - 'rmSync(file, { recursive: false, force: true })'
+  - 'await rm(folder, { recursive: true, force: true })'
+invalid:
+  - 'rmSync(folder, { recursive: true, force: true })'
+  - 'fs.rmSync(folder, { force: true, recursive: true, maxRetries: 3 })'
+  - 'rmSync(folder, { "recursive": true, force: true })'

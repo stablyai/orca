@@ -1,24 +1,22 @@
 // What a paired client reads and may write of this host's settings.
 
 import type * as z from 'zod'
-import { isBotsEnabled } from '../../../../shared/bots-switch'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../shared/execution-host/project-runtime-preference'
-import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
-import { mergeWorkspaceCleanupRulesInput } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
-import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
-import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
+import { isBotsEnabled } from '#shared/bots-switch'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeGlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
+import { hostNativeChatDefaults } from '#shared/native-chat/settings/native-chat-providers'
+import { mergeWorkspaceCleanupRulesInput } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { legacyLaunchTextUpdates } from '#shared/agent-launch/choices/agent-launch-permission-updates'
+import { getDefaultNotificationSettings } from '#shared/notifications/notification-settings-defaults'
+import type { NotificationSettings } from '#shared/notifications/notification-settings-types'
 import {
   applyHostChatNamingUpdate,
   projectHostChatNamingSettings
-} from '../../../../shared/settings/host-chat-naming-settings'
+} from '#shared/settings/host-chat-naming-settings'
 import type { RuntimeClientSettings } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
-import type { SettingsUpdate } from '../../../../shared/rpc-contract/client-ui/client-settings-params'
-import {
-  withoutSettingsLeftOutOfUpdateReply,
-  type SettingLeftOutOfUpdateReply
-} from './client-readable-settings'
+import type { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-params'
+import type { SettingLeftOutOfUpdateReply } from '#shared/rpc-contract/client-ui/client-readable-setting-declarations'
+import { withoutSettingsLeftOutOfUpdateReply } from './client-readable-settings'
 
 /** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {
@@ -70,6 +68,7 @@ export type RuntimeClientSettingsUpdateReply = Omit<
   | 'chatNaming'
   | SettingLeftOutOfUpdateReply
   | 'localWindowsRuntimeDefault'
+  | 'newChatsStartIn'
 > &
   Partial<
     Pick<
@@ -78,16 +77,42 @@ export type RuntimeClientSettingsUpdateReply = Omit<
     >
   >
 
-/** Strip desktop-only chatNaming from settings replies sent to non-desktop callers (#72122). */
-export function omitChatNamingForNonDesktopCaller<T extends { chatNaming?: unknown }>(
-  settings: T
-): T {
-  if (!Object.hasOwn(settings, 'chatNaming')) {
-    return settings
+function omitCustomAgentEnvForNonDesktopCaller<T extends { env?: unknown }>(
+  agents: readonly T[] | undefined
+): readonly T[] | undefined {
+  if (!Array.isArray(agents)) {
+    return agents
   }
-  const { chatNaming: _chatNaming, ...rest } = settings
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chatNaming is optional on T.
-  return rest as T
+  return agents.map((agent) => {
+    if (!Object.hasOwn(agent, 'env')) {
+      return agent
+    }
+    const { env: _env, ...rest } = agent
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: env is optional on CustomAcpAgentConfig / CustomCliAgentConfig.
+    return rest as T
+  })
+}
+
+/** Strip desktop-only chatNaming and custom-agent env secrets from settings replies sent to non-desktop callers (#72122). */
+export function omitChatNamingForNonDesktopCaller<
+  T extends {
+    chatNaming?: unknown
+    customAcpAgents?: readonly { env?: unknown }[]
+    customCliAgents?: readonly { env?: unknown }[]
+  }
+>(settings: T): T {
+  const { chatNaming: _chatNaming, ...withoutNaming } = settings
+  const next: Record<string, unknown> = Object.hasOwn(settings, 'chatNaming')
+    ? { ...withoutNaming }
+    : { ...settings }
+  if (Array.isArray(settings.customAcpAgents)) {
+    next.customAcpAgents = omitCustomAgentEnvForNonDesktopCaller(settings.customAcpAgents)
+  }
+  if (Array.isArray(settings.customCliAgents)) {
+    next.customCliAgents = omitCustomAgentEnvForNonDesktopCaller(settings.customCliAgents)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only strips optional chatNaming and optional env keys from custom agent entries.
+  return next as T
 }
 
 export function projectRuntimeClientSettingsUpdateReply(
@@ -96,6 +121,7 @@ export function projectRuntimeClientSettingsUpdateReply(
 ): RuntimeClientSettingsUpdateReply {
   const {
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
+    newChatsStartIn: _newChatsStartIn,
     botsEnabled,
     antigravityChatNaming,
     chatNaming,

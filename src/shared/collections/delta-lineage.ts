@@ -2,7 +2,7 @@
 
 type LineageLog<Entry> = { nextRevision: number; entries: { revision: number; entry: Entry }[] }
 
-export type DeltaLineage<Obj extends object, Entry> = {
+type DeltaLineage<Obj extends object, Entry> = {
   /** Record that `next` is `previous` changed by `entry`. */
   record: (previous: Obj, next: Obj, entry: Entry) => void
   /** Entries from `previous` (exclusive) to `current` (inclusive); null on fork, unknown object, or cap overflow. */

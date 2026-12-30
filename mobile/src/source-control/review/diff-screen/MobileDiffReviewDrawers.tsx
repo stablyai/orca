@@ -35,12 +35,17 @@ export function MobileDiffReviewDrawers({ controller }: Props) {
     setLastKind(controller.sheet.kind)
   }
   const filesSheet = (controller.sheet?.kind ?? lastKind) === 'files'
+  const hasUnsavedEdit =
+    controller.sheet?.kind === 'composer' &&
+    controller.sheet.composer.mode === 'edit' &&
+    controller.composerBody !== controller.sheet.composer.comment.body
   // One drawer for every review sheet: iOS cannot present a sheet while another is still closing.
   return (
     <KeyedBottomDrawer
       sheet={controller.sheet}
       sheetKey={reviewSheetKey}
       onClose={(presented) => controller.closeSheet(presented.kind)}
+      dismissible={!hasUnsavedEdit}
       fillAvailable={filesSheet}
       contentScrollable={!filesSheet}
       dragContentToDismiss={!filesSheet}
@@ -68,7 +73,7 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
           destructive
           onConfirm={() => {
             controller.closeSheet('discard')
-            void controller.runGitMutation('git.discard', sheet.target)
+            void controller.discardFile(sheet.target)
           }}
           onCancel={() => controller.closeSheet('discard')}
         />

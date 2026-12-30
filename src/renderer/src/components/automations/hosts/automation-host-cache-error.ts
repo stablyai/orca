@@ -1,12 +1,12 @@
 /** Classify by error code: contract/owner failures do not spend retry budget; unreachable or slow hosts do. */
 
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   AUTOMATION_OWNER_CONFLICT_CODES,
   matchAutomationOwnerConflict,
   stripAutomationOwnerConflictCode
-} from '../../../../../shared/automations/ownership/automation-owner-conflict'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/automations/ownership/automation-owner-conflict'
+import { errorMessage } from '#shared/errors/error-message'
 import { AutomationHostScopeUnsupportedError } from './automation-capability-probe'
 import { AutomationListResponseError } from './automation-scoped-list-client'
 import type {
@@ -14,9 +14,9 @@ import type {
   AutomationHostQueryErrorCode
 } from './automation-host-cache-types'
 
-export const AUTOMATION_HOST_RETRY_BASE_MS = 1_000
-export const AUTOMATION_HOST_RETRY_CAP_MS = 30_000
-export const AUTOMATION_HOST_MAX_ATTEMPTS = 3
+const AUTOMATION_HOST_RETRY_BASE_MS = 1_000
+const AUTOMATION_HOST_RETRY_CAP_MS = 30_000
+const AUTOMATION_HOST_MAX_ATTEMPTS = 3
 
 const UNAVAILABLE_RPC_CODES = [
   'runtime_unavailable',
@@ -94,10 +94,7 @@ export function classifyAutomationHostQueryError(
 }
 
 /** Full jitter: an authority that dropped every client must not get them back in lockstep. */
-export function automationHostRetryDelayMs(
-  attempt: number,
-  random: () => number = Math.random
-): number {
+function automationHostRetryDelayMs(attempt: number, random: () => number = Math.random): number {
   const ceiling = Math.min(
     AUTOMATION_HOST_RETRY_CAP_MS,
     AUTOMATION_HOST_RETRY_BASE_MS * 2 ** Math.max(0, attempt - 1)

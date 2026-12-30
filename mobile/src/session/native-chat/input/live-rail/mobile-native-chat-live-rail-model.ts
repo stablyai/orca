@@ -42,7 +42,7 @@ export type LiveRailWork = {
   plan: NativeChatTaskList | null
 }
 
-export type LiveRailPillKind =
+type LiveRailPillKind =
   | 'failed'
   | 'needs-you'
   | 'plan'
@@ -52,7 +52,7 @@ export type LiveRailPillKind =
   | 'finished'
 
 /** What a pill says beside its glyph: the one thing's name, its kind and count, a bare count, or nothing. */
-export type LiveRailWords = 'name' | 'kind' | 'count' | 'none'
+type LiveRailWords = 'name' | 'kind' | 'count' | 'none'
 
 export type LiveRailPill = {
   kind: LiveRailPillKind
@@ -110,7 +110,7 @@ export function liveRailOnlyFinished(work: LiveRailWork): boolean {
   return (
     work.workflows.length + work.finished.length > 0 &&
     work.workflows.every((workflow) => workflow.ended) &&
-    !work.plan?.tasks.some((task) => task.status !== 'completed') &&
+    !work.plan?.tasks.some(({ status }) => status === 'pending' || status === 'in_progress') &&
     !work.tasks.length &&
     !work.unlisted &&
     !work.workers.length

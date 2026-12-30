@@ -40,7 +40,7 @@ export type MobileSourceControlPrimaryAction = {
   onPress: () => void
 }
 
-export type MobileSourceControlPrimaryActionHandlers = {
+type MobileSourceControlPrimaryActionHandlers = {
   commit: () => Promise<boolean>
   stageAll: () => Promise<void>
   runActionSheetGitSequence: (actionId: string, steps: GitStep[]) => Promise<void>
@@ -151,6 +151,7 @@ export function buildMobileSourceControlDecisionInputs(
     upstreamStatus: reviewTarget.upstreamStatusForActions,
     branchCommitsAhead: getMobileBranchCommitsAhead(args),
     hasCurrentBranch: Boolean(args.status?.branch),
+    hasCommits: args.status?.head !== '(initial)',
     prState: reviewTarget.hostedReviewStateForActions,
     isPRStateLoading: review.isPRStateLoading,
     canPushLinkedReviewWithoutUpstream: reviewTarget.canUseHostedReviewPushTarget
@@ -190,7 +191,7 @@ export function buildMobileSourceControlPrimaryAction(
   }
 }
 
-export type MobileBranchRemoteAction = {
+type MobileBranchRemoteAction = {
   label: string
   /** Sync both ways or send up (push, publish). */
   direction: 'up' | 'both'
