@@ -134,11 +134,12 @@ describe('threads a desktop reports', () => {
     expect(report({ choice })?.choice).toBeUndefined()
     // A delete stands: nothing happened after it.
     const resumed = 'tab-2:leaf-2'
-    row = { ...row, paneKey: resumed, stateStartedAt: NOW - 500 }
-    // In the pane where it runs now: a delete left in another one would end with that agent.
-    expect(report({ choice: { ...choice, state: 'deleted' } })).toMatchObject({
-      choice: { state: 'deleted' },
-      pane: resumed
-    })
+    row = { ...row, paneKey: resumed }
+    // Opened there since: the end of that agent brings it back.
+    const deleted = { ...choice, state: 'deleted' as const }
+    expect(report({ choice: deleted })?.pane).toBe(thread.pane)
+    // Deleted there: a delete left in another pane would end with that agent.
+    const there = report({ choice: { ...deleted, at: NOW - 50 }, pane: resumed })
+    expect(there).toMatchObject({ choice: { state: 'deleted' }, pane: resumed })
   })
 })

@@ -86,9 +86,10 @@ function merged(
   if (!taken && (!newLook || isDeleted)) {
     return undefined
   }
-  // The end of the agent it ran in must not pass for a return from the delete; one opened since is a return.
-  const runningPane =
-    row && !(isDeleted && held && row.stateStartedAt > held.at) ? row.paneKey : undefined
+  // The end of the agent it was deleted with must not pass for a return; the end of one opened since is.
+  const isReturn =
+    row && isDeleted && held && thread.pane !== row.paneKey && row.stateStartedAt > held.at
+  const runningPane = isReturn ? undefined : row?.paneKey
   return {
     ...record,
     ...thread,
