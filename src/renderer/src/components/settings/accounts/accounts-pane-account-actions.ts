@@ -264,6 +264,8 @@ type ClaudeActionContext = SharedActionContext & {
   claudeAccounts: ClaudeRateLimitAccountsState
   setClaudeAccounts: Dispatch<SetStateAction<ClaudeRateLimitAccountsState>>
   setClaudeAction: ActionSetter
+  /** Reads the roster again; the pane's local read is one-shot. */
+  reloadRoster?: () => void
 }
 
 export function createClaudeAccountActionRunner(
@@ -333,6 +335,10 @@ export function createClaudeAccountActionRunner(
       }
       if (errors.isClaudeSignInClosedEarly(error)) {
         return started.retry(error, (pane) => pane.claude(action, operation, actionRuntime))
+      }
+      // A removal can fail after the host already dropped the row.
+      if (action.startsWith('remove:') && context.isCurrentAccountOwner()) {
+        context.reloadRoster?.()
       }
       toast.error(
         translate(

@@ -221,6 +221,7 @@ export function AccountsPane({
         roster.setClaudeAccountsLoaded(true)
       },
       setClaudeAction,
+      reloadRoster: roster.reloadRoster,
       setRenamingAccountKeys,
       fetchSettings: appStoreActions.fetchSettings,
       recordFeatureInteraction
