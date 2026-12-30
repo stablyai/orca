@@ -29821,6 +29821,7 @@
       "actions": "Sorun bağlamını kopyala"
     },
     "savedFilters": {
+      "loading": "Yükleniyor…",
       "retry": "Yeniden dene",
       "find": "Kayıtlı filtre bul",
       "noMatch": "Eşleşen filtre yok.",

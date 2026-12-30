@@ -30336,6 +30336,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "Chargement…",
       "retry": "Réessayer",
       "find": "Rechercher un filtre enregistré",
       "noMatch": "Aucun filtre correspondant.",

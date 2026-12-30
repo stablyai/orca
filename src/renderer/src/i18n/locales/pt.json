@@ -30360,6 +30360,7 @@
       "actions": "Copiar contexto da issue"
     },
     "savedFilters": {
+      "loading": "Carregando…",
       "retry": "Tentar novamente",
       "find": "Encontrar um filtro salvo",
       "noMatch": "Nenhum filtro correspondente.",
