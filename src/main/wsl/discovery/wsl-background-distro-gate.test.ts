@@ -169,6 +169,18 @@ describe('a list naming a distro right after a link into it died', () => {
     expect(answer()).toBe(false)
   })
 
+  // Nothing reports a stop from outside Orca; the old list would let a usage read boot the distro.
+  it('asks WSL again long after an earlier stop instead of trusting the old list', async () => {
+    wsl.listed = ['StoppedOutside']
+    noteWslDistroMayHaveStopped('StoppedOutside')
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(await isWslDistroRunningForBackgroundWork('StoppedOutside')).toBe(true)
+
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await isWslDistroRunningForBackgroundWork('StoppedOutside')).toBe(false)
+  })
+
   // A refused read holds back every terminal and file of the distro for the whole backoff.
   it('asks again at once when the output of an exited wsl.exe was lost, and only once', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})

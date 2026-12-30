@@ -206,7 +206,7 @@ function NativeChatPermissionModePickerInner({
               aria-disabled={blockedReason ? true : undefined}
               ref={triggerRef}
               type="button"
-              variant={appearance === 'form' ? 'outline' : 'ghost'}
+              variant={iconOnly ? 'chat-ghost' : appearance === 'form' ? 'outline' : 'ghost'}
               size={iconOnly ? 'icon-sm' : 'xs'}
               aria-label={
                 // An unrecognized value falls back to the title, which must not be said twice.

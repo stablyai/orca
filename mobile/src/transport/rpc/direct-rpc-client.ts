@@ -204,10 +204,16 @@ export class DirectRpcClient implements RpcClient {
   }
 
   private retryConnection(reason: ForegroundNudgeReason, followUp = false): void {
+    if (this.intentionallyClosed) {
+      return
+    }
     const state = this.getState()
     const dialing = this.socketSession
     const dialAgeMs = Date.now() - this.socketFactory.getDialStartedAt()
-    if (this.intentionallyClosed || !this.reconnect.canRetryFromHint(reason, dialAgeMs)) {
+    if (!this.reconnect.canRetryFromHint(reason, dialAgeMs)) {
+      if (reason === 'app-resume' && state === 'reconnecting') {
+        this.reconnect.restoreDormantBackoff()
+      }
       return
     }
     if (reason !== 'focus' && dialing && isStaleForegroundDial(state, dialAgeMs, followUp)) {

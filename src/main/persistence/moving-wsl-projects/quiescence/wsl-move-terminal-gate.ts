@@ -13,7 +13,7 @@ export type WslMovePaneFacts = {
   paneKey: string
   /** Same foreground probe as close-tab warnings. */
   foreground: 'shell-idle' | 'process-running' | 'unverifiable'
-  /** With an `unverifiable` foreground. */
+  /** With an `unverifiable` foreground, or for what `process-running` was found to be. */
   cause?: WslMoveUnverifiableReason
   /** Only foreground ownership lets a current agent row vouch for the process. */
   agent?: { state: AgentStatusState; resumable: boolean; ownsForeground: boolean }
@@ -86,6 +86,10 @@ export function assessWslMoveTerminals(inputs: WslMoveGateInputs): WslMoveGateVe
       block('agent-not-resumable', pane.paneKey, ['end', 'skip-project'])
     } else if (pane.foreground === 'process-running' && !agent) {
       block('process-running', pane.paneKey, ['end', 'skip-project'])
+      const blocker = blockers.get('process-running')
+      if (blocker && pane.cause) {
+        blocker.causes = { ...blocker.causes, [pane.paneKey]: pane.cause }
+      }
     }
     if (hasByteCount && pane.scrollbackBytes > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {
       block('scrollback-too-large', pane.paneKey, ['clear-scrollback'])

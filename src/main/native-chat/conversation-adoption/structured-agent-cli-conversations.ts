@@ -9,6 +9,7 @@ import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-t
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
   getTuiAgentDetectCommands,
+  isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
@@ -131,9 +132,10 @@ export type StructuredAgentCliConversations = {
 
 /** Match binary basenames case-insensitively, with or without .exe. */
 export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory): string[] {
+  const rowTuiAgents = history.rowAgents.filter(isTuiAgent)
   const agents: readonly TuiAgent[] = history.resumeAgents?.length
-    ? [...new Set<TuiAgent>([...history.rowAgents, ...history.resumeAgents])]
-    : history.rowAgents
+    ? [...new Set<TuiAgent>([...rowTuiAgents, ...history.resumeAgents])]
+    : rowTuiAgents
   const binaries = new Set<string>()
   for (const agent of agents) {
     const config = TUI_AGENT_CONFIG[agent]

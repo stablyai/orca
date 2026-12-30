@@ -92,6 +92,7 @@ export function createRendererRecoveryReloadWatchdog(
     const issuedAt = Date.now()
     const reload: RecoveryReload = {
       ...seed,
+      trigger,
       issuedAt,
       capAt: issuedAt + timeoutMs() * RENDERER_RECOVERY_LOAD_CAP_FACTOR,
       milestone: 'none',

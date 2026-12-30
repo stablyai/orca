@@ -15,15 +15,12 @@ import {
 } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import { MR_STATES } from '../../source-control/review/pull-request/mobile-gitlab-mr-schemas'
 import {
-  assignableUserListSchema,
   detailCheckListSchema,
   detailCommentListSchema,
-  detailFileListSchema,
-  reviewSummaryListSchema,
   signedImageUrls
 } from '../task-provider-entity-reply-schema'
 
-// Consumers default every field; preserve reviewDecision null for their own row-fallback policy.
+// Consumers default every field.
 export const githubWorkItemDetailSchema = z
   .looseObject({
     body: prText('body'),
@@ -47,17 +44,12 @@ export const githubWorkItemDetailSchema = z
         autoMergeEnabled: prFlag('autoMergeEnabled'),
         checksSummary: prCheckSummary('checksSummary'),
         labels: prStringList('labels'),
-        reviewDecision: prNullableText('reviewDecision'),
-        reviewRequests: salvagedOptional('reviewRequests', assignableUserListSchema),
-        latestReviews: salvagedOptional('latestReviews', reviewSummaryListSchema)
+        reviewDecision: prNullableText('reviewDecision')
       })
     ),
     assignees: prStringList('assignees'),
     headSha: prText('headSha'),
-    baseSha: prText('baseSha'),
-    pullRequestId: prText('pullRequestId'),
-    checks: salvagedOptional('checks', detailCheckListSchema),
-    files: salvagedOptional('files', detailFileListSchema)
+    checks: salvagedOptional('checks', detailCheckListSchema)
   })
   .nullable()
 
@@ -69,6 +61,9 @@ export const gitlabWorkItemDetailSchema = z
     item: salvagedOptional(
       'item',
       z.looseObject({
+        number: prCount('number'),
+        type: salvagedOptional('type', z.enum(['issue', 'mr'])),
+        url: prText('url'),
         title: prText('title'),
         state: salvagedOptional('state', z.enum(MR_STATES)),
         updatedAt: prText('updatedAt'),
@@ -166,11 +161,6 @@ export const linearIssueSchema = linearIssueRowSchema.nullable()
 
 // Nullish comments mean no comments at the consumer, not a failed issue read.
 export const linearIssueCommentsSchema = detailCommentListSchema.nullish()
-
-// Drop malformed label elements so the picker cannot render undefined chips.
-export const githubRepoLabelsSchema = salvagingArray(z.string())
-
-export const githubAssignableUsersSchema = assignableUserListSchema
 
 // Picker identity/name/type are read unguarded; color has a row fallback.
 export const linearTeamStatesSchema = salvagingArray(

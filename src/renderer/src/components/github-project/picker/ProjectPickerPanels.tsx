@@ -7,9 +7,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   isRenderableProjectViewLayout,
   type GitHubProjectViewSummary
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 
-import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 
 export function ProjectPickerSection({
   label,

@@ -1,5 +1,7 @@
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
 import { readLiveRemoteDefaultBranch } from '#shared/git/remotes/git-configured-branch-target'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { isFullGitObjectId } from '../../../git/refs/resolution/commit-object-ref'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import {
   hasLocalWorktreeBaseRef,
@@ -53,8 +55,13 @@ export async function chosenRemoteDefaultBase(
   return branch && usableRemoteBase(repoPath, remote, branch, options, signal)
 }
 
-/** A branch of a configured remote, fetched if this clone lacks it; null when it can't be used. */
-async function usableRemoteBase(
+/** A branch of a configured remote, or null when it can't be used. */
+function usableRemoteBase(...args: Parameters<typeof fetchedRemoteBase>): Promise<string | null> {
+  return fetchedRemoteBase(...args).catch(() => null)
+}
+
+/** Fetches the branch if this clone lacks it; null when the remote is not configured. */
+async function fetchedRemoteBase(
   repoPath: string,
   remote: string,
   branch: string,
@@ -66,16 +73,7 @@ async function usableRemoteBase(
     return null
   }
   if (!(await hasWorktreeBaseCommitRef(repoPath, base.ref, options))) {
-    try {
-      await runRemoteTrackingBaseFetch(
-        repoPath,
-        base,
-        { ...options, signal },
-        REMOTE_LOOKUP_LIMIT_MS
-      )
-    } catch {
-      return null
-    }
+    await runRemoteTrackingBaseFetch(repoPath, base, { ...options, signal }, REMOTE_LOOKUP_LIMIT_MS)
   }
   return base.base
 }
@@ -128,8 +126,21 @@ async function anchorBase(
   if (first === `${remote}/HEAD`) {
     return (await chosenRemoteDefaultBase(repoPath, remote, options)) ?? first
   }
+  if (first !== name) {
+    if (isFullGitObjectId(name)) {
+      return name
+    }
+    if (await hasWorktreeBaseCommitRef(repoPath, first, options)) {
+      return first
+    }
+    try {
+      return (await fetchedRemoteBase(repoPath, remote, name, options)) ?? first
+    } catch (error) {
+      // Unless the remote lacks it, a local branch of this name must not silently stand in for it.
+      return isMissingRemoteRefGitError(error) ? name : first
+    }
+  }
   if (
-    first !== name ||
     !onChosenRemote ||
     (await resolveRemoteTrackingBase(repoPath, name, options)) ||
     (await existsLocally(repoPath, name, options))

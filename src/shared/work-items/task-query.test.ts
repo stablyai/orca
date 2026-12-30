@@ -7,8 +7,13 @@ import {
   withQualifier
 } from './task-query'
 
-it('routes unscoped GitHub review searches to PRs without rewriting the filter', () => {
+it('routes PR-only GitHub filters to pull requests without rewriting them', () => {
   for (const filter of [
+    'draft:true',
+    'draft:false',
+    'is:unmerged',
+    'base:main',
+    'head:fix/login',
     'review:changes_requested',
     'review:approved',
     'user-review-requested:@me',
@@ -27,6 +32,10 @@ it('routes unscoped GitHub review searches to PRs without rewriting the filter',
     '-review:approved',
     'is:open NOT ( review:approved )',
     'review:later',
+    'draft:maybe',
+    'base:',
+    'head:',
+    'draft:true OR label:bug',
     'review:approved OR label:bug'
   ]) {
     expect(scopeGitHubTaskSearch(text, 'issues')).toBe(`is:issue ${text}`)
