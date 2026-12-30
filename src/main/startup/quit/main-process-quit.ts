@@ -118,7 +118,9 @@ function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
       promise: hub.then(async () => {
         // Headless owners retire before the per-session children they share with the agent bridge.
         await state.core.runtime?.parts.browser.getOffscreenBrowserBackend()?.destroyAll?.()
-        await state.core.runtime?.parts.browser.getAgentBrowserBridge()?.destroyAllSessions()
+        const bridge =
+          state.core.runtime?.parts.browser.getAgentBrowserBridge() ?? state.agentBrowserBridge
+        await bridge?.destroyAllSessions()
       })
     },
     {
@@ -307,7 +309,7 @@ function installWillQuitHandler(): void {
         if (teardownsFulfilled && !isDevParentShutdownRequested() && state.core.runtime) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+          await maintainOrchestrationDbAtQuit(state.core.runtime.parts.orchestration, {
             convert: !state.isServeMode && !updateQuitInProgress
           })
         }

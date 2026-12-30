@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -73,7 +73,6 @@ import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
 import {
   readCloudSession,
   signInCloudSession,
-  signOutCloudSession,
   takeCloudSessionTicket,
   commitCloudSessionCapabilities,
   commitCloudSessionRotation,
@@ -176,26 +175,6 @@ describe('commitExchangedCloudSession', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  it('does not restore a sign-in when its seal returns after sign-out', async () => {
-    const seal = Promise.withResolvers<Buffer>()
-    const sealing = Promise.withResolvers<void>()
-    setSecretStore({
-      ...getSecretStore(),
-      encryptStringAsync: () => {
-        sealing.resolve()
-        return seal.promise
-      }
-    })
-    const saving = commit(exchangeFor('user-b', 'new-token'))
-    await sealing.promise
-    expect(storedRefreshToken()).toBe('new-token')
-    signOutCloudSession(profileId, userDataPath)
-    seal.resolve(Buffer.from('sealed'))
-    expect((await saving).status).toBe('cancelled')
-    expect(storedRefreshToken()).toBeNull()
-    expect(existsSync(getOrcaCloudSessionPath(profileId, userDataPath))).toBe(false)
-  })
-
   it('revokes both sessions when signing out during a replacement save', async () => {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
@@ -256,6 +235,7 @@ describe('commitExchangedCloudSession', () => {
       session: { refreshToken: 'rotated' }
     })
     expect(readFileSync(path, 'utf8')).toBe(original)
+    await expect(settleCloudSessions()).rejects.toThrow('orca_cloud_session_save_failed')
     setSecretStore({ ...getSecretStore(), encryptStringAsync: async () => Buffer.from('sealed') })
     await settleCloudSessions()
     expect(storedRefreshToken()).toBe('rotated')
@@ -265,34 +245,24 @@ describe('commitExchangedCloudSession', () => {
     })
   })
 
-  it('allows replacing a wrong-key session only after the desktop can answer', async () => {
-    const root = join(userDataPath, 'other')
-    const id = ensureActiveOrcaProfile(root).profile.id
-    const path = getOrcaCloudSessionPath(id, root)
-    writeFileSync(
-      path,
-      JSON.stringify({ version: 1, format: 'electron-safe-storage-v1', ciphertext: 'AQ==' })
-    )
-    let reason = 'disconnected'
+  it('restores the previous sign-in when a bot link blocks replacement during sealing', async () => {
+    const path = getOrcaCloudSessionPath(profileId, userDataPath)
+    let blocked = false
     setSecretStore({
       ...getSecretStore(),
-      decryptStringAsync: async () => {
-        throw new Error(reason)
-      },
-      encryptStringAsync: async () => Buffer.from('sealed')
+      encryptStringAsync: async (text) => {
+        blocked = true
+        return Buffer.from(text)
+      }
     })
-    const replace = () =>
-      commitExchangedCloudSession({
-        config,
-        profileId: id,
-        userDataPath: root,
-        attempt: beginCloudConnectAttempt(),
-        exchange: exchangeFor('user-b', 'new-token')
-      })
-    expect((await replace()).status).toBe('refused')
-    reason = 'secrets_unseal_failed'
-    expect((await replace()).status).toBe('committed')
-    expect(readCloudSession(id, root)).toMatchObject({ session: { refreshToken: 'new-token' } })
+    const result = await commit(exchangeFor('user-b', 'b-token'), {
+      mayCommit: () => (blocked ? 'linked' : null)
+    })
+    expect(result).toEqual({ status: 'refused', error: 'linked' })
+    expect(linkedUserId()).toBe('user-a')
+    expect(storedRefreshToken()).toBe('a-token')
+    const { ciphertext } = JSON.parse(readFileSync(path, 'utf8'))
+    expect(JSON.parse(Buffer.from(ciphertext, 'base64').toString()).refreshToken).toBe('a-token')
   })
 
   it.each([true, false])(

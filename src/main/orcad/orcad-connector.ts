@@ -1,5 +1,6 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { requireLoadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
+import type { ServerSharedBotHosts } from '../bots/shared-with-me/server-shared-bot-hosts'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../backend/service-composition'
@@ -8,6 +9,7 @@ import type { BackendServiceCleanup } from '../backend/service-composition'
 export function installOrcadConnector(
   runtime: OrcaRuntimeService,
   store: Store,
+  sharedHosts: ServerSharedBotHosts | null,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
   kind: 'desktop' | 'serve'
 ): { connect: () => void; fence: () => void } {
@@ -22,7 +24,9 @@ export function installOrcadConnector(
   })
   const fence = (): void => {
     stopping = true
-    runtime.getConnectorCloud()?.fence()
+    // Stop shared hosts before a fenced connector can return a signed-out read.
+    sharedHosts?.hosts.stop()
+    runtime.parts.bots.getConnectorCloud()?.fence()
   }
   return {
     fence,
@@ -32,13 +36,15 @@ export function installOrcadConnector(
       registerCleanup(async () => {
         fence()
         host.stop()
+        await sharedHosts?.hosts.flushed()
         // Records of which Slack drawing each bot shows get one bounded last try before exit.
-        await runtime.bots.slackIcons.shownRecords.finalSave()
+        await runtime.parts.bots.records.slackIcons.shownRecords.finalSave()
       })
       if (kind === 'desktop') {
         host.startPhoneAccess()
       }
-      runtime.getConnectorCloud()?.connect()
+      runtime.parts.bots.getConnectorCloud()?.connect()
+      sharedHosts?.start(runtime, () => stopping)
     }
   }
 }

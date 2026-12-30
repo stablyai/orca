@@ -13,7 +13,6 @@ import { cn } from '@/lib/class-names'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { UsagePreviewDescription } from './usage/usage-preview-description'
-import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './usage/status-bar-menu-handoff'
 import {
   ClippedRowProviderSegment,
@@ -114,20 +113,6 @@ function UsageRosterChunkFallback({
   )
 }
 
-function UsageNotices(p: {
-  off: boolean
-  hasMeters: boolean
-  children: React.ReactNode
-}): React.ReactNode {
-  return p.off ? (
-    p.children
-  ) : (
-    <StatusBarUsageChangeNotices hasVisibleUsageMeters={p.hasMeters}>
-      {p.children}
-    </StatusBarUsageChangeNotices>
-  )
-}
-
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea({
   view,
@@ -142,7 +127,6 @@ export function StatusBarUsageArea({
     answeredUsageProviders: readings,
     anyFetching,
     anyVisible,
-    hasVisibleUsageMeters,
     isEmptyUsageState,
     isRefreshing,
     remoteOwner,
@@ -217,130 +201,128 @@ export function StatusBarUsageArea({
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
         ) : usageSurface === 'menu' ? (
-          <UsageNotices off={!menu} hasMeters={hasVisibleUsageMeters}>
-            <DropdownMenu
-              open={menu ? menu.usageMenuOpen : false}
-              onOpenChange={menu?.handleUsageMenuOpenChange}
-              modal={false}
-            >
-              <DropdownMenuTrigger asChild>
-                <button
-                  ref={usageTriggerRef}
-                  type="button"
-                  data-usage-trigger=""
-                  onPointerEnter={StatusBarUsageMenuPanel.preload}
-                  onFocus={StatusBarUsageMenuPanel.preload}
-                  className={cn(
-                    'inline-flex items-center rounded px-1 py-0.5',
-                    compactBar ? 'gap-3.5' : 'gap-3'
-                  )}
-                  aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                  aria-describedby={alertDescription ? alertDescriptionId : undefined}
-                  title={remoteOwner?.label}
-                >
-                  {alertDescription ? (
-                    <span id={alertDescriptionId} className="sr-only">
-                      {alertDescription}
-                    </span>
-                  ) : null}
-                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
-                  {/* A picked machine with no usage still needs something to click. */}
-                  {allChips.length === 0 ? (
-                    <span className="text-muted-foreground">
-                      {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                    </span>
-                  ) : null}
-                  {shownProviders.map((p) => (
-                    <ClippedRowProviderSegment
-                      key={p.provider}
-                      p={p}
-                      compact={usageCompact}
-                      display={usagePercentageDisplay}
-                      mode={usageMode}
-                      barMode={statusBarUsageMode}
-                      hostLabel={remoteOwner?.label}
-                    />
-                  ))}
-                  {shownWaiting.map((row) => (
-                    <UsageWaitingChip
-                      key={row.provider}
-                      shape={row}
-                      width={usageWidths?.chips[row.provider]?.[usageLayout.level]}
-                      compactBar={compactBar}
-                    />
-                  ))}
-                  {usageLayout.collapsed.length > 0 ? (
-                    <UsageOverflowChip
-                      hidden={hiddenProviders}
-                      waitingNames={hiddenWaiting.map((row) => row.name)}
-                      providerCount={allChips.length}
-                      display={usagePercentageDisplay}
-                      hostLabel={remoteOwner?.label}
-                    />
-                  ) : null}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-                side="top"
-                align="start"
-                sideOffset={8}
-                // Reserve footer height so the popover and drill-in submenus stay above the status bar.
-                collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
-                variant="picker"
-                className="w-[440px] max-w-[calc(100vw-1rem)]"
-                onInteractOutside={(event) => {
-                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
-                    event.preventDefault()
-                  }
-                }}
-                onPointerDownOutside={(event) => {
-                  if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
-                    event.preventDefault()
-                    return
-                  }
-                  menu?.usageMenuFocusHandoff.onPointerDownOutside()
-                }}
-                onPointerDown={() => {
-                  lastMenuInputWasPointerRef.current = true
-                }}
-                onKeyDown={() => {
-                  lastMenuInputWasPointerRef.current = false
-                }}
-                onCloseAutoFocus={(event) => {
-                  menu?.usageMenuFocusHandoff.onCloseAutoFocus(event)
-                  const closedByPointer = lastMenuInputWasPointerRef.current
-                  lastMenuInputWasPointerRef.current = false
-                  if (event.defaultPrevented || !closedByPointer) {
-                    return
-                  }
-                  // Why: Radix's restore makes Chromium draw a focus ring after a mouse pick; keep it for keyboard closes only.
-                  event.preventDefault()
-                  usageTriggerRef.current?.focus({ preventScroll: true, focusVisible: false })
-                }}
+          <DropdownMenu
+            open={menu ? menu.usageMenuOpen : false}
+            onOpenChange={menu?.handleUsageMenuOpenChange}
+            modal={false}
+          >
+            <DropdownMenuTrigger asChild>
+              <button
+                ref={usageTriggerRef}
+                type="button"
+                data-usage-trigger=""
+                onPointerEnter={StatusBarUsageMenuPanel.preload}
+                onFocus={StatusBarUsageMenuPanel.preload}
+                className={cn(
+                  'inline-flex items-center rounded px-1 py-0.5',
+                  compactBar ? 'gap-3.5' : 'gap-3'
+                )}
+                aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                aria-describedby={alertDescription ? alertDescriptionId : undefined}
+                title={remoteOwner?.label}
               >
-                <RecoverableRenderErrorBoundary
-                  boundaryId="status-bar.usage-menu"
-                  surface="overlay"
-                  compact
-                >
-                  {menu ? (
-                    <StatusBarUsageMenuPanel.WithFallback
-                      recoveryEnabled={false}
-                      fallback={
-                        <UsageRosterChunkFallback
-                          rowCount={Math.max(1, rosterProviders.length + waiting.length)}
-                          compact={compactBar}
-                        />
-                      }
-                      controller={menu}
-                      loading={{ isLoading: usageLoading, waiting }}
-                    />
-                  ) : null}
-                </RecoverableRenderErrorBoundary>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </UsageNotices>
+                {alertDescription ? (
+                  <span id={alertDescriptionId} className="sr-only">
+                    {alertDescription}
+                  </span>
+                ) : null}
+                {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
+                {/* A picked machine with no usage still needs something to click. */}
+                {allChips.length === 0 ? (
+                  <span className="text-muted-foreground">
+                    {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                  </span>
+                ) : null}
+                {shownProviders.map((p) => (
+                  <ClippedRowProviderSegment
+                    key={p.provider}
+                    p={p}
+                    compact={usageCompact}
+                    display={usagePercentageDisplay}
+                    mode={usageMode}
+                    barMode={statusBarUsageMode}
+                    hostLabel={remoteOwner?.label}
+                  />
+                ))}
+                {shownWaiting.map((row) => (
+                  <UsageWaitingChip
+                    key={row.provider}
+                    shape={row}
+                    width={usageWidths?.chips[row.provider]?.[usageLayout.level]}
+                    compactBar={compactBar}
+                  />
+                ))}
+                {usageLayout.collapsed.length > 0 ? (
+                  <UsageOverflowChip
+                    hidden={hiddenProviders}
+                    waitingNames={hiddenWaiting.map((row) => row.name)}
+                    providerCount={allChips.length}
+                    display={usagePercentageDisplay}
+                    hostLabel={remoteOwner?.label}
+                  />
+                ) : null}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+              side="top"
+              align="start"
+              sideOffset={8}
+              // Reserve footer height so the popover and drill-in submenus stay above the status bar.
+              collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
+              variant="picker"
+              className="w-[440px] max-w-[calc(100vw-1rem)]"
+              onInteractOutside={(event) => {
+                if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
+                  event.preventDefault()
+                }
+              }}
+              onPointerDownOutside={(event) => {
+                if (isUsageDialogTarget(event.target) || isUsageOptionsMenuTarget(event.target)) {
+                  event.preventDefault()
+                  return
+                }
+                menu?.usageMenuFocusHandoff.onPointerDownOutside()
+              }}
+              onPointerDown={() => {
+                lastMenuInputWasPointerRef.current = true
+              }}
+              onKeyDown={() => {
+                lastMenuInputWasPointerRef.current = false
+              }}
+              onCloseAutoFocus={(event) => {
+                menu?.usageMenuFocusHandoff.onCloseAutoFocus(event)
+                const closedByPointer = lastMenuInputWasPointerRef.current
+                lastMenuInputWasPointerRef.current = false
+                if (event.defaultPrevented || !closedByPointer) {
+                  return
+                }
+                // Why: Radix's restore makes Chromium draw a focus ring after a mouse pick; keep it for keyboard closes only.
+                event.preventDefault()
+                usageTriggerRef.current?.focus({ preventScroll: true, focusVisible: false })
+              }}
+            >
+              <RecoverableRenderErrorBoundary
+                boundaryId="status-bar.usage-menu"
+                surface="overlay"
+                compact
+              >
+                {menu ? (
+                  <StatusBarUsageMenuPanel.WithFallback
+                    recoveryEnabled={false}
+                    fallback={
+                      <UsageRosterChunkFallback
+                        rowCount={Math.max(1, rosterProviders.length + waiting.length)}
+                        compact={compactBar}
+                      />
+                    }
+                    controller={menu}
+                    loading={{ isLoading: usageLoading, waiting }}
+                  />
+                ) : null}
+              </RecoverableRenderErrorBoundary>
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : null}
         {anyVisible && !isEmptyUsageState && (
           <Tooltip>

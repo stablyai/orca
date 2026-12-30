@@ -81,7 +81,7 @@ export function listedAgentIds(args: {
 
 function agentListed(
   rows: readonly NewTabAgentMenuRow[],
-  agent: TuiAgent,
+  agent: string,
   kept: boolean,
   hasSurface?: boolean
 ): boolean {
@@ -107,7 +107,7 @@ function agentListed(
 export function listAgentMenuRows(
   rows: readonly NewTabAgentMenuRow[],
   query = '',
-  kept?: TuiAgent
+  kept?: string
 ): NewTabAgentMenuRow[] {
   if (query.trim() || !rows.some(agentMenuRowReady)) {
     return [...rows]

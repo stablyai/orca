@@ -31,7 +31,9 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-groups'
 
 export type MainPaneAttach = {
-  mainStartAttach?: object | null
+  mainStartAttach?: { keepsOutput?: boolean } | null
+  /** Agent Sleep saved this pane's text; the wake's paint shows it once. */
+  wokenFromSleep?: boolean
   paneStartOwnerWait?: (() => void) | null
 }
 
@@ -87,6 +89,7 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     ConnectPanePtySession,
     | 'claimPendingReplacedPtyId'
     | 'resetFreshSpawnFollowOutput'
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'

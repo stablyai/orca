@@ -1,6 +1,7 @@
 // Keep this Electron-free so both worker and main-process clients can import it.
 
 import type { BrowserHistorySqliteFormat } from './browser-history-result'
+import type { BrowserHistorySource } from './browser-history-source'
 import type { HermesSubagentsQuery } from './hermes-subagents-result'
 import type { OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodePromptFailureQuery } from './opencode-prompt-failure-result'
@@ -165,6 +166,7 @@ type BrowserHistoryRequest = {
   kind: 'browserHistory'
   dbPath: string
   format: BrowserHistorySqliteFormat
+  fileIdentity?: BrowserHistorySource
 }
 
 type BrowserSiteCookieSourceRequest = {
