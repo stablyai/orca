@@ -1,6 +1,6 @@
 import { diffArrays } from 'diff'
 import type { editor, Selection } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 import { adoptDiskLineEnding } from './disk-line-ending'
 import { revealLinesLeftByEdits } from './reveal-lines-left-by-edits'
 import { viewStateFollower, type LinesHunk } from './view-state-after-line-edits'

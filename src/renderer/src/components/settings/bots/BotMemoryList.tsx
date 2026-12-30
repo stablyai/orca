@@ -10,7 +10,7 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { botMemoryFactLine } from '../../../../../shared/bot-memory-fact-line'
+import { botMemoryFactLine } from '#shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -18,8 +18,8 @@ import {
   countBotMemoryLines,
   findBotMemoryFact,
   parseBotMemoryFacts
-} from '../../../../../shared/bot-memory-lines'
-import { botMemoryFactHasWords } from '../../../../../shared/bot-memory-quick-add'
+} from '#shared/bot-memory-lines'
+import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { toast } from 'sonner'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'

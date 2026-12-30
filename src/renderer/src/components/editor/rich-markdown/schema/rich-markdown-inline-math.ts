@@ -8,7 +8,7 @@ import {
   isDollarAmount,
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
-} from '../../../../../../shared/markdown/markdown-math-rules'
+} from '#shared/markdown/markdown-math-rules'
 import type { EncodeText } from './rich-markdown-prose-entities'
 
 /** Chat's single-dollar rule for Marked, so prices and shell variables stay text. */

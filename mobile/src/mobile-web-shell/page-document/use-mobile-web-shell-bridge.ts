@@ -54,11 +54,11 @@ type MountedView = { sessionId: string; handle: OrcaMobileWebShellViewHandle }
 type MountedHost = { sessionId: string; host: BridgeHost }
 type EstablishedBack = { sessionId: string; back: BridgeSessionBack }
 
-export type MobileWebShellBridgeMessageEvent = {
+type MobileWebShellBridgeMessageEvent = {
   readonly nativeEvent: MobileWebShellBridgeMessagePayload
 }
 
-export type MobileWebShellBridgeView = {
+type MobileWebShellBridgeView = {
   // Keep bridgeEnabled tied to ready, not client arrival: toggling it reloads native. Without a client, let the page retry ready until a host can answer.
   readonly bridgeEnabled: boolean
   readonly viewRef: (handle: OrcaMobileWebShellViewHandle | null) => void
@@ -103,6 +103,7 @@ export type MobileWebShellBridgeArgs = {
   /** What the first `init` of a new host carries; later moves go through `publishTerminalKeyRail`. */
   terminalKeyRail: BridgeTerminalKeyRail
   colorScheme: BridgeColorScheme
+  fontScale: number
   uiLocale: BridgeUiLocale
   /** The route patterns the page keeps for itself; everything else comes back as `navigate`. */
   pageRoutes: readonly string[]
@@ -191,6 +192,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       foldDivision: latest.foldDivision,
       terminalKeyRail: latest.terminalKeyRail,
       colorScheme: latest.colorScheme,
+      fontScale: latest.fontScale,
       uiLocale: latest.uiLocale,
       pageRoutes: latest.pageRoutes,
       pageRouteGrants: latest.pageRouteGrants,
@@ -237,17 +239,18 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     }
   }, [buildId, client, sessionId, snapshot, args.pageGeometry])
 
-  // A rebuilt host already starts from the latest scheme, language and verdict; each publish re-sends init only when its value changed under a live page.
-  const { colorScheme, uiLocale } = args
+  // A rebuilt host already starts from the latest scheme, text size, language and verdict; each publish re-sends init only when its value changed under a live page.
+  const { colorScheme, fontScale, uiLocale } = args
   const verdictOpen = args.hostStatus != null
   useEffect(() => {
     const mounted = hostRef.current
     if (mounted !== null && mounted.sessionId === sessionId) {
       mounted.host.publishColorScheme(colorScheme)
+      mounted.host.publishFontScale(fontScale)
       mounted.host.publishUiLocale(uiLocale)
       mounted.host.publishHostStatus()
     }
-  }, [colorScheme, uiLocale, verdictOpen, sessionId])
+  }, [colorScheme, fontScale, uiLocale, verdictOpen, sessionId])
 
   // Fenced on the session like Back, so a host left from a past session hears nothing.
   usePageAppPresence(args.hostId, (frame) => {

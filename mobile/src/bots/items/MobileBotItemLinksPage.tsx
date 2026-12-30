@@ -23,6 +23,8 @@ import {
   MobileBotItemLinkRow,
   type BotItemLinkPress
 } from './MobileBotItemLinkRow'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 export function MobileBotItemLinksPage({
   rows,
@@ -77,7 +79,6 @@ export function MobileBotItemLinksPage({
         </Text>
       )
     }))
-  const scrollToStart = () => list.current?.scrollToOffset({ offset: 0, animated: false })
   return (
     <View style={styles.page}>
       <SheetHeader
@@ -94,17 +95,14 @@ export function MobileBotItemLinksPage({
       <View style={styles.controls}>
         <MobileSearchField
           value={query}
-          onChangeText={(text) => {
-            scrollToStart()
-            setQuery(text)
-          }}
+          onChangeText={setQuery}
           placeholder={t('hostScreen.hostBottomBar.search', 'Search')}
         />
         <MobileSegmentedControl
           segments={segments}
           selected={activeFilter}
           onSelect={(next) => {
-            scrollToStart()
+            list.current?.scrollToOffset({ offset: 0, animated: false })
             setFilter(next)
           }}
           onSheet
@@ -119,7 +117,7 @@ export function MobileBotItemLinksPage({
         keyExtractor={(row) => row.key}
         style={result.rows.length > 0 ? styles.list : styles.emptyList}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         showsVerticalScrollIndicator={false}
         ItemSeparatorComponent={Separator}
         ListEmptyComponent={
@@ -135,6 +133,7 @@ export function MobileBotItemLinksPage({
           />
         )}
       />
+      <SearchScroll key={activeFilter} query={query} list={list} />
     </View>
   )
 }

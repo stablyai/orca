@@ -16,7 +16,7 @@ export type AutomationHostLoadCounts = {
   totalHostCount: number
 }
 
-export type AutomationHostHealthInput = {
+type AutomationHostHealthInput = {
   entry: (stableKey: string) => AutomationHostCacheEntry | null
   /** Include failures outside the per-host cache so an unscoped read failure cannot appear as an answered empty host. */
   failedAuthorityKeys?: ReadonlySet<string>
@@ -42,7 +42,7 @@ function healthFromCache(
   return cached.fetchedAt === null ? null : 'fresh'
 }
 
-export function automationHostEntryHealth(
+function automationHostEntryHealth(
   entry: AutomationHostCatalogEntry,
   input: AutomationHostHealthInput
 ): AutomationAuthorityHealth {

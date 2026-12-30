@@ -13,9 +13,11 @@ import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
   BOT_ITEMS_RESTORED_PARAM,
+  BOT_SETTINGS_OPEN_PANE_KEY,
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
+  useBotItemsPageInFront,
   useCoverUntilBotItemsPage,
   useBotItemsPagePublished
 } from '../bots/items/bot-items-page-host'
@@ -40,6 +42,7 @@ import { useRouteBot } from '../bots/panel/use-route-bot'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError } from '../platform/haptics/haptics'
+import { useRouteShown } from '../navigation/route-shown'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useRouteCapability } from '../worktree/execution-hosts/use-workspace-client'
 import { agentDotState, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
@@ -75,12 +78,17 @@ export function useMobileSessionBot(
   const { handlePanelTap } = scope.panelRoutes
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
+  const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
+  const itemsInFront = useBotItemsPageInFront(pageKey)
+  const shown = useRouteShown()
   // Only a folder can be a bot's home, and only on a host that serves bots to phones.
   const routeBot = useRouteBot({
     client,
     connState,
     worktreeId,
     enabled: isFolderWorkspaceRoute && botsOnPhone && hostId !== undefined,
+    // Its pushed Items page draws from this read; a chat opened over that page has its own.
+    active: shown || itemsInFront,
     hostKey: hostBotsKey(hostId ?? '', executionHost)
   })
   // The Items page, on a host that serves items to phones.
@@ -98,7 +106,6 @@ export function useMobileSessionBot(
   // or docks it beside the session where the screen is wide enough, as Files and Source control do.
   // A push waits for the session to publish the page: a notification can open a session whose surface
   // is still loading.
-  const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
   const published = useBotItemsPagePublished(pageKey)
   const waiting = useRef<{ key: string; open: BotPanelOpen; restored?: boolean } | null>(null)
   const opener = useRef({
@@ -254,11 +261,18 @@ export function useMobileSessionBot(
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+    } else if (paneRequest?.value === BOT_SETTINGS_OPEN_PANE_KEY) {
+      openedPaneRequest.current = paneRequest
+      openBotPanel({
+        settings: undefined,
+        ...(initial?.paneRequest === paneRequest ? { only: true } : {})
+      })
     }
   }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
+  const opensSettings = initial?.paneRequest?.value === BOT_SETTINGS_OPEN_PANE_KEY
   const coverBot = useCoverUntilBotItemsPage(
     pageKey,
-    Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
+    Boolean(initial?.accessId || opensSettings || botItemUidOfPaneKey(initial?.paneRequest?.value))
   )
   const now = useNow(60_000, routeBot !== null)
 
@@ -420,6 +434,9 @@ export function useMobileSessionBot(
   return {
     routeBot,
     coverBot,
+    coverTitle: opensSettings
+      ? t('common.loading', 'Loading…')
+      : t('session.routeScreen.openingItem', 'Opening item'),
     botStatus,
     itemsOnPhone,
     botPanel,

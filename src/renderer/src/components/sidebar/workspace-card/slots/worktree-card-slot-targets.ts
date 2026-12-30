@@ -1,13 +1,10 @@
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { chatPaneAddressTabId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { chatPaneAddressTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'

@@ -1,21 +1,25 @@
 /** Admit, refuse duplicate orcad ownership, connect (possibly booting), then persist the environment and WSL record. */
-import { errorMessage } from '../../../shared/errors/error-message'
-import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { errorMessage } from '#shared/errors/error-message'
+import { addWslHostEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import {
   pinnableWslLinuxUser,
   type WslHostDeploymentRecord
-} from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+} from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   wslHostEnvironmentLabel,
   type WslHostAddResult
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   admitWslHostDistro,
   wslHostAddRefusal,
   wslHostNewWorkRefusal
 } from './wsl-host-add-admission'
 import { askAgainAfterSleep, wslHostFailureReason } from './wsl-host-failure-reason'
-import { abandonWslHostAdd, connectForWslHostAdd } from './wsl-host-first-connect'
+import {
+  abandonWslHostAdd,
+  connectForWslHostAdd,
+  wslHostAddCommandRefusal
+} from './wsl-host-first-connect'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
@@ -85,10 +89,14 @@ export async function registerWslHost(
     return started
   }
   const noBoot = args.noBoot === true
-  const sharing = await wslHostSshManagedRefusal(distro.name, userDataPath, (name) =>
-    noBoot
-      ? context.wsl().readOrcadPublicKey(name, true)
-      : askAgainAfterSleep((attempt) => context.wsl().readOrcadPublicKey(name, attempt.noBoot))
+  const sharing = await wslHostSshManagedRefusal(
+    distro.name,
+    userDataPath,
+    (name) =>
+      noBoot
+        ? context.wsl().readOrcadPublicKey(name, true)
+        : askAgainAfterSleep((attempt) => context.wsl().readOrcadPublicKey(name, attempt.noBoot)),
+    noBoot ? undefined : wslHostAddCommandRefusal
   )
   if (sharing) {
     await abandonWslHostAdd(context.wsl(), distro.name)

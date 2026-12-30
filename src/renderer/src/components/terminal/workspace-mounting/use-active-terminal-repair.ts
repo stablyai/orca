@@ -12,7 +12,7 @@ type ActiveTerminalRepairInput = {
   tabs: TerminalTab[]
 }
 
-export function repairActiveTerminalTab({
+function repairActiveTerminalTab({
   activeTabType,
   activeTabId,
   activeTabIdByWorktree,

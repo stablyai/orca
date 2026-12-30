@@ -1,10 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import type {
-  NativeChatMessage,
-  NativeChatTextBlock
-} from '../../../../../shared/native-chat/native-chat-types'
-import type { AgentSessionUsageLimitWindow } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { NativeChatMessage, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
 import {
   NativeChatOrcaStopContext,

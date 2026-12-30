@@ -12,7 +12,7 @@ import { repoRowOwnerStamp } from './workspace-terminal-ssh-placeholders'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
-export function getPathDisplayName(path: string, fallback: string): string {
+function getPathDisplayName(path: string, fallback: string): string {
   const normalized = path.trim().replace(/[\\/]+$/g, '')
   const basename = normalized.split(/[\\/]/).findLast(Boolean)?.trim()
   return basename || fallback

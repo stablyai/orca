@@ -7,7 +7,7 @@ import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { noteUserOpen, takeUserOpen, useUserOpenRead, userOpenKey } from '../query/user-open-intent'
 import { normalizeRuntimePathForComparison } from '../../../src/shared/file-access/cross-platform-path'
 import { useState } from 'react'
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { GitBranch, FileText } from 'lucide-react-native'
@@ -24,6 +24,8 @@ import {
   type MobileSourceControlPanelProps
 } from './MobileSourceControlPanel'
 import { MobileSourceControlHeader } from './panel/MobileSourceControlHeader'
+import { taskFolderPatchLines } from './task-folder-patch-lines'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 const snapshot = z.object({
   repositories: z.array(
@@ -281,7 +283,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
         {active && (
           <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }}>
             {diff.isPending ? (
-              <ActivityIndicator />
+              <WaitSpinner />
             ) : diff.error ? (
               <Text style={{ color: colors.statusRed }}>{diff.error.message}</Text>
             ) : diff.data ? (
@@ -315,7 +317,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
       <ScrollView contentContainerStyle={{ padding: spacing.lg, gap: spacing.lg }}>
         {state !== 'connected' ? (
           <Text style={{ color: colors.textSecondary }}>
-            {t('common.waitingForHost', 'Waiting for host…')}
+            {t('common.waitingForHost', 'Waiting for your computer…')}
           </Text>
         ) : query.error ? (
           <ListRow
@@ -325,7 +327,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
             onPress={refresh}
           />
         ) : query.isPending ? (
-          <ActivityIndicator />
+          <WaitSpinner />
         ) : null}
         {rows && (
           <Text style={{ ...type.sectionHeader, color: colors.textSecondary }}>
@@ -364,6 +366,12 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
 
 function Patch({ text }: { text: string }) {
   const colors = useMobileColors()
+  const lineColors = {
+    header: colors.textSecondary,
+    added: colors.statusGreen,
+    removed: colors.statusRed,
+    plain: colors.textPrimary
+  }
   return (
     <ScrollView horizontal>
       <Text
@@ -374,27 +382,12 @@ function Patch({ text }: { text: string }) {
           fontSize: typography.metaSize
         }}
       >
-        {Array.from(text.trimEnd().matchAll(/^.*$/gm), (match) => {
-          const line = match[0]
-          const color =
-            line.startsWith('+++ ') ||
-            line.startsWith('--- ') ||
-            line.startsWith('diff ') ||
-            line.startsWith('index ') ||
-            line.startsWith('@@')
-              ? colors.textSecondary
-              : line.startsWith('+')
-                ? colors.statusGreen
-                : line.startsWith('-')
-                  ? colors.statusRed
-                  : colors.textPrimary
-          return (
-            <Text key={match.index} style={{ color }}>
-              {line}
-              {'\n'}
-            </Text>
-          )
-        })}
+        {taskFolderPatchLines(text).map((line) => (
+          <Text key={line.lineNumber} style={{ color: lineColors[line.kind] }}>
+            {line.text}
+            {'\n'}
+          </Text>
+        ))}
       </Text>
     </ScrollView>
   )

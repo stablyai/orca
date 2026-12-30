@@ -19,7 +19,7 @@ export function vouchesForRelay(snapshot?: RuntimeHostStatusSnapshot): boolean {
 }
 
 /** The paired machines whose verified status advertises relaying this client. */
-export function relayVouchingMachines(statuses: RuntimeStatuses): ReadonlySet<string> {
+function relayVouchingMachines(statuses: RuntimeStatuses): ReadonlySet<string> {
   const vouching = new Set<string>()
   for (const [environmentId, entry] of statuses) {
     if (vouchesForRelay(entry.snapshot)) {
