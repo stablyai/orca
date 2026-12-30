@@ -298,6 +298,12 @@ export function museReportAfterPick(reported: string, before: string, picked: st
   return reported === before && picked !== before ? 'default' : reported
 }
 
+/** The options in force, beside the model Muse itself last reported. */
+export const museOptionsReport = (model?: string, effort?: string, reportedModel?: string) => ({
+  reportedOptions: buildMuseReportedOptions({ model, effort }),
+  reportedModel
+})
+
 export function buildMuseReportedOptions(state: {
   model?: string
   effort?: string

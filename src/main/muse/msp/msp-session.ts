@@ -33,7 +33,7 @@ import {
 } from './msp-connection'
 import { museProcessLaunchFromResolved, type MuseMspResolvedLaunch } from './msp-launch'
 import { mapMuseSkillsToCommands } from './msp-model-catalog'
-import { applyMuseMspOption, buildMuseReportedOptions, museReportAfterPick } from './msp-options'
+import { applyMuseMspOption, museOptionsReport, museReportAfterPick } from './msp-options'
 import { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
 import {
   mspSessionEffectiveApprovalMode,
@@ -479,11 +479,7 @@ export class MuseMspSession {
       sessionId: this.input.identity.sessionId,
       fence: this.input.fence,
       acquisitionGeneration: this.generation,
-      reportedOptions: buildMuseReportedOptions({
-        model: this.currentModel,
-        effort: this.currentEffort
-      }),
-      reportedModel: this.reportedModel
+      ...museOptionsReport(this.currentModel, this.currentEffort, this.reportedModel)
     })
   }
 
