@@ -402,12 +402,13 @@
     "stream": {
       "updateApp": "ここでブラウザのタブをストリーミングするには、Orca アプリを更新してください。",
       "hostCannotStream": "このホストはブラウザのタブをここにストリーミングできません。",
-      "checking": "デスクトップのブラウザストリーミングへの対応を確認しています。",
       "pageUnavailable": "ブラウザのページはまだ利用できません。",
       "timedOut": "ブラウザのストリーミングがタイムアウトしました。",
       "stopped": "ストリーミングが停止しました",
       "dialogTitle": "ブラウザダイアログ",
-      "failed": "ブラウザストリームに失敗しました。"
+      "failed": "ブラウザストリームに失敗しました。",
+      "noPictureFrom": "{{host}}から映像が届きません。画面がオフになっている可能性があります。",
+      "noPicture": "コンピュータから映像が届きません。画面がオフになっている可能性があります。"
     },
     "loadFailure": {
       "retry": "再試行",
@@ -5327,6 +5328,9 @@
     },
     "terminalSelection": {
       "selectAll": "すべて選択"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "送信されませんでした。再接続中です"
     }
   },
   "settings": {

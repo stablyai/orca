@@ -330,12 +330,13 @@
     "stream": {
       "updateApp": "请更新 Orca 应用，以便在这里串流浏览器标签页",
       "hostCannotStream": "此主机无法在这里串流浏览器标签页",
-      "checking": "正在检查桌面是否支持浏览器串流",
       "pageUnavailable": "浏览器页面暂不可用",
       "timedOut": "浏览器串流超时",
       "stopped": "串流已停止",
       "dialogTitle": "浏览器对话框",
-      "failed": "浏览器串流失败。"
+      "failed": "浏览器串流失败。",
+      "noPictureFrom": "没有收到 {{host}} 的画面。它的显示器可能已关闭。",
+      "noPicture": "没有收到电脑的画面。它的显示器可能已关闭。"
     },
     "loadFailure": {
       "retry": "重试",
@@ -5258,6 +5259,9 @@
     },
     "terminalSelection": {
       "selectAll": "全选"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "未发送，正在重新连接"
     }
   },
   "settings": {

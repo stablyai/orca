@@ -409,12 +409,13 @@
     "stream": {
       "updateApp": "Mettez à jour l'app Orca pour diffuser ici les onglets du navigateur.",
       "hostCannotStream": "Cet hôte ne peut pas diffuser ici les onglets du navigateur.",
-      "checking": "Vérification de la prise en charge de la diffusion du navigateur de l'ordinateur.",
       "pageUnavailable": "La page du navigateur n'est pas encore disponible.",
       "timedOut": "Délai de diffusion du navigateur dépassé.",
       "stopped": "Diffusion arrêtée",
       "dialogTitle": "Boîte de dialogue du navigateur",
-      "failed": "Échec du flux du navigateur."
+      "failed": "Échec du flux du navigateur.",
+      "noPictureFrom": "Aucune image de {{host}}. Son écran est peut-être éteint.",
+      "noPicture": "Aucune image de votre ordinateur. Son écran est peut-être éteint."
     },
     "loadFailure": {
       "retry": "Réessayer",
@@ -5464,6 +5465,9 @@
     },
     "terminalSelection": {
       "selectAll": "Tout sélectionner"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Non envoyé, reconnexion en cours"
     }
   },
   "settings": {

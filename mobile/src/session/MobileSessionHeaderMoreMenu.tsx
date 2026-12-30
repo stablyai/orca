@@ -96,7 +96,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
   const { canSplitTerminals, terminalSplitActive } = controller.terminalWebview
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId, sessionTabs } = controller.tabState
-  const { connState } = controller.connection
+  const { presentedConnState } = controller.connection
   const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const menu = resolveMobileSessionHeaderMenu({
     target: headerMoreActionsTarget,
@@ -119,7 +119,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
-  const tabActionsDisabled = createTabBusy || connState !== 'connected'
+  const tabActionsDisabled = createTabBusy || presentedConnState !== 'connected'
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
   const workerActions = useMobileWorkerKeepOpenActions(
     controller.connection.client,

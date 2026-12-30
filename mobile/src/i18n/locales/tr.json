@@ -400,12 +400,13 @@
     "stream": {
       "updateApp": "Tarayıcı sekmelerini burada görüntülemek için Orca uygulamasını güncelleyin.",
       "hostCannotStream": "Bu sunucu tarayıcı sekmelerini buraya aktaramıyor.",
-      "checking": "Masaüstü tarayıcı aktarım desteği denetleniyor.",
       "pageUnavailable": "Tarayıcı sayfası henüz kullanılamıyor.",
       "timedOut": "Tarayıcı aktarımı zaman aşımına uğradı.",
       "stopped": "Akış durdu",
       "dialogTitle": "Tarayıcı iletişim kutusu",
-      "failed": "Tarayıcı akışı başarısız oldu."
+      "failed": "Tarayıcı akışı başarısız oldu.",
+      "noPictureFrom": "{{host}} görüntü göndermiyor. Ekranı kapalı olabilir.",
+      "noPicture": "Bilgisayarınız görüntü göndermiyor. Ekranı kapalı olabilir."
     },
     "interactions": {
       "rightClick": "Sağ tıkla"
@@ -5262,6 +5263,9 @@
     },
     "terminalSelection": {
       "selectAll": "Tümünü seç"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
     }
   },
   "settings": {

@@ -330,12 +330,13 @@
     "stream": {
       "updateApp": "請更新 Orca App，才能在這裡串流瀏覽器分頁。",
       "hostCannotStream": "此主機無法在這裡串流瀏覽器分頁。",
-      "checking": "正在檢查電腦是否支援瀏覽器串流。",
       "pageUnavailable": "瀏覽器頁面尚未就緒。",
       "timedOut": "瀏覽器串流逾時。",
       "stopped": "串流已停止",
       "dialogTitle": "瀏覽器對話框",
-      "failed": "瀏覽器串流失敗。"
+      "failed": "瀏覽器串流失敗。",
+      "noPictureFrom": "沒有收到 {{host}} 的畫面。它的顯示器可能已關閉。",
+      "noPicture": "沒有收到電腦的畫面。它的顯示器可能已關閉。"
     },
     "loadFailure": {
       "retry": "重試",
@@ -5258,6 +5259,9 @@
     },
     "terminal": {
       "inputLabel": "終端機輸入"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "未傳送，正在重新連線"
     }
   },
   "settings": {

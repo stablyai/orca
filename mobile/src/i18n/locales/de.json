@@ -402,12 +402,13 @@
     "stream": {
       "updateApp": "Die Orca-App aktualisieren, um Browser-Tabs hier zu streamen.",
       "hostCannotStream": "Dieser Host kann keine Browser-Tabs hierher streamen.",
-      "checking": "Unterstützung für Browser-Streaming auf dem Desktop wird geprüft.",
       "pageUnavailable": "Browserseite ist noch nicht verfügbar.",
       "timedOut": "Zeitüberschreitung beim Browser-Stream.",
       "stopped": "Stream gestoppt",
       "dialogTitle": "Browser-Dialog",
-      "failed": "Browser-Stream fehlgeschlagen."
+      "failed": "Browser-Stream fehlgeschlagen.",
+      "noPictureFrom": "Kein Bild von {{host}}. Der Bildschirm ist möglicherweise aus.",
+      "noPicture": "Kein Bild von deinem Computer. Der Bildschirm ist möglicherweise aus."
     },
     "loadFailure": {
       "retry": "Erneut versuchen",
@@ -5334,6 +5335,9 @@
     },
     "terminalSelection": {
       "selectAll": "Alles auswählen"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Nicht gesendet, Verbindung wird wiederhergestellt"
     }
   },
   "settings": {

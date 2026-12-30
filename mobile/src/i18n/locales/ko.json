@@ -402,12 +402,13 @@
     "stream": {
       "updateApp": "여기에서 브라우저 탭을 스트리밍하려면 Orca 앱을 업데이트하세요.",
       "hostCannotStream": "이 호스트는 브라우저 탭을 여기로 스트리밍할 수 없습니다.",
-      "checking": "데스크톱 브라우저의 스트리밍 지원 여부를 확인하는 중입니다.",
       "pageUnavailable": "아직 브라우저 페이지를 사용할 수 없습니다.",
       "timedOut": "브라우저 스트림 시간이 초과되었습니다.",
       "stopped": "스트림이 중지되었습니다",
       "dialogTitle": "브라우저 대화상자",
-      "failed": "브라우저 스트림에 실패했습니다."
+      "failed": "브라우저 스트림에 실패했습니다.",
+      "noPictureFrom": "{{host}}에서 화면이 오지 않습니다. 디스플레이가 꺼져 있을 수 있습니다.",
+      "noPicture": "컴퓨터에서 화면이 오지 않습니다. 디스플레이가 꺼져 있을 수 있습니다."
     },
     "loadFailure": {
       "retry": "다시 시도",
@@ -5333,6 +5334,9 @@
     },
     "terminalSelection": {
       "selectAll": "모두 선택"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "전송되지 않음, 다시 연결하는 중"
     }
   },
   "settings": {

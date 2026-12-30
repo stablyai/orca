@@ -409,12 +409,13 @@
     "stream": {
       "updateApp": "Actualiza la app de Orca para transmitir aquí las pestañas del navegador.",
       "hostCannotStream": "Este host no puede transmitir aquí las pestañas del navegador.",
-      "checking": "Comprobando si el navegador del escritorio admite la transmisión.",
       "pageUnavailable": "La página del navegador aún no está disponible.",
       "timedOut": "Se agotó el tiempo de espera de la transmisión del navegador.",
       "stopped": "Transmisión detenida",
       "dialogTitle": "Diálogo del navegador",
-      "failed": "Error en la transmisión del navegador."
+      "failed": "Error en la transmisión del navegador.",
+      "noPictureFrom": "No llega imagen de {{host}}. Es posible que su pantalla esté apagada.",
+      "noPicture": "No llega imagen de tu equipo. Es posible que su pantalla esté apagada."
     },
     "loadFailure": {
       "retry": "Reintentar",
@@ -5464,6 +5465,9 @@
     },
     "terminalSelection": {
       "selectAll": "Seleccionar todo"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "No se envió, reconectando"
     }
   },
   "settings": {
