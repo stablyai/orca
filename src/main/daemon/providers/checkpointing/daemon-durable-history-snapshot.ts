@@ -5,14 +5,11 @@ import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
 } from '../../protocol/daemon-history-replay-pty'
-import type {
-  DurableHistoryReplayEmulator,
-  NormalBufferHead
-} from '../../history/restoration/durable-history-replay-emulator'
+import type { DurableHistoryReplayEmulator } from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
-import { RESET_GRAPHIC_RENDITION } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { joinLiveOnReplay, rebaseOnOlderRows, restoreSegments } from './daemon-history-row-join'
 import type {
   ColdRestoreInfo,
   IncrementalLogReplay
@@ -20,9 +17,6 @@ import type {
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
-
-// Reset the older-row serializer's pen and hyperlink before appending live content.
-const OLDER_ROWS_SEAM = `${RESET_GRAPHIC_RENDITION}\x1b]8;;\x1b\\`
 
 /** Rebase live on disk history, replaying checkpoint, log and pending records through one emulator when it can. */
 export async function foldDurableHistorySnapshot(opts: {
@@ -34,6 +28,8 @@ export async function foldDurableHistorySnapshot(opts: {
   requiredPreviousPendingOutputSeq?: number
   wslDistro?: string
   resizeModel?: string | null
+  /** Output between the files and live is missing: keep both, instead of live alone. */
+  joinsOverGap?: boolean
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, pendingRecords } = opts
   const requiredSeq = opts.requiredPreviousPendingOutputSeq
@@ -43,6 +39,9 @@ export async function foldDurableHistorySnapshot(opts: {
     pendingRecords.length > 0 && !opts.isFirstTake
       ? async (replayed: IncrementalLogReplay): Promise<boolean> => {
           if (requiredSeq !== undefined && replayed.lastBatchSeq !== requiredSeq) {
+            if (opts.joinsOverGap) {
+              return false
+            }
             console.warn(
               '[history] durable continuity unproven; using live snapshot:',
               opts.sessionId
@@ -77,10 +76,8 @@ export async function foldDurableHistorySnapshot(opts: {
   if (folded.snapshot) {
     return folded.snapshot
   }
-  if (
-    (!restoreInfo && !opts.isFirstTake) ||
-    (requiredSeq !== undefined && restoreInfo?.pendingOutputSeq !== requiredSeq)
-  ) {
+  const hasGap = requiredSeq !== undefined && restoreInfo?.pendingOutputSeq !== requiredSeq
+  if ((!restoreInfo && !opts.isFirstTake) || (hasGap && !opts.joinsOverGap)) {
     console.warn('[history] durable continuity unproven; using live snapshot:', opts.sessionId)
     return liveSnapshot
   }
@@ -90,7 +87,8 @@ export async function foldDurableHistorySnapshot(opts: {
     restoreInfo,
     pendingRecords,
     isFirstTake: opts.isFirstTake,
-    resizeModel: opts.resizeModel
+    resizeModel: opts.resizeModel,
+    hasGap
   })
 }
 
@@ -108,6 +106,8 @@ export async function buildDurableCheckpointSnapshot(opts: {
   isFirstTake: boolean
   /** The hosting daemon's, which recorded pendingRecords; absent or null means xterm's. */
   resizeModel?: string | null
+  /** pendingRecords do not follow restoreInfo. */
+  hasGap?: boolean
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, restoreInfo, pendingRecords } = opts
   if (!restoreInfo && pendingRecords.length === 0) {
@@ -118,6 +118,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     restoreInfo &&
     pendingRecords.length === 0 &&
     !opts.isFirstTake &&
+    !opts.hasGap &&
     diskCheckpointAgreesWithLive(restoreInfo, liveSnapshot)
   ) {
     return diskCheckpointWithLiveIdentity(restoreInfo, liveSnapshot)
@@ -144,6 +145,9 @@ export async function buildDurableCheckpointSnapshot(opts: {
           return liveSnapshot
         }
       }
+    }
+    if (opts.hasGap) {
+      return await joinLiveOnReplay(emulator, replay, liveSnapshot, restoreInfo?.cwd)
     }
     return await rebaseLiveOnReplay(
       emulator,
@@ -230,49 +234,6 @@ export async function boundSnapshot(
     }
   } finally {
     emulator.dispose()
-  }
-}
-
-export function restoreSegments(
-  restoreInfo: Pick<
-    TerminalSnapshot,
-    'modes' | 'scrollbackAnsi' | 'rehydrateSequences' | 'snapshotAnsi' | 'pendingEscapeTailAnsi'
-  >
-): string[] {
-  return [
-    // Normal-screen snapshotAnsi already includes scrollback.
-    restoreInfo.modes.alternateScreen ? restoreInfo.scrollbackAnsi : '',
-    restoreInfo.rehydrateSequences,
-    restoreInfo.snapshotAnsi,
-    restoreInfo.pendingEscapeTailAnsi ?? ''
-  ]
-}
-
-export function rebaseOnOlderRows(
-  live: TerminalSnapshot,
-  head: NormalBufferHead
-): TerminalSnapshot {
-  if (head.rowCount === 0) {
-    return live
-  }
-  // ECH clears the overlap without clearing its soft-wrap flag.
-  const clearForLive = head.continuesWrappedLine
-    ? `\r\x1b[${live.cols}X`
-    : `${'\r\n'.repeat(live.rows)}\x1b[H`
-  const prefix = `${head.ansi}${OLDER_ROWS_SEAM}${clearForLive}`
-  const scrollbackLines = live.scrollbackLines + head.rowCount
-  if (live.modes.alternateScreen) {
-    // Alternate-screen links are unaffected by older normal-buffer rows.
-    return { ...live, scrollbackAnsi: prefix + live.scrollbackAnsi, scrollbackLines }
-  }
-  return {
-    ...live,
-    snapshotAnsi: prefix + live.snapshotAnsi,
-    oscLinks: [
-      ...head.oscLinks,
-      ...(live.oscLinks ?? []).map((link) => ({ ...link, row: link.row + head.rowCount }))
-    ],
-    scrollbackLines
   }
 }
 

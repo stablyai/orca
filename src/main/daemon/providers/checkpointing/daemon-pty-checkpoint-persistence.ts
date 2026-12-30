@@ -290,6 +290,8 @@ export class DaemonPtyCheckpointPersistence {
                   take.drainedRecords,
                   {
                     isFirstTake: take.seq === 1,
+                    // Compaction keeps the log instead.
+                    joinsOverGap: !opts.keepLogUnlessDurable,
                     retryLocked: opts.teardown,
                     ...(opts.requireContinuityProof === true &&
                     !(take.seq === 1 && this.parts.needs.seeded.has(sessionId))
@@ -426,6 +428,7 @@ export class DaemonPtyCheckpointPersistence {
     pendingRecords: TakePendingOutputResult['records'],
     opts: {
       isFirstTake: boolean
+      joinsOverGap: boolean
       retryLocked: boolean
       requiredPreviousPendingOutputSeq?: number
     }
@@ -441,6 +444,7 @@ export class DaemonPtyCheckpointPersistence {
         pendingRecords,
         isFirstTake: opts.isFirstTake,
         requiredPreviousPendingOutputSeq: opts.requiredPreviousPendingOutputSeq,
+        joinsOverGap: opts.joinsOverGap,
         wslDistro: this.parts.sessions.wslDistros.get(sessionId),
         resizeModel: this.parts.historyManager?.hostingResizeModel()
       }

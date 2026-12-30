@@ -14,12 +14,8 @@ import type {
 } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
-import {
-  rebaseLiveOnReplay,
-  rebaseOnOlderRows,
-  replayPendingRecords,
-  restoreSegments
-} from './daemon-durable-history-snapshot'
+import { rebaseLiveOnReplay, replayPendingRecords } from './daemon-durable-history-snapshot'
+import { joinLiveOnReplay, restoreSegments } from './daemon-history-row-join'
 
 /** The text a save builds on when the files lack some of it: the daemon keeps only the newest rows,
  *  and joining them to older ones must lose neither. `seq` is the last output take already in it. */
@@ -115,11 +111,7 @@ export async function foldOnSleptScreen(
       // It hands back the live snapshot itself when it fails.
       return folded === live ? null : folded
     }
-    // Output is missing in between, so rows both sides hold cannot be matched: repeat them, lose none.
-    return {
-      ...rebaseOnOlderRows(live, emulator.serializeNormalBufferHead(0)),
-      cwd: live.cwd ?? slept.cwd
-    }
+    return await joinLiveOnReplay(emulator, replay, live, slept.cwd)
   } catch (error) {
     console.warn('[history] damaged history rebuild failed:', sessionId, error)
     return null

@@ -1,0 +1,146 @@
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
+import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
+import type {
+  DurableHistoryReplayEmulator,
+  NormalBufferHead
+} from '../../history/restoration/durable-history-replay-emulator'
+import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
+import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
+import { RESET_GRAPHIC_RENDITION } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+
+// Reset the older-row serializer's pen and hyperlink before appending live content.
+const OLDER_ROWS_SEAM = `${RESET_GRAPHIC_RENDITION}\x1b]8;;\x1b\\`
+
+const MIN_DIFFERENT_ROWS = 3
+
+/**
+ * The rows of `old` that `live` repeats, as [start, end); null without one clear place for them.
+ * Each of them is in `live` too, so leaving them out loses no text even if the place is wrong.
+ * Rows from `screenStart` on could still change after the save, so those may differ.
+ */
+export function findRepeatedRows(
+  old: readonly string[],
+  live: readonly string[],
+  screenStart: number
+): [start: number, end: number] | null {
+  const oldCounts = countRows(old)
+  const liveCounts = countRows(live)
+  let found: [number, number] | null = null
+  for (let shift = 1 - live.length; shift < old.length; shift++) {
+    const start = Math.max(shift, 0)
+    let end = start
+    while (end < old.length && end - shift < live.length && old[end] === live[end - shift]) {
+      end++
+    }
+    // The row with the cursor was not complete yet.
+    if (end === old.length - 1 && old[end] && live[end - shift]?.startsWith(old[end])) {
+      end++
+    }
+    const matched = new Set(old.slice(start, end).filter((row) => row.trim() !== ''))
+    // Prompts and output of the same command match in many places; a row that exists once does not.
+    const hasUniqueRow = [...matched].some(
+      (row) => oldCounts.get(row) === 1 && liveCounts.get(row) === 1
+    )
+    if (end < screenStart || matched.size < MIN_DIFFERENT_ROWS || !hasUniqueRow) {
+      continue
+    }
+    if (found) {
+      return null
+    }
+    found = [start, end]
+  }
+  return found
+}
+
+function countRows(rows: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    counts.set(row, (counts.get(row) ?? 0) + 1)
+  }
+  return counts
+}
+
+/** Puts live behind the replayed older rows when output in between is missing: both stay complete,
+ *  and rows that both hold are kept once where that is certain. */
+export async function joinLiveOnReplay(
+  emulator: DurableHistoryReplayEmulator,
+  replay: ColdRestoreReplayWriter,
+  live: TerminalSnapshot,
+  baseCwd: string | null | undefined
+): Promise<TerminalSnapshot> {
+  let head: NormalBufferHead | null = null
+  if (isValidTerminalHistorySize(live.cols, live.rows)) {
+    // Rows can only be compared when both wrap at the same width.
+    await replay.resize(live.cols, live.rows)
+    const { rows, screenStart } = emulator.readNormalBufferRows()
+    const repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
+    head = repeated && emulator.serializeNormalBufferWithout(...repeated)
+  }
+  return {
+    ...rebaseOnOlderRows(live, head ?? emulator.serializeNormalBufferHead(0)),
+    cwd: live.cwd ?? baseCwd ?? null
+  }
+}
+
+async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
+  const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
+  const emulator = new DurableHistoryReplayEmulator({
+    cols: live.cols,
+    rows: live.rows,
+    scrollback: live.scrollbackLines
+  })
+  try {
+    const replay = new ColdRestoreReplayWriter(emulator)
+    for (const segment of restoreSegments(live)) {
+      if (!(await replay.write(segment))) {
+        return []
+      }
+    }
+    return emulator.readNormalBufferRows().rows
+  } finally {
+    emulator.dispose()
+  }
+}
+
+export function restoreSegments(
+  restoreInfo: Pick<
+    TerminalSnapshot,
+    'modes' | 'scrollbackAnsi' | 'rehydrateSequences' | 'snapshotAnsi' | 'pendingEscapeTailAnsi'
+  >
+): string[] {
+  return [
+    // Normal-screen snapshotAnsi already includes scrollback.
+    restoreInfo.modes.alternateScreen ? restoreInfo.scrollbackAnsi : '',
+    restoreInfo.rehydrateSequences,
+    restoreInfo.snapshotAnsi,
+    restoreInfo.pendingEscapeTailAnsi ?? ''
+  ]
+}
+
+export function rebaseOnOlderRows(
+  live: TerminalSnapshot,
+  head: NormalBufferHead
+): TerminalSnapshot {
+  if (head.rowCount === 0) {
+    return live
+  }
+  // ECH clears the overlap without clearing its soft-wrap flag.
+  const clearForLive = head.continuesWrappedLine
+    ? `\r\x1b[${live.cols}X`
+    : `${'\r\n'.repeat(live.rows)}\x1b[H`
+  const prefix = `${head.ansi}${OLDER_ROWS_SEAM}${clearForLive}`
+  const scrollbackLines = live.scrollbackLines + head.rowCount
+  if (live.modes.alternateScreen) {
+    // Alternate-screen links are unaffected by older normal-buffer rows.
+    return { ...live, scrollbackAnsi: prefix + live.scrollbackAnsi, scrollbackLines }
+  }
+  return {
+    ...live,
+    snapshotAnsi: prefix + live.snapshotAnsi,
+    oscLinks: [
+      ...head.oscLinks,
+      ...(live.oscLinks ?? []).map((link) => ({ ...link, row: link.row + head.rowCount }))
+    ],
+    scrollbackLines
+  }
+}
