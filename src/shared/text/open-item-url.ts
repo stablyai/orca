@@ -7,7 +7,7 @@ export function openItemUrl(url: URL): URL {
   const path = GITHUB_PROJECT_PATH.test(url.pathname)
     ? githubOpenIssuePath(url.searchParams.get('issue'))
     : url.pathname.includes('/-/') && !GITLAB_ITEM_PATH.test(url.pathname)
-      ? gitLabOpenItemPath(url.searchParams.get('show'))
+      ? gitLabOpenItemPath(url)
       : null
   return path ? new URL(`${url.origin}${path}`) : url
 }
@@ -18,12 +18,17 @@ function githubOpenIssuePath(issue: string | null): string | null {
   return match && `/${match[1]}/${match[2]}/issues/${match[3]}`
 }
 
-/** Base64 of `{"iid":"12","full_path":"group/project","id":5}` */
-function gitLabOpenItemPath(show: string | null): string | null {
+/** `show` is base64 of `{"iid":"12","full_path":"group/project","id":5}`; the list is that project's or a group's above it. */
+function gitLabOpenItemPath(url: URL): string | null {
+  const list = url.pathname.slice(1, url.pathname.indexOf('/-/')).replace(/^groups\//i, '')
   try {
-    const item: unknown = show && JSON.parse(atob(show))
-    return item && typeof item === 'object' && 'iid' in item && 'full_path' in item
-      ? `/${String(item.full_path)}/-/issues/${String(item.iid)}`
+    const item: unknown = JSON.parse(atob(url.searchParams.get('show') ?? ''))
+    if (!item || typeof item !== 'object' || !('iid' in item) || !('full_path' in item)) {
+      return null
+    }
+    const project = String(item.full_path)
+    return `${project}/`.toLowerCase().startsWith(`${list}/`.toLowerCase())
+      ? `/${project}/-/issues/${String(item.iid)}`
       : null
   } catch {
     return null

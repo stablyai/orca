@@ -4,6 +4,7 @@ import { getTaskSourceCacheScope } from '../work-items/task-source-context'
 import type { WorkspaceAttachment } from '../worktree/types'
 import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
 import { toGitLabIssueRoutePath } from '../new-workspace/gitlab-links'
+import { soleLinkField } from '../text/link-in-text'
 import { openItemUrl } from '../text/open-item-url'
 
 export type WorkspaceReferenceQuery =
@@ -39,7 +40,7 @@ const CASE_INSENSITIVE_PATH_PROVIDERS: ReadonlySet<WorkspaceAttachment['provider
 function referenceUrl(input: string): URL {
   let url: URL
   try {
-    url = new URL(input.trim())
+    url = new URL(soleLinkField(input))
   } catch {
     throw new Error('Expected a full reference URL (https://…).')
   }

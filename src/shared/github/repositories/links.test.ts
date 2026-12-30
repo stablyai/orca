@@ -75,6 +75,10 @@ it('reads the issue that is open beside a GitHub project board or a GitLab list'
     parseGitLabIssueOrMRLink(`https://gitlab.com/groups/acme/-/work_items?show=${show}`)
   ).toEqual({ slug: { host: 'gitlab.com', path: 'acme/shop' }, type: 'issue', number: 7 })
   expect(parseGitLabIssueOrMRLink('https://gitlab.com/groups/acme/-/work_items?show=x')).toBeNull()
+  // A server in a subfolder: `show` leaves the folder out, so the issue's page is not known.
+  expect(
+    parseGitLabIssueOrMRLink(`https://example.com/gitlab/groups/acme/-/work_items?show=${show}`)
+  ).toBeNull()
 })
 
 it.each([
