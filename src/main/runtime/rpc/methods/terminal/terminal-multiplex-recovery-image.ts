@@ -137,11 +137,12 @@ export function takeOutputAfterRecoveryImage(
     image.needsResume = false
     const tail = image.signals.openSequence || image.pendingEscapeTailAnsi
     if (tail) {
-      if (stream.outputBeforeQueue?.seq === image.seq) {
-        // The next image can cover the output that ends this escape.
+      const frame = escapeTailFrame(stream, `${LEAVE_SEQUENCE}${tail}`)
+      connection.queueOrSendOutput(stream, frame)
+      if (stream.outputBeforeQueue?.seq === image.seq && stream.ackPendingOutput.includes(frame)) {
+        // The next image replaces this frame with the queue, and can cover the output that ends the escape.
         stream.outputBeforeQueue = { seq: image.seq, escapeTail: ownRetainedString(tail) }
       }
-      connection.queueOrSendOutput(stream, escapeTailFrame(stream, `${LEAVE_SEQUENCE}${tail}`))
     }
   }
   return rest

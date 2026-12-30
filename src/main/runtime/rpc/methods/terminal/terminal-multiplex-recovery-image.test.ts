@@ -249,3 +249,59 @@ it('keeps a clipboard write whose end is cut by one image and covered by the nex
   await state.sendAckRecoverySnapshot(stream)
   expect(events).toContainEqual([1, `\x18\x1b^\x1b\\${CLIPBOARD}`])
 })
+
+it('sends a clipboard write again when output passes the image that cuts its end in half', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  stream.ackWindowBytes = 1024
+  const { ingestion, screens } = runtime.parts
+  const start = CLIPBOARD.slice(0, -1)
+  ingestion.onPtyData(stream.ptyId, start, NOW)
+  stream.outputBatcher.flush()
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementationOnce(async () => {
+    ingestion.onPtyData(stream.ptyId, '\\two', NOW)
+    return {
+      data: 'one',
+      cols: 80,
+      rows: 24,
+      seq: start.length,
+      pendingEscapeTailAnsi: '\x1b',
+      source: 'headless'
+    }
+  })
+  events.length = 0
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  expect(events.slice(-2)).toEqual([
+    [1, `${CLIPBOARD}\x1b`],
+    [1, '\\two']
+  ])
+})
+
+it('keeps a clipboard write when a second image comes in the middle of its end', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  stream.ackWindowBytes = 1024
+  const { ingestion, output, screens } = runtime.parts
+  const [start, seq] = [CLIPBOARD.slice(0, -1), CLIPBOARD.length + 3]
+  const numbering = output.outputSequences.numberingOf(stream.ptyId)
+  noteSentImage(state, stream, { seq, numbering, isFirst: true })
+  ingestion.onPtyData(stream.ptyId, start.slice(0, 9), NOW)
+  stream.outputBatcher.flush()
+  ingestion.onPtyData(stream.ptyId, start.slice(9), NOW)
+  stream.outputBatcher.flush()
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'two',
+    cols: 80,
+    rows: 24,
+    seq,
+    source: 'headless'
+  })
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  ingestion.onPtyData(stream.ptyId, '\\two', NOW)
+  stream.outputBatcher.flush()
+  expect(events).toContainEqual([1, `\x18\x1b^\x1b\\${CLIPBOARD}`])
+})
