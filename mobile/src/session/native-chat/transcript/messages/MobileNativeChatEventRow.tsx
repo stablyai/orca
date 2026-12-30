@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Check, ChevronRight, Clock, MessageCircleQuestion, X } from 'lucide-react-native'
-import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
+import { AgentWorkingSpinner } from '../../../../agents/presentation/AgentWorkingSpinner'
 import {
   workerActivityBadgeLabel,
   type WorkerActivityBadge
@@ -50,7 +50,7 @@ export function MobileNativeChatEventIcon({
             staticWorkingBadge ? (
               <View style={styles.workingDot} />
             ) : (
-              <WorkingRing size={BADGE_SPINNER_SIZE} />
+              <AgentWorkingSpinner size={BADGE_SPINNER_SIZE} />
             )
           ) : badge === 'idle' ? (
             <View style={styles.idle} />

@@ -6,9 +6,9 @@ import { CalendarClock, House, MessageSquare } from 'lucide-react-native'
 import {
   AGENT_STATE_DOT_SIZE,
   AgentQuestionIcon,
-  AgentStateDot,
-  WorkingRing
+  AgentStateDot
 } from '../../agents/presentation/AgentStateDot'
+import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -43,7 +43,7 @@ export const ChatBadgedIcon = memo(function ChatBadgedIcon({
             <AgentStateDot state="monitoring" size={WORKING_BADGE_SIZE} decorative />
           </View>
         ) : (
-          <WorkingRing size={WORKING_BADGE_SIZE} style={badgePosition} />
+          <AgentWorkingSpinner size={WORKING_BADGE_SIZE} style={badgePosition} />
         )
       ) : chat.live === 'needs-you' ? (
         <View style={badgePosition}>
