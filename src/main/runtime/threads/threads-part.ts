@@ -14,7 +14,7 @@ import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   choiceHolds,
-  closedLook,
+  lastLook,
   findThreadRecord,
   threadKey,
   threadTurn,
@@ -230,7 +230,7 @@ export class ThreadsPart implements Threads {
       saved &&
       isOwnerFiled(saved.workspace) &&
       !this.deps.bots.botOfWorkspace(saved.workspace) &&
-      !findThreadRecord(this.store.records(), saved)?.closed
+      !findThreadRecord(this.store.records(), saved)?.last
     ) {
       this.store.put(saved)
     }
@@ -257,7 +257,7 @@ export class ThreadsPart implements Threads {
       (record) => !listed.has(threadKey(record))
     )
     const records = [...closed, ...quiet]
-    if (!records.some(({ closed }) => closed)) {
+    if (!records.some(({ last }) => last)) {
       return { revision: 'none', ...(revision === 'none' ? { unchanged: true } : { threads: [] }) }
     }
     const named = new Set(records.map(({ workspace }) => loosePath(workspace)))
@@ -331,10 +331,10 @@ export class ThreadsPart implements Threads {
     }
     const quiet = this.chatsWithoutRow(new Set()).find((record) => threadKey(record) === id)
     const record = quiet ?? this.store.records()[id]
-    if (!record?.closed || bots.botOfWorkspace(record.workspace)) {
+    if (!record?.last || bots.botOfWorkspace(record.workspace)) {
       return undefined
     }
-    const { choice: _choice, closed: _closed, ...thread } = record
+    const { choice: _choice, last: _last, ...thread } = record
     return { thread, running: false, hasTab: !!quiet }
   }
 
@@ -396,7 +396,7 @@ export class ThreadsPart implements Threads {
     if (choice?.state === 'deleted') {
       return undefined
     }
-    return { ...thread, ...(choice ? { choice } : {}), closed: { title: prompt ?? '', at } }
+    return { ...thread, ...(choice ? { choice } : {}), last: { title: prompt ?? '', at } }
   }
 
   /** Its row can be gone from the lists while it still has its tab. */
@@ -448,12 +448,12 @@ export class ThreadsPart implements Threads {
     if (record && deleted && !this.cameBack(record, prior, row, turn)) {
       return
     }
-    const unchanged = closedLook(record, row)
+    const unchanged = lastLook(record, row)
     const title = seen?.title || getAgentRowPrimaryText({ prompt: row.prompt })
     this.store.put({
       ...identity,
       ...(prior && !deleted ? { choice: prior } : {}),
-      closed: unchanged ?? {
+      last: unchanged ?? {
         title: (title || formatAgentTypeLabel(identity.agent)).slice(0, MAX_TITLE_CHARS),
         at: row.stateStartedAt,
         ...(turn === undefined ? {} : { turn })
@@ -495,7 +495,7 @@ export class ThreadsPart implements Threads {
   /** A chat can be renamed after it closed. */
   private titles(): (record: ThreadRecord) => string {
     const nameOf = this.deps.mail.orchestrationSenderNames.agentRowNamer()
-    return ({ chat, workspace, agent, pane, closed }) =>
+    return ({ chat, workspace, agent, pane, last }) =>
       (chat &&
         nameOf({
           paneKey: pane,
@@ -503,6 +503,6 @@ export class ThreadsPart implements Threads {
           worktreeId: workspace,
           agentType: agent
         })) ||
-      (closed?.title ?? '')
+      (last?.title ?? '')
   }
 }

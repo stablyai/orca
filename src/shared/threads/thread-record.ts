@@ -25,8 +25,8 @@ export type ThreadChoice = {
 
 export type ThreadRecord = ThreadIdentity & {
   choice?: ThreadChoice
-  /** How it looked when its tab closed. */
-  closed?: { title: string; at: number; turn?: number }
+  /** How it last looked: saved when its tab closes, and when the person chooses for it while it is open. */
+  last?: { title: string; at: number; turn?: number }
 }
 
 export type ThreadRecords = Readonly<Record<string, ThreadRecord>>
@@ -94,8 +94,7 @@ function recordsInPane(records: ThreadRecords, pane: string): readonly ThreadRec
   return byPane.get(pane) ?? []
 }
 
-const stamp = ({ choice, closed }: ThreadRecord): number =>
-  Math.max(choice?.at ?? 0, closed?.at ?? 0)
+const stamp = ({ choice, last }: ThreadRecord): number => Math.max(choice?.at ?? 0, last?.at ?? 0)
 
 export function findThreadRecord(
   records: ThreadRecords,
@@ -107,15 +106,15 @@ export function findThreadRecord(
     .reduce((best, record) => (best && stamp(best) >= stamp(record) ? best : record), own)
 }
 
-/** Opened again, but nothing was said since: it still looks as it did when it closed. */
-export function closedLook(
+/** Opened again, but nothing was said since: it still looks as it last did. */
+export function lastLook(
   record: ThreadRecord | undefined,
   row: TurnClock & Pick<AgentStatusEntry, 'prompt'>
-): ThreadRecord['closed'] {
-  const closed = record?.closed
+): ThreadRecord['last'] {
+  const last = record?.last
   const turn = threadTurn(row)
-  return closed && !row.prompt && !(turn !== undefined && turn > (closed.turn ?? closed.at))
-    ? closed
+  return last && !row.prompt && !(turn !== undefined && turn > (last.turn ?? last.at))
+    ? last
     : undefined
 }
 
@@ -131,15 +130,15 @@ export function putThreadRecord(records: ThreadRecords, record: ThreadRecord): T
 
 /** A closed thread nobody touched for a week counts as done. */
 export function closedThreadDoneAt(
-  { choice, closed }: ThreadRecord,
+  { choice, last }: ThreadRecord,
   now: number,
   returnedAt = 0
 ): number | undefined {
-  const held = choiceHolds(choice, closed?.turn) ? choice : undefined
+  const held = choiceHolds(choice, last?.turn) ? choice : undefined
   if (held?.state === 'done') {
     return held.doneAt ?? held.at
   }
-  const settledAt = Math.max(closed?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
+  const settledAt = Math.max(last?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
   return now >= settledAt ? settledAt : undefined
 }
 
@@ -157,7 +156,7 @@ function isThreadRecord(value: unknown): boolean {
   if (!isRecord(value)) {
     return false
   }
-  const { workspace, agent, pane, chat, provider, choice, closed } = value
+  const { workspace, agent, pane, chat, provider, choice, last } = value
   return (
     [workspace, agent, pane].every((text) => isText(text) && text) &&
     [chat, provider].every((text) => optional(text, isText)) &&
@@ -172,7 +171,7 @@ function isThreadRecord(value: unknown): boolean {
         optional(saved.returnedAt, isClock)
     ) &&
     optional(
-      closed,
+      last,
       (saved) =>
         isRecord(saved) && isText(saved.title) && isClock(saved.at) && optional(saved.turn, isClock)
     )

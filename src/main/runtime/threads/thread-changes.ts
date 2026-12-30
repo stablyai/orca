@@ -146,7 +146,7 @@ export class ThreadChanges {
         store.saveSnooze(thread, !!row, {
           ...(row
             ? snoozeBaseline(row)
-            : { sentAt: findThreadRecord(store.records(), thread)?.closed?.at ?? 0 }),
+            : { sentAt: findThreadRecord(store.records(), thread)?.last?.at ?? 0 }),
           agent: thread.agent,
           provider: thread.provider,
           workerPrompts: row && this.deps.workerQuestions(thread.pane),
@@ -233,11 +233,11 @@ export class ThreadChanges {
     const { store } = this.deps
     const turn = threadTurn(row)
     const record = findThreadRecord(store.records(), thread)
-    const held = choiceHolds(record?.choice, turn ?? record?.closed?.turn)
+    const held = choiceHolds(record?.choice, turn ?? record?.last?.turn)
     const choice = held ? record?.choice : undefined
     const snooze = store.savedSnooze(thread)?.row
     const settledAt =
-      record?.closed && !row && choice?.state !== 'done'
+      record?.last && !row && choice?.state !== 'done'
         ? closedThreadDoneAt(record, Date.now(), snooze?.returnedAt)
         : undefined
     return settledAt === undefined
@@ -280,7 +280,7 @@ export class ThreadChanges {
     const prior = findThreadRecord(store.records(), thread)
     const at = Math.max(Date.now(), (prior?.choice?.at ?? 0) + 1)
     // A closed thread's last turn is the one it is judged by.
-    const covers = turn ?? prior?.closed?.turn
+    const covers = turn ?? prior?.last?.turn
     const cameBackAt = returnsNow ? at : returnedAt
     store.put({
       ...thread,
@@ -291,7 +291,7 @@ export class ThreadChanges {
         ...(doneAt === undefined ? {} : { doneAt }),
         ...(cameBackAt === undefined ? {} : { returnedAt: cameBackAt })
       },
-      ...(prior?.closed && state !== 'deleted' ? { closed: prior.closed } : {})
+      ...(prior?.last && state !== 'deleted' ? { last: prior.last } : {})
     })
   }
 
