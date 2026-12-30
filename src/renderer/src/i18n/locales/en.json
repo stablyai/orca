@@ -28543,6 +28543,7 @@
       "sharedWindowsHistory": "Orca can’t safely restart Codex on the selected account. Try Restart again, or open a new Codex pane.",
       "title": "Codex account switched",
       "keepOld": "Keep old",
+      "unavailable": "Restart isn’t available here. To use the new account, open a new terminal and start Codex there. Choose {{keepOld}} to continue in this one.",
       "heldProgram": "{{program}} is running in its terminal in {{workspace}}. Nothing was stopped.",
       "heldShell": "Another program or shell is still running in its terminal in {{workspace}}. Nothing was stopped.",
       "heldTitleMany": "{{count}} terminals weren't restarted",
@@ -36160,7 +36161,8 @@
       },
       "published": {
         "add": "{{name}} is published. Add it to a team, or write to it directly.",
-        "cantAdd": "Can’t find it, or can’t add it? Your Teams admin has to make {{name}} available to people, and in some companies only a team’s owner may add apps."
+        "cantAdd": "Can’t find it, or can’t add it? Your Teams admin has to make {{name}} available to people, and in some companies only a team’s owner may add apps.",
+        "wait": "{{name}} may not answer right away. Teams can take up to a day to make a new app work for everyone."
       },
       "openInTeams": "Open in Teams",
       "unknown": "Orca can’t check {{name}} in Teams.",
