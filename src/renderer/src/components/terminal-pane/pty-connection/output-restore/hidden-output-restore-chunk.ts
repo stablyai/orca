@@ -138,6 +138,15 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (coveredEndSeq <= coveredQueryHighWater) {
       return
     }
+    if (chunk.unstrippedData && startSeq !== coveredQueryHighWater) {
+      // The start of an escape that the reader held back belongs to no earlier chunk seen here.
+      const heldBefore = chunk.unstrippedData.slice(0, -rawLength)
+      coveredQueryScan = scanTerminalReplyQuerySequences(
+        heldBefore,
+        startSeq - heldBefore.length,
+        EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+      ).state
+    }
     const scanStartSeq = mapsToSeq ? Math.max(startSeq, coveredQueryHighWater) : startSeq
     const scan = scanTerminalReplyQuerySequences(
       text.slice(scanStartSeq - startSeq, coveredLength),

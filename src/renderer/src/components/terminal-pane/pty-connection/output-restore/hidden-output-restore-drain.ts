@@ -46,9 +46,9 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
     while (session.hiddenRestoreQueue.chunks.length > 0) {
       const chunks = session.hiddenRestoreQueue.takeAll()
       for (const [index, chunk] of chunks.entries()) {
-        const data = session.getChunkDataAfterSnapshot(chunk, snapshotSeq)
-        if (data === null) {
-          // Why: renderer-only OSC stripping makes raw seq offsets unmappable onto cleaned text; refetch instead of risking duplicate output.
+        const { data, delivered } = session.getLastCopyAfterSnapshot(chunk, snapshotSeq)
+        if (delivered === chunk && session.getChunkDataAfterSnapshot(chunk, snapshotSeq) === null) {
+          // Without the text as it arrived there is no place to cut at; refetch instead of risking duplicate output.
           for (const discarded of chunks.slice(index)) {
             session.salvageRendererQueriesFromDiscardedRestoreData(discarded.data)
           }
@@ -64,13 +64,13 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           session.restoredSnapshot.advanceTo(chunk.seq)
         }
         if (data) {
-          const admitted = session.admitStreamBytes(data, chunk, { repairsOwnSkips: true })
+          const admitted = session.admitStreamBytes(data, delivered, { repairsOwnSkips: true })
           if (admitted === null) {
             skippedAfterGap = true
           } else {
             session.writePtyOutputToXterm(admitted, true)
           }
-          session.rendererSequence.record(chunk)
+          session.rendererSequence.record(delivered)
         }
       }
     }
