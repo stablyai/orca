@@ -346,12 +346,7 @@ export class DaemonPtyCheckpointPersistence {
         seq: take.seq,
         lastClearSeq
       })
-      const probedCwd =
-        this.probedShellCwds.get(sessionId) ??
-        (!joined.cwd && !this.parts.sessions.wslDistros.has(sessionId)
-          ? await readDaemonLiveSleepCwd(this.parts.client, sessionId)
-          : null)
-      const snapshot = probedCwd ? { ...joined, cwd: probedCwd } : joined
+      const snapshot = await this.withProbedCwd(sessionId, joined)
       const checkpoint = await this.parts.historyManager.checkpoint(sessionId, snapshot, {
         pendingOutputSeq: take.seq,
         tryOnce: opts.tryOnce,
@@ -402,6 +397,18 @@ export class DaemonPtyCheckpointPersistence {
     }
     this.parts.needs.dropOwed(sessionId)
     return { checkpoint: 'unavailable', snapshot: take?.snapshot ?? null }
+  }
+
+  private async withProbedCwd(
+    sessionId: string,
+    snapshot: TerminalSnapshot
+  ): Promise<TerminalSnapshot> {
+    const probedCwd =
+      this.probedShellCwds.get(sessionId) ??
+      (!snapshot.cwd && !this.parts.sessions.wslDistros.has(sessionId)
+        ? await readDaemonLiveSleepCwd(this.parts.client, sessionId)
+        : null)
+    return probedCwd ? { ...snapshot, cwd: probedCwd } : snapshot
   }
 
   private owesFullSave(sessionId: string): boolean {
