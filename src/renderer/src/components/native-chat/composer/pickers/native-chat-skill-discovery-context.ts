@@ -56,7 +56,7 @@ type NativeChatSkillWorktreeState = NativeChatTabDirectoryState & {
 
 const GLOBAL_LAUNCH_SKILL_SOURCE_KINDS: SkillSourceKind[] = ['home', 'bundled', 'plugin']
 
-export type NativeChatSkillLaunchContext = {
+type NativeChatSkillLaunchContext = {
   hostId?: ExecutionHostId | null
   repoId?: string
 }
@@ -90,7 +90,7 @@ export function selectNativeChatSkillStateInputs(state: AppState): NativeChatSki
   }
 }
 
-export function resolveNativeChatSkillDiscoveryCwd(
+function resolveNativeChatSkillDiscoveryCwd(
   state: NativeChatSkillWorktreeState,
   terminalTabId: string
 ): string | null {

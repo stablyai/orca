@@ -110,7 +110,7 @@ export function BotHostSignInBlocked({
 }
 
 /** What an older server shows where Sign in on <server> would be. */
-export function signInUpdateFirst(host: string): string {
+function signInUpdateFirst(host: string): string {
   return translate(
     'bots.host.signIn.updateFirst',
     'Update Orca on {{host}}, then sign it in from here.',

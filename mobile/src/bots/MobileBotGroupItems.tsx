@@ -13,9 +13,9 @@ import { GroupItemsDictationHost, type GroupItemsDictation } from './bot-group-i
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { MovingRows, TouchedList } from '../components/list/moving-rows'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -427,7 +427,7 @@ export function MobileBotGroupItems({
           dragContentToDismiss={false}
         >
           <View style={styles.root}>
-            <OptionPager pager={pager} main={main} page={pageNode} fill />
+            <OptionPager pager={pager} main={main} page={pageNode} fill inset />
             <TransientToast
               message={message ?? dictation?.toast ?? null}
               action={message ? action : (dictation?.toastAction ?? null)}
