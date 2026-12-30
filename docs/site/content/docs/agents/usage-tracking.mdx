@@ -51,7 +51,7 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 
 Select the MiniMax region that issued your key in **Settings → AI Provider Accounts → MiniMax**. A standard MiniMax API key (`sk-api-`) displays the workspace's available balance.
 
-To display balance, cash spend, and billed tokens for the previous seven complete UTC days, configure a MiniMax Admin Key in the environment of the Orca process that fetches usage. Use `MINIMAX_CN_ADMIN_API_KEY` for China or `MINIMAX_ADMIN_API_KEY` for Overseas. The selected region's Admin Key takes precedence over saved MiniMax usage credentials. MiniMax posts costs on a next-day schedule.
+To display balance, cash spend, and billed tokens for the previous seven complete UTC days, configure a MiniMax Admin Key in the environment of the Orca process that fetches usage. Use `MINIMAX_CN_ADMIN_API_KEY` for China or `MINIMAX_ADMIN_API_KEY` for Overseas. Orca uses the selected region's Admin Key when you save a standard API key or leave MiniMax usage credentials empty. Subscription API keys and session cookies continue to show plan quotas. MiniMax posts costs on a next-day schedule.
 
 ## Multi-account accounting
 

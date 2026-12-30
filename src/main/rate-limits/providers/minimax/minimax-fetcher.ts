@@ -116,14 +116,15 @@ export async function fetchMiniMaxRateLimits(
   }
   const rawCookie = options.cookie?.trim() ?? ''
   const rawApiKey = options.apiKey?.trim() ?? ''
+  const isPayAsYouGo = rawApiKey.startsWith('sk-api-')
   const endpointMode: MiniMaxEndpoint = options.endpointMode ?? 'overseas'
   const adminKey = (
     endpointMode === 'cn' ? process.env.MINIMAX_CN_ADMIN_API_KEY : process.env.MINIMAX_ADMIN_API_KEY
   )?.trim()
-  if (adminKey) {
+  if (adminKey && (isPayAsYouGo || (!rawApiKey && !rawCookie))) {
     return await fetchMiniMaxBalance(adminKey, endpointMode, options.signal, 'admin')
   }
-  if (rawApiKey.startsWith('sk-api-')) {
+  if (isPayAsYouGo) {
     return await fetchMiniMaxBalance(rawApiKey, endpointMode, options.signal)
   }
   if (rawApiKey) {
