@@ -132,7 +132,8 @@ export function TaskPageSourceBar({
             <TooltipTrigger asChild>
               {/* A disabled button gets no pointer events or focus, so the span carries the tooltip. */}
               <span
-                className="inline-flex"
+                className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                aria-disabled={selectedLinearTeamForExternalLink ? undefined : true}
                 tabIndex={selectedLinearTeamForExternalLink ? undefined : 0}
               >
                 <Button
