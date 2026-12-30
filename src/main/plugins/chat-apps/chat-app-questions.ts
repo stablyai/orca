@@ -304,7 +304,7 @@ export class ChatAppQuestions {
     const { externalId, at, text } = card
     const live = this.deps.outbox.connectionOf(parsePluginConversation(externalId).account)
     if (at.message && text !== undefined && live?.can.includes('edit')) {
-      const change = { text: this.withEnd(card, promptCardEnd(why, card.isApproval)), buttons: [] }
+      const change = { text: this.withEnd(card, promptCardEnd(why)), buttons: [] }
       if ((await live.edit({ ...at, message: at.message }, change)).kind === 'done') {
         return
       }
