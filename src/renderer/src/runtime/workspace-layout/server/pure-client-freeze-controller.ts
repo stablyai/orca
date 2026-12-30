@@ -4,7 +4,7 @@ import type { AppState } from '@/store/types'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
-} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
 import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { sameValues } from './server-layout-frame-routing-inputs'
 import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'

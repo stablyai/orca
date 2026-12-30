@@ -13,7 +13,7 @@ type AccountRuntime = {
 
 type CodexAccountAuthWarning = 'missing-sign-in' | 'stale-sign-in'
 
-export function codexRateLimitTargetMatchesAccountRuntime(
+function codexRateLimitTargetMatchesAccountRuntime(
   target: RateLimitRuntimeTarget,
   runtime: AccountRuntime
 ): boolean {

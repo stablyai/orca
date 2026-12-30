@@ -12,7 +12,7 @@ import { getVisibleHostedReviewWorkspaces } from './visible-hosted-review-refres
 import { dropBridgeWhileInactive, followActiveForBridgeRows } from './bridge-review-blur-pause'
 import { shouldCoordinateVisibleGitHubReview } from './visible-hosted-review-refresh-ownership'
 import { getPRRefreshRuntimeRepoTarget } from '../../../github/repositories/repository-routing'
-import { reviewForegroundFreshnessMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { reviewForegroundFreshnessMs } from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo

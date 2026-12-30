@@ -59,6 +59,8 @@ export function useAutomationRuns(
   const epoch = useRef(0)
   const lock = useRef(false)
   const pending = useRef(false)
+  // The read under way and any queued behind it, for a refresh that waits on both.
+  const reading = useRef<Promise<void>>(Promise.resolve())
   const key = query ? JSON.stringify(query) : GLOBAL_SCOPE
   const tapKey = useId()
   useReadTap(tapKey, tap === null && !selected ? null : `${tap}\n${key}\n${selected?.id}`)
@@ -85,9 +87,13 @@ export function useAutomationRuns(
         if (!next) {
           pending.current = true
         }
-        return
+        return reading.current
       }
       lock.current = true
+      let finish = () => {}
+      reading.current = new Promise((resolve) => {
+        finish = resolve
+      })
       setLoading(true)
       const at = epoch.current
       const generation = client.getGeneration?.()
@@ -168,9 +174,10 @@ export function useAutomationRuns(
           render((value) => value + 1)
           if (pending.current) {
             pending.current = false
-            void read()
+            await read()
           }
         }
+        finish()
       }
     },
     [client, key, tapKey]
@@ -219,7 +226,7 @@ export function useAutomationRuns(
     },
     reload: () => {
       noteReadTap(tapKey)
-      void load()
+      return load()
     },
     /** The scope these runs were listed under; its owner fences full-row reads. */
     scope: query

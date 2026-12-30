@@ -10,7 +10,7 @@ export type NativeChatReplyReveals = {
   drawn: Map<string, NativeChatTextReveal>
 }
 
-export type NativeChatReplyRevealTracker = {
+type NativeChatReplyRevealTracker = {
   reveals: NativeChatReplyReveals
   rowKeys: readonly string[]
   loadedMessageIds: ReadonlySet<string> | null
@@ -18,7 +18,7 @@ export type NativeChatReplyRevealTracker = {
   heldDrawnCount?: number
 }
 
-export function createNativeChatReplyRevealTracker(): NativeChatReplyRevealTracker {
+function createNativeChatReplyRevealTracker(): NativeChatReplyRevealTracker {
   return {
     reveals: { begun: new Set(), drawn: new Map() },
     rowKeys: [],
@@ -28,7 +28,7 @@ export function createNativeChatReplyRevealTracker(): NativeChatReplyRevealTrack
 }
 
 /** A tracker held for one transcript scope, replaced when a reused surface shows another one. */
-export type ScopedNativeChatReplyRevealTracker = {
+type ScopedNativeChatReplyRevealTracker = {
   scopeKey: string
   tracker: NativeChatReplyRevealTracker
 }

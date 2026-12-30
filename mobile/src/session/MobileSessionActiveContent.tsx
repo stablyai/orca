@@ -33,6 +33,7 @@ import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
+import { useAnnounceShownToast } from '../components/feedback/use-toast-announcer'
 import { MobileSessionContentState } from './MobileSessionContentState'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
@@ -92,7 +93,7 @@ export function MobileSessionActiveContent(props: {
     handleDictationPressIn,
     handleDictationPressOut
   } = controller.dictationControls
-  const { releaseTerminalDocument } = controller.subscriptions
+  const { releaseTerminalDocument, terminalResume } = controller.subscriptions
   const { notifyTerminalCellBoxChange } = controller.keyboardState
   const { handleFileTap, handleNativeChatFileTap } = controller.fileActions
   const { handleTerminalInput, handleTerminalQueryReply } = controller.terminalInput
@@ -115,7 +116,7 @@ export function MobileSessionActiveContent(props: {
   } = controller.bulkClose
   const { retryPendingTerminalRecovery } = controller.tabReconciliation
   const { showLoadingState, showEmptyState } = controller.presentation
-  const { keyboardLift, activeTerminalKeyboardLift } =
+  const { keyboard, keyboardLift, activeTerminalKeyboardLift } =
     useMobileSessionContentKeyboardLift(controller)
   const openUrlInOrca = useOpenUrlInOrca(controller, true)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
@@ -152,11 +153,21 @@ export function MobileSessionActiveContent(props: {
     controller
   )
   const { presentedConnState, showOfflineState } = controller.presentation
-  const { forceReconnectHost } = controller.connection
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  const toast = <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
+  useAnnounceShownToast(
+    toastContent,
+    !(showLoadingState || showEmptyState || showOfflineState || activePendingTerminalTab)
+  )
+  const toast = (
+    <TransientToast
+      message={toastContent}
+      bottomInset={0}
+      lift={keyboardLift}
+      keyboard={keyboard}
+    />
+  )
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
@@ -166,7 +177,6 @@ export function MobileSessionActiveContent(props: {
         loading={showLoadingState}
         creating={controller.panelRoutes.createTabBusy}
         createError={createError}
-        onReconnect={forceReconnectHost ? () => void forceReconnectHost(hostId) : null}
         onRetryTabs={() => void retryPendingTerminalRecovery()}
         onNewTab={controller.panelRoutes.handleOpenNewTab}
       />
@@ -223,6 +233,9 @@ export function MobileSessionActiveContent(props: {
           key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
           // Starting the stream early can exhaust the guest registration timeout before create returns.
           client={openingPage && activeBrowserTab.browserPageId === openingPage ? null : client}
+          connState={controller.connection.connState}
+          presentedConnState={presentedConnState}
+          hostName={executionHost === undefined ? hostTitle : null}
           worktreeId={worktreeId}
           tab={activeBrowserTab}
           screencastSupported={browserScreencastSupported}
@@ -317,6 +330,9 @@ export function MobileSessionActiveContent(props: {
               onTerminalTap={handleTerminalTap}
               onFileTap={handleFileTap}
               onOpenUrl={terminalLinks.handleTerminalOpenUrl}
+              terminalResume={terminalResume}
+              connected={controller.connection.connState === 'connected'}
+              onRetry={controller.terminalSubscriber.retryTerminal}
             />
           )}
         </MountedTerminalPanes>

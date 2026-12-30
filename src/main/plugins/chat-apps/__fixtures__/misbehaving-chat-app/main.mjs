@@ -108,9 +108,9 @@ const TRICKS = {
       const connection = '1b4e28ba-2fa1-4d2b-883f-0016d3cca427'
       const forged = { connection, message: message('forged') }
       process.send('nonsense')
-      process.send({ kind: 'res', id: 9_999, result: { kind: 'done' } })
-      process.send({ kind: 'req', id: 'x', method: 'chat.received', params: forged })
-      process.send({ kind: 'req', id: 90_001, method: 'chat.received', params: forged })
+      process.send({ orca: 1, kind: 'res', id: 9_999, result: { kind: 'done' } })
+      process.send({ orca: 1, kind: 'req', id: 'x', method: 'chat.received', params: forged })
+      process.send({ orca: 1, kind: 'req', id: 90_001, method: 'chat.received', params: forged })
       await chat.received(message('good'))
     }
   },

@@ -32,6 +32,7 @@ export function NewWorktreeModalDrawers(props: {
   /** The picked repo's host's repos: a source can switch repos only within that host. */
   repos: MobileWorkspaceRepo[]
   pasteRepos: PasteRepoCandidate[]
+  linearWorkspaceId: string | null
   jiraSiteId: JiraSiteSelection | null
   jiraSites: readonly JiraSite[]
   sshReady: boolean
@@ -59,6 +60,7 @@ export function NewWorktreeModalDrawers(props: {
         page={props.sourcePage}
         repoId={props.selectedRepo?.id ?? null}
         repos={props.pasteRepos}
+        linearWorkspaceId={props.linearWorkspaceId}
         jiraSiteId={props.jiraSiteId}
         jiraSites={props.jiraSites}
         sshReady={props.sshReady}

@@ -1,8 +1,13 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
-import { View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 import type { VoiceSettingsOperations } from './voice-settings-operations'
-import { MobileStateView } from '../components/feedback/MobileStateView'
+import { describeLoadError } from '../components/feedback/load-error-description'
+import { MOTION_ROLES } from '../components/motion/motion-roles'
+import { Presence } from '../components/motion/AutoHeight'
+import { useShownAfter } from '../components/motion/use-shown-after'
+import { triggerError } from '../platform/haptics/haptics'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { spacing } from '../theme/mobile-theme'
@@ -28,6 +33,7 @@ import {
   dictationShortcutModeSettings
 } from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
+import { VoiceComputersUnreachable, VoiceSettingsReadFailure } from './voice-settings-unavailable'
 import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
 import { dictationModes, isDictationShortcutMode } from './voice-dictation-modes'
 
@@ -68,6 +74,9 @@ export default function VoiceSettingsScreen({
   hostId,
   hostName,
   connecting = false,
+  offlineComputers,
+  onReconnect,
+  onPair,
   focused,
   onBack
 }: {
@@ -76,12 +85,15 @@ export default function VoiceSettingsScreen({
   hostId?: string
   /** The computer whose dictation this edits; shown so it's never changed silently. */
   hostName?: string
-  /** A paired desktop is still dialing, so the screen is loading rather than unpaired. */
+  /** A paired computer is still dialing, so the screen is loading rather than unpaired. */
   connecting?: boolean
+  /** The paired computers, none of which answers; empty when nothing is paired. */
+  offlineComputers: readonly { id: string; name: string }[]
+  onReconnect: () => void
+  onPair: () => void
   focused: boolean
   onBack: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [loading, setLoading] = useState(true)
@@ -91,11 +103,21 @@ export default function VoiceSettingsScreen({
   const [hostTooOld, setHostTooOld] = useState(false)
   const [error, setError] = useState<VoiceSettingsError | null>(null)
   const [busyAction, setBusyAction] = useState<ModelBusyAction | null>(null)
+  const [modelFailure, setModelFailure] = useState<{
+    modelId: string
+    error: VoiceSettingsError
+  } | null>(null)
+  // What the computer last said, to put a refused change back to.
+  const confirmedSetup = useRef<MobileSpeechSetup | null>(null)
   const requestEpoch = useRef(0)
   const pendingChanges = useRef(0)
   const rereadWhenSettled = useRef(false)
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
   const [modePickerOpen, setModePickerOpen] = useState(false)
+  const adoptSetup = useCallback((next: MobileSpeechSetup) => {
+    confirmedSetup.current = next
+    setSetup(next)
+  }, [])
   const refresh = useCallback(async () => {
     if (!operations) {
       return false
@@ -112,7 +134,7 @@ export default function VoiceSettingsScreen({
       if (epoch !== requestEpoch.current) {
         return undefined
       }
-      setSetup(next)
+      adoptSetup(next)
       setLoadError(null)
       setHostTooOld(false)
       return modelPolling(next.models)
@@ -125,7 +147,7 @@ export default function VoiceSettingsScreen({
     } finally {
       setLoading(false)
     }
-  }, [operations])
+  }, [adoptSetup, operations])
 
   const polling = setup?.models.some(isModelInFlight) ?? false
   const refreshSetup = useDictationSetupPoller({
@@ -184,16 +206,30 @@ export default function VoiceSettingsScreen({
       )
       const result = await sendChange(() => operations.configure(params))
       if (!result.latest) {
+        // If the newer change still on its way fails, this is what it goes back to.
+        if (result.ok && pendingChanges.current > 0) {
+          confirmedSetup.current = result.reply
+        }
         return
       }
       if (result.ok) {
-        setSetup(result.reply)
+        adoptSetup(result.reply)
       } else {
+        triggerError()
+        setSetup(confirmedSetup.current)
         setError(result.error instanceof Error ? { message: result.error.message } : 'updateFailed')
       }
     },
-    [operations, sendChange]
+    [adoptSetup, operations, sendChange]
   )
+
+  const failModel = (modelId: string, error: unknown, fallback: VoiceSettingsError) => {
+    triggerError()
+    setModelFailure({
+      modelId,
+      error: error instanceof Error ? { message: error.message } : fallback
+    })
+  }
 
   const handleUseModel = useCallback(
     async (model: MobileSpeechModel) => {
@@ -202,20 +238,19 @@ export default function VoiceSettingsScreen({
       }
       setBusyAction({ modelId: model.id, type: 'select' })
       setError(null)
+      setModelFailure(null)
       const result = await sendChange(() =>
         operations.configure({ enabled: true, modelId: model.id })
       )
       if (!result.ok) {
-        setError(
-          result.error instanceof Error ? { message: result.error.message } : 'selectModelFailed'
-        )
+        failModel(model.id, result.error, 'selectModelFailed')
       } else if (result.latest) {
-        setSetup(result.reply)
+        adoptSetup(result.reply)
         setModelDrawerOpen(false)
       }
       setBusyAction(null)
     },
-    [operations, sendChange]
+    [adoptSetup, operations, sendChange]
   )
 
   const handleDownload = useCallback(
@@ -226,11 +261,12 @@ export default function VoiceSettingsScreen({
       requestEpoch.current += 1
       setBusyAction({ modelId: model.id, type: 'download' })
       setError(null)
+      setModelFailure(null)
       try {
         await operations.download(model.id)
         await refreshSetup()
       } catch (err) {
-        setError(err instanceof Error ? { message: err.message } : 'downloadFailed')
+        failModel(model.id, err, 'downloadFailed')
       } finally {
         setBusyAction(null)
       }
@@ -246,18 +282,19 @@ export default function VoiceSettingsScreen({
       const deletedSelectedModel = setup?.selectedModelId === model.id
       setBusyAction({ modelId: model.id, type: 'delete' })
       setError(null)
+      setModelFailure(null)
       const result = await sendChange(() => operations.delete(model.id))
       if (!result.ok) {
-        setError(result.error instanceof Error ? { message: result.error.message } : 'deleteFailed')
+        failModel(model.id, result.error, 'deleteFailed')
       } else if (result.latest) {
-        setSetup(result.reply)
+        adoptSetup(result.reply)
         if (deletedSelectedModel) {
           setModelDrawerOpen(false)
         }
       }
       setBusyAction(null)
     },
-    [operations, sendChange, setup?.selectedModelId]
+    [adoptSetup, operations, sendChange, setup?.selectedModelId]
   )
 
   const enabled = setup?.enabled ?? false
@@ -266,21 +303,25 @@ export default function VoiceSettingsScreen({
   const selectedModelLabel = selectedModel
     ? dictationModelLabel(selectedModel, t)
     : t('settings.voiceSettingsScreen.noneSelected', 'None selected')
-  const loadErrorMessage = voiceSettingsErrorMessage(t, loadError)
-  const errorMessage = voiceSettingsErrorMessage(t, error)
-
-  const showLoading = operations ? loading && setup === null : connecting
-  const footerError = errorMessage ?? loadErrorMessage
+  const unreachable = operations === null && !connecting
+  const readFailure =
+    setup === null && loadError
+      ? describeLoadError(voiceSettingsErrorMessage(t, loadError), t)
+      : null
+  // A read that fails under rows already drawn, or a model after its sheet closed, still has to be said.
+  const shownError = voiceSettingsErrorMessage(
+    t,
+    error ?? (modelDrawerOpen ? null : (modelFailure?.error ?? null)) ?? loadError
+  )
 
   const modes = dictationModes(t, offersAuto)
   const mode = setup ? (offersAuto ? dictationShortcutMode(setup) : setup.dictationMode) : undefined
-  const dictationTitle = t('settings.voiceSettingsScreen.dictation', 'Dictation')
+  const editable = setup !== null && operations !== null
 
   return (
     <SettingsScreen
       title={t('settings.voiceSettingsScreen.title', 'Voice')}
       onBack={onBack}
-      fillContent={showLoading}
       overlays={
         <>
           <PickerModal
@@ -296,46 +337,40 @@ export default function VoiceSettingsScreen({
             }}
             onClose={() => setModePickerOpen(false)}
           />
-          <BottomDrawer visible={modelDrawerOpen} onClose={() => setModelDrawerOpen(false)}>
-            <SheetHeader
-              title={t('settings.voiceSettingsScreen.model', 'Model')}
-              subtitle={hostName}
-              onClose={() => setModelDrawerOpen(false)}
-            />
+          <VoiceModelsSheet
+            visible={modelDrawerOpen}
+            hostName={hostName}
+            onClose={() => {
+              setModelDrawerOpen(false)
+              setModelFailure(null)
+            }}
+          >
             {setup ? (
-              <View style={styles.models}>
-                <VoiceModelList
-                  setup={setup}
-                  disabled={false}
-                  busyAction={busyAction}
-                  onUseModel={(m) => void handleUseModel(m)}
-                  onDownload={(m) => void handleDownload(m)}
-                  onDelete={(m) => void handleDelete(m)}
-                />
-                <SettingsNote>
-                  {t(
-                    'settings.voiceSettingsScreen.swipeToDelete',
-                    'Swipe a downloaded model left to delete it.'
-                  )}
-                </SettingsNote>
-              </View>
+              <VoiceModelList
+                setup={setup}
+                disabled={false}
+                busyAction={busyAction}
+                failure={
+                  modelFailure && {
+                    modelId: modelFailure.modelId,
+                    message: voiceSettingsErrorMessage(t, modelFailure.error) ?? ''
+                  }
+                }
+                onUseModel={(m) => void handleUseModel(m)}
+                onDownload={(m) => void handleDownload(m)}
+                onDelete={(m) => void handleDelete(m)}
+              />
             ) : null}
-          </BottomDrawer>
+          </VoiceModelsSheet>
         </>
       }
     >
-      {showLoading ? (
-        <MobileStateView
-          loading
-          title={t('settings.voiceSettingsScreen.loading', 'Loading voice settings…')}
+      {unreachable ? (
+        <VoiceComputersUnreachable
+          computers={offlineComputers}
+          onReconnect={onReconnect}
+          onPair={onPair}
         />
-      ) : !operations ? (
-        <SettingsNote>
-          {t(
-            'settings.voiceSettingsScreen.connectDesktop',
-            'Connect to a desktop to manage voice settings.'
-          )}
-        </SettingsNote>
       ) : setup === null && hostTooOld ? (
         <SettingsSection first>
           <HostUpdateNotice
@@ -348,73 +383,138 @@ export default function VoiceSettingsScreen({
             )}
           />
         </SettingsSection>
-      ) : setup === null ? (
-        <SettingsNote error>
-          {loadErrorMessage ??
-            t('settings.voiceSettingsScreen.loadFailedMessage', 'Failed to load voice settings.')}
-        </SettingsNote>
+      ) : readFailure ? (
+        <VoiceSettingsReadFailure
+          failure={readFailure}
+          retrying={loading}
+          onRetry={() => void refreshSetup()}
+        />
       ) : (
         <>
-          <SettingsSection
-            first
-            footer={
-              enabled
-                ? undefined
-                : t(
-                    'settings.voiceSettingsScreen.dictationOffFooter',
-                    'Talk instead of typing in chats and terminals.'
-                  )
-            }
-          >
-            <ListRow
-              key="enabled"
-              title={dictationTitle}
-              subtitle={
-                hostName
-                  ? t('settings.voiceSettingsScreen.runsOn', 'Runs on {{name}}', {
-                      name: hostName
-                    })
-                  : undefined
-              }
-              accessory={
-                <MobileSwitch
-                  testID="voice-enabled"
-                  accessibilityLabel={dictationTitle}
-                  value={enabled}
-                  onValueChange={(enabled) => void configure({ enabled })}
+          <DictationSwitchSection
+            enabled={setup ? enabled : undefined}
+            hostName={hostName}
+            disabled={operations === null}
+            onChange={(enabled) => void configure({ enabled })}
+          />
+          <Presence>
+            {setup === null || enabled ? (
+              <SettingsSection>
+                <ListRow
+                  key="mode"
+                  title={t('settings.voiceSettingsScreen.mode', 'Mode')}
+                  value={setup ? modes.find((option) => option.value === mode)?.label : '…'}
+                  picker
+                  testID="voice-mode"
+                  onPress={editable ? () => setModePickerOpen(true) : undefined}
                 />
-              }
-            />
-          </SettingsSection>
-
-          {enabled ? (
-            <SettingsSection
-              footer={footerError ? <SettingsNote error>{footerError}</SettingsNote> : undefined}
-            >
-              <ListRow
-                key="mode"
-                title={t('settings.voiceSettingsScreen.mode', 'Mode')}
-                value={modes.find((option) => option.value === mode)?.label}
-                picker
-                testID="voice-mode"
-                onPress={() => setModePickerOpen(true)}
-              />
-              <ListRow
-                key="model"
-                title={t('settings.voiceSettingsScreen.model', 'Model')}
-                value={selectedModelLabel}
-                picker
-                testID="voice-model-picker"
-                onPress={() => setModelDrawerOpen(true)}
-              />
-            </SettingsSection>
-          ) : footerError ? (
-            <SettingsNote error>{footerError}</SettingsNote>
-          ) : null}
+                <ListRow
+                  key="model"
+                  title={t('settings.voiceSettingsScreen.model', 'Model')}
+                  value={setup ? selectedModelLabel : '…'}
+                  picker
+                  testID="voice-model-picker"
+                  onPress={editable ? () => setModelDrawerOpen(true) : undefined}
+                />
+              </SettingsSection>
+            ) : null}
+          </Presence>
+          <Presence>{shownError ? <SettingsNote error>{shownError}</SettingsNote> : null}</Presence>
         </>
       )}
       <VoiceTranscribeOnSection />
     </SettingsScreen>
+  )
+}
+
+function DictationSwitchSection({
+  enabled,
+  hostName,
+  disabled,
+  onChange
+}: {
+  /** Undefined until the computer has said. */
+  enabled: boolean | undefined
+  hostName?: string
+  disabled: boolean
+  onChange: (enabled: boolean) => void
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const waited = useShownAfter(enabled === undefined, MOTION_ROLES.contentSwap.spinnerDelayMs)
+  const title = t('settings.voiceSettingsScreen.dictation', 'Dictation')
+  return (
+    <>
+      <SettingsSection first>
+        <ListRow
+          key="enabled"
+          title={title}
+          subtitle={
+            hostName
+              ? t('settings.voiceSettingsScreen.runsOn', 'Runs on {{name}}', { name: hostName })
+              : undefined
+          }
+          accessory={
+            enabled !== undefined ? (
+              <MobileSwitch
+                testID="voice-enabled"
+                accessibilityLabel={title}
+                value={enabled}
+                disabled={disabled}
+                onValueChange={onChange}
+              />
+            ) : waited ? (
+              <ActivityIndicator size="small" color={colors.textSecondary} />
+            ) : undefined
+          }
+        />
+      </SettingsSection>
+      <Presence>
+        {enabled === false ? (
+          <SettingsNote>
+            {t(
+              'settings.voiceSettingsScreen.dictationOffFooter',
+              'Talk instead of typing in chats and terminals.'
+            )}
+          </SettingsNote>
+        ) : null}
+      </Presence>
+    </>
+  )
+}
+
+function VoiceModelsSheet({
+  visible,
+  hostName,
+  onClose,
+  children
+}: {
+  visible: boolean
+  hostName?: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <BottomDrawer visible={visible} onClose={onClose}>
+      <SheetHeader
+        title={t('settings.voiceSettingsScreen.model', 'Model')}
+        subtitle={hostName}
+        onClose={onClose}
+      />
+      {children ? (
+        <View style={styles.models}>
+          {children}
+          <SettingsNote>
+            {t(
+              'settings.voiceSettingsScreen.swipeToDelete',
+              'Swipe a downloaded model left to delete it.'
+            )}
+          </SettingsNote>
+        </View>
+      ) : null}
+    </BottomDrawer>
   )
 }
 

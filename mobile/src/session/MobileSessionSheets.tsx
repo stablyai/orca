@@ -126,8 +126,14 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onClose={() => setShowTerminalLayout(false)}
       />
       <QuickCommandsSheet
-        visible={showQuickCommands && quickCommandsSupported === true}
-        onClose={() => setShowQuickCommands(false)}
+        visible={showQuickCommands}
+        worktreeId={worktreeId}
+        clientId={controller.connection.clientId}
+        setVisible={setShowQuickCommands}
+        available={
+          controller.connection.presentedConnState === 'connected' &&
+          quickCommandsSupported === true
+        }
         client={client}
         repoId={
           isFolderWorkspaceRoute || isFloatingWorkspaceRoute

@@ -25,11 +25,11 @@ export type PasteRepoCandidate = {
   slug: RepoSlug | null
 }
 
-export type GitHubPasteIntent =
+type GitHubPasteIntent =
   | { kind: 'github-link'; link: GitHubIssueOrPRLink }
   | { kind: 'github-number'; number: number }
 
-export type GitLabPasteIntent = {
+type GitLabPasteIntent = {
   kind: 'gitlab-link'
   link: NonNullable<ReturnType<typeof parseGitLabIssueOrMRLink>>
 }
@@ -85,7 +85,7 @@ function slugsEqual(a: RepoSlug | null, b: RepoSlug | null): boolean {
   return githubRepoIdentityKey(a) === githubRepoIdentityKey(b)
 }
 
-export function findRepoMatchingSlug(
+function findRepoMatchingSlug(
   repos: readonly PasteRepoCandidate[],
   slug: RepoSlug
 ): PasteRepoCandidate | null {

@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getConnectionIdFromState } from '../../workspace/ownership/connection-owner-resolution'
 import { resolveLiveAgentStatusConnectionRouting } from '../ownership/agent-status-connection-ownership'
 import { rendererAgentStatusObservations } from './renderer-agent-status-observations'

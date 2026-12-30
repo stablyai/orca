@@ -3,23 +3,23 @@ import type {
   TerminalHoldReason,
   AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason
-} from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
-import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+} from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import type { LocalCooldown } from '#shared/settings/account-fallback-cooldowns'
-import type { AccountQuotaDemand } from '../../../shared/agent-accounts/next-account-in-order'
-import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type {
   AutomaticAccountSwitchSkipReason,
   ManagedAccountLane
 } from './automatic-switch-reason'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   HostUsageLimitCut,
   HostUsageLimitOnwardCause,
@@ -28,7 +28,7 @@ import type {
 import {
   createProviderRecoveryCheck,
   DEFAULT_ACCOUNT_COOLDOWN_MS
-} from '../../../shared/settings/account-fallback-cooldowns'
+} from '#shared/settings/account-fallback-cooldowns'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 
@@ -159,6 +159,7 @@ export type AutomaticAccountSwitchSourceProof =
   | { kind: 'unknown' }
 
 export type AutomaticAccountSwitchCut = {
+  commandsRunning?: boolean
   id: string
   record?: AgentSessionRecord
   subject?: AutomaticAccountSwitchTerminalSubject

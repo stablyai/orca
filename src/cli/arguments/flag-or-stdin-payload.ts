@@ -1,6 +1,6 @@
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
+import { decodeTextWithByteOrderMark } from '#shared/text/byte-order-mark'
 
 /** Reads `--<name>`, or stdin for `--<name>-stdin` so secrets stay out of argv and shell history. */
 export async function getFlagOrStdinPayload(

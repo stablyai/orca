@@ -55,7 +55,7 @@ export function focusFellToNothing(): boolean {
 
 type HeldFocus = { key: string; control: HTMLElement }
 
-export type NeedsYouFocus = {
+type NeedsYouFocus = {
   /** The row holding keyboard focus, which stays shown past the cap. */
   focusedKey: string | null
   cardRef: React.RefObject<HTMLDivElement | null>

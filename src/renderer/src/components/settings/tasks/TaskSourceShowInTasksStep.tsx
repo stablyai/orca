@@ -26,7 +26,7 @@ export function getShowInTasksLabel(
     : t('auto.components.settings.TaskSourceShowInTasksStep.shown', 'Shown')
 }
 
-export function getShowInTasksLastProviderHint(t: Translate = translate): string {
+function getShowInTasksLastProviderHint(t: Translate = translate): string {
   return t(
     'auto.components.settings.TaskSourceShowInTasksStep.lastProviderHint',
     'At least one provider must stay visible in Tasks.'
