@@ -197,7 +197,10 @@ export class UsageLimitAccountHolds {
       savedMove,
       selected,
       group: demand ?? group,
-      targetHold: scope?.nonSubscription ? undefined : adapter?.targetHold,
+      targetHold:
+        scope?.nonSubscription || (record && movedTo && auto?.copyHasOwnLogin?.(record, movedTo))
+          ? undefined
+          : adapter?.targetHold,
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)

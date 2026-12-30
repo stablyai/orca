@@ -1,3 +1,4 @@
+import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
 import { resolveStructuredCodexAccountHomePath } from '../../runtime/agent-session/environment/structured-agent-account-home'
 import { eligibleAccountSwitchCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
 import { usageLimitAccountSources } from '../../runtime/agent-session/installation/usage-limit-account-usage'
@@ -148,6 +149,44 @@ it.each([
         ? { active: 'b', cooldowns: { 'v1:m:a:all': NOW + HOUR } }
         : { active: 'a', cooldowns: {} }
     )
+  }
+)
+
+it.each(['claude', 'codex'] as const)(
+  'leaves the selected account’s reset behind when moving to a %s copy’s own folder',
+  async (provider) => {
+    const t = await startLateChat(provider, ['a', 'b'], 'a', {})
+    t.readLive(100, UNTIL)
+    const now = t.now()
+    expect(t.targetHold(undefined, undefined, now)).toBe(UNTIL)
+    const agentCopy = `${provider}.work`
+    const accountHome = t.launchHome()
+    const destination = { ...accountHome, path: join(accountHome.path, 'work') }
+    const env = { [accountHome.variable]: destination.path }
+    t.updateSettings({ agentCopies: [{ id: agentCopy, name: 'Work', agent: provider, env }] })
+    const record = agentSessionRecordFixture({
+      sessionId: SESSION,
+      provider,
+      agentCopy,
+      accountHome,
+      launchedAccount: { fence: 1, accountHome, route: 'managed', accountId: 'a' }
+    })
+    const cut = { chain: 0, fence: 1, turnItemId: 'turn', turnEndedAt: NOW, resetsAt: UNTIL }
+    const holds = new UsageLimitAccountHolds()
+    holds.beginPass(now)
+    await holds.attribute(
+      SESSION,
+      {
+        store: { getRecord: () => record },
+        launchAccountHome: async () => destination,
+        usageLimitAutoContinue: { ...t.host.deps.usageLimitAutoContinue!, ...accountSources(t) }
+      },
+      cut,
+      now
+    )
+    expect(holds.movesAccount(SESSION, cut)).toBe(true)
+    expect(holds.verdict(SESSION, cut, now).resetsAt).toBe(now)
+    expect(holds.movedAndDue(SESSION, cut, now)).toBe(true)
   }
 )
 
