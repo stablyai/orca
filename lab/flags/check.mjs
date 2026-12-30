@@ -75,7 +75,7 @@ async function step(name, program, args, env = {}, options = {}) {
   }
   const data = options.data ?? join(tmpdir(), `flags-${name}`)
   mkdirSync(data, { recursive: true })
-  const child = spawn(program, args, {
+  const child = spawn(program, options.terminal ? [...args, `--user-data-dir=${data}`] : args, {
     env: {
       ...process.env,
       ORCA_USER_DATA: data,
@@ -204,6 +204,12 @@ const server = process.env.ORCA_SERVER_ROOT
 if (server) {
   await step('server-package', join(server, 'bin', 'orca-ide'), SERVE)
 }
+if (process.env.ORCA_APPIMAGE) {
+  await step('appimage', process.env.ORCA_APPIMAGE, ['--no-sandbox'], NODE_ONLY, { terminal: true })
+}
+if (wanted.length > 0) {
+  process.exit(0)
+}
 const root = server ?? join(tmpdir(), 'flags-serve-orcad')
 const slot = server ? join(server, 'orcad') : (findSlot(root) ?? findSlot(join(homedir(), '.orca')))
 const node = findNode(server ? join(server, 'runtimes') : root)
@@ -213,8 +219,5 @@ if (slot && node) {
   if (process.platform === 'linux') {
     await remote('wsl', 'setsid', slot, node, join(slot, 'orcad.js'))
   }
-}
-if (process.env.ORCA_APPIMAGE) {
-  await step('appimage', process.env.ORCA_APPIMAGE, ['--no-sandbox'], NODE_ONLY, { terminal: true })
 }
 process.exit(0)

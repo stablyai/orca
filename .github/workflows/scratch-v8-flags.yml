@@ -9,7 +9,7 @@ jobs:
   flags:
     strategy:
       fail-fast: false
-      matrix: { os: [windows-2025] }
+      matrix: { os: [macos-15, ubuntu-24.04] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults: { run: { shell: bash } }
@@ -41,7 +41,7 @@ jobs:
             app=$(dpkg -L orca-ide | grep -E '^/opt/[^/]+/orca(-ide)?$' | head -1); echo "app=$app cli=$cli"
             { echo "ORCA_APP=$app"; echo "ORCA_CLI=$cli"; echo "ORCA_SERVER_ROOT=$PWD/orca-server-1.4.327-linux-x64"; echo "ORCA_APPIMAGE=$PWD/orca-linux.AppImage"; } >> "$GITHUB_ENV" ;;
           esac
-      - run: cd ~/lab && $PREFIX node check.mjs flags.jsonl
+      - run: cd ~/lab && $PREFIX node check.mjs flags.jsonl desktop desktop-default appimage
         env: { PREFIX: "${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }}" }
       - if: always()
         uses: actions/upload-artifact@v7
