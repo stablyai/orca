@@ -1,4 +1,7 @@
-import { COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
+import {
+  COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX,
+  REVIEW_TEXT_DRAFT_SCOPE_PREFIX
+} from '#shared/native-chat/input/drafts/draft-namespace'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,
@@ -26,13 +29,31 @@ export function saveCommitDraft(draftKey: string, message: string): void {
   writeNativeChatDraftCache(commitDraftScope(draftKey), message)
 }
 
+// The Create PR form's text, saved beside the commit message.
+function reviewTextScope(draftKey: string): string {
+  return `${REVIEW_TEXT_DRAFT_SCOPE_PREFIX}${draftKey}`
+}
+
+export function readSavedReviewText(draftKey: string): string {
+  return readNativeChatDraftCache(reviewTextScope(draftKey))
+}
+
+export function saveReviewText(draftKey: string, text: string): void {
+  writeNativeChatDraftCache(reviewTextScope(draftKey), text)
+}
+
+/** Forgets the commit message and the Create PR text. */
 export function clearCommitDraft(draftKey: string): void {
   deleteNativeChatComposerDraft(commitDraftScope(draftKey))
+  deleteNativeChatComposerDraft(reviewTextScope(draftKey))
 }
 
 /** Tells of saved text that loads late and of changes made in another window. */
 export function subscribeCommitDraft(draftKey: string, listener: () => void): () => void {
-  return subscribeToNativeChatComposerDraft(commitDraftScope(draftKey), listener)
+  const stops = [commitDraftScope(draftKey), reviewTextScope(draftKey)].map((scope) =>
+    subscribeToNativeChatComposerDraft(scope, listener)
+  )
+  return () => stops.forEach((stop) => stop())
 }
 
 const retirementListeners = new Set<(worktreeId: string, hostId?: ExecutionHostId) => void>()
@@ -55,7 +76,11 @@ export function retireRemovedWorktreeCommitDrafts(
     deleteNativeChatComposerDraftsWhere(
       (scope) =>
         scope === commitDraftScope(worktreeId) ||
-        (scope.startsWith(COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX) && scope.endsWith(`::${worktreeId}`))
+        scope === reviewTextScope(worktreeId) ||
+        ([COMMIT_MESSAGE_DRAFT_SCOPE_PREFIX, REVIEW_TEXT_DRAFT_SCOPE_PREFIX].some((prefix) =>
+          scope.startsWith(prefix)
+        ) &&
+          scope.endsWith(`::${worktreeId}`))
     )
   } else {
     clearCommitDraft(hostId === LOCAL_EXECUTION_HOST_ID ? worktreeId : `${hostId}::${worktreeId}`)

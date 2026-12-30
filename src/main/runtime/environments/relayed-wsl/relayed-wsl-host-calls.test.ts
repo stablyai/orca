@@ -1,11 +1,11 @@
 // A relayed WSL host is called only through a paired machine that said it relays this client: an
 // older one ignores `executionHost` and would run the call on itself.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import {
   parseRelayedWslHostEnvironmentId,
   toRelayedWslHostEnvironmentId
-} from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 const { snapshots, sent, disconnected, replyMeta, refusal, rejection } = vi.hoisted(() => {
   const calls: unknown[][] = []
@@ -54,7 +54,7 @@ vi.mock('./relayed-wsl-host-connection', () => ({
 vi.mock('../connectivity/runtime-environment-manual-disconnect', () => ({
   isRuntimeEnvironmentManuallyDisconnected: (id: string) => disconnected.has(id)
 }))
-vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: async (_path: string, id: string) => ({
     id,
     name: 'Windows',
@@ -66,15 +66,14 @@ vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store'
     { id: 'old-mac', name: 'Old Mac' }
   ]
 }))
-vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
+vi.mock('#shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
   ...(await actual<object>()),
   getPreferredPairedRuntimeConnection: (environment: { id: string }) => ({ via: environment.id })
 }))
 
 const { callRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { listRelayedWslHosts } = await import('./relayed-wsl-host-list')
-const { relayedWslHostsFrom } =
-  await import('../../../../shared/remote-runtime/relay/relayed-wsl-host-rows')
+const { relayedWslHostsFrom } = await import('#shared/remote-runtime/relay/relayed-wsl-host-rows')
 const { forgetRelayedWslHostIdleMarksExcept } = await import('./relayed-wsl-host-idle-marks')
 const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 

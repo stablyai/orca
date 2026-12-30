@@ -4,18 +4,21 @@ import type {
 } from '../../../shared/automations/history/automation-run'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
 import type { SessionTabClosingPart } from '../../runtime/session-lifecycle/close/session-tab-closing-part'
+import type { TerminalViewsPart } from '../../runtime/terminal/view/terminal-views-part'
 import type { Store } from '../../persistence/loading-store/store'
-import { runOwnHandle, type RunOwnHandleRuntime } from '../launch/automation-terminal-launch'
+import { runOwnHandle, type RunOwnHandleRuntime } from './runtime-run-terminal-retention'
 import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   type AutomationRunTerminalHost
 } from '../observation/runtime-terminal-run-observer'
 
-type HookReviewTerminalHost = Pick<AutomationRunTerminalHost, 'parts'> &
-  RunOwnHandleRuntime & {
-    readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown'
-    parts: { tabClose: Pick<SessionTabClosingPart, 'closeTerminal'> }
+type HookReviewTerminalHost = RunOwnHandleRuntime & {
+  parts: {
+    input: AutomationRunTerminalHost['parts']['input']
+    tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
+    views: Pick<TerminalViewsPart, 'readTerminalClientUse'>
   }
+}
 
 async function isStillOnHookReview(
   runtime: HookReviewTerminalHost,
@@ -55,7 +58,7 @@ export async function closeEarlierHookReviewRunTerminals(
     if (
       !handle ||
       !run.terminalPtyId ||
-      runtime.readTerminalClientUse(run.terminalPtyId) !== 'unused' ||
+      runtime.parts.views.readTerminalClientUse(run.terminalPtyId) !== 'unused' ||
       !(await isStillOnHookReview(runtime, handle))
     ) {
       continue

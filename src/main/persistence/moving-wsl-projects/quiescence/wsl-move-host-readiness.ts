@@ -53,7 +53,7 @@ export async function prepareWslMoveHost(
   if (!running.distros.some((candidate) => wslMoveJournalKey(candidate) === key)) {
     // `not-running` is checked again; a host the user keeps disconnected has nothing to wait for.
     const leftAlone = (await deps.hasHost(distro)) && (await deps.keptDisconnected(distro))
-    return leftAlone ? 'failed' : 'not-running'
+    return leftAlone ? 'kept-disconnected' : 'not-running'
   }
   if (deps.isHostReady(distro)) {
     return 'ready'
@@ -64,7 +64,10 @@ export async function prepareWslMoveHost(
   }
   try {
     if (await deps.hasHost(distro)) {
-      if ((await deps.keptDisconnected(distro)) || !stillWanted()) {
+      if (await deps.keptDisconnected(distro)) {
+        return 'kept-disconnected'
+      }
+      if (!stillWanted()) {
         return 'failed'
       }
       // The list may have gone stale since: a stopped distro must fail the step, not boot.
@@ -82,9 +85,12 @@ export async function prepareWslMoveHost(
       }
     }
   } catch (error) {
-    const leftAlone =
-      !stillWanted() || (await deps.removalPending(distro)) || (await deps.keptDisconnected(distro))
-    return leftAlone ? 'failed' : setupReadiness(wslHostFailureReason(error), errorMessage(error))
+    if (!stillWanted() || (await deps.removalPending(distro))) {
+      return 'failed'
+    }
+    return (await deps.keptDisconnected(distro))
+      ? 'kept-disconnected'
+      : setupReadiness(wslHostFailureReason(error), errorMessage(error))
   }
   // Tried again and counted like a failed set-up: nothing else wakes the move.
   return deps.isHostReady(distro)

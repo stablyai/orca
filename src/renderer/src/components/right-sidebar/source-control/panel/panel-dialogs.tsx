@@ -26,6 +26,7 @@ export function SourceControlPanelDialogs({
     handleSaveCommitMessageGenerationDefaults,
     handleSavePullRequestGenerationDefaults,
     isClearingDiffComments,
+    normalizedWorktreeBaseRef,
     openSourceControlAiSettings,
     pendingDiffCommentsClearCount,
     pendingDiffCommentsClearDescription,
@@ -71,7 +72,7 @@ export function SourceControlPanelDialogs({
       baseRefHostId={model.scope?.executionHostId ?? undefined}
       pickerBaseRef={pickerBaseRef}
       pickerBaseRefFromReview={reviewSetsBaseRef}
-      pickerBaseRefFromWorktree={baseRefOwnedByWorktree}
+      pickerBaseRefFromWorktree={normalizedWorktreeBaseRef !== null}
       onSelectBaseRef={(ref) => {
         if (pickedBaseRefSavesToWorktree && activeWorktreeId) {
           void updateWorktreeMeta(activeWorktreeId, { baseRef: ref })

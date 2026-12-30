@@ -1,11 +1,12 @@
 import { open, stat } from 'node:fs/promises'
-import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
+import { summarizeSkillMarkdown } from '#shared/skills/discovery/skill-metadata'
 import { bundledSkillDiscoveryName } from './bundled-skill-discovery-name'
 
 export const MAX_MARKDOWN_BYTES = 256 * 1024
 
 export async function readSkillSummary(skillFilePath: string): Promise<{
   name: string | null
+  nameFromHeading?: true
   bundledName?: string
   description: string | null
   updatedAt: number | null

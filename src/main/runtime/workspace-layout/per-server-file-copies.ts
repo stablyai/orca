@@ -5,12 +5,12 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 import {
   readTextFileWithWindowsRetryAsync,
   removeFileWithWindowsRetry,
   renameFileWithWindowsRetry
-} from '../../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 
 export type FileCopy = { path: string; raw: string }
 

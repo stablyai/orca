@@ -21,7 +21,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
     handler: async (params, context) => {
       const { runtime } = context
       const hostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
+        () => runtime.parts.catalog.listRepos(),
         params.worktree,
         params.hostId
       )
@@ -30,7 +30,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
         runtime,
         params.worktree,
         hostId,
-        () => runtime.resolveWorktreeRemovalTarget(params.worktree, hostId),
+        () => runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, hostId),
         (target, selectedHost) =>
           conditions
             ? guardedCleanup(
@@ -39,7 +39,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
                 `id:${target.id}`,
                 conditions,
                 (id, beforePtyStop) =>
-                  runtime.archiveManagedWorktree(`id:${id}`, {
+                  runtime.parts.workspaces.archiveManagedWorktree(`id:${id}`, {
                     hostId: selectedHost,
                     resolvedTarget: target,
                     beforePtyStop
@@ -48,7 +48,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
                 context,
                 target.instanceId ?? target.registered?.instanceId
               )
-            : runtime.archiveManagedWorktree(`id:${target.id}`, {
+            : runtime.parts.workspaces.archiveManagedWorktree(`id:${target.id}`, {
                 ...(selectedHost ? { hostId: selectedHost } : {}),
                 resolvedTarget: target
               }),
@@ -64,12 +64,12 @@ export const WORKTREE_ARCHIVE_METHODS = [
     params: WorktreeRestore,
     handler: async (params, { runtime }) => {
       const hostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
+        () => runtime.parts.catalog.listRepos(),
         params.worktree,
         params.hostId
       )
       return queueWorkspaceRestore(runtime, params.worktree, hostId, () =>
-        runtime.restoreArchivedWorktree(params.worktree, {
+        runtime.parts.workspaces.restoreArchivedWorktree(params.worktree, {
           ...(hostId ? { hostId } : {}),
           ...(params.setupDecision ? { setupDecision: params.setupDecision } : {})
         })

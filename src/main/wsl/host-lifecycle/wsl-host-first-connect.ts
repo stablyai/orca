@@ -5,11 +5,12 @@ import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-un
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import {
   WslDistroNotRunningError,
+  WslDistroStoppedInSetUpError,
   WslDistroUnverifiableConnectError,
   WslOrcadLaunchDeferredError
-} from '../orcad/wsl-orcad-connection-errors'
+} from '../orcad/connection/wsl-orcad-connection-errors'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
-import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
+import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
 import {
   offersSetAsideLeftovers,
   WslSetAsideRefusedError
@@ -25,7 +26,7 @@ import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-dow
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { RemoteInstallOutOfSpaceError } from '../../managed-server/install/remote-install-out-of-space'
 import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 const NODE_DOWNLOAD_REFUSAL = {
@@ -41,6 +42,9 @@ export function wslHostAddNotStartedRefusal(
   error: unknown,
   distro: string
 ): WslHostAddRefusal | null {
+  if (error instanceof WslDistroStoppedInSetUpError) {
+    return wslHostAddRefusal('distro-stopped', 'distroStoppedInSetUp', { distro })
+  }
   if (error instanceof WslDistroNotRunningError) {
     return wslHostAddRefusal('distro-stopped', 'distroStopped', { distro })
   }
@@ -66,7 +70,10 @@ export async function connectForWslHostAdd(
 ): Promise<{ connection: WslOrcadConnection } | WslHostAddRefusal> {
   let connection: WslOrcadConnection
   try {
-    connection = await connector.connect(distro, options)
+    connection = await connector.connect(distro, {
+      ...options,
+      ...(options.noBoot ? {} : { endOnStop: true })
+    })
   } catch (error) {
     // Before the abandon, which lets the distro stop.
     const stillWanted = (): boolean => lateRefusal() === null

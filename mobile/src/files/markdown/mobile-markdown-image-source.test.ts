@@ -23,7 +23,9 @@ describe('loadMarkdownPreviewImage', () => {
   it.each([
     ['logo.svg', 'docs/logo.svg'],
     ['/assets/logo.svg', 'assets/logo.svg'],
-    ['/assets/100%/hash%23literal.svg#L1', 'assets/100%/hash#literal.svg']
+    ['/assets/100%/hash%23literal.svg#L1', 'assets/100%/hash#literal.svg'],
+    ['/docs/C#/logo.svg#gh-dark-mode-only', 'docs/C#/logo.svg'],
+    ['assets/step#1.svg?v=1', 'docs/assets/step#1.svg']
   ])('reads %s from %s', async (href, relativePath) => {
     const host = svgHost()
     const image = await loadMarkdownPreviewImage(host.client, 'wt', 'docs/guide.md', href)

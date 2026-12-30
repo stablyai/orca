@@ -5,9 +5,9 @@ import {
   canonicalWorktreePath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
-import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { getPathOps } from './worktree-removal-home-guard'
 
 /** Matches the background removal fs concurrency, so identity checks never hold more than two native calls. */

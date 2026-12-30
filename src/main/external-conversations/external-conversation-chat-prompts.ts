@@ -1,5 +1,8 @@
 // A linked chat's pending approval or question as the connector shows it, and an answer pressed there.
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import {
+  isLocalGroupChatSource,
+  type ExternalConversationLink
+} from '#shared/connectors/external-conversation-link'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type {
   AgentJournalQuestion,
@@ -15,6 +18,8 @@ import {
   agentSessionPromptQuestions
 } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
+import { cutPromptText } from './cut-prompt-text'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
@@ -57,8 +62,7 @@ function buttonQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nu
 }
 
 // Their typed answers are read on this host; other apps' in the cloud.
-const typesHere = ({ source }: ExternalConversationLink): boolean =>
-  source === 'telegram' || source === 'lark'
+const typesHere = ({ source }: ExternalConversationLink): boolean => isLocalGroupChatSource(source)
 
 /** One question answered with typed words, exactly as typed: "1, 3" is the agent's to understand. */
 function replyQuestion(
@@ -98,19 +102,6 @@ function questionText(item: AgentJournalRenderItem, numbered: boolean): string {
   )
 }
 
-function clipPromptText(text: string): string {
-  let result = ''
-  let bytes = 0
-  for (const char of text) {
-    bytes += Buffer.byteLength(char)
-    if (bytes > CONNECTOR_PROMPT_LIMITS.maxTextBytes) {
-      break
-    }
-    result += char
-  }
-  return result
-}
-
 // Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
 const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 
@@ -122,7 +113,8 @@ export function pendingChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink
 ): PendingPrompt | null {
-  const item = pendingItem(chat, link)
+  // Before any of its text is cut; an answer is read from the item itself.
+  const item = redactPostStrings(pendingItem(chat, link))
   if (!item) {
     return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
@@ -133,9 +125,9 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      // Buttons show only labels. GitHub's comment lists the meanings itself.
+      // Buttons show only labels. GitHub's comment and a plugin's chat list the meanings themselves.
       question:
-        link.source === 'github'
+        link.source === 'github' || link.source === 'plugin'
           ? question.question
           : fitOptionMeanings((room) =>
               [question.question, optionMeanings(question.options, room).join('\n')]
@@ -154,7 +146,7 @@ export function pendingChatPrompt(
   if (body.kind !== 'approval' || !tool) {
     const typed = replyQuestion(item, link) !== null
     const whole = questionText(item, typed)
-    const text = clipPromptText(whole)
+    const text = cutPromptText(whole, CONNECTOR_PROMPT_LIMITS.maxTextBytes)
     // Shown without words or cut off, it can't tell the chat what a message would answer.
     const byReply = typed && (!typesHere(link) || (text.trim() !== '' && text === whole))
     return {

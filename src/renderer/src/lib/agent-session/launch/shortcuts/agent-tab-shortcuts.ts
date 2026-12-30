@@ -92,7 +92,7 @@ export async function resolveDefaultAgentForWorktreeNewTab(
   const [{ detected: detectedAgentIds }, preferences] = await Promise.all([
     acquireAgentLaunchChoices(
       workspace,
-      () => loadDetectedAgentsForWorktree(getState(), worktreeId),
+      () => loadDetectedAgentsForWorktree(getState(), worktreeId, { wakeWslDistro: true }),
       undefined,
       false,
       getState

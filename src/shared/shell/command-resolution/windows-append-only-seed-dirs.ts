@@ -5,7 +5,9 @@ export function getWindowsPackageManagerBinDirectories(homePath: string): string
   return [
     join(homePath, 'AppData', 'Roaming', 'npm'),
     join(homePath, 'AppData', 'Local', 'pnpm'),
-    join(homePath, 'AppData', 'Local', 'Yarn', 'bin')
+    join(homePath, 'AppData', 'Local', 'Yarn', 'bin'),
+    // GitHub's Copilot CLI MSI.
+    join(homePath, 'AppData', 'Local', 'GitHubCopilotCLI')
   ]
 }
 

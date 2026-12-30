@@ -1,5 +1,5 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { isPathOutsideAllowedDirectoriesError } from '../../../shared/file-access/local-file-access'
+import { isPathOutsideAllowedDirectoriesError } from '#shared/file-access/local-file-access'
 import { resolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import {
   isDeviceNamespacePath,

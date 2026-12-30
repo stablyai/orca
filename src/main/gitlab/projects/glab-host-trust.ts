@@ -3,10 +3,13 @@ import {
   getGlabConfiguredHosts,
   getGlabHostWebLocations,
   getGlabKnownHosts,
+  glabRunKey,
+  knownHostsExecutionKey,
   refreshGlabKnownHosts,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
 import { hasStoredGlabLogin } from './glab-remote-host-login'
+import { rememberAuthorizedGlabProject } from './ssh-aliased-glab-hosts'
 import { normalizeGitLabHost, type ProjectRef } from './project-ref-parser'
 
 const GLAB_DEFAULT_HOST_TIMEOUT_MS = 5_000
@@ -173,5 +176,14 @@ export async function resolveAuthorizedGlabProjectRef(
     localGitOptions,
     { ...options, repoPath }
   )
-  return authorizedHost ? { ...projectRef, host: authorizedHost } : null
+  if (!authorizedHost) {
+    return null
+  }
+  const project = { ...projectRef, host: authorizedHost }
+  const runKey = glabRunKey(repoPath, connectionId, localGitOptions)
+  // A WSL path can run another glab than the one that authorized the host.
+  if (runKey === knownHostsExecutionKey(connectionId, localGitOptions)) {
+    rememberAuthorizedGlabProject(project, runKey)
+  }
+  return project
 }

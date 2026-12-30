@@ -75,7 +75,7 @@ async function checkSessions(
   attached: readonly RuntimeTerminalSummary[],
   dispatch?: string
 ): Promise<Reason | null> {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const key = worktreeIdentityKey(target.id)
   if (listClientUnsavedEditorWorktreeIds(runtime).has(target.id)) {
     return 'unsaved_changes'
@@ -173,7 +173,9 @@ export async function guardedCleanup<T>(
     if (callerInside) {
       return refuse('session_active')
     }
-    const row = await runtime.showManagedWorktree(selector, undefined, { matchFolders: true })
+    const row = await runtime.parts.catalog.showManagedWorktree(selector, undefined, {
+      matchFolders: true
+    })
     const folderId = folderIdOfSelector(row.id)
     const instance = row.instanceId ?? folderId
     const observedInstance = folderId ? cleanupGate.folderInstance(folderId, row.path) : instance
@@ -195,7 +197,7 @@ export async function guardedCleanup<T>(
     }
     release = cleanupGate.reserve(target)
     const revision = cleanupGate.revision(target)
-    const store = runtime.requireStore()
+    const store = runtime.parts.host.requireStore()
     const repo = store
       .getRepos()
       .find((r) => r.id === row.repoId && getRepoExecutionHostId(r) === target.host)
@@ -210,7 +212,7 @@ export async function guardedCleanup<T>(
       if (pendingWorktreeRemovals.has(row.id) || pendingWorktreeRemovals.ownsCheckout(row.id)) {
         return refuse('removal_in_progress')
       }
-      const live = await runtime.showManagedWorktree(`id:${row.id}`, undefined, {
+      const live = await runtime.parts.catalog.showManagedWorktree(`id:${row.id}`, undefined, {
         matchFolders: true
       })
       if (
@@ -313,8 +315,8 @@ async function checkIdle(
   p: CleanupConditions,
   refuse: (reason: Reason) => never
 ) {
-  const store = runtime.requireStore()
-  const provider = runtime.getLocalProvider()
+  const store = runtime.parts.host.requireStore()
+  const provider = runtime.parts.host.getLocalProvider()
   if (!provider) {
     return refuse('ownership_unverifiable')
   }

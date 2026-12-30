@@ -17,10 +17,10 @@ import {
   type UnconfirmedStartDelivery
 } from './unconfirmed-start-evidence'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
-import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
-import type { RuntimeTerminalRead } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalPromptSubmitHold } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
+import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalPromptSubmitHold } from '#shared/terminal/runtime/runtime-terminal-send-contract'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 
 export type UnconfirmedWorkerStartReporterHost = {
   reportDeps: WorkerTurnStopReportDeps

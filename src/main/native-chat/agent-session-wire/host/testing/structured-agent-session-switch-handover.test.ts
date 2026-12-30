@@ -1,4 +1,16 @@
+import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { createBotDefaultTargetResolver } from '../../../../bots/chats/bot-provider-switch-sync'
+import { offersOpenCodeProviders } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
+import { CODEX_STRUCTURED_AGENT } from '../../../../codex/structured/launch/codex-structured-agent-definition'
+import {
+  replacementOpenCodeHome,
+  stopOpenCodeChats
+} from '../../../../opencode/accounts/opencode-account-removal'
+import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
@@ -129,6 +141,57 @@ describe('send-bound in-chat switching at handover', () => {
       'Claude inspected auth.ts.'
     )
     expect(await listDividers(current)).toHaveLength(1)
+  })
+
+  it('hands over again only when the accepted switch prompt is removed', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'The project is Marigold.', 'turn-1')
+    await current.settleAccepted(first, 'first')
+    const switched = await current.workingSend({ targetSelection: { agent: 'codex' } })
+    await current.settleAccepted(switched, 'switched')
+    const fence = current.store.getConversation(SESSION)!.currentFence
+    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    const later = await current.workingSend({ fence })
+    await current.settleAccepted(later, 'later')
+    await journal.appendTombstone({ provider: 'orca', clientMessageId: later }, { fence })
+    const replacement = await current.workingSend({ fence })
+    expect(dispatchedText(current.dispatch.mock.calls.at(-1)!)).not.toContain('Marigold')
+    await current.settleAccepted(replacement, 'replacement')
+    for (const clientMessageId of [replacement, switched]) {
+      await journal.appendTombstone({ provider: 'orca', clientMessageId }, { fence })
+    }
+    await current.workingSend({ fence })
+    expect(dispatchedText(current.dispatch.mock.calls.at(-1)!)).toContain(
+      'The project is Marigold.'
+    )
+  })
+
+  it('gives the new agent a message stopped before the switch once', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'Claude inspected auth.ts.', 'turn-1')
+    await current.settleAccepted(first, 'first')
+    const sent = current.dispatch.mock.calls.length
+    const stopped = current.send('milk, eggs, bread', undefined, {
+      imagePath: '/private-fixture/list.png'
+    })
+    expect(await stopped.result).toMatchObject({ ok: true })
+    expect(await current.stop()).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await current.submission(stopped.id))?.dispatchState).toBe('rejected')
+    )
+    expect(current.dispatch.mock.calls).toHaveLength(sent)
+
+    const next = current.send('Continue on Codex', undefined, {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(sent + 1))
+    const text = dispatchedText(current.dispatch.mock.calls[sent]!)
+    expect(text).toContain('Claude inspected auth.ts.')
+    expect(text.split('milk, eggs, bread')).toHaveLength(2)
+    expect(text.split('[image] /private-fixture/list.png')).toHaveLength(2)
   })
 
   it('5. Send all splits a batch where the target agent changes and switches between runs', async () => {
@@ -339,3 +402,160 @@ async function sendAllWithRun0Failing(current: QueuedMessageTestRig): Promise<vo
   })
   expect(sentAll).toMatchObject({ ok: true, value: { clientMessageId } })
 }
+
+describe('OpenCode account removal', () => {
+  const id = '7c701342-5a86-4fb3-b1c8-2724337cdcec'
+  const system = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
+  const original = { kind: 'opencode', locator: { kind: 'managed', managedProfileId: id } } as const
+  async function openChat(model?: string, fromCodex = false) {
+    const accounts = ['other', 'fake'].map((label) => ({
+      id: crypto.randomUUID(),
+      label,
+      integrations: [label],
+      createdAt: 1
+    }))
+
+    const definition = acpStructuredAgentDefinition(acpLaunchSpecFor('opencode')!)
+    const agents = structuredAgentsDeclaringNothing([definition, CODEX_STRUCTURED_AGENT])
+    agents.definition('opencode')!.restingOptions = definition.restingOptions
+    const current = await createRig({
+      reportsModel: model,
+      readOptions: async () => ({
+        models: model ? [{ id: model, label: 'Fake M', isDefault: true, efforts: [] }] : [],
+        current: { model }
+      }),
+      attach: fromCodex
+        ? { provider: 'codex', agent: 'codex', providerHandle: undefined, accountHome: codexHome }
+        : {
+            provider: 'opencode',
+            agent: 'opencode',
+            providerHandle: undefined,
+            accountHome: original
+          },
+      hostDeps: {
+        agents,
+        resolveSwitchAccountHome: async (agent, record, _mode, picked) =>
+          agent === 'codex'
+            ? codexHome
+            : record.provider === 'codex'
+              ? original
+              : replacementOpenCodeHome({}, picked, record.accountHome, {
+                  list: () => ({ accounts, activeAccountId: accounts[0]!.id }),
+                  environmentForAccount: () => ({})
+                })
+      }
+    })
+    const remove = async () => {
+      await stopOpenCodeChats(id, ['fake', 'other'], current.host)
+      current.host.deps.openCodeProfileStatus = ({ accountHome: home }) =>
+        'locator' in home && home.locator.kind === 'managed'
+          ? home.locator.managedProfileId === id
+            ? 'removed'
+            : 'present'
+          : undefined
+    }
+    return { current, remove, accounts }
+  }
+
+  it('keeps a worker on the default model when its next task moves to a compatible login', async () => {
+    const { current, remove, accounts } = await openChat('fake/m')
+    const first = current.send('Remember the blue folder')
+    await first.result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    await current.settleAccepted(first.id, 'first')
+    expect(current.store.getRecord(SESSION)?.options?.model).toBeUndefined()
+    // A held file blocks the first removal after the chat has stopped.
+    await stopOpenCodeChats(id, ['fake', 'other'], current.host)
+    await remove()
+    expect(current.store.getRecord(SESSION)?.options?.model).toBeUndefined()
+    current.host.deps.hasOpenDispatch = () => true
+    await current.workingSend({
+      internal: true,
+      fence: current.store.getRecord(SESSION)!.lease.runtimeFence
+    })
+    expect(current.store.getRecord(SESSION)?.accountHome).toMatchObject({
+      locator: { managedProfileId: accounts[1]!.id }
+    })
+    expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBeUndefined()
+    expect(current.setOption.mock.calls.some(([pick]) => pick.key === 'model')).toBe(false)
+    expect(await listDividers(current)).toHaveLength(0)
+    expect(dispatchedText(current.dispatch.mock.calls[1]!)).toContain('Remember the blue folder')
+  })
+
+  it('needs one login covering all providers for a saved chat with no known model', async () => {
+    const { current, remove, accounts } = await openChat()
+    const required = ['fake', 'other']
+    expect(accounts.some((a) => offersOpenCodeProviders(a.integrations, required))).toBe(false)
+    accounts[1]!.integrations.push('other')
+    expect(offersOpenCodeProviders(accounts[1]!.integrations, required)).toBe(true)
+    await remove()
+    await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+    expect(current.store.getRecord(SESSION)?.accountHome).toMatchObject({
+      locator: { managedProfileId: accounts[1]!.id, requiredIntegrations: ['fake', 'other'] }
+    })
+  })
+
+  it.each(['dismissed', 'confirmed'])(
+    'keeps the %s Home Chat choice through login recovery',
+    async (choice) => {
+      const confirmed = choice === 'confirmed'
+      const { current, remove } = await openChat(undefined, confirmed)
+      const bot = makeTestBot({
+        agent: 'codex',
+        chatAgent: confirmed ? 'codex' : 'opencode',
+        chatSessionId: SESSION
+      })
+      current.host.deps.resolveDefaultTargetSelection = createBotDefaultTargetResolver({
+        botOfRecord: () => bot,
+        getSettings: () => undefined
+      })
+      const key = botHomeSwitchKey(bot, 'opencode')
+      const targetSelection = confirmed ? { agent: 'opencode' as const } : null
+      const expected = confirmed ? { confirmedHomeKey: key } : { defaultSwitchDismissedAt: 10 }
+      current.host.deps.onProviderSwitched = Object.assign(() => {}, {
+        ownerHomeSwitchKey: () => key
+      })
+      await current.store.updateRecord(SESSION, {
+        kind: 'staged-target-selection',
+        targetSelection,
+        ...(confirmed ? { confirmedHomeKey: key } : { dismissedAt: 10 }),
+        now: 10
+      })
+      await current.workingSend({ targetSelection: targetSelection ?? undefined })
+      expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+      expect(current.store.getRecord(SESSION)).toMatchObject(expected)
+      await remove()
+      await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+      expect(current.store.getRecord(SESSION)).toMatchObject({
+        provider: 'opencode',
+        accountHome: system,
+        ...expected
+      })
+      expect(await listDividers(current)).toHaveLength(0)
+    }
+  )
+
+  it('keeps a chosen default agent when removal interrupts the previous agent', async () => {
+    const { current, remove } = await openChat()
+    await current.workingSend()
+    await remove()
+    expect(current.store.getRecord(SESSION)?.lease.claimStatus).toBe('released')
+    current.host.deps.resolveDefaultTargetSelection = () => ({ agent: 'codex' })
+    const lookup = vi.spyOn(current.host.deps, 'resolveSwitchAccountHome')
+    await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+    expect(current.store.getRecord(SESSION)?.accountHome).toEqual(codexHome)
+    expect(lookup.mock.calls.map(([agent]) => agent)).not.toContain('opencode')
+  })
+
+  it('stops a running answer before allowing the account files to be deleted', async () => {
+    const { current, remove } = await openChat()
+    await current.workingSend()
+    await remove()
+    expect(current.store.getRecord(SESSION)?.lease).toMatchObject({
+      ownerProcess: null,
+      claimStatus: 'released'
+    })
+    await current.workingSend({ fence: current.store.getRecord(SESSION)!.lease.runtimeFence })
+    expect(current.store.getRecord(SESSION)?.accountHome).toEqual(system)
+  })
+})

@@ -1,6 +1,6 @@
 import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 // Bounded so a folder with thousands of children doesn't open thousands of stats at once.
 const GIT_MARKER_STAT_CONCURRENCY = 16

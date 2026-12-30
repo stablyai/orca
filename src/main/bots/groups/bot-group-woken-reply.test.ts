@@ -2,14 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { botGroupRoomTimeline } from '../../../shared/bots/groups/bot-group-room-order'
-import { botGroupTurnChain } from '../../../shared/bots/groups/bot-group-turn-chain.test-fixture'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
+import { botGroupTurnChain } from '#shared/bots/groups/bot-group-turn-chain.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
@@ -87,10 +87,17 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime: OrcaRuntimeService = Object.assign(Object.create(null), {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDbForReceipts: () => db,
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-    notifyBotGroupsChanged: () => {}
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS }
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDbForReceipts: () => db
+      },
+      window: { windowOwnership: { isFrozenForQuit: () => false } }
+    }
   })
   const groups = runtimeBotGroups(runtime)
   const group: BotGroup = {

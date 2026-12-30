@@ -17,6 +17,7 @@ import {
   getClientForEnvironment,
   requireActiveEnvironmentOrNull
 } from '../../runtime/client/web-runtime-session'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Paired server accounts snapshots already carry usage; share that stream instead of polling providers here.
 
@@ -28,7 +29,7 @@ export function fetchAccountsSnapshot(
   refreshProvider?: ExplicitUsageRefreshProvider,
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<ProviderAccountsSnapshot> {
-  return callRuntimeResult<ProviderAccountsSnapshot>(
+  return callRuntimeResult<RpcResultByMethod['accounts.list']>(
     'accounts.list',
     {
       refreshUsage,
@@ -309,10 +310,6 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     // Why: redemption is desktop-only; report the safe no-credit outcome with the server's usage.
     consumeCodexResetCredit: async () => ({
       outcome: 'noCredit',
-      state: await readRateLimits(false)
-    }),
-    useClaudeResetGrant: async () => ({
-      outcome: 'ineligible',
       state: await readRateLimits(false)
     }),
     refreshClaudeForTarget: refreshClaudeRateLimits,

@@ -52,7 +52,7 @@ export async function removeApprovedNestedWorktrees(args: {
   }
   const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
   assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
-  context.runtime.assertNoLiveChildWorker(
+  context.runtime.parts.workspaces.assertNoLiveChildWorker(
     plan.map((entry) => composeWorktreeId(repo.id, entry.path)),
     hostId
   )

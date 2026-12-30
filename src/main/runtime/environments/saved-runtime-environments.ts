@@ -19,6 +19,7 @@ import {
   advanceRuntimeEnvironmentTransportGeneration,
   onRuntimeEnvironmentTransportGenerationRetired
 } from './connections/runtime-environment-transport-generation'
+import { setSharedControlSshTunnelPreparation } from './connections/runtime-environment-shared-control-policy'
 import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
 import { answersTeammateViewHere } from './teammate-view/teammate-view-channel'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
@@ -218,6 +219,11 @@ export async function startSavedRuntimeEnvironments(
     },
     connectRequested: (environmentId) =>
       forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)
+  })
+  setSharedControlSshTunnelPreparation(async (environmentId) => {
+    const { reopenSshTunnelBeforeControlDial } =
+      await import('./managed-orcad/runtime-environment-control-tunnel')
+    await reopenSshTunnelBeforeControlDial(getUserDataPath(), environmentId)
   })
   const launchReady = (async () => {
     await hostInitialization

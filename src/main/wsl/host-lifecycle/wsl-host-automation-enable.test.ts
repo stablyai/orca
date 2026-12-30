@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import type { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { enableWslHostAutomations } from './wsl-host-automation-enable'
 
 const host = vi.hoisted(() => ({ servers: [''], enabled: false }))
@@ -11,10 +11,10 @@ vi.mock('./wsl-host-service-instance', () => ({
     ensureForRuntimeCall: async () => {}
   })
 }))
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: async () => ({ id: 'wsl:Ubuntu', runtimeId: 'stopped-server' })
 }))
-vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', () => ({
+vi.mock('#shared/remote-runtime/host-catalog/runtime-environments', () => ({
   getPreferredPairingOffer: () => ({
     v: 2,
     endpoint: 'ws://127.0.0.1:6768',
@@ -22,7 +22,7 @@ vi.mock('../../../shared/remote-runtime/host-catalog/runtime-environments', () =
     publicKeyB64: Buffer.alloc(32, 7).toString('base64')
   })
 }))
-vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket', () => ({
+vi.mock('#shared/remote-runtime/requests/remote-runtime-request-socket', () => ({
   sendRemoteRuntimeRequestOnSocket: async (
     ...[, method, , , , validateStatus]: Parameters<typeof sendRemoteRuntimeRequestOnSocket>
   ) => {

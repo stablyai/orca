@@ -4,14 +4,14 @@ import type {
   WsOutboundEnqueueOptions,
   WsOutboundEnqueueResult,
   WsOutboundQueuePriority
-} from '../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+} from '#shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   encodeLaneClose,
   encodeLaneMessage,
   LaneMessageAssembler,
   type LaneFrame
-} from '../../../../shared/remote-runtime/protocol/relay-link-lanes'
-import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../shared/remote-runtime/remote-runtime-memory-limits'
+} from '#shared/remote-runtime/protocol/relay-link-lanes'
+import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
 
 /** The carrying link's sealed channel. A send is null once that link can't take one. */
 export type LaneLink = {

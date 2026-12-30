@@ -2,7 +2,7 @@ import type {
   RuntimeTerminalPromptDelivery,
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
-} from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
   AgentPromptAftermath,
   AgentStatusReport

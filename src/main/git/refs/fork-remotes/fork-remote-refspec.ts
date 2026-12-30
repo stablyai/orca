@@ -142,7 +142,7 @@ export async function clearForkRemoteFetchRefspec(
   repoPath: string,
   remoteName: string
 ): Promise<void> {
-  await execGit(['config', '--unset-all', `remote.${remoteName}.fetch`], repoPath).catch(() => {})
+  await execGit(['config', '--unset-all', `remote.${remoteName}.fetch`], repoPath)
 }
 
 /** Prune refs outside kept branch prefixes, preserving HEAD and anything the narrow refspec would fetch again. */

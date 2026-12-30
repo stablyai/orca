@@ -46,7 +46,7 @@ export type RestoreArchivedWorktreeResult = {
 
 export type ArchiveManagedWorktreeOptions = Pick<
   RemoveManagedWorktreeOptions,
-  'hostId' | 'resolvedTarget' | 'beforePtyStop'
+  'hostId' | 'resolvedTarget' | 'beforePtyStop' | 'afterPtyStop'
 >
 
 export type RestoreArchivedWorktreeOptions = { hostId?: string; setupDecision?: SetupDecision }
@@ -107,10 +107,9 @@ export class RuntimeWorkspaceArchive {
         resolveArchivableCheckout,
         unmarkArchiveIfCheckoutRemains
       } = await import('./workspace-archive-checkout')
-      const { hostId } = await resolveArchivableCheckout(store, target, requiredHostId)
+      const checkout = await resolveArchivableCheckout(store, target, requiredHostId)
+      const { hostId } = checkout
       let warning: string | undefined
-      let keptOutcome = false
-      let marked = false
       try {
         const removal = await this.host.removeManagedWorktree(`id:${target.id}`, {
           archive: {
@@ -118,12 +117,9 @@ export class RuntimeWorkspaceArchive {
               markWorktreeCheckoutArchived(
                 store,
                 target.id,
-                hostId,
+                checkout,
                 worktree,
-                options.beforePtyStop,
-                () => {
-                  marked = true
-                }
+                options.beforePtyStop
               )
           },
           runHooks: true,
@@ -131,25 +127,21 @@ export class RuntimeWorkspaceArchive {
           waitForBackgroundRemoval: true,
           resolvedTarget: target,
           ...(options.hostId ? { hostId: options.hostId } : {}),
-          beforePtyStop: options.beforePtyStop
+          beforePtyStop: options.beforePtyStop,
+          afterPtyStop: options.afterPtyStop
         })
         if (removal.replacementCheckoutAtPath) {
-          keptOutcome = true
           throw new Error(
             keptCheckoutCertainty(removal) === 'unconfirmed'
               ? "Couldn't check with Git, so archiving didn't finish."
-              : 'A replacement checkout appeared at this path, so the workspace was not archived.'
+              : "A replacement checkout appeared at this path. Orca couldn't confirm whether the workspace was archived."
           )
         }
         warning = removal.warning
       } catch (error) {
-        // A kept outcome means the archive didn't finish; roll back regardless of certainty.
-        if (marked) {
-          await unmarkArchiveIfCheckoutRemains(store, target, hostId, {
-            recheck: options.beforePtyStop,
-            checkoutKnownPresent: keptOutcome
-          })
-        }
+        await unmarkArchiveIfCheckoutRemains(store, target, checkout, {
+          recheck: options.beforePtyStop
+        })
         throw error
       }
       const archived = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout

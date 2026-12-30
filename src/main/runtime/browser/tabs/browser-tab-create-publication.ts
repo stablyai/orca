@@ -6,7 +6,7 @@ import {
   navigationTargetsHost,
   resolveRuntimeNavigationTarget,
   type RuntimeNavigationTarget
-} from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+} from '#shared/remote-runtime/session-graph/runtime-navigation'
 
 type BrowserTabCreatePlacementKind = 'client' | 'offscreen' | 'renderer'
 

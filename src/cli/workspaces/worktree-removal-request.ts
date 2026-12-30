@@ -1,6 +1,5 @@
 import type { CleanupConditions } from '#shared/rpc-contract/workspaces/cleanup-preconditions'
 import { requireCleanupCapability, separateCleanupSocketRefusal } from './cleanup-conditions'
-import { z } from 'zod'
 import {
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
@@ -54,14 +53,13 @@ export async function requestWorktreeRemoval(
           if (request.preconditions) {
             requireCleanupCapability(raw, [WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY])
           }
-          const parsed = BranchPolicyStatus.safeParse(raw)
-          if (!parsed.success) {
+          const capabilities = parseBranchPolicyCapabilities(raw)
+          if (capabilities === null) {
             throw new RuntimeClientError(
               'invalid_runtime_response',
               'The Orca host returned an invalid status response.'
             )
           }
-          const capabilities = parsed.data.capabilities ?? []
           if (
             caller &&
             !capabilities.includes(WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY)
@@ -95,4 +93,23 @@ export async function requestWorktreeRemoval(
   }
 }
 
-const BranchPolicyStatus = z.object({ capabilities: z.array(z.string()).optional() })
+function parseBranchPolicyCapabilities(raw: unknown): readonly string[] | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null
+  }
+  if (!('capabilities' in raw) || raw.capabilities === undefined) {
+    return []
+  }
+  if (!Array.isArray(raw.capabilities)) {
+    return null
+  }
+  const result: string[] = []
+  for (let i = 0; i < raw.capabilities.length; i += 1) {
+    const entry: unknown = raw.capabilities[i]
+    if (typeof entry !== 'string') {
+      return null
+    }
+    result.push(entry)
+  }
+  return result
+}

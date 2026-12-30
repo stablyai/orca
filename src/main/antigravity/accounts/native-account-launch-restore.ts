@@ -94,17 +94,6 @@ function logNativeAccountMismatch(
   })
 }
 
-async function nativeLoginStillMatches(
-  readWithoutPrompt: () => Promise<AntigravityQuietRead>,
-  contents: string,
-  fingerprint: string | null
-): Promise<boolean> {
-  const after = await readWithoutPrompt()
-  if ('credential' in after) {
-    return after.credential?.contents === contents
-  }
-  return fingerprint !== null ? after.fingerprint === fingerprint : true
-}
 async function saveUnsavedNativeLogin(
   deps: AntigravityLaunchPrepareDeps,
   current: AntigravityNativeCredential,
@@ -129,31 +118,6 @@ async function saveUnsavedNativeLogin(
   return saved.savedId
     ? { status: 'saved', vault: saved.vault, current: saved.current, savedId: saved.savedId }
     : { status: 'unidentified' }
-}
-
-async function adoptSavedNativeLogin(
-  deps: AntigravityLaunchPrepareDeps,
-  current: AntigravityNativeCredential,
-  fingerprint: string | null,
-  replacing: string
-) {
-  if (
-    deps.readWithoutPrompt &&
-    !(await nativeLoginStillMatches(deps.readWithoutPrompt, current.contents, fingerprint))
-  ) {
-    return { status: 'changed' as const }
-  }
-  const latest = await deps.store.read()
-  const resolved = deps.resolveLogin(latest.accounts, current)
-  if (resolved.status !== 'match') {
-    return resolved.status === 'ambiguous'
-      ? { status: 'ambiguous' as const }
-      : { status: 'missing' as const }
-  }
-  const saved = await deps.saveCurrentLogin(latest, current, replacing)
-  return saved.savedId
-    ? { status: 'adopted' as const, ...saved, savedId: saved.savedId }
-    : { status: 'missing' as const }
 }
 
 export async function prepareAntigravityLoginForLaunch(
@@ -257,18 +221,12 @@ async function prepareLogin(
       return finalizeAdoptedLogin(deps, saved, fingerprint, warn, 'saved-and-launched-native')
     }
     if (resolved.status === 'match' && !deps.launchRestore.mayHaveDrifted(resolved.account.id)) {
-      const holder = resolved.account
+      deps.launchRestore.onLoginObserved?.(resolved.account.id, observedAt)
+      warn(quiet ? 'skipped-quiet-external' : 'kept-selection-external-native')
       if (quiet) {
-        deps.launchRestore.onLoginObserved?.(holder.id, observedAt)
-        warn('skipped-quiet-external')
         return null
       }
-      const adopted = await adoptSavedNativeLogin(deps, current, fingerprint, selected.id)
-      if (adopted.status !== 'adopted') {
-        warn(`blocked-${adopted.status}`)
-        throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
-      }
-      return finalizeAdoptedLogin(deps, adopted, fingerprint, warn, 'adopted-saved-native')
+      throw new Error(ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED)
     }
     delete seen.login
     const sw = openSwitchTracker(deps.launchRestore, selected.id, outerSwitch)

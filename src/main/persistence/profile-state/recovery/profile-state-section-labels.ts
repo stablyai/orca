@@ -1,7 +1,11 @@
 // @protected-copy — Labels appear in native profile-recovery dialogs.
+import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
+
 export type ProfileStateSectionLabelTranslate = (key: string, englishFallback: string) => string
 
 const englishLabel: ProfileStateSectionLabelTranslate = (_key, englishFallback) => englishFallback
+
+const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
 
 function sectionLabel(domain: string, translate: ProfileStateSectionLabelTranslate): string {
   switch (domain) {
@@ -27,6 +31,8 @@ function sectionLabel(domain: string, translate: ProfileStateSectionLabelTransla
       return translate('profileState.section.settings', 'Settings')
     case 'ui':
       return translate('profileState.section.windowLayout', 'Window layout')
+    case LOCAL_SESSION_DOMAIN:
+    case HOST_SESSION_DOMAIN:
     case 'remoteLayoutSnapshots':
       return translate('profileState.section.openTabs', 'Open tabs and terminals')
     case 'sshTargets':

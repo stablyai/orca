@@ -252,7 +252,7 @@ async function performLocalWorktreeCreate(
   })
 
   // Startup resolves the new id before lifecycle notifications invalidate runtime caches.
-  runtime.invalidateWorktreeCatalog(repo.id)
+  runtime.parts.catalog.invalidateWorktreeCatalog(repo.id)
   const stagedStartup = await startLocalCreateTerminals(create, worktree, preparedSetup)
 
   extendOrcaWorktreeSettle(repo.id)

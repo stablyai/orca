@@ -1,5 +1,5 @@
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../../shared/shell/launch/shell-argument-quoting'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 
 /** Starts a new worker where a finished one ran; it never carries that worker's --terminal. */
 export function replacementWorkerCommand(args: {

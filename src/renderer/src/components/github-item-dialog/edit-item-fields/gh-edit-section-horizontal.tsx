@@ -143,14 +143,14 @@ export function GHEditSectionHorizontal({
           menu={
             hasAttachedWorkspace || hasReachableBot ? (
               <>
-                {hasReachableBot ? (
-                  <SendToBotMenuItem target={githubSendTarget(item, 'detail')} />
-                ) : null}
                 {hasAttachedWorkspace ? (
                   <DropdownMenuItem onSelect={() => onUse(item)}>
                     <Plus className="size-4" />
                     {t('auto.components.GitHubItemDialog.36182aa57f', 'Start new workspace')}
                   </DropdownMenuItem>
+                ) : null}
+                {hasReachableBot ? (
+                  <SendToBotMenuItem target={githubSendTarget(item, 'detail')} />
                 ) : null}
               </>
             ) : null

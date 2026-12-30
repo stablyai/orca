@@ -20,6 +20,11 @@ export function isGrokBalanceExhausted(words: string | null | undefined, data?: 
     : status === 402 && BALANCE_SENTENCE.test(text)
 }
 
+/** Grok's code for a spent free allowance, which it puts in its 429's words. */
+export function isGrokFreeUsageExhausted(words: string | null | undefined): boolean {
+  return words?.includes('subscription:free-usage-exhausted') === true
+}
+
 const billingSchema = lazyZodSchema(() =>
   z.looseObject({ creditUsagePercent: z.number().finite() })
 )

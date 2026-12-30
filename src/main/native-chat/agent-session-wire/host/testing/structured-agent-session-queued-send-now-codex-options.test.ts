@@ -192,7 +192,6 @@ async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-ac
   if (approval) {
     current.adapter.runningPermissionMode = () => approval
   }
-  const dispatched = current.dispatch.mock.calls.length
   const operationId = hostTestOperationId()
   await createStructuredMailboxPointerHost().send({
     sessionId: SESSION,
@@ -214,7 +213,7 @@ async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-ac
     },
     stillOwed: () => true
   })
-  return { current, finish, operationId, dispatched }
+  return { current, finish, operationId }
 }
 
 it('steers orchestration mail into a turn on another speed than the chat', async () => {
@@ -232,18 +231,22 @@ it.each<{ differs: string; saved: Record<string, string>; approval?: 'full-acces
   { differs: 'Plan mode', saved: { serviceTier: 'priority', interactionMode: 'plan' } },
   {
     differs: 'approval mode',
-    saved: { serviceTier: 'priority' },
+    saved: { serviceTier: 'default' },
     approval: 'full-access'
   }
 ])(
   'holds orchestration mail for its own turn on the chat settings when $differs differs',
   async ({ saved, approval }) => {
-    const { current, finish, operationId, dispatched } = await mailDuringTurn(saved, approval)
+    const { current, finish, operationId } = await mailDuringTurn(saved, approval)
+    await current.host.queued.refresh.andDeliver(SESSION)
     await expectWaitingCard(current, operationId)
-    expect(current.dispatch.mock.calls).toHaveLength(dispatched)
 
     await finish()
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
-    expect(current.dispatch.mock.calls[dispatched]![0].executionOptions).toMatchObject(saved)
+    await eventually(async () =>
+      expect(await current.handoff(operationId)).toMatchObject({
+        options: saved,
+        handedOverAt: expect.any(Number)
+      })
+    )
   }
 )

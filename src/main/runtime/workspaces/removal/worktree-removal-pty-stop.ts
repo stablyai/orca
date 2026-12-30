@@ -15,11 +15,17 @@ export class WorktreeRemovalPtyStop {
 
   /** One removal's PTY stop; `beforePtyStop`, then `beforeCallerStop`, run last before the first stop. */
   stopFor(targetId: string, options: RemovalPtyStopOptions): RemovalPtyStop {
-    const { allowUnverifiedPtyStop = false, beforePtyStop, beforeCallerStop } = options
+    const {
+      allowUnverifiedPtyStop = false,
+      beforePtyStop,
+      afterPtyStop,
+      beforeCallerStop
+    } = options
     return (worktreeId = targetId, allow = allowUnverifiedPtyStop, accepted) =>
       this.stop(worktreeId, {
         allowUnverifiedStop: allow,
         beforePtyStop,
+        afterPtyStop,
         onStopped: options.onStopped,
         beforeCallerStop: bindCallerStop(beforeCallerStop, accepted)
       })
@@ -31,11 +37,13 @@ export class WorktreeRemovalPtyStop {
       connectionId?: string
       allowUnverifiedStop?: boolean
       beforePtyStop?: () => Promise<void>
+      afterPtyStop?: () => Promise<void>
       onStopped?: (count: number) => void
       beforeCallerStop?: () => Promise<void>
     } = {}
   ): Promise<void> {
-    const { connectionId, allowUnverifiedStop, beforePtyStop, beforeCallerStop } = options
+    const { connectionId, allowUnverifiedStop, beforePtyStop, afterPtyStop, beforeCallerStop } =
+      options
     // This process has no SSH PTY provider and cannot stop that host's terminals.
     const provider = connectionId ? null : this.host.getLocalProvider()
     if (!provider) {
@@ -69,5 +77,6 @@ export class WorktreeRemovalPtyStop {
         `[worktree-teardown] ${worktreeId} killed runtime=${teardownResult.runtimeStopped} provider=${teardownResult.providerStopped} registry=${teardownResult.registryStopped} structured=${structuredStopped}`
       )
     }
+    await afterPtyStop?.()
   }
 }

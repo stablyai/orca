@@ -119,6 +119,13 @@ export function keepUrlSuffix(
   return text.slice(suffix.length)
 }
 
+// A `%20` or other code marks a web address, not a file path.
+function hasEncodedLink(node: PhrasingContent): boolean {
+  return node.type === 'link'
+    ? /%[\da-f]{2}/i.test(plainText(node))
+    : 'children' in node && node.children.some(hasEncodedLink)
+}
+
 const PATH_FLANK = /[\w\\/]/
 
 // Keep a/__tests__/x.ts whole, but leave Markdown emphasis around a web address intact.
@@ -139,7 +146,7 @@ export function appendLiteralPath(
   const marker = tokens[opening]!.markup
   if (/[\\/]/.test(before) || (startsInUrl && /^[\\/]/.test(after))) {
     const literal = inner.nodes.map(plainText).join('')
-    if (!/\s|https?:\/\//i.test(literal)) {
+    if (!inner.nodes.some(hasEncodedLink) && !/\s|https?:\/\//i.test(literal)) {
       pushText(nodes, marker + literal + marker)
       return true
     }
@@ -212,6 +219,17 @@ function wwwNames(linkify: Linkify, source: string): Map<number, string> {
 
 export function configureProseLinkify(markdown: MarkdownIt): void {
   const { linkify } = markdown
+  // Without a scheme, GFM links only www. hosts and emails, whatever their ending; linkify-it lists a few.
+  linkify.onCompile = () => {
+    const { re } = linkify
+    const beforeHost = `(^|(?![\\\\./@_-])(?:[$+<=>^\`|\uff5c]|${re.src_ZPCc}))`
+    Object.assign(re, {
+      tpl_link_no_ip_fuzzy: `${beforeHost}((?=www\\.)${re.tpl_host_port_no_ip_fuzzy_strict}${re.src_path})`,
+      // Starting inside `billing=ops@`, `o'brien@` or `müller@` mails someone else; `icon@2x.png` and `C:\jo@acme.dev\a.md` are files.
+      tpl_email_fuzzy: `(^|[^\\w\u00c0-\u036f.+/\\\\&=$-])(?<!\\w[!#%'*?^{}~\u2019])([\\w.+-][\\w.+&-]*@(?![\\d.]+x\\.(?:png|jpe?g|webp|gif)\\b)(?:(?![\\w.-]*[$+=^\`|~])${re.tpl_host_fuzzy_strict}|(?:[\\w-]+\\.)+[\\w-]*[a-z](?![\\w\u00c0-\u024f-]|\\.(?!$|${re.src_ZPCc}))))`
+    })
+  }
+  linkify.tlds('[a-z]{2,63}', true)
   // An underscore at the end of a URL may close emphasis but cannot start it between links.
   markdown.inline.ruler2.before('balance_pairs', 'url-underscore', (state) => {
     let start = -1

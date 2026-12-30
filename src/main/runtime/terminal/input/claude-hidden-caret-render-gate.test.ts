@@ -5,8 +5,8 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   AGENT_PROMPT_BRACKETED_PASTE_END,
   AGENT_PROMPT_SUBMIT
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { isClaudePastedTextChipDraft } from '../../../../shared/agent-launch/startup/claude-pasted-text-chip'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import { isClaudePastedTextChipDraft } from '#shared/agent-launch/startup/claude-pasted-text-chip'
 
 const FIXTURES_DIR = join(__dirname, '../../__fixtures__')
 const readFixture = (name: string): string => readFileSync(join(FIXTURES_DIR, name), 'utf8')
@@ -37,7 +37,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const feed = (chunk: string): void => {
     runtime.parts.ingestion.onPtyData('pty-claude', chunk, Date.now())
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push({ data, at: Date.now() })
       if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {

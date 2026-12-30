@@ -10,12 +10,14 @@ export function readLocalImagePreview(
     connectionId?: string | null
   },
   access?: LocalFileAccess,
-  /** The same path under the repository root, which wins when the file exists. */
-  rootPath?: string | null
+  /** `rootPath` is the same path under the repository root, which wins when the file exists. */
+  { rootPath, isWanted }: { rootPath?: string | null; isWanted?: () => boolean } = {}
 ): Promise<RendererRuntimeFilePreviewResult> {
   if (rootPath) {
-    return readLocalImagePreview(rootPath, connectionId, runtimeContext, access).catch(() =>
-      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access)
+    const read = (path: string): Promise<RendererRuntimeFilePreviewResult> =>
+      readLocalImagePreview(path, connectionId, runtimeContext, access, { isWanted })
+    return read(rootPath).catch((error: unknown) =>
+      isWanted?.() === false ? Promise.reject(error) : read(absolutePath)
     )
   }
   try {
@@ -30,7 +32,7 @@ export function readLocalImagePreview(
       { ...runtimeContext, connectionId: runtimeContext.connectionId ?? connectionId ?? undefined },
       absolutePath,
       access,
-      { preferBinaryBytes: true }
+      { preferBinaryBytes: true, isWanted }
     )
   } catch (error) {
     return Promise.reject(error)

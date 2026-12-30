@@ -100,10 +100,28 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     await writeWorktreeFile('skipped.json')
     await writeWorktreeFile('assumed é.json')
     await rm(join(worktreePath, 'absent.json'))
+    // Sparse checkouts flag every excluded file, which must not crowd out the edits.
+    const blob = execFileSync('git', ['hash-object', 'same.json'], {
+      cwd: worktreePath,
+      encoding: 'utf8'
+    }).trim()
+    const excluded = Array.from({ length: 600 }, (_, index) => `excluded/${index}`)
+    execFileSync('git', ['update-index', '--index-info'], {
+      cwd: worktreePath,
+      input: excluded.map((path) => `100644 ${blob}\t${path}\n`).join('')
+    })
+    execFileSync('git', ['update-index', '--skip-worktree', '--stdin'], {
+      cwd: worktreePath,
+      input: excluded.join('\n')
+    })
 
     await expect(
       readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
-    ).resolves.toMatchObject({ paths: ['assumed é.json', 'skipped.json'], complete: true })
+    ).resolves.toMatchObject({
+      paths: ['assumed é.json', 'skipped.json'],
+      complete: true,
+      trackedEdits: true
+    })
   })
 
   it('keeps the deletion warning when Git cannot list the autostash that removal would lose', async () => {
@@ -116,7 +134,7 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
 
     await expect(
       readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
-    ).resolves.toMatchObject({ count: 0, complete: false })
+    ).resolves.toMatchObject({ count: 0, complete: false, trackedEdits: true })
   })
 
   it('names edits a paused rebase set aside, which leave git status clean', async () => {
@@ -142,7 +160,8 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     ).resolves.toMatchObject({
       count: 2,
       paths: ['tools/README.md', 'src/App/App.csproj'],
-      complete: true
+      complete: true,
+      trackedEdits: true
     })
   })
 })

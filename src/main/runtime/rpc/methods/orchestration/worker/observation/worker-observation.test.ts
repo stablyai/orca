@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RuntimeTerminalWait } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import '../../../../../orchestration/db/contract-constants'
 import '../../../../../orchestration/db/messages/mailbox-routing-page'
 import '../../../../../orchestration/db/dispatch-row-writer'
@@ -135,7 +135,7 @@ describe('starting worker terminal observation before handover binding', () => {
       (handle) =>
         handle === 'term_worker'
           ? {
-              runtimeId: runtime.getRuntimeId(),
+              runtimeId: runtime.parts.host.getRuntimeId(),
               terminalHandle: handle,
               ptyId: 'pty_worker',
               worktreeId: 'repo::worktree',
@@ -274,7 +274,7 @@ describe('starting worker terminal observation before handover binding', () => {
       taskId: 'task_second',
       homePeerFingerprint: 'other_home',
       protocolVersion: 3,
-      runtimeEpoch: runtime.getRuntimeId(),
+      runtimeEpoch: runtime.parts.host.getRuntimeId(),
       mutationReceipt: {
         callerFingerprint: 'other_home',
         requestId: 'attach_second_1',

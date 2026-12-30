@@ -1,10 +1,10 @@
-import { errorMessage } from '../../../shared/errors/error-message'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { errorMessage } from '#shared/errors/error-message'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import {
   WslDistroNotRunningError,
   WslOrcadLaunchDeferredError
-} from '../orcad/wsl-orcad-connection-errors'
+} from '../orcad/connection/wsl-orcad-connection-errors'
 import {
   OrcadManagedIdentityError,
   OrcadManagedPairingRejectedError

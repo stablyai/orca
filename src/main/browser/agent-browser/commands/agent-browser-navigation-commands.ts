@@ -241,6 +241,7 @@ export class AgentBrowserNavigationCommands {
             'Nothing to reload: this page never finished loading. Navigate to its URL instead.'
           )
         }
+        let timedOutBeforeCommit = false
         await new Promise<void>((resolve, reject) => {
           let settled = false
           let mainFrameCommitted = false
@@ -298,7 +299,10 @@ export class AgentBrowserNavigationCommands {
           wc.on('did-fail-load', onFail)
           wc.once('destroyed', finish)
           // Clear this timer on load to release WebContents and listeners promptly.
-          fallbackTimer = setTimeout(finish, 10_000)
+          fallbackTimer = setTimeout(() => {
+            timedOutBeforeCommit = !mainFrameCommitted
+            finish()
+          }, 10_000)
           if (typeof fallbackTimer.unref === 'function') {
             fallbackTimer.unref()
           }
@@ -324,6 +328,9 @@ export class AgentBrowserNavigationCommands {
             'browser_error',
             `Reload failed: ${loadError.description} (${loadError.code})`
           )
+        }
+        if (timedOutBeforeCommit) {
+          throw new BrowserError('browser_error', 'Reload timed out before the page responded')
         }
         return redactBrowserMetadata({ url: wc.getURL(), title: wc.getTitle() })
       }

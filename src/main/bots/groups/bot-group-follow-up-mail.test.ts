@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import type * as Timers from 'node:timers/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { narrowGroupMailBatch } from './bot-group-peer-requests'
@@ -55,7 +55,16 @@ function open() {
       { id: 'bot-1', name: 'Writer', avatar: null, agent: 'claude' }
     ]
   }
-  const runtime = { getOrchestrationDb: () => db, bots, notifyBotGroupsChanged: () => {} }
+  const runtime = {
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: bots
+      },
+      orchestration: { getOrchestrationDb: () => db },
+      window: { windowOwnership: { isFrozenForQuit: () => false } }
+    }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room reads and recovery only use the runtime ports above.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)
   return { store: groups.store, groups }

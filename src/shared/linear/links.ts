@@ -1,3 +1,4 @@
+import { soleLinkField } from '../text/link-in-text'
 import type { LinearIssue } from './issue-types'
 import type { LinearConnectionStatus, LinearWorkspace } from './workspace-types'
 
@@ -64,7 +65,7 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
   }
 
   try {
-    const parsed = new URL(trimmed)
+    const parsed = new URL(soleLinkField(trimmed))
     // Require web protocols: hostname-only checks accept file://linear.app and persist unsafe links.
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return null
@@ -95,9 +96,8 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
 }
 
 export function parseLinearIssueUrlIntent(input: string): LinearIssueUrlIntent | null {
-  const trimmed = input.trim()
   try {
-    const url = new URL(trimmed)
+    const url = new URL(soleLinkField(input))
     const pathMatch = /^\/([^/]+)\/issue\/([^/]+)(?:\/[^/]+)?\/?$/.exec(url.pathname)
     if (
       (url.protocol !== 'https:' && url.protocol !== 'http:') ||

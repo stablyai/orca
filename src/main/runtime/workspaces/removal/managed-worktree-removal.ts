@@ -141,7 +141,8 @@ export class ManagedWorktreeRemoval {
     removalTarget: RuntimeWorktreeRemovalTarget
   ) {
     const { force = false, runHooks = false, allowUnverifiedPtyStop = false } = options
-    const removalPolicy = { force, allowUnverifiedPtyStop }
+    const { keepCompanionChanges } = options
+    const removalPolicy = { force, allowUnverifiedPtyStop, keepCompanionChanges }
     const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
     const store = this.host.requireStore()
     const requestedHostId = parseExecutionHostId(options.hostId)?.id
@@ -347,6 +348,7 @@ export class ManagedWorktreeRemoval {
       isArchive: Boolean(options.archive),
       requireMissingCheckout: options.requireMissingCheckout,
       acquireWatcherRemoval: this.host.fileWatchers.acquireRemoval,
+      beforePrune: options.beforePtyStop,
       // Git prunes a missing checkout's registration before this teardown; a veto there would strand it.
       stopPtys: options.requireMissingCheckout
         ? this.host.ptyStopFor(removalTarget.id, { ...options, beforePtyStop: undefined })

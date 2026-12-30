@@ -240,7 +240,7 @@ async function listedOnceItsDriveIsBack(options: {
     exportRequestOf(
       {
         plan: planned.plan,
-        host: { environmentId: 'wsl:Ubuntu' }
+        host: { environmentId: 'wsl:Ubuntu', capabilities: [] }
       },
       'm1',
       now()

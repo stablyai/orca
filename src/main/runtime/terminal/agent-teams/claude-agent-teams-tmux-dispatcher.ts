@@ -5,7 +5,7 @@ import {
   tmuxPaneCommand,
   tmuxSendKeysText,
   tmuxValue
-} from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
+} from '#shared/agent-launch/startup/claude-agent-teams-tmux-compat'
 import { formatContext, removeTeamPane } from './claude-agent-teams-pane-layout'
 import {
   closeTeammatePane,

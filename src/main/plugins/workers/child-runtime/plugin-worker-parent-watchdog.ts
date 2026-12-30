@@ -6,6 +6,8 @@ export const PLUGIN_WORKER_PARENT_WATCHDOG_FD = 4
 
 // Cushion past the runtime's deactivate grace so a responsive worker exits cleanly before SIGKILL.
 const WATCHDOG_KILL_CUSHION_MS = 500
+// Leave scheduling headroom within the core's 2.5 s orphan limit.
+const BACKEND_KILL_CUSHION_MS = 200
 
 const WATCH_PARENT = `
 const { parentPort, workerData } = require('node:worker_threads')
@@ -15,8 +17,9 @@ const socket = new Socket({ fd: workerData.fd, readable: true, writable: false }
 socket.on('error', () => {})
 socket.once('close', () => {
   setTimeout(() => {
-    if (Atomics.load(shutdownStarted, 0) === 1) {
-      setTimeout(() => process.kill(process.pid, 'SIGKILL'), workerData.graceMs)
+    const shutdownGraceMs = Atomics.load(shutdownStarted, 0)
+    if (workerData.extendShutdown && shutdownGraceMs > 0) {
+      setTimeout(() => process.kill(process.pid, 'SIGKILL'), shutdownGraceMs)
       return
     }
     process.kill(process.pid, 'SIGKILL')
@@ -26,14 +29,15 @@ socket.resume()
 parentPort.postMessage('ready')
 `
 
-export type WindowsPluginWorkerParentWatchdog = {
+type PluginWorkerParentWatchdog = {
   ready: Promise<void>
-  markShutdownStarted: () => void
+  markShutdownStarted: (graceMs: number) => void
 }
 
-export function startWindowsPluginWorkerParentWatchdog(
-  onError: (error: unknown) => void
-): WindowsPluginWorkerParentWatchdog {
+export function startPluginWorkerParentWatchdog(
+  onError: (error: unknown) => void,
+  backend: boolean
+): PluginWorkerParentWatchdog {
   const shutdownStarted = new SharedArrayBuffer(4)
   const shutdownFlag = new Int32Array(shutdownStarted)
   // Watch a separate pipe so a blocked plugin cannot prevent the final kill.
@@ -49,7 +53,8 @@ export function startWindowsPluginWorkerParentWatchdog(
     workerData: {
       fd: PLUGIN_WORKER_PARENT_WATCHDOG_FD,
       graceMs: PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
-      cushionMs: WATCHDOG_KILL_CUSHION_MS,
+      cushionMs: backend ? BACKEND_KILL_CUSHION_MS : WATCHDOG_KILL_CUSHION_MS,
+      extendShutdown: !backend,
       shutdownStarted
     }
   })
@@ -73,8 +78,8 @@ export function startWindowsPluginWorkerParentWatchdog(
   })
   return {
     ready,
-    markShutdownStarted: () => {
-      Atomics.store(shutdownFlag, 0, 1)
+    markShutdownStarted: (graceMs) => {
+      Atomics.store(shutdownFlag, 0, graceMs)
     }
   }
 }

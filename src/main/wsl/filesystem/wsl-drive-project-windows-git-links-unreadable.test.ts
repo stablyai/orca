@@ -6,10 +6,10 @@ import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { readWorktreeLinks } from '../../ipc/wsl/wsl-drive-worktree-links'
 
 import { convertWslDriveProjectToWindowsGit } from './wsl-drive-project-windows-git'

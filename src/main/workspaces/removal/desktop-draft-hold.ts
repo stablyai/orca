@@ -12,7 +12,7 @@ export async function changeDraftHold(
   request: DraftRequest
 ): Promise<DraftReply> {
   const { worktreeId, proof, grant } = request
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const directory = store.getProfileStorageDirectory()
   if (!directory) {
     throw new Error('ownership_unverifiable')

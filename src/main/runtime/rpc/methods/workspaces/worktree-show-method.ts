@@ -14,7 +14,7 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
   params: WorktreeShow,
   handler: async (params, { runtime, clientKind, clientCapabilities }) => {
     const read = () =>
-      runtime.showManagedWorktree(params.worktree, undefined, {
+      runtime.parts.catalog.showManagedWorktree(params.worktree, params.hostId, {
         matchFolders: params.matchFolderWorkspaces === true
       })
     let before = cleanupGate.generation
@@ -74,7 +74,7 @@ export const WORKTREE_SHOW_METHOD = defineMethod({
         ...(stateRevision ? { stateRevision } : {})
       },
       ...(mobileFileRoot ? { mobileFileRoot } : {}),
-      ...(runtime.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
+      ...(runtime.parts.bots.readBotWorkspacePlace(worktree.id, worktree.hostId) !== null
         ? { botOwned: true as const }
         : {})
     }

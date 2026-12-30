@@ -320,7 +320,7 @@ it('retires an exited terminal tab after the guarded close recheck without stopp
   const { runtime, terminals, store, showInWindow } = await setupTerminals(1)
   const { ptyId, tabId } = terminals[0]!
   await showInWindow(tabId!)
-  runtime.terminalRunFacts.recordSpawnCommit({ id: ptyId! })
+  runtime.parts.records.terminalRunFacts.recordSpawnCommit({ id: ptyId! })
   await runtime.parts.exits.onPtyExit(ptyId!, 0)
   const tabs = () =>
     store.getWorkspaceSession().tabsByWorktree[WORKTREE_ID]?.map((tab) => tab.id) ?? []
