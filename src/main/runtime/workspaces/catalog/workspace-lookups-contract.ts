@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExpectedCheckoutIdentity } from '../../orchestration/workers/checkout-identity'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type { RepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
@@ -150,6 +151,8 @@ export type WorkspaceLookups = {
       wslUserAct?: boolean
       readOnly?: boolean
       reopensPane?: boolean
+      expectedCheckout?: ExpectedCheckoutIdentity
+      materializePushTarget?: boolean
     },
     resolvedWorktree?: ResolvedWorktree,
     resolvedFolder?: FolderWorkspace

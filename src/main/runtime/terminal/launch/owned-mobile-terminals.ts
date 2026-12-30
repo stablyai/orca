@@ -63,7 +63,10 @@ export class OwnedMobileTerminals {
     const { home, holder } = holderOfTabList(worktreeId)
     const workspace = await this.host.resolveLaunchScope(`id:${home}`, undefined, {
       wslUserAct: opts.wslUserAct === true,
-      reopensPane: opts.reopensPane
+      reopensPane: opts.reopensPane,
+      ...(opts.expectedCheckout
+        ? { expectedCheckout: opts.expectedCheckout, materializePushTarget: false }
+        : {})
     })
     if (
       opts.expectedCheckout &&

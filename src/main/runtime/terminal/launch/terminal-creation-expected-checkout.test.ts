@@ -568,9 +568,14 @@ describe('deferred push-target materialization ordering (#89648)', () => {
         mainStoresLayout: () => false,
         getSnapshot: () => undefined,
         storeSnapshot: (_id, snapshot) => snapshot,
-        publish: (snapshot) => snapshot,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test snapshot only contains terminal tabs.
+        publish: (snapshot) => snapshot as never,
         getWorkspaceSession: () => null
-      }
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activate=false never invokes activation.
+      { appliesTo: () => false } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activate=false never writes saved active tab.
+      { setActiveTerminal: () => {} } as never
     )
     return { worktreeId, creation, owned, publications, spawns, createTerminalCalls }
   }

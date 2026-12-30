@@ -20,6 +20,11 @@ import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-lau
 import type { RuntimeWorkspaceSelection } from '../../workspaces/runtime-workspace-selection'
 import { resolveCreatedWorktreeTerminalTarget } from './runtime-created-worktree-terminal-target'
 import { triggerWorktreeLaunchPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
+import {
+  CheckoutIdentityChangedError,
+  verifyCheckoutIdentity,
+  type ExpectedCheckoutIdentity
+} from '../../orchestration/workers/checkout-identity'
 import type { ResolvedTerminalWorkspaceLaunchTarget } from './terminal-workspace-launch-target'
 
 type LaunchOptions = {
@@ -27,6 +32,8 @@ type LaunchOptions = {
   readOnly?: boolean
   /** Restarts a saved pane, so its workspace may be one Git's listing misses. */
   reopensPane?: boolean
+  expectedCheckout?: ExpectedCheckoutIdentity
+  materializePushTarget?: boolean
 }
 
 export type TerminalWorkspaceTargetSources = {
@@ -174,17 +181,30 @@ export class TerminalWorkspaceTargets {
     }
     // Metadata only (display name, hook settings); the routing decision is `host.connectionId`.
     const repo = host.repo ?? store?.getRepo(worktree.repoId) ?? null
-    triggerWorktreeLaunchPushTargetMaterialization(worktree, repo, store, options)
+    const scope = {
+      id: worktree.id,
+      path: worktree.taskFolderRoot ?? worktree.path,
+      connectionId: host.connectionId,
+      repo,
+      folderWorkspace: null,
+      ...(worktree.instanceId !== undefined ? { instanceId: worktree.instanceId } : {}),
+      ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {})
+    }
+    if (
+      options.expectedCheckout &&
+      verifyCheckoutIdentity({
+        recordedInstanceId: options.expectedCheckout.recordedInstanceId,
+        recordedCreatedAt: options.expectedCheckout.recordedCreatedAt,
+        workspace: scope
+      }) !== 'exact'
+    ) {
+      throw new CheckoutIdentityChangedError()
+    }
+    if (options.materializePushTarget !== false) {
+      triggerWorktreeLaunchPushTargetMaterialization(worktree, repo, store, options)
+    }
     return {
-      scope: {
-        id: worktree.id,
-        path: worktree.taskFolderRoot ?? worktree.path,
-        connectionId: host.connectionId,
-        repo,
-        folderWorkspace: null,
-        ...(worktree.instanceId !== undefined ? { instanceId: worktree.instanceId } : {}),
-        ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {})
-      },
+      scope,
       managedWorktree: worktree
     }
   }

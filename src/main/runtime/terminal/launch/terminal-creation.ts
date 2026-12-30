@@ -70,7 +70,7 @@ export class TerminalCreation {
       const workspace = await resolveTerminalCreateScope(
         this.host.resolveLaunchScope,
         selector,
-        opts,
+        opts.expectedCheckout ? { ...opts, materializePushTarget: false } : opts,
         evidence
       )
       assertExpectedScope(workspace, opts.expectedCheckout)
