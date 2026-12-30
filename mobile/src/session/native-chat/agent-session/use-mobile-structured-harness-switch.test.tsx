@@ -66,7 +66,8 @@ describe('useMobileStructuredHarnessSwitch', () => {
       connected: props.connected ?? true,
       hostSupport: props.hostSupport === undefined ? V1_HOST : props.hostSupport,
       stagedTargetSelection: props.stagedTargetSelection,
-      mutate: props.mutate ?? noopMutate
+      mutate: props.mutate ?? noopMutate,
+      onSendError: () => {}
     })
     return null
   }

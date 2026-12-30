@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import { createStructuredSessionSelectionController } from '../../../../../../src/shared/agent-session/options/selection/structured-agent-session-selection-operations'
 import { persistMobileStructuredOptionPicks } from './mobile-native-chat-session-option-persistence'
@@ -10,8 +10,13 @@ export function useMobileStructuredSelectionController(args: {
   client: RpcClient | null
   sessionId: string | null
   onRevalidate: () => void
+  onSaveFailed?: (message: string) => void
 }) {
-  const { agent, client, sessionId, onRevalidate } = args
+  const { agent, client, sessionId, onRevalidate, onSaveFailed } = args
+  const saveFailed = useRef(onSaveFailed)
+  useLayoutEffect(() => {
+    saveFailed.current = onSaveFailed
+  })
   const clientGeneration = useSyncExternalStore(client?.onStateChange ?? (() => () => {}), () =>
     client?.getGeneration?.()
   )
@@ -22,7 +27,13 @@ export function useMobileStructuredSelectionController(args: {
         const controller = createStructuredSessionSelectionController(
           (picks) => {
             if (agent) {
-              void persistMobileStructuredOptionPicks({ client, agent, picks, sessionId })
+              void persistMobileStructuredOptionPicks({
+                client,
+                agent,
+                picks,
+                sessionId,
+                onFailed: (message) => attached && saveFailed.current?.(message)
+              })
             }
           },
           () => attached
