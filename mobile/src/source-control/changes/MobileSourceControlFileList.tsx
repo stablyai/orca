@@ -138,9 +138,11 @@ export function MobileSourceControlFileList({
     const ready = state.branchCompareState.kind === 'ready' && compare?.summary.status === 'ready'
     sections.push({
       key: 'committed',
-      title: t('sourceControl.fileList.onThisBranch', 'On this branch {{count}}', {
-        count: state.branchEntries.length
-      }),
+      title: ready
+        ? t('sourceControl.fileList.onThisBranch', 'On this branch {{count}}', {
+            count: state.branchEntries.length
+          })
+        : t('sourceControl.branchCompare.sectionTitle', 'Committed on Branch'),
       trailing: compare?.summary.baseRef ? (
         <Text style={styles.sectionMeta}>
           {t('sourceControl.fileList.versusBase', 'vs {{base}}', {

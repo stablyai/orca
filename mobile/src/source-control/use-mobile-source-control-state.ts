@@ -81,7 +81,6 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     hostId,
     client,
     connState,
-    statusIdentityKey,
     worktreeId,
     setActionError,
     onStatusLoadSuccess: clearCommitFailureRecovery

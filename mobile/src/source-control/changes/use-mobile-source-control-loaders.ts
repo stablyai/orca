@@ -34,12 +34,15 @@ import type {
   MobileBranchCompareState,
   ScreenState
 } from './mobile-source-control-screen-state'
+import {
+  resolveChangesBranchCompareState,
+  type ChangesCompareSnapshot
+} from './mobile-changes-branch-compare-state'
 
 type Params = {
   hostId: string
   client: RpcClient | null
   connState: ConnectionState
-  statusIdentityKey: string
   worktreeId: string
   setActionError: (message: string | null) => void
   onStatusLoadSuccess?: () => void
@@ -47,11 +50,14 @@ type Params = {
 
 const NO_INPUT = {}
 
-// Keyed by the bases rather than the review or upstream behind them, so only a moved base compares again.
-type ChangesCompareInput = { read: number } & MobileBranchCompareBases
+// Use resolved bases rather than the review or upstream behind them.
+type ChangesCompareScope = { branch: string | null; head: string | null } & MobileBranchCompareBases
+type ChangesCompareInput = { read: number } & ChangesCompareScope
 
 const NO_COMPARE_INPUT: ChangesCompareInput = {
   read: 0,
+  branch: null,
+  head: null,
   compareBaseRef: null,
   missingReviewBaseFallback: null
 }
@@ -82,15 +88,8 @@ export type MobileSourceControlLoaders = {
 }
 
 export function useMobileSourceControlLoaders(params: Params): MobileSourceControlLoaders {
-  const {
-    hostId,
-    client,
-    connState,
-    statusIdentityKey,
-    worktreeId,
-    setActionError,
-    onStatusLoadSuccess
-  } = params
+  const { hostId, client, connState, worktreeId, setActionError, onStatusLoadSuccess } = params
+  const t = useMobileTranslation()
   // Desktop's settings decide the compare base here and the list order and diffs upstream.
   const { settings, reload: reloadSettings } = useMobileSourceControlSettings(
     hostId,
@@ -161,10 +160,10 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
   const { data: statusRead, error: statusError, isFetching: statusFetching } = statusQuery
   const review = useShownReviewBase(hostId, client, target, statusRead)
   // A read in flight brings its own compare, so a revisit compares once, after its status lands.
-  const folderProject =
-    statusRead?.kind === 'ready' && isMobileFolderProjectStatus(statusRead.status)
+  const status = statusRead?.kind === 'ready' ? statusRead.status : null
+  const folderProject = status !== null && isMobileFolderProjectStatus(status)
   const compareEnabled =
-    statusRead?.kind === 'ready' && !folderProject && !statusFetching && connState === 'connected'
+    status !== null && !folderProject && !statusFetching && connState === 'connected'
   const { compareBases, effectiveBaseRef, baseReview, error } = useChangesBaseRefs({
     hostId,
     client,
@@ -176,38 +175,52 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     enabled: compareEnabled,
     subscribed: focused
   })
+  const compareScope: ChangesCompareScope | null = compareBases
+    ? { branch: status?.branch ?? null, head: status?.head ?? null, ...compareBases }
+    : null
+  // Without a known HEAD, a new status read cannot prove that a previous comparison still belongs here.
+  const compareKey = compareScope?.head
+    ? hashKey(hostQueryKey(hostId, changesBranchCompareQuery.family, target, compareScope))
+    : null
   const compareQuery = useHostQuery(
     changesBranchCompareQuery,
     { hostId, client },
     target,
-    compareBases ? { read: statusQuery.dataUpdatedAt, ...compareBases } : NO_COMPARE_INPUT,
-    { enabled: compareEnabled && compareBases !== null, subscribed: focused }
+    compareScope ? { read: statusQuery.dataUpdatedAt, ...compareScope } : NO_COMPARE_INPUT,
+    { enabled: compareEnabled && compareScope !== null, subscribed: focused }
   )
-  const outcome = useMemo(
-    (): BranchCompareOutcome | undefined =>
-      error === null ? compareQuery.data : { kind: 'failed', message: error },
-    [compareQuery.data, error]
+  const outcome = useMemo((): BranchCompareOutcome | undefined => {
+    if (error !== null) {
+      return { kind: 'failed', message: error }
+    }
+    if (compareQuery.error) {
+      return {
+        kind: 'failed',
+        message:
+          compareQuery.error.message ||
+          t('sourceControl.branchCompareOutcome.loadFailed', 'Unable to load committed changes')
+      }
+    }
+    return compareQuery.data
+  }, [compareQuery.data, compareQuery.error, error, t])
+  const snapshot = useMemo(
+    (): ChangesCompareSnapshot | undefined =>
+      compareKey && outcome ? { key: compareKey, outcome } : undefined,
+    [compareKey, outcome]
   )
-  const attempt = useLastShownData(outcome, statusIdentityKey)
-  // Clearing ready state on a failed or unsupported compare would claim No Changes despite retained branch commits.
-  const readyCompare = useLastShownData(
-    compareQuery.data?.kind === 'ready' ? compareQuery.data.result : undefined,
-    statusIdentityKey
+  const previous = useLastShownData(snapshot, null)
+  const loadingCompare = status !== null && connState === 'connected'
+  const branchCompareState = useMemo(
+    () =>
+      resolveChangesBranchCompareState({
+        key: compareKey,
+        current: outcome,
+        previous,
+        loading: loadingCompare,
+        folderProject
+      }),
+    [compareKey, outcome, previous, loadingCompare, folderProject]
   )
-  const branchCompareState = useMemo((): MobileBranchCompareState => {
-    if (folderProject) {
-      return { kind: 'idle' }
-    }
-    if (readyCompare) {
-      return { kind: 'ready', result: readyCompare }
-    }
-    if (compareEnabled && outcome === undefined) {
-      return { kind: 'loading' }
-    }
-    return attempt?.kind === 'failed'
-      ? { kind: 'error', message: attempt.message }
-      : { kind: 'idle' }
-  }, [attempt, compareEnabled, folderProject, outcome, readyCompare])
 
   const loadStatus = useCallback(
     async (options?: LoadStatusOptions) => {
@@ -252,7 +265,6 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     ]
   )
 
-  const t = useMobileTranslation()
   const screenState = useMemo((): ScreenState => {
     if (statusRead?.kind === 'ready') {
       return { kind: 'ready', status: statusRead.status }
