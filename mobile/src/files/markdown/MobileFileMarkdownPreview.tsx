@@ -57,9 +57,10 @@ export function MobileFileMarkdownPreview({
   const pendingAnchor = useRef<PendingHeading | undefined>(
     initialAnchor ? { anchor: initialAnchor } : undefined
   )
+  const drawn = withFrontMatterAsCode(content)
   const { blockViews, onContentSizeChange, stopFollowing } = useMarkdownPreviewPlace({
     scrollView: scrollRef,
-    content,
+    content: drawn,
     shown: mode === 'preview',
     pendingAnchor
   })
@@ -91,7 +92,7 @@ export function MobileFileMarkdownPreview({
     >
       {truncated ? <MobileFilePreviewTruncatedNote byteLength={byteLength} /> : null}
       <MobileMarkdown
-        content={withFrontMatterAsCode(content)}
+        content={drawn}
         textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
         onOpenFile={onOpenFile}
         scrollView={scrollRef}

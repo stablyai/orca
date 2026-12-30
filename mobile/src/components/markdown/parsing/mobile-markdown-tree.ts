@@ -148,8 +148,13 @@ function summaryPhrasing(html: string, env: MathEnv): PhrasingContent[] {
   return phrasing(markdown.parseInline(text, env)[0]?.children ?? [], 0).nodes
 }
 
-/** markdown-it's flat token stream as the mdast tree the renderer draws. `above`: the lines before `source`. */
-function toTree(tokens: readonly Token[], source: string, env: MathEnv, above = 0): Root {
+/** markdown-it's flat token stream as the mdast tree the renderer draws. `within`: the lines `source` came from. */
+function toTree(
+  tokens: readonly Token[],
+  source: string,
+  env: MathEnv,
+  within?: Root['position']
+): Root {
   const root: Root = { type: 'root', children: [] }
   const lines = source.includes('\r') ? source.split(/\r\n?|\n/) : source.split('\n')
   const stack: Parent[] = [root]
@@ -160,7 +165,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv, above = 
   }
   for (const token of tokens) {
     const parent = stack.at(-1)!
-    const position = blockPosition(token, above)
+    const position = blockPosition(token, within)
     switch (token.type) {
       case 'paragraph_open':
         open({ type: 'paragraph', position, children: [] })
@@ -220,7 +225,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv, above = 
         parent.children.push(mathFenceNode(codeNode(token, lines, position)))
         break
       case 'math_block':
-        parent.children.push(mathBlockNode(token))
+        parent.children.push(mathBlockNode(token, position))
         break
       case 'hr':
         parent.children.push({ type: 'thematicBreak' })
@@ -284,8 +289,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (nested) {
         return [{ type: 'paragraph', children: [{ type: 'text', value: showTags(text, env) }] }]
       }
-      const above = child.position ? child.position.start.line - 1 : 0
-      const blocks = toTree(markdown.parse(text, env), text, env, above)
+      const blocks = toTree(markdown.parse(text, env), text, env, child.position)
       withoutHtml(blocks, true, env, images)
       return blocks.children
     })

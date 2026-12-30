@@ -8,11 +8,18 @@ export function codeFenceClosed(node: Code): boolean {
   return !('closed' in node) || node.closed !== false
 }
 
-/** The block's lines in the message; `above` counts the ones before the text the token was read from. */
-export function blockPosition({ map }: Token, above: number): Code['position'] {
-  return map
-    ? { start: { line: above + map[0] + 1, column: 1 }, end: { line: above + map[1], column: 1 } }
-    : undefined
+/** The block's lines in the message; `within` holds the ones the token's text was taken from. */
+export function blockPosition({ map }: Token, within: Code['position']): Code['position'] {
+  if (!map) {
+    return undefined
+  }
+  const first = within?.start.line ?? 1
+  // HTML gains lines as it is turned into Markdown, and must not run into the blocks after it.
+  const inside = (line: number) => Math.min(line, within?.end.line ?? line)
+  return {
+    start: { line: inside(first + map[0]), column: 1 },
+    end: { line: inside(first + map[1] - 1), column: 1 }
+  }
 }
 
 export function codeNode(
