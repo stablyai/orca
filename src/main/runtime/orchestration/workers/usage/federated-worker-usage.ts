@@ -6,6 +6,7 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import type { FederatedWorkerUsageRead } from './worker-usage-recorder'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { isRecord } from '#shared/validation/record'
 
 const READ_TIMEOUT_MS = 15_000
 const UNAVAILABLE_REASONS: readonly AutomationRunUsage['unavailableReason'][] = [
@@ -19,8 +20,6 @@ const UNAVAILABLE_REASONS: readonly AutomationRunUsage['unavailableReason'][] = 
 
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
 /** The server's answer, rebuilt field by field; null when it is not a usage record. */
