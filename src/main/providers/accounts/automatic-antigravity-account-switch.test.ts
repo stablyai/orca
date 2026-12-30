@@ -251,10 +251,8 @@ async function runModelRefusalFallback(
       },
       open: async (input) => {
         if (selectedId() === 'b') {
-          await failReplacementModelOnB(
-            scenario === 'unconfirmed-refusal' ? 'timeout' : 'missing',
-            inherited
-          )
+          const mode = scenario === 'unconfirmed-refusal' ? 'timeout' : 'missing'
+          await failReplacementModelOnB(mode, inherited)
         }
         return scripted.open(input)
       },
