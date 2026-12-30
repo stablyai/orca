@@ -11,7 +11,7 @@ export const SHARED_DEPENDENCIES = ['zod', 'smol-toml', 'tweetnacl', '@noble/has
 
 // Mobile typechecks through the root runner, whose Bun path accepts one TypeScript version, and
 // mobile CI runs its tests with the root's Vitest CLI against mobile's `vitest` imports.
-export const TOOLCHAIN_DEPENDENCIES = ['typescript', 'typescript-api', 'vitest']
+export const TOOLCHAIN_DEPENDENCIES = ['typescript', 'vitest']
 
 const CHECKED_DEPENDENCIES = [...SHARED_DEPENDENCIES, ...TOOLCHAIN_DEPENDENCIES]
 

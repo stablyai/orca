@@ -183,6 +183,28 @@ export class LaunchAuthority {
     return Boolean(commitment || token)
   }
 
+  /** Its pane moved to another workspace, whose removal now ends it. */
+  refile(paneKey: string, worktreeId: string): boolean {
+    const own = (entry: AgentHookAuthorityEvidence) =>
+      this.resolvePaneKey(entry.paneKey) === paneKey
+    this.restoredCommitments = Object.freeze(
+      this.restoredCommitments.map((entry) =>
+        own(entry) && !this.revokedCommitments.has(entry)
+          ? Object.freeze({ ...entry, worktreeId })
+          : entry
+      )
+    )
+    const observation = this.observed.get(paneKey)
+    if (observation) {
+      this.observed.set(paneKey, Object.freeze({ ...observation, worktreeId }))
+    }
+    const commitment = this.commitments.get(paneKey)
+    if (commitment) {
+      this.commitments.set(paneKey, Object.freeze({ ...commitment, worktreeId }))
+    }
+    return Boolean(commitment)
+  }
+
   observationOf(paneKey: string): AgentHookAuthorityEvidence | undefined {
     return this.observed.get(paneKey)
   }

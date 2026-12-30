@@ -44,7 +44,7 @@ export function useConversationReplies({
 }): {
   replyingTo: number | null
   toggleReply: (commentId: number) => void
-  cancelReply: () => void
+  cancelReply: (commentId: number) => void
   /** Resolves true once GitHub has the reply. */
   postReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 } {
@@ -59,7 +59,9 @@ export function useConversationReplies({
   const toggleReply = useCallback((commentId: number): void => {
     setReplyingTo((current) => (current === commentId ? null : commentId))
   }, [])
-  const cancelReply = useCallback((): void => setReplyingTo(null), [])
+  const cancelReply = useCallback((commentId: number): void => {
+    setReplyingTo((current) => (current === commentId ? null : current))
+  }, [])
 
   const postReply = useCallback(
     async (comment: PRComment, replyBody: string): Promise<boolean> => {

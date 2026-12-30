@@ -13,6 +13,8 @@ import { splitTranscriptStreamLines } from '../../native-chat/transcript-streami
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { claudeSessionIdForRewind } from '../structured/lifecycle/claude-structured-session-id'
 import { materializeClaudeRewindTranscript } from './claude-rewind-transcript'
+import { isLocalCommandCaveatRow, LOCAL_COMMAND_CAVEAT_OPEN } from './claude-local-command-caveat'
+export { isLocalCommandCaveatRow } from './claude-local-command-caveat'
 
 type TranscriptUserRow = {
   type: 'user'
@@ -22,8 +24,6 @@ type TranscriptUserRow = {
   message?: unknown
 }
 
-const LOCAL_COMMAND_CAVEAT_OPEN = '<local-command-caveat>'
-
 function isUserRow(value: unknown): value is TranscriptUserRow {
   return (
     typeof value === 'object' &&
@@ -32,17 +32,6 @@ function isUserRow(value: unknown): value is TranscriptUserRow {
     value.type === 'user' &&
     'uuid' in value &&
     typeof value.uuid === 'string'
-  )
-}
-
-export function isLocalCommandCaveatRow(row: Record<string, unknown>): boolean {
-  return (
-    row.isMeta === true &&
-    typeof row.message === 'object' &&
-    row.message !== null &&
-    'content' in row.message &&
-    typeof row.message.content === 'string' &&
-    row.message.content.startsWith(LOCAL_COMMAND_CAVEAT_OPEN)
   )
 }
 

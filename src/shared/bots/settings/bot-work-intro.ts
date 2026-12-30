@@ -2,10 +2,14 @@
 // items when the choices came, else a sentence from the bot at the first of each. Kept per computer.
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import type { BotWorkChoices } from './bot-work-choices'
+import { BOT_WORK_TOPICS } from './bot-work-choice-values'
 
-export type BotWorkTopic = keyof BotWorkChoices
-export const BOT_WORK_TOPICS = ['codeWork', 'questions'] as const satisfies readonly BotWorkTopic[]
+export {
+  BOT_WORK_TOPICS,
+  botWorkTopicOfLink,
+  withoutBotWorkSettingsLinks,
+  type BotWorkTopic
+} from './bot-work-choice-values'
 
 /** `card`: owed the card. A list: the topics already told. Absent until the computer decides. */
 export const BotWorkIntroSchema = lazyZodSchema(() =>
@@ -41,20 +45,3 @@ export const botWorkCardComputer = <K>(
   hosts: ReadonlyMap<K, BotWorkIntro>,
   hasBots: (host: K) => boolean
 ): K | undefined => [...hosts].find(([host, state]) => state === 'card' && hasBots(host))?.[0]
-
-const LINKS: Readonly<Record<BotWorkTopic, string>> = {
-  codeWork: 'bot-settings:code-work',
-  questions: 'bot-settings:questions'
-}
-
-/** The link a bot gives to one of the settings; the only targets `botWorkTopicOfLink` knows. */
-export const botWorkSettingsLink = (topic: BotWorkTopic): string =>
-  `[Bot settings](${LINKS[topic]})`
-
-export const botWorkTopicOfLink = (target: string | null | undefined): BotWorkTopic | null =>
-  BOT_WORK_TOPICS.find((topic) => LINKS[topic] === target) ?? null
-
-/** `text` for a place where these links can't open: their words alone. Linear, as every message of a
- *  chat app passes here: no word of a label may hold another bracket. */
-export const withoutBotWorkSettingsLinks = (text: string): string =>
-  text.replace(/\[([^[\]]+)\]\(bot-settings:(?:code-work|questions)\)/g, '$1')

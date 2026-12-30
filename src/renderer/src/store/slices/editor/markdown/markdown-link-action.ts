@@ -30,7 +30,16 @@ export function createMarkdownLinkAction(
         return
       }
       const { owner } = source
-      const href = await preferRepositoryRootHref(rawHref, { ...ctx, sourceOwner: owner }, get)
+      // A file click supersedes a pending item link before the repository lookup returns.
+      let request: (() => boolean) | undefined
+      const href = await preferRepositoryRootHref(
+        rawHref,
+        { ...ctx, sourceOwner: owner },
+        get,
+        () => {
+          request = beginLinkOpenRequest(clickOrder)
+        }
+      )
       const target = resolveMarkdownLinkTarget(href, ctx.sourceFilePath, ctx.worktreeRoot)
       if (!target || target.kind === 'anchor') {
         return
@@ -44,7 +53,7 @@ export function createMarkdownLinkAction(
         return
       }
 
-      const isCurrent = beginLinkOpenRequest(clickOrder)
+      const isCurrent = request ?? beginLinkOpenRequest(clickOrder)
       if (!isCurrent()) {
         return
       }

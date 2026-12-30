@@ -205,11 +205,13 @@ export function useMarkdownPreviewComponents({
   foundation,
   viewport,
   filePath,
+  scrollCacheKey,
   onOpenDocument
 }: {
   foundation: MarkdownPreviewFoundation
   viewport: Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
   filePath: string
+  scrollCacheKey: string
   onOpenDocument?: (
     document: MarkdownDocument,
     options?: { anchor?: string | null }
@@ -264,8 +266,12 @@ export function useMarkdownPreviewComponents({
     }
   )
   const previewImageContext = useMemo<MarkdownPreviewImageContextValue>(
-    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext }, onModifierClick }),
-    [filePath, imageRuntimeContext, onModifierClick]
+    () => ({
+      imageContext: { filePath, runtimeContext: imageRuntimeContext },
+      scrollCacheKey,
+      onModifierClick
+    }),
+    [filePath, imageRuntimeContext, scrollCacheKey, onModifierClick]
   )
 
   const components = useMemo<Components>(() => {

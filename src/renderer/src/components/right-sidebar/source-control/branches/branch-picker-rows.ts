@@ -15,7 +15,7 @@ export type BranchPickerRow = {
   label: string
   current?: boolean
   committedAt?: number
-  /** Names exactly what was typed. */
+  /** Names exactly what was typed, directly or as its remote branch. */
   exact?: boolean
   /** The name may still turn out to be an existing branch. */
   searching?: boolean
@@ -64,11 +64,15 @@ export function branchPickerRows(
   const exact: BranchPickerRow[] = []
   const prefix: BranchPickerRow[] = []
   const rest: BranchPickerRow[] = []
+  const remoteRows = remote?.refDetails ?? []
+  const typedRemote = localNames.has(name)
+    ? undefined
+    : remoteRows.find((ref) => branchRefLabel(ref.refName) === name)
   for (const row of localRows) {
     const label = row.label.toLowerCase()
     if (row.current) {
       current.push(row)
-    } else if (row.label === name) {
+    } else if (row.label === name || row.label === typedRemote?.localBranchName) {
       exact.push({ ...row, exact: true })
     } else if (label.startsWith(normalized)) {
       prefix.push(row)
@@ -77,7 +81,6 @@ export function branchPickerRows(
     }
   }
   const rows = [...current, ...exact, ...prefix, ...rest].slice(0, LOCAL_BRANCH_WINDOW)
-  const remoteRows = remote?.refDetails ?? []
   const isExactRemote = (ref: (typeof remoteRows)[number]): boolean =>
     ref.localBranchName === name || branchRefLabel(ref.refName) === name
   const canCreate =

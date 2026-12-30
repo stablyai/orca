@@ -4,11 +4,16 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
 import { sayBotItemNotOpened, type BotItemNumberOpen } from '@/lib/bot-link-open-feedback'
-import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import {
+  cancelPendingBotItemOpen,
+  runBotThreadOpen
+} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -18,7 +23,6 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import type { ItemChatFollow } from './bot-item-beside-chat-open'
-import type { BotItemShow } from '../list/use-bot-items'
 import { seedBotItemView } from '../use-bot-item-view'
 
 export type BotItemOpenRequest = {
@@ -94,10 +98,16 @@ export async function openBotItemNumber(
       return 'opened'
     }
   }
-  const shown = await callBotRpc<BotItemShow>(home.bot, 'bots.items.owner.show', {
-    item: String(number),
-    newest: true
-  }).catch((error: unknown) =>
+  const shown = await callBotRpc<'bots.items.owner.show', { item: object }>(
+    home.bot,
+    'bots.items.owner.show',
+    {
+      item: String(number),
+      newest: true,
+      // A teammate's call must name the shared bot; an owner's item may be another bot's.
+      ...(isSharedBotHost(home.bot.hostId) ? { botId: home.bot.id } : {})
+    }
+  ).catch((error: unknown) =>
     error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
   )
   if (options.signal?.aborted) {
@@ -153,11 +163,21 @@ export function openBotItemReference(home: BotItemLinkHome, number: number, alwa
   void runBotItemLinkOpen(
     // Only Activity asks to open the page even when the item belongs to the home bot.
     [home.bot.hostId, home.bot.id, 'item', number, always ? 'page' : 'panel'],
-    async (signal, openPage) =>
-      sayBotItemNotOpened(
-        await openBotItemNumber(home, number, openPage, { signal, always }),
-        home.bot.hostId
-      )
+    async (signal, openPage) => {
+      // Join file-link ordering after deduplication so a repeat click shares the pending lookup.
+      beginLinkOpenRequest()
+      const unsubscribe = subscribeLinkOpenRequests(() => cancelPendingBotItemOpen())
+      signal.addEventListener('abort', unsubscribe, { once: true })
+      try {
+        sayBotItemNotOpened(
+          await openBotItemNumber(home, number, openPage, { signal, always }),
+          home.bot.hostId
+        )
+      } finally {
+        unsubscribe()
+        signal.removeEventListener('abort', unsubscribe)
+      }
+    }
   )
 }
 

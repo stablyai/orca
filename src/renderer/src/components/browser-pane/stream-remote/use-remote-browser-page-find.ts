@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useCallback, useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
@@ -10,8 +11,8 @@ import type {
   BrowserFindTarget
 } from '../assemble-chrome/find/browser-find-target'
 import { requestBrowserFindFocus } from '../assemble-chrome/find/browser-find-focus-request'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
@@ -132,7 +133,7 @@ export function useRemoteBrowserPageFind({
         return null
       }
       try {
-        const result = await callRuntimeRpc<BrowserFindInPageResult>(
+        const result = await callRuntimeRpc<RpcResultByMethod['browser.findInPage']>(
           target,
           method,
           { worktree: runtimeWorktree, page: pageId, ...params },

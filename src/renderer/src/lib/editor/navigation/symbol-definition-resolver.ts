@@ -4,13 +4,11 @@ import type {
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
-  buildDeclarationPattern,
   buildRipgrepExcludePattern,
   createTimedLruCache,
+  declarationSearches,
   mapWithBoundedConcurrency,
-  MAX_DECLARATION_RESULTS,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
@@ -32,11 +30,20 @@ import {
   type LanguageFamilyId,
   type TreeSitterGrammarId
 } from './language-grammar-registry'
+import { resolveModuleMember } from './module-member-resolver'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
 import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
-import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
-import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
+import {
+  lookupSameFileDefinitions,
+  privateNameAtCursor,
+  type SameFileDefinitions
+} from './same-file-definition-scan'
+import {
+  findDeclaringFilePaths,
+  findDefinitionsInText,
+  scanSameFileDefinitions
+} from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
@@ -204,6 +211,26 @@ export async function resolveSymbolDefinitions(
     return sameFile.ownDeclTargets.length > 0 ? [sameFile.ownDeclTargets[0]] : null
   }
 
+  // `this.#save()` means the private member, not a public `save`. An undeclared `#save` goes on as a plain word.
+  const privateName = grammar.family === 'ecmascript' ? privateNameAtCursor(request) : null
+  if (privateName) {
+    const privateResult = pickSameFileResult(
+      await lookupSameFileDefinitions(
+        { ...request, symbolName: privateName },
+        grammar.id,
+        host.findDefinitions,
+        scanSameFileDefinitions
+      )
+    )
+    if (request.signal?.aborted) {
+      return []
+    }
+    if (privateResult) {
+      resolutionCache.set(cacheKey, privateResult)
+      return privateResult
+    }
+  }
+
   // An import line's own binding is not its definition, so its same-file sites wait until direct imports miss.
   // These families' import resolvers read the parsed import text, which excludes commented-out imports.
   let sameFile =
@@ -217,6 +244,14 @@ export async function resolveSymbolDefinitions(
     sameFile?.goPackageQualifier ?? null,
     request,
     host,
+    cacheScopeKey
+  )
+  sameFile = await openModuleMember(
+    sameFile,
+    request,
+    grammar.family,
+    host,
+    findDefs,
     cacheScopeKey
   )
   if (request.signal?.aborted) {
@@ -233,7 +268,7 @@ export async function resolveSymbolDefinitions(
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
-  if (hasWorktree && !goPackage) {
+  if (hasWorktree && !goPackage && !sameFile?.moduleQualifier) {
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -362,27 +397,24 @@ export async function resolveSymbolDefinitions(
   }
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
-  const declarationSearch: SearchOptions = {
-    ...textSearch,
-    query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
-    useRegex: true,
-    wholeWord: false,
-    maxResults: MAX_DECLARATION_RESULTS
-  }
+  const searches = declarationSearches(textSearch, grammar.family)
+  const search = (options: SearchOptions) =>
+    host.searchFiles(options, request.signal).catch(() => null)
   let declarationResult: Promise<SearchResult | null> | undefined
   const searchDeclarations = (): Promise<SearchResult | null> =>
-    (declarationResult ??= host.searchFiles(declarationSearch, request.signal).catch(() => null))
+    (declarationResult ??= search(searches[0]))
 
-  const importedTypes =
-    grammar.family === 'java'
-      ? await findImportedJavaTypes(
-          request,
-          mentions.files,
-          reachedCap,
-          searchDeclarations,
-          findInFiles
-        )
-      : []
+  const javaImport = grammar.family === 'java' ? findJavaTypeImport(request) : null
+  const importedTypes = javaImport
+    ? await findImportedJavaTypes(
+        request,
+        javaImport,
+        mentions.files,
+        reachedCap,
+        searchDeclarations,
+        findInFiles
+      )
+    : []
   if (importedTypes.length > 0) {
     resolutionCache.set(cacheKey, importedTypes)
     return importedTypes
@@ -390,12 +422,23 @@ export async function resolveSymbolDefinitions(
   readCandidates.clear()
 
   let results = await findInFiles(mentions.files)
-  if (results.length === 0 && reachedCap && !request.signal?.aborted) {
-    const declarations = await searchDeclarations()
-    if (!declarations) {
-      return []
+  for (const options of searches) {
+    if (results.length || request.signal?.aborted) {
+      break
     }
-    results = await findInFiles(declarations.files)
+    if (reachedCap) {
+      const declarations =
+        options === searches[0] ? await searchDeclarations() : await search(options)
+      if (!declarations) {
+        return []
+      }
+      results = await findInFiles(declarations.files)
+    } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
+      // The file cap can hide declarations already visible in the search snippets.
+      const unread = mentions.files.filter((file) => !readCandidates.has(file.filePath))
+      const declaringPaths = await findDeclaringFilePaths(unread, options.query)
+      results = await findInFiles(unread.filter((file) => declaringPaths.includes(file.filePath)))
+    }
   }
 
   if (request.signal?.aborted) {
@@ -410,6 +453,7 @@ export async function resolveSymbolDefinitions(
 /** `import b.B;` names one type, so a same-named type of another package is not a match. */
 async function findImportedJavaTypes(
   request: ResolveDefinitionRequest,
+  javaImport: NonNullable<ReturnType<typeof findJavaTypeImport>>,
   mentions: SearchFileResult[],
   reachedCap: boolean,
   searchDeclarations: () => Promise<SearchResult | null>,
@@ -418,10 +462,6 @@ async function findImportedJavaTypes(
     canDeclare: (fileText: string) => boolean
   ) => Promise<SymbolDefinitionTarget[]>
 ): Promise<SymbolDefinitionTarget[]> {
-  const javaImport = findJavaTypeImport(request)
-  if (!javaImport) {
-    return []
-  }
   const findImported = (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> =>
     findInFiles(
       files.filter((file) =>
@@ -435,6 +475,33 @@ async function findImportedJavaTypes(
     imported = await findImported(declarations?.files ?? [])
   }
   return request.signal?.aborted ? [] : imported
+}
+
+/** `store.open` names the imported module's `open`; this file's own stays the answer when the module has none. */
+async function openModuleMember(
+  sameFile: SameFileDefinitions | null,
+  request: ResolveDefinitionRequest,
+  family: LanguageFamilyId,
+  host: DefinitionSearchHost,
+  findDefs: NonNullable<DefinitionSearchHost['findDefinitions']>,
+  cacheScopeKey: string
+): Promise<SameFileDefinitions | null> {
+  if (!sameFile?.moduleQualifier || !request.worktreePath) {
+    return sameFile
+  }
+  const targets = await resolveModuleMember(sameFile.moduleQualifier, {
+    worktreePath: request.worktreePath,
+    relativePath: request.relativePath,
+    sourceText: request.sourceText,
+    symbolName: request.symbolName,
+    family,
+    passive: request.passive,
+    cacheScopeKey,
+    signal: request.signal,
+    host,
+    findDefs
+  })
+  return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
