@@ -7,7 +7,7 @@ import { RouteBackActiveContext, useRouteShown } from './route-shown'
 export type BackClaim = (() => boolean) | null
 
 // Hold native Back registration across fresh handler closures; the web sibling claims shell Back because RN Web’s BackHandler is inert.
-export function useBackClaim(claim: BackClaim, _placement?: PageBackHold['placement']): void {
+export function useBackClaim(claim: BackClaim, placement?: PageBackHold['placement']): void {
   // A covered screen (a level sliding away) passes Back to the one in front, as the page's claims do.
   const active = useContext(RouteBackActiveContext)
   const shown = useRouteShown() && active
@@ -16,7 +16,8 @@ export function useBackClaim(claim: BackClaim, _placement?: PageBackHold['placem
   useEffect(() => {
     latest.current = shown ? claim : null
   })
-  const claimed = claim !== null
+  // The newest claim goes first, so a screen's guard keeps its place behind what opened after it.
+  const claimed = claim !== null || placement === 'screen-guard'
 
   useEffect(() => {
     if (!claimed) {
