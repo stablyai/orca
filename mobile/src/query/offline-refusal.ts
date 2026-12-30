@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { translate } from '../i18n/mobile-i18n'
 
 const REFUSAL_MS = 4_000
@@ -15,8 +16,7 @@ export function offlineRefusal(): string {
   return words
 }
 
-export const isOfflineRefusal = (error: unknown): boolean =>
-  said.has(error instanceof Error ? error.message : String(error))
+export const isOfflineRefusal = (error: unknown): boolean => said.has(errorMessage(error))
 
 /**
  * A refusal for being offline leaves by itself, at the latest when the computer is back: until then the offline
