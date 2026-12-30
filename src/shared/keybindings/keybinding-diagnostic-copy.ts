@@ -8,6 +8,8 @@ export const KEYBINDING_REASON_COPY = {
   modifierRequired: 'Include at least one modifier key.',
   digitKeyRequired: 'Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.',
   modifierOnly: 'Press a key, not only a modifier.',
+  escapeUnsupported: 'The chat box uses Esc to stop the agent. Pick another key.',
+  doubleTapUnsupported: "This shortcut can't be a double-tap. Press a key with a modifier.",
   invalidBindingValue: 'Use a string, string array, null, or false.',
   stringArrayRequired: 'Use a string array.',
   fileNotObject: 'Keybindings file must contain a JSON object.'

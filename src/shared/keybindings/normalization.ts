@@ -25,7 +25,12 @@ export function normalizeKeybindingWithOptions(
     return keybindingValidationFailure('mixedModifiers')
   }
   if (parsed.doubleTapModifier) {
-    return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
+    return options.rejectDoubleTapKeybindings === true
+      ? keybindingValidationFailure('doubleTapUnsupported')
+      : { ok: true, value: canonicalizeParsedKeybinding(parsed) }
+  }
+  if (options.rejectEscapeKeybindings === true && parsed.key === 'Escape') {
+    return keybindingValidationFailure('escapeUnsupported')
   }
   // Such chords type text (macOS Option, AltGr), so matching never fires them.
   if (parsed.alt && (parsed.mod || parsed.control) && accentedLetterKeyToken(parsed.key)) {
@@ -127,7 +132,9 @@ export function normalizeOptionsForAction(
   const definition = DEFINITIONS_BY_ID.get(actionId)
   return {
     allowBareKeybindings: definition?.allowBareKeybindings === true,
-    allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true
+    allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true,
+    rejectDoubleTapKeybindings: definition?.rejectDoubleTapKeybindings === true,
+    rejectEscapeKeybindings: definition?.rejectEscapeKeybindings === true
   }
 }
 

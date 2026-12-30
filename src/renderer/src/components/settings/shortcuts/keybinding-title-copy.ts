@@ -152,6 +152,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.terminalExpandPane', 'Expand / collapse pane'),
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
+  'chat.togglePlanMode': () =>
+    translate('keybindings.title.chatTogglePlanMode', 'Toggle plan mode'),
   'chat.increaseEffort': () =>
     translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),
   'chat.decreaseEffort': () =>

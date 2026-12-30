@@ -45,6 +45,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   completePickerItem: (item: NativeChatPickerItem) => void
   dispatchPickerCommand: (item: Extract<NativeChatPickerItem, { kind: 'command' }>) => void
   dismissPicker: (triggerKey: string) => void
+  /** The toggle-plan-mode key, after list outdent; true when it took the key. */
+  planModeKey?: (event: KeyboardEvent<HTMLElement>) => boolean
   /** Unset while Escape may not stop the turn; the Stop button still does. */
   interrupt: (() => void) | undefined
   send: (intent?: NativeChatComposerSendIntent) => void
@@ -79,6 +81,7 @@ export function useNativeChatComposerKeyDown({
   completePickerItem,
   dispatchPickerCommand,
   dismissPicker,
+  planModeKey,
   interrupt,
   send,
   steerHead,
@@ -204,6 +207,9 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         return
       }
+      if (autocomplete.mode === 'none' && planModeKey?.(event)) {
+        return
+      }
       if (enter === 'steer-head') {
         event.preventDefault()
         // A held chord would otherwise steer each card that becomes the head.
@@ -276,6 +282,7 @@ export function useNativeChatComposerKeyDown({
       completePickerItem,
       dismissPicker,
       dispatchPickerCommand,
+      planModeKey,
       draft,
       hasAttachments,
       inputRef,
