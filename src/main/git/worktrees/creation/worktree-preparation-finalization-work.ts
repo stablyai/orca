@@ -132,6 +132,7 @@ async function checkoutConfigMayDiffer(
     branchInclude.value ||
     config.status === 'rejected' ||
     config.value === null ||
+    // A relative core.attributesFile the checkout itself wrote also differs: later resets would apply it to only some files.
     config.value !== operation.checkoutConfig
   )
 }
