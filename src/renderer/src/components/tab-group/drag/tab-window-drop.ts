@@ -83,7 +83,7 @@ export function dropOnOtherWindow(
       }
       const workspace = { hostId: tab.hostId, workspaceKey: tab.workspaceKey }
       const plan = planTabDrop(getWindowOwnershipSnapshot(), tab, currentWindowKey(), target)
-      if (spot?.opening || (!spot && plan === 'nothing')) {
+      if (!spot && plan === 'nothing') {
         return
       }
       const landing = spot

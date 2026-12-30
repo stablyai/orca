@@ -360,10 +360,14 @@ export function worktreeRemovalOutcome(
     return { result: result ?? {}, notifyRemoved: true }
   }
   return {
-    result:
-      registration === 'unknown'
-        ? { replacementCheckoutAtPath: true, replacementCheckoutUnconfirmed: true }
-        : { replacementCheckoutAtPath: true },
+    result: {
+      replacementCheckoutAtPath: true,
+      ...(registration === 'unknown' && { replacementCheckoutUnconfirmed: true }),
+      ...(result?.branchRecovery && {
+        branchRecovery: result.branchRecovery,
+        warning: result.warning
+      })
+    },
     notifyRemoved: false
   }
 }

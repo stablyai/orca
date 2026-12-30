@@ -327,7 +327,15 @@ async function launchRelayed(
         spawned.relayId,
         spawned.daemonInstance
       )
-      return { managed: relayedManagedProcess(child), child, reattached: false }
+      const handOff = () => {
+        if (!providerRelayQuitting()) {
+          return null
+        }
+        void child.close()
+        return detachProviderRelayForQuit(relay.chatKey, null)
+      }
+      const onQuit = relay.markers.agent === 'claude-code' ? handOff : undefined
+      return { managed: relayedManagedProcess(child, onQuit), child, reattached: false }
     })
   )
 }

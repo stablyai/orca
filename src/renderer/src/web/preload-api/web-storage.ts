@@ -18,7 +18,7 @@ export function getBrowserPlatform(): NodeJS.Platform {
   if (navigator.userAgent.includes('Windows')) {
     return 'win32'
   }
-  if (navigator.userAgent.includes('Linux')) {
+  if (navigator.userAgent.includes('Linux') || navigator.userAgent.includes('CrOS')) {
     return 'linux'
   }
   return 'darwin'
