@@ -299,9 +299,6 @@
       "offlineNamed": "{{device}} 已离线",
       "offline": "显示此页面的电脑已离线"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "在页面中输入",
       "more": "更多",
@@ -5032,6 +5029,7 @@
       "waitForWorkerTask": "请在该任务结束后重试。"
     },
     "workerAutoClose": {
+      "changeFailed": "无法更改自动关闭设置。请重试。",
       "badge": "工作者",
       "badgeTooltip": "编排工作者",
       "keepOpen": "保持打开",
@@ -10268,7 +10266,9 @@
       "recent": "最近",
       "noPullRequest": "无 PR",
       "limited": "受限",
-      "stopped": "已停止"
+      "stopped": "已停止",
+      "finished": "已结束",
+      "snoozed": "已暂缓"
     },
     "swipe": {
       "read": "已读",
@@ -10291,6 +10291,44 @@
       "projects": "项目",
       "all": "全部",
       "backToFilter": "返回筛选"
+    },
+    "threads": {
+      "woke": "暂缓结束",
+      "wokeFrom": "暂缓后恢复",
+      "snoozedUntil": "暂缓至 {{when}}",
+      "caughtUpBody": "已暂缓的对话会自动回到这里。",
+      "done": "已完成",
+      "sessionMissing": "此对话已不在智能体历史记录中。",
+      "reopenFailed": "无法重新打开对话。",
+      "reopening": "正在重新打开…",
+      "snoozeQuarterHour": "15 分钟",
+      "snoozeTomorrow": "明天",
+      "snoozeNextWeek": "下周",
+      "snooze": "暂缓",
+      "markNotDone": "标为未完成",
+      "markDone": "标为已完成",
+      "changed": "对话已更改，请重试。",
+      "deleteTitle": "删除对话“{{title}}”？",
+      "delete": "删除对话",
+      "markedDone": "已标为已完成",
+      "snoozeHour": "1 小时",
+      "snoozeThreeHours": "3 小时",
+      "snoozeEarly": "需要你或失败时会提前回来。",
+      "notDone": "未完成",
+      "wake": "取消暂缓",
+      "wakeNow": "立即取消暂缓",
+      "running": "运行中",
+      "stillRunning": "仍在运行。停止后请重试。",
+      "closeFailed": "无法关闭对话的标签页。",
+      "failed": "无法更新对话。",
+      "undo": "撤销",
+      "back": "已回到列表",
+      "deleteClosed": "此操作会从列表中移除该对话。已保存的会话和工作区文件会保留。",
+      "deleteOpen": "此操作会关闭其标签页，停止正在运行的智能体，并从列表中移除该对话。已保存的会话和工作区文件会保留。",
+      "pickTime": "选择时间",
+      "snoozeTime": "时间",
+      "pickLater": "请选择更晚的时间",
+      "snoozeUntil": "暂缓至 {{when}}"
     }
   },
   "sidebar": {

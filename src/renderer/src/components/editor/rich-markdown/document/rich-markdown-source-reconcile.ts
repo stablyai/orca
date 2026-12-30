@@ -1,6 +1,7 @@
 import { diffArrays, type ChangeObject } from 'diff'
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 import { detectDominantEol, restoreEol, toLf } from '#shared/editor/saving/editor-line-endings'
+import { diffWithinBudget, type DiffBudget } from './rich-markdown-diff-budget'
 import { matchListIndents, nestsListsLikeEdit } from './rich-markdown-list-indent-style'
 import {
   matchInsertedListMarkers,
@@ -13,7 +14,7 @@ import { mergeEdits, mergeWords3Way, type BaseEdit } from './rich-markdown-three
 const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000
 
 // Bound replacement-heavy diffs; canonical fallback handles edits that exceed this budget.
-const RECONCILE_DIFF_TIMEOUT_MS = 10
+const RECONCILE_DIFF_BUDGET: DiffBudget = { steps: 250_000, isShared: false }
 
 export type ReconcileSerializedMarkdownParams = {
   /** Source-style baseline, possibly noncanonical or CRLF. */
@@ -24,8 +25,8 @@ export type ReconcileSerializedMarkdownParams = {
   edited: string
   /** Reparse through the live pipeline; a null result is a failed proof requiring canonical fallback. Null when the caller proves the result. */
   roundTrip: ((markdown: string) => string | null) | null
-  /** Milliseconds left for the next diff; without any left, the edit is kept as it is. */
-  timeLeft?: () => number
+  /** Limits the diffs; over it, the edit is kept as it is. */
+  budget?: DiffBudget
   /** Longer noncanonical text (UTF-16 length) keeps the canonical edit. */
   maxLength?: number
 }
@@ -40,7 +41,7 @@ export function reconcileSerializedMarkdown({
   baseCanonical,
   edited,
   roundTrip,
-  timeLeft = () => RECONCILE_DIFF_TIMEOUT_MS,
+  budget = RECONCILE_DIFF_BUDGET,
   maxLength = RECONCILE_SIZE_CAP_CODE_UNITS
 }: ReconcileSerializedMarkdownParams): string {
   if (edited === baseCanonical) {
@@ -79,10 +80,25 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
-  const merge = (base: string, edit: string): string | null =>
-    mergeLines3Way(matchTablePadding(base), mergeOurs, matchTablePadding(edit), timeLeft)
+  const merge = (
+    base: string,
+    edit: string,
+    editFirst = false,
+    onMeetAtLineEnd?: () => void
+  ): string | null =>
+    mergeLines3Way(
+      matchTablePadding(base),
+      mergeOurs,
+      matchTablePadding(edit),
+      budget,
+      editFirst,
+      onMeetAtLineEnd
+    )
   const tightEdit = isTightened ? matchTightLists(editedLf) : editedLf
-  const mergedLf = merge(tightBase, tightEdit)
+  let meetAtLineEnd = false
+  const mergedLf = merge(tightBase, tightEdit, false, () => {
+    meetAtLineEnd = true
+  })
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
@@ -125,9 +141,15 @@ export function reconcileSerializedMarkdown({
     const merged = indented && merge(indented[0], indented[1])
     return merged && nestsListsLikeEdit(merged, tightEdit) ? provedMerge(merged) : null
   }
+  // Typed right where the source goes on unseen: a blank line, spaces, a cell too many.
+  const provedEditFirstMerge = (): string | null => provedMerge(merge(tightBase, tightEdit, true))
+  // Each failed proof reopens the file, so the likelier order goes first.
+  const triesEditFirst = roundTrip !== null && meetAtLineEnd
   const provedLf =
     provedIndentedMerge(false) ??
+    (triesEditFirst ? provedEditFirstMerge() : null) ??
     provedMerge(mergedLf) ??
+    (triesEditFirst ? null : provedEditFirstMerge()) ??
     // Without the blank line, some edits would turn the list below into text.
     (isTightened ? provedMerge(merge(baseLf, editedLf)) : null) ??
     // Last: an item that moves keeps its own padding, which can differ from its new level's.
@@ -231,7 +253,7 @@ function normalizeLineForAlignment(line: string): string {
 function trimmedLineEdits(
   baseLines: string[],
   theirsLines: string[],
-  timeout: number
+  budget: DiffBudget
 ): BaseEdit<string[]>[] | null {
   const minLen = Math.min(baseLines.length, theirsLines.length)
   let prefix = 0
@@ -254,7 +276,11 @@ function trimmedLineEdits(
   if (midBase.length === 0 || midTheirs.length === 0) {
     return [{ start: prefix, end: baseLines.length - suffix, replacement: midTheirs }]
   }
-  const changes = diffArrays(midBase, midTheirs, { timeout })
+  const changes = diffWithinBudget(
+    budget,
+    Math.min(midBase.length, midTheirs.length),
+    (maxEditLength) => diffArrays(midBase, midTheirs, { maxEditLength })
+  )
   return changes ? arrayChangesToLineEdits(midBase, midTheirs, changes, prefix) : null
 }
 
@@ -333,13 +359,15 @@ function mergeLines3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeLeft: () => number
+  budget: DiffBudget,
+  theirsFirst: boolean,
+  onMeetAtLineEnd?: () => void
 ): string | null {
   const baseLines = splitLinesKeepNewline(base)
   const oursLines = splitLinesKeepNewline(ours)
   const theirsLines = splitLinesKeepNewline(theirs)
 
-  const theirsEdits = trimmedLineEdits(baseLines, theirsLines, timeLeft())
+  const theirsEdits = trimmedLineEdits(baseLines, theirsLines, budget)
   if (!theirsEdits) {
     return null
   }
@@ -349,7 +377,11 @@ function mergeLines3Way(
 
   const baseNorm = baseLines.map(normalizeLineForAlignment)
   const oursNorm = oursLines.map(normalizeLineForAlignment)
-  const oursChanges = diffArrays(baseNorm, oursNorm, { timeout: timeLeft() })
+  const oursChanges = diffWithinBudget(
+    budget,
+    Math.min(baseNorm.length, oursNorm.length),
+    (maxEditLength) => diffArrays(baseNorm, oursNorm, { maxEditLength })
+  )
   if (!oursChanges) {
     return null
   }
@@ -374,6 +406,6 @@ function mergeLines3Way(
     resolveConflict: (b, o, t) =>
       t === '' && normalizeLineForAlignment(b) === normalizeLineForAlignment(o)
         ? ''
-        : mergeWords3Way(b, o, t, timeLeft)
+        : mergeWords3Way(b, o, t, budget, theirsFirst, onMeetAtLineEnd)
   })
 }

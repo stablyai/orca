@@ -7,7 +7,7 @@ import {
 } from 'electron'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { pathToFileURL } from 'node:url'
-import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
+import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
 import { managedOpenCodeAccountDataDirs } from '../opencode/accounts/opencode-managed-account-data-dirs'
 import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-worktree-metadata'
@@ -21,19 +21,19 @@ import {
   DESKTOP_SECRETS_SEAL_METHOD,
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD
-} from '../../shared/backend/desktop-secrets-contract'
+} from '#shared/backend/desktop-secrets-contract'
 import {
   BACKEND_BROWSER_COMMAND,
   BACKEND_BROWSER_ANSWER,
   BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import {
   DESKTOP_JIRA_HTTP_FETCH_METHOD,
   DESKTOP_USAGE_READING_METHOD,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD
-} from '../../shared/backend/desktop-http-contract'
+} from '#shared/backend/desktop-http-contract'
 import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
 import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
 import {
@@ -46,7 +46,7 @@ import type {
   BackendDocumentRole,
   BackendDocumentWindowKind,
   BackendStartupProgressMessage
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 
 /** The trusted renderer page this document is, or null when it may not hold a backend port. */
 export function backendDocumentRole(contents: WebContents): BackendDocumentRole | null {

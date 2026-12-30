@@ -2715,9 +2715,6 @@
       "offlineNamed": "{{device}} is offline",
       "offline": "The computer showing this page is offline"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Type on page",
       "more": "More",
@@ -3864,6 +3861,7 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
+      "changeFailed": "Couldn't change auto-close. Try again.",
       "badge": "Worker",
       "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
@@ -10282,7 +10280,9 @@
       "recent": "Recent",
       "noPullRequest": "No pull request",
       "limited": "Limited",
-      "stopped": "Stopped"
+      "stopped": "Stopped",
+      "finished": "Finished",
+      "snoozed": "Snoozed"
     },
     "swipe": {
       "read": "Read",
@@ -10305,6 +10305,44 @@
       "projects": "Projects",
       "all": "All",
       "backToFilter": "Back to Filter"
+    },
+    "threads": {
+      "woke": "Woke",
+      "caughtUpBody": "Snoozed threads come back here by themselves.",
+      "snoozedUntil": "Snoozed until {{when}}",
+      "wokeFrom": "Woke from snooze",
+      "done": "Done",
+      "sessionMissing": "This conversation is no longer in Agent history.",
+      "reopenFailed": "Couldn’t reopen the thread.",
+      "reopening": "Reopening…",
+      "snoozeQuarterHour": "15 minutes",
+      "snoozeHour": "1 hour",
+      "snoozeThreeHours": "3 hours",
+      "snoozeTomorrow": "Tomorrow",
+      "snoozeNextWeek": "Next week",
+      "snooze": "Snooze",
+      "snoozeEarly": "Comes back early if it needs you or fails.",
+      "notDone": "Not done",
+      "wake": "Wake",
+      "markNotDone": "Mark as not done",
+      "wakeNow": "Wake now",
+      "markDone": "Mark as done",
+      "running": "Running",
+      "stillRunning": "It’s still running. Try again when it stops.",
+      "changed": "The thread changed. Try again.",
+      "closeFailed": "Couldn’t close the thread’s tab.",
+      "failed": "Couldn’t update the thread.",
+      "undo": "Undo",
+      "back": "Back in your list",
+      "markedDone": "Marked as done",
+      "deleteTitle": "Delete thread “{{title}}”?",
+      "deleteClosed": "This removes the thread from your list. Saved sessions and workspace files are kept.",
+      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.",
+      "delete": "Delete thread",
+      "snoozeTime": "Time",
+      "pickTime": "Pick a time",
+      "pickLater": "Pick a later time",
+      "snoozeUntil": "Snooze until {{when}}"
     }
   },
   "sidebar": {

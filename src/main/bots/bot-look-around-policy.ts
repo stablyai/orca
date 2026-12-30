@@ -1,8 +1,8 @@
 // What a look-around run may do: read. Enforced where tools are called and where Orca's own
 // commands are answered, never by asking the model. Anything not listed is refused.
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { CLI_GLOBAL_VALUE_FLAGS, cliPositionalWords } from '../../shared/cli/cli-argument-boundary'
-import { CHAT_APPS } from '../../shared/connectors/chat-app-registry'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { CLI_GLOBAL_VALUE_FLAGS, cliPositionalWords } from '#shared/cli/cli-argument-boundary'
+import { CHAT_APPS } from '#shared/connectors/chat-app-registry'
 import {
   chainParts,
   characterRefusal,

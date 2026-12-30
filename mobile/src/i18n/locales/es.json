@@ -378,9 +378,6 @@
       "offlineNamed": "{{device}} está sin conexión",
       "offline": "El equipo que muestra esta página está sin conexión"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Escribir en la página",
       "more": "Más",
@@ -5233,6 +5230,7 @@
       "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea."
     },
     "workerAutoClose": {
+      "changeFailed": "No se pudo cambiar el cierre automático. Vuelve a intentarlo.",
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestación",
       "keepOpen": "Dejar abierto",
@@ -7743,7 +7741,7 @@
       "needsYou": "Requieren tu atención",
       "failed": "Fallido",
       "working": "Trabajando",
-      "done": "Terminados",
+      "done": "Completados",
       "offline": "Sin conexión",
       "offlineSeenAgo": "Sin conexión · visto hace {{ago}}",
       "offlineSeenJustNow": "Sin conexión · visto ahora mismo",
@@ -7758,7 +7756,9 @@
       "recent": "Recientes",
       "noPullRequest": "Sin pull request",
       "limited": "Limitado",
-      "stopped": "Detenido"
+      "stopped": "Detenido",
+      "finished": "Terminados",
+      "snoozed": "Pospuestos"
     },
     "swipe": {
       "read": "Leído",
@@ -7781,6 +7781,44 @@
       "projects": "Proyectos",
       "all": "Todos",
       "backToFilter": "Volver al filtro"
+    },
+    "threads": {
+      "woke": "Reactivado",
+      "wokeFrom": "Reactivado tras posponerlo",
+      "snoozedUntil": "Pospuesto hasta {{when}}",
+      "caughtUpBody": "Los hilos pospuestos vuelven aquí solos.",
+      "done": "Hecho",
+      "sessionMissing": "Esta conversación ya no está en el historial de agentes.",
+      "reopenFailed": "No se pudo reabrir el hilo.",
+      "reopening": "Reabriendo…",
+      "snoozeQuarterHour": "15 minutos",
+      "snoozeTomorrow": "Mañana",
+      "snoozeNextWeek": "La próxima semana",
+      "snooze": "Posponer",
+      "markNotDone": "Marcar como no hecho",
+      "markDone": "Marcar como hecho",
+      "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
+      "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
+      "delete": "Eliminar hilo",
+      "markedDone": "Marcado como hecho",
+      "snoozeHour": "1 hora",
+      "snoozeThreeHours": "3 horas",
+      "snoozeEarly": "Vuelve antes si te necesita o falla.",
+      "notDone": "No hecho",
+      "wake": "Reactivar",
+      "wakeNow": "Reactivar ahora",
+      "running": "En ejecución",
+      "stillRunning": "Sigue en ejecución. Inténtalo de nuevo cuando termine.",
+      "closeFailed": "No se pudo cerrar la pestaña del hilo.",
+      "failed": "No se pudo actualizar el hilo.",
+      "undo": "Deshacer",
+      "back": "De vuelta en tu lista",
+      "deleteClosed": "Se quitará el hilo de tu lista. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+      "deleteOpen": "Se cerrará su pestaña, se detendrá cualquier agente en ejecución y se quitará el hilo de tu lista. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+      "pickTime": "Elegir hora",
+      "snoozeTime": "Hora",
+      "pickLater": "Elige una hora posterior",
+      "snoozeUntil": "Posponer hasta {{when}}"
     }
   },
   "bots": {
