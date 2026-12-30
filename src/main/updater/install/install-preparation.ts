@@ -90,6 +90,7 @@ export class InstallPreparation {
         state: 'error',
         version,
         retryAction: 'install',
+        installBlock: { reason: 'chat-moving', instances: [] },
         ...updaterCodedMessage('chatMoveInstallHeld')
       })
       return false

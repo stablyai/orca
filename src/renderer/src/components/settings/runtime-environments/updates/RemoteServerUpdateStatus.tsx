@@ -1,5 +1,14 @@
 import type React from 'react'
-import { AlertCircle, CheckCircle2, Download, Info, Loader2, ServerOff, Wrench } from 'lucide-react'
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock3,
+  Download,
+  Info,
+  Loader2,
+  ServerOff,
+  Wrench
+} from 'lucide-react'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdatePhase
@@ -49,6 +58,9 @@ export function getRemoteServerUpdateEntryLabel(
   entry: RemoteServerUpdateEntry,
   t: Translate = translate
 ): string {
+  if (entry.waiting) {
+    return t('updates.installBlock.waitingLabel', 'Update waiting')
+  }
   return isRemoteServerCurrentButOlderThanClient(entry)
     ? t('auto.components.settings.RemoteServerUpdateStatus.olderThanClient', 'Older than this app')
     : getRemoteServerUpdatePhaseLabel(entry.phase, t)
@@ -92,10 +104,16 @@ export function RemoteServerUpdateStatus({
       : ''
   return (
     <Badge
-      variant={entry.phase === 'failed' ? 'destructive' : 'outline'}
+      variant={entry.phase === 'failed' && !entry.waiting ? 'destructive' : 'outline'}
       className={compact ? 'px-1.5 text-[11px]' : undefined}
     >
-      {isRemoteServerCurrentButOlderThanClient(entry) ? <Info /> : phaseIcon(entry.phase)}
+      {entry.waiting ? (
+        <Clock3 />
+      ) : isRemoteServerCurrentButOlderThanClient(entry) ? (
+        <Info />
+      ) : (
+        phaseIcon(entry.phase)
+      )}
       {getRemoteServerUpdateEntryLabel(entry, t)}
       {progress}
     </Badge>

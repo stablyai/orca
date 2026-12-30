@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useId } from 'react'
-import { Check, CircleAlert, Loader2 } from 'lucide-react'
+import { Check, CircleAlert, Clock3, Loader2 } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
@@ -55,6 +55,9 @@ function StatusGlyph({ entry }: { entry: RemoteServerUpdateEntry }): React.JSX.E
   }
   if (entry.phase === 'updated') {
     return <Check className="size-3.5 text-status-success" strokeWidth={2.5} />
+  }
+  if (entry.waiting) {
+    return <Clock3 className="size-3.5 text-muted-foreground" />
   }
   if (entry.phase === 'failed') {
     return <CircleAlert className="size-3.5 text-destructive" />
@@ -134,7 +137,13 @@ export function RemoteServerAboutRow({
       .filter(Boolean)
       .join(' · ')
     subtitle = (
-      <div title={help ?? failedLine} className="truncate text-settings-detail text-destructive">
+      <div
+        title={help ?? failedLine}
+        className={cn(
+          'truncate text-settings-detail',
+          entry.waiting ? 'text-muted-foreground' : 'text-destructive'
+        )}
+      >
         {failedLine}
       </div>
     )

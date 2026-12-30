@@ -144,7 +144,7 @@ function ServerUpdateRow({
       ) : help ? (
         <p
           className={
-            entry.phase === 'failed'
+            entry.phase === 'failed' && !entry.waiting
               ? 'text-xs break-words text-destructive'
               : 'text-xs break-words text-muted-foreground'
           }

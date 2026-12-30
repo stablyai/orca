@@ -58,6 +58,11 @@ export const assertMatchingRemoteRuntimeId = (
   }
 }
 
+const waitsForMove = (error: unknown): true | undefined =>
+  (error instanceof RemoteServerUpdaterStatusError &&
+    error.status.messageCode === 'chatMoveInstallHeld') ||
+  undefined
+
 const failedEntry = (
   entry: RemoteServerUpdateEntry,
   transport: RemoteServerUpdateStageTransport,
@@ -66,7 +71,8 @@ const failedEntry = (
   ...entry,
   phase: 'failed',
   progress: null,
-  error: describeRemoteServerUpdateError(transport, error)
+  error: describeRemoteServerUpdateError(transport, error),
+  waiting: waitsForMove(error)
 })
 
 /**
@@ -270,6 +276,7 @@ export async function installRemoteServerUpdate(
       ...next,
       phase: failure ? 'failed' : 'updated',
       error: failure ? describeRemoteServerUpdateError(transport, failure) : null,
+      waiting: waitsForMove(failure),
       currentVersion: replacement.appVersion?.trim() || next.currentVersion,
       runtimeId: normalizeRuntimeId(replacement.runtimeId) ?? next.runtimeId,
       liveTabCount: replacement.liveTabCount ?? next.liveTabCount,

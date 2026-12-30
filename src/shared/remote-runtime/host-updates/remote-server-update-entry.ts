@@ -41,6 +41,8 @@ export type RemoteServerUpdateEntry = {
   liveLeafCount: number
   support: RemoteServerUpdateSupport | null
   error: string | null
+  /** The failed run only has to wait for a chat's move; `error` says so. */
+  waiting?: true
   /** This desktop updates it over SSH, not through the host's own updater. */
   managedOverSsh?: boolean
   /** True when the paired host reported Linux with no Electron desktop window (headless orcad). */

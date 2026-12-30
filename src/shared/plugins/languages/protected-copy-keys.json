@@ -2820,6 +2820,7 @@
     "threads.showFiles",
     "threads.untitled",
     "updates.emergencyRequired.title",
+    "updates.failure.chatMoveInstallHeld",
     "updates.installBlock.browserGuidance",
     "updates.installBlock.browserSummary",
     "updates.installBlock.busyGuidance",

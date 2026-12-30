@@ -54,12 +54,13 @@ export function appUpdateNotice(
     }
   }
   if (status.state === 'error' && status.installBlock) {
+    const guidance = getUpdateInstallBlockGuidance(status.installBlock, t)
     return {
       id: 'app',
       name,
       icon: <Clock3 className={`${ICON} text-muted-foreground`} />,
       status: t('updates.installBlock.waitingLabel', 'Update waiting'),
-      tooltip: getUpdateInstallBlockGuidance(status.installBlock, t).explainer,
+      tooltip: guidance.explainer ?? guidance.summary,
       attention: true,
       count: 1
     }
@@ -118,11 +119,11 @@ export function appUpdateNotice(
 }
 
 export function serverUpdatesNotice(
-  entries: readonly { phase: string }[],
+  entries: readonly { phase: string; waiting?: true }[],
   running: boolean,
   t: Translate
 ): AttentionUpdateNotice | null {
-  const failed = entries.filter((entry) => entry.phase === 'failed').length
+  const failed = entries.filter((entry) => entry.phase === 'failed' && !entry.waiting).length
   const updated = entries.filter((entry) => entry.phase === 'updated').length
   if (!running && failed === 0 && updated === 0) {
     return null

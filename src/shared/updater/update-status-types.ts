@@ -75,7 +75,7 @@ export type UpdateInstallBlocker = {
 }
 
 export type UpdateInstallBlock = {
-  reason: 'running-instances' | 'busy' | 'unresponsive'
+  reason: 'running-instances' | 'busy' | 'unresponsive' | 'chat-moving'
   instances: UpdateInstallBlocker[]
 }
 
