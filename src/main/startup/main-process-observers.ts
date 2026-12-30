@@ -17,7 +17,7 @@ import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { readDesktopAwayState } from '../notifications/desktop-away-state'
+import { readDesktopAwayState, warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import {
   listCapableSharedControlSockets,
   startDesktopPresenceReporter
@@ -44,6 +44,7 @@ import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/dur
 import { reportPreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import type { NativeHangTelemetry } from '../hang-watchdog/previous-native-hang-telemetry'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { getDesktopCoreOwnerStatus } from './desktop-core-owner-store'
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
 import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
@@ -123,15 +124,7 @@ export function initializeMainProcessObservers(store: Store): void {
     stopPresenceReporter()
     prRefreshEase.stop()
   }
-  if (process.platform === 'linux') {
-    // Chromium 156 lazily sends ext_idle_notifier_v1.get_idle_notification(5000) without calling
-    // connection_->Flush(); warming up before window creation lets first-window Wayland traffic flush it.
-    try {
-      powerMonitor.getSystemIdleTime()
-    } catch {
-      // Best-effort warmup must never fail startup.
-    }
-  }
+  warmDesktopIdleMonitor(powerMonitor)
   state.agentAwakeService = new AgentAwakeService()
   state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
   state.agentAwakeService.setKeepScreenOn(store.getSettings().keepScreenOn === true)
@@ -174,8 +167,12 @@ export function initializeMainProcessObservers(store: Store): void {
   }
   // Initialize before IPC/renderers can track; the telemetry client gates dev/disabled cases itself.
   // Load the SDK after first paint (#35752); headless serve and GPU failures never show a window.
-  initTelemetry(store, (start) =>
-    runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
+  initTelemetry(
+    store,
+    (start) => runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS),
+    getDesktopCoreOwnerStatus().disabledAfterFailure
+      ? { desktopCoreOwner: 'main_after_backend_failure' }
+      : undefined
   )
   setBunAotRuntimeHealthSink({
     isEnabled: isTelemetryEnabled,

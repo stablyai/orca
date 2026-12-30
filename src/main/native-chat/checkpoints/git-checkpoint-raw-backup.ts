@@ -30,6 +30,8 @@ import {
 } from './git-checkpoint-raw-backup-rollback'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
+export type ReplacedFile = Extract<BackupEntry, { kind: 'file' }>
+
 export type ApprovedDirectorySnapshot = {
   rootIdentity: string
   treeSnapshot: string
@@ -394,6 +396,10 @@ export class RawWorkspaceBackup {
     // It may have outlived its wsl.exe, so the backup stays even if every link looks right by now.
     const all = this.removalTimeout ? [...errors, this.removalTimeout] : errors
     return { failed: all.length, errors: all }
+  }
+
+  replacedFiles(): ReplacedFile[] {
+    return [...this.entries.values()].filter((entry) => entry.kind === 'file')
   }
 
   /** Also written before a link is removed: where it led is stored nowhere else. */

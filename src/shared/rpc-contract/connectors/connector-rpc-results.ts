@@ -1,3 +1,4 @@
+import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorDiscordDisconnectResponse,
   ConnectorDiscordGuildsResponse,
@@ -131,6 +132,7 @@ export type ConnectorRpcResults = {
   'bots.linear.unlink': BotSlackResult<undefined>
   'bots.links.list': BotSlackResult<ConnectorLinksResponse>
   'bots.links.unlink': BotSlackResult<undefined>
+  'bots.resultPlaces': BotResultPlaces
   'bots.slack.adoptApp': BotSlackResult<undefined>
   'bots.slack.forgetGrant': BotSlackResult<undefined>
   'bots.slack.handOff': BotSlackResult<ConnectorBotSlackHandOffResponse>
