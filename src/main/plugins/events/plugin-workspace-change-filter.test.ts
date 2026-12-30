@@ -7,6 +7,7 @@ import {
 
 const contextA = { context: { branch: 'main', displayName: 'a', terminals: [] } }
 const contextB = { context: { branch: 'main', displayName: 'b', terminals: [] } }
+const contextC = { context: { branch: 'main', displayName: 'c', terminals: [] } }
 
 it('sends a subscriber its first context after a visible change, then only a different one', () => {
   const filter = new PluginWorkspaceChangeFilter()
@@ -157,7 +158,7 @@ it('puts back what a subscriber held when a send to it fails', () => {
   const filter = new PluginWorkspaceChangeFilter()
   filter.sent('worker', contextA)
   expect(filter.admit('worker', contextB, contextA)).toBe(true)
-  filter.undelivered('worker', contextB)
+  filter.undelivered('worker', filter.latestSend('worker')!)
 
   // The watcher reads B again: the worker still holds A, so it must hear B.
   expect(filter.admit('worker', contextB, contextB)).toBe(true)
@@ -165,19 +166,34 @@ it('puts back what a subscriber held when a send to it fails', () => {
 
 it('keeps a newer record when an older send fails', () => {
   const filter = new PluginWorkspaceChangeFilter()
-  const contextC = { context: { branch: 'main', displayName: 'c', terminals: [] } }
   filter.sent('worker', contextA)
   filter.admit('worker', contextB, contextA)
+  const sendOfB = filter.latestSend('worker')!
   filter.admit('worker', contextC, contextB)
-  filter.undelivered('worker', contextB)
+  filter.undelivered('worker', sendOfB)
 
   expect(filter.admit('worker', contextC, contextC)).toBe(false)
+})
+
+it('keeps the record of a newer send of the same context when an older send of it fails', () => {
+  const filter = new PluginWorkspaceChangeFilter()
+  filter.sent('worker', contextA)
+  filter.admit('worker', contextB, contextA)
+  const olderSendOfB = filter.latestSend('worker')!
+  // C, then B again, arrive while the older send of B is still pending.
+  filter.admit('worker', contextC, contextB)
+  filter.admit('worker', contextB, contextC)
+  filter.undelivered('worker', olderSendOfB)
+
+  // The worker holds B from the newer send, so a switch to C must reach it.
+  expect(filter.admit('worker', contextC, contextB)).toBe(true)
+  expect(filter.admit('worker', contextB, contextC)).toBe(true)
 })
 
 it('holds nothing for a subscriber that failed its first send', () => {
   const filter = new PluginWorkspaceChangeFilter()
   expect(filter.admit('worker', contextA, contextB)).toBe(true)
-  filter.undelivered('worker', contextA)
+  filter.undelivered('worker', filter.latestSend('worker')!)
 
   // Like a worker that never ran: only a visible change wakes it.
   expect(filter.admit('worker', contextA, contextA)).toBe(false)
