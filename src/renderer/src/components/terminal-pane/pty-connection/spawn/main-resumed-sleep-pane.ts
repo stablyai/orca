@@ -17,7 +17,7 @@ import {
 } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ColdRestoreAgentResumeStartup, FreshSpawnOptions } from '../startup/fresh-spawn-types'
-import { showPaneTerminalEnded } from './main-pane-start-wait'
+import { showPaneStartFailure, showPaneTerminalEnded } from './main-pane-start-wait'
 import { mainStartsLocalPane } from './main-starts-pane'
 import { reattachMainStartedPane, type MainPaneAttachSession } from '../attach/main-pane-attach'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -104,10 +104,13 @@ export async function attachToMainResumedSleepPane(
       return null
     }
     const detail = readIpcErrorDetail(error)
-    if (
-      isDataAccountRefusal(detail) ||
-      (automatic && detail !== WORKTREE_TERMINALS_SLEEPING_ERROR)
-    ) {
+    if (detail && isDataAccountRefusal(detail)) {
+      showPaneStartFailure(session, detail)
+      releaseDeferredCwdFence(session)
+      session.settlePaneAttachAttempt?.('failed')
+      return null
+    }
+    if (automatic && detail !== WORKTREE_TERMINALS_SLEEPING_ERROR) {
       throw error
     }
   }

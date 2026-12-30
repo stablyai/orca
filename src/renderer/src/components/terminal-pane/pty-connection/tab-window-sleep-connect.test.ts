@@ -1,3 +1,4 @@
+import { attachToMainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { followWorkspaceSleep } from '@/components/sidebar/workspace-actions/sleep/workspace-sleep-follower'
@@ -100,4 +101,46 @@ it('connects a slept pane that comes back after its tab left this window', async
   showTab('tab-moved', 'pty-moved')
 
   expect(connectPane('tab-moved').connectStarted).toBe(true)
+})
+
+it('settles a refused wake once with the removed account reason instead of retrying', async () => {
+  const tabId = 'tab-refused'
+  showTab(tabId, 'pty-old')
+  await sleepWorkspace()
+  const session = connectPane(tabId)
+  const failures: string[] = []
+  const detail = "OpenCode account removed\nThis terminal's conversation was deleted with it."
+  vi.stubGlobal('window', {
+    api: {
+      worktrees: {
+        resumeSleptPane: async () => {
+          throw new Error(
+            `Error invoking remote method 'worktrees:resumeSleptPane': Error: ${detail}`
+          )
+        }
+      }
+    }
+  })
+  session.tabGeneration = useAppStore.getState().tabsByWorktree[WT]?.[0]?.generation ?? 0
+  session.transportStreamGeneration = 0
+  session.deps.onPtyErrorRef = { current: (_, message) => failures.push(message) }
+  session.settlePaneAttachAttempt = (status) => failures.push(status)
+  const result = await attachToMainResumedSleepPane(
+    session,
+    { worktreeId: WT, tabId, leafId: LEAF_ID },
+    {
+      agent: 'opencode',
+      command: 'opencode',
+      launchToken: 't',
+      launchConfig: { agentArgs: '', agentEnv: {} },
+      resumeProviderSession: { key: 'session_id', id: 'ses_1' },
+      resumeOrigin: 'saved',
+      useLiveEntry: false,
+      hasSleepingRecord: true,
+      sleepingRecordEntry: null
+    },
+    {}
+  )
+  expect(result).toBeNull()
+  expect(failures).toEqual([expect.stringContaining(detail), 'failed'])
 })
