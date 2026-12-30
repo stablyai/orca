@@ -33,19 +33,25 @@ export function botChatWorking(
 /** Between turns, and this turn is still the newest. */
 export async function atLatestTurnEnd(
   reads: Pick<AgentSessionJournalReads, 'input'>,
-  turnId: string
+  turnId: string,
+  purpose: 'close' | 'recover'
 ): Promise<boolean> {
   const { results } = await reads.input({
     kind: 'batch',
-    reads: [{ kind: 'newest-turn' }, { kind: 'pending-submissions' }]
+    reads: [
+      { kind: 'newest-turn' },
+      { kind: 'pending-submissions' },
+      ...(purpose === 'recover' ? [{ kind: 'waiting-person' } as const] : [])
+    ]
   })
-  const [newest, pending] = results
+  const [newest, pending, waiting] = results
   return (
     newest?.kind === 'newest-turn' &&
     pending?.kind === 'pending-submissions' &&
     newest.turn?.turnId === turnId &&
     newest.turn.state !== 'running' &&
-    pending.submissions.length === 0
+    pending.submissions.length === 0 &&
+    (purpose === 'close' || (waiting?.kind === 'waiting-person' && !waiting.answer))
   )
 }
 
@@ -101,7 +107,7 @@ export async function finishBotHandoffs(
       .get(sessionId, exclude)?.stamp
   if (
     closing.length > 0 &&
-    (await atLatestTurnEnd(reads, turnId)) &&
+    (await atLatestTurnEnd(reads, turnId, 'close')) &&
     !botChatWorking(db, sessionId, inheritsRuns) &&
     version() !== undefined &&
     !hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)

@@ -257,7 +257,7 @@ async function settleBotRequests(
     // Keep a new submission from landing between the last journal read and the sender notice.
     return journal.readInOrder(async (latest): Promise<'stale' | void> => {
       if (
-        !(await atLatestTurnEnd(latest, turnId)) ||
+        !(await atLatestTurnEnd(latest, turnId, 'recover')) ||
         getStructuredAgentSessionHost() !== host ||
         botOfSession(runtime.parts.bots.records, sessionId)?.id !== bot.id
       ) {
