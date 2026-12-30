@@ -102,6 +102,40 @@ type NativeChatHarnessSwitcherPopoverProps = {
   onNotePick: () => void
 }
 
+function ClaudeUpdateSettingsButton({
+  target,
+  onClose
+}: {
+  target: NonNullable<NativeChatHarnessSwitchControl['target']>
+  onClose: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const settings = openAgentSettingsAction(target, t)
+  const product = agentCliProductName('claude', t)
+  return (
+    <Button
+      type="button"
+      variant="ghost-muted-inset"
+      size="xs"
+      className="h-auto min-h-6 w-full flex-wrap justify-between text-left whitespace-normal"
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.stopPropagation()
+        }
+      }}
+      onClick={() => {
+        onClose()
+        settings.onClick()
+      }}
+    >
+      <span>
+        {product} · {t('agentCliUpdate.updateAvailable', 'Update available')}
+      </span>
+      <span className="text-foreground">{settings.label}</span>
+    </Button>
+  )
+}
+
 function HarnessSwitcherBody({
   entries,
   harnessSwitch,
@@ -238,16 +272,12 @@ function HarnessSwitcherBody({
     () => resolveModelCliUpdatePrompt(displayedCliUpdate, listedModelIds, searchQuery),
     [displayedCliUpdate, listedModelIds, searchQuery]
   )
-  const updateSettings =
-    target &&
+  const showUpdateSettings =
     !unavailable &&
-    !promptMatch &&
     !searchQuery.trim() &&
     paneCliUpdateView?.update?.agent === 'claude' &&
     paneCliUpdateView.update.runnable &&
     !paneCliUpdateView.run
-      ? openAgentSettingsAction(target, t)
-      : null
   const value = useMemo(
     () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
     [pickedTargetSelection, activeAgent, live]
@@ -347,28 +377,8 @@ function HarnessSwitcherBody({
             cliUpdate={displayedCliUpdate}
             density="switcher"
           />
-        ) : updateSettings ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="h-auto w-full flex-wrap justify-between px-2.5 py-1 text-left whitespace-normal text-muted-foreground"
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.stopPropagation()
-              }
-            }}
-            onClick={() => {
-              onClose()
-              updateSettings.onClick()
-            }}
-          >
-            <span>
-              {agentCliProductName('claude', t)} ·{' '}
-              {t('agentCliUpdate.updateAvailable', 'Update available')}
-            </span>
-            <span className="text-foreground">{updateSettings.label}</span>
-          </Button>
+        ) : target && showUpdateSettings ? (
+          <ClaudeUpdateSettingsButton target={target} onClose={onClose} />
         ) : null
       }
       onPick={pick}
