@@ -4116,7 +4116,7 @@
         "automationsTitle": "自动化",
         "automationsDescription": "安排智能体工作，并控制侧边栏是否显示自动化",
         "shareSkillsTitle": "分享技能",
-        "shareSkillsDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装"
+        "shareSkillsDescription": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装"
       },
       "useAppMenuPaste": {
         "pasteTooLarge": "粘贴内容过大"
@@ -6040,7 +6040,7 @@
             "openNewTerminal": "打开新终端",
             "ownerUnknown": "Orca 无法验证此终端的所属主机",
             "42b283ecfc": "主机无法验证已保存的会话，因此 Orca 无法安全地重新连接此终端，Orca 未更改已保存的会话，点击“重试”立即尝试重新连接，如果仍无法连接，请打开新终端",
-            "e16012e31e": "拥有该会话的终端守护程序已退出，因此该会话及其回滚无法恢复，打开新终端以继续",
+            "e16012e31e": "拥有该会话的终端守护程序已退出，因此该会话及其滚动缓冲无法恢复，打开新终端以继续",
             "sessionUnavailable": "Orca 无法重新连接到此窗格在主机上的终端会话，打开新终端以继续",
             "sourceRestoring": "正在重新连接此终端——正在恢复其输出，会话仍在运行",
             "ptyAllocationLimit": "系统无法再分配 pty 设备，请在 Orca 或其他程序中关闭一些不用的终端，然后重试",
@@ -7912,7 +7912,7 @@
           "manageLinks": "管理链接",
           "noExecutableContent": "无脚本或可执行文件",
           "newVersionDescriptionPlain": "向现有链接添加新版本",
-          "accessSummaryPlain": "非公开链接——任何拥有链接的人都可以安装",
+          "accessSummaryPlain": "不公开列出的链接——任何拥有链接的人都可以安装",
           "script_other": "{{count}} 个脚本",
           "executable_other": "{{count}} 个可执行文件",
           "script_one": "{{count}} 个脚本",
@@ -11477,7 +11477,7 @@
           "5336c096af": "{{value0}} 行",
           "81d86b2dd2": "为新窗格和已打开窗格保留的桌面终端行数",
           "c3810b2b42": "保留的桌面终端行数",
-          "267d020745": "回滚、字边界和特定于平台的终端行为",
+          "267d020745": "滚动缓冲、字边界和特定于平台的终端行为",
           "5e5f06c82c": "高级",
           "6e6480a7df": "允许终端应用写入系统剪贴板，包括通过 SSH。",
           "69c64a479c": "允许终端应用写入系统剪贴板，包括通过 SSH。",
@@ -11502,10 +11502,10 @@
           "af0c3b6e39": "右键点击粘贴。Ctrl+右键点击打开菜单。",
           "scrollSpeed": {
             "description": "调整普通、快速和全屏终端滚动。",
-            "helper": "设置回滚和交互式应用的滚轮速度。",
+            "helper": "设置滚动缓冲和交互式应用的滚轮速度。",
             "reset": "重置",
             "normal": "普通",
-            "normalDescription": "回滚滚轮倍数",
+            "normalDescription": "滚动缓冲的滚轮倍数",
             "fast": "快速",
             "fastDescription": "按住修饰键滚动时的额外倍数",
             "tui": "TUI",
@@ -11548,7 +11548,7 @@
           "8c07bc4d7a": "焦点跟随鼠标",
           "37389522c6": "GPU加速",
           "5aab473c7e": "Windows Shell",
-          "143ca8e340": "回滚行数",
+          "143ca8e340": "滚动缓冲行数",
           "82e19f00f0": "终端交互",
           "8f3e7bc91f": "选择时复制",
           "8abcfcf8d3": "单词分隔符",
@@ -13307,7 +13307,7 @@
             "0a05629060": "恢复",
             "f66a7cf715": "终端",
             "6892fb1019": "重新启动",
-            "cde233f5da": "回滚",
+            "cde233f5da": "滚动缓冲",
             "3982d88725": "历史",
             "456da64d4d": "清除",
             "920573d65b": "全部结束",
@@ -13316,7 +13316,7 @@
             "d802a578bf": "会话",
             "9f2dda133c": "PTY",
             "f35400f7e8": "守护进程",
-            "f72abc493c": "停止会话、清除保存的回滚记录或重启守护进程，以恢复卡住的终端。",
+            "f72abc493c": "停止会话、清除保存的滚动缓冲或重启守护进程，以恢复卡住的终端。",
             "10f9fb6fea": "设置",
             "2ade3ea490": "配置",
             "fd752b3cac": "导入",
@@ -13470,7 +13470,7 @@
             "b1061a2826": "GPU加速",
             "8afdce471f": "字体大小",
             "990137dab4": "光标形状",
-            "edd38f8bb8": "回滚行数",
+            "edd38f8bb8": "滚动缓冲行数",
             "ee9665265e": "深色主题",
             "9b41f4be64": "背景不透明度",
             "317af36f37": "光标不透明度",
@@ -14321,7 +14321,8 @@
           "decisionFailed": "无法保存权限决定，请重试",
           "fullAccessWarning": "完全访问：作为普通程序运行，可以读取你的文件、使用你已保存的登录信息和 SSH 密钥、使用网络、运行其他程序，并控制 Orca（包括你的终端和智能体）",
           "uiWarning": "在 Orca 中运行发布者的代码来绘制其视图。Orca 会显示它能访问什么，并在启用前征求你的同意",
-          "mcpServersWarning": "把插件的 MCP 服务器交给你的智能体，这些服务器可以启动程序、替智能体执行操作"
+          "mcpServersWarning": "把插件的 MCP 服务器交给你的智能体，这些服务器可以启动程序、替智能体执行操作",
+          "chatAppWarning": "可以在你的聊天应用中以你的身份读取和发送消息，并以你的名义向你的机器人下达指令和批准"
         },
         "PluginConsentProvenance": {
           "official": "官方",
@@ -14817,7 +14818,7 @@
           "9cb6e73d53": "打开自动化"
         },
         "shareSkills": {
-          "description": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
+          "description": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装",
           "allowAgentPublishing": "允许智能体和 Orca CLI 发布技能链接",
           "allowAgentPublishingDescription": "允许命令发布指定名称的技能。由于文件夹可能包含脚本、设置或密钥，此项默认关闭。",
           "allowAgentPublishingWebDescription": "仅限桌面端，请在主机设备上打开“设置 → 分享技能”更改此设置",
@@ -14825,11 +14826,11 @@
           "selectDescription": "打开“技能”，选择“分享技能”，然后选择要通过同一链接打包的技能",
           "reviewTitle": "检查并发布",
           "reviewDescription": "上传不可变的技能包前，请检查其中的文件、脚本和可执行文件",
-          "copyTitle": "复制非公开链接",
+          "copyTitle": "复制不公开列出的链接",
           "copyDescription": "任何拥有链接的人无需登录即可查看并安装全部或所选技能",
           "manageTitle": "管理或撤销链接",
           "manageDescription": "撤销链接会阻止后续访问，已安装到其他设备的技能仍会保留",
-          "linkTitle": "非公开技能链接",
+          "linkTitle": "不公开列出的技能链接",
           "linkDescription": "技能包不会公开列出。任何持有链接的人都有访问权限，请仅与信任的人分享。",
           "signInTitle": "登录以分享技能",
           "signInWebDescription": "请在 Orca 桌面应用中发布和管理链接",
@@ -14839,7 +14840,7 @@
           "howToTitle": "如何分享技能",
           "howToDescription": "通过一个链接发布单个技能或包含多个技能的技能包",
           "openSkillsDescription": "发布技能包、从链接安装，或管理已安装和已分享的技能",
-          "searchDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
+          "searchDescription": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装",
           "linksReconnect": "请重新登录以管理分享链接",
           "linksUnavailable": "分享链接当前不可用",
           "linkRevoked": "链接已撤销",
@@ -15658,7 +15659,8 @@
           "retry": "重试",
           "noAccessReach": "仅限其自身文件",
           "customEditor": "编辑器",
-          "mcpServer": "MCP 服务器"
+          "mcpServer": "MCP 服务器",
+          "chatApp": "聊天应用"
         },
         "PluginManagerRows": {
           "requiredByTeam": "团队要求",
@@ -21722,7 +21724,7 @@
         "6e3f1a9c5b": "Orca Relay",
         "4b7d2e8f1a": "通过蜂窝网络或任意 Wi-Fi 将 Orca Mobile 连接到此桌面",
         "9a4c6b2d7e": "技能分享",
-        "3d8e5f1b9c": "通过非公开链接分享技能，并在你使用的任何计算机上安装",
+        "3d8e5f1b9c": "通过不公开列出的链接分享技能，并在你使用的任何计算机上安装",
         "c5b3e8a17d": "登录 Orca"
       },
       "web": {
@@ -23532,7 +23534,7 @@
         "subagents": "切换当前智能体对话",
         "side": "开始旁支对话",
         "copy": "将最后一条回复复制为 Markdown",
-        "raw": "切换原始回滚模式",
+        "raw": "切换原始滚动缓冲模式",
         "diff": "显示工作区差异",
         "mention": "提及文件",
         "status": "显示会话配置和用量",
@@ -25178,7 +25180,7 @@
           "input": "输入",
           "jump": "跳转",
           "bottom": "底部",
-          "scrollback": "回滚",
+          "scrollback": "滚动缓冲",
           "snap": "吸附",
           "position": "位置",
           "bold": "粗体",
@@ -27009,7 +27011,7 @@
       "completeTitle": "导入完成",
       "retry": "重试",
       "done": "完成",
-      "title": "从浏览器导入",
+      "title": "导入浏览数据",
       "subtitle": "选择要导入内置浏览器的数据",
       "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
@@ -27103,12 +27105,65 @@
       "passwordsUndecryptableCsvHint_one": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUndecryptableCsvHint_other": "{{count}} 条已保存的密码无法解密。请从 {{browser}} 导出 CSV 文件后再导入。",
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。",
+      "unavailable": "此配置文件中没有可导入的数据。",
       "folder": {
-        "expired": "请重新选择配置文件夹以继续。"
+        "copyAddress": "复制 {{address}}",
+        "reading": "正在检查配置文件…",
+        "pages_one": "最近浏览的 {{count, number}} 个页面",
+        "pages_other": "最近浏览的 {{count, number}} 个页面",
+        "notFound": "未找到配置文件。请选择配置文件所在的文件夹或其上一级文件夹。",
+        "tooMany": "此文件夹中的项目过多。请选择单个配置文件所在的文件夹。",
+        "unreadable": "Orca 无法读取此配置文件。请检查访问权限或尝试其他文件夹。",
+        "empty": "此配置文件中没有兼容的历史记录或扩展。",
+        "locked": "历史记录正在使用中。请退出其他浏览器后重试。",
+        "expired": "请重新选择配置文件夹以继续。",
+        "extensionsOff": "要导入扩展，请先在浏览器设置中启用扩展。",
+        "historyLimit": "此配置文件的历史记录超出了 1 GB 的导入上限。",
+        "extensionLimit": "此配置文件中的扩展过多，无法一次性审核。",
+        "address": "请在浏览器中打开该地址，然后复制页面上显示的配置文件夹路径。",
+        "invalidPath": "粘贴完整路径，或浏览并选择文件夹。",
+        "where": "在哪里查找",
+        "firefox": "Firefox、Zen 和 LibreWolf",
+        "most": "大多数浏览器",
+        "open": "打开",
+        "andCopy": "并复制",
+        "profileFolder": "配置文件夹",
+        "profilePath": "个人资料路径",
+        "extensionCount_one": "{{count}} 个扩展程序",
+        "extensionCount_other": "{{count}} 个扩展程序",
+        "none": "在此计算机上未找到浏览器。请告诉 Orca 你的浏览器在哪里。",
+        "guide": "请选择存放浏览器数据的文件夹。",
+        "profileLabel": "配置文件夹",
+        "paste": "粘贴路径",
+        "use": "使用此文件夹",
+        "browse": "浏览…",
+        "hint": "也可以选择包含多个配置文件的文件夹。",
+        "profilesIn_other": "{{browser}} 中的 {{count}} 个配置文件",
+        "profilesIn_one": "{{browser}} 中的 {{count}} 个配置文件"
       },
       "files": {
+        "have": "已有导出的文件？",
         "expired": "请重新选择导出的文件以继续。"
-      }
+      },
+      "another": "其他浏览器",
+      "kinds": {
+        "passwords": "密码",
+        "cookies": "Cookie",
+        "history": "历史记录",
+        "extensions": "扩展程序"
+      },
+      "onComputer": "此计算机上",
+      "moreProfiles": "另外 {{count}} 个",
+      "notListed": "不在列表中？",
+      "anotherDetail": "从配置文件夹导入 Zen、Thorium、LibreWolf 等浏览器的数据",
+      "chooseProfile": "请从 {{count}} 个配置文件中选择一个。",
+      "profiles": "配置文件",
+      "profileFolderHidden": "未显示文件夹",
+      "whichProfile": "要选哪个“{{name}}”？在目标配置文件中打开",
+      "profileMatch": "查看“{{field}}”，其末尾为 {{folders}}。",
+      "back": "返回",
+      "profilesCount_other": "{{count}} 个配置文件",
+      "profilesCount_one": "{{count}} 个配置文件"
     },
     "passkey": {
       "notice": {
@@ -27644,7 +27699,15 @@
     },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
-      "openAnyway": "仍然打开"
+      "openAnyway": "仍然打开",
+      "tableCellCheckbox": {
+        "label": "切换复选框"
+      },
+      "toolbar": {
+        "insert": "插入",
+        "codeBlock": "代码块",
+        "math": "数学公式"
+      }
     },
     "fileLoad": {
       "hostUnresolved": "主机找不到此文件所属的工作区，该工作区可能已被移除，或者主机尚未识别它，请重试，或从标签栏关闭此标签页",
@@ -27711,6 +27774,11 @@
         "stoppedBySignal": "已因信号 {{signal}} 停止。",
         "timedOut": "已超时。"
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "已复制 Markdown",
+      "copyAsMarkdownFailed": "无法复制 Markdown",
+      "copyAsMarkdown": "复制为 Markdown"
     }
   },
   "featureTips": {
@@ -29702,6 +29770,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "加载中…",
       "retry": "重试",
       "find": "查找已保存的筛选器",
       "noMatch": "没有匹配的筛选器",

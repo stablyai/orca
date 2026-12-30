@@ -19,6 +19,7 @@ import {
   type ClaudeUsageVerifiedSources
 } from './persisted-projection-validation'
 
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { getUsageTimeZoneKey } from '../usage/reporting/range-query/usage-calendar-range'
 import {
   createUsageScanCheckpointClock,
@@ -27,6 +28,18 @@ import {
 } from '../usage/source-input/usage-scan-pacing'
 
 const FILE_SCAN_BATCH_SIZE = 4
+
+/** Claude or the user can delete a transcript between its listing and its read. */
+async function nullIfDeleted<T>(pending: Promise<T>): Promise<T | null> {
+  try {
+    return await pending
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
 
 async function yieldToEventLoop(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
@@ -44,35 +57,40 @@ export async function scanClaudeUsageFiles(
   sessions: ClaudeUsageSession[]
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
-  const files = await listClaudeTranscriptFiles(profileDirs)
+  const listedFiles = await listClaudeTranscriptFiles(profileDirs)
   const timeZone = getUsageTimeZoneKey()
   const normalized = normalizeClaudeUsageSourceFiles(previousProcessedFiles, verifiedSources)
   previousProcessedFiles = normalized.processedFiles
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
   const worktreeLookup = await buildWorktreeLookup(worktrees)
   const plans = new Map<string, ClaudeUsageFilePlan>()
-  for (let index = 0; index < files.length; index += FILE_SCAN_BATCH_SIZE) {
-    const batch = files.slice(index, index + FILE_SCAN_BATCH_SIZE)
+  for (let index = 0; index < listedFiles.length; index += FILE_SCAN_BATCH_SIZE) {
+    const batch = listedFiles.slice(index, index + FILE_SCAN_BATCH_SIZE)
     const batchPlans = await Promise.all(
       batch.map((path) =>
-        planClaudeUsageFile(
-          path,
-          previousByPath.get(path),
-          normalized.resumable,
-          worktreeLookup,
-          verifiedSources,
-          timeZone
+        nullIfDeleted(
+          planClaudeUsageFile(
+            path,
+            previousByPath.get(path),
+            normalized.resumable,
+            worktreeLookup,
+            verifiedSources,
+            timeZone
+          )
         )
       )
     )
     for (const [offset, plan] of batchPlans.entries()) {
-      plans.set(batch[offset], plan)
+      if (plan) {
+        plans.set(batch[offset], plan)
+      }
     }
     onFilesScanned?.(batch.length)
-    if (index + batch.length < files.length) {
+    if (index + batch.length < listedFiles.length) {
       await yieldToEventLoop()
     }
   }
+  const files = listedFiles.filter((path) => plans.has(path))
   const lostOwner = previousProcessedFiles.some(
     (previous) => previous.ownedDedupeKeys?.length > 0 && !plans.has(previous.path)
   )
@@ -107,11 +125,11 @@ export async function scanClaudeUsageFiles(
   let lateOwnerLoss = lostOwner
   const publishRead = async (
     path: string,
-    read: ClaudeUsageScanFile,
+    read: ClaudeUsageScanFile | null,
     previous?: ClaudeUsagePersistedFile
   ): Promise<void> => {
     const releasedKeys: string[] = []
-    if (!read.resumed) {
+    if (!read?.resumed) {
       const previousKeys = previous?.ownedDedupeKeys
       for (const key of Array.isArray(previousKeys) ? previousKeys : []) {
         if (ownerByKey.get(key) === path) {
@@ -119,6 +137,13 @@ export async function scanClaudeUsageFiles(
           releasedKeys.push(key)
         }
       }
+    }
+    if (!read) {
+      plans.delete(path)
+      projections.delete(path)
+      // Forks that deferred to a deleted file must reclaim the turns they share with it.
+      lateOwnerLoss ||= releasedKeys.length > 0
+      return
     }
     const projected = await projectClaudeUsageScanFile(
       read,
@@ -150,7 +175,7 @@ export async function scanClaudeUsageFiles(
   for (let index = 0; index < changed.length; index += FILE_SCAN_BATCH_SIZE) {
     const batch = changed.slice(index, index + FILE_SCAN_BATCH_SIZE)
     const reads = await Promise.all(
-      batch.map((path) => readClaudeUsageScanFile(path, plans.get(path)?.resume))
+      batch.map((path) => nullIfDeleted(readClaudeUsageScanFile(path, plans.get(path)?.resume)))
     )
     for (const [offset, path] of batch.entries()) {
       await publishRead(path, reads[offset], plans.get(path)?.previous)
@@ -187,7 +212,7 @@ export async function scanClaudeUsageFiles(
       if (!previous?.hasDeferredClaims) {
         continue
       }
-      await publishRead(path, await readClaudeUsageScanFile(path), previous)
+      await publishRead(path, await nullIfDeleted(readClaudeUsageScanFile(path)), previous)
       onFilesScanned?.(1)
       await readBudget.consume(previous.size)
     }
