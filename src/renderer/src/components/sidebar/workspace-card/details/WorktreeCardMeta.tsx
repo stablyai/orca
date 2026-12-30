@@ -73,6 +73,7 @@ export function WorktreeCardDetailsHover({
   } = useTitleEditingHold(handleHoverOpenChange, onWorkspaceTitleEditingChange)
   const hoverIntent = useActivityThreadHoverCardIntent({
     open: hoverOpen || workspaceTitleEditing,
+    heldOpen: detailsHoverControl.detailMenuOpen || workspaceTitleEditing,
     onOpenChange: handleEffectiveHoverOpenChange
   })
   const showIdentityHeader = Boolean(branchName || workspaceTitle || identityNotes?.length)

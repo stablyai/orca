@@ -43,6 +43,7 @@ export function WorkspaceRowHoverCard({
   return (
     <ActivityThreadHoverCardRoot
       open={open}
+      heldOpen={control.detailMenuOpen || editing}
       onOpenChange={onOpenChange}
       onPointerInside={control.trackPointer}
       trigger={children}

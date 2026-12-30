@@ -8,6 +8,7 @@ import {
 
 export function ActivityThreadHoverCardRoot({
   open,
+  heldOpen,
   onOpenChange,
   pointerOpenMode,
   enabled = true,
@@ -16,6 +17,7 @@ export function ActivityThreadHoverCardRoot({
   children
 }: {
   open: boolean
+  heldOpen?: boolean
   onOpenChange: (open: boolean) => void
   pointerOpenMode?: 'rest' | 'immediate'
   enabled?: boolean
@@ -26,6 +28,7 @@ export function ActivityThreadHoverCardRoot({
 }): React.JSX.Element {
   const intent = useActivityThreadHoverCardIntent({
     open,
+    heldOpen,
     onOpenChange,
     pointerOpenMode,
     enabled

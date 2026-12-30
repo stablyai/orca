@@ -131,6 +131,7 @@ export function useWorktreeCardDetailsHoverControl() {
     hoverOpen: open || Boolean(openMenu),
     contextMenuOpen,
     setContextMenuOpen,
+    detailMenuOpen: openMenu !== null,
     reviewMenuOpen: openMenu === 'review',
     handleHoverOpenChange,
     handleIssueMenuOpenChange: (next: boolean) => setDetailMenuOpen('issue', next),

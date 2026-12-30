@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import {
+  cancelDeferredHandoff,
+  cancelHandoff,
   cardInUse,
   endCrossing,
   forgetCard,
   holdsSelection,
-  leaveCrossing,
+  holdCard,
   opensAtOnce,
   showCard,
   startCrossing,
   takePending,
   waitForCrossing,
+  waitForHeldCard,
   type RowCard
 } from './hover-card-handoff'
 import { useRowScrollWatch } from './use-row-scroll-watch'
@@ -50,11 +53,13 @@ type OpenTimers = { progress: number; open: number }
 /** Owns opening and what happens when the pointer leaves the row; Radix owns closing from the card. */
 export function useActivityThreadHoverCardIntent({
   open,
+  heldOpen = false,
   onOpenChange,
   pointerOpenMode,
   enabled = true
 }: {
   open: boolean
+  heldOpen?: boolean
   onOpenChange: (open: boolean) => void
   /** A group can own the handoff between its cards instead of sharing the rows'. */
   pointerOpenMode?: 'rest' | 'immediate'
@@ -89,6 +94,7 @@ export function useActivityThreadHoverCardIntent({
     clearOpenTimers()
     setResting(false)
     if (latestRef.current.open) {
+      cancelDeferredHandoff()
       closesColdRef.current = true
       latestRef.current.onOpenChange(false)
     }
@@ -106,6 +112,10 @@ export function useActivityThreadHoverCardIntent({
       }
     }
   }))
+
+  useLayoutEffect(() => {
+    return open && heldOpen ? holdCard(card) : undefined
+  }, [card, open, heldOpen])
 
   const openNow = useCallback(() => {
     card.cancelPending()
@@ -132,7 +142,7 @@ export function useActivityThreadHoverCardIntent({
 
   const cancelPendingOpen = useCallback(() => {
     card.cancelPending()
-    leaveCrossing(card)
+    cancelHandoff(card)
   }, [card])
 
   useEffect(() => {
@@ -157,7 +167,7 @@ export function useActivityThreadHoverCardIntent({
   useEffect(
     () => () => {
       clearOpenTimers()
-      leaveCrossing(card)
+      cancelHandoff(card)
       forgetCard(card)
     },
     [card, clearOpenTimers]
@@ -247,6 +257,9 @@ export function useActivityThreadHoverCardIntent({
         return
       }
       triggerRef.current = event.currentTarget
+      if (waitForHeldCard(card, openNow)) {
+        return
+      }
       if (latestRef.current.pointerOpenMode === 'immediate') {
         openNow()
       } else if (!waitForCrossing(card, openOrWait)) {
@@ -290,9 +303,11 @@ export function useActivityThreadHoverCardIntent({
         return
       }
       cancelPendingOpen()
-      openNow()
+      if (!waitForHeldCard(card, openNow)) {
+        openNow()
+      }
     },
-    [cancelPendingOpen, dismissForControl, openNow]
+    [cancelPendingOpen, card, dismissForControl, openNow]
   )
 
   return {

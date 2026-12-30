@@ -69,6 +69,7 @@ export function ActivityThreadHoverCard({
   return (
     <ActivityThreadHoverCardRoot
       open={open}
+      heldOpen={detailsHoverControl.detailMenuOpen}
       onOpenChange={detailsHoverControl.handleHoverOpenChange}
       enabled={!suppressed}
       onPointerInside={detailsHoverControl.trackPointer}

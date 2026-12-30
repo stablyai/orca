@@ -16,18 +16,56 @@ let lastCard: RowCard | null = null
 let lastClosedAt = Number.NEGATIVE_INFINITY
 /** The one card whose open delay is running. */
 let pendingCard: RowCard | null = null
+type WaitingRow = { card: RowCard; open: () => void }
+let heldCard: RowCard | null = null
+let deferred: WaitingRow | null = null
 /** The pointer left an open card's row and may be heading for the card; `next` is the row it is over. */
 let crossing: {
   card: RowCard
   row: HTMLElement
   stop: () => void
   onEnd?: () => void
-  next: { card: RowCard; open: () => void } | null
+  next: WaitingRow | null
 } | null = null
 
 export function holdsSelection(node: HTMLElement | null): boolean {
   const selection = document.getSelection()
   return Boolean(node && selection?.isCollapsed === false && node.contains(selection.anchorNode))
+}
+
+/** Portaled menus and inline edits can keep a card open even after its trigger loses focus. */
+export function holdCard(card: RowCard): () => void {
+  heldCard = card
+  return () => {
+    if (heldCard !== card) {
+      return
+    }
+    heldCard = null
+    // Let the owner commit its close before opening the row still under the pointer.
+    if (deferred) {
+      queueMicrotask(() => {
+        if (!heldCard && deferred) {
+          const { open } = deferred
+          deferred = null
+          open()
+        }
+      })
+    }
+  }
+}
+
+export function waitForHeldCard(card: RowCard, open: () => void): boolean {
+  if (!heldCard || heldCard === card) {
+    return false
+  }
+  if (deferred?.card !== card) {
+    deferred = { card, open }
+  }
+  return true
+}
+
+export function cancelDeferredHandoff(): void {
+  deferred = null
 }
 
 export function cardInUse(): boolean {
@@ -56,7 +94,10 @@ export function waitForCrossing(card: RowCard, open: () => void): boolean {
   return true
 }
 
-export function leaveCrossing(card: RowCard): void {
+export function cancelHandoff(card: RowCard): void {
+  if (deferred?.card === card) {
+    deferred = null
+  }
   if (crossing?.next?.card === card) {
     crossing.next = null
   }
@@ -109,6 +150,7 @@ export function startCrossing(
 export function showCard(card: RowCard, glides: boolean): (cold: boolean) => void {
   pendingCard?.cancelPending()
   pendingCard = null
+  deferred = null
   const previous = lastCard
   if (openCard && openCard !== card) {
     openCard.close()
