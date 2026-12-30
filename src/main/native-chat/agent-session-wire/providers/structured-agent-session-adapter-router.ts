@@ -251,7 +251,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
 
-  readOptions = (input: { sessionId: string; fence: number }) => {
+  readOptions = async (input: { sessionId: string; fence: number }) => {
     const reader = this.owner(input.sessionId).readOptions
     if (!reader) {
       throw new Error(`structured session ${input.sessionId} does not report options`)
