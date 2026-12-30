@@ -1,4 +1,5 @@
 import { recoverRestoredTerminals } from '../startup/pty-startup/reboot-recovery'
+import { stopQuitService } from '../startup/quit/quit-service-stop'
 import type { BackendCoreHost } from './core-runtime'
 import type { OrcadHandle } from '../orcad/serve-startup/orcad-start-contract'
 import type { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -424,7 +425,17 @@ export async function activateBackendRuntime(
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
-  const extra = { orcaAccount, stats, automations, getAdditionalCodexHomePaths }
+  const fenceCloudForRelaunch = (): void => {
+    stopQuitService('connector', connector.fence)
+    stopQuitService('phone relay', relay.stop)
+  }
+  const extra = {
+    orcaAccount,
+    stats,
+    automations,
+    getAdditionalCodexHomePaths,
+    fenceCloudForRelaunch
+  }
   host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
   return { readiness }
 }

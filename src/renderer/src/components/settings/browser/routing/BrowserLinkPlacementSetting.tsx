@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { BrowserLinkOpenAs } from '../../../../../../shared/browser/navigation/browser-link-opening-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { BrowserLinkOpenAs } from '#shared/browser/navigation/browser-link-opening-settings'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { getLinkPlacementSearchEntry } from './browser-link-routing-copy'
