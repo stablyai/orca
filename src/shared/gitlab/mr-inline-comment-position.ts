@@ -59,11 +59,11 @@ export function gitLabCommentAnchor(diff: string | undefined, line: number) {
 export function movedGitLabCommentLine(
   diff: string | undefined,
   anchor: GitLabCommentAnchor
-): number {
+): number | undefined {
   // The patch can omit identical text elsewhere. Stay at the same position in the base file.
   const matches = [...diffLines(diff)].filter((row) => row.text === anchor.text)
   const row = matches[0]
   return matches.length === 1 && row?.oldLine === anchor.oldLine && row.added === anchor.added
     ? row.newLine
-    : anchor.newLine
+    : undefined
 }

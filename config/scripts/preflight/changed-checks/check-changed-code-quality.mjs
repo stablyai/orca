@@ -506,6 +506,34 @@ function modelListDateFailures(change) {
   return 1
 }
 
+/** Prints growth findings and returns how many fail the run. */
+function reportGrowth(root, comparisonBase, growth, fileCount) {
+  const enforced = isGrowthEnforced()
+  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
+  const notInForce = new Set()
+  let failures = 0
+  for (const finding of grown) {
+    const inForce = isGrowthEnforced(finding.enforcedFrom)
+    const fails = inForce && finding.isRevert === false
+    if (!inForce) {
+      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
+    }
+    failures += Number(fails)
+    const message =
+      inForce && !fails
+        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
+        : finding.message
+    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
+  }
+  console.log(`growth: ${grown.length} new finding(s) across ${fileCount} changed file(s).`)
+  if (notInForce.size > 0) {
+    console.error(
+      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
+    )
+  }
+  return failures
+}
+
 export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
@@ -516,10 +544,12 @@ export function main(
   const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
   let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
   if (files.length === 0) {
+    // A pure move adds no line, yet it can put an unchanged import on the wrong side of a layer.
+    failures += reportGrowth(root, comparisonBase, scanUpwardImportGrowth(changes), changes.length)
     console.log(
-      `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
+      `Changed-code quality gate: no added JavaScript or TypeScript lines since ${comparisonBase.slice(0, 12)}.`
     )
-    return failures
+    return failures > 0 ? 1 : 0
   }
 
   // Includes deletions and rename sources; split code may no longer exist under current paths.
@@ -582,7 +612,6 @@ export function main(
     )
   }
 
-  const enforced = isGrowthEnforced()
   const growth = [
     ...scanFunctionGrowth({
       root,
@@ -594,27 +623,7 @@ export function main(
     ...scanUpwardImportGrowth(changes),
     ...scanClassChainGrowth(root, changes)
   ]
-  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
-  const notInForce = new Set()
-  for (const finding of grown) {
-    const inForce = isGrowthEnforced(finding.enforcedFrom)
-    const fails = inForce && finding.isRevert === false
-    if (!inForce) {
-      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
-    }
-    failures += Number(fails)
-    const message =
-      inForce && !fails
-        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
-        : finding.message
-    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
-  }
-  console.log(`growth: ${grown.length} new finding(s) across ${files.length} changed file(s).`)
-  if (notInForce.size > 0) {
-    console.error(
-      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
-    )
-  }
+  failures += reportGrowth(root, comparisonBase, growth, files.length)
 
   if (failures > 0) {
     console.error(

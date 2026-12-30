@@ -8986,7 +8986,7 @@
                 "unverified": "古いホストランタイムでは、ターミナルの終了を確認できませんでした。ワークスペースは開いたままです。ホストを更新してから、もう一度お試しください。"
               },
               "output": {
-                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクの空き容量を確認してから、もう一度お試しください。"
+                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクに空き容量があること、Orca がデータフォルダーにアクセスできることを確認してから、もう一度お試しください。"
               },
               "twin": {
                 "unattributed": "Orca は、どのホストがこのワークスペースのターミナルを実行しているかを認識できなかったため、ワークスペースは開いたままになりました。ホストを再接続して、再試行してください。"
@@ -13405,7 +13405,6 @@
             "0acdc17891": "新規ペインとライブアップデート用のデフォルトのターミナルフォントファミリー。",
             "33031c1465": "文字サイズ",
             "0fe0073f0c": "新規ペインとライブアップデートのデフォルトのターミナルフォントサイズ。",
-            "ask_before_closing_running_terminals_description": "コマンドや Agent が動作中のターミナルを閉じる前に確認します。",
             "scrollSpeed": {
               "description": "通常、高速、全画面のターミナルスクロールを調整します。",
               "dd481aaad2": "スクロール速度"
@@ -13422,11 +13421,6 @@
             "wheel": "ホイール",
             "trackpad": "トラックパッド",
             "tui": "TUI",
-            "a0c44061ee": "確認",
-            "close_terminal": "閉じる",
-            "running": "実行中",
-            "command": "コマンド",
-            "agent": "Agent",
             "process": "プロセス",
             "prompt": "プロンプト",
             "stop": "停止",
@@ -22047,8 +22041,7 @@
       },
       "errors": {
         "hostChangedInFlight": "{{method}} の実行中にホストが変更されました。実行されたか確認するため更新してください。",
-        "linearFilterUpdateRequired": "Linear Issue を絞り込むには、このリモートランタイムを更新する必要があります。",
-        "remoteDownloadUpdateRequired": "リモートファイルのダウンロードには新しいバージョンの Orca サーバーが必要です。ヘッドレスサーバーを更新して再試行してください。"
+        "linearFilterUpdateRequired": "Linear Issue を絞り込むには、このリモートランタイムを更新する必要があります。"
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 他 {{count}} 件",
@@ -22536,6 +22529,7 @@
         "send": "送信",
         "sendShortcutHint": "{{shortcut}} で送信",
         "alternateSteerHint": "{{shortcut}} で今すぐ送信",
+        "escapeAgainToStop": "もう一度 Esc を押すと停止します",
         "alternateInterruptHint": "{{shortcut}} で中断して送信",
         "previewQueue": "キューに入れる",
         "previewSteer": "今すぐ送信",
@@ -23153,7 +23147,11 @@
         "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
-        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。"
+        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。",
+        "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
+        "modelRequiresNewerCli": "{{model}} には新しい {{cli}} が必要です。",
+        "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
+        "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使うには新規チャットを開始してください。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト",
@@ -25185,6 +25183,15 @@
         "sendShortcutCopy": "{{shortcut}} か {{shiftShortcut}} を選ぶと、Enter で改行できます。",
         "sendShortcutSearchNewLine": "改行",
         "sendShortcutSearchShortcut": "キーボードショートカット",
+        "escapeToStopTitle": "Esc で停止",
+        "escapeToStopCopy": "メッセージ欄で Esc を何回押すと Agent を停止するかを選びます。停止ボタンは常に 1 回のクリックで停止します。",
+        "escapeToStopOptionStop": "1 回押す",
+        "escapeToStopOptionConfirm": "2 回押す",
+        "escapeToStopOptionIgnore": "何もしない",
+        "escapeToStopSearchEscape": "エスケープ",
+        "escapeToStopSearchStop": "停止",
+        "escapeToStopSearchTwice": "2 回押す",
+        "escapeToStopSearchNothing": "何もしない",
         "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
         "inlineVisualsTitle": "インライン表示",
         "inlineVisualsCopy": "新規チャットで、Agent がグラフ、図、モックアップを含められるようにします。",
@@ -26246,6 +26253,7 @@
       "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。"
     },
     "agentNotes": {
+      "customCliUnavailable": "メモは引き続き編集できます。可能であれば組み込みの Agent を選択してください。",
       "targetSelected": "選択中",
       "targetActive": "アクティブな",
       "empty": "送信するメモはありません。",
@@ -29043,6 +29051,9 @@
     "switchSessions": {
       "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
     },
+    "usage": {
+      "otherAccount": "別のアカウント"
+    },
     "cliLogin": {
       "add": "Orca に追加",
       "addHint": "もう一度サインインすると、自動切り替えでこのアカウントを使えるようになります。",
@@ -30662,7 +30673,8 @@
     "compat": {
       "compatible": "ランタイムのクライアントとサーバーは互換性があります。",
       "clientTooOld": "この Orca クライアントは古すぎるため、選択したサーバーに接続できません。このマシンの Orca を更新してください。クライアントのプロトコルは {{clientProtocol}}、サーバーが要求するクライアントのプロトコルは {{requiredProtocol}} です。",
-      "serverTooOld": "このアプリには、{{host}} に新しいバージョンの Orca が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールしてください。それまで、そこで実行中のものはそのまま動き続けます。"
+      "serverTooOld": "このアプリには、{{host}} に Orca {{version}} 以降が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールし、再起動してください。それまで、そこで実行中のものはそのまま動き続けます。",
+      "serverTooOldOpenUpdates": "このアプリには、{{host}} に Orca {{version}} 以降が必要です。ステータスバーの「アップデート」を開くと、更新するか、更新方法を確認できます。それまで、そこで実行中のものはそのまま動き続けます。"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "ペアリングコードが無効です。orca://pair?... 形式の URL または生のペアリングデータが必要です。",
@@ -35943,6 +35955,7 @@
       "removeNote": "ログイン情報が削除され、そこからは誰も {{name}} に依頼できなくなります。プラグインはインストールされたままです。",
       "removeConfirm": "削除",
       "removeFailed": "{{app}} を削除できませんでした。",
+      "unreachable": "現在 {{app}} に接続できません。Orca は再試行を続けます。",
       "through": "プラグイン {{plugin}} 経由",
       "removeAction": "{{app}} を削除…",
       "notRunning": "プラグイン {{plugin}} は実行されていません。",
@@ -36970,6 +36983,8 @@
     "usage": {
       "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",
       "blockedUntilResetUnknown": "{{window}} の上限がリセットされるまでブロック中",
+      "limitReached": "上限（{{limit}}）に到達 · {{usage}}",
+      "modelWeekly": "{{model}} 週間",
       "cursorModelsPool": "Cursor モデル"
     }
   },

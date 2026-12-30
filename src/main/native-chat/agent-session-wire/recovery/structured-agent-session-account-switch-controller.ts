@@ -70,7 +70,8 @@ export function createAccountSwitchController(
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     attributionCurrent: (id: string) => boolean,
-    scopedSessionIds?: ReadonlySet<string>
+    scopedSessionIds?: ReadonlySet<string>,
+    spentHost?: (id: string, cut: HostUsageLimitCut) => boolean
   ) => {
     const active = verdicts.active
     const fallback = () =>
@@ -168,6 +169,16 @@ export function createAccountSwitchController(
             if (current === 'defer') {
               deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))
             }
+            if (
+              current === true &&
+              spentHost?.(candidate.id, candidate.cut) &&
+              attributionCurrent(candidate.id)
+            ) {
+              const selected = adapter.terminal?.hostAccount()
+              candidate.spentHost = () =>
+                adapter.terminal?.hostAccount() === selected &&
+                spentHost(candidate.id, candidate.cut)
+            }
             return current === true
           })
           if (!candidates.length || !active()) {
@@ -180,7 +191,9 @@ export function createAccountSwitchController(
             .map((c, i) =>
               c.onward
                 ? `${candidateKeys[i]}:onward:${c.onward.accountId}:${c.onward.cause ?? 'signed-out'}:${c.onward.signedOutAt}`
-                : candidateKeys[i]
+                : c.spentHost
+                  ? `${candidateKeys[i]}:spent:${c.record?.lease.runtimeFence}:${(c.cut.resetsAt ?? Infinity) > now}`
+                  : candidateKeys[i]
             )
             .join(',')}`
           const record = (
@@ -196,7 +209,9 @@ export function createAccountSwitchController(
                 if (current !== true) {
                   return current
                 }
-                return attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'
+                return attributionCurrent(c.id)
+                  ? !c.spentHost && isMovedBySwitch(c.id, c.cut)
+                  : 'defer'
               },
               deferredKeys,
               processedKeys,
