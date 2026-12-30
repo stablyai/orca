@@ -8,7 +8,7 @@ import {
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
-import { structuredAttentionReadObservation } from '../../attention/structured-attention-read-observation'
+import { structuredAttentionReadObservation } from '#shared/agent-session/view/structured-attention-read-observation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getSpeculativeStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -98,6 +98,7 @@ export function useStructuredAgentSessionRead(args: {
   return {
     state: snapshot.state,
     readCurrent: snapshot.current,
+    catchUpFailed: snapshot.catchUpFailed,
     loadingOlder: snapshot.loadingOlder,
     olderHistoryGeneration: snapshot.olderHistoryGeneration,
     initialHistoryAutoLoad: snapshot.initialHistoryAutoLoad,

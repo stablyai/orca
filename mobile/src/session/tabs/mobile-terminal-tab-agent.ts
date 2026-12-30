@@ -29,6 +29,24 @@ export type MobileTerminalTabAgentIdentity = Partial<
   launchAgent?: TuiAgent | null
 }
 
+export function currentMobileTerminalAgentStatus(
+  tab: { type: string; terminal?: string | null; agentStatus?: AgentStatusEntry | null } | null
+): AgentStatusEntry | null {
+  const status = tab?.agentStatus
+  if (
+    tab?.type !== 'terminal' ||
+    !tab.terminal ||
+    !status?.providerSession?.id ||
+    status.resumeRetired ||
+    status.restoredUnconfirmed ||
+    status.paneSleep ||
+    (status.terminalHandle && status.terminalHandle !== tab.terminal)
+  ) {
+    return null
+  }
+  return status
+}
+
 export function getMobileTerminalTabHostAgentIdentity(
   tab: MobileSessionTab,
   terminals: readonly { handle: string; agentIdentity?: string }[]

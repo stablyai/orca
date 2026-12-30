@@ -206,9 +206,14 @@ export function createTerminalPaneHibernationActions(
           const tabIndex = tabs.findIndex((candidate) => candidate.id === opts.tabId)
           if (tabIndex !== -1) {
             const nextTabs = [...tabs]
+            const currentTabPtyId = nextTabs[tabIndex].ptyId
             nextTabs[tabIndex] = {
               ...nextTabs[tabIndex],
-              ptyId: remainingPtyIds.at(-1) ?? null
+              // Why: keep tab.ptyId pinned while it survives, as clearTabPtyId does, so launchAgent still tracks the launch pane.
+              ptyId:
+                currentTabPtyId && remainingPtyIds.includes(currentTabPtyId)
+                  ? currentTabPtyId
+                  : (remainingPtyIds.at(-1) ?? null)
             }
             replacements.push([worktreeId, nextTabs])
           }
@@ -216,9 +221,12 @@ export function createTerminalPaneHibernationActions(
           for (const ptyId of exitGuardPtyIds) {
             delete nextCodexRestartNoticeByPtyId[ptyId]
           }
+          // Why: promote a survivor when the hibernated pane held the relay slot, matching clearTabPtyId (#9911).
           const nextLastKnownRelay =
-            remainingPtyIds.length === 0
-              ? replaceRecordEntries<string>(s.lastKnownRelayPtyIdByTabId, [[opts.tabId, null]])
+            remainingPtyIds.length === 0 || s.lastKnownRelayPtyIdByTabId[opts.tabId] === opts.ptyId
+              ? replaceRecordEntries<string>(s.lastKnownRelayPtyIdByTabId, [
+                  [opts.tabId, remainingPtyIds.at(-1) ?? null]
+                ])
               : s.lastKnownRelayPtyIdByTabId
           let nextRuntimePaneTitlesByTabId = s.runtimePaneTitlesByTabId
           let nextPaneTitleAuthoritativeRevisions = s.runtimePaneTitleAuthoritativeRevisionByTabId

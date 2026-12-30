@@ -52,6 +52,20 @@ export const longGitDirectoryError = defineFixture({
   }
 })
 
+export const setupDecisionRequired = defineFixture({
+  width: 720,
+  store: {
+    pendingWorktreeCreations: {
+      [CREATION_ID]: { ...entry, error: 'Setup decision required for this repository' }
+    }
+  },
+  render: () => (
+    <div className="relative h-40 w-full bg-background">
+      <WorktreeCreationPanel creationId={CREATION_ID} />
+    </div>
+  )
+})
+
 const checkout: PendingWorktreeCreation = {
   ...entry,
   status: 'creating',
