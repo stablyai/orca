@@ -1,6 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { AccessibilityInfo } from 'react-native'
 import { MOTION_ROLES } from '../components/motion/motion-roles'
 import { toastContent, type ToastContent } from '../components/feedback/toast-content'
 import { translate } from '../i18n/mobile-i18n'
@@ -112,10 +111,6 @@ export function useMobileSessionFeedbackCapabilities(
       }
       clearToastHideTimer()
       setToast(content)
-      if (content.action) {
-        // Its action is something to do, so a screen reader hears it, as useTransientToast does.
-        AccessibilityInfo.announceForAccessibility(`${content.message}. ${content.action.label}`)
-      }
       // TransientToast plays the rise and the fade; the toast holds for shownMs once in.
       toastHideTimerRef.current = setTimeout(() => {
         toastHideTimerRef.current = null
