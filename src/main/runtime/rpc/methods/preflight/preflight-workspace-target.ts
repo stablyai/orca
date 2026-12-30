@@ -1,4 +1,4 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -10,8 +10,9 @@ import {
 import { resolveWorktreeHostRouting } from '../../../workspaces/catalog/worktree-launch-host-repo'
 
 export async function resolveQualifiedAgentDetectionHost(
-  runtime: Pick<OrcaRuntimeService, 'requireStore'> & {
+  runtime: {
     parts: {
+      host: Pick<RuntimeHostPart, 'requireStore'>
       catalog: Pick<WorkspaceLookupsPart, 'resolveAgentDetectionHost' | 'showManagedWorktree'>
     }
   },
@@ -25,13 +26,13 @@ export async function resolveQualifiedAgentDetectionHost(
   selectedFolder?: NonNullable<ReturnType<WorkspaceLookupsPart['resolveManagedFolderWorkspace']>>
 ) {
   if (params.configuredWindowsRuntime) {
-    return resolveConfiguredWindowsAgentDetectionHost(runtime.requireStore())
+    return resolveConfiguredWindowsAgentDetectionHost(runtime.parts.host.requireStore())
   }
   const hostId = params.worktreeHostId
   if (!hostId || !params.worktreeId) {
     return runtime.parts.catalog.resolveAgentDetectionHost(params.worktreeId, params.repoId)
   }
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const scope = parseWorkspaceKey(params.worktreeId)
   if (scope?.type === 'folder') {
     const groups = selectedFolder?.catalog.projectGroups ?? store.getProjectGroups()

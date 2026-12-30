@@ -118,6 +118,10 @@ const EXECUTION_DESCRIPTIONS: Record<PluginExecutionProfile, string> = {
     'Runs its own code in a separate Node.js process on the Orca host, with your user account’s access to that machine.'
 }
 
+// Why it names files and logins: a person reads this before a plugin gets their chat account.
+const CHAT_APP_DESCRIPTION =
+  'It can read your files, use your saved logins, SSH keys and the network, run other programs, and control Orca, including your terminals and agents. Can read and write in your chat app as you, and give your bots orders and approvals in your name.'
+
 /** Content-only plugins never need the flag; main decides this from the verified manifest. */
 export function pluginNeedsCliApproval(manifest: PluginManifest): boolean {
   return pluginExecutionProfile(manifest) !== 'data'
@@ -127,7 +131,9 @@ export function pluginApprovalGrants(manifest: PluginManifest): PluginApprovalGr
   const execution = pluginExecutionProfile(manifest)
   return {
     execution,
-    executionDescription: EXECUTION_DESCRIPTIONS[execution],
+    executionDescription: manifest.contributes.chatApps?.length
+      ? `${EXECUTION_DESCRIPTIONS[execution]} ${CHAT_APP_DESCRIPTION}`
+      : EXECUTION_DESCRIPTIONS[execution],
     capabilities: uniqueCapabilities(manifest.capabilities).map((capability) => ({
       kind: capability.kind,
       description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
@@ -195,7 +201,9 @@ export function buildPluginApprovalRequest(
     grants,
     why: pluginNeedsCliApproval(subject.manifest)
       ? `It can run code or act in Orca, so Orca does not enable it without an explicit approval bound to exactly these files and this access.${devNote}`
-      : 'It now comes from a different repository or folder, so Orca does not keep it on without an explicit approval bound to exactly these files.',
+      : context.update?.growth?.chatApp && !context.update.repositoryMoved
+        ? 'It replaces a plugin that connects a chat app, so Orca does not install it without an explicit approval bound to exactly these files.'
+        : 'It now comes from a different repository or folder, so Orca does not keep it on without an explicit approval bound to exactly these files.',
     approveFlag,
     nextSteps: [
       'Approving grants the access listed above. Confirm with your user first unless they already asked for exactly this plugin and access.',
@@ -218,6 +226,10 @@ function updateLines(update: PluginApprovalUpdateInfo, version: string): string[
     if (asks.length > 0) {
       lines.push(
         `Updating ${update.fromVersion} → ${version} asks for more access: ${asks.join(', ')}.`
+      )
+    } else if (growth.chatApp) {
+      lines.push(
+        `Updating ${update.fromVersion} → ${version} asks for nothing new. Orca asks before every update of a plugin that connects a chat app.`
       )
     }
   }

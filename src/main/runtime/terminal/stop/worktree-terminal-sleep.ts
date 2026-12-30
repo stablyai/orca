@@ -16,7 +16,7 @@ import {
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { withoutCwdGuesses } from './worktree-pty-collection'
-import { sleptNothing } from './worktree-terminal-sleep-result'
+import { findFailedStop, sleepStopFailure, sleptNothing } from './worktree-terminal-sleep-result'
 import { recordedTerminalSleepHandles } from './worktree-terminal-sleep-events'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 
@@ -27,6 +27,8 @@ export type WorktreeTerminalSleepHost = SleptPtyCommitHost & {
   getPtyController(): RuntimePtyController | null
   getTerminalHandlesForPtyId(ptyId: string): string[]
   noteWorkspaceSleepStops(ptyIds: readonly string[]): void
+  /** False once the pane is closed or runs another process. */
+  stillHoldsPane(ptyId: string): boolean
 }
 /** Puts a worktree's terminals to sleep: records their agents, stops them and keeps what wakes them. */
 export class WorktreeTerminalSleep {
@@ -39,6 +41,21 @@ export class WorktreeTerminalSleep {
     private readonly intentionalPtyStops: TerminalIntentionalStops,
     private readonly sleepResumeRecords: WorktreeSleepResumeRecorder
   ) {}
+
+  /** The process ended after its sleep was called off: it sleeps now, under a generation of its own. */
+  commitLate(worktreeId: string, ptyId: string): void {
+    if (!this.host.stillHoldsPane(ptyId)) {
+      return
+    }
+    commitSleptPtys(this.host, {
+      worktreeId,
+      generation: ++this.generation,
+      ptyIds: [ptyId],
+      pendingPtyIds: new Set(),
+      committedPtyIds: new Set(),
+      terminalHandlesByPtyId: { [ptyId]: this.host.getTerminalHandlesForPtyId(ptyId) }
+    })
+  }
 
   async sleep(
     worktree: ResolvedWorktree,
@@ -186,7 +203,11 @@ export class WorktreeTerminalSleep {
           this.intentionalPtyStops.mark(
             ptyId,
             'reversible',
-            this.host.getPtys().get(ptyId)?.incarnationId ?? null
+            this.host.getPtys().get(ptyId)?.incarnationId ?? null,
+            () => {
+              this.commitLate(listWorkspaceId, ptyId)
+              void this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, [ptyId])
+            }
           )
         )
       }
@@ -204,9 +225,7 @@ export class WorktreeTerminalSleep {
         const result = stopResults[index]
         return result?.status === 'fulfilled' && result.value.stopped
       })
-      const failedStopIndex = stopResults.findIndex((result) =>
-        result.status === 'rejected' ? true : !result.value.stopped
-      )
+      const failedStopIndex = findFailedStop(stopResults)
       const postStopLiveness = await this.inventory.refresh(
         resolvedWorktrees,
         worktree.id,
@@ -225,7 +244,7 @@ export class WorktreeTerminalSleep {
         await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, successfulStopPtyIds)
         if (failedStopIndex !== -1) {
           const failedStop = stopResults[failedStopIndex]
-          throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
+          throw Object.assign(new Error(sleepStopFailure(failedStop)), {
             ptyId: orderedLivePtyIds[failedStopIndex],
             ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})
           })
@@ -258,7 +277,7 @@ export class WorktreeTerminalSleep {
           ptyId: orderedLivePtyIds[failedStopIndex],
           cause: failedStop.status === 'rejected' ? failedStop.reason : 'stop_not_acknowledged'
         })
-        throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
+        throw Object.assign(new Error(sleepStopFailure(failedStop)), {
           ptyId: orderedLivePtyIds[failedStopIndex],
           remainingLivePtyIds: [...remainingLivePtyIds].sort(),
           ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})

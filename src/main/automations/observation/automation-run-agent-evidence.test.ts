@@ -42,8 +42,8 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
   const settle = (evidence: AutomationRunAgentEvidence) =>
     createRuntimeAutomationRunTerminalObserver(
       {
-        getTerminalHandleForPaneKey: () => 'term-1',
         parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
           input: { waitForTerminal: async () => ({ satisfied: true }) },
           queries: { readTerminal: async () => ({ tail: ['screen'] }) },
           window: { canOpenRunTerminals: () => true }

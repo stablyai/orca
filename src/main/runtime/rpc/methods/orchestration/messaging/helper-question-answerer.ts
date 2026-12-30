@@ -30,7 +30,7 @@ export function helperQuestionAnswerer(
   const caller = orchestrationCallerIdentity(runtime, {
     handle,
     session: args.session,
-    paneKey: args.session ? undefined : runtime.getTerminalPaneKey(handle)
+    paneKey: args.session ? undefined : runtime.parts.records.getTerminalPaneKey(handle)
   })
   const own = runtime.parts.orchestration
     .getOrchestrationDb()

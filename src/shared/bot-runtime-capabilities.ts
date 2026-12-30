@@ -79,6 +79,11 @@ export const BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY = 'bots.group-attachments
 // them as words, a paid reply that shrinks nothing, so a client refuses it there.
 export const BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY = 'bots.group-compact.v1' as const
 
+// Host reaches a name closed by emphasis, a possessive or dots (`**@Alice**`, `@Alice's`); an older host sends
+// that post to the room's default, so a draft shows the default unless this is advertised.
+export const BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY =
+  'bots.group-mention-punctuation.v1' as const
+
 // Host keeps each bot's Home pinned first in what it serves and refuses clients' side-chat pins; an older
 // host leaves pins to each client, so a client shows the Home rule only where this is advertised.
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
@@ -124,6 +129,10 @@ export const BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY = 'bots.slack-post-as.v1' as 
 // an older host refuses those calls, so the phone only lists and removes who is already there.
 export const BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY = 'bots.chat-app-people.v1' as const
 
+// Host lets a phone find people for Microsoft Teams' Who can ask (bots.teams.people); an older host refuses
+// it, so the phone only lists and removes who is already there.
+export const BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY = 'bots.teams-people.v1' as const
+
 // Host lets a phone run Google's sign-in (google.signIn.start/wait/cancel), its page in Orca's browser there;
 // an older host refuses those calls, so the phone hands that step to the computer.
 export const BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY = 'bots.google-phone-sign-in.v1' as const
@@ -147,6 +156,10 @@ export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-act
 // Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
 // Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
 export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
+
+// Host makes a scan code that a Lark account outside mainland China can use; one from an older host is
+// expired at once, so only manual setup is offered there.
+export const BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY = 'bots.lark-account-scan.v1' as const
 
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
@@ -189,10 +202,14 @@ export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1'
 // so clients enable the time picker only where this is advertised.
 export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as const
 
+// Host's phone page picks a bot in the form behind Home's +; an older host's form has no bots, so there + lists them itself.
+export const BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY = 'bots.in-launcher.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
+  BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,
@@ -214,6 +231,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY,
   BOTS_SLACK_POST_AS_RUNTIME_CAPABILITY,
   BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY,
+  BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
@@ -228,6 +246,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
+  BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
@@ -237,5 +256,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
   BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
-  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY
+  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY,
+  BOTS_IN_LAUNCHER_RUNTIME_CAPABILITY
 ] as const

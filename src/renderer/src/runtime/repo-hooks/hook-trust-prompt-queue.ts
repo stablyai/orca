@@ -21,6 +21,7 @@ export function enqueueTrustPrompt<T>(task: () => Promise<T>): Promise<T> {
 }
 
 export function showHookSkippedWarningToast(args: {
+  id?: string
   message: string
   description?: string
   action?: { label: string; onClick: () => void }
@@ -28,6 +29,7 @@ export function showHookSkippedWarningToast(args: {
 }): void {
   toast.warning(args.message, {
     duration: HOOK_SKIPPED_WARNING_TOAST_MS,
+    ...(args.id ? { id: args.id } : {}),
     ...(args.description ? { description: args.description } : {}),
     ...(args.action ? { action: args.action } : {}),
     ...(args.secondaryAction ? { cancel: args.secondaryAction } : {})

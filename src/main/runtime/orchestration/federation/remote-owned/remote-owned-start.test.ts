@@ -10,8 +10,8 @@ type Caller = Parameters<typeof forwardedChatLineage>[3]
 function runtimeWith(serverCapabilities: string[]): Runtime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lineage read and the capability probe use only these members.
   return {
-    bots: { list: () => [{ folderWorkspaceId: 'home-1' }] },
     parts: {
+      bots: { records: { list: () => [{ folderWorkspaceId: 'home-1' }] } },
       orchestration: {
         callOrchestrationWorkerServer: async () => ({
           runtimeId: 'server-runtime',
