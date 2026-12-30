@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { getNestedWorktreeExcludePaths } from './quick-open-nested-worktrees'
 
 export type NestedWorktreeExcludeRequest = {

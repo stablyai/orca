@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { subscribeRuntimeEnvironment } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
-import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
+import { withBrowserPaneUiRuntimeRpcSource } from '#shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import {
   parseBrowserGuestDocumentEvent,
   type BrowserGuestDocumentEvent
-} from '../../../../../shared/browser/annotations/browser-guest-document-event'
+} from '#shared/browser/annotations/browser-guest-document-event'
 
 // A dropped watch resumes once the host is back, backing off while it stays away.
 const RESUBSCRIBE_MIN_DELAY_MS = 1_000
