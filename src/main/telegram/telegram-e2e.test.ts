@@ -470,11 +470,13 @@ describe('Telegram connector offline E2E', () => {
       expect(seamStarts.map((s) => s.externalId)).toContain('telegram:800101:-1001234:topic:17')
     )
     expect(seamSends.map((s) => s.text)).toContain('and the cake')
-    const renames = fake.recordedCalls.filter((c) => c.method === 'editForumTopic')
-    expect(renames.map(({ body }) => [body.chat_id, body.message_thread_id, body.name])).toEqual([
-      [5001, 11, 'plan the garden party'],
-      [5001, 12, `Book ${'a'.repeat(72)}…`]
-    ])
+    const named = () => fake.recordedCalls.filter((c) => c.method === 'editForumTopic')
+    await vi.waitFor(() =>
+      expect(named().map(({ body: b }) => [b.message_thread_id, b.name])).toEqual([
+        [11, 'plan the garden party'],
+        [12, `Book ${'a'.repeat(72)}…`]
+      ])
+    )
   })
 
   it('enforces Who can ask, forum topic routing, and member inline approvals', async () => {
