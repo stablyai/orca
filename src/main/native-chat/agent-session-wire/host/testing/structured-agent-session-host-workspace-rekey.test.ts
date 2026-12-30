@@ -19,7 +19,10 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { openStatusStream } from './structured-agent-session-status-stream.test-fixture'
+import {
+  openStatusStream,
+  sentChatPlaces
+} from './structured-agent-session-status-stream.test-fixture'
 
 const FOLDER_LOCATION: AgentSessionExecutionLocation = {
   executionHostId: 'local',
@@ -61,19 +64,11 @@ function createSinkRecorder() {
 
 let rig: QueuedMessageTestRig | undefined
 
-/** Each chat's workspace, or null, as the naming frames last gave it. */
-function sentPlaces(events: readonly AgentSessionStatusEvent[]): Record<string, string | null> {
-  const places: Record<string, string | null> = {}
-  for (const event of events) {
-    if (event.type === 'snapshot' && event.chatPlaces) {
-      const { workspaces, positions } = event.chatPlaces
-      event.conversationNames?.forEach(({ sessionId }, i) => {
-        places[sessionId] = workspaces[positions[i * 2]!] ?? null
-      })
-    }
-  }
-  return places
-}
+/** Each chat's workspace, or null, as the stream last gave it. */
+const sentPlaces = (events: readonly AgentSessionStatusEvent[]): Record<string, string | null> =>
+  Object.fromEntries(
+    sentChatPlaces(events).map(({ sessionId, workspaceId }) => [sessionId, workspaceId])
+  )
 
 afterEach(async () => {
   setStructuredAgentSessionHost(null)

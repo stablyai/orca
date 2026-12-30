@@ -4,6 +4,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { countIo } from '#shared/testing/operation-count.test-support'
 import { JournalSqlReaderPool } from '../../../agent-session-journal/journal-sql-reader-pool'
+import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
 import {
   HOST_TEST_NOW as NOW,
@@ -16,7 +17,10 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { openStatusStream } from './structured-agent-session-status-stream.test-fixture'
+import {
+  openStatusStream,
+  sentChatPlaces
+} from './structured-agent-session-status-stream.test-fixture'
 
 let rig: QueuedMessageTestRig | undefined
 
@@ -27,54 +31,55 @@ afterEach(async () => {
   rig = undefined
 })
 
-/** Every age the naming frames gave the chat, oldest first. */
+/** Every age the stream gave the chat, oldest first. */
 const sentAges = (events: readonly AgentSessionStatusEvent[]): number[] =>
-  events.flatMap((event) => {
-    const at =
-      event.type === 'snapshot'
-        ? (event.conversationNames?.findIndex(({ sessionId }) => sessionId === SESSION) ?? -1)
-        : -1
-    return event.type === 'snapshot' && event.chatPlaces && at >= 0
-      ? [event.chatPlaces.positions[at * 2 + 1]!]
-      : []
-  })
-
-const sentNotes = (events: readonly AgentSessionStatusEvent[]): number =>
-  events.reduce(
-    (sum, event) => sum + (event.type === 'snapshot' ? (event.conversationNames?.length ?? 0) : 0),
-    0
-  )
+  sentChatPlaces(events).flatMap((place) => (place.sessionId === SESSION ? [place.lastUsedAt] : []))
 
 // PR #89146: a chat's age came from two clocks, so readers of one host disagreed on it. Each saved turn
-// edge sends one note of its own chat; every other status change sends none and reads nothing for it.
+// edge tells desktops its own chat's place from one record read, whatever else is saved, named or read.
 it.each([10, 100])(
-  'gives a chat one age, its last turn, to old and new readers with %i saved chats',
+  'gives a chat one age, its last turn, to old and new readers with %i saved chats all being named',
   async (count) => {
     let now = NOW
-    rig = await createQueuedMessageTestRig({ now: () => now })
+    const saved = Array.from({ length: count - 1 }, (_, index) => `chat-saved-${index}`)
+    const naming = vi.fn(() => [SESSION, ...saved])
+    rig = await createQueuedMessageTestRig({
+      now: () => now,
+      hostDeps: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed asks only these; no case renames through the host.
+        conversationNaming: {
+          activeSessionIds: naming,
+          failure: () => undefined
+        } as unknown as StructuredAgentSessionHostDeps['conversationNaming']
+      }
+    })
     const { store, host } = rig
-    for (let index = 1; index < count; index++) {
+    for (const sessionId of saved) {
       await store.reserveOwner({
-        sessionId: `chat-saved-${index}`,
+        sessionId,
         location: store.getConversation(SESSION)!.location,
         provider: 'codex',
         accountHome: { variable: 'CODEX_HOME', path: '/private-fixture/codex' },
         expectedFence: null,
-        spawnToken: `spawn-chat-${index}`,
+        spawnToken: `spawn-${sessionId}`,
         claimKeyId: 'key-1',
         handoffOperationId: null,
         probe: { outcome: 'reservation-unused' },
         operation: {
           callerKey: 'seed',
           operationId: hostTestOperationId(),
-          fingerprint: `chat-saved-${index}`
+          fingerprint: sessionId
         },
         now: NOW
       })
     }
     setStructuredAgentSessionHost(host)
     const connected = await openStatusStream('connected', 'runtime')
-    expect(sentNotes(connected)).toBe(count)
+    expect(sentChatPlaces(connected)).toHaveLength(count)
+    const others = await Promise.all(
+      ['desktop-2', 'desktop-3', 'desktop-4'].map((id) => openStatusStream(id, 'runtime'))
+    )
+    const phone = await openStatusStream('phone', 'mobile')
     const freshAge = async () => sentAges(await openStatusStream('fresh', 'runtime')).at(-1)
 
     now = NOW + 1_000
@@ -101,31 +106,36 @@ it.each([10, 100])(
     io.spy('sql', JournalSqlReaderPool.prototype, 'point', 'database', 'domainHistoryFrame')
     const one = vi.spyOn(store, 'getConversation')
     const all = vi.spyOn(store, 'listConversations')
-    let saved = io.read()
+    let before = io.read()
     const save = store.updateRecord
     store.updateRecord = (sessionId, command, check) =>
       save(sessionId, command, check).then((result) => {
-        saved = io.read()
-        one.mockClear()
-        all.mockClear()
+        before = io.read()
+        for (const spy of [one, all, naming]) {
+          spy.mockClear()
+        }
         return result
       })
     try {
-      connected.length = 0
-      const costs: unknown[] = []
-      connected.push = (event) => {
-        if (event.type === 'snapshot') {
-          const records = one.mock.calls.length
-          costs.push({ ...io.delta(saved), records, lists: all.mock.calls.length })
+      const told: unknown[] = []
+      for (const events of [connected, ...others, phone]) {
+        events.length = 0
+        events.push = (event) => {
+          if (event.type !== 'status') {
+            const [records, lists, names] = [one, all, naming].map((spy) => spy.mock.calls.length)
+            told.push({ event, ...io.delta(before), records, lists, names })
+          }
+          return Array.prototype.push.call(events, event)
         }
-        return Array.prototype.push.call(connected, event)
       }
       turn('completed')
       await eventually(() => expect(sentAges(connected)).toEqual([NOW + 9_000]))
       await io.settled(() => host.flushAllStreamedEvents())
-      expect(sentNotes(connected)).toBe(1)
-      // From the saved edge to its note: this chat's record in memory, no other chat's and no file.
-      expect(costs).toEqual([{ fs: 0, rpc: 0, sql: 0, records: 2, lists: 0 }])
+      // The four desktops share one record read; the phone, names and other chats are left alone.
+      const { workspaceId } = store.getConversation(SESSION)!.location
+      const event = { type: 'place', sessionId: SESSION, workspaceId, lastUsedAt: NOW + 9_000 }
+      const cost = { event, fs: 0, rpc: 0, sql: 0, records: 1, lists: 0, names: 0 }
+      expect(told).toEqual([cost, cost, cost, cost])
     } finally {
       io.restore()
     }

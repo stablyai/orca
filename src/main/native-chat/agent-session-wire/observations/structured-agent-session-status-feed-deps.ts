@@ -1,7 +1,10 @@
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type {
+  AgentSessionChatPlace,
   AgentSessionChatPlaces,
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
@@ -103,6 +106,17 @@ export type StatusPublication = {
   firstInputSubmissionKey: string | null
   /** The current work the published summary was read with; absent until a live read. */
   work?: JournalObserverResult['work']
+}
+
+export function structuredAgentSessionChatPlace(
+  record: AgentSessionConversationView
+): AgentSessionChatPlace {
+  const { location, neverStarted } = record
+  const placed = location.executionHostId === LOCAL_EXECUTION_HOST_ID && !neverStarted
+  return {
+    workspaceId: placed ? location.workspaceId : null,
+    lastUsedAt: agentSessionRecordLastUsedAt(record)
+  }
 }
 
 /** Naming activity does not depend on any readable journal or retained summary. */

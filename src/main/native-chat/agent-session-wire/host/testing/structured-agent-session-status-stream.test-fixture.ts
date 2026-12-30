@@ -1,5 +1,8 @@
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { AgentSessionStatusEvent } from '#shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionChatPlace,
+  AgentSessionStatusEvent
+} from '#shared/agent-session/agent-session-wire'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../../../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { RuntimeSubscriptionRegistry } from '../../../../runtime/client/runtime-subscription-registry'
 import type { RpcContext } from '../../../../runtime/rpc/core'
@@ -29,3 +32,22 @@ export async function openStatusStream(connectionId: string, clientKind: 'mobile
   )
   return events
 }
+
+/** Each place the stream sent, in order, whichever frame carried it. */
+export const sentChatPlaces = (
+  events: readonly AgentSessionStatusEvent[]
+): ({ sessionId: string } & AgentSessionChatPlace)[] =>
+  events.flatMap((event): ({ sessionId: string } & AgentSessionChatPlace)[] => {
+    if (event.type === 'place') {
+      return [event]
+    }
+    if (event.type !== 'snapshot' || !event.chatPlaces) {
+      return []
+    }
+    const { workspaces, positions } = event.chatPlaces
+    return (event.conversationNames ?? []).map(({ sessionId }, i) => ({
+      sessionId,
+      workspaceId: workspaces[positions[i * 2]!] ?? null,
+      lastUsedAt: positions[i * 2 + 1]!
+    }))
+  })
