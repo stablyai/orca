@@ -64,11 +64,7 @@ export function SkillUsageExampleDialog(props: {
   const CopyIcon = status === 'copied' ? Check : Copy
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        size="flush"
-        scrollable
-        className="flex flex-col overflow-hidden sm:max-w-[560px]"
-      >
+      <DialogContent size="flush" scrollable className="flex flex-col sm:max-w-[560px]">
         <div className="shrink-0 px-6 pt-6 pr-14">
           <DialogHeader className="gap-3">
             <div className="flex items-start gap-3">

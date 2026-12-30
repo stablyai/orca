@@ -49,14 +49,10 @@ export function LinearAgentSkillSetupDialog({
   const t = useTranslate()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        size="flush"
-        scrollable
-        className="flex flex-col overflow-hidden sm:max-w-[640px]"
-      >
+      <DialogContent size="flush" scrollable className="flex flex-col sm:max-w-[640px]">
         {showSuccess ? (
           <>
-            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-6 pt-6 pr-14">
+            <div className="shrink-0 px-6 pt-6 pr-14">
               <DialogHeader className="gap-2">
                 <DialogTitle>
                   {t(
@@ -66,6 +62,8 @@ export function LinearAgentSkillSetupDialog({
                 </DialogTitle>
                 <DialogDescription>{successDescription}</DialogDescription>
               </DialogHeader>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-6 pr-14">
               <div className="mt-4 flex items-center gap-2">
                 <CheckCircle2 className="size-4 shrink-0 text-muted-foreground" />
                 <IntegrationStatusPill tone="connected">
