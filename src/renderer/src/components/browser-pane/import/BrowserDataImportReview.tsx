@@ -1,6 +1,7 @@
 // @protected-copy: data selection and extension permissions in the import dialog.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { KeyRound, Puzzle } from 'lucide-react'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -119,6 +120,26 @@ function Approval({ importer, back }: Pick<ReviewProps, 'importer' | 'back'>) {
   )
 }
 
+// Drop abandoned selections before they queue more work on the desktop’s shared worker.
+const installedPreviews = new PrioritySemaphore(1)
+const PREVIEW_SLOT_TIMEOUT_MS = 60_000
+
+async function previewInstalledBrowser(
+  signal: AbortSignal,
+  read: () => Promise<BrowserImportPreview>
+) {
+  const release = await installedPreviews.acquire(0, signal)
+  // Bound the wait for the next selection without discarding a late result for the current one.
+  const deadline = setTimeout(release, PREVIEW_SLOT_TIMEOUT_MS)
+  try {
+    signal.throwIfAborted()
+    return await read()
+  } finally {
+    clearTimeout(deadline)
+    release()
+  }
+}
+
 function usePreview(source: BrowserImportSourceOption, api: BrowserImportSources['api']) {
   const [preview, setPreview] = useState<
     (BrowserImportPreview & Pick<BrowserImportFolderPreview, 'issue'>) | null
@@ -131,24 +152,23 @@ function usePreview(source: BrowserImportSourceOption, api: BrowserImportSources
     if (!enabled || !api) {
       return
     }
-    let current = true
+    const controller = new AbortController()
+    const { signal } = controller
     const request = folder
       ? api.previewFolder(profileDirectory)
-      : api.previewBrowser(browserFamily, profileDirectory)
+      : previewInstalledBrowser(signal, () => api.previewBrowser(browserFamily, profileDirectory))
     void request
       .then((result) => {
-        if (current) {
+        if (!signal.aborted) {
           setPreview(result)
         }
       })
       .catch(() => {
-        if (current) {
+        if (!signal.aborted) {
           setPreview(folder ? { issue: 'unreadable' } : {})
         }
       })
-    return () => {
-      current = false
-    }
+    return () => controller.abort()
   }, [api, enabled, browserFamily, profileDirectory, folder, version])
   return {
     preview: preview ?? {},

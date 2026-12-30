@@ -7,6 +7,8 @@ import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { useProjectClone } from './use-project-clone'
 import { useCloneTargetCheck } from './use-clone-target-check'
 import { useHostPlaces } from './use-host-places'
+import { translate } from '../i18n/mobile-i18n'
+import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
 import { errorMessage } from '../../../src/shared/errors/error-message'
 import { resolveRuntimePath } from '../../../src/shared/file-access/cross-platform-path'
 
@@ -163,7 +165,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       landed(repo, host, tag, startedIn)
     } catch (error) {
       if (startedIn === opening.current) {
-        setAddError({ path: folder.path, message: errorMessage(error) })
+        setAddError({ path: folder.path, message: hostRpcErrorText(error, translate) })
       }
     } finally {
       setAdding(false)

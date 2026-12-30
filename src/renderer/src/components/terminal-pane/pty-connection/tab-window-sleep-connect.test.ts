@@ -9,6 +9,9 @@ import type { TerminalPaneStart } from '@/store/terminals/terminal-state'
 import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
 import { installTerminalLaunchInputAttempt } from './startup/terminal-launch-input-attempt'
 import { waitsForMainPaneStart } from './spawn/main-pane-start-wait'
+import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
+import { installSpawnDeferredSleep } from './spawn/spawn-deferred-sleep'
+import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
 import { attachToMainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
@@ -265,3 +268,79 @@ it('shows only what the last wake of a refused pane ended in', async () => {
   session.deps.onPtyErrorRef?.current?.(1, 'spawn EACCES')
   expect(shown()).toEqual({ refusal: null, error: 'spawn EACCES' })
 })
+
+it.each([
+  ["Couldn't read the Devin account", true],
+  ['shell unavailable', false]
+] as const)(
+  'retains a swept conversation only for an account refusal (%s)',
+  async (message, retained) => {
+    Object.assign(window.api, {
+      runtime: { call: async () => ({ ok: true, result: { ok: true, frameSeq: 0, result: {} } }) }
+    })
+    const paneKey = makePaneKey('tab-gone', LEAF_ID)
+    const account = 'aaaaaaaa-0000-4000-8000-000000000001'
+    useAppStore.setState({
+      tabsByWorktree: { [WT]: [] },
+      sleepingAgentSessionsByPaneKey: {
+        [paneKey]: {
+          paneKey,
+          tabId: 'tab-gone',
+          worktreeId: WT,
+          agent: 'devin',
+          providerSession: { key: 'session_id', id: 'sess-1' },
+          prompt: 'p',
+          state: 'working',
+          origin: 'quit',
+          capturedAt: Date.now(),
+          updatedAt: Date.now(),
+          launchConfig: { agentArgs: '', agentEnv: { ORCA_DATA_ACCOUNT_ID: account } }
+        }
+      }
+    })
+    expect(resumeSleepingAgentSessionsForWorktree(WT, { suppressNavigation: true })).toBe(1)
+    const state = useAppStore.getState()
+    const tab = state.tabsByWorktree[WT]![0]!
+    const session = connectPane(tab.id)
+    Object.assign(window.api, { pty: { declarePendingPaneSerializer: async () => null } })
+    Object.assign(session, {
+      paneStartup: state.pendingStartupByTabId[tab.id],
+      pendingSpawnKey: session.cacheKey,
+      tabGeneration: tab.generation ?? 0,
+      transportStreamGeneration: 0,
+      clearPaneMode2031State: () => {},
+      clearHiddenOutputRestoreState: () => {},
+      resetFreshSpawnFollowOutput: () => {},
+      groundInputModesForNewProcess: () => {},
+      prepareFreshShellViewportForSpawn: () => {},
+      shouldDeclareHiddenAtSpawn: () => false,
+      createProcessExitState: () => ({}),
+      noteBoundProcessIncarnation: () => {},
+      clearRegisteredStartupLaunchConfig: () => {},
+      reattachDeferral: { finish: () => {} },
+      settlePaneAttachAttempt: () => {}
+    })
+    session.deps.paneTransportsRef = { current: new Map([[session.pane.id, session.transport]]) }
+    session.pane.terminal.onRender = () => ({ dispose: () => {} })
+    session.transport.ownsRecovery = () => true
+    session.transport.connect = async ({ callbacks }) => {
+      callbacks.onError?.(message)
+    }
+    bindCaptureTransportOutputCallbacks(session)
+    installSpawnDeferredSleep(session)
+    bindStartFreshSpawn(session)
+    await session.startFreshSpawn()
+    expect(session.transportStreamGeneration).toBe(1)
+    const kept = useAppStore.getState().sleepingAgentSessionsByPaneKey[session.cacheKey]
+    if (retained) {
+      expect(kept).toMatchObject({
+        paneKey: session.cacheKey,
+        tabId: tab.id,
+        providerSession: { key: 'session_id', id: 'sess-1' },
+        launchConfig: { agentEnv: { ORCA_DATA_ACCOUNT_ID: account } }
+      })
+    } else {
+      expect(kept).toBeUndefined()
+    }
+  }
+)

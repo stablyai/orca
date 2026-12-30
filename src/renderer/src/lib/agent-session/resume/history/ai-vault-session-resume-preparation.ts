@@ -1,3 +1,4 @@
+import { isDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -25,7 +26,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FilesystemPathFlavor } from '../../../../../../shared/file-access/filesystem-path-flavor'
 import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import { readIpcErrorMessage } from '../../../../runtime/errors/ipc-error'
+import { readIpcErrorDetail, readIpcErrorMessage } from '../../../../runtime/errors/ipc-error'
 import type { AiVaultResumeCommandSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { agentForksThroughChat } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { translate } from '@/i18n/i18n'
@@ -98,6 +99,10 @@ export async function prepareAiVaultTerminalResumeRequest(
       isMissingPairedResumePreparation(error)
     ) {
       return { useRealCodexHome: false }
+    }
+    const detail = readIpcErrorDetail(error)
+    if (isDataAccountRefusal(detail)) {
+      throw new Error(detail)
     }
     throw error
   }

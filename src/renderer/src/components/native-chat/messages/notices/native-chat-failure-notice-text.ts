@@ -76,7 +76,7 @@ export function nativeChatFailureNoticeText({
   }
   if (failure) {
     // Reword only text fully described by its fact; other host text may carry command advice.
-    if (REWORDABLE_FAILURE_KINDS.has(failure.kind)) {
+    if (REWORDABLE_FAILURE_KINDS.has(failure.kind) || failure.startProblem) {
       const factWordsName =
         failure.kind === 'sessionRestoredWithHistory' || failure.kind === 'hostDiskFull'
           ? (hostAgentName ?? agentName)

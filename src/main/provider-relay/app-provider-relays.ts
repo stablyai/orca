@@ -93,6 +93,7 @@ import { relayedChild } from './provider-relay-launch-child'
 import { relayedManagedProcess } from './relayed-managed-process'
 import * as unattached from './provider-relay-unattached-spawns'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
+import { providerRelaySpawnAbsence } from './provider-relay-refusal'
 import * as frontPins from './provider-relay-front-pins'
 
 export type { ProviderRelayWorkMarkers } from './provider-relay-agent-markers'
@@ -293,12 +294,25 @@ async function launchRelayed(
               : {}
           )
         }
-        const why = 'refused' in spawned ? spawned.refused : spawned.spawnError.code
+        const refusal =
+          'refused' in spawned
+            ? { code: `background service ${spawned.refused}`, message: spawned.message }
+            : spawned.spawnError
         return frontPins.refuseUnrelayedFront(
           relay,
           front,
-          traceProviderRelayLaunchFallback('relay spawn refused', why),
-          'refused' in spawned && spawned.refused === 'unavailable' ? spawned.noSpawn : undefined
+          traceProviderRelayLaunchFallback(
+            'relay spawn refused',
+            [refusal.code, refusal.message].join(' ').trim()
+          ),
+          'refused' in spawned && spawned.refused === 'unavailable' ? spawned.noSpawn : undefined,
+          front === null
+            ? undefined
+            : {
+                ...refusal,
+                command: launch.command,
+                absence: await providerRelaySpawnAbsence(refusal, launch.command, launch.cwd)
+              }
         )
       }
       await relay.recordSpawn?.(spawned.relayId, spawned.pid)

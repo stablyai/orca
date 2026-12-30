@@ -6,6 +6,7 @@ import { MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS } from '../../shared/agent-launc
 import { getAgentLaunchExecutableName } from '../../shared/agent-launch/startup/agent-command-line-intent'
 import {
   DataAccountError,
+  managedDataAccountResumeEnv,
   managedDataProviderOf,
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID
@@ -105,6 +106,15 @@ export function pinManagedDataAccount(
   const id = service.list(provider).activeAccountId ?? SYSTEM_DATA_ACCOUNT_RESUME_ID
   env[MANAGED_DATA_ACCOUNT_RESUME_ENV] = id
   return id
+}
+
+/** Refuses a History open whose account is gone or unreadable before a tab is written for it. */
+export function assertDataAccountUsable(session: { agent: string; filePath?: string }): void {
+  const provider = managedDataProviderOf(session.agent)
+  const id = managedDataAccountResumeEnv(session)[MANAGED_DATA_ACCOUNT_RESUME_ENV]
+  if (provider && id) {
+    managedAccountLaunchEnvironment(getManagedDataAccountService(), provider, id)
+  }
 }
 
 export function withManagedDataAccount(

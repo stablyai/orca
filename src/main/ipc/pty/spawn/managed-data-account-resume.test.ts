@@ -1,5 +1,8 @@
+import { prepareAiVaultSessionResume } from '../../ai-vault/ai-vault-resume'
+import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
+import { AI_VAULT_METHODS } from '../../../runtime/rpc/methods/history/ai-vault'
 import { reopenWorkerTerminal } from '../../../runtime/rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -107,7 +110,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-it('reports the removed account to a worker coordinator without launching a replacement', async () => {
+function workerReopen() {
   const id = `r1::${dir}`
   vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
     id,
@@ -117,8 +120,7 @@ it('reports the removed account to a worker coordinator without launching a repl
     folderWorkspace: null
   })
   seed('devin')
-  await getManagedDataAccountService().remove('devin', A)
-  await expect(
+  return (requestId: string) =>
     reopenWorkerTerminal(
       runtime.parts.mobileTerminals,
       id,
@@ -128,13 +130,39 @@ it('reports the removed account to a worker coordinator without launching a repl
         providerSession: { key: 'session_id', id: B },
         launchConfig: { agentArgs: '', agentEnv: { ORCA_DATA_ACCOUNT_ID: A } }
       },
-      'follow-up'
+      requestId
     )
-  ).rejects.toMatchObject({
+}
+
+it('reports the removed account to a worker coordinator without launching a replacement', async () => {
+  const reopen = workerReopen()
+  await getManagedDataAccountService().remove('devin', A)
+  await expect(reopen('follow-up')).rejects.toMatchObject({
     code: 'worker_reopen_failed',
     message: expect.stringContaining('Devin account removed')
   })
   expect(started).toHaveLength(0)
+})
+
+function makeUnreadable(provider: string) {
+  const file = join(root(), provider, 'accounts.json')
+  const original = readFileSync(file)
+  writeFileSync(file, '{')
+  return () => writeFileSync(file, original)
+}
+
+it('releases a refused worker conversation so a new request can reopen it after repair', async () => {
+  const reopen = workerReopen()
+  const repair = makeUnreadable('devin')
+  await expect(reopen('first')).rejects.toMatchObject({
+    code: 'worker_reopen_failed',
+    message: expect.stringContaining("Couldn't read the Devin account")
+  })
+  expect(started).toHaveLength(0)
+  expect(Object.values(store.getWorkspaceSession().tabsByWorktree ?? {}).flat()).toHaveLength(0)
+  repair()
+  await reopen('second')
+  expect(started).toHaveLength(1)
 })
 
 const agents = [
@@ -143,6 +171,55 @@ const agents = [
   ['devin', 'devin'],
   ['muse', 'muse']
 ] as const
+
+it.each(agents)(
+  'checks %s History before creating a tab over IPC and RPC',
+  async (agent, provider) => {
+    seed(provider)
+    const file = { opencode: 'opencode.db', devin: 'cli/sessions.db', muse: 'sessions/x/s.jsonl' }[
+      provider
+    ]
+    const managed = join(root(), provider, A, 'data', provider, file)
+    const before = structuredClone(store.getWorkspaceSession())
+    const dispatcher = new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })
+    async function prepare(filePath = managed) {
+      const params = {
+        agent,
+        sessionId: 'ses_1',
+        filePath,
+        codexHome: null,
+        executionHostId: 'local' as const
+      }
+      const ipc = await prepareAiVaultSessionResume(params, {}).then(
+        () => 'ok',
+        (e: Error) => e.message
+      )
+      const rpc = await dispatcher.dispatch({
+        id: '1',
+        authToken: 't',
+        method: 'aiVault.prepareSessionResume',
+        params
+      })
+      return [ipc, rpc.ok ? 'ok' : rpc.error.message]
+    }
+    expect(await prepare()).toEqual(['ok', 'ok'])
+    const repair = makeUnreadable(provider)
+    const unreadable = expect.stringMatching(/^Couldn't read the /)
+    expect.soft(await prepare()).toEqual([unreadable, unreadable])
+    expect(await prepare(join(dir, 'home', '.local', 'share', provider, file))).toEqual([
+      'ok',
+      'ok'
+    ])
+    repair()
+    expect(await prepare()).toEqual(['ok', 'ok'])
+    await getManagedDataAccountService().remove(provider, A)
+    const removed = expect.stringContaining('account removed')
+    expect.soft(await prepare()).toEqual([removed, removed])
+    expect(store.getWorkspaceSession()).toEqual(before)
+    expect(started).toHaveLength(0)
+  }
+)
+
 for (const lane of ['window', 'runtime'] as const) {
   it.each(agents)(
     `${lane} %s keeps the conversation on its original account`,
