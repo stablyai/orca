@@ -1,6 +1,7 @@
 import { isMainThread } from 'node:worker_threads'
 import {
   type BrowserDetectionOptions,
+  type BrowserPickerOptions,
   detectChromiumBrowser,
   detectFirefox,
   detectSafari,
@@ -9,9 +10,9 @@ import {
 import { CHROMIUM_BROWSERS, type DetectedBrowser } from './browser-cookie-source-profiles'
 
 // Apart from browser-cookie-detection so workers that only scan never bundle the cookie worker client.
-export async function detectAvailableFirefox(options?: {
-  requireCookies?: boolean
-}): Promise<DetectedBrowser | null> {
+export async function detectAvailableFirefox(
+  options?: BrowserPickerOptions
+): Promise<DetectedBrowser | null> {
   if (!isMainThread) {
     return detectFirefox(options)
   }
@@ -39,10 +40,9 @@ export async function detectInstalledBrowserByFamily(
   return chromium ? detectChromiumBrowser(chromium, options) : null
 }
 
-export async function detectInstalledBrowsers(options?: {
-  requireCookies?: boolean
-  cookiesOnly?: boolean
-}): Promise<DetectedBrowser[]> {
+export async function detectInstalledBrowsers(
+  options?: BrowserPickerOptions
+): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
     const found = await detectChromiumBrowser(browser, options)

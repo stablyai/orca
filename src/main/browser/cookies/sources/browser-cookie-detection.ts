@@ -23,9 +23,14 @@ async function hasRegularFile(filePath: string): Promise<boolean> {
   }
 }
 
-export async function detectFirefox(options?: {
+export type BrowserPickerOptions = {
   requireCookies?: boolean
-}): Promise<DetectedBrowser | null> {
+  cookiesOnly?: boolean
+}
+
+export async function detectFirefox(
+  options?: BrowserPickerOptions
+): Promise<DetectedBrowser | null> {
   return selectFirefox(await scanFirefox(), options)
 }
 
@@ -33,10 +38,13 @@ export type FirefoxScan = { browser: DetectedBrowser; hasCookies: boolean } | nu
 
 export function selectFirefox(
   scan: FirefoxScan,
-  options?: { requireCookies?: boolean }
+  options?: BrowserPickerOptions
 ): DetectedBrowser | null {
-  if (!scan || options?.requireCookies === false) {
-    return scan?.browser ?? null
+  if (!scan || (options?.cookiesOnly && !scan.hasCookies)) {
+    return null
+  }
+  if (options?.requireCookies === false) {
+    return scan.browser
   }
   if (!scan.hasCookies) {
     return null
@@ -112,10 +120,9 @@ export async function scanFirefox(): Promise<FirefoxScan> {
   }
 }
 
-export async function detectSafari(options?: {
-  requireCookies?: boolean
-  cookiesOnly?: boolean
-}): Promise<DetectedBrowser | null> {
+export async function detectSafari(
+  options?: BrowserPickerOptions
+): Promise<DetectedBrowser | null> {
   if (process.platform !== 'darwin' || !process.env.HOME) {
     return null
   }
@@ -201,9 +208,7 @@ function pickPreferredEntry<T extends { profile: { directory: string } }>(
   return entries[0]
 }
 
-export type BrowserDetectionOptions = {
-  requireCookies?: boolean
-  cookiesOnly?: boolean
+export type BrowserDetectionOptions = BrowserPickerOptions & {
   profileDirectory?: string
   allowProfileFallback?: boolean
 }
