@@ -1,7 +1,7 @@
 // Bounded Feishu/Lark group-topic history reader.
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { botMemberSource } from '../../shared/bot-types'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { botMemberSource } from '#shared/bot-types'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { formatLarkTopicAttachmentLines } from './lark-attachments'
 import { clearLarkChatMembers, larkChatMembersWithin } from './lark-chat-members'

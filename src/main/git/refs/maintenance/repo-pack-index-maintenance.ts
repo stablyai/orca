@@ -1,8 +1,8 @@
 import { posix, win32 } from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import type { PackIndexMaintenanceOutcome } from '../../../../shared/git/maintenance/repo-pack-index-maintenance-policy'
-import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import type { PackIndexMaintenanceOutcome } from '#shared/git/maintenance/repo-pack-index-maintenance-policy'
+import type { RefMaintenanceSpan } from '#shared/git/maintenance/repo-ref-maintenance-policy'
 import {
   PACK_INDEX_TIMEOUT_MS,
   clearRepoPackIndexProbeCache,

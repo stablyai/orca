@@ -15,7 +15,7 @@ import type { OrcadHostTransport } from '../../../../../main/managed-server/inst
 import { createLocalOrcadHostTransport } from '../../../../../main/managed-server/install/orcad-local-host-transport'
 import { orcadRemoteBaseDir } from '../../../../../main/managed-server/install/orcad-remote-windows-node'
 import { getRemoteHostPlatform } from '../../../../../main/ssh/remote-host/ssh-remote-platform'
-import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { ORCAD_TARBALL_CORE_ARTIFACTS } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { selectSupervisedOrcadBoot } from '../serve-orcad-slot-selection'
 
 const tempDirs: string[] = []

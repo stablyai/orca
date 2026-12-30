@@ -1,4 +1,4 @@
-import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RunRow } from '../../db/orchestration-records'
 import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'

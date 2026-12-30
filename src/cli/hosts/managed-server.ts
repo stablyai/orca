@@ -4,15 +4,15 @@ import {
   ORCAD_UPDATE_LEGACY_CHATS_CODE,
   isOrcadUncountedTerminalsDeferral,
   isOrcadUpdateChatsDeferral
-} from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/host-runtime-capabilities'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatManagedServerStatus } from './managed-server-format'
 import { reportAfterClosedConnection } from './managed-server-reconnect'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'

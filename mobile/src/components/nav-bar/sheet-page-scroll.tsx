@@ -8,13 +8,28 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
-import { ScrollView, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native'
+import {
+  ScrollView,
+  View,
+  type ScrollViewInstance,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 /** One scroll view whose pages swap in place: each new page header starts it at the top. Drawers reset it. */
 export const SheetPageScrollContext = createContext<RefObject<ScrollViewInstance | null> | null>(
   null
 )
+
+/** The scroll view a pager's pages share, in a sheet or a page area, for keeping each at its own place. */
+export type PagerScroll = {
+  offset: { value: number }
+  scrollTo: (y: number) => void
+  /** Lets what is taller than the scroll view show past its end, in a sheet still easing down to it. */
+  setOverflows?: (overflows: boolean) => void
+}
+export const PagerScrollContext = createContext<PagerScroll | null>(null)
 
 export function useSheetPageTop(title: string): void {
   const scroll = useContext(SheetPageScrollContext)
@@ -59,32 +74,65 @@ export function useSheetPageFooter(node: ReactNode): void {
   useLayoutEffect(() => () => slot?.set(null), [slot])
 }
 
+/** A page under another one leaves the scroll view and the bar pinned under it to the page in front. */
+export function CoveredSheetPage({ covered, children }: { covered: boolean; children: ReactNode }) {
+  const scroll = useContext(SheetPageScrollContext)
+  const footer = useContext(SheetPageFooterContext)
+  const pager = useContext(PagerScrollContext)
+  return (
+    <SheetPageScrollContext.Provider value={covered ? null : scroll}>
+      <SheetPageFooterContext.Provider value={covered ? null : footer}>
+        <PagerScrollContext.Provider value={covered ? null : pager}>
+          {children}
+        </PagerScrollContext.Provider>
+      </SheetPageFooterContext.Provider>
+    </SheetPageScrollContext.Provider>
+  )
+}
+
 /** A drawer's page area: the scroll view its pages swap in, and under it the bar the shown page pins. */
 export function SheetPageScroll({
   style,
+  inset = 0,
   children
 }: {
   style: StyleProp<ViewStyle>
+  /** Side margin inside the scroll view, where a page can slide over it. */
+  inset?: number
   children: ReactNode
 }) {
   const scroll = useRef<ScrollViewInstance>(null)
   const [footer] = useState(createSheetPageFooterSlot)
+  const [pager] = useState<PagerScroll>(() => {
+    const offset = { value: 0 }
+    return {
+      offset,
+      scrollTo: (y) => scroll.current?.scrollTo({ y, animated: false })
+    }
+  })
   return (
     <>
       <ScrollView
         ref={scroll}
         style={style}
+        contentContainerStyle={{ paddingHorizontal: inset }}
+        onScroll={(event) => {
+          pager.offset.value = event.nativeEvent.contentOffset.y
+        }}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         // A search page's first tap on a result selects it, not just closes the keyboard.
         keyboardShouldPersistTaps="handled"
       >
         <SheetPageScrollContext.Provider value={scroll}>
           <SheetPageFooterContext.Provider value={footer}>
-            {children}
+            <PagerScrollContext.Provider value={pager}>{children}</PagerScrollContext.Provider>
           </SheetPageFooterContext.Provider>
         </SheetPageScrollContext.Provider>
       </ScrollView>
-      <SheetPageFooter slot={footer} />
+      <View style={{ marginHorizontal: inset }}>
+        <SheetPageFooter slot={footer} />
+      </View>
     </>
   )
 }

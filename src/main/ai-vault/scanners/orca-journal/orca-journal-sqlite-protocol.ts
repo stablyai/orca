@@ -2,9 +2,9 @@ import type {
   AiVaultAgent,
   AiVaultScanIssue,
   AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { extractString } from '../../../../shared/text/trimmed-string'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { extractString } from '#shared/text/trimmed-string'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { TranscriptMessage } from '../../transcripts/session-transcript-consumers'
 
 export type OrcaJournalDiscoveryRow = {
