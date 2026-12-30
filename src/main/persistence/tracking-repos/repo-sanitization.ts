@@ -1,8 +1,5 @@
 import { homedir } from 'node:os'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '#shared/execution-host/execution-host'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
 import type { RepoProjectHostSetupMethod } from '../../../shared/project/project-types'
 import { FORK_SYNC_MODES, type Repo } from '../../../shared/repository/repo-types'
 import {
@@ -66,12 +63,11 @@ export function sanitizeForkSyncMode(value: unknown): Repo['forkSyncMode'] | und
   return FORK_SYNC_MODES.find((mode) => mode === value)
 }
 
-/** A raw ~ resolves inside the repo (#34944); a row owned by another host keeps it for that host's home. */
+/** A raw ~ resolves inside the repo (#34944); an SSH row keeps it for that host's home. */
 export function expandWorktreeBasePathHome(
   repo: Pick<Repo, 'connectionId' | 'executionHostId' | 'worktreeBasePath'>
 ): string | undefined {
-  return typeof repo.worktreeBasePath === 'string' &&
-    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+  return typeof repo.worktreeBasePath === 'string' && getRepoSshConnectionId(repo) === null
     ? expandLeadingHomePath(repo.worktreeBasePath, homedir())
     : repo.worktreeBasePath
 }
