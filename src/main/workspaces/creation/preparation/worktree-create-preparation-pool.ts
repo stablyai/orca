@@ -266,18 +266,18 @@ function startBackgroundPreparation(
     signal.throwIfAborted()
     await operation.trackWriter(mkdir(toHostFilesystemPath(preparationRoot), { recursive: true }))
     signal.throwIfAborted()
-    await prepareWorktreeCreateCheckout(
+    await prepareWorktreeCreateCheckout({
       repoPath,
-      preparedPath,
-      canonicalBase,
+      worktreePath: preparedPath,
+      baseBranch: canonicalBase,
       lockReason,
-      { ...options, signal },
+      options: { ...options, signal },
       beforeMaterialization,
       operation,
-      (lockPath) => {
+      onLockPathResolved: (lockPath) => {
         entry.lockPath = lockPath
       }
-    )
+    })
   })
   preparations.set(key, entry)
   entry.activity.track(entry.ready)

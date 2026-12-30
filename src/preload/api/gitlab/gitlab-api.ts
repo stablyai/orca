@@ -1,5 +1,5 @@
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { ClassifiedError } from '#shared/errors/classified-error'
 import type {
   GetGitLabRateLimitResult,
   GitLabAssignableUser,
@@ -12,6 +12,7 @@ import type {
   GitLabMergeMRResult,
   GitLabMRInlineCommentInput,
   GitLabMRReviewersUpdateResult,
+  GitLabMRUpdateResult,
   GitLabMRUpdate,
   GitLabMRInvolvement,
   GitLabProjectRef,
@@ -23,7 +24,7 @@ import type {
   ListMergeRequestsResult,
   MRInfo,
   MRListState
-} from '../../../shared/gitlab/gitlab-types'
+} from '#shared/gitlab/gitlab-types'
 
 export type GitLabRepoSelectorArgs = {
   repoPath: string
@@ -144,7 +145,7 @@ export type GitLabApi = {
       projectRef?: GitLabProjectRef | null
       updates: GitLabMRUpdate
     }
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<GitLabMRUpdateResult>
   updateMRReviewers: (
     args: GitLabRepoSelectorArgs & {
       iid: number

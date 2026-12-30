@@ -19,6 +19,8 @@ export type MobileDictationOwner = {
   readonly instance: object
   readonly sessionKey: string
   readonly client: RpcClient | null
+  // The computer needs setup, and the phone had not yet said whether it transcribes.
+  readonly setupIfHost: boolean
   // The computer the dictation runs on; the host outlives a route that moves to another computer.
   readonly hostId: string
   readonly target: MobileDictationAwayTarget
@@ -74,7 +76,7 @@ export type MobileDictationHost = {
 }
 
 // The floating pill's own state, apart from the host's so a bar height or toast re-renders only the pill.
-export type MobileDictationPill = {
+type MobileDictationPill = {
   // Shown while the dictation's own screen is not.
   readonly away: boolean
   readonly title: string

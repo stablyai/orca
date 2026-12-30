@@ -2,8 +2,8 @@ import type {
   WorkspaceCleanupEvaluation,
   WorkspaceCleanupEvaluationInput,
   WorkspaceCleanupKeepCause
-} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { hasWorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { hasWorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import {
   WORKSPACE_CLEANUP_REPORT_ROW_LIMIT,
   WORKSPACE_CLEANUP_ROW_IGNORED_FILE_LIMIT,
@@ -12,7 +12,7 @@ import {
   type WorkspaceCleanupRun,
   type WorkspaceCleanupRunOutcome,
   type WorkspaceCleanupRunRow
-} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 
 export type WorkspaceCleanupKeptOutcome = Pick<
   WorkspaceCleanupRunRow,

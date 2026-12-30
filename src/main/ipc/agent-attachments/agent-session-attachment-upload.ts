@@ -1,5 +1,6 @@
 // Main pumps client-local attachment bytes into the paired server store; the renderer receives only server paths.
 
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { randomUUID } from 'node:crypto'
 import type { CopyTranslate } from '#shared/i18n/english-translate'
 import { wslFileDistro, wslReader } from '../../wsl/filesystem/wsl-unc-read-limit'
@@ -12,7 +13,6 @@ import {
   type AgentSessionAttachmentClipboardTarget,
   type AgentSessionAttachmentPathUploadResult,
   type AgentSessionAttachmentUploadCommitResult,
-  type AgentSessionAttachmentUploadStartResult,
   type AgentSessionAttachmentUploadTarget
 } from '#shared/agent-session/agent-session-attachments'
 import {
@@ -84,12 +84,12 @@ async function uploadAttachment(
   })
   const controlTimeoutMs = concurrentBatch ? appendTimeoutMs : ATTACHMENT_CALL_TIMEOUT_MS
   const startUpload = async () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadStart's handler returns this shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `call` asks the store's host for this method.
     (await call(
       'agentSessionAttachment.uploadStart',
       { ...agentSessionAttachmentUploadDestination(sessionId), ...file },
       { timeoutMs: controlTimeoutMs }
-    )) as AgentSessionAttachmentUploadStartResult
+    )) as RpcResultByMethod['agentSessionAttachment.uploadStart']
   const { uploadId } = await (options?.slotGate
     ? options.slotGate.acquire(startUpload, options.signal)
     : startUpload())
@@ -130,12 +130,12 @@ async function uploadAttachment(
       await pipeline.flush()
     }
     options?.signal?.throwIfAborted()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uploadCommit's handler returns this shape.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `call` asks the store's host for this method.
     return (await call(
       'agentSessionAttachment.uploadCommit',
       { uploadId },
       { timeoutMs: controlTimeoutMs }
-    )) as AgentSessionAttachmentUploadCommitResult
+    )) as RpcResultByMethod['agentSessionAttachment.uploadCommit']
   } catch (error) {
     pipeline?.cancel(error)
     await call('agentSessionAttachment.uploadAbort', { uploadId }, { abort: true }).catch(() => {})

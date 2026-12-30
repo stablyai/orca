@@ -213,8 +213,13 @@ export class StructuredAgentSessionTurnCompletionFeed {
                   () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
                 )
               : null,
-          broadcastPromptAware: (event, heard) =>
+          broadcastPromptAware: (event, heard, replyId) => {
+            if (replyId) {
+              next.announcedReplyId = replyId
+            }
             this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1)
+          },
+          broadcastRaisedTogether: (event) => this.subscribers.broadcast(event, 'raised-together')
         })
       }
       this.baselines.set(sessionId, next)
@@ -265,7 +270,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       raised,
       prompts,
       ...(settled && !settled.held && baseline.settled
-        ? { owed: { ...settled, mark: baseline.settled } }
+        ? { owed: { ...settled, mark: baseline.settled, replyId: state.lastAssistantItemId } }
         : {})
     })
   }
@@ -360,6 +365,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
       turnId,
       outcome,
       completedAt: this.deps.now(),
+      ...(outcome === 'failure' && state.latestRequest?.settledAt !== undefined
+        ? { requestSettledAt: state.latestRequest.settledAt }
+        : {}),
       ...(state.summary.status === 'attention'
         ? {
             awaitingUser: true as const,

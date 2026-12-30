@@ -32,7 +32,7 @@ async function coldRuntime() {
   const db = new OrchestrationDb(':memory:')
   runtime.parts.crew.setOrchestrationDb(db)
   onTestFinished(() => {
-    runtime.botChatTreeIndex?.dispose()
+    runtime.parts.bots.botChatTreeIndex?.dispose()
     runtime.parts.orchestration.stopOrchestrationFederationRelay()
     db.close()
   })
@@ -65,7 +65,7 @@ it('discovers a legacy room and allocates just one home across overlapping recov
   const started = Promise.withResolvers<void>()
   const finish = Promise.withResolvers<void>()
   let allocated = 0
-  vi.spyOn(runtime.bots, 'createGroupHome').mockImplementation(async () => {
+  vi.spyOn(runtime.parts.bots.records, 'createGroupHome').mockImplementation(async () => {
     const folder = `release-${++allocated}`
     started.resolve()
     await finish.promise
@@ -178,7 +178,7 @@ it('keeps accepted owner turns pending when shutdown interrupts host installatio
   const { runtime, slot, quit } = await coldRuntime()
   const groups = (await slot.loadBotSubsystems()).runtimeBotGroups(runtime)
   const bots = ['Bob', 'Eve'].map((name) => makeTestBot({ id: name, name }))
-  vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue(bots)
   groups.store.put({
     ...room,
     members: bots.map(({ id }) => ({ botId: id, sessionId: `bot-group-member-${id}` }))

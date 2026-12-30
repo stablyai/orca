@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import type { BrowserCommandName } from '../runtime/browser/commands/browser-command-arguments'
@@ -14,7 +15,7 @@ export type BrowserHostSnapshot = {
   workspace?: {
     selector: string
     lookup: Lookup
-    value: Awaited<ReturnType<Host[Lookup]>>
+    value?: Awaited<ReturnType<Host[Lookup]>>
   }
   tabs?: BrowserTabBarEntry[]
   notes?: [string, BrowserPageAnnotation[]][]
@@ -24,7 +25,8 @@ export async function readBrowserHostSnapshot(
   host: RuntimeBrowserCommandHost,
   command: BrowserCommandName,
   params: unknown,
-  livePages?: ReadonlyMap<string, unknown>
+  livePages: ReadonlyMap<string, unknown> | undefined,
+  signal: AbortSignal
 ): Promise<BrowserHostSnapshot> {
   if (command.startsWith('browserProfile')) {
     return { runtimeId: host.getRuntimeId() }
@@ -40,7 +42,20 @@ export async function readBrowserHostSnapshot(
     (command === 'browserTabClose' && !target.page)
       ? 'resolveBrowserWorkspace'
       : 'resolveWorkspaceSelector'
-  const value = selector ? await host[lookup](selector) : undefined
+  const snapshot: BrowserHostSnapshot = { runtimeId: host.getRuntimeId() }
+  if (
+    selector &&
+    command === 'browserTabCreate' &&
+    isPlainRecord(target.placement) &&
+    target.placement.kind === 'thisDevice'
+  ) {
+    // The desktop checks caller eligibility before resolving local or paired workspaces.
+    snapshot.workspace = { selector, lookup }
+    return snapshot
+  }
+  const value = selector
+    ? await waitForPromiseWithSignal(host[lookup](selector), signal)
+    : undefined
   const page = typeof target.page === 'string' ? target.page : undefined
   // These answers include the page's position in the full tab list.
   const needsList =
@@ -48,7 +63,6 @@ export async function readBrowserHostSnapshot(
     command === 'browserTabShow' ||
     command === 'browserTabAnnotations' ||
     command === 'browserScreencast'
-  const snapshot: BrowserHostSnapshot = { runtimeId: host.getRuntimeId() }
   if (selector && value) {
     const { id, repoId, hostId } = value
     snapshot.workspace = { selector, lookup, value: { id, repoId, hostId } }

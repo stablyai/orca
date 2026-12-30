@@ -61,8 +61,7 @@ type ActiveStream = {
  */
 export function createBackendRuntimeForwarder(
   backend: BackendRuntimeControlClient,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
-  pluginHost?: (action: unknown, signal?: AbortSignal) => Promise<unknown>
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   let catalogConnected: boolean | undefined
@@ -83,7 +82,7 @@ export function createBackendRuntimeForwarder(
   const senders =
     backend.rendererSenders ??
     new DesktopRuntimeSenderLifecycle(
-      { cleanupSubscriptionsForConnection: () => {} },
+      { cleanupForConnection: () => {} },
       (connectionId, senderId) => {
         void backend
           .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, {
@@ -228,9 +227,6 @@ export function createBackendRuntimeForwarder(
     ): Promise<unknown> {
       if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
-        if (parsed.op === 'plugin') {
-          return pluginHost?.(parsed.action, signal)
-        }
         if (parsed.op !== 'send') {
           return handleDesktopHostAction(parsed, onJiraGrants, signal)
         }

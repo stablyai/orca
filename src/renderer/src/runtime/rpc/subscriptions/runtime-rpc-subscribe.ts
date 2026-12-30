@@ -1,5 +1,5 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-environment-pairing-refresh'
 import { getRuntimeEnvironmentRevision } from '../environment-revisions/runtime-environment-revision'
 
@@ -7,8 +7,6 @@ export type RuntimeRpcSubscriptionHandlers = {
   /** Each successful frame's result. */
   onEvent: (result: unknown, runtimeId?: string) => void
   onError: (error: unknown) => void
-  /** A remote connection can recover and replay the subscription after a transport error. */
-  onTransportError?: (error: unknown) => void
   /** Only a remote transport reports its own close; the local stream ends with a frame. */
   onClose: () => void
 }
@@ -38,10 +36,6 @@ export async function subscribeRuntimeRpc(
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(target.environmentId)
     },
-    {
-      onResponse,
-      onError: handlers.onTransportError ?? handlers.onError,
-      onClose: handlers.onClose
-    }
+    { onResponse, onError: handlers.onError, onClose: handlers.onClose }
   )
 }

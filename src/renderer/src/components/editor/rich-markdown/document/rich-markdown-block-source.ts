@@ -4,6 +4,7 @@ import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-tr
 import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays, type ChangeObject } from 'diff'
+import { keepLoadedCodeEmphasis } from './rich-markdown-code-emphasis'
 import { joinsParagraphs, misplacesText } from './rich-markdown-paragraph-joins'
 import {
   parse,
@@ -48,6 +49,7 @@ export function mergeRichMarkdownSource(editor: Editor, originalSource: string):
       (deadline ??= performance.now() + MERGE_DIFF_TIME_LIMIT_MS) - performance.now()
     const unsplit = parse(editor, context, toLf(originalSource))
     const original = splitSoftBreakParagraphs(unsplit)
+    keepLoadedCodeEmphasis(original)
     const baseCanonical = context.serialize(original)
     if (edited === baseCanonical) {
       return originalSource
@@ -166,9 +168,22 @@ function reconcileBlock(
         originalSource: previous.source,
         baseCanonical: canonical,
         edited: block.source,
-        roundTrip: roundTrip ?? (() => block.source),
+        roundTrip,
         timeLeft
       })
+}
+
+/** A loop, because `\n+$` takes quadratic time on a long run of blank lines. */
+function trimOuterNewlines(text: string | null): string | null {
+  let start = 0
+  let end = text?.length ?? 0
+  while (start < end && text?.[start] === '\n') {
+    start += 1
+  }
+  while (end > start && text?.[end - 1] === '\n') {
+    end -= 1
+  }
+  return text?.slice(start, end) ?? null
 }
 
 /** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */
@@ -235,7 +250,9 @@ export function reconcileRichMarkdownBlockSource(
     const { blocks, canonicalSources } = mergeChangedBlocks(changes, originals, (block, index) => {
       const roundTrip = 'proves' in proof ? null : proof.roundTrip
       return {
-        canonical: canonicalBlocks?.[index].source ?? roundTrip?.(block.source) ?? null,
+        // The edited block has no outer newlines; as an edit, they take a hidden table cell along.
+        canonical:
+          canonicalBlocks?.[index].source ?? trimOuterNewlines(roundTrip?.(block.source) ?? null),
         roundTrip,
         timeLeft: 'proves' in proof ? proof.timeLeft : undefined
       }
@@ -277,7 +294,7 @@ export function reconcileRichMarkdownBlockSource(
       }
       candidate = prove()
     }
-    if (candidate === null && 'proves' in proof) {
+    if (candidate === null) {
       for (const [index, source] of canonicalSources) {
         blocks[index] = { ...blocks[index], source }
       }

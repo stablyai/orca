@@ -3,7 +3,7 @@ import {
   diagnosticsJson,
   resolveOrcaVersion
 } from '../../../../../connector-cloud/connector-diagnostics'
-import { BOT_TELEGRAM_OFF } from '../../../../../../shared/connector-bot-telegram-contract'
+import { BOT_TELEGRAM_OFF } from '#shared/connector-bot-telegram-contract'
 import {
   BotTelegramConnectToken,
   BotTelegramDisconnect,
@@ -11,13 +11,18 @@ import {
   BotTelegramPairingId,
   BotTelegramPeople,
   BotTelegramStartPairing
-} from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   botShareLocalConnectorAnswer,
   viewedAnswer
 } from '../../../../../bots/team-share/bot-share-connector-views'
-import { botShareScopeOf, holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  holdToSharedAgent,
+  endSignInWithAccess,
+  requireStillFullAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
 import {
@@ -45,23 +50,30 @@ import {
 import type { RpcContext } from '../../../core'
 import { defineMethod } from '../../../core'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 
 const updateBot =
-  (ctx: RpcContext) => (id: string, u: Parameters<typeof ctx.runtime.bots.update>[1]) =>
-    ctx.runtime.bots.update(id, u)
+  (ctx: RpcContext) =>
+  async (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) => {
+    // Asked in its turn, as the edit is made: it may have waited.
+    return await ctx.runtime.parts.bots.records.update(id, (saved) => {
+      requireStillFullAccess(ctx)
+      return typeof u === 'function' ? u(saved) : u
+    })
+  }
 const pairingClient = (ctx: RpcContext) =>
-  createTelegramPairingClient({ cloud: () => ctx.runtime.getConnectorCloud() })
+  createTelegramPairingClient({ cloud: () => ctx.runtime.parts.bots.getConnectorCloud() })
 
 const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, TelegramBotCredential>(
   {
     offError: BOT_TELEGRAM_OFF,
     isEnabled: telegramConnectorOn,
-    getHost: (ctx) => ctx.runtime.telegramHost,
-    getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
+    getHost: (ctx) => ctx.runtime.parts.bots.telegramHost,
+    getLifecycle: (ctx) => ctx.runtime.parts.bots.telegramHostLifecycle,
     isTeammate: (ctx) => botShareScopeOf(ctx) !== null,
     teammateAnswer: botShareLocalConnectorAnswer,
     overwriteCredentials: (filePath, cred) =>
@@ -74,7 +86,7 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_p, ctx): Promise<RpcResultByMethod['bots.telegram.state']> =>
       viewedAnswer(
@@ -95,14 +107,22 @@ export const BOT_TELEGRAM_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['bots.telegram.startPairing']> =>
       telegramRpc.withSetupHost(ctx, async () => {
-        const bot = ctx.runtime.bots.list().find((e) => e.id === botId)
-        const account = ctx.runtime.getConnectorCloud()?.knownAccount?.()
-        return bot
-          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
-              account,
-              profilePhotoJpeg
-            })
-          : fail('bot_not_found')
+        const bot = ctx.runtime.parts.bots.records.list().find((e) => e.id === botId)
+        const account = ctx.runtime.parts.bots.getConnectorCloud()?.knownAccount?.()
+        if (!bot) {
+          return fail('bot_not_found')
+        }
+        const started = await startTelegramPairing(
+          pairingClient(ctx),
+          bot,
+          replaceTelegramBotId,
+          undefined,
+          { account, profilePhotoJpeg }
+        )
+        if (started.ok) {
+          endSignInWithAccess(ctx, () => cancelTelegramPairing(started.value.pairingId))
+        }
+        return started
       })
   }),
   defineMethod({
@@ -123,8 +143,8 @@ export const BOT_TELEGRAM_METHODS = [
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride,
-            getCurrentAccount: () => ctx.runtime.getConnectorCloud()?.knownAccount?.()
+            apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride,
+            getCurrentAccount: () => ctx.runtime.parts.bots.getConnectorCloud()?.knownAccount?.()
           })
         )
       )
@@ -164,7 +184,7 @@ export const BOT_TELEGRAM_METHODS = [
             host: host ?? recovery!.overwriteAndStart,
             updateBot: updateBot(ctx),
             pairingId,
-            apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+            apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride
           })
         )
       )
@@ -181,7 +201,7 @@ export const BOT_TELEGRAM_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['bots.telegram.connectToken']> =>
       telegramRpc.withSetupHost(ctx, async (host, recovery) => {
-        const bots = ctx.runtime.bots.list()
+        const bots = ctx.runtime.parts.bots.records.list()
         const bot = bots.find((e) => e.id === botId)
         return bot
           ? connectTelegramWithToken({
@@ -191,7 +211,7 @@ export const BOT_TELEGRAM_METHODS = [
               bot,
               token,
               replaceTelegramBotId,
-              apiBaseUrl: ctx.runtime.telegramHostLifecycle?.endpointOverride
+              apiBaseUrl: ctx.runtime.parts.bots.telegramHostLifecycle?.endpointOverride
             })
           : fail('bot_not_found')
       })

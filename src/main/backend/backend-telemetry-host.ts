@@ -5,10 +5,14 @@ import { DESKTOP_TELEMETRY_HTTP_FETCH_METHOD } from '#shared/backend/desktop-htt
 import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { Store } from '../persistence/loading-store/store'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
-import { setDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
+import {
+  isDesktopProfileTelemetryOwner,
+  setDesktopProfileTelemetryOwner
+} from '../startup/profile-startup/desktop-profile-instance-lock'
 import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capture'
 import {
   initTelemetry,
+  startOwnedSidebarChoices,
   isTelemetryEnabled,
   shutdownTelemetry,
   track,
@@ -60,6 +64,8 @@ export function installBackendTelemetry(args: {
   let profileOwnerRevoked = false
   let stopped = false
 
+  const canReport = (): boolean =>
+    !stopped && isDesktopProfileTelemetryOwner() && isTelemetryEnabled()
   const triggerStart = (): void => {
     if (startFallback) {
       clearTimeout(startFallback)
@@ -68,15 +74,22 @@ export function installBackendTelemetry(args: {
     const start = pendingStart
     pendingStart = null
     start?.()
-    if (!stopped && !wslUsageStarted && process.platform === 'win32') {
+    if (
+      !stopped &&
+      isDesktopProfileTelemetryOwner() &&
+      !wslUsageStarted &&
+      process.platform === 'win32'
+    ) {
       wslUsageStarted = true
       const userDataPath = config.paths.userData
       void import('../telemetry/wsl-usage-reporter')
         .then(({ WslUsageReporter }) => {
-          if (stopped) {
+          if (stopped || !isDesktopProfileTelemetryOwner()) {
             return
           }
-          const reporter = new WslUsageReporter(store, userDataPath)
+          const reporter = new WslUsageReporter(store, userDataPath, {
+            telemetryEnabled: canReport
+          })
           wslUsageReporter = reporter
           reporter.start()
         })
@@ -118,8 +131,8 @@ export function installBackendTelemetry(args: {
   setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   const onAutomationTelemetryTick = createAutomationRunsDailyOutcomeReporter(store)
   const usageTelemetry: UsageTelemetryHost = {
-    isEnabled: async () => isTelemetryEnabled(),
-    capture: async (totals) => captureAgentTokenUsageDaily(totals)
+    isEnabled: async () => canReport(),
+    capture: async (totals) => canReport() && captureAgentTokenUsageDaily(totals)
   }
 
   registerCleanup(async () => {
@@ -175,11 +188,16 @@ export function installBackendTelemetry(args: {
       }
       profileOwnerGranted = true
       setDesktopProfileTelemetryOwner(config.paths.userData)
+      startOwnedSidebarChoices()
+      if (mainWindowLoaded || !pendingStart) {
+        triggerStart()
+      }
       void Promise.resolve()
         .then(() => onAutomationTelemetryTick())
         .catch(() => {})
     } else {
       profileOwnerRevoked = true
+      wslUsageReporter?.stop()
       setDesktopProfileTelemetryOwner(null)
     }
   }

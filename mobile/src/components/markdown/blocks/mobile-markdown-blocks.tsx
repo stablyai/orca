@@ -74,6 +74,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   mermaidOccurrences: Map<string, number>
   /** Keeps a drawn heading's view, so an in-page link can scroll to it. */
   headingRef?: (node: Heading) => RefCallback<HostInstance>
+  /** Keeps the view of each block that knows its lines, for a reader that tells its place by them. */
+  blockRef?: (node: RootContent) => RefCallback<HostInstance>
 }
 
 /** How a document draws an image: `inline` beside others in a row (its own width, no caption),
@@ -90,15 +92,35 @@ export type MarkdownImageRender = (
 export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
 
 function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
-  // Keep streaming/unclosed Mermaid fences as code; per-tick WebView mounts would reload document up to 20x/sec. Render diagram only once complete.
   const closed = codeFenceClosed(node)
-  if (!ctx.growing && closed && isMobileMermaidLanguage(node.lang ?? undefined)) {
+  if (!isMobileMermaidLanguage(node.lang ?? undefined)) {
+    return renderCodeBlock(node, key, ctx, closed)
+  }
+  const draw = closed && !ctx.growing
+  let blockKey: number | string = key
+  if (draw) {
     const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
     ctx.mermaidOccurrences.set(node.value, occurrence + 1)
-    return (
-      <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
-    )
+    blockKey = `${node.value}:${occurrence}`
   }
+  // Keep code mounted as the fence closes. The block path spans the later swap, including its margin.
+  return (
+    <View key={blockKey} testID={closed ? 'mermaid-block' : undefined}>
+      {draw ? (
+        <MermaidDiagram source={node.value} base={MERMAID_BASE} />
+      ) : (
+        renderCodeBlock(node, key, ctx, closed)
+      )}
+    </View>
+  )
+}
+
+function renderCodeBlock(
+  node: Code,
+  key: number,
+  ctx: MarkdownBlockContext,
+  closed: boolean
+): ReactNode {
   return (
     (!ctx.growing && closed
       ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.textScale, ctx.renderImage)
@@ -212,6 +234,7 @@ function renderBlock(
         return (
           <Pressable
             key={key}
+            accessibilityRole="link"
             style={({ pressed }) => [styles.imageFrame, pressed && pressedStyle]}
             onPress={() => openMarkdownHref(only.url, ctx)}
             onLongPress={ctx.rowLongPress}
@@ -249,7 +272,7 @@ function renderBlock(
         ctx.tone.heading ?? ctx.tone.text
       ]
       return (
-        renderImageHeading(node.children, key, ctx, style) ?? (
+        renderImageHeading(node, key, ctx, style) ?? (
           <MarkdownText key={key} ref={ctx.headingRef?.(node)} selectable style={style}>
             {renderInline(node.children, ctx)}
           </MarkdownText>
@@ -376,9 +399,19 @@ export function renderBlocks(
   text: ParagraphText,
   depth = 0
 ): ReactNode[] {
-  return nodes.map((node, index) =>
-    depth === 0
-      ? drawnBlock(node, ctx, text, () => renderBlock(node, index, ctx, text, 0))
-      : renderBlock(node, index, ctx, text, depth)
+  return nodes.map((node, index) => {
+    const block =
+      depth === 0
+        ? drawnBlock(node, ctx, text, () => renderBlock(node, index, ctx, text, 0))
+        : renderBlock(node, index, ctx, text, depth)
+    return ctx.blockRef && node.position ? blockInView(block, index, ctx.blockRef(node)) : block
+  })
+}
+
+function blockInView(block: ReactNode, key: number, ref: RefCallback<HostInstance>): ReactNode {
+  return (
+    <View key={key} ref={ref}>
+      {block}
+    </View>
   )
 }

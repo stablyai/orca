@@ -28,7 +28,7 @@ export function clampPan(scope: TerminalDocumentScope) {
 }
 
 // Intentional no-op: resizing only phone xterm would change cursor coordinates and corrupt subsequent live PTY repaints.
-export function adjustRowsForViewport() {}
+function adjustRowsForViewport() {}
 
 // Cold xterm layout needs frames before cells are measured; prefer cell width, fall back to stable scrollWidth, and bound retries.
 const FIT_RETRY_MAX_FRAMES = 60
@@ -85,7 +85,7 @@ export function applyFitScale(scope: TerminalDocumentScope, reason: string) {
   scheduleDocumentFrame(scope, attempt)
 }
 
-export function commitFitScale(
+function commitFitScale(
   scope: TerminalDocumentScope,
   reason: string,
   attempts: number,

@@ -43,24 +43,27 @@ import {
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
 export async function readAndConfirmRuntimeIssueCommand(
-  state: AppState,
+  getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  allowedOnce?: string
 ): Promise<ConfirmedRuntimeIssueCommand> {
-  const result = await readRuntimeIssueCommandForTrust(state, repoId, hostId)
+  const result = await readRuntimeIssueCommandForTrust(getState(), repoId, hostId)
   return enqueueTrustPrompt(async () => ({
     result,
     template: getIssueCommandTrustContent(result),
-    trustDecision: await confirmIssueCommandReadResult(
-      state,
+    // Trust may change while the file is read or another prompt is open.
+    ...(await confirmIssueCommandReadResult(
+      getState(),
       repoId,
       hostId,
       result,
       isCancelled,
-      context
-    )
+      context,
+      allowedOnce
+    ))
   }))
 }
 
@@ -258,7 +261,7 @@ export async function ensureHooksApproved(
       return content.approval
     }
 
-    return confirmScriptContent(
+    const approval = await confirmScriptContent(
       state,
       repoId,
       scriptKind,
@@ -272,5 +275,6 @@ export async function ensureHooksApproved(
       paired.trust,
       paired.pairing
     )
+    return content.unreadable ? { ...approval, unreadable: true } : approval
   })
 }

@@ -38,7 +38,7 @@ class UnavailableGitLabInboxError extends Error {
   }
 }
 
-export type SingleStreamReadInputs = {
+type SingleStreamReadInputs = {
   fetchGitHubItemsPage: (
     requestClient: RpcClient,
     queriedRepos: RepoSummary[],

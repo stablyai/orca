@@ -6,7 +6,7 @@ import {
   type ConnectorTelegramClaimResult,
   type ConnectorTelegramPairingPollResult,
   type ConnectorTelegramPairingStartResult
-} from '../../../../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 
 import { formatQrCountdown, QR_COUNTDOWN_THRESHOLD_MS } from '../connectors/connector-qr-countdown'
 

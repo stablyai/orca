@@ -1,3 +1,4 @@
+import type { BotItemsHost } from '../bots/items/bot-items-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
   installLeaveLines,
@@ -12,7 +13,7 @@ import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-ch
 import type { RuntimeEvents } from '../runtime/events/runtime-events-contract'
 import { createRuntimePlaceNamer, type LarkPlaceNameResolver } from './external-conversation-place'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
@@ -37,16 +38,16 @@ import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { threadActsFor } from '../../shared/bots/access/bot-acts-for'
+import { threadActsFor } from '#shared/bots/access/bot-acts-for'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
 } from '../bots/access/bot-conversation-acts-for'
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import {
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
   type ConnectorCloudFeature
-} from '../../shared/connector-cloud-features'
+} from '#shared/connector-cloud-features'
 import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
@@ -63,9 +64,24 @@ export function installExternalConversations(
       })
     | null,
   runtime: ChatHostRuntime & {
-    listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
-    showAutomation: BotConversationActsForSources['showAutomation']
     parts: {
+      commands: BotConversationActsForSources['parts']['commands']
+      bots: {
+        onConversationLinked?: () => void
+        onConversationUnlinked?: (dropped: UnlinkedConversation) => void
+        getConnectorCloud?: () =>
+          | (SlackMirrorCloud & {
+              refResolver(): ConnectorRefResolver | null
+              orcaAccountName(): string
+              repliesFilled(): void
+              reply: LeaveLinesCloud['reply']
+            })
+          | null
+        telegramHost?: { repliesFilled(): void } | null
+        larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
+        chatAppHostLifecycle?: { repliesFilled(): void } | null
+        botItems?: Partial<Pick<BotItemsHost, 'eachCardDrain'>>
+      }
       orchestration: Pick<
         RuntimeOrchestrationPart,
         'getOrchestrationDb' | 'getExistingOrchestrationDb'
@@ -79,19 +95,6 @@ export function installExternalConversations(
         }
       }
     }
-    onConversationLinked?: () => void
-    onConversationUnlinked?: (dropped: UnlinkedConversation) => void
-    getConnectorCloud?: () =>
-      | (SlackMirrorCloud & {
-          refResolver(): ConnectorRefResolver | null
-          orcaAccountName(): string
-          repliesFilled(): void
-          reply: LeaveLinesCloud['reply']
-        })
-      | null
-    telegramHost?: { repliesFilled(): void } | null
-    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
-    botItems?: { slackDrain?: { onConversationSettled(externalId?: string): void } | null }
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -105,7 +108,7 @@ export function installExternalConversations(
   }
   let seam: ExternalConversationSeam | null = null
   let mirror: SlackMirror | null = null
-  const linked = () => runtime.onConversationLinked?.()
+  const linked = () => runtime.parts.bots.onConversationLinked?.()
   const current = (): ExternalConversationSeam => {
     if (seam) {
       return seam
@@ -113,8 +116,8 @@ export function installExternalConversations(
     const made = (signal: AbortSignal) =>
       new SlackMirror({
         store,
-        cloud: () => runtime.getConnectorCloud?.() ?? null,
-        orcaName: () => runtime.getConnectorCloud?.()?.orcaAccountName() ?? '',
+        cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null,
+        orcaName: () => runtime.parts.bots.getConnectorCloud?.()?.orcaAccountName() ?? '',
         botSetting: (botId) => store.getBots().find((bot) => bot.id === botId)?.slackMirror,
         readMessage: async (sessionId, itemId) => {
           const reads = await getStructuredAgentSessionHost()?.journalReads(sessionId)
@@ -128,7 +131,7 @@ export function installExternalConversations(
     let replyOutbox: ReturnType<typeof connectorReplyOutbox> | null = null
     const lines = leaveLines({
       store,
-      cloud: () => runtime.getConnectorCloud?.() ?? null,
+      cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null,
       ...localLeaveLineJournalDeps(
         () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
         () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
@@ -167,12 +170,13 @@ export function installExternalConversations(
         }),
       readHookRow: (paneKey) => runtime.parts.agents.agentTransitions.latestRow(paneKey),
       onAgentPaneChange: (listener) => runtime.parts.agents.agentTransitions.subscribe(listener),
-      onLinked: () => runtime.onConversationLinked?.(),
-      onUnlinked: (dropped) => runtime.onConversationUnlinked?.(dropped),
-      onTurnEndSettled: (id) => runtime.botItems?.slackDrain?.onConversationSettled(id),
+      onLinked: () => runtime.parts.bots.onConversationLinked?.(),
+      onUnlinked: (dropped) => runtime.parts.bots.onConversationUnlinked?.(dropped),
+      onTurnEndSettled: (id) =>
+        runtime.parts.bots.botItems?.eachCardDrain?.((drain) => drain.onConversationSettled(id)),
       chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
-        cloud: () => runtime.getConnectorCloud?.() ?? null
+        cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null
       }),
       namePlace: createRuntimePlaceNamer(runtime),
       // Keyed by the chat's /clear root, as it was recorded.
@@ -184,12 +188,12 @@ export function installExternalConversations(
         return recorded && threadActsFor(recorded.actsFor)
       },
       freesGoneChats: () =>
-        runtime
+        runtime.parts.bots
           .getConnectorCloud?.()
           ?.cloudFeatures()
           ?.has('threads.owner' satisfies ConnectorCloudFeature) === true,
       promptsAudience: () =>
-        runtime
+        runtime.parts.bots
           .getConnectorCloud?.()
           ?.cloudFeatures()
           ?.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE) === true
@@ -209,7 +213,7 @@ export function installExternalConversations(
     slackMirror: () => (current(), mirror),
     threadSeen: (sessionId, reader) => {
       if (ownsHostReadMarks(reader) && markThreadSeen(store, sessionId)) {
-        runtime.onConversationLinked?.()
+        runtime.parts.bots.onConversationLinked?.()
       }
     }
   }
@@ -219,10 +223,13 @@ export function installExternalConversations(
 function connectorReplyOutbox(
   store: ExternalConversationLinkStore,
   runtime: {
-    getConnectorCloud?: () => { repliesFilled(): void } | null
-    telegramHost?: { repliesFilled(): void } | null
-    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
     parts: {
+      bots: {
+        getConnectorCloud?: () => { repliesFilled(): void } | null
+        telegramHost?: { repliesFilled(): void } | null
+        larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
+        chatAppHostLifecycle?: { repliesFilled(): void } | null
+      }
       chats: { structuredAgentSessionLaunchContinuation: { continued: Promise<unknown> } }
     }
   },

@@ -1,8 +1,8 @@
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityInboxKind } from './activity-inbox'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 /**
  * The last opened row stays until another opens, even once it stops being listed (its agent went back to work,

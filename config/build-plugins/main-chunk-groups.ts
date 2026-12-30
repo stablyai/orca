@@ -60,7 +60,7 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell.
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +1 worker-zodfree-shared.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.

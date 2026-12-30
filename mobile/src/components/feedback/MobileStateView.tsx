@@ -144,7 +144,7 @@ export function MobileStateButton({
   )
 }
 
-function MobileStateDetails({ details }: { details: string }) {
+export function MobileStateDetails({ details }: { details: string }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)

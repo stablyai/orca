@@ -51,7 +51,7 @@ export function requireStructuredCreateSupportAdmission(
   if (
     !explicitChat &&
     createSupportFollowsHostSetting(ctx) &&
-    !isStructuredNativeChatDefaultFor(ctx.runtime, agent ?? '')
+    !isStructuredNativeChatDefaultFor(ctx.runtime.parts.host, agent ?? '')
   ) {
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'clientCapabilityMissing'

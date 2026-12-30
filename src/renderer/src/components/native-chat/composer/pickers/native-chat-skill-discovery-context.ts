@@ -1,7 +1,19 @@
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  getRepoSshConnectionId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import {
+  resolveOwner,
+  runtimeEnvironmentIdForWorkspaceOwner
+} from '@/lib/workspace/ownership/resolve-owner'
+import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import {
+  getLocalProjectExecutionRuntimeContext,
+  getLocalRepoProjectExecutionRuntimeContext
+} from '@/runtime/hosts/preflight/local-preflight-context'
 import { resolveWorkspaceDirectory } from '@/lib/workspace/paths/workspace-directory'
 import {
   resolveNativeChatTabDirectory,
@@ -14,8 +26,8 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../../store/types'
-import type { SkillDiscoveryTarget } from '../../../../../../shared/skills/discovery/skills'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { SkillDiscoveryTarget, SkillSourceKind } from '#shared/skills/discovery/skills'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type NativeChatSkillStateInputs = Pick<
   AppState,
@@ -42,9 +54,16 @@ type NativeChatSkillWorktreeState = NativeChatTabDirectoryState & {
   tabsByWorktree: Record<string, readonly NativeChatSkillTab[]>
 }
 
+const GLOBAL_LAUNCH_SKILL_SOURCE_KINDS: SkillSourceKind[] = ['home', 'bundled', 'plugin']
+
+export type NativeChatSkillLaunchContext = {
+  hostId?: ExecutionHostId | null
+  repoId?: string
+}
+
 export type NativeChatSkillDiscoveryContext = {
   key: string
-  cwd: string
+  cwd: string | null
   executionHostKind: 'local' | 'runtime' | 'ssh'
   runtimeTarget: RuntimeClientTarget
   discoveryTarget: SkillDiscoveryTarget
@@ -102,24 +121,34 @@ export function isNativeChatSkillDiscoveryAwaitingDirectory(
   )
 }
 
-/** A launch panel has no tab yet: it scans the workspace the agent will start in. */
+/** A launch panel has no tab yet: it scans the workspace, repo, or host the agent will start on. */
 export function resolveNativeChatSkillDiscoveryContext(
   state: NativeChatSkillStateInputs,
   terminalTabId: string,
-  launchWorktreeId?: string
+  launchWorktreeId?: string,
+  launchContext?: NativeChatSkillLaunchContext
 ): NativeChatSkillDiscoveryContext | null {
   const worktreeId = launchWorktreeId ?? findNativeChatTab(state, terminalTabId)?.worktreeId ?? null
   if (!worktreeId) {
-    return null
+    return resolveLaunchHostSkillDiscoveryContext(state, launchContext)
   }
-  const hostId = getExecutionHostIdForWorktree(state, worktreeId)
+  const explicitHostId = launchWorktreeId
+    ? (parseExecutionHostId(launchContext?.hostId)?.id ?? null)
+    : null
+  const namedHostId = explicitHostId ?? getExecutionHostIdForWorktree(state, worktreeId)
   const cwd = launchWorktreeId
-    ? resolveWorkspaceDirectory(state, launchWorktreeId, hostId)
+    ? resolveWorkspaceDirectory(state, launchWorktreeId, namedHostId)
     : resolveNativeChatSkillDiscoveryCwd(state, terminalTabId)
   if (!cwd) {
     return null
   }
 
+  // Why: a server's project can live on its own SSH target, where the server would scan its own disk.
+  const named = explicitHostId
+    ? resolveOwner(state, { workspaceId: worktreeId, hostId: explicitHostId })
+    : null
+  const nestedHost = named?.kind === 'resolved' ? parseExecutionHostId(named.owner.at) : null
+  const hostId = nestedHost?.kind === 'ssh' ? nestedHost.id : namedHostId
   const parsedHost = parseExecutionHostId(hostId)
   if (parsedHost?.kind === 'ssh') {
     return {
@@ -131,7 +160,10 @@ export function resolveNativeChatSkillDiscoveryContext(
     }
   }
 
-  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, {
+    workspaceId: worktreeId,
+    ...(explicitHostId ? { hostId: explicitHostId } : {})
+  })
   // Why: listing one twin's skills under the other's chat would offer skills that host lacks.
   if (owner.kind === 'ambiguous') {
     return null
@@ -165,6 +197,75 @@ export function resolveNativeChatSkillDiscoveryContext(
     // Let the owning runtime resolve WSL project preferences when this client lacks them.
     discoveryTarget: { cwd, worktreeId, ...(projectRuntime ? { projectRuntime } : {}) }
   }
+}
+
+function resolveLaunchHostSkillDiscoveryContext(
+  state: NativeChatSkillStateInputs,
+  launchContext: NativeChatSkillLaunchContext | undefined
+): NativeChatSkillDiscoveryContext | null {
+  const parsedHost = parseExecutionHostId(launchContext?.hostId)
+  if (!parsedHost) {
+    return null
+  }
+  const repoRows = state.repos.filter(
+    (row) => row.id === launchContext?.repoId && getRepoExecutionHostId(row) === parsedHost.id
+  )
+  const repo = repoRows.length === 1 ? repoRows[0] : null
+  const repoPath = repo?.path?.trim() || null
+  const cwd =
+    repo && repoPath && !isBareRepoPath(state, repo.id, repoPath, parsedHost.id) ? repoPath : null
+  // Why every row: copies on different SSH targets leave `repo` null but still aren't on the server.
+  if (parsedHost.kind === 'ssh' || repoRows.some((row) => getRepoSshConnectionId(row))) {
+    return {
+      key: JSON.stringify(['ssh', parsedHost.id, cwd]),
+      cwd,
+      executionHostKind: 'ssh',
+      runtimeTarget: { kind: 'local' },
+      discoveryTarget: cwd ? { cwd } : { sourceKinds: GLOBAL_LAUNCH_SKILL_SOURCE_KINDS }
+    }
+  }
+  if (parsedHost.kind === 'runtime') {
+    return {
+      // Unlike the worktree scan of this folder, this one names no worktree the host could pick WSL from.
+      key: JSON.stringify(['launch', 'environment', parsedHost.environmentId, parsedHost.id, cwd]),
+      cwd,
+      executionHostKind: 'runtime',
+      runtimeTarget: { kind: 'environment', environmentId: parsedHost.environmentId },
+      discoveryTarget: cwd ? { cwd } : { sourceKinds: GLOBAL_LAUNCH_SKILL_SOURCE_KINDS }
+    }
+  }
+  // The lookup goes by id alone, so give it only this host's copy of the repo.
+  const projectRuntime = repo
+    ? getLocalRepoProjectExecutionRuntimeContext({ ...state, repos: [repo] }, repo.id)
+    : undefined
+  const projectRuntimeKey =
+    projectRuntime?.status === 'resolved'
+      ? projectRuntime.runtime.cacheKey
+      : projectRuntime?.repair.cacheKey
+  return {
+    key: JSON.stringify(['local', null, parsedHost.id, projectRuntimeKey ?? null, cwd]),
+    cwd,
+    executionHostKind: 'local',
+    runtimeTarget: { kind: 'local' },
+    discoveryTarget: {
+      ...(cwd ? { cwd } : { sourceKinds: GLOBAL_LAUNCH_SKILL_SOURCE_KINDS }),
+      ...(projectRuntime ? { projectRuntime } : {})
+    }
+  }
+}
+
+function isBareRepoPath(
+  state: NativeChatSkillStateInputs,
+  repoId: string,
+  repoPath: string,
+  hostId: ExecutionHostId
+): boolean {
+  return (selectWorktreesByRepo(state)[repoId] ?? []).some(
+    (worktree) =>
+      worktree.isBare === true &&
+      worktree.path === repoPath &&
+      worktreeOwnerMatchesHost(worktree, hostId)
+  )
 }
 
 function findNativeChatTab(

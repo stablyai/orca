@@ -13,6 +13,7 @@ import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-serve
 import {
   botToolProblemOwnWords,
   botToolProblemText,
+  maySetUpBotTools,
   type BotToolProblem
 } from '../../../../src/shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
@@ -25,6 +26,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
@@ -72,23 +74,24 @@ export function MobileBotToolsRow(props: {
     if (!client) {
       return
     }
-    let live = true
-    void botToolsListRead
-      .request(client, { botId })
+    const reading = new AbortController()
+    void readAcrossReconnect(
+      client,
+      () => botToolsListRead.request(client, { botId }),
+      reading.signal
+    )
       .then((response) => {
         const read = botToolsListRead.interpret(response)
-        if (live) {
+        if (!reading.signal.aborted) {
           setTools({ own: read.own ?? [], inherited: read.inherited ?? [] })
         }
       })
       .catch(() => {
-        if (live) {
+        if (!reading.signal.aborted) {
           setTools('failed')
         }
       })
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [client, botId])
   return (
     <DrillRow
@@ -205,7 +208,7 @@ export function MobileBotToolsPage(props: {
     const inherited = page.tools?.inherited ?? []
     const hostMcp = page.tools?.hostMcpServers
     const hostMcpWorkspaceKey = page.tools?.hostMcpWorkspaceKey ?? null
-    const showHostMcp = hostMcp !== undefined && mcpServersRelayed
+    const showHostMcp = hostMcp !== undefined && mcpServersRelayed && maySetUpBotTools(props.bot)
     return (
       <>
         <SheetHeader title={t('bots.tools.title', 'Tools')} onBack={props.onBack} />

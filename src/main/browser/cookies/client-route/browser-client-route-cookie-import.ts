@@ -1,3 +1,4 @@
+import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
 import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
@@ -17,7 +18,10 @@ import { releaseEvictedBrowserRoutePartitionStorage } from '../../routing/partit
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { validateBrowserRouteProfile } from '../../routing/sessions/browser-route-profile-validation'
 import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import {
+  getPairedRuntimeBrowserClientRouteIdentity,
+  nextTabClientRouteIdentity
+} from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser-client-page-cookie-jars'
 
@@ -28,6 +32,9 @@ type ClientRouteCookieImportTarget = {
   profile?: unknown
   /** Fill this page's own jar (its profile and network host), not the profile's server jar. */
   browserPageId?: string
+  /** The computer Settings listed the chosen browser on. */
+  sourceMachine?: 'client' | 'remote'
+  browserFamily?: string
 }
 
 export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
@@ -55,7 +62,17 @@ async function importIntoClientRoutePartition(
   target: ClientRouteCookieImportTarget,
   resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>
 ): Promise<BrowserCookieImportResult | null> {
-  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+  const routeIdentity =
+    target.browserPageId === undefined
+      ? await nextTabClientRouteIdentity(target.environmentId)
+      : getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+  // Both computers can have the same browser and profile folder, so only this tells them apart.
+  if (target.sourceMachine && target.sourceMachine !== (routeIdentity ? 'client' : 'remote')) {
+    const family = target.browserFamily ?? ''
+    return browserCookieImportFailure('sourceMachineChanged', {
+      browser: BROWSER_FAMILY_LABELS[family] ?? family
+    })
+  }
   if (!routeIdentity) {
     // A page's import never falls back to the server's own store.
     return target.browserPageId === undefined ? null : browserCookieImportFailure('connectionEnded')

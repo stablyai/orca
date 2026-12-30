@@ -36,7 +36,7 @@ import {
 type Filter = BotAppCategory | 'mine' | null
 
 /** One row; `added` rows open the bot's own page for it, the rest add it. */
-export type AddConnectorOption = {
+type AddConnectorOption = {
   id: 'slack' | 'github' | 'linear' | 'google' | 'webhooks'
   added: boolean
   /** Added and can take another workspace or org here. */

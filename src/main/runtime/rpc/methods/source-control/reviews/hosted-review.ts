@@ -1,13 +1,15 @@
 import { readTaskFolderReview } from '../../../../../source-control/task-folder-review'
 import { defineMethod } from '../../../core'
-import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
+import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation-blocking'
 import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
   HostedReviewDetectProvider,
-  HostedReviewForBranch
-} from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
+  HostedReviewForBranch,
+  HostedReviewProperties
+} from '#shared/rpc-contract/source-control/hosted-review-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const HOSTED_REVIEW_METHODS = [
   defineMethod({
@@ -24,12 +26,16 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewForBranch,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['hostedReview.forBranch']> => {
       if (params.taskFolderWorktreeId) {
-        return readTaskFolderReview(runtime.requireStore(), params.taskFolderWorktreeId, {
-          ...params,
-          repoPath: params.repo
-        })
+        return readTaskFolderReview(
+          runtime.parts.host.requireStore(),
+          params.taskFolderWorktreeId,
+          {
+            ...params,
+            repoPath: params.repo
+          }
+        )
       }
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
@@ -53,12 +59,24 @@ export const HOSTED_REVIEW_METHODS = [
     }
   }),
   defineMethod({
+    name: 'hostedReview.properties',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
+    params: HostedReviewProperties,
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.reviews.hostedReviews.getHostedReviewProperties(params)
+  }),
+  defineMethod({
     name: 'hostedReview.getCreationEligibility',
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreationEligibility,
-    handler: async (params, { runtime }) => {
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['hostedReview.getCreationEligibility']> => {
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
       return runtime.getHostedReviewCreationEligibility({
@@ -88,7 +106,7 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreate,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['hostedReview.create']> => {
       // Refuse an unknown host-issued provider token here; schema rejection would be unreadable to the client.
       if (!supportsHostedReviewCreation(params.provider)) {
         return UNSUPPORTED_HOSTED_REVIEW_PROVIDER
@@ -112,7 +130,10 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HostedReviewCreate,
-    handler: async (params, { runtime }) => {
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['hostedReview.createStacked']> => {
       if (!supportsHostedReviewCreation(params.provider)) {
         return UNSUPPORTED_HOSTED_REVIEW_PROVIDER
       }

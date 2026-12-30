@@ -4,14 +4,14 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/drop-staging-ignore'
-import type { ImportSkipReason } from '../../../../../shared/file-import/filesystem-import-result'
+} from '#shared/execution-host/execution-host'
+import { DROP_STAGING_RELATIVE_DIR } from '#shared/file-import/drop-staging-ignore'
+import type { ImportSkipReason } from '#shared/file-import/filesystem-import-result'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
-import { isTerminalDropWindowsPathLike } from '../../../../../shared/terminal/input/image-path-paste'
+import { isTerminalDropWindowsPathLike } from '#shared/terminal/input/image-path-paste'
 import { runtimeTargetForOwnerEnvironment } from '../../rpc/targets/runtime-client-target'
 import { importExternalPathsToRuntime } from './runtime-file-import-client'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 export function resolveAgentStagingWorktreePath(
   worktreeId: string,

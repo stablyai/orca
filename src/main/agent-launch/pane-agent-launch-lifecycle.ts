@@ -210,7 +210,7 @@ function stopClosed(launch: PaneAgentLaunch, started?: StartedPane): void {
     (current.ptyId !== ptyId ||
       (current.incarnationId && incarnationId && current.incarnationId !== incarnationId))
   if (!replaced && launch.running.ownsPane()) {
-    const handle = runtime.getTerminalHandleForPaneKey(paneKey)
+    const handle = runtime.parts.records.getTerminalHandleForPaneKey(paneKey)
     if (handle) {
       void runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
     }

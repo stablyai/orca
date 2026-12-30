@@ -1,7 +1,6 @@
 import { getResponsiveLayoutMetrics } from '../../layout/responsive-layout-metrics'
 import type { BrowserScreencastFormat } from './browser-screencast-protocol'
-
-// Common request assembly lives outside platform siblings so .web cannot self-resolve its native import; only mobile density is passed per platform.
+import { clamp } from '../../../../src/shared/numbers/clamp'
 
 export type BrowserStreamLayout = {
   width: number
@@ -13,6 +12,7 @@ export type MobileBrowserScreencastRequest = {
   quality: number
   maxWidth: number
   maxHeight: number
+  maxStillFrameBytes?: number
   viewportWidth?: number
   viewportHeight?: number
   deviceScaleFactor?: number
@@ -23,13 +23,14 @@ export type MobileBrowserScreencastRequest = {
 
 export type MobileBrowserViewMode = 'web' | 'mobile'
 
-export type AssembleMobileBrowserScreencastOptions = {
+type AssembleMobileBrowserScreencastOptions = {
   sizeDesktopToPane?: boolean
   frameAreaBudget?: number
+  maxStillFrameBytes?: number
 }
 
-export const BROWSER_FRAME_FORMAT: BrowserScreencastFormat = 'jpeg'
-export const BROWSER_FRAME_QUALITY = 72
+const BROWSER_FRAME_FORMAT: BrowserScreencastFormat = 'jpeg'
+const BROWSER_FRAME_QUALITY = 72
 // Do not skip compositor frames: menus can be final static update; server credit windowing governs slow links dynamically.
 const BROWSER_FRAME_EVERY_NTH_FRAME = 1
 export const MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS = 33
@@ -40,11 +41,8 @@ const BROWSER_MAX_FRAME_HEIGHT = 2160
 const BROWSER_MAX_STREAM_SCALE = 2.5
 
 // Wide/tablet panes have room for a desktop layout sized to the pane; phones and Slide Over keep host-sized `web` mode.
-export const DESKTOP_PANE_FIT_MIN_WIDTH = 600
-export const DESKTOP_PANE_FIT_MIN_HEIGHT = 450
-
-/** What a phone's mobile view asks for when nothing is bounding the frame it gets back. */
-export const MOBILE_VIEW_DEVICE_SCALE_FACTOR = 2
+const DESKTOP_PANE_FIT_MIN_WIDTH = 600
+const DESKTOP_PANE_FIT_MIN_HEIGHT = 450
 
 export function shouldSizeDesktopBrowserToPane(
   layout: BrowserStreamLayout | null,
@@ -60,22 +58,10 @@ export function shouldSizeDesktopBrowserToPane(
   return isTabletWindow || layout.height >= DESKTOP_PANE_FIT_MIN_HEIGHT
 }
 
-export function desiredPaneDeviceScaleFactor(
-  pixelRatio: number,
-  viewMode: MobileBrowserViewMode
-): number {
-  if (viewMode === 'mobile') {
-    return MOBILE_VIEW_DEVICE_SCALE_FACTOR
-  }
-  const finiteRatio = Number.isFinite(pixelRatio) ? pixelRatio : 1
-  return clamp(Math.round(finiteRatio * 100) / 100, 1, MOBILE_VIEW_DEVICE_SCALE_FACTOR)
-}
-
 export function assembleMobileBrowserScreencastRequest(
   layout: BrowserStreamLayout | null,
   pixelRatio: number,
   viewMode: MobileBrowserViewMode,
-  paneDeviceScaleFactor: number,
   options?: AssembleMobileBrowserScreencastOptions
 ): MobileBrowserScreencastRequest | null {
   if (!layout || layout.width <= 0 || layout.height <= 0) {
@@ -85,11 +71,11 @@ export function assembleMobileBrowserScreencastRequest(
     viewMode === 'mobile' || (viewMode === 'web' && options?.sizeDesktopToPane === true)
   const viewportWidth = Math.round(layout.width)
   const viewportHeight = Math.round(layout.height)
-  const streamScale = clamp(
-    Math.min(Number.isFinite(pixelRatio) ? pixelRatio : 1, BROWSER_MAX_STREAM_SCALE),
-    1,
-    BROWSER_MAX_STREAM_SCALE
-  )
+  const ratio = Number.isFinite(pixelRatio) ? pixelRatio : 1
+  // Keep the guest sharp enough for a still even when live images have to be smaller.
+  const dpr = Math.round(ratio * 100) / 100
+  const paneDeviceScaleFactor = viewMode === 'mobile' ? clamp(dpr, 2, 3) : clamp(dpr, 1, 2)
+  const streamScale = clamp(ratio, 1, BROWSER_MAX_STREAM_SCALE)
   let maxWidth = clamp(
     Math.round(layout.width * streamScale),
     BROWSER_MIN_FRAME_WIDTH,
@@ -107,7 +93,7 @@ export function assembleMobileBrowserScreencastRequest(
     Number.isFinite(frameAreaBudget) &&
     frameAreaBudget > 0
   ) {
-    // Keep desktop-fit bitmaps within the WebView bridge cap while CSS layout stays at full pane width.
+    // Cap the live bitmap independently of the CSS viewport and its pixel density.
     const budgeted = fitFrameDimensionsToAreaBudget(
       viewportWidth,
       viewportHeight,
@@ -122,6 +108,7 @@ export function assembleMobileBrowserScreencastRequest(
     quality: BROWSER_FRAME_QUALITY,
     maxWidth,
     maxHeight,
+    ...(options?.maxStillFrameBytes ? { maxStillFrameBytes: options.maxStillFrameBytes } : {}),
     everyNthFrame: BROWSER_FRAME_EVERY_NTH_FRAME,
     minFrameIntervalMs: MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS,
     ...(sizesViewportToPane
@@ -179,8 +166,4 @@ function fitFrameDimensionsToAreaBudget(
     }
   }
   return { maxWidth, maxHeight }
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value))
 }

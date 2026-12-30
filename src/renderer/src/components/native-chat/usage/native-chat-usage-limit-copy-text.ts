@@ -1,7 +1,7 @@
 // Plain-text "Copy error" for a usage-limit row, bounded so a huge provider frame can't flood the clipboard.
 
 import type { Translate } from '@/i18n/use-translate'
-import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 
 /** Upper bound on the copied text, in UTF-16 code units (JavaScript string length). */
 export const USAGE_LIMIT_COPY_CAP = 64_000

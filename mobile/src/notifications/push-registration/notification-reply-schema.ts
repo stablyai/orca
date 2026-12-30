@@ -11,7 +11,7 @@ import { hostUnionArms, salvagedOptional } from '../../../../src/shared/validati
 export const notificationUnreadReplySchema = z.unknown()
 
 // Pin refusal arms to host unions so host additions/removals fail typecheck instead of silently degrading.
-export const PUSH_TEST_REFUSAL_REASONS = hostUnionArms<
+const PUSH_TEST_REFUSAL_REASONS = hostUnionArms<
   Extract<MobilePushTestResult, { accepted: false }>['reason']
 >({
   not_registered: true,
@@ -19,7 +19,7 @@ export const PUSH_TEST_REFUSAL_REASONS = hostUnionArms<
   rate_limited: true,
   rejected: true
 })
-export const PUSH_REGISTER_REFUSAL_REASONS = hostUnionArms<
+const PUSH_REGISTER_REFUSAL_REASONS = hostUnionArms<
   Extract<MobilePushRegisterResult, { registered: false }>['reason']
 >({
   gateway_unreachable: true,
@@ -43,6 +43,7 @@ export const pushDeliveryTestResultSchema = z
 export const pushRouteRegistrationSchema = z
   .looseObject({
     registered: salvagedOptional('registered', z.boolean()),
+    hasActivePushRoute: salvagedOptional('hasActivePushRoute', z.boolean()),
     registrationId: salvagedOptional('registrationId', z.string()),
     reason: salvagedOptional('reason', z.enum(PUSH_REGISTER_REFUSAL_REASONS))
   })

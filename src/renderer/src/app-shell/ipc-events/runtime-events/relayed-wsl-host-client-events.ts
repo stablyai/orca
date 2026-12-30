@@ -1,16 +1,20 @@
 // A paired machine's own WSL host's client-event stream. Its status comes from that machine's
 // host list, never from a probe of its own, and a stopped host is never asked: only its machine
 // starts it.
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { subscribeRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { subscribeRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   refreshRelayedWslHostsFresh,
   relistRelayedWslHostAfterRefusal
 } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
-import { isRepairableWithAccessLink } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import { canRelayWslHosts } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-contact-watch'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
+import {
+  hostAgentAvailabilityChanged,
+  noteAgentLaunchRelayStream
+} from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { emitPairedBotsStreamCameBack } from '@/lib/bot-host-listing'
 import type {
@@ -22,7 +26,7 @@ import type {
  *  it again, or every surface keeps the list it read at launch. The list read asks the machines
  *  only; the status reads that follow it go to hosts listed awake, tagged background, so a
  *  machine that honours the tag never wakes an idle-stopped host for them. Concurrent notices
- *  share one read plus one trailing. Only a machine the user paired relays WSL hosts. */
+ *  share one read plus one trailing. */
 export function relistOnRelayHostsChanged(
   environmentId: string,
   event: RuntimeClientEvent,
@@ -31,10 +35,7 @@ export function relistOnRelayHostsChanged(
   if (event.type !== 'relayHostsChanged') {
     return false
   }
-  const machine = useAppStore
-    .getState()
-    .runtimeEnvironments?.find((environment) => environment.id === environmentId)
-  if (machine && isRepairableWithAccessLink(machine)) {
+  if (canRelayWslHosts(useAppStore.getState(), environmentId)) {
     void relist(environmentId)
   }
   return true
@@ -54,6 +55,7 @@ export function catchUpHostAfterGap(
   environmentId: string,
   requestProjectRefresh: (environmentId: string) => void
 ): void {
+  hostAgentAvailabilityChanged(environmentId)
   requestProjectRefresh(environmentId)
   emitPairedBotsStreamCameBack(environmentId)
   useAppStore.getState().recheckAgentCliUpdates({ kind: 'environment', environmentId })
@@ -145,10 +147,12 @@ export function createRelayedStreamFollower(
       )
     }
     const stream = { admitted: false }
+    noteAgentLaunchRelayStream(environmentId, 'closed')
     current.set(environmentId, stream)
     const end = (): void => {
       if (current.get(environmentId) === stream) {
         current.delete(environmentId)
+        noteAgentLaunchRelayStream(environmentId, 'closed')
       }
     }
     const onReady = (): void => {
@@ -158,7 +162,9 @@ export function createRelayedStreamFollower(
       stream.admitted = true
       // The reads below are this window's own, not a person's: tagged background.
       noteRelayedHostCatchUp(environmentId)
-      if (everAdmitted.has(environmentId)) {
+      const resumed = everAdmitted.has(environmentId)
+      noteAgentLaunchRelayStream(environmentId, resumed ? 'resumed' : 'first')
+      if (resumed) {
         catchUp(environmentId)
       } else {
         readStatuses(environmentId)

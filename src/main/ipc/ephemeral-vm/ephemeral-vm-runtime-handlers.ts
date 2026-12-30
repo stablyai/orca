@@ -2,21 +2,21 @@ import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
-import { listCredentialLikeEnvNames } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
+import { listCredentialLikeEnvNames } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
 import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL,
   onEphemeralVmRuntimesChanged
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import { listEphemeralVmRuntimesAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
+import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord,
   EphemeralVmWorkspaceDeletion
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
 import { findVmKeptAfterDeletion } from '../../ephemeral-vm/remaining-vm-workspaces'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
@@ -25,16 +25,16 @@ import { stopEphemeralVmRuntimeCleanup } from '../../ephemeral-vm/runtime-cleanu
 import {
   buildEphemeralVmRecipeCleanupCommand,
   buildEphemeralVmRecipeCleanupPayload
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-lifecycle-payload'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-lifecycle-payload'
 import { getRuntimeRecipeContext } from './ephemeral-vm-recipe-context'
-import { ephemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { ephemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { attachEphemeralVmRuntimeToWorkspace } from '../../ephemeral-vm/runtime-attachment'
 import { forgetInterruptedEphemeralVmProvision } from '../../ephemeral-vm/runtime-provisioning-persistence'
 import { pendingVmCheckouts } from '../../ephemeral-vm/pending-vm-checkouts'
 import {
   parsePendingVmCheckouts,
   PENDING_VM_CHECKOUTS_CHANGED_CHANNEL
-} from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+} from '#shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 let stopRuntimesChangedBroadcast: (() => void) | null = null
 let runtimesChangedBroadcastQueued = false
@@ -150,7 +150,7 @@ export function registerEphemeralVmRuntimeHandlers(store: Store, ipc: IpcHandleR
           (environmentId, method, params) =>
             callRuntimeEnvironment(
               getRuntimeEnvironmentRegistryRoot(),
-              `id:${environmentId}`,
+              environmentId,
               method,
               params,
               undefined,

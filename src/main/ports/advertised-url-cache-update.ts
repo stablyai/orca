@@ -11,13 +11,30 @@ import {
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
-import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
-import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
+import type {
+  AdvertisedUrl,
+  AdvertisedUrlChangeEvent,
+  AdvertisedUrlListenerObservation
+} from './advertised-url-watcher'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 
 export type CachedAdvertisedUrl = AdvertisedUrl & {
   snapshotListenerPid?: number
   reprintListenerPid?: number
-  pendingReprint?: boolean
+  pendingReprintAt?: number
+}
+
+/** A listener created after the reprint cannot be the server that printed it. */
+export function mayHavePrintedPendingReprint(
+  entry: CachedAdvertisedUrl,
+  listener: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'> | undefined
+): boolean {
+  return (
+    entry.pendingReprintAt !== undefined &&
+    listener?.terminalPtyId === entry.ptyId &&
+    listener.creationTimeMs !== undefined &&
+    listener.creationTimeMs <= entry.pendingReprintAt
+  )
 }
 
 /**
@@ -95,7 +112,12 @@ export function considerAdvertisedUrl(args: {
       args.currentScanState?.kind === 'present' ? args.currentScanState.pid : undefined
   }
   const key = cacheKey(args.worktreeId, port)
-  const existing = args.cache.get(key)
+  const cached = args.cache.get(key)
+  // An empty scan ended the reprinted server, so the next banner starts over.
+  const existing =
+    cached?.pendingReprintAt !== undefined && cached.validatedListenerPid === undefined
+      ? undefined
+      : cached
   const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
   if (
     existing &&
@@ -106,7 +128,7 @@ export function considerAdvertisedUrl(args: {
   ) {
     if (reprint) {
       // Late scans still need the validated PID until a live lookup checks the reprint.
-      existing.pendingReprint = true
+      existing.pendingReprintAt = args.timestamp
     }
     existing.lastSeenAt = args.timestamp
     return []

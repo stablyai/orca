@@ -31,7 +31,7 @@ export type BackendNativeUiWrites = {
   flushOrThrow(): Promise<void>
   flushForQuit(): Promise<void>
   prepareRestart(): Promise<void>
-  preparePlainRestart(timeoutMs?: number, reason?: 'windows-administrator'): Promise<void>
+  preparePlainRestart(timeoutMs?: number): Promise<void>
   dispose(): void
 }
 
@@ -181,7 +181,7 @@ export function createBackendNativeUiWrites(options: {
       await flushOrThrow()
       await desktopCore.prepareRestart()
     },
-    preparePlainRestart: async (timeoutMs = PLAIN_RESTART_TIMEOUT_MS, reason) => {
+    preparePlainRestart: async (timeoutMs = PLAIN_RESTART_TIMEOUT_MS) => {
       const run = async (): Promise<void> => {
         let saveError: unknown
         try {
@@ -189,7 +189,7 @@ export function createBackendNativeUiWrites(options: {
         } catch (error) {
           saveError = error
         }
-        await desktopCore.prepareRestart(reason)
+        await desktopCore.prepareRestart()
         if (saveError !== undefined) {
           throw saveError
         }

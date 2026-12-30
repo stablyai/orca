@@ -1,12 +1,12 @@
 // Main-owned layouts persist opens even without a window; remote-owned workspaces keep window routing.
 
 import { randomUUID } from 'node:crypto'
-import { detectLanguage } from '../../../shared/editor-language/editor-language-detect'
-import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type {
   RuntimeEditorFileOpen,
   RuntimeEditorTabReveal
-} from '../../../shared/file-access/runtime-editor-file-open'
+} from '#shared/file-access/runtime-editor-file-open'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
 import type { RuntimeFileCommandHost } from './file-command-host'
@@ -39,12 +39,12 @@ export function createRuntimeEditorFileOpener(
     await openEditorFileThroughLayoutOwner(
       {
         ...host,
-        revealEditorTab: (shown) => notifier?.revealEditorTab?.(shown),
+        revealEditorTab: (shown) => notifier?.revealEditorTab(shown),
         openInWindow: (inWindow) => openEditorFileInWindow(notifier, inWindow)
       },
       open
     )
-    if (!notifier?.openFile) {
+    if (!notifier) {
       host.publishHeadlessTabs?.(worktreeId)
     }
   }
@@ -92,7 +92,7 @@ export function openEditorFileInWindow(
   notifier: Pick<RuntimeNotifier, 'openFile'> | null | undefined,
   open: EditorFileOpen
 ): void {
-  if (!notifier?.openFile) {
+  if (!notifier) {
     throw new Error('renderer_unavailable')
   }
   notifier.openFile(

@@ -41,6 +41,7 @@ function releaseMeasurableFitContinuations(pane: ManagedPane): void {
   if (!canMeasurePaneForFit(pane)) {
     return
   }
+  pane.fitAddon.recordFit?.()
   resumePendingFitScrollRestoreAfterFit(pane.terminal)
   flushPendingSafeFitContinuations(pane)
   clearPaneFitContinuationRetry(pane)
