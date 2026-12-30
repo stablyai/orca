@@ -57,8 +57,8 @@ export function RecentTabSwitcherOverlay({
                 role="option"
                 aria-selected={selected}
                 className={cn(
-                  'flex h-6 items-center gap-1.5 px-2 text-xs text-foreground',
-                  selected && 'bg-black/8 dark:bg-white/14'
+                  'flex h-6 items-center gap-1.5 px-2 text-xs',
+                  selected && 'bg-popover-foreground/8 dark:bg-popover-foreground/14'
                 )}
               >
                 <TabIcon item={item} />
