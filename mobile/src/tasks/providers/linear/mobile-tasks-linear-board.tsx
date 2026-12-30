@@ -6,6 +6,7 @@ import { renderMobileTasksListState } from '../../task-list/mobile-tasks-list-st
 import { createLinearTask } from '../../item-detail/mobile-tasks-item-mapping'
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
 import { linearIssueSecondaryParts } from '../../item-detail/mobile-tasks-reviewer-linear'
+import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
 
 export function renderMobileTasksLinearBoard(
   model: ConnectionPresentationModel,
@@ -46,7 +47,7 @@ export function renderMobileTasksLinearBoard(
             </Text>
             <Text style={styles.boardCount}>{section.issues.length}</Text>
           </View>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} {...dragDismissesKeyboard()}>
             {section.issues.map((issue) => (
               <Pressable
                 key={issue.id}

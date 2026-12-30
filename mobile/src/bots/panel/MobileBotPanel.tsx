@@ -319,6 +319,7 @@ export function MobileBotPanel(props: {
         online={props.online}
         hostName={props.hostName}
         scrollProps={dividers.chats.scrollProps}
+        list={dividers.chats.list}
       />
     ),
     files: () => (
@@ -330,6 +331,7 @@ export function MobileBotPanel(props: {
           embedded
           headerless
           scrollProps={dividers.files.scrollProps}
+          list={dividers.files.list}
         />
       </View>
     )
