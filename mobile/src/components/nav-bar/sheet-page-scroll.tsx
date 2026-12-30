@@ -20,6 +20,8 @@ import {
   type ViewStyle
 } from 'react-native'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../list/SearchScroll'
 import { navBarDividerOpacity } from './NavBar'
 
 /** One scroll view whose pages swap in place: each new page header starts it at the top. Drawers reset it. */
@@ -61,6 +63,12 @@ export function useSheetPageTop(title: string): void {
   useLayoutEffect(() => {
     scroll?.current?.scrollTo({ y: 0, animated: false })
   }, [scroll, title])
+}
+
+/** For a page with a search: its matches start at the top of the sheet. */
+export function SheetPageSearchScroll({ query }: { query: string }) {
+  const scroll = useContext(SheetPageScrollContext)
+  return scroll ? <SearchScroll query={query} list={scroll} /> : null
 }
 
 /** A bar the current page pins under that scroll view, e.g. its BottomSearchBar. */
@@ -160,6 +168,7 @@ export function SheetPageScroll({
         showsVerticalScrollIndicator={false}
         // A search page's first tap on a result selects it, not just closes the keyboard.
         keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard()}
       >
         <SheetPageScrollContext.Provider value={scroll}>
           <SheetPageFooterContext.Provider value={footer}>

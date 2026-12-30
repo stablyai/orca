@@ -50,6 +50,8 @@ export type TelegramRoutedMessage = {
   isDm: boolean
   isNewThread: boolean
   context: ConnectorContextItem[]
+  /** The name its private topic gets from this, its first message. */
+  topicName?: string
 }
 
 export type TelegramRoutedCallback = {
