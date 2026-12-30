@@ -48,6 +48,30 @@ export function isAgentSessionSetupFailureKind(kind: string | undefined): boolea
   return kind !== undefined && SETUP_FAILURE_KINDS.has(kind)
 }
 
+/** Claude's own words for a failed turn (billing, API error) that Orca reads no failure kind from. */
+function isUnclassifiedTurnErrorRow(row: FailureRowFields): boolean {
+  return (
+    row.tone === 'error' &&
+    readWholeAgentSessionFailureFact(row.failure) === undefined &&
+    row.providerFrame?.provider === 'claude' &&
+    row.providerFrame.kind.startsWith('message:result')
+  )
+}
+
+type FailureRowFields = {
+  tone?: string
+  failure?: { kind: string }
+  providerFrame?: { provider: string; kind: string }
+}
+
+/** Failure rows a later successful turn turns into history. */
+export function isAgentSessionResolvableFailureRow(row: FailureRowFields): boolean {
+  return (
+    isAgentSessionSetupFailureKind(readWholeAgentSessionFailureFact(row.failure)?.kind) ||
+    isUnclassifiedTurnErrorRow(row)
+  )
+}
+
 function showsModelAnswering(item: AgentJournalRenderItem): boolean {
   const { body } = item
   return (
@@ -56,16 +80,19 @@ function showsModelAnswering(item: AgentJournalRenderItem): boolean {
   )
 }
 
-/** Setup failure rows, and sent messages when asked, after the latest turn that succeeded or is
+/** Resolvable failure rows, and sent messages when asked, after the latest turn that succeeded or is
  *  getting an answer, which resolved every one before it. */
 export function agentSessionUnresolvedFailureRows(
   items: readonly AgentJournalRenderItem[],
   options: { sentMessages: boolean }
 ): string[] {
   const rows: string[] = []
-  // What the rows after the turn being walked back to show; signed-out words can arrive as a reply.
+  // What the rows after the turn being walked back to show; a failure's words can arrive as a reply.
   let answered = false
   let failedSetup = false
+  let failedTurn = false
+  // An answer proves the setup works even when its turn then ends in an error.
+  let setupResolved = false
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     const { body } = item
@@ -78,17 +105,25 @@ export function agentSessionUnresolvedFailureRows(
         (succeeded || (answered && !failedSetup)) &&
         !openedByCommand(items, index, turn.userItemId)
       ) {
-        break
+        if (succeeded || !failedTurn) {
+          break
+        }
+        setupResolved = true
       }
       answered = false
       failedSetup = false
+      failedTurn = false
     }
     answered ||= showsModelAnswering(item)
     const setupFailure =
       body.kind === 'status' &&
       isAgentSessionSetupFailureKind(readWholeAgentSessionFailureFact(body.failure)?.kind)
+    const turnError = body.kind === 'status' && isUnclassifiedTurnErrorRow(body)
     failedSetup ||= setupFailure
-    if (setupFailure || (options.sentMessages && body.kind === 'message' && body.role === 'user')) {
+    // A subagent's own turn error does not fail the turn that is answering.
+    failedTurn ||= turnError && isRootAgentJournalItem(item)
+    const sentMessage = options.sentMessages && body.kind === 'message' && body.role === 'user'
+    if (turnError || (!setupResolved && (setupFailure || sentMessage))) {
       rows.push(item.itemId)
     }
   }
