@@ -35,6 +35,7 @@ import {
 } from './phone-google-accounts'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** What a new account asks for: what this one has, as the desktop's Add another Google account. */
 function accountChoices(account: GoogleAccount) {
@@ -91,9 +92,10 @@ export function MobileBotGooglePage(props: {
   })
   // Absent from a host too old to keep a default, where the accounts show as before.
   const defaultAccount = google.status?.defaultAccount
-  const failed = () => props.showToast(t('bots.errors.generic', 'Something went wrong. Try again.'))
+  const failed = () =>
+    failToast(props.showToast, t('bots.errors.generic', 'Something went wrong. Try again.'))
   const { makeDefault, shareSetup } = useGoogleAccountCalls(props.client, google, (message) =>
-    message ? props.showToast(message) : failed()
+    message ? failToast(props.showToast, message) : failed()
   )
   // Turn on opens Google Cloud in the browser; back here, Google is asked again rather than the last check.
   const turningOn = accounts.some((account) =>

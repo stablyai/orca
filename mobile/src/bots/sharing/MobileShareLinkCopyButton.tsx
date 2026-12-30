@@ -5,6 +5,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { CopyIcon } from '../../components/code-presentation/CopyIcon'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileShareLinkCopyButton(props: {
   url: string
@@ -24,7 +25,7 @@ export function MobileShareLinkCopyButton(props: {
         style={({ pressed }) => [{ padding: spacing.xs }, pressed && pressedStyle]}
         onPress={() =>
           void copyText(props.url, () =>
-            props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+            failToast(props.showToast, t('bots.share.copyFailed', 'Couldn’t copy the link'))
           )
         }
       >

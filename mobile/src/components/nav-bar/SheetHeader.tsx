@@ -15,6 +15,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useStartTick } from '../../platform/haptics/start-tick'
 import { ControlSwap, SwapFace } from '../motion/ControlSwap'
 import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
 import { SheetPageBarContext, useSheetPageTop } from './sheet-page-scroll'
@@ -207,11 +208,15 @@ export function SheetHeader({
 }
 
 function TextAction({ action, emphasis }: { action: SheetTextAction; emphasis: boolean }) {
+  const notePress = useStartTick(action.busy === true)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
-      onPress={action.onPress}
+      onPress={() => {
+        notePress()
+        action.onPress()
+      }}
       disabled={action.disabled || action.busy}
       accessibilityRole="button"
       accessibilityLabel={action.label}

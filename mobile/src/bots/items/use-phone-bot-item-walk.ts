@@ -12,6 +12,7 @@ import {
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { afterNeedsYouAnswers } from './needs-you-held-answers'
 import type { PhoneBotItems } from './use-phone-bot-items'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type Open = {
   /** The item the page opened on. */
@@ -57,7 +58,7 @@ export function usePhoneBotItemWalk({
   })
 
   const readFailed = () =>
-    showToast(t('bots.items.readFailedClosedPage', 'Couldn’t read more closed items.'))
+    failToast(showToast, t('bots.items.readFailedClosedPage', 'Couldn’t read more closed items.'))
 
   const step = (current: Open, direction: 1 | -1): void => {
     const first = botItemWalkStep(current.walk, current.uid, direction)

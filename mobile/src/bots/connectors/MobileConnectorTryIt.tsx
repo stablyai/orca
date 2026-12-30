@@ -8,6 +8,7 @@ import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { CopyIcon } from '../../components/code-presentation/CopyIcon'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileConnectorTryIt(props: {
   /** Titled as the connector's own page, which Done opens. */
@@ -58,7 +59,7 @@ export function MobileConnectorTryIt(props: {
             copy
               ? () =>
                   void copyText(copy, () =>
-                    showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
+                    failToast(showToast, t('bots.settings.copyFailed', 'Couldn’t copy'))
                   )
               : undefined
           }

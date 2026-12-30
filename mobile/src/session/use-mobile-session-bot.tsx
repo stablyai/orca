@@ -55,6 +55,7 @@ import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
+import { failToast } from '../components/feedback/fail-toast'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
 
@@ -188,7 +189,7 @@ export function useMobileSessionBot(
         return
       }
       if (target.kind === 'failed') {
-        showToast(target.line, 2400)
+        failToast(showToast, target.line, 2400)
         return
       }
       target.seed()
@@ -346,7 +347,7 @@ export function useMobileSessionBot(
       if (refusal) {
         showToast(mobileAgentSessionRefusalText(refusal, t, hostUpdateLine), 2400)
       } else {
-        showToast(t('bots.chatStartFailed', 'Couldn’t start the chat'), 1800)
+        failToast(showToast, t('bots.chatStartFailed', 'Couldn’t start the chat'), 1800)
       }
     }
   }

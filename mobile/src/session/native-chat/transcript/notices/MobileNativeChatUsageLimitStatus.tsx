@@ -33,6 +33,7 @@ import {
   type MobileNativeChatUsageLimit
 } from '../../status/use-mobile-native-chat-usage-limit'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 /** Which times the card names and acts on; only the current limit's card has `actions`. */
 function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: number | undefined) {
@@ -139,7 +140,7 @@ export function MobileNativeChatUsageLimitCard({
     void setAuto?.(on).then((ok) => {
       if (!ok) {
         if (toast) {
-          toast(failedText)
+          failToast(toast, failedText)
         } else {
           setFailed(true)
         }

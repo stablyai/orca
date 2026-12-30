@@ -4,6 +4,7 @@ import { Check, Copy } from 'lucide-react-native'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { triggerError } from '../../platform/haptics/haptics'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -114,6 +115,7 @@ export function MobileSourceCopyButton({
       if (latestAttempt.current !== attempt) {
         return
       }
+      triggerError()
       if (Platform.OS === 'web') {
         showFeedback({ status: 'failed' }, attempt)
       } else {

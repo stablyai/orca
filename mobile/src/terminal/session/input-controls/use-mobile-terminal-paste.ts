@@ -21,6 +21,7 @@ import {
   saveMobileClipboardImageAsTempFile
 } from '../../../files/attachments/mobile-clipboard-image'
 import { fitMobileAgentImageBase64 } from '../../../files/attachments/mobile-agent-image-fit'
+import { failToast } from '../../../components/feedback/fail-toast'
 
 // JSON escapes a control character to 6 bytes; 64 KiB chunks stay inside the page bridge frame and the host's 1 MiB frame.
 const PASTE_SEND_CHUNK_BYTES = 64 * 1024
@@ -97,7 +98,11 @@ export function useMobileTerminalPaste({
       }
       if (pasteRunningRef.current) {
         onError()
-        showToast(translate('session.useTerminalPaste.pasteFailed', 'Paste failed'), 1500)
+        failToast(
+          showToast,
+          translate('session.useTerminalPaste.pasteFailed', 'Paste failed'),
+          1500
+        )
         return
       }
       pasteRunningRef.current = true
@@ -118,7 +123,8 @@ export function useMobileTerminalPaste({
           if (!image) {
             // Null also covers iOS paste denial and undecodable images.
             onError()
-            showToast(
+            failToast(
+              showToast,
               translate(
                 'session.useTerminalPaste.clipboardReadFailed',
                 "Couldn't read the clipboard"
@@ -143,7 +149,8 @@ export function useMobileTerminalPaste({
         if (await isTerminalInputTooLargeWithYield(payload)) {
           onError()
           console.warn('[mobile-clip] paste oversized', { length: payload.length })
-          showToast(
+          failToast(
+            showToast,
             translate('session.useTerminalPaste.pasteTooLarge', 'Paste is too large.'),
             1500
           )
@@ -154,7 +161,8 @@ export function useMobileTerminalPaste({
         const currentClient = clientRef.current
         if (!currentClient || connStateRef.current !== 'connected') {
           onError()
-          showToast(
+          failToast(
+            showToast,
             translate('session.useTerminalPaste.disconnected', 'Paste failed (disconnected)'),
             1500
           )
@@ -165,7 +173,8 @@ export function useMobileTerminalPaste({
           activeSessionTabTypeRef.current !== 'terminal'
         ) {
           onError()
-          showToast(
+          failToast(
+            showToast,
             translate(
               'session.useTerminalPaste.terminalChanged',
               'Paste canceled (terminal changed)'
@@ -176,7 +185,11 @@ export function useMobileTerminalPaste({
         }
         if (!flushedPendingInput) {
           onError()
-          showToast(translate('session.useTerminalPaste.pasteFailed', 'Paste failed'), 1500)
+          failToast(
+            showToast,
+            translate('session.useTerminalPaste.pasteFailed', 'Paste failed'),
+            1500
+          )
           return
         }
         onBeforeSend?.(targetHandle)
@@ -220,23 +233,30 @@ export function useMobileTerminalPaste({
         const isDisconnected = connStateRef.current !== 'connected'
         console.warn('[mobile-clip] paste failed', { name: err.name, message: err.message })
         if (isDisconnected) {
-          showToast(
+          failToast(
+            showToast,
             translate('session.useTerminalPaste.disconnected', 'Paste failed (disconnected)'),
             1500
           )
         } else if (e instanceof Error && 'reason' in e && e.reason === 'reply-too-large') {
           // The page's clipboard bridge caps one reply below desktop's paste limit.
-          showToast(
+          failToast(
+            showToast,
             translate('session.useTerminalPaste.pasteTooLarge', 'Paste is too large.'),
             1500
           )
         } else if (err.message === 'Clipboard image is too large') {
-          showToast(
+          failToast(
+            showToast,
             translate('session.useTerminalPaste.imageTooLarge', 'Image too large to paste'),
             1500
           )
         } else {
-          showToast(translate('session.useTerminalPaste.pasteFailed', 'Paste failed'), 1500)
+          failToast(
+            showToast,
+            translate('session.useTerminalPaste.pasteFailed', 'Paste failed'),
+            1500
+          )
         }
       } finally {
         pasteRunningRef.current = false

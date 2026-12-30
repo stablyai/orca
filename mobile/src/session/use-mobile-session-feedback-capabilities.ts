@@ -6,6 +6,7 @@ import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
+import { failToast } from '../components/feedback/fail-toast'
 
 // As long as an action toast stays elsewhere on the phone.
 const TOAST_WITH_ACTION_MS = 5_000
@@ -138,7 +139,8 @@ export function useMobileSessionFeedbackCapabilities(
         showNotSent()
         return
       }
-      showToast(
+      failToast(
+        showToast,
         failure === 'input-too-large'
           ? translate(
               'session.useSessionTerminalSendActions.inputTooLarge',

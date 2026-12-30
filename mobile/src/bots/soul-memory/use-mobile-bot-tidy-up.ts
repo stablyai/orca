@@ -5,6 +5,7 @@ import type { BotTidyUpView } from '../../../../src/shared/bots/soul-memory/bot-
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { tidyUpGet, tidyUpNow, tidyUpUndo } from './bot-tidy-up-operations'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** The host's Tidy-up for this bot, with Tidy now and Undo. */
 export function useMobileBotTidyUp(
@@ -52,7 +53,8 @@ export function useMobileBotTidyUp(
       },
       (error) => {
         const code = error instanceof Error ? error.message : ''
-        showToast(
+        failToast(
+          showToast,
           code.includes('tidy_now_running')
             ? t('bots.tidyUp.nowRunning', 'Already tidying.')
             : code.includes('tidy_now_busy')
@@ -79,7 +81,8 @@ export function useMobileBotTidyUp(
         }
       },
       (error) =>
-        showToast(
+        failToast(
+          showToast,
           error instanceof Error && error.message.includes('tidy_up_stale')
             ? t('bots.tidyUp.undoStale', 'A newer tidy-up ran since. Review it before undoing.')
             : t('bots.tidyUp.undoFailed', 'Could not undo the tidy-up.'),

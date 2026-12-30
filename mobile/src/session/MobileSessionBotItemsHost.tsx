@@ -45,6 +45,7 @@ import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-tr
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
 import { useMobileConnectSignIn } from './use-mobile-connect-sign-in'
 import type { MobileSessionBotItemsHostController } from './mobile-session-bot-items-host-controller'
+import { failToast } from '../components/feedback/fail-toast'
 
 /** The bot's Items page as its session publishes it (see bot-items-page-host), and a Connect's sign-in
  *  sheet, which shows over the session once the page has gone. */
@@ -299,7 +300,7 @@ export function MobileSessionBotItemsHost({
         worktreeId: cur.worktreeId,
         shareViewer: cur.routeBot?.bot.shareViewer,
         t: cur.t,
-        toast,
+        toast: (message) => failToast(toast, message),
         current,
         ...options
       })

@@ -60,6 +60,7 @@ import type { MobileSessionRouteParams } from '../../session/mobile-session-rout
 import { useBotAccessDecisionPage } from '../access/MobileBotAccessDecision'
 import { useBotPanelAutomations } from '../automations/use-bot-panel-automations'
 import { useMobileBotChatDelete } from '../chat-tree/MobileBotChatDelete'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export type { BotPanelOpen } from '../items/use-bot-items-page-landing'
 
@@ -231,7 +232,7 @@ export function MobileBotPanel(props: {
       open: props.onOpenSession,
       room: props.onOpenRoom,
       current: visit(),
-      showToast
+      showToast: (message) => failToast(showToast, message)
     })
 
   const treeActions = { openChat: props.onOpenChat, openWorker }

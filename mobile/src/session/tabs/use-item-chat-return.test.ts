@@ -28,6 +28,7 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: '', action: null })
 }))
+vi.mock('../../platform/haptics/haptics', () => ({ triggerError: () => {} }))
 vi.mock('../../navigation/workspace-route-handoff', () => ({
   useWorkspaceRouteHandoff: () => ({ push: () => {}, replace: () => {} })
 }))

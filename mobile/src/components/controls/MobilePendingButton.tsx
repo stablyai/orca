@@ -11,6 +11,7 @@ import {
   type ViewStyle
 } from 'react-native'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
+import { useStartTick } from '../../platform/haptics/start-tick'
 import { feedback } from '../../theme/mobile-theme'
 import { ControlSwap, SwapFace } from '../motion/ControlSwap'
 
@@ -18,9 +19,8 @@ import { ControlSwap, SwapFace } from '../motion/ControlSwap'
  * A button whose press sends something to the host and waits. The pending rule, shared by every
  * such control: the control that started the send shows `pending` (same size and colour, its
  * content swapped for a spinner, presses ignored) until the send settles — a list row keeps its
- * content and shows the spinner after it, as list rows show progress; the send ticks
- * `triggerSelection` as it starts (`useMobilePendingControl` does both), and a failure buzzes
- * through the chat's send-error reporter. Other controls the send locks pass `disabled` and take
+ * content and shows the spinner after it, as list rows show progress; it ticks as the send its
+ * press started begins, and a failure buzzes through `failToast` or the chat's send-error reporter. Other controls the send locks pass `disabled` and take
  * the one disabled look. A long press opens a menu, so it buzzes medium here; callers don't.
  */
 export function MobilePendingButton({
@@ -73,6 +73,7 @@ export function MobilePendingButton({
   contentStyle?: StyleProp<ViewStyle>
 }): React.JSX.Element {
   const off = disabled || pending
+  const notePress = useStartTick(pending)
   return (
     <Pressable
       accessibilityRole="button"
@@ -82,7 +83,10 @@ export function MobilePendingButton({
       // react-native-web maps aria-busy but not accessibilityState.busy.
       aria-busy={pending}
       disabled={off}
-      onPress={onPress}
+      onPress={() => {
+        notePress()
+        onPress()
+      }}
       onLongPress={
         onLongPress
           ? () => {
