@@ -87,8 +87,10 @@ export class ExternalChromiumPageEmulation {
     try {
       await cdpSession.send('Emulation.setEmulatedMedia', { features })
     } catch (error) {
-      if (!hasAnyOverrides(entry)) {
+      if (cdpSession !== entry.cdpSession) {
         cdpSession.close(true)
+      }
+      if (!hasAnyOverrides(entry)) {
         this.pages.delete(agentPageId)
       }
       throw error
@@ -124,8 +126,10 @@ export class ExternalChromiumPageEmulation {
         timezoneId: nextTimezone ?? ''
       })
     } catch (error) {
-      if (!hasAnyOverrides(entry)) {
+      if (cdpSession !== entry.cdpSession) {
         cdpSession.close(true)
+      }
+      if (!hasAnyOverrides(entry)) {
         this.pages.delete(agentPageId)
       }
       throw error

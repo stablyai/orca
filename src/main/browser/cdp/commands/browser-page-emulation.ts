@@ -104,7 +104,8 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
     }
     const entry = this.getOrCreateGuest(guest, browserPageId)
     return this.enqueue(entry, async () => {
-      if (entry.guest.isDestroyed()) {
+      if (!this.isCurrentEntry(entry)) {
+        this.releaseLease(entry)
         throw new BrowserError('browser_tab_not_found', 'Browser page is no longer available')
       }
       const overrides = this.readOverrides(entry)
@@ -122,13 +123,21 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
         try {
           await this.deps.sendCommand(entry.guest, 'Emulation.setEmulatedMedia', { features })
         } catch (error) {
+          if (!this.isCurrentEntry(entry)) {
+            this.releaseLease(entry)
+            throw new BrowserError('browser_tab_not_found', 'Browser page is no longer available')
+          }
           if (!hadLease && !this.needsLease(entry)) {
             this.releaseLease(entry)
           }
           throw toCdpError(error)
         }
       }
-      // Commit only after CDP acknowledges the write so concurrent site display never observes rejected values.
+      if (!this.isCurrentEntry(entry)) {
+        this.releaseLease(entry)
+        throw new BrowserError('browser_tab_not_found', 'Browser page is no longer available')
+      }
+      // Commit only after CDP acknowledges the write and while this entry still owns the guest.
       this.commitOverrides(entry, { media: nextMedia, timezone: overrides.timezone })
       this.syncLease(entry)
       return formatBrowserSetMediaResult(nextMedia, parsed.patch.resetAll)
@@ -146,7 +155,8 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
     }
     const entry = this.getOrCreateGuest(guest, browserPageId)
     return this.enqueue(entry, async () => {
-      if (entry.guest.isDestroyed()) {
+      if (!this.isCurrentEntry(entry)) {
+        this.releaseLease(entry)
         throw new BrowserError('browser_tab_not_found', 'Browser page is no longer available')
       }
       const overrides = this.readOverrides(entry)
@@ -158,10 +168,18 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
           timezoneId: nextTimezone ?? ''
         })
       } catch (error) {
+        if (!this.isCurrentEntry(entry)) {
+          this.releaseLease(entry)
+          throw new BrowserError('browser_tab_not_found', 'Browser page is no longer available')
+        }
         if (!hadLease && !this.needsLease(entry)) {
           this.releaseLease(entry)
         }
         throw toCdpError(error)
+      }
+      if (!this.isCurrentEntry(entry)) {
+        this.releaseLease(entry)
+        throw new BrowserError('browser_tab_not_found', 'Browser page is no longer available')
       }
       this.commitOverrides(entry, { media: overrides.media, timezone: nextTimezone })
       this.syncLease(entry)
@@ -183,7 +201,8 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
     }
     const entry = existing ?? this.getOrCreateGuest(guest)
     void this.enqueue(entry, async () => {
-      if (entry.guest.isDestroyed()) {
+      if (!this.isCurrentEntry(entry)) {
+        this.releaseLease(entry)
         return
       }
       entry.siteColorScheme = colorScheme
@@ -203,6 +222,10 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
       const features = buildCdpEmulatedMediaFeatures(overrides.media, colorScheme)
       try {
         await this.deps.sendCommand(entry.guest, 'Emulation.setEmulatedMedia', { features })
+        if (!this.isCurrentEntry(entry)) {
+          this.releaseLease(entry)
+          return
+        }
         this.syncLease(entry)
       } catch (error) {
         console.warn('[browser-site-display] failed to set the page color scheme', {
@@ -216,6 +239,11 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
   async onGuestRegistered(guest: G, browserPageId: string): Promise<void> {
     if (guest.isDestroyed()) {
       return
+    }
+    for (const [guestId, existing] of this.guests) {
+      if (guestId !== guest.id && existing.browserPageId === browserPageId) {
+        this.onGuestRetired(guestId)
+      }
     }
     const entry = this.getOrCreateGuest(guest, browserPageId)
     const overrides = this.pageOverrides.get(browserPageId)
@@ -273,7 +301,8 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
 
   private reapplyCommittedOverrides(entry: GuestEmulationState<G>): Promise<void> {
     return this.enqueue(entry, async () => {
-      if (entry.guest.isDestroyed()) {
+      if (!this.isCurrentEntry(entry)) {
+        this.releaseLease(entry)
         return
       }
       const overrides = this.readOverrides(entry)
@@ -297,6 +326,10 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
             error: errorMessage(error)
           })
         }
+        if (!this.isCurrentEntry(entry)) {
+          this.releaseLease(entry)
+          return
+        }
       }
       if (overrides.timezone !== undefined) {
         try {
@@ -310,9 +343,17 @@ export class BrowserPageEmulation<G extends BrowserEmulationGuest = WebContents>
             error: errorMessage(error)
           })
         }
+        if (!this.isCurrentEntry(entry)) {
+          this.releaseLease(entry)
+          return
+        }
       }
       entry.needsReapply = !allApplied
     })
+  }
+
+  private isCurrentEntry(entry: GuestEmulationState<G>): boolean {
+    return this.guests.get(entry.guest.id) === entry && !entry.guest.isDestroyed()
   }
 
   private getOrCreateGuest(guest: G, browserPageId?: string): GuestEmulationState<G> {

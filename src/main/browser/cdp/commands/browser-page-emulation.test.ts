@@ -370,4 +370,104 @@ describe('BrowserPageEmulation', () => {
     await emulation.onGuestRegistered(freshPage1.guest, 'page-1')
     expect(freshPage1.sent).toEqual([])
   })
+
+  it('rejects stale in-flight setMedia and setTimezone completions after guest retirement without overwriting replacement overrides', async () => {
+    const emulation = createController()
+    let releaseOldMedia: (() => void) | null = null
+    let pauseNextOldMedia = false
+    const oldGuest = createFakeGuest(301, {
+      offscreen: true,
+      sendImpl: async (method) => {
+        if (method === 'Emulation.setEmulatedMedia' && pauseNextOldMedia) {
+          pauseNextOldMedia = false
+          await new Promise<void>((resolve) => {
+            releaseOldMedia = resolve
+          })
+        }
+        return {}
+      }
+    })
+
+    await emulation.setMedia(oldGuest.guest, { forcedColors: 'active' }, 'page-1')
+    await emulation.setTimezone(oldGuest.guest, { timezone: 'America/Los_Angeles' }, 'page-1')
+
+    pauseNextOldMedia = true
+    const staleMediaWrite = emulation.setMedia(oldGuest.guest, { forcedColors: 'none' }, 'page-1')
+    await vi.waitFor(() => expect(releaseOldMedia).not.toBeNull())
+
+    // Profile switch retires oldGuest and registers replacementGuest while oldGuest's write is still in flight.
+    let releaseReplacementTimezone: (() => void) | null = null
+    let pauseNextReplacementTimezone = false
+    const replacementGuest = createFakeGuest(302, {
+      offscreen: true,
+      sendImpl: async (method) => {
+        if (method === 'Emulation.setTimezoneOverride' && pauseNextReplacementTimezone) {
+          pauseNextReplacementTimezone = false
+          await new Promise<void>((resolve) => {
+            releaseReplacementTimezone = resolve
+          })
+        }
+        return {}
+      }
+    })
+    emulation.onGuestRetired(oldGuest.guest.id)
+    await emulation.onGuestRegistered(replacementGuest.guest, 'page-1')
+    expect(replacementGuest.sent).toEqual([
+      {
+        method: 'Emulation.setEmulatedMedia',
+        params: { features: [{ name: 'forced-colors', value: 'active' }] }
+      },
+      {
+        method: 'Emulation.setTimezoneOverride',
+        params: { timezoneId: 'America/Los_Angeles' }
+      }
+    ])
+
+    // Old CDP command resolves late (e.g. a second lease kept the old debugger attached).
+    releaseOldMedia!()
+    await expect(staleMediaWrite).rejects.toMatchObject({ code: 'browser_tab_not_found' })
+
+    // Reapplying on replacementGuest must still see forced-colors: active, never the stale none.
+    replacementGuest.emitDetach()
+    await emulation.onMainFrameNavigationCommitted(replacementGuest.guest)
+    expect(replacementGuest.sent.slice(-2)).toEqual([
+      {
+        method: 'Emulation.setEmulatedMedia',
+        params: { features: [{ name: 'forced-colors', value: 'active' }] }
+      },
+      {
+        method: 'Emulation.setTimezoneOverride',
+        params: { timezoneId: 'America/Los_Angeles' }
+      }
+    ])
+
+    // Repeat the same stale-completion race for setTimezone.
+    pauseNextReplacementTimezone = true
+    const staleTimezoneWrite = emulation.setTimezone(
+      replacementGuest.guest,
+      { timezone: 'UTC' },
+      'page-1'
+    )
+    await vi.waitFor(() => expect(releaseReplacementTimezone).not.toBeNull())
+
+    const thirdGuest = createFakeGuest(303, { offscreen: true })
+    emulation.onGuestRetired(replacementGuest.guest.id)
+    await emulation.onGuestRegistered(thirdGuest.guest, 'page-1')
+
+    releaseReplacementTimezone!()
+    await expect(staleTimezoneWrite).rejects.toMatchObject({ code: 'browser_tab_not_found' })
+
+    thirdGuest.emitDetach()
+    await emulation.onMainFrameNavigationCommitted(thirdGuest.guest)
+    expect(thirdGuest.sent.slice(-2)).toEqual([
+      {
+        method: 'Emulation.setEmulatedMedia',
+        params: { features: [{ name: 'forced-colors', value: 'active' }] }
+      },
+      {
+        method: 'Emulation.setTimezoneOverride',
+        params: { timezoneId: 'America/Los_Angeles' }
+      }
+    ])
+  })
 })

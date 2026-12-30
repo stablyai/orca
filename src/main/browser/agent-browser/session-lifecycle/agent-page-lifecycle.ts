@@ -8,7 +8,9 @@ import type { AgentBrowserSessions } from './agent-browser-sessions'
 import type { AgentPageInterceptRoutes } from './agent-page-intercept-routes'
 
 type AgentPageLifecycleHost = {
-  browserManager: Pick<BrowserManager, 'control' | 'getGuestWebContentsId' | 'getWorktreeIdForTab'>
+  browserManager: Pick<BrowserManager, 'getGuestWebContentsId' | 'getWorktreeIdForTab'> & {
+    control: Pick<BrowserManager['control'], 'handOverAgentActivity'>
+  }
   pages: Pick<RegisteredBrowserPages, 'findPopupPage' | 'getWebContents' | 'resolveTabIdSafe'>
   routing: Pick<AgentPageRouting, 'retarget' | 'route' | 'routedPage'>
   targets: Pick<AgentPageTargets, 'selectFallbackRoutedPage'>

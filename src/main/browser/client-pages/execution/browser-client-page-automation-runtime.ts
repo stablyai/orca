@@ -25,7 +25,7 @@ type AutomationRuntimeDependencies = {
     BrowserManager,
     'getGuestWebContentsId' | 'registerGuest' | 'unregisterGuest'
   >
-  getAgentBrowserBridge(): Pick<AgentBrowserBridge, 'onTabClosed'> | null
+  getAgentBrowserBridge(): Pick<AgentBrowserBridge, 'onTabClosed' | 'onProcessSwap'> | null
   executeRpc: BrowserClientPageAutomationRpc
 }
 
@@ -84,7 +84,10 @@ export class BrowserClientPageAutomationRuntime {
     }
     const bridge = this.dependencies.getAgentBrowserBridge()
     if (bridge) {
-      await bridge.onTabClosed(current.webContentsId)
+      // Profile switches replace the guest while keeping the logical page and its overrides open.
+      await (input.keepGuestBinding
+        ? bridge.onProcessSwap(input.browserPageId, current.webContentsId)
+        : bridge.onTabClosed(current.webContentsId))
     }
     if (
       !input.keepGuestBinding &&

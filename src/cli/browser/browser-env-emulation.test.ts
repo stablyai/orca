@@ -8,6 +8,8 @@ import {
   parseArgs,
   validateCommandAndFlags
 } from '../arguments/args'
+import { FLAG_HELP_TEXT } from '../discovery/flag-help-text'
+import { formatCommandHelp } from '../discovery/help'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { COMMAND_SPECS } from '../specs'
@@ -308,7 +310,25 @@ describe('orca browser set media & set timezone CLI', () => {
       false
     )
     expect(SetTimezone.safeParse({ timezone: 'Mars/Olympus' }).success).toBe(false)
+    expect(SetTimezone.safeParse({ timezone: 'America/Los_Angeles' }).success).toBe(true)
     expect(SetTimezone.safeParse({ timezone: ' America/Los_Angeles' }).success).toBe(false)
     expect(SetTimezone.safeParse({ timezone: '+08:00' }).success).toBe(false)
+  })
+
+  it('documents --forced-colors, --timezone, and --reset in CLI help output', () => {
+    expect(FLAG_HELP_TEXT['forced-colors']).toMatch(/active.*none.*reset/i)
+
+    const mediaSpec = findCommandSpec(COMMAND_SPECS, ['browser', 'set', 'media'])
+    expect(mediaSpec).toBeDefined()
+    const mediaHelp = formatCommandHelp(mediaSpec!)
+    expect(mediaHelp).toMatch(/--forced-colors\s+\S+.*active.*none.*reset/i)
+    expect(mediaHelp).toMatch(/--forced-colors[^\n]*only/i)
+    expect(mediaHelp).toMatch(/--reset\s+\S+/)
+
+    const timezoneSpec = findCommandSpec(COMMAND_SPECS, ['browser', 'set', 'timezone'])
+    expect(timezoneSpec).toBeDefined()
+    const timezoneHelp = formatCommandHelp(timezoneSpec!)
+    expect(timezoneHelp).toMatch(/--timezone\s+\S+.*IANA/i)
+    expect(timezoneHelp).toMatch(/--reset\s+\S+/)
   })
 })

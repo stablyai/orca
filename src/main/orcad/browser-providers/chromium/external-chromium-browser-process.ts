@@ -215,6 +215,14 @@ export class ExternalChromiumBrowserProcess {
     options: { verifyExpectedUrl?: () => Promise<void>; beforeUrl?: string; targetId?: string }
   ): Promise<unknown> {
     const { verifyExpectedUrl, beforeUrl, targetId } = options
+    if (method === 'browserSetMedia') {
+      return this.emulation.setMedia(session, this.session, page.agentPageId, params)
+    }
+    if (method === 'browserSetTimezone') {
+      return this.emulation.setTimezone(session, this.session, page.agentPageId, params)
+    }
+    // Restore dropped persistent CDP emulation before scripts, renders, or document loads run.
+    await this.emulation.reapplyIfDisconnected(session, this.session, page.agentPageId)
     if (method === 'browserSnapshot') {
       return captureExternalChromiumSnapshot({
         session: this.session,
@@ -244,14 +252,9 @@ export class ExternalChromiumBrowserProcess {
       }
       const result = await session.run(['open', url])
       this.childFrameScopedPages.delete(page.agentPageId)
-      await this.emulation.reapplyIfDisconnected(session, this.session, page.agentPageId)
+      // Navigation already moved off the pre-navigation URL, so post-load recovery uses the raw session.
+      await this.emulation.reapplyIfDisconnected(this.session, this.session, page.agentPageId)
       return result
-    }
-    if (method === 'browserSetMedia') {
-      return this.emulation.setMedia(session, this.session, page.agentPageId, params)
-    }
-    if (method === 'browserSetTimezone') {
-      return this.emulation.setTimezone(session, this.session, page.agentPageId, params)
     }
     if (method === 'browserEval') {
       return session.run(agentBrowserEvalCommand(String(params.expression ?? '')))
@@ -315,7 +318,7 @@ export class ExternalChromiumBrowserProcess {
         method,
         describePage: () => this.tabs.describePage(page)
       })
-      await this.emulation.reapplyIfDisconnected(session, this.session, page.agentPageId)
+      await this.emulation.reapplyIfDisconnected(this.session, this.session, page.agentPageId)
       return result
     }
 

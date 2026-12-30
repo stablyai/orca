@@ -71,5 +71,17 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
   },
   'browser tab close': {
     index: '--index <n>            Tab index to close'
+  },
+  'browser set media': {
+    'color-scheme':
+      '--color-scheme <val>   Emulate prefers-color-scheme: dark, light, or reset (clears only color-scheme)',
+    'reduced-motion':
+      '--reduced-motion <val> Emulate prefers-reduced-motion: reduce, no-preference, or reset (clears only reduced-motion)',
+    reset: '--reset                Clear all media feature overrides on this page'
+  },
+  'browser set timezone': {
+    timezone:
+      '--timezone <iana-id>   IANA time zone ID for this page (e.g. America/Los_Angeles, UTC)',
+    reset: '--reset                Restore this page to the host default time zone'
   }
 }

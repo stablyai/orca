@@ -157,5 +157,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
+  'forced-colors':
+    '--forced-colors <val>  Emulate forced-colors media feature: active, none, or reset (clears only forced-colors)',
   format: '--format <png|jpeg>    Screenshot image format'
 }
