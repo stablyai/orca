@@ -176,9 +176,10 @@ export function useMobilePagePairedDevices({
 
   // Watch for completed pairings both while waiting for a QR scan and on the paired-device summary.
   useMobilePairingDevicePolling({
-    deviceCountAtQr:
-      (stage === 'flow' && stepIdx === 1) || stage === 'paired' ? deviceCountAtPairStart : null,
-    currentDeviceCount: devices.length,
+    enabled:
+      ((stage === 'flow' && stepIdx === 1) || stage === 'paired') &&
+      deviceCountAtPairStart !== null &&
+      devices.length <= deviceCountAtPairStart,
     loadDevices: polledLoadDevices
   })
 
