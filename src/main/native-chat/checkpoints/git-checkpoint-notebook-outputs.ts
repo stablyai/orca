@@ -1,10 +1,14 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import { listLfsFilteredPaths, readLfsFilterConfig } from './git-checkpoint-lfs-filters'
 import type { ReplacedFile } from './git-checkpoint-raw-backup'
 
 /** How many cells of a notebook have output. Quotes inside a cell's own text are escaped. */
 async function countCellsWithOutput(filePath: string): Promise<number> {
+  // Reading a FIFO behind a restored link would never return.
+  if (!(await stat(filePath)).isFile()) {
+    throw new Error(`Notebook is not a regular file: ${filePath}`)
+  }
   const text = await readFile(filePath, 'latin1')
   return text.match(/"outputs"\s*:\s*\[\s*[^\s\]]/g)?.length ?? 0
 }
