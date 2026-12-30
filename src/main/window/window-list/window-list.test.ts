@@ -505,6 +505,37 @@ describe('window list persistence and sequenced restore', () => {
     expect(persisted[1]?.payload).toEqual({ project: 'repo-update' })
   })
 
+  it('persists the latest normal bounds when a secondary window maximizes before its pending move is saved', async () => {
+    const file = windowListFilePath(profileDir)
+    coordinator = new AppWindowListCoordinator({
+      saveDebounceMs: 10,
+      yieldAfterPaint: () => Promise.resolve(),
+      platform: 'darwin'
+    })
+    await coordinator.initialize(profileDir)
+
+    const wsWin = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-moved',
+      bounds: { x: 100, y: 80, width: 1100, height: 750 }
+    })
+
+    // Move then maximize within one debounce window; getBounds() now reports the maximized frame.
+    wsWin.bounds = { x: 2100, y: 80, width: 1100, height: 750 }
+    wsWin.emit('move')
+    wsWin.maximized = true
+    wsWin.getBounds = () => ({ ...DISPLAY_SECONDARY.workArea })
+    wsWin.emit('maximize')
+    coordinator.freezeAndFlushForQuit()
+
+    const persisted = await new WindowListPersistence(file).read()
+    const record = persisted.find((entry) => entry.windowKey === 'ws-moved')
+    expect(record?.bounds).toEqual({ x: 2100, y: 80, width: 1100, height: 750 })
+    expect(record?.display?.id).toBe(2)
+    expect(record?.maximized).toBe(true)
+  })
+
   it('keeps the last closed main record when closing with X before quit without bringing back closed secondaries', async () => {
     const file = windowListFilePath(profileDir)
     coordinator = new AppWindowListCoordinator({

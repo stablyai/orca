@@ -274,6 +274,12 @@ export function createTrackedWindowState(options: {
       return
     }
     tracked.maximized = true
+    // A move debounced just before maximizing never lands, so capture the normal bounds now.
+    const bounds = readValidWindowBounds(window, kind)
+    if (bounds) {
+      tracked.bounds = bounds
+      tracked.display = displayForBounds(bounds) ?? tracked.display
+    }
     onChanged()
   }
 
