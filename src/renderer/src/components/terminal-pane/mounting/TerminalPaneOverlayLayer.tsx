@@ -68,8 +68,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   backgroundMountTabIds?: ReadonlySet<string> | null
   /** Activation-deferred or startup-held tabs; they have no pane, so parked watchers observe them at once. */
   activationDeferredMountTabIds?: ReadonlySet<string> | null
-  /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   inputEnabled?: boolean
+  /** Grant global keyboard chords to one workspace even when another overlay workspace remains visible. */
   ownsNativeChatToggleShortcut?: boolean
 }): React.JSX.Element | null {
   const { terminalTabs, unifiedTabs, groups, activeGroupId } = useAppStoreFields(
@@ -236,7 +236,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             worktreePath={worktreePath}
             startupCwd={terminalTab.startupCwd}
             groupId={assignment?.groupId}
-            isWorktreeActive={inputEnabled && isWorktreeActive}
+            isWorktreeActive={isWorktreeActive}
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={prewarmTabIds?.has(terminalTab.id) ? prewarm : null}

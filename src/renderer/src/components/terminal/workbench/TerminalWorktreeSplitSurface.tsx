@@ -1,4 +1,6 @@
-import React from 'react'
+import React, { useLayoutEffect } from 'react'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
+import { refreshTabGroupBodyGeometry } from '@/components/tab-group/retained-pane/tab-group-body-geometry'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import {
@@ -52,6 +54,15 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   hasPendingBackgroundMounts: boolean
   activationDeferredMountTabIds: ReadonlySet<string> | null
 }): React.JSX.Element {
+  // ResizeObserver misses same-size moves, such as closing the top-left grid cell.
+  useLayoutEffect(() => {
+    if (isVisible) {
+      for (const groupId of collectTabGroupLayoutGroupIds(layout)) {
+        refreshTabGroupBodyGeometry(groupId)
+      }
+    }
+  }, [isVisible, layout, frame?.left, frame?.top])
+
   const browserPageIds = useWorktreeBrowserPageIds(worktreeId)
   const needsBrowserGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
   // Allowlist: only views drawn outside the layout (terminals restore from parking snapshots, chats stay mounted).

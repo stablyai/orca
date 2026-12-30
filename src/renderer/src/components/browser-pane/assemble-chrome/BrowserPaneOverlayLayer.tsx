@@ -150,9 +150,11 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
 
 // Memoize the layer against unrelated parent props; focused-split state comes from its own selector.
 const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
+  inputEnabled = true,
   worktreeId,
   isWorktreeActive
 }: {
+  inputEnabled?: boolean
   worktreeId: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
@@ -238,18 +240,19 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         const isActive = Boolean(isWorktreeActive && assignment && assignment.isActiveInGroup)
         const inFocusedGroup =
           knownFocusedGroupId !== undefined && assignment?.groupId === knownFocusedGroupId
-        const chromeShortcutScope: BrowserChromeShortcutScope = !isActive
-          ? 'inactive'
-          : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
-            isFloatingWorkspace
-            ? inFocusedGroup
-              ? 'owned-target-focused'
-              : 'owned-target'
-            : knownFocusedGroupId === undefined
-              ? 'owned-target'
-              : inFocusedGroup
-                ? 'focused'
-                : 'inactive'
+        const chromeShortcutScope: BrowserChromeShortcutScope =
+          !inputEnabled || !isActive
+            ? 'inactive'
+            : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
+              isFloatingWorkspace
+              ? inFocusedGroup
+                ? 'owned-target-focused'
+                : 'owned-target'
+              : knownFocusedGroupId === undefined
+                ? 'owned-target'
+                : inFocusedGroup
+                  ? 'focused'
+                  : 'inactive'
         return (
           <BrowserOverlaySlot
             key={browserTab.id}
@@ -337,17 +340,23 @@ function ClientHostedBrowserRowOverlaySlot({
 }
 
 export const RetainedBrowserPaneOverlayLayer = memo(function RetainedBrowserPaneOverlayLayer({
+  inputEnabled,
   worktreeId,
   isWorktreeActive,
   mountEligible
 }: {
+  inputEnabled: boolean
   worktreeId: string
   isWorktreeActive: boolean
   mountEligible: boolean
 }): React.JSX.Element | null {
   return (
     <DeferredBrowserContent mountEligible={mountEligible} retainMounted>
-      <BrowserPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isWorktreeActive} />
+      <BrowserPaneOverlayLayer
+        inputEnabled={inputEnabled}
+        worktreeId={worktreeId}
+        isWorktreeActive={isWorktreeActive}
+      />
     </DeferredBrowserContent>
   )
 })
