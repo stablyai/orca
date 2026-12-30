@@ -10,9 +10,6 @@ export type PendingNewTab = {
   openTabIds: ReadonlySet<string>
 }
 
-// A tab made but never listed: the one before it comes back.
-export const PENDING_TAB_LIMIT_MS = 8000
-
 type SetPendingTab = (next: (shown: PendingNewTab | null) => PendingNewTab | null) => void
 
 export function dropPendingTab(setPendingTab: SetPendingTab, key: string): void {

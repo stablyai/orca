@@ -30,14 +30,9 @@ import {
   launchesThroughHost,
   launchNewTabAgentThroughHost
 } from '../../../session/agent-launch/new-tab-agent-host-launch'
-import {
-  launchedSelection,
-  withLaunchReply,
-  withoutUnansweredLaunch
-} from '../../../session/tabs/pending-session-selection'
-import { armCreatedSelection, unlistedCreatedTab } from '../../../session/tabs/unlisted-created-tab'
-import { dropPendingTab, PENDING_TAB_LIMIT_MS } from '../../../session/tabs/pending-new-tab'
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { launchedSelection, withLaunchReply } from '../../../session/tabs/pending-session-selection'
+import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
+import { settlePendingTerminal, showPendingTerminal } from './pending-terminal-tab'
 import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
@@ -52,7 +47,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   const { setTerminals, terminalsRef } = scope.terminalState
   const { setSessionTabs, setActiveHandle, activeSessionTabId, setActiveSessionTabId } =
     scope.tabState
-  const { setCreating, creatingTerminalRef, setCreateError, setPendingTab } = scope.creation
+  const { setCreating, creatingTerminalRef, setCreateError } = scope.creation
   const { deviceTokenRef } = scope.connectionRefs
   const { activeHandleRef, activeSessionTabTypeRef, pendingSelectionRef } = scope.selection
   const { scheduleDelayedAction, showToast } = scope.feedback
@@ -114,14 +109,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
     setCreating(true)
     setCreateError('')
     if (!sourceFork) {
-      setPendingTab({
-        key: clientMutationId,
-        type: 'terminal',
-        title: (agent && tuiAgentDisplayName(agent)) || terminalCreateCopy.terminalTitle(),
-        agentId: agent ?? null,
-        fromTabId: activeSessionTabId,
-        openTabIds: new Set(scope.tabState.sessionTabsRef.current.map((tab) => tab.id))
-      })
+      showPendingTerminal(scope, clientMutationId, agent)
     }
     triggerSelection()
 
@@ -315,17 +303,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       reportCreateFailure(error instanceof Error ? error.message : '')
       return sourceOutcome('reported-failure')
     } finally {
-      const dropPending = () => dropPendingTab(setPendingTab, clientMutationId)
-      if (!isRouteCurrent()) {
-        dropPending()
-      } else {
-        const selection = withoutUnansweredLaunch(pendingSelectionRef.current, clientMutationId)
-        pendingSelectionRef.current = selection
-        if (selection?.kind === 'launched' || unlistedCreatedTab(selection)) {
-          scheduleDelayedAction(dropPending, PENDING_TAB_LIMIT_MS)
-        } else {
-          dropPending()
-        }
+      settlePendingTerminal(scope, clientMutationId, isRouteCurrent())
+      if (isRouteCurrent()) {
         releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, clientMutationId)
       }
     }
