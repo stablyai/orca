@@ -41,6 +41,21 @@ function installOutcomeTrigger(trigger: UpdateInstallTrigger): AppUpdateOutcome[
   return trigger === 'team-policy' ? 'team' : trigger === 'automatic' ? 'background' : 'manual'
 }
 
+/** Interactive Windows updates run NSIS visibly so extraction (~40s+) never looks like a crash. */
+function shouldRunSilentInstall(
+  trigger: UpdateInstallTrigger,
+  supervisorOwnsRelaunch: boolean,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (supervisorOwnsRelaunch) {
+    return true
+  }
+  if (platform === 'win32' && (trigger === 'automatic' || trigger === 'team-policy')) {
+    return false
+  }
+  return trigger !== 'manual'
+}
+
 /** Runs one admitted restart into the native installer, and rolls it back if that fails. */
 export class UpdateInstaller {
   private activeTrigger: AppUpdateOutcome['trigger'] = 'manual'
@@ -181,8 +196,11 @@ export class UpdateInstaller {
         )
         // Deferred staging begins inside the native install call below.
         await (quitTimeInstall.isMacStagingDeferred() ? prepareRestart() : null)
+        const supervisorOwnsRelaunch = settings.installMode === 'supervised-headless-serve'
+        const silent = shouldRunSilentInstall(trigger, supervisorOwnsRelaunch)
         recordUpdaterLifecycle('quit_and_install_invoking_native', {
-          version: pendingVersion || null
+          version: pendingVersion || null,
+          silent
         })
         // Recovery may have cleared the handoff; never invoke installation afterward.
         if (!handoff.isInProgress) {
@@ -218,8 +236,6 @@ export class UpdateInstaller {
         handoff.markNativeInvoked()
         installerSessionRelease.freezeWindowListForInstaller()
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
-        const supervisorOwnsRelaunch = settings.installMode === 'supervised-headless-serve'
-        const silent = trigger !== 'manual' || supervisorOwnsRelaunch
         runWithLaunchPath(() => feed.autoUpdater().quitAndInstall(silent, !supervisorOwnsRelaunch))
         span.addEvent('native_quit_and_install_invoked')
 
