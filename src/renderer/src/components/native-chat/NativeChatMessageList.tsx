@@ -70,6 +70,7 @@ import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-tr
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
 import { NativeChatLiveStepScope } from './conversation/turns/NativeChatLiveClock'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
+import { NativeChatNeedsYouAskCard } from './bot-items/NativeChatNeedsYouAskCard'
 
 const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
 
@@ -448,6 +449,7 @@ export function NativeChatMessageList({
                   <NativeChatSwitchingAccountsLine agent={session.agent} />
                 ) : null}
                 <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
+                {subagentId === null ? <NativeChatNeedsYouAskCard /> : null}
               </NativeChatTranscriptColumn>
             </div>
           </NativeChatTranscriptViewport>

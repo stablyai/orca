@@ -12,6 +12,7 @@ import {
   type BotItemCommentImage,
   type BotItemEvent
 } from './bot-items'
+import { botItemHostWaitingAsk } from './bot-item-question-answers'
 
 /** Needs you: the agent's comment asking the owner, carried on the item for list rows and hover cards. */
 export type BotItemQuestion = {
@@ -96,6 +97,33 @@ export function botItemEarlyQuestion(item: BotItem): BotItemEvent[] | null {
     (item.waitingAsk ?? question.eventId) === question.eventId
     ? [botItemQuestionEvent(item, question)]
     : null
+}
+
+export type BotItemChatQuestion = {
+  item: BotItem
+  question: BotItemQuestion
+  askId: string
+}
+
+/** The Needs you asks waiting on the owner in one chat, from the bot's Needs you list. */
+export function botItemChatQuestions(
+  items: readonly BotItem[],
+  chatId: string | null | undefined
+): BotItemChatQuestion[] {
+  if (!chatId) {
+    return []
+  }
+  return items.flatMap((item) => {
+    const question = item.question
+    if (item.status !== 'needs_you' || item.chat.id !== chatId || !question) {
+      return []
+    }
+    const askId = botItemHostWaitingAsk(item)
+    if (askId !== question.eventId || (!question.text.trim() && !question.decisions?.length)) {
+      return []
+    }
+    return [{ item, question, askId }]
+  })
 }
 
 function askOfDecisions(decisions: readonly BotItemDecision[]): BotItemAsk {
