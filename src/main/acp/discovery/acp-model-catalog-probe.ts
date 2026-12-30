@@ -16,6 +16,7 @@ import type {
   CatalogEnvironmentStatus
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
+import { withAliasEnvStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
   runAgentModelCatalogListing,
@@ -113,9 +114,19 @@ export function createAcpModelCatalogProbe(
     const prefix = spec.agent === 'dsh' ? '' : status.stampPrefix
     return {
       answerSignIn: spec.signIn?.answered,
-      identity: { command, prefixArgs, cwd, workspace },
-      inputStamp: prefix + stamp.inputStamp,
-      alternateInputStamp: stamp.alternateInputStamp && prefix + stamp.alternateInputStamp,
+      identity: {
+        command,
+        prefixArgs,
+        cwd,
+        workspace,
+        ...(resolved.envOverrides
+          ? { envOverrides: Object.entries(resolved.envOverrides).sort() }
+          : {})
+      },
+      inputStamp: prefix + withAliasEnvStamp(stamp.inputStamp, resolved.envOverrides),
+      alternateInputStamp:
+        stamp.alternateInputStamp &&
+        prefix + withAliasEnvStamp(stamp.alternateInputStamp, resolved.envOverrides),
       run: async (
         signal?: AbortSignal,
         runOperation = operation,

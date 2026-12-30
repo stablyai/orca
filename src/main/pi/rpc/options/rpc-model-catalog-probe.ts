@@ -1,4 +1,7 @@
-import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import {
+  agentModelCatalogInputStamp,
+  withAliasEnvStamp
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation,
@@ -88,7 +91,7 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
     assertStructuredAgentResolutionCurrent(operation)
     const cwd = deps.homePath ?? homedir()
     const accountDir = requireLegacyAgentSessionAccountHome(accountHome).path
-    const { env, command, prefixArgs } = await resolvePiRpcInvocation({
+    const { env, command, prefixArgs, envOverrides } = await resolvePiRpcInvocation({
       operation,
       accountDir,
       resolveEnvironment:
@@ -103,21 +106,29 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
     })
     assertStructuredAgentResolutionCurrent(operation)
     return {
-      identity: { command, prefixArgs, cwd },
-      inputStamp: JSON.stringify(
-        await Promise.all([
-          agentModelCatalogInputStamp({
-            command,
-            prefixArgs,
-            cwd,
-            env,
-            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
-            inspectInstallPackage: true
-          }),
-          // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
-          // Pi's first-run `{}`, so the probe creating it does not expire its own listing.
-          piStoredCredentialProviders(accountDir)
-        ])
+      identity: {
+        command,
+        prefixArgs,
+        cwd,
+        ...(envOverrides ? { envOverrides: Object.entries(envOverrides).sort() } : {})
+      },
+      inputStamp: withAliasEnvStamp(
+        JSON.stringify(
+          await Promise.all([
+            agentModelCatalogInputStamp({
+              command,
+              prefixArgs,
+              cwd,
+              env,
+              configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
+              inspectInstallPackage: true
+            }),
+            // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
+            // Pi's first-run `{}`, so the probe creating it does not expire its own listing.
+            piStoredCredentialProviders(accountDir)
+          ])
+        ),
+        envOverrides
       ),
       run: async (
         signal?: AbortSignal,

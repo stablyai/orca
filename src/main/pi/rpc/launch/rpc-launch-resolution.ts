@@ -51,6 +51,7 @@ import {
   piBotToolsConfig
 } from '../../../bots/tools/bot-tools-pi'
 import { writePiExtensionFile } from './pi-extension-file'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
@@ -138,7 +139,14 @@ export function resolvePiRpcInvocation(deps: {
       assertStructuredAgentResolutionCurrent(deps.operation)
       env.PI_CODING_AGENT_DIR = deps.accountDir
       const command = await resolvePiRpcCommandAsync(env, deps.commandSettings, deps.resolveCommand)
-      return { env, ...command }
+      const mergedEnv = command.envOverrides
+        ? overlayEnvironmentVariables(env, command.envOverrides, process.platform)
+        : env
+      if (command.envOverrides) {
+        mergedEnv.PI_CODING_AGENT_DIR = deps.accountDir
+        inheritWindowsDiscoveryPath(sourceEnv, mergedEnv)
+      }
+      return { ...command, env: mergedEnv }
     },
     deps.refreshEnvironmentAfterMiss,
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },

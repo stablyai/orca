@@ -22,7 +22,10 @@ import type {
   CatalogEnvironmentStatus
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import {
+  agentModelCatalogInputStamp,
+  withAliasEnvStamp
+} from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import {
   AtRestCommandCatalog,
@@ -151,7 +154,7 @@ export function createMuseMspModelCatalogProbe(
     const cwd = deps.homePath ?? homedir()
     const accountDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const status = { cachedOnly: lookup !== 'recover', stampPrefix: '' }
-    const { env, command, prefixArgs } = await resolveMuseMspInvocation({
+    const { env, command, prefixArgs, envOverrides } = await resolveMuseMspInvocation({
       accountDir,
       resolveEnvironment: () => deps.resolveEnvironment(status),
       commandSettings: deps.resolveCommandSettings?.(),
@@ -164,15 +167,23 @@ export function createMuseMspModelCatalogProbe(
       ? join(env.XDG_CONFIG_HOME, 'muse')
       : join(cwd, '.config', 'muse')
     return {
-      identity: { command, prefixArgs, cwd },
-      inputStamp: `${status.stampPrefix}${JSON.stringify(
-        await agentModelCatalogInputStamp({
-          command,
-          prefixArgs,
-          cwd,
-          env,
-          configFiles: [join(configDir, 'settings.json')]
-        })
+      identity: {
+        command,
+        prefixArgs,
+        cwd,
+        ...(envOverrides ? { envOverrides: Object.entries(envOverrides).sort() } : {})
+      },
+      inputStamp: `${status.stampPrefix}${withAliasEnvStamp(
+        JSON.stringify(
+          await agentModelCatalogInputStamp({
+            command,
+            prefixArgs,
+            cwd,
+            env,
+            configFiles: [join(configDir, 'settings.json')]
+          })
+        ),
+        envOverrides
       )}`,
       run: async (
         signal?: AbortSignal,

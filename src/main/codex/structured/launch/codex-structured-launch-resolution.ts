@@ -59,7 +59,14 @@ import {
   nothingExchangedOn,
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
-import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
+import {
+  overlayEnvironmentKeepingNames,
+  overlayEnvironmentVariables
+} from '#shared/shell/launch/environment-overlay'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -146,7 +153,13 @@ async function readCodexStructuredInvocation(
   const invocation = deps.resolveCommand
     ? await waitForPromiseWithSignal(Promise.resolve(deps.resolveCommand(options)), signal)
     : { command: await resolveCodexCommandAsync(options), prefixArgs: [] }
-  return { ...invocation, environment }
+  const mergedEnvironment = invocation.envOverrides
+    ? overlayEnvironmentKeepingNames(environment ?? {}, invocation.envOverrides, process.platform)
+    : environment
+  if (invocation.envOverrides && environment && mergedEnvironment) {
+    inheritWindowsDiscoveryPath(environment, mergedEnvironment)
+  }
+  return { ...invocation, environment: mergedEnvironment }
 }
 
 export function withLaunchModel(
@@ -170,14 +183,18 @@ export function codexStructuredLaunchPart(
     const {
       command,
       prefixArgs: resolvedPrefixArgs,
-      configuredProgram
+      configuredProgram,
+      envOverrides
     } = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
       resolveEnvironment: basis.environment
     })
-    const environment = await basis.environment()
+    const baseEnvironment = await basis.environment()
+    const environment = envOverrides
+      ? overlayEnvironmentVariables(baseEnvironment, envOverrides, process.platform)
+      : baseEnvironment
     if (basis.targetAccount) {
       await checkNamedEnvironment(basis, environment)
     }

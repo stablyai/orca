@@ -17,6 +17,8 @@ import {
 import { activeMuseManagedAccountEnv } from '../../../muse/muse-managed-account-env'
 import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
 import { MUSE_TRANSCRIPT_IMPORT } from '../../../muse/muse-transcript-import'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
+import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { lazyModelCatalogProbe } from '../model-catalog/lazy-model-catalog-probe'
 import type { StructuredAgentRuntimeMetadata } from './structured-agent-runtime-registration-types'
 
@@ -65,14 +67,36 @@ export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
   launchCheck: {
     resolveLaunch: async (shellEnv, commandSettings) => {
       const env = { ...shellEnv, ...MUSE_MSP_BASE_ENV }
-      return { ...(await resolveMuseMspCommandAsync(env, commandSettings)), env }
+      const resolved = await resolveMuseMspCommandAsync(env, commandSettings)
+      const mergedEnv = resolved.envOverrides
+        ? overlayEnvironmentVariables(
+            overlayEnvironmentVariables(shellEnv, resolved.envOverrides, process.platform),
+            MUSE_MSP_BASE_ENV,
+            process.platform
+          )
+        : env
+      if (resolved.envOverrides) {
+        inheritWindowsDiscoveryPath(shellEnv, mergedEnv)
+      }
+      return { ...resolved, env: mergedEnv }
     },
     minimumVersions: MUSE_MSP_MINIMUM_VERSIONS
   },
   chatProgram: {
     resolve: async (shellEnv, commandSettings) => {
       const env = { ...shellEnv, ...MUSE_MSP_BASE_ENV }
-      return { ...(await resolveMuseMspCommandAsync(env, commandSettings)), env }
+      const resolved = await resolveMuseMspCommandAsync(env, commandSettings)
+      const mergedEnv = resolved.envOverrides
+        ? overlayEnvironmentVariables(
+            overlayEnvironmentVariables(shellEnv, resolved.envOverrides, process.platform),
+            MUSE_MSP_BASE_ENV,
+            process.platform
+          )
+        : env
+      if (resolved.envOverrides) {
+        inheritWindowsDiscoveryPath(shellEnv, mergedEnv)
+      }
+      return { ...resolved, env: mergedEnv }
     }
   },
   resolveAccountHome: async ({ launchEnv }) =>

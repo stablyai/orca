@@ -9,6 +9,7 @@ import {
   envWithPathRelativeTo
 } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import { withAliasEnvStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { AgentModelCatalogUnavailableError } from '../../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import { modelCatalogWorkerSpawner } from '../../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
@@ -79,14 +80,15 @@ export function createCodexModelCatalogProbe(
       lookup !== 'recover'
         ? (deps.resolveSavedEnvironment ?? deps.resolveEnvironment)
         : deps.resolveEnvironment
-    const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
-      ...deps,
-      operation,
-      resolveEnvironment: async () =>
-        overlayEnvironmentVariables((await readEnvironment?.()) ?? {}, overlay, process.platform),
-      ...(lookup === 'recover' ? {} : { refreshEnvironmentAfterMiss: undefined }),
-      ...(launchDirectory ? { resolveWorkingDirectory: () => launchDirectory } : {})
-    })
+    const { command, prefixArgs, environment, envOverrides } =
+      await resolveCodexStructuredInvocation({
+        ...deps,
+        operation,
+        resolveEnvironment: async () =>
+          overlayEnvironmentVariables((await readEnvironment?.()) ?? {}, overlay, process.platform),
+        ...(lookup === 'recover' ? {} : { refreshEnvironmentAfterMiss: undefined }),
+        ...(launchDirectory ? { resolveWorkingDirectory: () => launchDirectory } : {})
+      })
     assertStructuredAgentResolutionCurrent(operation)
     const userArgs = [
       ...prefixArgs,
@@ -122,9 +124,12 @@ export function createCodexModelCatalogProbe(
       accountHomePath,
       accountKind: deps.resolveAccountKind?.(accountHomePath)
     })
+    const identityOverlay = envOverrides
+      ? overlayEnvironmentVariables(overlay, envOverrides, process.platform)
+      : overlay
     return {
-      inputStamp: stamper.initialStamp,
-      identity: { command, args, cwd: listIn, overlay: Object.entries(overlay).sort() },
+      inputStamp: withAliasEnvStamp(stamper.initialStamp, envOverrides),
+      identity: { command, args, cwd: listIn, overlay: Object.entries(identityOverlay).sort() },
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
@@ -141,7 +146,7 @@ export function createCodexModelCatalogProbe(
         if (stamper.isManagedAccount && deps.prepareHome && !configMirrorIncomplete) {
           const postPrepareStamp = await stamper.stampAfterPrepare()
           if (postPrepareStamp !== null) {
-            publish?.observePreparedStamp?.(postPrepareStamp)
+            publish?.observePreparedStamp?.(withAliasEnvStamp(postPrepareStamp, envOverrides))
           } else {
             configMirrorIncomplete = true
           }

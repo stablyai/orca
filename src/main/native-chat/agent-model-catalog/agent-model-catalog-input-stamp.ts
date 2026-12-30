@@ -333,3 +333,20 @@ export async function agentModelCatalogInputStamp(input: {
   }
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
 }
+
+/** Fold alias env overrides (including proxy vars outside CATALOG_ENV) into a catalog input stamp. */
+export function withAliasEnvStamp(
+  stamp: string,
+  envOverrides: Readonly<Record<string, string>> | undefined
+): string {
+  if (!envOverrides) {
+    return stamp
+  }
+  const entries = Object.entries(envOverrides).sort(([left], [right]) => left.localeCompare(right))
+  if (entries.length === 0) {
+    return stamp
+  }
+  return createHash('sha256')
+    .update(JSON.stringify([stamp, entries]))
+    .digest('hex')
+}

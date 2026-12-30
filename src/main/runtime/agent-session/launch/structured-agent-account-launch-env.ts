@@ -8,19 +8,17 @@ import { structuredAgentRuntimeMetadata } from '../installation/structured-agent
 import { structuredAgentHostLaunchSources } from './structured-agent-launch-support'
 
 async function resolveOpenCodeRelease(
-  sources: Awaited<ReturnType<typeof structuredAgentHostLaunchSources>>,
+  resolved: { command: string; prefixArgs: string[] } | null,
   env: NodeJS.ProcessEnv
 ): Promise<1 | 2> {
+  if (!resolved || resolved.prefixArgs.length > 0) {
+    return 1
+  }
   try {
-    const program = structuredAgentRuntimeMetadata('opencode')?.chatProgram
-    if (!program) {
-      return 1
-    }
-    const resolved = await program.resolve(sources.env, sources.commandSettings)
-    if (resolved.prefixArgs.length > 0) {
-      return 1
-    }
-    const capabilities = await probeOpenCodeCliVersion({ executablePath: resolved.command, env })
+    const capabilities = await probeOpenCodeCliVersion({
+      executablePath: resolved.command,
+      env
+    })
     return capabilities.pluginApi === 'v2' ? 2 : 1
   } catch {
     return 1
@@ -35,12 +33,21 @@ export async function structuredAgentAccountLaunchContext(
   const release = new AbortController()
   try {
     const sources = await structuredAgentHostLaunchSources(agent, runtime, release.signal)
-    const env = agentAccountHomeEnv(agent, sources.accountHome, sources.env)
+    const program = structuredAgentRuntimeMetadata(agent)?.chatProgram
+    let resolved: Awaited<ReturnType<NonNullable<typeof program>['resolve']>> | null = null
+    if (program) {
+      try {
+        resolved = await program.resolve(sources.env, sources.commandSettings)
+      } catch {
+        resolved = null
+      }
+    }
+    const env = agentAccountHomeEnv(agent, sources.accountHome, resolved?.env ?? sources.env)
     const openCodeRelease =
       agent === 'opencode2'
         ? 2
         : agent === 'opencode'
-          ? await resolveOpenCodeRelease(sources, env)
+          ? await resolveOpenCodeRelease(resolved, env)
           : undefined
     return { env, ...(openCodeRelease ? { openCodeRelease } : {}) }
   } catch {

@@ -195,7 +195,6 @@
 13 src/main/claude/agent-view/agent-view-install.ts # rmSync became removeTreeKeepingLinkTargetsSync
 2 src/main/claude/agent-view/agent-view-plugin.ts
 1 src/main/claude/child-process/claude-agent-sdk-process-spawn.ts
-1 src/main/claude/conversation-naming/claude-naming-invocation.ts
 15 src/main/claude/hook-service.ts
 2 src/main/claude/hooks/claude-profile-hook-target.ts
 1 src/main/claude/hooks/statusline-install.ts
