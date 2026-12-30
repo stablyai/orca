@@ -2,12 +2,12 @@ import { useState } from 'react'
 import type { Worktree } from '#shared/worktree/types'
 import { getNestedWorktreeExcludePaths } from './quick-open-nested-worktrees'
 
-export type NestedWorktreeExcludeRequest = {
+type NestedWorktreeExcludeRequest = {
   paths: string[]
   key: string
 }
 
-export type RuntimeFileListTarget = {
+type RuntimeFileListTarget = {
   canList: boolean
   excludeRequest: NestedWorktreeExcludeRequest
   worktreePath: string | null
@@ -33,7 +33,7 @@ export function getRuntimeFileListTarget(
   }
 }
 
-export function getNestedWorktreeExcludeRequest(
+function getNestedWorktreeExcludeRequest(
   worktreeId: string | null,
   worktreePath: string | null,
   repoWorktrees: readonly Worktree[]

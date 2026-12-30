@@ -5,7 +5,7 @@ import { readFullAutomationRun } from '../hosts/automation-scoped-list-client'
 import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automation-run-history'
 import { useTranslate } from '../../../i18n/use-translate'
 
-export type FullAutomationRun = {
+type FullAutomationRun = {
   run: AutomationRun
   /** The full read failed; `run` is still the preview. */
   failed: boolean
