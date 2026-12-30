@@ -105,7 +105,6 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
   const [error, setError] = useState<string | { kind: 'actionFailed' } | null>(null)
   const [postedIds, setPostedIds] = useState<readonly number[]>([])
-  const { pendingPosts, showPending } = usePendingPrPosts()
   // Guard against overlapping fires of the same key (double-tap before the write settles).
   const inFlightRef = useRef<Set<string>>(new Set())
   const queryClient = useQueryClient()
@@ -113,6 +112,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const ready = client !== null && connState === 'connected' && !blockedOffline
   const target = useMemo(() => prCommentTarget(queries), [queries])
   const draftKey = usePrCommentDraftKey(input)
+  const { pendingPosts, showPending } = usePendingPrPosts(draftKey(null))
 
   const setBusy = useCallback((key: string, busy: boolean) => {
     setBusyKeys((prev) => {
@@ -154,7 +154,13 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
           // Posted, but its re-read failed: it stays drawn until the full read that follows.
           void queryClient
             .refetchQueries({ queryKey: target.key, exact: true }, { cancelRefetch: false })
-            .finally(pending.end)
+            .finally(() => {
+              // If that failed too, its id lets the real comment take its place whenever a read brings it.
+              const missing = queryClient.getQueryState(target.key)?.isInvalidated === true
+              if (commentId === undefined || !missing) {
+                pending.end()
+              }
+            })
         } else {
           pending?.end()
         }

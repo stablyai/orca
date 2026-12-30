@@ -247,6 +247,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
             {canComment && data ? (
               <PRCommentComposer
+                key={commentActions.draftKey(null)}
                 placeholder={
                   isGitLab
                     ? t('pullRequest.screens.commentOnMr', 'Comment on !{{number}}…', {
