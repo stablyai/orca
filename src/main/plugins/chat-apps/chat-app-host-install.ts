@@ -66,6 +66,7 @@ export function installChatAppHost(options: {
         { ChatAppConnectionKeeper },
         { ChatAppInbox },
         { ChatAppOutbox },
+        { ChatAppPresses },
         { ChatAppQuestions },
         { ChatAppStateStore, chatAppStatePath },
         { ChatAppWorkingPosts }
@@ -73,6 +74,7 @@ export function installChatAppHost(options: {
         import('./chat-app-connection-keeper'),
         import('./chat-app-inbox'),
         import('./chat-app-outbox'),
+        import('./chat-app-presses'),
         import('./chat-app-questions'),
         import('./chat-app-state-store'),
         import('./chat-app-working-posts')
@@ -95,6 +97,7 @@ export function installChatAppHost(options: {
         store: new ChatAppAccountStore(credentialFilePath()),
         inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, filesFolder }),
         outbox,
+        presses: new ChatAppPresses({ ...deps, outbox, questions }),
         clearPluginData
       })
     },
