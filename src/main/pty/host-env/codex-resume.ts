@@ -40,10 +40,10 @@ export type PrepareCodexResumeHomeArgs = {
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
 
-export function shouldSkipCodexResumePrep(args: {
+// A saved session ID can also start a fresh process after the daemon exits.
+export function shouldSkipAgentLaunchPrep(args: {
   preAdopted: boolean
   launchAgent?: TuiAgent
-  resumeProviderSession?: AgentProviderSessionMetadata
   attachOnlyView?: boolean
   reattachCandidate?: boolean
   sessionId?: string
@@ -52,12 +52,7 @@ export function shouldSkipCodexResumePrep(args: {
     probePtyLiveness?: (id: string) => Promise<boolean | null>
   }
 }): boolean | Promise<boolean> {
-  if (
-    args.preAdopted ||
-    args.attachOnlyView ||
-    args.launchAgent !== 'codex' ||
-    !args.resumeProviderSession
-  ) {
+  if (args.preAdopted || args.attachOnlyView || !args.launchAgent) {
     return true
   }
   if (!args.reattachCandidate || !args.sessionId) {

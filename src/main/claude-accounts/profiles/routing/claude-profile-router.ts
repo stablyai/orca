@@ -291,7 +291,7 @@ export class ClaudeProfileRouter {
   async prepareTerminalHooks(): Promise<void> {
     const profile = this.selectedProfile()
     if (profile) {
-      await this.setup.setUp(profile, true)
+      await this.setup.prepareTerminalHooks(profile, this.args.refreshWaitMs)
     }
   }
 

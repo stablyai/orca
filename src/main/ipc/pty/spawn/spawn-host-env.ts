@@ -33,7 +33,7 @@ import {
 } from '../../../pty/host-env/codex-home'
 import {
   bindCodexResumeDispatchValidator,
-  shouldSkipCodexResumePrep
+  shouldSkipAgentLaunchPrep
 } from '../../../pty/host-env/codex-resume'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
@@ -72,18 +72,15 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       throw new Error('Invalid PTY session id')
     }
   }
-  const hookAgent =
-    args.preAdopted ||
-    args.attachOnlyView ||
-    args.reattachCandidate ||
-    (isWsl && args.wslPassiveRestore)
-      ? undefined
-      : terminalHookAgent(args.launchAgent, args.command, deps.getSettings?.())
+  const skipPrepCheck = shouldSkipAgentLaunchPrep(args)
+  const skipLaunch = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
+  const hookAgent = skipLaunch
+    ? undefined
+    : terminalHookAgent(args.launchAgent, args.command, deps.getSettings?.())
   if (hookAgent && !isWsl && deps.getSettings && (prepareDaemon || hookAgent === 'codex')) {
     await reconcileManagedAgentHooksForLaunch(deps.getSettings, hookAgent)
   }
-  const skipPrepCheck = shouldSkipCodexResumePrep(args)
-  const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
+  const skipResumePrep = skipLaunch || args.launchAgent !== 'codex' || !args.resumeProviderSession
   const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({

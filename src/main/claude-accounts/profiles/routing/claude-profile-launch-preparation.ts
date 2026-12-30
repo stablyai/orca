@@ -115,6 +115,17 @@ export class ClaudeProfileSetup {
     })
   }
 
+  async prepareTerminalHooks(profile: ClaudeProfileDescriptor, waitMs = 1_000): Promise<void> {
+    // A previous profile refresh may already have exhausted the launch wait.
+    const refreshing = this.setups.has(profile.accountId)
+    const hooks = this.setUp(profile, true).catch((error: unknown) => {
+      console.warn('[claude-profile] Terminal hook setup failed:', error)
+    })
+    if (!refreshing) {
+      await withTimeout(hooks, Math.min(waitMs, 1_000), undefined)
+    }
+  }
+
   /** Reuse in-flight setup per account. */
   setUp(
     profile: ClaudeProfileDescriptor,
