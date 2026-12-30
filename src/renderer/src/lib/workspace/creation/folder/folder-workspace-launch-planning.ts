@@ -162,6 +162,7 @@ async function buildTerminalStartupPlan(
       agentArgs,
       sessionOptions,
       agentEnv,
+      permissionScope,
       ...target
     })
   }

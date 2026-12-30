@@ -47,6 +47,8 @@ export class WorktreeStartupPlans {
       startupAgentArgs?: string | null
       startupSessionOptions?: Parameters<typeof buildWorktreeStartupForDraft>[0]['sessionOptions']
       startupLaunchPreferences?: AgentLaunchPreferences
+      /** Actual startup directory once known, so folder rules never leak from `repo.path`. */
+      worktreePath?: string
     }
   ): ReturnType<typeof buildWorktreeStartupForDraft> {
     const store = this.host.getStore()
@@ -55,6 +57,7 @@ export class WorktreeStartupPlans {
     }
     return buildWorktreeStartupForDraft({
       repo,
+      ...(inputs?.worktreePath ? { worktreePath: inputs.worktreePath } : {}),
       draft,
       originalAgent: inputs?.createdWithAgent ?? requestedAgent,
       agentArgs: inputs?.startupAgentArgs,
@@ -82,15 +85,19 @@ export class WorktreeStartupPlans {
       forceLine?: true
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */
       launchScope?: TerminalWorkspaceLaunchScope
+      /** Actual startup directory once known, so folder rules never leak from `repo.path`. */
+      worktreePath?: string
     }
   ): ReturnType<typeof buildWorktreeStartupForAgent> {
     const store = this.host.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const { launchScope, ...startupInputs } = launchInputs ?? {}
+    const { launchScope, worktreePath: explicitWorktreePath, ...startupInputs } = launchInputs ?? {}
+    const worktreePath = explicitWorktreePath ?? launchScope?.path
     return buildWorktreeStartupForAgent({
       repo,
+      ...(worktreePath ? { worktreePath } : {}),
       agent,
       ...(prompt !== undefined ? { prompt } : {}),
       ...(launchPreferences ? { launchPreferences } : {}),

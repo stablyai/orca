@@ -107,9 +107,24 @@ export class ManagedWorktreeCreation {
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const planned = resolveManagedWorktreeCreateStartup(args, createSettings, {
-      agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
-      draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
+    const folderRepo = isFolderRepo(repo)
+    // Defer prompt-carry reporting on non-folder worktrees until final startup resolves with the created worktreePath.
+    const needsWorktreePathStartup =
+      !folderRepo && !args.startup && Boolean(args.startupAgent || args.startupDraft)
+    const earlyStartupArgs = needsWorktreePathStartup
+      ? { ...args, onStartupPromptCarry: undefined }
+      : args
+    const planned = resolveManagedWorktreeCreateStartup(earlyStartupArgs, createSettings, {
+      agent: (agent, prompt, preferences, inputs) =>
+        this.startupPlans.forAgent(repo, agent, prompt, preferences, {
+          ...inputs,
+          ...(folderRepo ? { worktreePath: repo.path } : {})
+        }),
+      draft: (draft, requestedAgent, launchSource, inputs) =>
+        this.startupPlans.forDraft(repo, draft, requestedAgent, launchSource, {
+          ...inputs,
+          ...(folderRepo ? { worktreePath: repo.path } : {})
+        })
     })
     const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
@@ -214,6 +229,25 @@ export class ManagedWorktreeCreation {
     })
     const { worktree, worktreePath, created, addResult, metadataResult } = localCreate
     const { lineage, workspaceLineage } = metadataResult
+    const finalStartup = needsWorktreePathStartup
+      ? await resolveManagedWorktreeCreateStartup(
+          args,
+          createSettings,
+          {
+            agent: (agent, prompt, preferences, inputs) =>
+              this.startupPlans.forAgent(repo, agent, prompt, preferences, {
+                ...inputs,
+                worktreePath
+              }),
+            draft: (draft, requestedAgent, launchSource, inputs) =>
+              this.startupPlans.forDraft(repo, draft, requestedAgent, launchSource, {
+                ...inputs,
+                worktreePath
+              })
+          },
+          startup.gitBashProbe
+        )
+      : startup
     const repoHostId = getRepoExecutionHostId(repo)
     // Register the fresh row (and any new instanceId) with window ownership before terminals bind or activate.
     await this.host.noteWorkspaceCreated(
@@ -227,8 +261,9 @@ export class ManagedWorktreeCreation {
       settings: createSettings,
       store,
       runtimeTarget: this.host.gitOptions.local(repo),
-      gitBashProbe: startup.gitBashProbe,
-      shouldUseSetupRunner: this.host.canShowSetupTerminal() || Boolean(startup.effectiveStartup),
+      gitBashProbe: finalStartup.gitBashProbe,
+      shouldUseSetupRunner:
+        this.host.canShowSetupTerminal() || Boolean(finalStartup.effectiveStartup),
       warning:
         [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]
           .filter(Boolean)
@@ -253,12 +288,12 @@ export class ManagedWorktreeCreation {
       worktree,
       setup,
       defaultTabs,
-      startup: startup.effectiveStartup,
-      startupFollowup: startup.effectiveStartupFollowup,
-      startupLaunchRuntime: startup.startupLaunchRuntime,
-      createdWithAgent: startup.effectiveCreatedWithAgent,
+      startup: finalStartup.effectiveStartup,
+      startupFollowup: finalStartup.effectiveStartupFollowup,
+      startupLaunchRuntime: finalStartup.startupLaunchRuntime,
+      createdWithAgent: finalStartup.effectiveCreatedWithAgent,
       promisedAgentChat: args.promisedAgentChat,
-      draftPaste: startup.effectiveDraftPaste,
+      draftPaste: finalStartup.effectiveDraftPaste,
       warning: preparedSetup.warning,
       ports: this.terminals.portsFor(args, activationCallbacks.local, worktree)
     })

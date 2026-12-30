@@ -126,7 +126,7 @@ export async function buildWorktreeStartupForDraft(
       projectId: repo.id,
       projectRootPath: repo.path,
       projectName: repo.displayName,
-      cwd: environment.worktreePath ?? repo.path,
+      cwd: environment.worktreePath,
       platform
     },
     { isRemoteFs: isRemote }
@@ -228,7 +228,7 @@ export async function buildWorktreeStartupForAgent(
       projectId: repo.id,
       projectRootPath: repo.path,
       projectName: repo.displayName,
-      cwd: environment.worktreePath ?? repo.path,
+      cwd: environment.worktreePath,
       platform
     },
     { isRemoteFs: isRemote }

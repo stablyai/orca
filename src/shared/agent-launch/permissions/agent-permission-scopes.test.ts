@@ -20,6 +20,9 @@ import {
   agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings
 } from '../choices/agent-launch-settings'
+import { structuredLaunchRequestedOptions } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
+import { structuredAgentSessionOptionView } from '../../agent-session/options/view/structured-agent-session-option-view'
+import { createStructuredAgentSessionOptionState } from '../../agent-session/options/structured-agent-session-options'
 import type { AgentPermissionSettings } from './tui-agent-permission-choice'
 
 describe('agent permission scope path validation and matching', () => {
@@ -428,5 +431,44 @@ describe('chat, terminal, and launch settings integration', () => {
 
     expect(() => applyFolderAgentPermission(initial, 'relative/folder', 'full-access')).toThrow()
     expect(removeProjectAgentPermission(step1, 'proj-a').agentPermissionProjects).toEqual({})
+  })
+
+  it('omits lexical seeded permissionMode from structuredLaunchRequestedOptions when user only picks a model', () => {
+    const modelOnly = structuredLaunchRequestedOptions({
+      explicit: { model: 'claude-sonnet-4-6' },
+      held: {},
+      seed: { model: 'claude-opus-4-6', permissionMode: 'full-access' }
+    })
+    expect(modelOnly).toEqual({ model: 'claude-sonnet-4-6' })
+    expect(modelOnly?.permissionMode).toBeUndefined()
+
+    const explicitPermission = structuredLaunchRequestedOptions({
+      explicit: { model: 'claude-sonnet-4-6', permissionMode: 'ask' },
+      held: {},
+      seed: { model: 'claude-opus-4-6', permissionMode: 'full-access' }
+    })
+    expect(explicitPermission).toEqual({
+      model: 'claude-sonnet-4-6',
+      permissionMode: 'ask'
+    })
+
+    const heldPermission = structuredLaunchRequestedOptions({
+      explicit: { model: 'claude-sonnet-4-6' },
+      held: { permissionMode: 'accept-edits' },
+      seed: { permissionMode: 'full-access' }
+    })
+    expect(heldPermission).toEqual({
+      model: 'claude-sonnet-4-6',
+      permissionMode: 'accept-edits'
+    })
+
+    // Display option view still preserves the seeded permission for UI display before host answer arrives.
+    const view = structuredAgentSessionOptionView(
+      createStructuredAgentSessionOptionState('claude'),
+      { permissionMode: 'full-access' },
+      {},
+      { model: 'claude-sonnet-4-6' }
+    )
+    expect(view.permissionMode).toBe('full-access')
   })
 })

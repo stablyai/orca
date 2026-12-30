@@ -38,11 +38,23 @@ export function structuredAgentSessionOptionView(
   const requested = structuredLaunchRequestedOptions({ explicit, seed, held })
   // Only a requested model replaces the shown selection; other requested choices overlay it.
   if (requested?.model !== undefined) {
+    const committed = commitStructuredAgentSessionOptionValues(
+      { ...state, record: createStructuredAgentSessionOptionRecord(state.record.agent) },
+      requested
+    )
+    const explicitPermission =
+      held[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ?? explicit?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
+    const permissionMode =
+      explicitPermission ??
+      committed.permissionMode ??
+      seed?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
+      null
+    const permissionModeOrigin = explicitPermission ? undefined : committed.permissionModeOrigin
     return withCarriedEffort(
-      commitStructuredAgentSessionOptionValues(
-        { ...state, record: createStructuredAgentSessionOptionRecord(state.record.agent) },
-        requested
-      )
+      committed.permissionMode === permissionMode &&
+        committed.permissionModeOrigin === permissionModeOrigin
+        ? committed
+        : { ...committed, permissionMode, permissionModeOrigin }
     )
   }
   const {

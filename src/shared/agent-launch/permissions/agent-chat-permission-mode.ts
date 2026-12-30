@@ -64,6 +64,18 @@ export function newChatPermissionMode(
   return support ? savedChatPermissionMode(support, setting) : null
 }
 
+/** Converts a resolved permission choice using any custom ACP agent's declared permission modes. */
+export function newChatPermissionModeForAgentSettings(
+  agent: string,
+  setting: unknown,
+  settings: Pick<NewChatPermissionSettings, 'customAcpAgents'> | null | undefined,
+  declaredModes?: readonly AgentChatPermissionMode[] | null
+): AgentChatPermissionChoice | null {
+  const custom = settings?.customAcpAgents?.find((entry) => entry.id === agent)
+  const effectiveModes = declaredModes ?? (custom ? configuredCustomAcpModes(custom) : null)
+  return newChatPermissionMode(agent, setting, effectiveModes)
+}
+
 export type NewChatPermissionSettings = AgentPermissionSettings &
   Partial<Pick<GlobalSettings, 'nativeChatPermissionMode' | 'customAcpAgents'>>
 

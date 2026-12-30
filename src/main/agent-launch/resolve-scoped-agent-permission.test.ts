@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +22,8 @@ import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatch/dispat
 import { CLIENT_UI_METHODS } from '../runtime/rpc/methods/client-state/client-ui'
 import { TerminalIdentityReadContext } from '../runtime/terminal/query/terminal-identity-read-context'
 import { resolveAgentTerminalCreateOptions } from '../runtime/terminal/launch/runtime-agent-terminal-startup'
+import { WorktreeStartupPlans } from '../runtime/workspaces/startup/worktree-startup-plans'
+import { resolveStartupAgentLaunchRuntime } from '../runtime/terminal/launch/agent-launch-scope-runtime'
 import { StructuredAgentAccountHomes } from '../runtime/session-tabs/chat/structured-session-account-home'
 import { StructuredSessionCliWriterGuard } from '../runtime/session-tabs/chat/structured-session-cli-writer-guard'
 import { StructuredSessionCreates } from '../runtime/session-tabs/chat/structured-session-creates'
@@ -316,23 +318,13 @@ describe('terminal launch wiring with folder and project overrides', () => {
     expect(explicitAskInA.command).not.toContain('--dangerously-skip-permissions')
   })
 
-  it('seeds scoped chat launch permissions and permissionOrigin for Folder A vs Folder B', async () => {
-    const folderA = join(sandbox, 'chat-folder-a')
-    const folderB = join(sandbox, 'chat-folder-b')
-    await mkdir(folderA, { recursive: true })
-    await mkdir(folderB, { recursive: true })
-
-    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'chat-state.json') })
-    store.updateSettings({
-      agentPermissionDefault: 'ask',
-      agentPermissionOverrides: {},
-      agentPermissionFolders: {
-        [folderA]: { overrides: { claude: 'full-access' } }
-      }
-    })
-
+  const createTestSessionCreates = (
+    store: Store,
+    resolveTargetPath: (selector: string) => string,
+    claudeConfigDir?: string
+  ): StructuredSessionCreates => {
     const resolveFileTarget = async (selector: string) => {
-      const targetPath = selector === 'id:ws-a' ? folderA : folderB
+      const targetPath = resolveTargetPath(selector)
       const id = selector.slice(3)
       const baseWorktree = folderWorkspaceToWorktree({
         id,
@@ -376,15 +368,17 @@ describe('terminal launch wiring with folder and project overrides', () => {
       requireStore: () => store,
       resolveFileTarget
     })
+    const launchEnv = (): Record<string, string> =>
+      claudeConfigDir ? { CLAUDE_CONFIG_DIR: claudeConfigDir } : {}
     const homes = new StructuredAgentAccountHomes({
       getAccounts: () => ({
-        getClaudeConfigDirectory: () => null,
+        getClaudeConfigDirectory: () => claudeConfigDir ?? null,
         prepareHostAgentLaunch: async () => {}
       }),
       getCodexLaunchPreparer: () => null,
       getCodexLaunchHomeReader: () => null,
       requireStore: () => store,
-      launchEnv: () => ({}),
+      launchEnv,
       resolveWorktreePath: async (selector) => (await resolveFileTarget(selector)).worktree.path
     })
     const cliWriterGuard = new StructuredSessionCliWriterGuard({
@@ -409,7 +403,7 @@ describe('terminal launch wiring with folder and project overrides', () => {
       getHandleForPane: () => null,
       getProcessIncarnation: () => null
     })
-    const creates = new StructuredSessionCreates({
+    return new StructuredSessionCreates({
       workspaces: {
         locations,
         requireStore: () => store,
@@ -421,7 +415,7 @@ describe('terminal launch wiring with folder and project overrides', () => {
       accounts: {
         homes,
         prepareLaunch: async () => {},
-        launchEnv: () => ({})
+        launchEnv
       },
       cliWriterGuard,
       cliSources: {
@@ -430,7 +424,26 @@ describe('terminal launch wiring with folder and project overrides', () => {
       },
       getCodexResumePreparer: () => null
     })
+  }
 
+  it('seeds scoped chat launch permissions and permissionOrigin for Folder A vs Folder B', async () => {
+    const folderA = join(sandbox, 'chat-folder-a')
+    const folderB = join(sandbox, 'chat-folder-b')
+    await mkdir(folderA, { recursive: true })
+    await mkdir(folderB, { recursive: true })
+
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'chat-state.json') })
+    store.updateSettings({
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [folderA]: { overrides: { claude: 'full-access' } }
+      }
+    })
+
+    const creates = createTestSessionCreates(store, (selector) =>
+      selector === 'id:ws-a' ? folderA : folderB
+    )
     const seedA = await creates.launchSeedForWorkspace('id:ws-a', 'claude', 'chat')
     const seedB = await creates.launchSeedForWorkspace('id:ws-b', 'claude', 'chat')
     expect(seedA).toEqual({
@@ -440,5 +453,164 @@ describe('terminal launch wiring with folder and project overrides', () => {
     expect(seedB).toEqual({
       seedOptions: { permissionMode: 'ask' }
     })
+  })
+
+  it('applies scoped ask override to custom ACP agents instead of retaining global full-access seed', async () => {
+    const folderA = join(sandbox, 'custom-acp-folder')
+    await mkdir(folderA, { recursive: true })
+
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'custom-acp-state.json') })
+    store.updateSettings({
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [folderA]: { default: 'ask' }
+      },
+      customAcpAgents: [
+        {
+          id: 'custom-acp-agent',
+          name: 'Custom ACP Agent',
+          command: process.execPath,
+          args: [],
+          permissionModes: {
+            ask: 'default',
+            'full-access': 'yolo'
+          }
+        }
+      ]
+    })
+
+    const creates = createTestSessionCreates(store, () => folderA)
+    const seed = await creates.launchSeedForWorkspace('id:ws-custom', 'custom-acp-agent', 'chat')
+    expect(seed).toEqual({
+      seedOptions: { permissionMode: 'ask' },
+      permissionOrigin: 'folder'
+    })
+  })
+
+  it('re-resolves inherited permissions against adopted subfolder hostLaunchDirectory on resume', async () => {
+    const repoDir = join(sandbox, 'adopt-repo')
+    const privateSub = join(repoDir, 'private')
+    const claudeHome = join(sandbox, 'claude-home')
+    const bucketDir = join(claudeHome, 'projects', 'private-bucket')
+    await mkdir(privateSub, { recursive: true })
+    await mkdir(bucketDir, { recursive: true })
+
+    const providerSessionId = '11111111-1111-4111-8111-111111111111'
+    await writeFile(
+      join(bucketDir, `${providerSessionId}.jsonl`),
+      `${JSON.stringify({
+        type: 'user',
+        cwd: privateSub,
+        message: { role: 'user', content: 'resume me' }
+      })}\n`,
+      'utf8'
+    )
+
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'adopt-state.json') })
+    store.updateSettings({
+      agentCmdOverrides: { claude: process.execPath },
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [repoDir]: { default: 'full-access' },
+        [privateSub]: { default: 'ask' }
+      }
+    })
+
+    const creates = createTestSessionCreates(store, () => repoDir, claudeHome)
+    const intent = await creates.resolveIntent({
+      envelope: {
+        sessionId: 'orca_session_id:adopt-test-1',
+        clientOperationId: 'op-adopt-test-1'
+      },
+      worktree: 'id:ws-adopt',
+      agent: 'claude',
+      resumeFrom: { providerSessionId }
+    })
+
+    expect(intent.hostLaunchDirectory).toBe(privateSub)
+    expect(intent.options?.permissionMode).toBe('ask')
+    expect(intent.permissionModeOrigin).toBe('folder')
+  })
+
+  it('matches worktree startup folder rules against actual worktreePath, never leaking repo.path rules onto worktrees', async () => {
+    const repoDir = join(sandbox, 'repos', 'app')
+    const worktreesRoot = join(sandbox, 'worktrees', 'app')
+    const worktreeDir = join(worktreesRoot, 'topic')
+    await mkdir(repoDir, { recursive: true })
+    await mkdir(worktreeDir, { recursive: true })
+
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'wt-startup-state.json') })
+    const repo = {
+      id: 'repo-wt-1',
+      path: repoDir,
+      displayName: 'App',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    const plans = new WorktreeStartupPlans({
+      getStore: () => store,
+      resolveLaunchRuntime: (targetRepo, agent, scope) =>
+        resolveStartupAgentLaunchRuntime(
+          store,
+          scope ?? {
+            id: `${targetRepo.id}::${worktreeDir}`,
+            path: worktreeDir,
+            connectionId: null,
+            repo: targetRepo,
+            folderWorkspace: null
+          },
+          agent
+        )
+    })
+
+    // Case 1: folder rule on repoDir = full-access must NOT apply to worktreeDir (or when worktreePath is omitted).
+    store.updateSettings({
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: {},
+      agentPermissionProjects: {},
+      agentPermissionFolders: { [repoDir]: { default: 'full-access' } }
+    })
+    const noLeakAgent = await plans.forAgent(repo, 'claude', 'hello', undefined, {
+      worktreePath: worktreeDir
+    })
+    const noLeakDraft = await plans.forDraft(repo, 'draft text', 'claude', undefined, {
+      worktreePath: worktreeDir
+    })
+    const noLeakOmitted = await plans.forAgent(repo, 'claude', 'hello')
+    expect(noLeakAgent.startup.command).not.toContain('--dangerously-skip-permissions')
+    expect(noLeakAgent.startup.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+    expect(noLeakDraft?.startup.command).not.toContain('--dangerously-skip-permissions')
+    expect(noLeakOmitted.startup.command).not.toContain('--dangerously-skip-permissions')
+
+    // Case 2: folder rule on worktreesRoot = ask DOES apply to worktreeDir over global full-access.
+    store.updateSettings({
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: {},
+      agentPermissionProjects: {},
+      agentPermissionFolders: { [worktreesRoot]: { default: 'ask' } }
+    })
+    const restrictedAgent = await plans.forAgent(repo, 'claude', 'hello', undefined, {
+      worktreePath: worktreeDir
+    })
+    const restrictedDraft = await plans.forDraft(repo, 'draft text', 'claude', undefined, {
+      worktreePath: worktreeDir
+    })
+    expect(restrictedAgent.startup.command).not.toContain('--dangerously-skip-permissions')
+    expect(restrictedAgent.startup.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+    expect(restrictedDraft?.startup.command).not.toContain('--dangerously-skip-permissions')
+
+    // Case 3: project rule on repo.id STILL applies to worktrees of that project.
+    store.updateSettings({
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: {},
+      agentPermissionProjects: { [repo.id]: { default: 'full-access' } },
+      agentPermissionFolders: {}
+    })
+    const projectRuleAgent = await plans.forAgent(repo, 'claude', 'hello', undefined, {
+      worktreePath: worktreeDir
+    })
+    expect(projectRuleAgent.startup.command).toContain('--dangerously-skip-permissions')
   })
 })

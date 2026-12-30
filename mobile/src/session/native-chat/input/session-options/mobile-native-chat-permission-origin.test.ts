@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionOptionDescriptor } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { mobileSessionOptionSummaryValue } from './mobile-native-chat-session-option-labels'
 
-const identityT = (
-  _key: string,
-  defaultValue?: string,
-  values?: Record<string, string | number>
-): string => {
+const identityT: Translate = (_key, defaultValue, values) => {
   let result = defaultValue ?? _key
   if (values) {
     for (const [name, value] of Object.entries(values)) {

@@ -1,7 +1,7 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  newChatPermissionMode
+  newChatPermissionModeForAgentSettings
 } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { hasTypedAgentPermission } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import type {
@@ -110,7 +110,8 @@ export class StructuredSessionCreates {
   }
 
   private async resolveWorkspacePermissionScope(
-    worktreeSelector: string
+    worktreeSelector: string,
+    overrideCwd?: string
   ): Promise<{ scope: AgentPermissionScopeTarget; isRemoteFs: boolean } | null> {
     const store = this.host.workspaces.requireStore()
     try {
@@ -122,7 +123,7 @@ export class StructuredSessionCreates {
           projectId: repo?.id,
           projectRootPath: repo?.path,
           projectName: repo?.displayName,
-          cwd: target.worktree.path,
+          cwd: overrideCwd ?? target.worktree.path,
           platform: process.platform
         },
         isRemoteFs: Boolean(target.worktree.connectionId)
@@ -136,7 +137,7 @@ export class StructuredSessionCreates {
               projectId: repo.id,
               projectRootPath: repo.path,
               projectName: repo.displayName,
-              cwd: repo.path,
+              cwd: overrideCwd ?? repo.path,
               platform: process.platform
             },
             isRemoteFs: Boolean(repo.connectionId)
@@ -154,7 +155,7 @@ export class StructuredSessionCreates {
     worktreeSelector: string,
     agent: StructuredAgentId,
     source: 'chat' | 'configured' = 'configured',
-    options?: { resumeFrom?: boolean }
+    options?: { resumeFrom?: boolean; overrideCwd?: string }
   ): Promise<{
     seedOptions: Record<string, string> | undefined
     permissionOrigin?: AgentPermissionScopeOrigin
@@ -167,21 +168,29 @@ export class StructuredSessionCreates {
     if (!hasTypedAgentPermission(settings)) {
       return { seedOptions: baseSeed }
     }
-    const targetScope = await this.resolveWorkspacePermissionScope(worktreeSelector)
+    const targetScope = await this.resolveWorkspacePermissionScope(
+      worktreeSelector,
+      options?.overrideCwd
+    )
     if (!targetScope) {
       return { seedOptions: baseSeed }
     }
     const resolved = await resolveScopedAgentPermissionOnHost(agent, settings, targetScope.scope, {
       isRemoteFs: targetScope.isRemoteFs
     })
-    const scopedChatMode = newChatPermissionMode(agent, resolved.choice)
-    const seedOptions = scopedChatMode
-      ? { ...baseSeed, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: scopedChatMode }
-      : baseSeed
-    return {
-      seedOptions,
-      ...(scopedChatMode && resolved.scopeOrigin ? { permissionOrigin: resolved.scopeOrigin } : {})
+    const scopedChatMode = newChatPermissionModeForAgentSettings(agent, resolved.choice, settings)
+    if (scopedChatMode) {
+      return {
+        seedOptions: { ...baseSeed, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: scopedChatMode },
+        ...(resolved.scopeOrigin ? { permissionOrigin: resolved.scopeOrigin } : {})
+      }
     }
+    // Never retain a broader global permission seed when scoped resolution produced no supported mode.
+    if (baseSeed && AGENT_CHAT_PERMISSION_MODE_OPTION_ID in baseSeed) {
+      const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: _dropped, ...rest } = baseSeed
+      return { seedOptions: Object.keys(rest).length > 0 ? rest : undefined }
+    }
+    return { seedOptions: baseSeed }
   }
 
   async resolveIntent(
@@ -268,7 +277,7 @@ export class StructuredSessionCreates {
     await this.host.accounts.prepareLaunch(input.agent)
     const settings = this.host.workspaces.requireStore().getSettings()
     const launchEnv = this.host.accounts.launchEnv(input.agent, settings)
-    const { seedOptions: options, permissionOrigin } = await this.launchSeedForWorkspace(
+    let { seedOptions: options, permissionOrigin } = await this.launchSeedForWorkspace(
       input.worktree,
       input.agent,
       input.seedSource ?? 'configured',
@@ -316,6 +325,17 @@ export class StructuredSessionCreates {
             workspaceCwd
           })
         : null
+    // Re-resolve inherited permissions against the adopted subfolder when resume narrows launch cwd.
+    if (adoption && adoption.folder && adoption.folder !== workspaceCwd) {
+      const adoptedSeed = await this.launchSeedForWorkspace(
+        input.worktree,
+        input.agent,
+        input.seedSource ?? 'configured',
+        { resumeFrom: true, overrideCwd: adoption.folder }
+      )
+      options = adoptedSeed.seedOptions
+      permissionOrigin = adoptedSeed.permissionOrigin
+    }
     return {
       envelope: {
         sessionId: input.envelope.sessionId,
