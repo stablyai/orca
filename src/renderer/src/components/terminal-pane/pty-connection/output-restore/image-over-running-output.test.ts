@@ -332,5 +332,5 @@ it('leaves an unfinished clipboard write whose end was lost', () => {
   output.noteArrival('pty', 1, 'text', { seq: 24 })
   output.settle(24)
 
-  expect(output.leaveEscape()).toBe(LEAVE_SEQUENCE)
+  expect(output.continueWith('\x1b[c', { data: '\x1b[c' })).toBe(LEAVE_SEQUENCE)
 })

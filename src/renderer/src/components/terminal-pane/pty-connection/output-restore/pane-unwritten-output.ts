@@ -271,9 +271,10 @@ export class PaneUnwrittenOutput {
   ): string {
     const { seq, isCut, heldBefore = '' } = delivered
     if (seq === undefined) {
-      const isInEscape = Boolean(this.terminalEscape)
-      this.terminalEscape = this.terminalEscape === null ? null : openEscapeOf(data)
-      return isInEscape ? LEAVE_SEQUENCE : ''
+      const wasBehindOutput = this.terminalEscape === null
+      const leave = this.leaveEscape()
+      this.terminalEscape = wasBehindOutput && !leave ? null : openEscapeOf(data)
+      return leave
     }
     const isWhole = data === delivered.data
     const startSeq = seq - (isWhole ? (delivered.rawLength ?? data.length) : data.length)
