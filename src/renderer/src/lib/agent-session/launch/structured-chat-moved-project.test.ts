@@ -7,7 +7,8 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   createMemoryNativeChatComposerDraftStorage,
-  setNativeChatComposerDraftStorageForTests
+  setNativeChatComposerDraftStorageForTests,
+  type NativeChatComposerTargetSelection
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   readNativeChatComposerDraft,
@@ -297,4 +298,156 @@ it('keeps a later edit in the old chat in every order of two saves, a refusal an
     }
   }
   expect(lost).toEqual([])
+})
+
+it('keeps a concurrent next-agent pick with the same timestamp on atomic retirement and late cleanup', async () => {
+  showNewChat()
+  const cases: readonly {
+    name: string
+    text: string
+    initial?: NativeChatComposerTargetSelection
+    competing: NativeChatComposerTargetSelection
+  }[] = [
+    {
+      name: 'prior pick changed to another agent',
+      text: 'typed text',
+      initial: { agent: 'claude' },
+      competing: { agent: 'codex' }
+    },
+    {
+      name: 'empty-text pick changed to another agent',
+      text: '',
+      initial: { agent: 'claude' },
+      competing: { agent: 'codex' }
+    },
+    {
+      name: 'prior pick changed options only',
+      text: 'typed text',
+      initial: {
+        agent: 'claude',
+        options: { model: 'sonnet' },
+        pickedOnHost: 'local'
+      },
+      competing: {
+        agent: 'claude',
+        options: { model: 'opus' },
+        pickedOnHost: 'local'
+      }
+    },
+    {
+      name: 'prior pick changed host only',
+      text: 'typed text',
+      initial: {
+        agent: 'claude',
+        options: { model: 'sonnet' },
+        pickedOnHost: 'local'
+      },
+      competing: {
+        agent: 'claude',
+        options: { model: 'sonnet' },
+        pickedOnHost: HOST
+      }
+    },
+    {
+      name: 'no prior pick and concurrent pick added',
+      text: 'typed text',
+      initial: undefined,
+      competing: {
+        agent: 'codex',
+        options: { model: 'gpt-5' },
+        pickedOnHost: HOST
+      }
+    }
+  ]
+
+  for (const { name, text, initial, competing } of cases) {
+    for (const phase of ['atomic', 'late'] as const) {
+      clearNativeChatComposerDraftsForTests()
+      const disk = createMemoryNativeChatComposerDraftStorage()
+      setNativeChatComposerDraftStorageForTests(disk)
+      updateNativeChatComposerDraft(
+        OLD_DRAFT,
+        { text, ...(initial ? { targetSelection: initial } : {}) },
+        'immediate'
+      )
+      await nativeChatComposerDraftWritesSettled()
+      const savedAt = disk.drafts.get(OLD_DRAFT)!.savedAt
+      const { update, write, remove } = disk
+      const queue: ((refused: boolean) => void)[] = []
+      const queued = (run: () => Promise<void>) =>
+        new Promise<void>((resolve, reject) => {
+          queue.push((refused) =>
+            refused ? reject(new Error('refused')) : void run().then(resolve)
+          )
+        })
+      disk.update = (...args) => queued(() => update(...args))
+      disk.write = (...args) => queued(() => write(...args))
+      disk.remove = (...args) => queued(() => remove(...args))
+      const settle = async (refused: boolean) => {
+        queue.shift()?.(refused)
+        await new Promise((resolve) => setTimeout(resolve))
+      }
+
+      await moveChatDraft({ sessionId: 'new', worktreeId: KEY, executionHostId: HOST }, 'old-chat')
+      const scope = structuredAgentSessionDraftScopeKey('new')
+      updateNativeChatComposerDraft(scope, { text: 'typed text and more' }, 'immediate')
+
+      const competingDraft = {
+        text,
+        images: [],
+        targetSelection: competing,
+        savedAt
+      }
+      if (phase === 'atomic') {
+        disk.drafts.set(OLD_DRAFT, competingDraft)
+      } else {
+        // First destination write settles and queues late cleanup of OLD_DRAFT; competing pick lands before cleanup runs.
+        await settle(false)
+        disk.drafts.set(OLD_DRAFT, competingDraft)
+      }
+
+      for (const retried of [scope, OLD_DRAFT]) {
+        const saved = nativeChatComposerDraftWriteSettled(retried)
+        while (queue.length) {
+          await settle(false)
+        }
+        await saved
+      }
+
+      expect(disk.drafts.get(OLD_DRAFT), `${name} (${phase})`).toEqual(competingDraft)
+      expect(disk.drafts.get(scope)?.text, `${name} (${phase})`).toBe('typed text and more')
+    }
+  }
+
+  // Control: an equal selection value (distinct object and option key order) still retires cleanly.
+  clearNativeChatComposerDraftsForTests()
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  updateNativeChatComposerDraft(
+    OLD_DRAFT,
+    {
+      text: 'typed text',
+      targetSelection: {
+        agent: 'claude',
+        options: { model: 'sonnet', effort: 'high' },
+        pickedOnHost: 'local'
+      }
+    },
+    'immediate'
+  )
+  await nativeChatComposerDraftWritesSettled()
+  const savedAt = disk.drafts.get(OLD_DRAFT)!.savedAt
+  disk.drafts.set(OLD_DRAFT, {
+    text: 'typed text',
+    images: [],
+    targetSelection: {
+      agent: 'claude',
+      options: { effort: 'high', model: 'sonnet' },
+      pickedOnHost: 'local'
+    },
+    savedAt
+  })
+  await moveChatDraft({ sessionId: 'new', worktreeId: KEY, executionHostId: HOST }, 'old-chat')
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.has(OLD_DRAFT)).toBe(false)
 })
