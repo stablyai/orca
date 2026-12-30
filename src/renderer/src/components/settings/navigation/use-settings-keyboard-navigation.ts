@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { modifierFromKeyEvent } from '#shared/keybindings/modifier-double-tap-detector'
@@ -26,6 +26,7 @@ export function useSettingsKeyboardNavigation(
     shortcutsEscapeConfirmUntilRef
   }: SettingsInteractionController
 ): void {
+  const [{ readKeyDown, readKeyUp, reset }] = useState(createKeyboardDoubleTapReader)
   const previousCompact = useRef(compact)
   useLayoutEffect(() => {
     const changed = previousCompact.current !== compact
@@ -43,7 +44,6 @@ export function useSettingsKeyboardNavigation(
   }, [compact, settingsNavigationTarget, browseButtonRef, searchInputRef])
 
   useEffect(() => {
-    const { readKeyDown, readKeyUp, reset } = createKeyboardDoubleTapReader()
     const hasSearchOverlay = (): boolean =>
       hasVisibleOverlay({
         ignoreContaining: searchInputRef.current ?? undefined,
@@ -143,6 +143,9 @@ export function useSettingsKeyboardNavigation(
     searchInputRef,
     compact,
     navigationOpen,
-    setNavigationOpen
+    setNavigationOpen,
+    readKeyDown,
+    readKeyUp,
+    reset
   ])
 }
