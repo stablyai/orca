@@ -134,8 +134,9 @@ export function formatAutomationPrecheckSkipDetail(
       })
 }
 
+// Matches Label's `dialog-field`; a field under another keeps Field's own smaller, muted label.
 export const AUTOMATION_EDITOR_SECTION_LABEL_CLASS =
-  'text-[11px] font-semibold uppercase tracking-[0.05em]'
+  'text-[13px] leading-none font-medium text-foreground'
 
 export function Field({
   label,

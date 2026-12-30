@@ -1,0 +1,10 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": [],
+  "extends": [
+    "./oxlint-code-quality-casting.json",
+    "./oxlint-code-quality-native-plugins.json",
+    "./oxlint-side-effect-imports.json"
+  ],
+  "ignorePatterns": ["**/node_modules", "**/dist", "**/out"]
+}

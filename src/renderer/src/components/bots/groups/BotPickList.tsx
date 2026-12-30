@@ -7,18 +7,20 @@ import { Input } from '@/components/ui/input'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { matchBotSearchText } from '#shared/bots/sidebar/bot-sidebar-search'
 
 // A filter appears once the list no longer fits at a glance.
 export const FILTER_FROM = 10
 
-/** Rows whose name has the filter text, ignoring case. */
+/** Rows whose name matches the filter text, as Search bots does: case and accents aside. */
 export function filterByName<T>(
   items: readonly T[],
   query: string,
   name: (item: T) => string
 ): T[] {
-  const needle = query.trim().toLowerCase()
-  return needle ? items.filter((item) => name(item).toLowerCase().includes(needle)) : [...items]
+  return query.trim()
+    ? items.filter((item) => matchBotSearchText(name(item), query) !== null)
+    : [...items]
 }
 
 export function BotPickFilter({

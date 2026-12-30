@@ -40,7 +40,7 @@ vi.mock('../../../shell-environment/login-shell-environment', async (original) =
 
 const runtime = () => {
   const service = new OrcaRuntimeService()
-  vi.spyOn(service, 'requireStore').mockReturnValue(
+  vi.spyOn(service.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the availability check reads only the store's settings.
     { getSettings: () => ({}) } as never
   )
@@ -58,7 +58,7 @@ it('publishes the installed agents before slow version checks finish, then updat
   const codex = Promise.withResolvers<{ status: 'ready' | 'tooOld' }>()
   versions.held.set('codex', codex.promise)
   const published: { agents: readonly AgentSessionAgentAvailability[]; pending: boolean }[] = []
-  installStructuredAgentAvailability(null, runtime()).subscribe((agents, publication) =>
+  installStructuredAgentAvailability(null, runtime().parts.host).subscribe((agents, publication) =>
     published.push({ agents, pending: publication?.versionsPending === true })
   )
 
@@ -82,7 +82,7 @@ it('keeps bots.agentChoices waiting for the version-checked answer and leaves ou
   const codex = Promise.withResolvers<{ status: 'ready' | 'tooOld' }>()
   versions.held.set('codex', codex.promise)
   const service = new OrcaRuntimeService()
-  vi.spyOn(service, 'requireStore').mockReturnValue(
+  vi.spyOn(service.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the agent choices read only the store's settings.
     {
       getSettings: () => ({})
@@ -95,7 +95,7 @@ it('keeps bots.agentChoices waiting for the version-checked answer and leaves ou
     return result
   })
   const early: boolean[] = []
-  service.subscribeStructuredAgentAvailability((_agents, publication) =>
+  service.parts.chats.subscribeStructuredAgentAvailability((_agents, publication) =>
     early.push(publication?.versionsPending === true)
   )
   await vi.waitFor(() => expect(early).toContain(true))
@@ -115,7 +115,7 @@ it('keeps bots.agentChoices waiting for the version-checked answer and leaves ou
 
 it('replays the last settled roster to bots.agentChoices while a later refresh is pending', async () => {
   const service = runtime()
-  const availability = installStructuredAgentAvailability(null, service)
+  const availability = installStructuredAgentAvailability(null, service.parts.host)
   const initial: { pending: boolean }[] = []
   const release = availability.subscribe((_agents, publication) => {
     initial.push({ pending: publication?.versionsPending === true })

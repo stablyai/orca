@@ -6,8 +6,6 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import type {
   NamedUsageLimitStop,
   UsageLimitStop
@@ -32,9 +30,7 @@ export function usageLimitStopTip(
       time: formatUsageLimitResetClock(stop.at)
     })
   }
-  const agent = isTuiAgent(stop.agent)
-    ? getAgentLabel(stop.agent)
-    : formatAgentTypeLabel(stop.agent)
+  const agent = getAgentLabel(stop.agent)
   return t('bots.usageLimit.hitTip', '{{agent}} hit its usage limit · resets {{time}}', {
     agent,
     time: formatUsageLimitResetClock(stop.at)

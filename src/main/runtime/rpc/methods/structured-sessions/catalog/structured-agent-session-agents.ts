@@ -9,7 +9,7 @@ import {
   AGENT_SESSION_AVAILABILITY_METHOD,
   type AgentSessionAvailabilityFrame
 } from '../../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
-import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { structuredAgentRuntimeMetadataList } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import { requireStructuredCapability } from '../creation/structured-agent-session-gate'
 import {
@@ -35,17 +35,24 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
     handler: async (_params, ctx): Promise<AgentSessionAgentsResult> => {
       requireStructuredCapability(ctx)
       return {
-        agents: STRUCTURED_AGENT_RUNTIME_METADATA.filter(({ definition }) =>
-          clientReadsStructuredSessionAgent(ctx, definition.agent)
-        ).map(({ definition }) => ({
-          agent: definition.agent,
-          capabilities: {
-            ...definition.capabilities,
-            // Orca lists the servers of an agent with no `/mcp` of its own.
-            mcpServers: true
-          },
-          ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
-        }))
+        agents: structuredAgentRuntimeMetadataList()
+          .filter(({ definition }) => clientReadsStructuredSessionAgent(ctx, definition.agent))
+          .map(({ definition }) => ({
+            agent: definition.agent,
+            capabilities: {
+              ...definition.capabilities,
+              // Orca lists the servers of an agent with no `/mcp` of its own.
+              mcpServers: true
+            },
+            ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {}),
+            ...(definition.displayName ? { displayName: definition.displayName } : {}),
+            ...(definition.iconUrl ? { iconUrl: definition.iconUrl } : {}),
+            ...(definition.iconUrl && definition.iconMonochrome
+              ? { iconMonochrome: true as const }
+              : {}),
+            ...(definition.permissionModes ? { permissionModes: definition.permissionModes } : {}),
+            ...(definition.custom ? { custom: true as const } : {})
+          }))
       }
     }
   }),
@@ -65,20 +72,22 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
         return
       }
       const readsProvisional = clientReadsProvisionalAvailability(ctx)
-      release = ctx.runtime.subscribeStructuredAgentAvailability((agents, publication) => {
-        // The settled snapshot that ends this pass, or the one superseding it, still reaches them.
-        if (publication?.versionsPending && !readsProvisional) {
-          return
+      release = ctx.runtime.parts.chats.subscribeStructuredAgentAvailability(
+        (agents, publication) => {
+          // The settled snapshot that ends this pass, or the one superseding it, still reaches them.
+          if (publication?.versionsPending && !readsProvisional) {
+            return
+          }
+          const frame: AgentSessionAvailabilityFrame = {
+            type: 'availability',
+            // Expose only agents the client can open.
+            agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent)),
+            // An early snapshot, sent before every `--version` check finished.
+            ...(publication?.versionsPending ? { versionsPending: true as const } : {})
+          }
+          emit(frame)
         }
-        const frame: AgentSessionAvailabilityFrame = {
-          type: 'availability',
-          // Expose only agents the client can open.
-          agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent)),
-          // An early snapshot, sent before every `--version` check finished.
-          ...(publication?.versionsPending ? { versionsPending: true as const } : {})
-        }
-        emit(frame)
-      })
+      )
       // A replayed snapshot can close the transport before `release` was assigned.
       if (stream.isClosed()) {
         release()

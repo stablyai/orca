@@ -4,9 +4,14 @@ import {
   decodeAgentSessionAvailabilityFrame,
   type AgentSessionAgentAvailability
 } from '../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import {
+  readHostStructuredAgentsForRuntime,
+  refreshHostStructuredAgents
+} from './host-structured-agents'
 
 /** One agent-health projection per host/runtime/pairing serves all workspace menus. Restart/re-pair needs a new answer; reconnect/lost readers retain received snapshots. Initial failure has no roster and differs from a received empty frame. */
 export type HostStructuredAgentAvailability =
@@ -23,6 +28,7 @@ export type HostStructuredAgentAvailabilityOwner = {
 
 type Resource = {
   executionHostId: string
+  runtimeId: string | null
   holders: number
   /** Latest display snapshot (may be provisional while version checks are still pending). */
   model: HostStructuredAgentAvailability
@@ -59,12 +65,32 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
     resolveBarrier()
     unsubscribe?.()
   }
+  let settledOnce = false
   // Only this open's stream, while its entry is current, may publish or be lost.
   const live = (): boolean => resources.get(key) === resource && resource.close === close
+  // Why settled only: one pass sends many pending frames, and every refresh is a forced request.
+  const refreshChangedCatalog = (
+    byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>
+  ): void => {
+    const isUpdate = settledOnce
+    settledOnce = true
+    const cached = readHostStructuredAgentsForRuntime(resource.executionHostId, resource.runtimeId)
+    if (
+      cached &&
+      (isUpdate || cached.length !== byAgent.size || cached.some((row) => !byAgent.has(row.agent)))
+    ) {
+      void refreshHostStructuredAgents(
+        resource.executionHostId,
+        [STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY],
+        resource.runtimeId
+      )
+    }
+  }
   const settle = (
     byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>,
     versionsPending: boolean
   ): void => {
+    resource.model = { state: 'received', byAgent }
     // An early snapshot shows the installed agents, but callers waiting for the version-checked
     // answer keep waiting for the settled one. A subsequent pending recheck renews the barrier.
     if (versionsPending) {
@@ -75,8 +101,8 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
     } else {
       resource.settledModel = { state: 'received', byAgent }
       resolveBarrier()
+      refreshChangedCatalog(byAgent)
     }
-    resource.model = { state: 'received', byAgent }
     listeners.notify()
   }
   const lose = (): void => {
@@ -136,6 +162,7 @@ export function acquireHostStructuredAgentAvailability(
     }
     resource = {
       executionHostId: owner.executionHostId,
+      runtimeId: owner.runtimeId,
       holders: 0,
       model: NOT_READY,
       settledModel: NOT_READY,

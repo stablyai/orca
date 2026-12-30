@@ -23,10 +23,16 @@ class NodeRuntimeWorker implements PoolWorker {
     if (!executable || !isAbsolute(executable)) {
       throw new Error('Node runtime contracts require pnpm test or run-vitest.mjs')
     }
+    // On Node 24 the memory saver releases temporary import data sooner in short-lived workers.
+    const saveMemory =
+      this.options.method === 'run' &&
+      !this.options.project.config.watch &&
+      this.options.env.ORCA_TEST_NODE_VERSION?.startsWith('24.')
     const child = spawnProcess({
       program: executable,
       args: [
         ...this.options.execArgv,
+        ...(saveMemory ? ['--memory-saver-mode'] : []),
         resolve(
           this.options.project.config.root,
           'config/scripts/test-runtime/node-worker/vitest-node-runtime-worker.mjs'

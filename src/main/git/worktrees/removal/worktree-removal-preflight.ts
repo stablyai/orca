@@ -214,6 +214,15 @@ export const REMOVAL_STAT_ARGS = [
   'core.trustctime=true'
 ] as const
 
+// Git's own check obeys status.showUntrackedFiles, so "no" would let it delete new files.
+export const UNFORCED_WORKTREE_REMOVE_ARGS = [
+  ...REMOVAL_STAT_ARGS,
+  '-c',
+  'status.showUntrackedFiles=normal',
+  'worktree',
+  'remove'
+] as const
+
 function cleanStatusArgs(nullTerminated: boolean): string[] {
   return [
     ...REMOVAL_STAT_ARGS,
@@ -300,13 +309,13 @@ async function hasSubmoduleCheckoutLocalWork(
     return true
   }
   if (hasHiddenFiles) {
-    const edits = await listHiddenTrackedEdits(
+    const { paths } = await listHiddenTrackedEdits(
       checkout,
       execution,
       WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
       'require-complete'
     )
-    if (edits.length) {
+    if (paths.length) {
       return true
     }
   }
