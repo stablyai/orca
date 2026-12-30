@@ -1,6 +1,11 @@
 /** The entries of the saved failures (wsl-host-setup-failures): which distros each one is about. */
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import {
+  WSL_MOVE_PATH_CONFLICT_WITH_VALUES,
+  WSL_MOVE_UNVERIFIABLE_REASON_VALUES,
+  type WslBridgeHoldDetails
+} from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { isWslMappedDriveUnanswered } from '../filesystem/wsl-mapped-drive-last-known-read'
 import { bridgeDistroOf, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
@@ -26,6 +31,34 @@ export const UNREADABLE = 'unreadable'
 
 export const reasonsOf = (entry: unknown): unknown[] =>
   !isPlainRecord(entry) ? [] : Array.isArray(entry.reasons) ? entry.reasons : [entry.reason]
+
+/** Never saved: the next launch doesn't know of it. */
+export type ThisRun = { thisRun?: true }
+export const isThisRun = (entry: unknown): boolean => isPlainRecord(entry) && entry.thisRun === true
+
+const listed = <T extends string>(values: readonly T[], saved: unknown): T[] =>
+  Array.isArray(saved) ? values.filter((value) => saved.includes(value)) : []
+
+/** The details all of `entries` have; only values this build knows. */
+export function detailsOf(...entries: readonly unknown[]): WslBridgeHoldDetails {
+  const saved = entries.flatMap((entry) =>
+    isPlainRecord(entry) && isPlainRecord(entry.details) ? [entry.details] : []
+  )
+  const all = (key: keyof WslBridgeHoldDetails): unknown[] =>
+    saved.flatMap((details) => details[key] ?? [])
+  const unverifiable = listed(WSL_MOVE_UNVERIFIABLE_REASON_VALUES, all('unverifiable'))
+  const conflictWith = listed(WSL_MOVE_PATH_CONFLICT_WITH_VALUES, all('conflictWith'))
+  return {
+    ...(unverifiable.length > 0 ? { unverifiable } : {}),
+    ...(conflictWith.length > 0 ? { conflictWith } : {})
+  }
+}
+
+/** As saved: none are left out. */
+export function savedDetails(entry: unknown): { details?: WslBridgeHoldDetails } {
+  const details = detailsOf(entry)
+  return Object.keys(details).length > 0 ? { details } : {}
+}
 
 export const knownIn = (entry: unknown): unknown[] =>
   isPlainRecord(entry) && Array.isArray(entry.known) ? entry.known : []

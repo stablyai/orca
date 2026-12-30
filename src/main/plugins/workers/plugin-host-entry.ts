@@ -2,7 +2,7 @@
 import { createPluginWorkerRuntime } from './child-runtime/plugin-host-runtime'
 import {
   PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
-  startWindowsPluginWorkerParentWatchdog
+  startPluginWorkerParentWatchdog
 } from './child-runtime/plugin-worker-parent-watchdog'
 import { registerPluginWorkerSourceHooks } from './child-runtime/plugin-worker-source-hooks'
 import {
@@ -68,9 +68,10 @@ process.on('disconnect', () => {
   void runtime.shutdown()
 })
 
-if (process.platform === 'win32' && process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV] === '1') {
-  delete process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
-  const watchdog = startWindowsPluginWorkerParentWatchdog(dieFatally)
+const watchdogOwner = process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
+delete process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
+if (watchdogOwner === 'backend' || (process.platform === 'win32' && watchdogOwner === '1')) {
+  const watchdog = startPluginWorkerParentWatchdog(dieFatally, watchdogOwner === 'backend')
   markParentWatchdogShutdown = watchdog.markShutdownStarted
   parentWatchdogReady = watchdog.ready.then(() => {
     parentWatchdogReady = undefined
