@@ -1,4 +1,5 @@
-import { app, session, type BrowserWindow } from 'electron'
+import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
+import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-control-lane'
 import { BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
@@ -10,6 +11,7 @@ import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/prox
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
+import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
   registerLazyPetWindowHandlers,
@@ -46,6 +48,7 @@ import { applyElectronProxySettings } from '../network/proxy-settings'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
@@ -134,7 +137,12 @@ export async function initializeBackendOwnedMainProcessReady(
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
   void startBackendTeamCapabilities(getProfileUserDataPath(), profile.profile)
-  await initializeBrowserClientHostId(profile.profileDirectory)
+  // The backend can serve paired layout writes before the primary window opens.
+  const windowListReady = appWindowList.initialize(profile.profileDirectory)
+  await Promise.all([initializeBrowserClientHostId(profile.profileDirectory), windowListReady])
+  if (quitTeardownStartGate.hasStarted()) {
+    return
+  }
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -197,7 +205,7 @@ export async function initializeBackendOwnedMainProcessReady(
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   readWindowRestore = windowHostBridge.readWindowRestore
-  const windowListReady = appWindowList.initialize(profile.profileDirectory)
+  const notifications = registerBackendNotifications(nativeSettings, backend)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
@@ -227,6 +235,7 @@ export async function initializeBackendOwnedMainProcessReady(
       setDesktopSettingsSnapshotHandler((next) => {
         nativeSettings.applySettings(next)
         hydrateKeybindings(next)
+        notifications.settingsReady()
         backendBrowser.onSettingsSnapshot(next)
         backendTrayAndQuit.onSettingsSnapshot(next)
       })
@@ -293,6 +302,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     nativeUiWrites.onConnectionChanged(connected)
+    notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
@@ -327,12 +337,14 @@ export async function initializeBackendOwnedMainProcessReady(
   const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
   const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
+  warmDesktopIdleMonitor(powerMonitor)
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
     clearDesktopCoreOwnerPendingBootOnCleanQuit({
       backendUnavailable: backend.getConnectionState().unavailable
     })
     setDesktopSettingsSnapshotHandler(null)
+    notifications.dispose()
     mainWindowLoadedDisposed = true
     currentBackendIncarnation = null
     setBackendMainWindowLoadedListener(null)
@@ -378,5 +390,6 @@ export async function initializeBackendOwnedMainProcessReady(
   if (mainWinResult.status === 'rejected') {
     throw mainWinResult.reason
   }
+  notifications.windowReady(mainWinResult.value)
   void windowHostBridge.restoreStartupWindows(mainWinResult.value, windowListReady)
 }

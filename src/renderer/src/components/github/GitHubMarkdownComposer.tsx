@@ -317,6 +317,7 @@ function GitHubRichMarkdownComposer({
   const toolbar = (
     <RichMarkdownToolbar
       editor={editor}
+      disabled={disabled}
       onToggleLink={openLinkEditor}
       onImagePick={openImagePicker}
     />

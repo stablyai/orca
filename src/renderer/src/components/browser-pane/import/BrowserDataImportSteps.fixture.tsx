@@ -2,14 +2,14 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ExportedFileRow, ExportNote, useBrowserImportFiles } from './BrowserDataImportFiles'
 import { fileSource, useBrowserDataImport } from './use-browser-data-import'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import type {
   BrowserImportGroup,
   BrowserImportSourceOption
 } from '@/lib/browser/cookies/browser-data-import-model'
 import { useBrowserImportSources } from './use-browser-import-sources'
-import { BrowserDataImportSourceSelect, DetectedProfiles } from './BrowserDataImportPicker'
+import { BrowserDataImportPicker, DetectedProfiles } from './BrowserDataImportPicker'
 import { ImportHeader, moveSourceFocus } from './BrowserImportLayout'
 import { SEEDED_BROWSERS, chrome, setupImportExample } from './browser-import-fixtures'
 
@@ -52,9 +52,9 @@ function Picker({ many = false }: { many?: boolean }) {
     ) : null
   const dialog = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    dialog.current
-      ?.querySelector<HTMLElement>('[data-import-focus]:enabled')
-      ?.focus({ preventScroll: true })
+    const target = dialog.current?.querySelector<HTMLElement>('[data-import-focus]:enabled')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest' })
   }, [source, group, locating])
   function back() {
     if (importer.progress?.active || files.busy) {
@@ -146,7 +146,7 @@ function Picker({ many = false }: { many?: boolean }) {
             }}
           />
         ) : (
-          <BrowserDataImportSourceSelect
+          <BrowserDataImportPicker
             sources={sources}
             initial={initial}
             disabled={files.busy}
