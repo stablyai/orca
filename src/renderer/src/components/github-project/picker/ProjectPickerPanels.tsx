@@ -80,13 +80,11 @@ export function ProjectPickerRow({
 
 export function ProjectViewPickStep({
   loading,
-  loadFailed,
   views,
   onPick,
   onBack
 }: {
   loading: boolean
-  loadFailed: boolean
   views: GitHubProjectViewSummary[]
   onPick: (view: GitHubProjectViewSummary) => void | Promise<void>
   onBack: () => void
@@ -114,11 +112,9 @@ export function ProjectViewPickStep({
             {t('auto.components.github.project.ProjectPicker.72a05c04a6', 'Loading views…')}
           </div>
         ) : views.length === 0 ? (
-          loadFailed ? null : (
-            <div className="px-2 py-2 text-xs text-muted-foreground">
-              {t('auto.components.github.project.ProjectPicker.9b36829267', 'No views found.')}
-            </div>
-          )
+          <div className="px-2 py-2 text-xs text-muted-foreground">
+            {t('auto.components.github.project.ProjectPicker.9b36829267', 'No views found.')}
+          </div>
         ) : (
           views.map((view) => <ProjectViewPickerRow key={view.id} view={view} onPick={onPick} />)
         )}

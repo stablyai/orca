@@ -78,7 +78,6 @@ export default function ProjectPicker({
   const [viewPickFor, setViewPickFor] = useState<ResolvedProjectSelection | null>(null)
   const [viewList, setViewList] = useState<GitHubProjectViewSummary[]>([])
   const [viewLoading, setViewLoading] = useState(false)
-  const [viewLoadFailed, setViewLoadFailed] = useState(false)
   // Only the newest view list may be shown.
   const viewRequestRef = useRef(0)
   const pasteRequestRef = useRef(0)
@@ -165,8 +164,8 @@ export default function ProjectPicker({
       const request = ++viewRequestRef.current
       setViewPickFor(selection)
       setViewList([])
-      setViewLoadFailed(false)
       setViewLoading(true)
+      let viewsLoaded = false
       try {
         const result = await listProjectViewsForRuntime(
           sourceTarget,
@@ -182,12 +181,13 @@ export default function ProjectPicker({
           return
         }
         if (!result.ok) {
-          setViewLoadFailed(true)
           toast.error(
             projectViewErrorMessage(result.error, { host: githubProjectHost(choice.host) })
           )
+          setViewPickFor(null)
           return
         }
+        viewsLoaded = true
         setViewList(result.views)
         const requestedView = result.views.find((view) => view.number === choice.viewNumber)
         if (requestedView) {
@@ -195,7 +195,6 @@ export default function ProjectPicker({
         }
       } catch (error) {
         if (mountedRef.current && request === viewRequestRef.current) {
-          setViewLoadFailed(true)
           toast.error(
             translate(
               'auto.components.github.project.ProjectPicker.44b2c6326b',
@@ -203,6 +202,9 @@ export default function ProjectPicker({
               { value0: readIpcErrorDetail(error) ?? errorMessage(error) }
             )
           )
+          if (!viewsLoaded) {
+            setViewPickFor(null)
+          }
         }
       } finally {
         if (mountedRef.current && request === viewRequestRef.current) {
@@ -304,7 +306,6 @@ export default function ProjectPicker({
         {viewPickFor ? (
           <ProjectViewPickStep
             loading={viewLoading}
-            loadFailed={viewLoadFailed}
             views={viewList}
             onPick={(view) => commitSelection({ ...viewPickFor, viewId: view.id })}
             onBack={resetPendingRequests}
