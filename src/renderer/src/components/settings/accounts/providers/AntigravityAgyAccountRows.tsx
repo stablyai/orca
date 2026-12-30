@@ -1,7 +1,7 @@
 import { AlertCircle, RefreshCw, Save } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { agyAccountSearchText, agyAccountView } from './antigravity-account-view'
+import { agyExpiredOn, agyAccountSearchText, agyAccountView } from './antigravity-account-view'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
@@ -68,10 +68,6 @@ export function AntigravityAgyAccountRows({
   const signInVerification = !adc && !signingIn ? (signIn?.verification ?? null) : null
   const signInAlert =
     !signInVerification && signIn?.alert ? <ActionError message={signIn.alert} /> : null
-  const expiredOn = (at: number) =>
-    t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
-      date: new Date(at).toLocaleDateString(locale)
-    })
   const saveCurrent = (
     <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => run('AddCurrent')}>
       <Save />
@@ -226,17 +222,7 @@ export function AntigravityAgyAccountRows({
       (expired
         ? t('accounts.antigravity.googleLogin', 'Google login')
         : t('accounts.antigravity.currentLogin', 'Current agy login'))
-    const problem = expired
-      ? {
-          lines: [
-            adc
-              ? t('accounts.antigravity.expiredUnused', 'Expired {{date}} · not saved', {
-                  date: new Date(currentExpiredAt).toLocaleDateString(locale)
-                })
-              : expiredOn(currentExpiredAt)
-          ]
-        }
-      : null
+    const problem = expired ? { lines: [agyExpiredOn(currentExpiredAt, locale, t, adc)] } : null
     const alert = currentError ?? (expired ? signInAlert : null)
     // Without a button to say it, the row itself says the login has expired.
     const expiry = problem && !(signIn && !adc) ? problem.lines[0] : null
@@ -326,7 +312,9 @@ export function AntigravityAgyAccountRows({
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
               adc={adc}
               expiredOn={
-                active && currentExpiredAt !== undefined ? expiredOn(currentExpiredAt) : null
+                active && currentExpiredAt !== undefined
+                  ? agyExpiredOn(currentExpiredAt, locale, t)
+                  : null
               }
               cardError={errorOn(account.id) ?? (active ? currentError : null)}
               signInAlert={signInAlert}
