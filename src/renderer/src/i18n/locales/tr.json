@@ -935,9 +935,9 @@
       "fileImported_one": "Dosyadan {{count}} çerez içe aktarıldı.",
       "fileImported_other": "Dosyadan {{count}} çerez içe aktarıldı.",
       "category": {
-        "passwords": "Kayıtlı parolalar",
+        "passwords": "Parolalar",
         "cookies": "Çerezler",
-        "history": "Tarama geçmişi",
+        "history": "Geçmiş",
         "extensions": "Uzantılar"
       },
       "completeTitle": "İçe aktarma tamamlandı",
@@ -948,20 +948,31 @@
       "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
-      "chromiumOnly": "Yalnızca Chromium tabanlı tarayıcılar",
       "fromFile": "Çerez dosyası…",
       "cancel": "İptal",
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
       "result": {
-        "passwordsCount_one": "{{count}} parola eklendi",
-        "passwordsCount_other": "{{count}} parola eklendi",
         "cookiesCount_one": "{{count}} çerez içe aktarıldı",
         "cookiesCount_other": "{{count}} çerez içe aktarıldı",
         "historyCount_one": "{{count}} sayfa içe aktarıldı",
         "historyCount_other": "{{count}} sayfa içe aktarıldı",
         "extensionsCount": "{{count}} uzantı yüklendi",
-        "extensionsAlready": "{{count}} uzantı zaten yüklü"
+        "extensionsAlready": "{{count}} uzantı zaten yüklü",
+        "sitesAdded_one": "{{count, number}} site eklendi",
+        "sitesAdded_other": "{{count, number}} site eklendi",
+        "pagesAdded_one": "{{count, number}} sayfa eklendi",
+        "pagesAdded_other": "{{count, number}} sayfa eklendi",
+        "cookiesFailed": "Çerezler içe aktarılamadı",
+        "passwordsFailed": "Parolalar içe aktarılamadı",
+        "historyFailed": "Geçmiş içe aktarılamadı",
+        "extensionsFailed": "Uzantılar yüklenemedi",
+        "partial": "Bazı öğeler içe aktarılamadı",
+        "notImported": "İçe aktarılmadı",
+        "retryLabel": "Yeniden dene · {{category}}",
+        "again": "Yeniden dene",
+        "added_other": "{{count, number}} eklendi",
+        "added_one": "{{count, number}} eklendi"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
@@ -977,7 +988,6 @@
       "actionShort": "İçe aktar",
       "completeSubtitle": "{{browser}} için özet",
       "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
-      "localProfilesOnly": "Yalnızca yerel profiller",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
@@ -1025,7 +1035,20 @@
         "manifestV2Unsupported": "Manifest V2 uzantıları artık desteklenmiyor",
         "onlyChromeWebStore": "Yalnızca Chrome Web Store uzantıları içe aktarılabilir",
         "turnedOff": "Tarayıcı uzantıları Ayarlar bölümünde kapalı.",
-        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin."
+        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin.",
+        "fromStore": "Chrome Web Mağazası’ndan",
+        "approval": "Onayınızla Chrome Web Mağazası’ndan",
+        "list": "Yüklenecek uzantılar",
+        "install_one": "{{count}} uzantı yüklensin mi?",
+        "install_other": "{{count}} uzantı yüklensin mi?",
+        "what": "Her uzantının Orca tarayıcısında yapabilecekleri",
+        "skip": "Uzantıları atla",
+        "installOnly": "Yükle",
+        "installAndImport": "Yükle ve içe aktar",
+        "changeTab": "Uzantıya tıkladığınızda geçerli sayfayı okuma ve değiştirme",
+        "readTab": "Uzantıya tıkladığınızda geçerli sayfayı okuma",
+        "available_other": "{{count}} kullanılabilir",
+        "available_one": "{{count}} kullanılabilir"
       },
       "historyNotFound": "{{browser}} içinde tarama geçmişi bulunamadı.",
       "historyPermissionDenied": "macOS, {{browser}} geçmişine erişimi reddetti. Sistem Ayarları bölümünden Orca’ya Tam Disk Erişimi verin.",
@@ -1043,6 +1066,7 @@
         "reading": "Profil kontrol ediliyor…",
         "pages_one": "Son ziyaret edilen {{count, number}} sayfa",
         "pages_other": "Son ziyaret edilen {{count, number}} sayfa",
+        "protected": "Parolalar ve çerezler bir klasörden okunamaz.",
         "notFound": "Profil bulunamadı. Bir profil klasörünü veya üst klasörünü seçin.",
         "tooMany": "Bu klasörde çok fazla öğe var. Tek bir profilin klasörünü seçin.",
         "unreadable": "Orca bu profili okuyamadı. İzinleri kontrol edin veya başka bir klasör deneyin.",
@@ -1075,6 +1099,7 @@
       },
       "files": {
         "failed": "Dosya içe aktarılamadı. Biçimi kontrol edip tekrar deneyin.",
+        "from": "{{file}} dosyasından",
         "invalid": "{{file}} dosyasında parola veya çerez yok.",
         "large": "Bu dışa aktarma dosyası çok büyük. Daha küçük bir dosya seçin.",
         "unavailable": "Bu dosya bu bilgisayarda içe aktarılamıyor.",
@@ -1087,9 +1112,24 @@
         "deleteJson": "{{file}} dosyasını şimdi silin. Dosyayı açan herkes oturum açma bilgilerinizi okuyabilir.",
         "warnJson": "{{file}} dosyasını açan herkes oturum açma bilgilerinizi okuyabilir. İçe aktardıktan sonra dosyayı silin.",
         "have": "Dışa aktardığınız bir dosya var mı?",
+        "needCsv": "{{browser}} parolaları için CSV olarak dışa aktarım gerekiyor.",
+        "needJson": "{{browser}} çerezleri için JSON dosyası gerekiyor.",
+        "another": "Başka bir dosya seç",
+        "add": "Dışa aktarılan dosya ekle",
         "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       },
+      "historyShared": "Orca’daki tüm tarayıcı profilleriniz tarafından paylaşılır",
+      "cookieDescription": "Site oturumları ve tercihleri",
+      "into": "Orca’daki {{destination}} profilinize",
       "another": "Başka bir tarayıcı",
+      "running": "{{browser}} tarayıcısından içe aktarılıyor",
+      "stopped": "İçe aktarma durduruldu",
+      "route": "{{name}} profilinden Orca’daki {{destination}} profiline",
+      "more": "Daha fazla içe aktar",
+      "stop": "Durdur",
+      "from": "{{browser}} tarayıcısından içe aktar",
+      "chooseSites": "En az bir site seçin.",
+      "chooseData": "İçe aktarılacak verileri seçin.",
       "kinds": {
         "passwords": "parolalar",
         "cookies": "çerezler",
@@ -1214,6 +1254,9 @@
         "insert": "Ekle",
         "codeBlock": "Kod bloğu",
         "math": "Matematik"
+      },
+      "tableCellCheckbox": {
+        "label": "Onay kutusunu değiştir"
       }
     },
     "markdownPreview": {
@@ -23628,7 +23671,7 @@
         "writeFailed": "Orca bu mesajı ajana iletemediği için mesaj gönderilmedi.",
         "cancelled": "Ajan işlemeye başlamadan önce bu mesaj geri çekildi.",
         "chatClosed": "Bu mesaj gönderilmeden önce sohbet kapandı.",
-        "hostRestarted": "Bu mesaj gönderilmeden önce Orca yeniden başlatıldı.",
+        "hostRestarted": "Bu mesaj gönderilmeden önce uygulama yeniden başlatıldı.",
         "notDelivered": "Bu mesaj iletilmedi.",
         "notDeliveredSendAgain": "Bu mesaj iletilmedi. Devam etmek için yeniden gönderin.",
         "commandRefused": "Bu komut çalışmadı.",
@@ -23857,10 +23900,15 @@
         "stoppedBeforeStart": "Elle durduruldu",
         "dismiss": "Kapat",
         "copyError": "Hatayı kopyala",
-        "orcaStopUpdate": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca bir güncelleme için yeniden başlatıldı.",
-        "orcaStopQuit": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca kapatıldı.",
-        "orcaStopCrash": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca beklenmedik biçimde durdu.",
-        "orcaStopRemote": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca durdu.",
+        "stopTitleUpdate": "Güncelleme için yeniden başlatıldı",
+        "stopTitleInterrupted": "Yanıt kesintiye uğradı",
+        "stopDetailRestarted": "Uygulama {{machine}} üzerinde yeniden başlatıldı.",
+        "stopTitleServerReboot": "Uzak sunucu yeniden başlatıldı",
+        "stopTitleReboot": "Bilgisayarınız yeniden başlatıldı",
+        "stopDetailStopped": "Uygulama {{machine}} üzerinde durdu.",
+        "stopDetailClosed": "Uygulama {{machine}} üzerinde kapatıldı.",
+        "stopDetail": "Bu yanıt {{machine}} üzerinde kesintiye uğradı.",
+        "stopDetailContinued": "Ajandan devam etmesi istendi.",
         "orcaStopCanContinue": "Bu konuşmada devam edebilirsiniz.",
         "orcaStopUnnamedServer": "uzak sunucu",
         "permissionDenied": "{{agent}} izin vermedi. Ayrıntıları görüntüleyin.",
@@ -23877,10 +23925,10 @@
         "forkedFrom": "Çatallandığı kaynak",
         "forkedFromUnknown": "Başka bir sohbetten çatallandı",
         "forkedFromSchedules": "Zamanlanmış görevler asıl sohbette kaldı.",
-        "restartContinued": "Orca, yeniden başlatmanın ardından ajandan devam etmesini istedi.",
-        "restartContinueRefused": "Orca yeniden başlatmanın ardından bu sohbeti sürdüremedi. Devam etmek için bir mesaj gönderin.",
-        "restartContinueUnconfirmed": "Orca yeniden başlatmanın ardından ajandan devam etmesini istedi ancak devam ettiğini doğrulayamadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
-        "restartNotConnected": "Orca yeniden başlatmanın ardından bu sohbete yeniden bağlanamadığı için ajandan devam etmesini istemedi.",
+        "restartContinued": "Yeniden başlatmanın ardından ajandan devam etmesi istendi.",
+        "restartContinueRefused": "Yeniden başlatmanın ardından bu sohbet sürdürülemedi. Devam etmek için bir mesaj gönderin.",
+        "restartContinueUnconfirmed": "Yeniden başlatmanın ardından bu ajandan devam etmesi istendi ancak devam ettiği doğrulanmadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
+        "restartNotConnected": "Yeniden başlatmanın ardından bu sohbete yeniden bağlanılamadığı için ajandan devam etmesi istenmedi.",
         "autoReviewDenied": "{{agent}} ajanının otomatik incelemesi işlemi reddetti: {{action}}",
         "autoReviewNoReason": "Gerekçe belirtilmedi.",
         "autoReviewApprove": "Bir kez onayla",
@@ -23890,10 +23938,8 @@
         "autoReviewApproveHint": "{{agent}} yalnızca bu işlemi bir kez daha deneyebilir. Bu deneme de incelemeden geçer.",
         "modelFallback": "Claude model değiştirdi: {{from}} → {{to}}.",
         "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt ajan durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
-        "dshSandboxKept": "Bu sohbet DeepSeek Harness korumalı alanı açıkken kaydedildi, bu nedenle komutlar ve dosya değişiklikleri korumalı alanda başlar. Tam erişim ile Orca, dışında çalışma isteklerini otomatik olarak onaylar. Korumalı alan olmadan çalışmak için yeni bir sohbet başlatın.",
+        "dshSandboxKept": "Bu sohbet DeepSeek Harness korumalı alanı açıkken kaydedildi, bu nedenle komutlar ve dosya değişiklikleri korumalı alanda başlar. Tam erişim ile dışında çalışma istekleri otomatik olarak onaylanır. Korumalı alan olmadan çalışmak için yeni bir sohbet başlatın.",
         "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
-        "orcaStopReboot": "Bu yanıt sürerken {{machine}} yeniden başlatıldı.",
-        "orcaStopRebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı.",
         "compactionTokens": "{{before}} → {{after}} token",
         "compactionTokensBefore": "{{before}} tokendan",
         "compactionTokensAfter": "şimdi {{after}} token",
@@ -25070,8 +25116,7 @@
         "orcaOrchestration": "İşi ayrı Orca çalışan ajanlarına dağıt ve sonuçları geri al: denetim, görev DAG'leri, soru-yanıt, karar kapıları ve ajanlar, worktree'ler veya dallar arasında paralel değişiklikler. Yanıt beklenmeyen devirler için `orca-cli` kullan."
       },
       "transcript": {
-        "imageFallback": "Görsel",
-        "viewedFile": "{{name}} görüntülendi"
+        "imageFallback": "Görsel"
       },
       "commandMarker": {
         "ran": "{{command}} çalıştırıldı"
@@ -25513,7 +25558,7 @@
         "notSignedInOnAccount": "{{account}} oturumu kapalı.",
         "notSignedInNextAccount": "{{account}} oturumu kapalı. Sonraki mesajınız {{nextAccount}} hesabından gönderilecek.",
         "notSignedInOnHost": "{{host}} üzerinde {{agent}} oturumu açık değil.",
-        "switchedAccountNotSignedIn": "Orca bu sohbeti “{{account}}” hesabına geçirdi ancak bu hesabın oturumu kapalı.",
+        "switchedAccountNotSignedIn": "Bu sohbet “{{account}}” hesabına geçti ancak bu hesabın oturumu kapalı.",
         "opensAntigravitySettings": "Ayarlar → Hesaplar → Antigravity bölümünü açar",
         "signIn": "Oturum aç",
         "signsInClaudeAccount": "Bu Claude hesabında oturum açar",
@@ -25537,7 +25582,7 @@
         "apiKeySaved": "Orca’da kayıtlı",
         "googleFound": "Bu ana bilgisayarda daha önce Google ile oturum açtınız",
         "askApiKeyEnvironment": "Bunun yerine ortamınızda bulunan Gemini API anahtarı kullanılsın mı?",
-        "askApiKeySaved": "Bunun yerine Orca’da kayıtlı Gemini API anahtarı kullanılsın mı?",
+        "askApiKeySaved": "Bunun yerine kayıtlı Gemini API anahtarınız kullanılsın mı?",
         "askGcloud": "Bunun yerine gcloud oturumunuz kullanılsın mı? Proje: {{project}}",
         "askGoogle": "Bunun yerine Google oturumunuz kullanılsın mı?",
         "noSubscription": "Bu Google hesabının Antigravity aboneliği yok.",
@@ -25924,7 +25969,6 @@
         "pause": "Duraklat",
         "noLength": "Notlar için uzunluğu bilinen bir video gerekir.",
         "videoControls": "Video denetimleri",
-        "videoNotLocal": "Video karelerine not ekleme, bu bilgisayardaki çalışma alanlarında bulunan videolarda çalışır; SSH sunucularında veya eşlenmiş sunucularda çalışmaz.",
         "zoomWhileAnnotating": "Notlar karenin tamamına eklenir",
         "seekValue": "{{time}} / {{duration}}",
         "movedToFrame": "{{time}} anındaki kare gösteriliyor.",
@@ -25937,8 +25981,6 @@
         "captureCovered": "Kareyi bir şey kapatıyor. Onu kenara çekip tekrar işaretle.",
         "capturing": "Bu kare yakalanıyor…",
         "notSeekable": "Notlar için ileri geri sarılabilen bir video gerekir.",
-        "videoNeedsDesktop": "Video karelerine not ekleme masaüstü uygulamasında çalışır.",
-        "videoAttached": "Eklenen videoların karelerine not eklenemez.",
         "openInEditorAddsNotes": "Düzenleyicide aç ve notları mesaja ekle",
         "copyNotes": "Notları kopyala",
         "notesCopied": "Notlar kopyalandı. Sil, notları mesaja eklemeden kapatır.",
@@ -26000,6 +26042,7 @@
         "remoteImageCopied": "URL kopyalandı",
         "copyRemoteImageUrl": "Görsel URL'sini kopyala",
         "loadRemoteImage": "Görseli yükle",
+        "loadingImage": "Görsel yükleniyor: {{name}}",
         "openRemoteImageInBrowser": "Tarayıcıda aç"
       },
       "steer": {
@@ -29834,7 +29877,6 @@
       "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} indiriliyor…",
       "installing": "Orca {{version}} kuruluyor…",
       "restarting": "Orca otomatik olarak yeniden başlayacak."
     },
@@ -34150,7 +34192,9 @@
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik.",
-      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin."
+      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin.",
+      "agentDisabledWithAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede kullanılabilir ajanlar: {{agents}}.",
+      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok."
     },
     "google": {
       "signInRun": {
@@ -37331,7 +37375,8 @@
     "workspacePortStopFailed": "Süreç durdurulamadı.",
     "workspacePortHostMismatch": "Bu bağlantı noktası, çalışma alanının çalıştığı ana makineden farklı bir ana makinede bulundu. Önce yeniden tarayın.",
     "workspacePortSshStopUnsupported": "SSH ana makinesindeki süreçleri durdurma henüz desteklenmiyor.",
-    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor."
+    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor.",
+    "gitLabJobTraceHeadOmitted": "[Önceki günlük çıktısı atlandı: bu iş günlüğü tamamen yüklenemeyecek kadar büyük.]"
   },
   "ports": {
     "relayedForwards": {
