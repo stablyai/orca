@@ -3,7 +3,7 @@ import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import type { LanguageImportMatch } from './language-import-resolvers'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ComposerPsr4Rule = {
   namespacePrefix: string

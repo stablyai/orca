@@ -371,9 +371,6 @@
       "offlineNamed": "{{device}} はオフラインです",
       "offline": "このページを表示しているコンピュータはオフラインです"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "ページに入力",
       "more": "その他",
@@ -5101,6 +5098,7 @@
       "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
     },
     "workerAutoClose": {
+      "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",
@@ -6252,8 +6250,6 @@
       "copyLinkFailed": "リンクのコピーに失敗しました",
       "copyTextFailed": "テキストのコピーに失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",
-      "linearSubIssueNotFound": "サブ Issue が見つかりません",
-      "loadLinearSubIssueFailed": "Linear サブ Issue の読み込みに失敗しました",
       "mergeFailed": "マージに失敗しました",
       "updateGitLabItemFailed": "GitLab 項目の更新に失敗しました",
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
@@ -7544,7 +7540,9 @@
       "workspace": "ワークスペース",
       "project": "プロジェクト",
       "agent": "Agent",
-      "computer": "コンピュータ"
+      "computer": "コンピュータ",
+      "none": "なし",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "グループ化",
@@ -7568,7 +7566,13 @@
       "idle": "アイドル",
       "results": "検索結果",
       "needYouCount_one": "{{count}} 件が確認待ち",
-      "needYouCount_other": "{{count}} 件が確認待ち"
+      "needYouCount_other": "{{count}} 件が確認待ち",
+      "recent": "最近",
+      "noPullRequest": "PR なし",
+      "limited": "制限中",
+      "stopped": "停止",
+      "finished": "終了",
+      "snoozed": "スヌーズ中"
     },
     "swipe": {
       "read": "既読",
@@ -7587,7 +7591,48 @@
       "computer": "コンピュータ",
       "allComputers": "すべてのコンピュータ",
       "show": "表示",
-      "workers": "ワーカー"
+      "workers": "ワーカー",
+      "projects": "プロジェクト",
+      "all": "すべて",
+      "backToFilter": "フィルターに戻る"
+    },
+    "threads": {
+      "woke": "再開",
+      "wokeFrom": "スヌーズから再開",
+      "snoozedUntil": "{{when}} までスヌーズ",
+      "caughtUpBody": "スヌーズしたスレッドは自動でここに戻ります。",
+      "done": "完了",
+      "sessionMissing": "この会話は Agent 履歴に残っていません。",
+      "reopenFailed": "スレッドを再度開けませんでした。",
+      "reopening": "再度開いています…",
+      "snoozeQuarterHour": "15 分",
+      "snoozeTomorrow": "明日",
+      "snoozeNextWeek": "来週",
+      "snooze": "スヌーズ",
+      "markNotDone": "未完了にする",
+      "markDone": "完了にする",
+      "changed": "スレッドが変更されました。もう一度お試しください。",
+      "deleteTitle": "スレッド「{{title}}」を削除しますか？",
+      "delete": "スレッドを削除",
+      "markedDone": "完了にしました",
+      "snoozeHour": "1 時間",
+      "snoozeThreeHours": "3 時間",
+      "snoozeEarly": "確認が必要なときや失敗したときは早めに戻ります。",
+      "notDone": "未完了",
+      "wake": "解除",
+      "wakeNow": "今すぐ解除",
+      "running": "実行中",
+      "stillRunning": "まだ実行中です。停止してからもう一度お試しください。",
+      "closeFailed": "スレッドのタブを閉じられませんでした。",
+      "failed": "スレッドを更新できませんでした。",
+      "undo": "元に戻す",
+      "back": "リストに戻しました",
+      "deleteClosed": "リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "deleteOpen": "タブを閉じ、実行中の Agent を停止し、リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "pickTime": "時刻を選択",
+      "snoozeTime": "時刻",
+      "pickLater": "現在より後の時刻を選択",
+      "snoozeUntil": "{{when}} までスヌーズ"
     }
   },
   "bots": {
@@ -10733,7 +10778,8 @@
     "emptyBody": "Agent を開始すると、そのスレッドがここに表示されます。",
     "segments": {
       "workspaces": "ワークスペース"
-    }
+    },
+    "filteredTitle": "このフィルターに一致するスレッドはありません"
   },
   "homeWorkspaces": {
     "groupByComputer": "コンピュータ",

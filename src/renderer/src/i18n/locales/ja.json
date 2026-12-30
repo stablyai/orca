@@ -595,6 +595,8 @@
         "unavailable": "ブラウザ ID が利用できません。"
       },
       "sitePermissions": {
+        "unsaved": "この変更は現在有効ですが、保存できませんでした。Orca を終了すると失われる可能性があります。",
+        "changeFailed": "この権限を変更できませんでした。もう一度お試しください。",
         "allow": "許可する",
         "block": "ブロック",
         "search": {
@@ -1041,7 +1043,8 @@
         "title": "確認",
         "running": "実行中のチャットまたはターミナルを閉じるとき",
         "chat": "チャットの削除",
-        "phone": "スマートフォンを削除するとき"
+        "phone": "スマートフォンを削除するとき",
+        "thread": "スレッドの削除"
       },
       "pages": {
         "folder": "ワークスペースフォルダー",
@@ -1089,7 +1092,8 @@
           "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
-          "nonOrca": "Orca 以外"
+          "nonOrca": "Orca 以外",
+          "thread": "スレッド"
         }
       },
       "cli": {
@@ -26091,6 +26095,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
         "badgeTooltip": "オーケストレーションワーカー",
         "keepOpen": "開いたままにする",
         "badge": "ワーカー",
@@ -26496,6 +26501,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "回答が届きませんでした。もう一度試すか、キャンセルして最初からやり直してください。"
+    },
     "googleCookieClear": {
       "signInKeyword": "ログイン",
       "unavailable": "選択したホストでは、このプロファイルでこの操作を利用できません。",
@@ -26960,11 +26968,8 @@
       "retry": "再試行",
       "done": "完了",
       "title": "閲覧データをインポート",
-      "subtitle": "内蔵ブラウザに取り込むデータを選択",
-      "fromLabel": "インポート元",
       "noBrowsers": "このデバイスに対応ブラウザが見つかりませんでした。",
       "detectingBrowsers": "インストール済みのブラウザを検索中…",
-      "fromFile": "Cookie ファイル…",
       "cancel": "キャンセル",
       "importing": "インポート中…",
       "submit": "インポート",
@@ -26999,8 +27004,6 @@
         "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
       },
       "actionShort": "インポート",
-      "completeSubtitle": "{{browser}} のインポート概要",
-      "completeSubtitleGeneric": "以下のインポート結果を確認してください",
       "status": {
         "success": "インポート済み",
         "warning": "警告付きでインポート済み",
@@ -36469,8 +36472,8 @@
       "itsMe": {
         "title": "Microsoft アカウントを接続",
         "why": "ボットが Teams であなたを認識できるように",
-        "which": "「It’s me」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
-        "again": "「It’s me」は 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
+        "which": "「Link Orca account」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
+        "again": "「Link Orca account」ボタンは 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
         "goBack": "Teams に戻って、もう一度依頼してください。",
         "done": "Microsoft アカウントを接続しました"
       },
@@ -37433,8 +37436,8 @@
     "finishedUnread": "Agent 完了 · 未読",
     "delete": "スレッドを削除",
     "deleteTitle": "スレッド「{{title}}」を削除しますか？",
-    "deleteClosed": "サイドバーからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
-    "deleteOpen": "ペインを閉じ、実行中の Agent を停止し、サイドバーからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+    "deleteClosed": "サイドバーから削除します。保存済みのセッションとファイルは残ります。",
+    "deleteOpen": "ペインを閉じて実行中の Agent を停止します。保存済みのセッションとファイルは残ります。",
     "changed": "スレッドが変更されました。もう一度お試しください。",
     "stopUnconfirmed": "Agent の停止を確認できませんでした。スレッドの削除をもう一度お試しください。",
     "closeError": "スレッドを閉じられませんでした。",
@@ -37443,8 +37446,9 @@
     "deleteCountMenu": "{{count}} 件のスレッドを削除",
     "deleteCount": "{{count}} 件のスレッドを削除",
     "deleteCountTitle": "{{count}} 件のスレッドを削除しますか？",
-    "deleteWorkspace": "すべてのタブを閉じ、実行中のタスクを停止し、未送信のメッセージを破棄します。保存済みのセッションは残ります。",
-    "filesKept": "ここで作成されたファイルは残ります。",
+    "deleteWorkspace": "タブを閉じて実行中のタスクを停止します。保存済みのセッションは残ります。",
+    "deleteWorkspaceUnknownDrafts": "タブを閉じ、実行中のタスクを停止し、未送信のメッセージを破棄します。保存済みのセッションは残ります。",
+    "filesKept": "ファイルは残ります。",
     "showFiles": "ファイルを表示",
     "filesStayOnHost": "{{hosts}} 上のファイルは残ります。",
     "doneError": "スレッドの状態を保存できませんでした。",

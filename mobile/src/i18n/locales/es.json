@@ -378,9 +378,6 @@
       "offlineNamed": "{{device}} está sin conexión",
       "offline": "El equipo que muestra esta página está sin conexión"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Escribir en la página",
       "more": "Más",
@@ -5233,6 +5230,7 @@
       "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea."
     },
     "workerAutoClose": {
+      "changeFailed": "No se pudo cambiar el cierre automático. Vuelve a intentarlo.",
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestación",
       "keepOpen": "Dejar abierto",
@@ -6516,8 +6514,6 @@
       "copyLinkFailed": "Error al copiar el enlace",
       "copyTextFailed": "Error al copiar el texto",
       "githubMergeConflicts": "GitHub informa conflictos de fusión. Abre en GitHub para continuar.",
-      "linearSubIssueNotFound": "Sub-issue no encontrado",
-      "loadLinearSubIssueFailed": "Error al cargar el sub-issue de Linear",
       "mergeFailed": "Error al fusionar",
       "updateGitLabItemFailed": "Error al actualizar el elemento de GitLab",
       "updateLinearIssueFailed": "Error al actualizar el issue de Linear",
@@ -7727,7 +7723,9 @@
       "workspace": "Espacio de trabajo",
       "project": "Proyecto",
       "agent": "Agente",
-      "computer": "Equipo"
+      "computer": "Equipo",
+      "none": "Ninguno",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Agrupar por",
@@ -7741,7 +7739,7 @@
       "needsYou": "Requieren tu atención",
       "failed": "Fallido",
       "working": "Trabajando",
-      "done": "Terminados",
+      "done": "Completados",
       "offline": "Sin conexión",
       "offlineSeenAgo": "Sin conexión · visto hace {{ago}}",
       "offlineSeenJustNow": "Sin conexión · visto ahora mismo",
@@ -7752,7 +7750,13 @@
       "results": "Resultados",
       "needYouCount_one": "{{count}} requiere tu atención",
       "needYouCount_many": "{{count}} requieren tu atención",
-      "needYouCount_other": "{{count}} requieren tu atención"
+      "needYouCount_other": "{{count}} requieren tu atención",
+      "recent": "Recientes",
+      "noPullRequest": "Sin pull request",
+      "limited": "Limitado",
+      "stopped": "Detenido",
+      "finished": "Terminados",
+      "snoozed": "Pospuestos"
     },
     "swipe": {
       "read": "Leído",
@@ -7771,7 +7775,48 @@
       "computer": "Equipo",
       "allComputers": "Todos los equipos",
       "show": "Mostrar",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Proyectos",
+      "all": "Todos",
+      "backToFilter": "Volver al filtro"
+    },
+    "threads": {
+      "woke": "Reactivado",
+      "wokeFrom": "Reactivado tras posponerlo",
+      "snoozedUntil": "Pospuesto hasta {{when}}",
+      "caughtUpBody": "Los hilos pospuestos vuelven aquí solos.",
+      "done": "Hecho",
+      "sessionMissing": "Esta conversación ya no está en el historial de agentes.",
+      "reopenFailed": "No se pudo reabrir el hilo.",
+      "reopening": "Reabriendo…",
+      "snoozeQuarterHour": "15 minutos",
+      "snoozeTomorrow": "Mañana",
+      "snoozeNextWeek": "La próxima semana",
+      "snooze": "Posponer",
+      "markNotDone": "Marcar como no hecho",
+      "markDone": "Marcar como hecho",
+      "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
+      "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
+      "delete": "Eliminar hilo",
+      "markedDone": "Marcado como hecho",
+      "snoozeHour": "1 hora",
+      "snoozeThreeHours": "3 horas",
+      "snoozeEarly": "Vuelve antes si te necesita o falla.",
+      "notDone": "No hecho",
+      "wake": "Reactivar",
+      "wakeNow": "Reactivar ahora",
+      "running": "En ejecución",
+      "stillRunning": "Sigue en ejecución. Inténtalo de nuevo cuando termine.",
+      "closeFailed": "No se pudo cerrar la pestaña del hilo.",
+      "failed": "No se pudo actualizar el hilo.",
+      "undo": "Deshacer",
+      "back": "De vuelta en tu lista",
+      "deleteClosed": "Se quitará el hilo de tu lista. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+      "deleteOpen": "Se cerrará su pestaña, se detendrá cualquier agente en ejecución y se quitará el hilo de tu lista. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+      "pickTime": "Elegir hora",
+      "snoozeTime": "Hora",
+      "pickLater": "Elige una hora posterior",
+      "snoozeUntil": "Posponer hasta {{when}}"
     }
   },
   "bots": {
@@ -10958,7 +11003,8 @@
     "emptyBody": "Inicia un agente y su hilo aparecerá aquí.",
     "segments": {
       "workspaces": "Espacios de trabajo"
-    }
+    },
+    "filteredTitle": "Ningún hilo coincide con estos filtros"
   },
   "homeWorkspaces": {
     "groupByComputer": "Equipo",

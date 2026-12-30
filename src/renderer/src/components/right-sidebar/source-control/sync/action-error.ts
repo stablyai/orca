@@ -1,11 +1,11 @@
 import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 
-export type AbortActionErrorKind = 'abort_merge' | 'abort_rebase'
-export type SourceControlActionErrorKind = RemoteOpKind | AbortActionErrorKind
-export type SourceControlRecoveryStatusEntry = Pick<GitStatusEntry, 'path' | 'status' | 'area'>
+type AbortActionErrorKind = 'abort_merge' | 'abort_rebase'
+type SourceControlActionErrorKind = RemoteOpKind | AbortActionErrorKind
+type SourceControlRecoveryStatusEntry = Pick<GitStatusEntry, 'path' | 'status' | 'area'>
 
-export const SOURCE_CONTROL_ACTION_ERROR_ENTRY_SNAPSHOT_LIMIT = 120
+const SOURCE_CONTROL_ACTION_ERROR_ENTRY_SNAPSHOT_LIMIT = 120
 
 export type SourceControlActionError = {
   kind: SourceControlActionErrorKind
@@ -19,7 +19,7 @@ export type SourceControlActionError = {
   sequence?: number
 }
 
-export type SourceControlRecoveryEntrySnapshot = {
+type SourceControlRecoveryEntrySnapshot = {
   entries: SourceControlRecoveryStatusEntry[]
   totalCount: number
 }

@@ -1,16 +1,12 @@
 import { useCallback, useState } from 'react'
-import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type {
-  Project,
-  ProjectHostSetup,
-  ProjectUpdateArgs
-} from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { getRepoKindLabel, isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { Project, ProjectHostSetup, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { getRepoKindLabel, isFolderRepo } from '#shared/repository/repo-kind'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 // oxfmt-ignore
-import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useShallow } from '@/store/shallow'
 import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { RepositoryHooksSection } from './hooks/RepositoryHooksSection'

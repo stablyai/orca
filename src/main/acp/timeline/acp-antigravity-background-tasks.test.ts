@@ -35,12 +35,18 @@ function createHarness(dialect: AcpDialect = ANTIGRAVITY_ACP_DIALECT) {
   return { translator, childWork, evidence, apply, update, blocks }
 }
 
-function expectCommandReport(h: ReturnType<typeof createHarness>, at: number, stop = false) {
+function expectCommandReport(
+  h: ReturnType<typeof createHarness>,
+  at: number,
+  id: string,
+  stop = false
+) {
   expect(h.translator.usageLimitWork(at)).toEqual({ command: true, schedule: false })
-  h.update(
+  const report = h.update(
     { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Test result' } },
     at + 100
   )
+  expect(report.find((event) => event.type === 'turn.open')).toMatchObject({ originCallIds: [id] })
   const end = stop
     ? h.translator.endAgentTurn(at + 200, 'cancelled', 'stop')
     : h.translator.endAgentTurn(at + 200)
@@ -358,7 +364,7 @@ describe('Antigravity in-turn background command handoff', () => {
     ])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
     expect(daemon.childWork.restated(later + 200)).toEqual([])
-    expectCommandReport(daemon, later + 200)
+    expectCommandReport(daemon, later + 200, 'call_daemon')
   })
 })
 
@@ -366,9 +372,11 @@ it.each([
   ['same', true],
   ['earlier', true],
   ['same', false],
-  ['earlier', false]
+  ['earlier', false],
+  ['expired', false],
+  ['late tick', false]
 ] as const)(
-  'keeps the %s-turn command through its report after quota with automatic continuation %s',
+  'keeps the %s-turn schedule and command reports after quota with automatic continuation %s',
   (when, autoContinue) => {
     const h = createHarness()
     h.translator.openPrompt('msg', 10)
@@ -392,7 +400,10 @@ it.each([
         title: 'schedule',
         kind: 'other',
         status: 'in_progress',
-        rawInput: { DurationSeconds: 600, IsDaemon: true }
+        rawInput:
+          when === 'late tick'
+            ? { CronExpression: '@every 4000s', IsDaemon: true }
+            : { DurationSeconds: 600, IsDaemon: true }
       },
       200
     )
@@ -425,7 +436,30 @@ it.each([
       )
     }
     expect(h.translator.usageLimitWork(500)).toEqual({ command: true, schedule: true })
-    h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
+    const elapsed = when === 'expired' || when === 'late tick' ? 4_000_000 : 0
+    if (elapsed) {
+      h.translator.ownership.tools.backgrounded.hasUnverified(elapsed)
+    }
+    h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'timer',
+        status: when === 'late tick' ? 'in_progress' : 'completed'
+      },
+      elapsed + 600
+    )
+    expect(h.translator.usageLimitWork(elapsed + 605)?.schedule).toBe(!elapsed)
+    const report = h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
+      elapsed + 610
+    )
+    expect(report.find((event) => event.type === 'turn.open')).toMatchObject({
+      originCallIds: ['timer']
+    })
+    if (elapsed) {
+      return
+    }
+    h.apply(h.translator.endAgentTurn(620), 620)
     expect(h.translator.usageLimitWork(700)?.command).toBe(true)
     if (autoContinue) {
       h.translator.openPrompt('reset', 20_000)
@@ -440,7 +474,7 @@ it.each([
       },
       4_000_100
     )
-    expectCommandReport(h, 4_000_200, when === 'same')
+    expectCommandReport(h, 4_000_200, 'cmd', when === 'same')
   }
 )
 

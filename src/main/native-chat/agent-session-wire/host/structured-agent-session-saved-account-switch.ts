@@ -13,13 +13,13 @@ import {
   boundPayload,
   PROVIDER_FRAME_PAYLOAD_LIMITS
 } from '../../agent-session-journal/item-lifecycle/journal-payload-bounds'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import {
   AGENT_ACCOUNT_SWITCH_FRAME_KIND,
   agentAccountSwitchText,
   type AgentAccountSwitchNotice
-} from '../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
-import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/native-chat/transcript/notices/agent-account-switch-notice'
+import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 type SwitchHost = Parameters<typeof releaseIdleChatsOnOtherAccount>[0] &
   Pick<StructuredAgentSessionHost, 'deps' | 'conversation' | 'currentWork'> & {

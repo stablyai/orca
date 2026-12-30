@@ -1,4 +1,4 @@
-import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import type { HeadlessTerminalBuffer } from './headless-terminal-snapshots'

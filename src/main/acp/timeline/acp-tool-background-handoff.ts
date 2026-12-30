@@ -40,6 +40,9 @@ export class AcpToolBackgroundHandoff {
   private readonly agentKills = new PendingAgentTaskKills()
   private awaitingCommandReport = false
   private awaitingScheduleReport = false
+  private readonly reports = new Set<string>()
+
+  reportCallIds = (): string[] => [...this.reports]
 
   /** Record the background task that continues a call closed as launched. */
   handoff(
@@ -212,6 +215,7 @@ export class AcpToolBackgroundHandoff {
     this.agentKills.reset()
     this.awaitingCommandReport = false
     this.awaitingScheduleReport = false
+    this.reports.clear()
   }
 
   /** A backgrounded call's later updates report its task instead of the closed call. */
@@ -242,6 +246,9 @@ export class AcpToolBackgroundHandoff {
         ? rawRunningId
         : false
     const runningPid = runningId && rawRunning ? rawRunning.pid : undefined
+    if (normalized.status === 'in_progress') {
+      this.noteReport(held ?? latched, dialect, normalized.toolCallId, 'working')
+    }
     if ((normalized.status !== 'completed' && normalized.status !== 'failed') || runningId) {
       if (latched && runningId) {
         return latched.update
@@ -283,20 +290,56 @@ export class AcpToolBackgroundHandoff {
       terminated = dialect.agentTaskKill?.isTermination(normalized, exitCode, output) === true
       return this.agentKills.take(terminated)
     })
-    // agy finishes the task before it starts the turn that reports the result.
     if (held) {
-      const command = running
-        ? held.command
-        : held.liveInTurn || held.update.fallbackKind === 'command'
-      if (command) {
-        this.awaitingCommandReport ||= !terminated
-      } else if (settled.state === 'done' && holdsSchedule(held, dialect.canOutliveFailedTurn)) {
-        this.awaitingScheduleReport = true
-      }
+      this.holdReport(held, dialect, settled.state, terminated)
     }
+    this.noteReport(held ?? latched, dialect, normalized.toolCallId, settled.state, terminated)
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
     this.settleTask(normalized.toolCallId, settled, running && held.liveInTurn)
     return settled
+  }
+
+  // Only active work can hold a switch. Late reports still need their origin.
+  private holdReport(
+    held: ActiveBackgroundedCall,
+    dialect: AcpDialect,
+    state: AcpBackgroundTaskUpdate['state'],
+    terminated: boolean
+  ) {
+    const command =
+      held.state === 'running'
+        ? held.command
+        : held.liveInTurn || held.update.fallbackKind === 'command'
+    if (command) {
+      this.awaitingCommandReport ||= !terminated
+    } else if (state === 'done' && holdsSchedule(held, dialect.canOutliveFailedTurn)) {
+      this.awaitingScheduleReport = true
+    }
+  }
+
+  private noteReport(
+    held: ActiveBackgroundedCall | SettledBackgroundedCall | undefined,
+    dialect: AcpDialect,
+    id: string,
+    state: AcpBackgroundTaskUpdate['state'],
+    terminated = false
+  ) {
+    if (!held || !dialect.inTurnBackgroundExecute) {
+      return
+    }
+    const command =
+      held.liveInTurn ||
+      (held.state === 'running' ? held.command : held.update.fallbackKind === 'command')
+    const name = held.state === 'running' ? held.name : held.update.fallbackLabel
+    if (
+      command
+        ? state !== 'working' && !terminated
+        : (state === 'done' || state === 'working') &&
+          name &&
+          dialect.canOutliveFailedTurn?.({ name })
+    ) {
+      this.reports.add(id)
+    }
   }
 
   /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */

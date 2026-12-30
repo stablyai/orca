@@ -259,7 +259,7 @@ export class AcpTimelineTranslator {
     }
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
     const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
-    this.agentTurns.commitWake(turn, events.length > 0)
+    this.agentTurns.commitWake(turn, events)
     this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting))
     const frame = { turn, at, standard, update, extension, join }

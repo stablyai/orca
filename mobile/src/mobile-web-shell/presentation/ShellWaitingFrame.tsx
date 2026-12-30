@@ -8,7 +8,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 // Ease in to hold opacity while the compositor catches up with the reported renderer paint; linear fade exposed two bare-surface frames.
-export const SHELL_PAGE_COVER_FADE_MS = 100
+const SHELL_PAGE_COVER_FADE_MS = 100
 
 export function shellOpeningLabel(route: BridgeInitRoute, t: Translate): string {
   return route.params?.[ITEM_ONLY_PARAM] === '1'
