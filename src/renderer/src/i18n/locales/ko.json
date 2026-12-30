@@ -26963,7 +26963,7 @@
       "completeTitle": "가져오기 완료",
       "retry": "다시 시도",
       "done": "완료",
-      "title": "브라우저에서 가져오기",
+      "title": "브라우저 데이터 가져오기",
       "subtitle": "내장 브라우저로 가져올 데이터를 선택하세요",
       "fromLabel": "가져오기 원본",
       "noBrowsers": "이 기기에서 지원되는 브라우저를 찾지 못했습니다.",
@@ -27058,12 +27058,35 @@
       "cookiesUndecryptable_one": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
       "passwordsUndecryptableCsvHint_one": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
       "detectFailed": "설치된 브라우저를 찾지 못했습니다.",
+      "unavailable": "이 프로필에서 가져올 수 있는 데이터가 없습니다.",
       "folder": {
-        "expired": "계속하려면 프로필 폴더를 다시 선택하세요."
+        "copyAddress": "{{address}} 복사",
+        "expired": "계속하려면 프로필 폴더를 다시 선택하세요.",
+        "profileFolder": "프로필 폴더",
+        "profilePath": "프로필 경로"
       },
       "files": {
         "expired": "계속하려면 내보낸 파일을 다시 선택하세요."
-      }
+      },
+      "another": "다른 브라우저",
+      "kinds": {
+        "passwords": "비밀번호",
+        "cookies": "쿠키",
+        "history": "방문 기록",
+        "extensions": "확장 프로그램"
+      },
+      "onComputer": "이 컴퓨터",
+      "moreProfiles": "외 {{count}}개",
+      "notListed": "목록에 없나요?",
+      "anotherDetail": "프로필 폴더에서 Zen, Thorium, LibreWolf 등 가져오기",
+      "chooseProfile": "프로필 {{count}}개 중 하나를 선택하세요.",
+      "profiles": "프로필",
+      "profileFolderHidden": "폴더 표시 안 됨",
+      "whichProfile": "어느 {{name}} 프로필인가요? 원하는 프로필에서",
+      "profileMatch": "주소를 여세요. {{field}} 항목이 {{folders}} 중 하나로 끝납니다.",
+      "back": "뒤로",
+      "profilesCount_other": "프로필 {{count}}개",
+      "profilesCount_one": "프로필 {{count}}개"
     },
     "passkey": {
       "notice": {
@@ -29667,6 +29690,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "로드 중…",
       "retry": "다시 시도",
       "find": "저장된 필터 검색",
       "noMatch": "일치하는 필터가 없습니다.",
