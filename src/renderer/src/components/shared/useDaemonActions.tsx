@@ -1,5 +1,5 @@
 // @protected-copy
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '../ui/button'
@@ -18,7 +18,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { runKillAllTerminalSurfaces } from './kill-all-terminal-surfaces'
 import { snapshotKillAllTerminalSurfaceIds } from '@/lib/workspace/ownership/kill-all-terminal-targets'
 
-import { notifyTerminalServiceRestarted } from './terminal-service-restarted'
+import { notifyTerminalServiceReachable } from './terminal-service-reachable'
 import { showKillAllTerminalSurfacesResult } from './kill-all-terminal-result'
 
 export type DaemonActionKind = 'restart' | 'killAll'
@@ -33,7 +33,13 @@ export type DaemonActionCallbacks = {
 
 type PendingConfirm =
   | DaemonActionKind
-  | { adoptedNonce: string; relay?: 'review' | 'confirm'; silent?: true }
+  | {
+      adoptedNonce: string
+      relay?: 'review' | 'confirm'
+      silent?: true
+      /** The silent service answered instead of being ended; Orca is connected to it again. */
+      answered?: true
+    }
   | null
 
 export type DaemonActionsApi = {
@@ -53,11 +59,16 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
   const [busyKind, setBusyKind] = useState<DaemonActionKind | null>(null)
   const [error, setError] = useState<string | null>(null)
   const mountedRef = useMountedRef()
+  const latestChoiceRef = useRef(0)
 
   const changePending = useCallback(
     (kind: PendingConfirm): void => {
       setError(null)
+      const choice = ++latestChoiceRef.current
       if (kind !== 'restart') {
+        if (kind === null && typeof pending === 'object' && pending?.answered) {
+          notifyTerminalServiceReachable()
+        }
         setPending(kind)
         return
       }
@@ -66,12 +77,12 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
         .confirmSilentRestart()
         .catch(() => null)
         .then((adoptedNonce) => {
-          if (mountedRef.current) {
+          if (mountedRef.current && choice === latestChoiceRef.current) {
             setPending(adoptedNonce ? { adoptedNonce, silent: true } : 'restart')
           }
         })
     },
-    [mountedRef]
+    [mountedRef, pending]
   )
 
   // Keep it open on failure so the same confirmation can retry in place.
@@ -110,7 +121,7 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
       const result = await window.api.pty.management.restart(approval?.adoptedNonce)
       terminalsRestarted = result.success || result.reason === 'relay-failed'
       if (terminalsRestarted) {
-        notifyTerminalServiceRestarted()
+        notifyTerminalServiceReachable()
       }
       if (result.success) {
         outcome = null
@@ -123,7 +134,11 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
             : translate('auto.components.shared.useDaemonActions.0e9da1b98e', 'Daemon restarted.')
         )
       } else if (result.reason === 'confirmation-required') {
-        next = { adoptedNonce: result.adoptedNonce, relay: approval?.relay ? 'confirm' : undefined }
+        next = {
+          adoptedNonce: result.adoptedNonce,
+          relay: approval?.relay ? 'confirm' : undefined,
+          answered: approval?.silent
+        }
         outcome = null
       } else if (result.reason === 'relay-failed') {
         next = { adoptedNonce: result.relayNonce, relay: 'review' }

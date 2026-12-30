@@ -156,6 +156,8 @@ export async function initDaemonPtyProvider(
       noteDaemonIncarnationLeasedAtInit(newSpawner, handle?.observedIdentity)
       // Overlap temporary and permanent leases so adoption never leaves a gap.
       await newAdapter.establishLifecycleLease()
+      // It answered after all, for example on the last probe before the start gave up.
+      clearSilentDaemon()
     } catch (error) {
       if (
         !options.onOnlyOlderDaemonsAdopted ||
