@@ -18,7 +18,7 @@ import type { DaemonServerOptions } from './daemon-server-options'
 import { answerDaemonControlRequest } from './daemon-control-request'
 import { answerProviderRequest } from './daemon-provider-requests'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type DaemonRelayServerOptions = {
   socketPath: string

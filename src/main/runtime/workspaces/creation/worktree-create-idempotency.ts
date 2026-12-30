@@ -1,6 +1,6 @@
 // Connection-migration and CLI timeout retries reuse clientMutationId to avoid duplicate workspaces.
 import { createHash } from 'node:crypto'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 
 // Exceed the 10-minute client create timeout with a 10-minute retry margin even after an early lost reply.
 export const WORKTREE_CREATE_RESULT_TTL_MS = 20 * 60_000
