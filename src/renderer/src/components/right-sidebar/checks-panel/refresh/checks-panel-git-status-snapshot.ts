@@ -2,7 +2,7 @@ import type { GitStatusEntry, GitUpstreamStatus } from '#shared/git/status/git-s
 import { preserveVerifiedDivergenceFields } from '#shared/git/remotes/git-upstream-status'
 import type { GitPushTarget } from '#shared/worktree/types'
 
-export type ChecksPanelGitStatusContextInput = {
+type ChecksPanelGitStatusContextInput = {
   repoId: string | null | undefined
   worktreeId: string | null | undefined
   worktreePath: string | null | undefined
@@ -29,12 +29,12 @@ export type ChecksPanelGitStatusSnapshot = {
   }
 }
 
-export type ChecksPanelGitStatusInputs = {
+type ChecksPanelGitStatusInputs = {
   hasUncommittedChanges: boolean | undefined
   remoteStatus: GitUpstreamStatus | undefined
 }
 
-export type ChecksPanelRefreshGitIdentitySnapshot =
+type ChecksPanelRefreshGitIdentitySnapshot =
   | {
       kind: 'missing'
     }

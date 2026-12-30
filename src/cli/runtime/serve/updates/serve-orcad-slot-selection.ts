@@ -31,6 +31,7 @@ import {
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
 import {
+  isGoingBack,
   reportAbandonedOrcadActivationIntent,
   reportInterruptedOrcadUpdate
 } from './serve-orcad-pending-intent'
@@ -83,7 +84,7 @@ async function recoverInterruptedActivation(
       const restored =
         (!baseOutranksActiveSlot(base, recordBefore) && recordBefore.activeAppVersion) ||
         base.appVersion
-      if (candidateAppVersion) {
+      if (candidateAppVersion && !isGoingBack(candidateAppVersion, restored)) {
         // A failed report must not keep the restored server down.
         await reportInterruptedOrcadUpdate(
           options.userDataPath,
