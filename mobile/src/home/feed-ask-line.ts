@@ -128,8 +128,9 @@ export function commandProgram(command: string): string | null {
       return program
     }
     // A variable, call operator or quoted path hid the program; a later part would name the wrong one.
-    // PowerShell's "$env:NAME=" only sets the stage.
-    if (/^(?!\$env:)(?:[&$]|.*"")/i.test(head)) {
+    // PowerShell's "$env:NAME=" only sets the stage, and after "NAME=$(cat" head is just an argument.
+    const leads = wrapped || part.trimStart().startsWith(head)
+    if (leads && /^(?!\$env:)(?:[&$]|.*"")/i.test(head)) {
       return null
     }
   }
