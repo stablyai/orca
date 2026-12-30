@@ -304,3 +304,30 @@ it('does not return a stale signedOut answer when a live session or login change
   listSessionsGate.resolve()
   expect(await probeDuringSwitch).toBe('unknown')
 })
+
+it('keeps independent sign-in answers when the saved account list is unreadable', async () => {
+  const { detectAntigravityChatAuth } = await import('./antigravity-chat-auth-detect')
+  using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+  using _locked = vi
+    .spyOn(selection.AGY_HOST_SELECTION, 'atLaunch')
+    .mockRejectedValue(new Error('vault locked'))
+  credentialPresence = 'present'
+  const result = await detectAntigravityChatAuth({
+    config: () => ({ method: 'oauth-personal' }),
+    launchEnv: async () => ({
+      HOME: tmpdir(),
+      USERPROFILE: tmpdir(),
+      GOOGLE_APPLICATION_CREDENTIALS: process.execPath,
+      GOOGLE_CLOUD_PROJECT: 'fixture'
+    }),
+    apiKeyStatus: async () => ({ saved: true, inEnvironment: false }),
+    agyGateway: async () => true
+  })
+  expect(result).toMatchObject({
+    googleSignIn: { personal: false },
+    apiKey: { available: true },
+    adc: { available: true },
+    gateway: { available: true }
+  })
+  expect(lastPresenceEnv).toBeUndefined()
+})
