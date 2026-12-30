@@ -28,6 +28,7 @@ export type FileRowState = Pick<
   MobileSourceControlState,
   | 'busyAction'
   | 'openDiffForFile'
+  | 'readDiffAhead'
   | 'resolveConflict'
   | 'moveFiles'
   | 'setDiscardTarget'
@@ -166,7 +167,11 @@ export function ChangeFileRow({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { busyAction, openDiffForFile, resolveConflict, moveFiles, setDiscardTarget } = state
+  const { busyAction, resolveConflict, moveFiles, setDiscardTarget } = state
+  const file =
+    item.area === undefined
+      ? null
+      : { kind: 'changes' as const, filePath: item.path, area: item.area }
   const rowBusy = busyAction === item.discardActionId || busyAction === item.resolveActionId
   const ioBusy = busyAction !== null
   const hasConflictActions = item.conflictResolutions.length > 0
@@ -263,11 +268,8 @@ export function ChangeFileRow({
             (detail || splitGitPath(item.path).folder) && styles.fileRowTwoLine,
             !item.canOpen && !hasConflictActions && styles.fileRowUnavailable
           ]}
-          onPress={guardPress(() => {
-            if (item.area !== undefined) {
-              openDiffForFile({ kind: 'changes', filePath: item.path, area: item.area })
-            }
-          })}
+          onPressIn={() => file && state.readDiffAhead(file)}
+          onPress={guardPress(() => file && state.openDiffForFile(file))}
           disabled={!item.canOpen || ioBusy}
           // An accessible row hides nested buttons from iOS VoiceOver; conflict rows cannot open anyway.
           accessible={!hasConflictActions}
@@ -312,9 +314,10 @@ export function BranchFileRow({
   state
 }: {
   entry: MobileBranchEntryView
-  state: Pick<FileRowState, 'busyAction' | 'openDiffForFile'>
+  state: Pick<FileRowState, 'busyAction' | 'openDiffForFile' | 'readDiffAhead'>
 }) {
   const t = useMobileTranslation()
+  const file = { kind: 'changes', filePath: entry.path, area: 'branch' } as const
   return (
     <GitFileRow
       status={entry.status}
@@ -324,9 +327,8 @@ export function BranchFileRow({
       removed={entry.removed}
       disabled={!entry.canOpen || state.busyAction !== null}
       dimmed={!entry.canOpen}
-      onPress={() =>
-        state.openDiffForFile({ kind: 'changes', filePath: entry.path, area: 'branch' })
-      }
+      onPressIn={() => state.readDiffAhead(file)}
+      onPress={() => state.openDiffForFile(file)}
       accessibilityLabel={t(
         'sourceControl.fileRows.openCommittedChange',
         'Open committed change {{path}}',
@@ -346,6 +348,7 @@ export function GitFileRow({
   disabled,
   dimmed = false,
   onPage = false,
+  onPressIn,
   onPress,
   accessibilityLabel,
   trailing
@@ -359,6 +362,7 @@ export function GitFileRow({
   dimmed?: boolean
   /** On a grouped page, so the row takes the page's colour. */
   onPage?: boolean
+  onPressIn?: () => void
   /** Omitted for a drawing that can't be pressed. */
   onPress?: () => void
   accessibilityLabel: string
@@ -375,6 +379,7 @@ export function GitFileRow({
         (oldPath || splitGitPath(path).folder) && styles.fileRowTwoLine,
         dimmed && styles.fileRowUnavailable
       ]}
+      onPressIn={onPressIn}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
