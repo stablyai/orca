@@ -1,9 +1,5 @@
-import { CircleAlert } from 'lucide-react-native'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
 
@@ -12,16 +8,12 @@ export function MobileAccountsLoadState({
   connState,
   hostName,
   error,
-  onRetry,
-  onReconnect,
-  onRepair
+  onRetry
 }: {
   connState: ConnectionState
   hostName: string
   error: string | null
   onRetry: () => void
-  onReconnect: (() => void) | null
-  onRepair: () => void
 }) {
   const t = useMobileTranslation()
   // A missing host never connects, so its error must not wait behind the connecting spinner.
@@ -30,24 +22,8 @@ export function MobileAccountsLoadState({
       <MobileLoadErrorState error={error} onRetry={connState === 'connected' ? onRetry : null} />
     )
   }
-  if (connState === 'auth-failed') {
-    return (
-      <MobileStateView
-        icon={CircleAlert}
-        title={t('components.hostCard.pairingInvalid', 'Pairing invalid')}
-        message={t(
-          'accounts.screen.pairingInvalidMessage',
-          'Re-pair this phone with your desktop to see its accounts.'
-        )}
-        action={{
-          label: t('components.authFailedBannerActions.repair', 'Re-pair'),
-          onPress: onRepair
-        }}
-      />
-    )
-  }
-  if (connState === 'disconnected' || connState === 'reconnecting') {
-    return <MobileOfflineState hostName={hostName} onReconnect={onReconnect} />
+  if (connState === 'auth-failed' || connState === 'disconnected' || connState === 'reconnecting') {
+    return <MobileOfflineState hostName={hostName} />
   }
   if (connState !== 'connected') {
     return (

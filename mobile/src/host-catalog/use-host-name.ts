@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { loadHosts, peekHosts } from '../host-catalog/host-store'
+import { loadHosts, peekHosts } from './host-store'
 
 /** The paired host's name, from the host list already read, else read once; empty for no host. */
-export function useMcpHostName(hostId: string): string {
+export function useHostName(hostId: string): string {
   const known = hostId ? peekHosts()?.find((host) => host.id === hostId)?.name : undefined
   const [loaded, setLoaded] = useState<{ id: string; name: string } | null>(null)
   useEffect(() => {

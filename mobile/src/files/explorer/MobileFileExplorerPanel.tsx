@@ -54,9 +54,9 @@ import { navigateToMobileFilePreview } from '../preview/mobile-file-preview-navi
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { NavBar, type NavBarScrollProps } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -221,8 +221,8 @@ export function MobileFileExplorerPanel(props: {
   const retryDirectory = useCallback(
     (relativePath: string) => {
       if (connState !== 'connected' && hostId) {
-        // The page cannot re-dial; the connected edge refetches every folder on screen.
-        void forceReconnect?.(hostId)
+        // The connected edge refetches every folder on screen.
+        void forceReconnect(hostId)
         return
       }
       void refreshDirectory(relativePath)
@@ -358,7 +358,7 @@ export function MobileFileExplorerPanel(props: {
   }
   const body =
     rootScreen !== 'data' && connState !== 'connected' && !waiting ? (
-      <MobileOfflineState onReconnect={rootRetry} />
+      <MobileOfflineState />
     ) : rootScreen === 'empty-error' ? (
       <MobileLoadErrorState
         error={

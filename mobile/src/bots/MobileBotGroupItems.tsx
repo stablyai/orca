@@ -13,9 +13,9 @@ import { GroupItemsDictationHost, type GroupItemsDictation } from './bot-group-i
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'

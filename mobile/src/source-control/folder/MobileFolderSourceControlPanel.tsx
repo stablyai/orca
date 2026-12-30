@@ -3,11 +3,8 @@ import { useFocusEffect } from 'expo-router'
 import { ScrollView, View } from 'react-native'
 import { GitBranch } from 'lucide-react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
@@ -126,7 +123,7 @@ export function MobileFolderSourceControlPanel({
   const body =
     // A connection still coming up shows loading; offline is for one that dropped or was refused.
     folder === undefined && (connState === 'disconnected' || connState === 'auth-failed') ? (
-      <MobileOfflineState onReconnect={retry} />
+      <MobileOfflineState />
     ) : folder === undefined && loadError ? (
       <MobileLoadErrorState error={loadError} onRetry={retry} />
     ) : folder === undefined ? (

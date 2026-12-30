@@ -7,11 +7,8 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { withFrontMatterAsCode } from '../markdown/mobile-markdown-front-matter'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { invalidAttachmentReply } from './mobile-chat-attachment-errors'

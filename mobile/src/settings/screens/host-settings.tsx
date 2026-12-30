@@ -205,7 +205,7 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
             leading={<RefreshCw size={18} color={colors.accentBlue} />}
             accent
             disabled={removing}
-            onPress={() => void clients.forceReconnect?.(id)}
+            onPress={() => void clients.forceReconnect(id)}
           />
         )}
         {host.profile && !disconnected ? (

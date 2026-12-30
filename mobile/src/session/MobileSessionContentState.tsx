@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CircleAlert, SquareTerminal } from 'lucide-react-native'
-import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -21,7 +22,6 @@ export function MobileSessionContentState({
   loading,
   creating,
   createError,
-  onReconnect,
   onRetryTabs,
   onNewTab
 }: {
@@ -32,7 +32,6 @@ export function MobileSessionContentState({
   loading: boolean
   creating: boolean
   createError: string
-  onReconnect: (() => void) | null
   onRetryTabs: () => void
   /** Opens the New tab sheet; the top bar has no + of its own. */
   onNewTab: () => void
@@ -55,9 +54,9 @@ export function MobileSessionContentState({
 
   if (connState === 'disconnected' || connState === 'reconnecting') {
     return lastTabs ? (
-      <OfflineUnderLastTabs hostName={hostName} lastTabs={lastTabs} onReconnect={onReconnect} />
+      <OfflineUnderLastTabs hostName={hostName} lastTabs={lastTabs} />
     ) : (
-      <MobileOfflineState hostName={hostName} onReconnect={onReconnect} />
+      <MobileOfflineState hostName={hostName} />
     )
   }
   if (connState !== 'connected') {
@@ -125,12 +124,10 @@ export function MobileSessionContentState({
 // The strip above is the last one the host accepted; the body says once when that was.
 function OfflineUnderLastTabs({
   hostName,
-  lastTabs,
-  onReconnect
+  lastTabs
 }: {
   hostName: string | null
   lastTabs: { hostId: string; worktreeId: string }
-  onReconnect: (() => void) | null
 }) {
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
@@ -145,7 +142,6 @@ function OfflineUnderLastTabs({
               time: formatOfflineAsOfTime(asOf, t, locale)
             })
       }
-      onReconnect={onReconnect}
     />
   )
 }

@@ -5,10 +5,8 @@ import {
 } from './item-detail/tasks-github-update-notice'
 import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { describeLoadError } from '../components/feedback/load-error-description'
-import {
-  MobileTasksOfflineBanner,
-  mobileTasksListShowsError
-} from './task-list/mobile-tasks-list-state'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
+import { mobileTasksListShowsError } from './task-list/mobile-tasks-list-state'
 import type { ConnectionPresentationModel } from './screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -203,7 +201,7 @@ export function MobileTasksLegacySurface({
             </View>
           ) : null}
 
-          <MobileTasksOfflineBanner model={screen} />
+          <RouteOfflineBanner hasData={screen.showsKeptRows} asOf={screen.rowsReadAt} live />
 
           {renderMobileTasksListSurface(
             boardScreen,

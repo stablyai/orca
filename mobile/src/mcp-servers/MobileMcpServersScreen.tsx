@@ -10,16 +10,10 @@ import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
-import {
-  HostOfflineBanner,
-  useHostOfflineBanner
-} from '../components/host-connection/HostOfflineBanner'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -46,7 +40,7 @@ import type { PhoneMcpServer } from './mcp-server-operations'
 import { useMcpServerActions } from './use-mcp-server-actions'
 import { useMcpServersData } from './use-mcp-servers-data'
 import { useMcpHostBotsEnabled } from './use-mcp-host-bots-enabled'
-import { useMcpHostName } from './use-mcp-host-name'
+import { useHostName } from '../host-catalog/use-host-name'
 
 export function MobileMcpServersScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -58,7 +52,7 @@ export function MobileMcpServersScreen() {
   const executionHost = useWorkspaceExecutionHost()
   const { client, state: connState, workspaceServer } = useWorkspaceClient(hostId)
   const online = connState === 'connected'
-  const pairedHostName = useMcpHostName(hostId)
+  const pairedHostName = useHostName(hostId)
   const hostName = workspaceServer?.name?.trim() || pairedHostName
   const forceReconnect = useForceReconnect()
   const { statusPending, statusReadable } = useHostProtocolGates()
@@ -110,34 +104,9 @@ export function MobileMcpServersScreen() {
   // A sheet opens only once the one before it has gone: iOS refuses a second presentation mid-close.
   const signInAfterAdd = useRef<PhoneMcpServer | null>(null)
 
-  const reconnect = useMemo(
-    () =>
-      hostId && !workspaceServer && forceReconnect
-        ? () => void forceReconnect(hostId)
-        : client
-          ? () => client.notifyForeground('focus')
-          : null,
-    [client, forceReconnect, hostId, workspaceServer]
+  const banner = (
+    <RouteOfflineBanner hasData={data.list !== null || adding} asOf={data.listUpdatedAt} live />
   )
-  const lastConnectedAt = client?.getLastConnectedAt() ?? null
-  const offlineBanner = useHostOfflineBanner({
-    client,
-    connState,
-    lastConnectedAt,
-    // Only a first connect that failed is sure: a resume or a brief drop reads as disconnected too.
-    outage: connState === 'disconnected' && lastConnectedAt === null,
-    forceReconnect: reconnect,
-    hasData: data.list !== null || adding,
-    asOf: data.listUpdatedAt
-  })
-  const banner = offlineBanner ? (
-    <HostOfflineBanner
-      hostName={hostName}
-      offline={offlineBanner.offline}
-      asOf={data.list !== null ? offlineBanner.asOf : null}
-      onRetry={offlineBanner.retry}
-    />
-  ) : null
 
   const onRefresh = useCallback(() => {
     if (!capable || !online || refreshing) {
@@ -172,7 +141,7 @@ export function MobileMcpServersScreen() {
     connectionInputs,
     t,
     showList ? undefined : hostId,
-    reconnect
+    () => void forceReconnect(hostId)
   )
   const list = (
     <McpPageFrame

@@ -52,8 +52,7 @@ type ControllerInput = {
   /** A line of the tapped file to scroll to once, e.g. from a review thread's "Open in diff". */
   initialLine?: number | null
   onOpenSession: () => void
-  /** Null on the page, where the shell owns the connection. */
-  onReconnect: ((hostId: string) => void | Promise<void>) | null
+  onReconnect: (hostId: string) => Promise<void>
 }
 
 export function useMobileDiffReviewController(input: ControllerInput) {

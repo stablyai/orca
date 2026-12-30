@@ -42,7 +42,7 @@ type InteractionInput = {
   sheets: ReviewSheetIntents
   loadReviewData: () => Promise<void>
   onOpenSession: () => void
-  onReconnect: ((hostId: string) => void | Promise<void>) | null
+  onReconnect: (hostId: string) => Promise<void>
 }
 
 export function useMobileDiffReviewInteractions(input: InteractionInput) {

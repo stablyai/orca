@@ -260,13 +260,7 @@ export function useHostScreenController({
       ),
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
-  // Rebuilds the connection where this document owns it; a page in the app shell can only nudge it.
-  const reconnect =
-    hostId && forceReconnectHost
-      ? () => void forceReconnectHost(hostId)
-      : client
-        ? () => client.notifyForeground('app-resume')
-        : null
+  const reconnect = () => void forceReconnectHost(hostId)
 
   return {
     actions,
@@ -284,7 +278,6 @@ export function useHostScreenController({
     displayWorktrees,
     embedded,
     floatingWorkspaceEnabled,
-    forceReconnectHost,
     hostCapabilities,
     hostDisplay,
     hostId,

@@ -4,7 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { loadHosts, peekHosts } from '../host-catalog/host-store'
-import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
+import { useHostClient } from '../transport/connection/host-client-hooks'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { classifyConnection, isConnectionOutage } from '../transport/connection/connection-health'
 import {
@@ -73,7 +73,6 @@ export function MobileAccountsScreen() {
 
   // Why: shared client per host.
   const { client, state: connState } = useHostClient(hostId)
-  const forceReconnect = useForceReconnect()
   const connectionInputs = useHostConnectionInputs(hostId)
   // Seed from the last host read so the subtitle is there on the first frame.
   const [hostName, setHostName] = useState(
@@ -107,9 +106,9 @@ export function MobileAccountsScreen() {
     connState,
     lastConnectedAt: connectionInputs.lastConnectedAt,
     outage: isConnectionOutage(classifyConnection({ state: connState, ...connectionInputs }, t)),
-    forceReconnect: hostId && forceReconnect ? () => void forceReconnect(hostId) : null,
     hasData: showsAccounts,
-    asOf: accounts.readAt
+    asOf: accounts.readAt,
+    live: true
   })
   // Accounts are added and signed in again on the computer, whose login the phone relays.
   const signIn = useAccountsScreenSignIn({
@@ -383,19 +382,10 @@ export function MobileAccountsScreen() {
             hostName={hostName}
             error={error}
             onRetry={() => void refresh()}
-            onReconnect={hostId && forceReconnect ? () => void forceReconnect(hostId) : null}
-            onRepair={() => router.push('/pair-scan')}
           />
         ) : (
           <>
-            {offlineBanner ? (
-              <HostOfflineBanner
-                hostName={hostName}
-                offline={offlineBanner.offline}
-                asOf={offlineBanner.asOf}
-                onRetry={offlineBanner.retry}
-              />
-            ) : null}
+            <HostOfflineBanner hostName={hostName} state={offlineBanner} />
             {renderProviderSection('claude')}
             {renderProviderSection('codex')}
             <ProviderAccountSections

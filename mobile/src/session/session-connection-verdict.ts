@@ -39,10 +39,18 @@ export function isSessionErrorVerdict(verdict: ConnectionVerdict): boolean {
   return isConnectionOutage(verdict) || verdict.kind === 'auth-failed'
 }
 
-/** Whether the header and composer offer a redial: only for outages a redial can heal. */
-export function sessionRetryAvailable(verdict: ConnectionVerdict, canReconnect: boolean): boolean {
-  // A refused pairing or Relay credential needs a re-pair, which no redial gives.
-  return canReconnect && isConnectionOutage(verdict) && verdict.relay !== 'credential-refused'
+/** Whether the header and composer offer a redial: for a link that is down and that a redial can heal. */
+export function sessionRetryAvailable(
+  verdict: ConnectionVerdict,
+  /** The paired computer's calmed state; a server behind it is never dialed from here. */
+  presentedPairedState: ConnectionState
+): boolean {
+  if (isConnectionOutage(verdict)) {
+    // A refused pairing or Relay credential needs a re-pair, which no redial gives.
+    return verdict.relay !== 'credential-refused'
+  }
+  // A link that stopped dialing comes back only when asked.
+  return verdict.kind === 'normal' && !verdict.dialing && presentedPairedState === 'disconnected'
 }
 
 /** The header's status line, or null while it shows the connected place label instead. */
@@ -70,7 +78,7 @@ export function sessionStatusLine(args: {
   }
   return {
     label: mobileSessionStatusLabel(args.presentedConnState, args.t),
-    withRetrySuffix: false
+    withRetrySuffix: args.retryShown
   }
 }
 
