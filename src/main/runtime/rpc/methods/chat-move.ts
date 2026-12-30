@@ -238,10 +238,8 @@ async function runStep(
       step.action === 'create'
         ? await create(ctx, host, step)
         : await targetAnswer(host, identity, step.action)
-    if (answer !== 'arrived') {
-      return { identity, answer }
-    }
-    const moved = host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
+    const moved =
+      answer === 'arrived' && host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
     if (!moved) {
       return { identity, answer }
     }
@@ -253,28 +251,23 @@ async function runStep(
   if (step.action === 'finish') {
     const saved = host.deps.store.chatMove(sessionId)
     const state = await finish(host, identity, step.answer)
-    if (state === 'released' && saved) {
-      if (step.retry) {
-        const next = await stopSource(
-          ctx,
-          host,
-          { ...identity, action: 'stop', targetSessionId: step.retry, confirm: false },
-          new AbortController().signal,
-          saved.cut
-        )
-        if ('reason' in next) {
-          const outcome =
-            !stopped.has(sessionId) && next.reason !== 'agent' && next.reason !== 'commands'
-              ? (await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')).outcome
-              : undefined
-          return { state, retryFailure: next.reason, outcome }
-        }
-        return { state, cut: saved.cut }
-      }
-      const { outcome } = await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')
-      return { state, outcome }
+    if (state !== 'released' || !saved) {
+      return { state }
     }
-    return { state }
+    const { cut } = saved
+    const goOn = async () => (await host.continueAfterMove(sessionId, cut ?? null, 'here')).outcome
+    if (!step.retry) {
+      return { state, outcome: await goOn() }
+    }
+    const stop = { ...identity, targetSessionId: step.retry, confirm: false }
+    const { signal } = new AbortController()
+    const next = await stopSource(ctx, host, { ...stop, action: 'stop' }, signal, cut)
+    if (!('reason' in next)) {
+      return { state, cut }
+    }
+    const { reason } = next
+    const waits = stopped.has(sessionId) || reason === 'agent' || reason === 'commands'
+    return { state, retryFailure: reason, outcome: waits ? undefined : await goOn() }
   }
   if (step.action === 'stop') {
     return stopSource(ctx, host, step, signal)
@@ -326,10 +319,6 @@ async function runStep(
     if (again.stopped) {
       held.cut = undefined
     }
-    if (held.ending) {
-      return { reason: 'cancelled' }
-    }
-    signal.throwIfAborted()
     return lock(ctx, host, step, held, signal)
   }
   return (held.locking = commit())

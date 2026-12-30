@@ -1,4 +1,7 @@
-import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import {
+  agentSessionRunPlacement,
+  relayedPlacementRootExited
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   ChatMoveCut,
@@ -202,7 +205,7 @@ async function agentGone(h: Context, id: string): Promise<boolean> {
   const exited =
     released === true ||
     run?.kind !== 'relayed' ||
-    run.rootExited ||
+    (after !== null && relayedPlacementRootExited(after, run)) ||
     (death?.kind === 'exit-observed' && death.ownerFence === run.fence)
   return (
     stopped &&
