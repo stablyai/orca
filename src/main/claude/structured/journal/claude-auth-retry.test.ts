@@ -280,7 +280,7 @@ it('replaces a Claude that refused a model only for a newer one, and once when t
   })
   const chat = { sessionId: 'chat', cwd: tmpdir() }
   const asks = (generation: string, version: string | null) =>
-    newer({ ...chat, generation, version })
+    newer.check({ ...chat, generation, version })
 
   expect(await asks('first', '2.1.270')).toBe(false)
   expect(await asks('first', '2.1.271')).toBe(false)
@@ -319,4 +319,27 @@ it('replaces a Claude that refused a model only for a newer one, and once when t
   expect(await asks('sixth', '2.1.340')).toBe(false)
   const launch = { command, prefixArgs: [], cwd: chat.cwd, env: {} }
   expect(await cliFlags.check(CLAUDE_EFFORT_FLAG, launch)).toBe('supported')
+  newer.dispose()
+})
+
+it('never answers with an expired version while a slow read runs', async () => {
+  let now = 0
+  const slow = Promise.withResolvers<string | null>()
+  const probe = vi.fn(async (): Promise<string | null> => '2.1.270')
+  const cliFlags = createClaudeCliFlagSupport({
+    probe,
+    keyOf: async (command) => command,
+    budgetMs: 10,
+    now: () => now
+  })
+  const launch = { command: '/nowhere/claude', cwd: tmpdir(), env: {} }
+  expect(await cliFlags.installed(launch)).toMatchObject({ version: '2.1.270' })
+  now += 10_001
+  probe.mockReturnValue(slow.promise)
+  expect(await cliFlags.installed(launch)).toMatchObject({ version: null })
+  slow.resolve('2.1.300')
+  await vi.waitFor(async () =>
+    expect(await cliFlags.installed(launch)).toMatchObject({ version: '2.1.300' })
+  )
+  expect(probe).toHaveBeenCalledTimes(2)
 })

@@ -339,21 +339,30 @@ export function createStructuredAgentSessionRestartResume(
     onDismissed: dismissals.onDismissed,
     continueAfterRestart,
     onAgentStarted: withdrawal.onAgentStarted,
-    continueAfterClaudeUpdate: (id, update, retry) =>
-      continueAfterClaudeUpdate(
+    continueAfterClaudeUpdate: (id, update, retry) => {
+      // No finish event tells of an update made outside Orca, which only a retry verifies.
+      const verified = update.then((result) => {
+        if (result.ok) {
+          deps.adapter.noteCliUpdated?.(id)
+        }
+        return result
+      })
+      void verified.catch(() => {})
+      return continueAfterClaudeUpdate(
         continuationHost,
         id,
         () =>
           isUsageLimitChatOpen(deps.store, id) &&
           deps.store.getRecord(id)?.provider === 'claude' &&
           !surfaces.childWorkOpen(id),
-        update,
+        verified,
         retry
       ).catch((error) => {
         if (!(error instanceof RestartContinuationSupersededError)) {
           deps.logger.warn('Claude update resume failed', { sessionId: id, scope: 'claude-update' })
         }
-      }),
+      })
+    },
     continueInterrupted: createInterruptedContinuation(continuationHost, readMarkers)
   }
 }

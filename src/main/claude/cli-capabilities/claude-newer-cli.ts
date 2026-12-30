@@ -15,18 +15,29 @@ export type RunningClaude = {
   cwd: string
 }
 
+export type NewerClaudeCheck = {
+  check: (running: RunningClaude) => Promise<boolean>
+  /** An update was verified, also one Orca did not run: earlier reads no longer count. */
+  noteUpdated: () => void
+  /** Stops following updates; call it once the chats that ask are closed. */
+  dispose: () => void
+}
+
 /** Whether a start now would run a newer Claude than the running one. When either version can't be
  *  read, yes for one agent per chat and program, so a refusal never restarts the same one again. */
 export function createNewerClaudeCheck(
   deps: ClaudeEnvDeps & {
     cliFlags: Pick<ClaudeCliFlagSupport, 'installed' | 'noteCliUpdateFinished'>
   }
-): (running: RunningClaude) => Promise<boolean> {
+): NewerClaudeCheck {
   const unread = new BoundedMap<string, { program: string; generation: string }>({ maxEntries: 64 })
-  onAgentCliUpdateFinished((agent) => {
+  const noteUpdated = () => {
+    unread.clear()
+    deps.cliFlags.noteCliUpdateFinished()
+  }
+  const dispose = onAgentCliUpdateFinished((agent) => {
     if (agent === 'claude') {
-      unread.clear()
-      deps.cliFlags.noteCliUpdateFinished()
+      noteUpdated()
     }
   })
   const installed = async (cwd: string) => {
@@ -38,7 +49,7 @@ export function createNewerClaudeCheck(
     const env = await claudeProbeEnvAsync(sources)
     return deps.cliFlags.installed({ command, prefixArgs, cwd, env })
   }
-  return async ({ sessionId, generation, version, cwd }) => {
+  const check = async ({ sessionId, generation, version, cwd }: RunningClaude) => {
     const next = await installed(cwd).catch(() => ({ program: '', version: null }))
     if (version && isValidAppVersion(version) && next.version) {
       return compareAppVersions(next.version, version) > 0
@@ -50,4 +61,5 @@ export function createNewerClaudeCheck(
     unread.set(sessionId, { program: next.program, generation })
     return true
   }
+  return { check, noteUpdated, dispose }
 }
