@@ -6644,43 +6644,17 @@
       "viewNumber": "Vue n° {{number}}",
       "viewOrder": "Ordre de la vue"
     },
-    "projectComments": {
-      "comments_many": "{{count}} commentaires",
-      "comments_one": "{{count}} commentaire",
-      "comments_other": "{{count}} commentaires",
-      "discussion": "Discussion",
-      "noComments": "Aucun commentaire.",
-      "resolvedCommentBy": "Commentaire de {{author}} résolu",
-      "resolvedThreadBy": "Fil de {{author}} résolu",
-      "show": "Afficher"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} n'a pas été ajouté à Orca. Ajoutez ce dépôt depuis l'application de bureau, puis actualisez la section Tâches sur mobile.",
-      "closeItem": "Fermer l'élément",
-      "copyGitHubLink": "Copier le lien GitHub",
       "copyRepository": "Copier le nom du dépôt",
-      "createWorkspace": "Créer un espace de travail",
       "draftIssue": "Issue en brouillon",
       "issue": "Issue",
-      "mergePullRequest": "Merger la pull request",
-      "mergeRepositoryRequirement": "Ce dépôt doit être ajouté à Orca pour effectuer le merge.",
       "openInGitHub": "Ouvrir dans GitHub",
-      "projectItem": "Élément du projet",
-      "projectSubtitle": "Projet GitHub · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Rouvrir l'élément",
       "repositoryNotInOrca": "Dépôt absent d'Orca",
-      "status": "Statut",
-      "type": "Type",
-      "workspaceCreationRequirement": "Les espaces de travail ne peuvent être créés qu'à partir d'issues et de pull requests GitHub.",
       "notInOrca": "Pas dans Orca",
       "cloneTo": "Cloner sur {{host}}",
       "chooseItsFolder": "Choisir son dossier…"
-    },
-    "projectMetadataEditors": {
-      "description": "Description",
-      "noDescription": "Aucune description.",
-      "title": "Titre"
     },
     "providerPickers": {
       "allRepositories": "Tous les dépôts",

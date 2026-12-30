@@ -6441,42 +6441,17 @@
       "newest": "Newest",
       "pullRequests": "Pull requests"
     },
-    "projectComments": {
-      "comments_one": "{{count}} comment",
-      "comments_other": "{{count}} comments",
-      "discussion": "Discussion",
-      "noComments": "No comments.",
-      "resolvedThreadBy": "Resolved thread by {{author}}",
-      "resolvedCommentBy": "Resolved comment by {{author}}",
-      "show": "Show"
-    },
     "projectDetailDrawer": {
       "repositoryNotInOrca": "Repository not in Orca",
       "addRepositoryFromDesktop": "{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.",
       "openInGitHub": "Open in GitHub",
       "copyRepository": "Copy repository",
-      "projectSubtitle": "GitHub Project · {{repository}}{{itemNumber}}",
-      "type": "Type",
       "pullRequest": "Pull request",
       "issue": "Issue",
       "draftIssue": "Draft issue",
-      "projectItem": "Project item",
-      "status": "Status",
-      "createWorkspace": "Create Workspace",
-      "workspaceCreationRequirement": "Workspaces can only be created from GitHub issues and pull requests.",
-      "copyGitHubLink": "Copy GitHub link",
-      "reopenItem": "Reopen item",
-      "closeItem": "Close item",
-      "mergePullRequest": "Merge pull request",
-      "mergeRepositoryRequirement": "Merge requires this repository in Orca.",
       "notInOrca": "Not in Orca",
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
-    },
-    "projectMetadataEditors": {
-      "title": "Title",
-      "description": "Description",
-      "noDescription": "No description."
     },
     "providerPickers": {
       "allRepositories": "All repositories",

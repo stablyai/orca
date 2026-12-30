@@ -6317,42 +6317,17 @@
       "viewNumber": "Görünüm #{{number}}",
       "viewOrder": "Görünüm sırası"
     },
-    "projectComments": {
-      "comments_one": "{{count}} yorum",
-      "comments_other": "{{count}} yorum",
-      "discussion": "Tartışma",
-      "noComments": "Yorum yok.",
-      "resolvedCommentBy": "Çözülmüş yorum · {{author}}",
-      "resolvedThreadBy": "Çözülmüş yorum dizisi · {{author}}",
-      "show": "Göster"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} Orca'ya eklenmemiş. Bu repository'yi masaüstü uygulamasından ekleyin, ardından mobilde Görevler bölümünü yenileyin.",
-      "closeItem": "Öğeyi kapat",
-      "copyGitHubLink": "GitHub bağlantısını kopyala",
       "copyRepository": "Repository'yi kopyala",
-      "createWorkspace": "Çalışma Alanı Oluştur",
       "draftIssue": "Taslak sorun",
       "issue": "Sorun",
-      "mergePullRequest": "Pull request'i merge et",
-      "mergeRepositoryRequirement": "Merge için bu repository'nin Orca'da olması gerekir.",
       "openInGitHub": "GitHub'da aç",
-      "projectItem": "Proje öğesi",
-      "projectSubtitle": "GitHub Projesi · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Öğeyi yeniden aç",
       "repositoryNotInOrca": "Repository Orca'da değil",
-      "status": "Durum",
-      "type": "Tür",
-      "workspaceCreationRequirement": "Çalışma alanları yalnızca GitHub sorunlarından ve pull request'lerinden oluşturulabilir.",
       "notInOrca": "Orca'da değil",
       "cloneTo": "{{host}} üzerine klonla",
       "chooseItsFolder": "Klasörünü seç…"
-    },
-    "projectMetadataEditors": {
-      "description": "Açıklama",
-      "noDescription": "Açıklama yok.",
-      "title": "Başlık"
     },
     "providerPickers": {
       "allRepositories": "Tüm repository'ler",

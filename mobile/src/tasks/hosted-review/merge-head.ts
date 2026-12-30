@@ -1,6 +1,6 @@
 import type { GitHubPRMergeMethodSettings } from '#shared/github/pull-requests/pull-request-types'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
-import type { HostedReviewItem, ProjectMergeStart } from '../mobile-tasks-project-workspace-types'
+import type { HostedReviewItem } from '../mobile-tasks-project-workspace-types'
 import { githubTaskKey } from '../item-detail/github-task-identity'
 
 /** The commit a merge is fenced to, and the methods its repository allows. `headSha` is missing only from a host too old to report it. */
@@ -22,13 +22,4 @@ export function itemMergeHead(
   const mergeMethodSettings =
     (loaded ? detail.mergeMethodSettings : undefined) ?? item.source.mergeMethodSettings
   return loaded || headSha ? { headSha, mergeMethodSettings } : null
-}
-
-/** The same for a board row, whose list names neither the commit nor the allowed merge methods. */
-export function projectRowMergeHead(
-  detail: DetailPayload | null
-): Omit<ProjectMergeStart, 'row'> | null {
-  return detail?.provider === 'github'
-    ? { headSha: detail.headSha, mergeMethodSettings: detail.mergeMethodSettings }
-    : null
 }

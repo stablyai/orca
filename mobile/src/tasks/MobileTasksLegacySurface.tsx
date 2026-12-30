@@ -48,7 +48,6 @@ import type { WorkspaceCreation } from './workspace-creation/use-workspace-creat
 import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
 import type { ProjectBoard } from './project-board/use-project-board'
 import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
-import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
 import { resolveGitHubPRMergeMethods } from '../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
@@ -110,6 +109,9 @@ export function MobileTasksLegacySurface({
         model={screen}
         workspaceCreation={workspaceCreation}
         sendToBot={sendToBot}
+        draft={projectRow.projectRowItem}
+        projectTitle={githubProjectTable?.project.title}
+        onDraftLeft={projectRow.closeProjectRow}
       >
         <SafeAreaView style={styles.container} edges={['top']}>
           {renderMobileTasksChrome(boardScreen, tabLists)}
@@ -241,12 +243,6 @@ export function MobileTasksLegacySurface({
         />
 
         {renderMobileTasksProjectMissingRepoDrawer(screen, projectRow, addProject)}
-
-        {renderMobileTasksProjectDetailDrawer(
-          projectRowSheet,
-          workspaceCreation.creatingKey,
-          sendToBot
-        )}
 
         {sendToBot.drawer}
 
