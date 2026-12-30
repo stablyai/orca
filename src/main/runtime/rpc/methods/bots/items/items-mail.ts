@@ -158,6 +158,18 @@ function mailIsFor({ changes }: BotItemMail): BotRequestAsker[] | undefined {
   return teammates.length > 0 && actsForOwner(people) ? [...people, { kind: 'unknown' }] : people
 }
 
+/** Someone who may only ask, as the mail names them. Whoever opened the asking turn is kept first: the
+ *  owner's own work names nobody. */
+function askerNamed(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  isFor: readonly BotRequestAsker[]
+): string | undefined {
+  const whom = whomByAccess(runtime, botId, isFor.slice(0, 1))
+  const name = whom.kind === 'person' && whom.name
+  return isAnother(whom) ? name || 'somebody who may only ask' : undefined
+}
+
 /** The chats' async questions the owner's answers in this write settle (bot-items-owner.ts). */
 function answeredChatQuestions(changes: BotItemMail['changes']): BotItemChatQuestion[] {
   return changes.flatMap(({ event }) => {
@@ -205,10 +217,7 @@ export async function sendBotItemMail(
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === owed.ownerBotId)
   const texts = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot ?? null))
   const isFor = mailIsFor(owed)
-  // Whoever opened the asking turn is kept first: the owner's own work gets no such line.
-  const whom = bot && isFor && whomByAccess(runtime, bot.id, isFor.slice(0, 1))
-  const named = whom?.kind === 'person' && whom.name
-  const worksFor = whom && isAnother(whom) ? named || 'somebody who may only ask' : undefined
+  const worksFor = bot && isFor && askerNamed(runtime, bot.id, isFor)
   const mail = botItemChangeMail(owed.changes, texts, worksFor)
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {
