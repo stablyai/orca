@@ -6082,7 +6082,7 @@
       "stageAll": "Tümünü stage et",
       "mergedCleanly": "Çakışma olmadan merge edildi",
       "unstageAll": "Tümünü stage'den çıkar",
-      "onThisBranch": "Bu branch'te: {{count}}",
+      "onThisBranchHeading": "Bu branch'te",
       "versusBase": "{{base}} ile karşılaştır"
     },
     "diff": {

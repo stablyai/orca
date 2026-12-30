@@ -6147,7 +6147,7 @@
       "stageAll": "すべてステージ",
       "mergedCleanly": "競合なくマージ済み",
       "unstageAll": "すべてのステージを解除",
-      "onThisBranch": "このブランチ {{count}}",
+      "onThisBranchHeading": "このブランチ",
       "versusBase": "{{base}} と比較"
     },
     "diff": {

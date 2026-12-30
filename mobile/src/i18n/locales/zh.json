@@ -6078,7 +6078,7 @@
       "stageAll": "全部暂存",
       "mergedCleanly": "已无冲突合并",
       "unstageAll": "全部取消暂存",
-      "onThisBranch": "此分支上 {{count}}",
+      "onThisBranchHeading": "此分支上",
       "versusBase": "对比 {{base}}"
     },
     "diff": {
