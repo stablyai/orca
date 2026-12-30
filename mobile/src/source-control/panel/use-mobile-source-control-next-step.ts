@@ -184,10 +184,7 @@ export function useMobileSourceControlNextStep({
           return buildReviewConflictsPrompt({
             prNumber: readyPr.pr.number,
             provider,
-            baseRef:
-              readyPr.pr.conflictSummary?.baseRef ??
-              (provider === 'gitlab' ? readyPr.pr.baseRefName : null) ??
-              null,
+            baseRef: readyPr.pr.conflictSummary?.baseRef ?? readyPr.pr.baseRefName ?? null,
             baseRemote: readyPr.pr.conflictSummary?.baseRemote,
             files: readyPr.pr.conflictSummary?.files ?? [],
             worktreeId

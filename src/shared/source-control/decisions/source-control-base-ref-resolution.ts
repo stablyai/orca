@@ -3,10 +3,7 @@ import type { GitUpstreamStatus } from '../../git/status/git-status-types'
 import type { HostedReviewInfo } from '../hosted-review/hosted-review-contracts'
 
 /** The branch's PR or MR, as far as choosing a base needs it. */
-export type SourceControlReviewBase = Pick<HostedReviewInfo, 'state' | 'baseRefName'> & {
-  /** The remote a GitHub PR's base lives on, where the caller checks it. */
-  baseRemote?: string
-}
+export type SourceControlReviewBase = Pick<HostedReviewInfo, 'state' | 'baseRefName'>
 
 /** A workspace opened on an existing branch saves that branch as its base; nothing is ahead of itself. */
 export function worktreeBaseRefForBranch(

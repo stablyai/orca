@@ -46,6 +46,6 @@ export function useReviewCompareTarget({
   )
   return {
     target: compareTarget,
-    key: `${compareAgainstUpstream}\0${baseReview?.baseRefName ?? ''}\0${baseReview?.baseRemote ?? ''}`
+    key: `${compareAgainstUpstream}\0${baseReview?.baseRefName ?? ''}`
   }
 }

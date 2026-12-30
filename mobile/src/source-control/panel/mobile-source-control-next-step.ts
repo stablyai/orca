@@ -177,7 +177,10 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
     case 'merge_blocked':
       return mergeButton(args, step.kind === 'merge')
     case 'merged':
-      return { kind: 'merged', baseRef: args.pr?.baseRefName || null }
+      return {
+        kind: 'merged',
+        baseRef: args.pr?.baseRefName || args.prDetails?.item.baseRefName || null
+      }
   }
 }
 
