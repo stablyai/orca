@@ -12,7 +12,6 @@ import { pressedStyle, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
-import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import {
   isForkedChatTab,
   isPathTitle,
@@ -29,22 +28,6 @@ export function sessionTitleTabMark(
     <MobileBotAvatar avatar={botAvatar} size={16} />
   ) : (
     <MobileSessionTabMark row={row} size={16} />
-  )
-}
-
-function useSwipeTitle(
-  row: MobileSessionTabSummary | undefined,
-  botAvatar?: MobileBotAvatarSource
-) {
-  const worker = useMobileWorkerLabelPlace(
-    botAvatar && row?.tab.type === 'agent-session' ? row.tab : undefined
-  )
-  return (
-    row && {
-      title: row.title,
-      forked: isForkedChatTab(row.tab),
-      leading: sessionTitleTabMark(row, worker ? undefined : botAvatar)
-    }
   )
 }
 
@@ -95,9 +78,13 @@ export function MobileSessionTitleBlock({
       </Text>
     </>
   )
-  const previous = useSwipeTitle(swipe?.previous, swipeBotAvatar)
-  const next = useSwipeTitle(swipe?.next, swipeBotAvatar)
-  const layers = [previous, { title, forked, leading }, next]
+  const side = (row: MobileSessionTabSummary | undefined) =>
+    row && {
+      title: row.title,
+      forked: isForkedChatTab(row.tab),
+      leading: sessionTitleTabMark(row, swipeBotAvatar)
+    }
+  const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
   // A button's label replaces the text in it, so whichever holds the outage names it too.
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (

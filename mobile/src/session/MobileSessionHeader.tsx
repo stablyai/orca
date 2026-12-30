@@ -234,7 +234,7 @@ export function MobileSessionHeader({
       ref={titleRef}
       title={active.title}
       forked={isForkedChatTab(active.tab)}
-      leading={sessionTitleTabMark(active, workerLabel ? undefined : routeBot?.avatar)}
+      leading={sessionTitleTabMark(active, routeBot?.avatar)}
       swipeBotAvatar={routeBot?.avatar}
       subtitle={tabSubtitle}
       status={connectionIssue ? statusDot : null}
