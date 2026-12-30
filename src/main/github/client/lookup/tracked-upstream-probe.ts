@@ -8,7 +8,7 @@ import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-a
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
-import { isConfirmedNonGitHostDirectory } from '../../repositories/local-git-config-signature-files'
+import { isNonGitHostDirectory } from '../../repositories/local-git-config-signature'
 import {
   TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
   getTrackedUpstreamRoute,
@@ -58,7 +58,7 @@ export async function probeTrackedUpstreamSnapshot(
   if (
     route.signed &&
     startingGitConfigSignature === undefined &&
-    isConfirmedNonGitHostDirectory(repoPath)
+    (await isNonGitHostDirectory({ repoPath, connectionId: null }))
   ) {
     return {
       expiresAt: 0,

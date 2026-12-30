@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import {
   resolveGitMetadataPath,
@@ -25,55 +25,22 @@ export function hasRelocatingGitEnv(env: NodeJS.ProcessEnv = process.env): boole
   return RELOCATING_GIT_ENV_KEYS.some((key) => Boolean(env[key]))
 }
 
-async function inspectGitDirectoryCandidate(
-  dirPath: string
-): Promise<'valid' | 'invalid' | 'unknown'> {
-  try {
-    const headStat = await stat(path.join(dirPath, 'HEAD'))
-    if (!headStat.isFile()) {
-      return 'invalid'
-    }
-  } catch (error) {
-    return isDefinitiveAbsence(error) ? 'invalid' : 'unknown'
-  }
-  const probe = async (name: string): Promise<'dir' | 'file' | 'absent' | 'unknown'> => {
-    try {
-      const entry = await stat(path.join(dirPath, name))
-      if (entry.isDirectory()) {
-        return 'dir'
-      }
-      if (entry.isFile()) {
-        return 'file'
-      }
-      return 'absent'
-    } catch (error) {
-      return isDefinitiveAbsence(error) ? 'absent' : 'unknown'
-    }
-  }
-  const [objects, commonDir, refs, reftable] = await Promise.all([
-    probe('objects'),
-    probe('commondir'),
-    probe('refs'),
-    probe('reftable')
-  ])
-  const hasObjects = objects === 'dir' || commonDir === 'file'
-  const hasRefs = refs === 'dir' || reftable === 'dir' || commonDir === 'file'
-  if (hasObjects && hasRefs) {
-    return 'valid'
-  }
-  if (
-    objects === 'unknown' ||
-    commonDir === 'unknown' ||
-    refs === 'unknown' ||
-    reftable === 'unknown'
-  ) {
-    return 'unknown'
-  }
-  return 'invalid'
-}
-
 export async function isValidGitDirectory(dirPath: string): Promise<boolean> {
-  return (await inspectGitDirectoryCandidate(dirPath)) === 'valid'
+  const headStat = await stat(path.join(dirPath, 'HEAD')).catch(() => null)
+  if (!headStat?.isFile()) {
+    return false
+  }
+  const [objectsStat, commonDirStat, refsStat, reftableStat] = await Promise.all([
+    stat(path.join(dirPath, 'objects')).catch(() => null),
+    stat(path.join(dirPath, 'commondir')).catch(() => null),
+    stat(path.join(dirPath, 'refs')).catch(() => null),
+    stat(path.join(dirPath, 'reftable')).catch(() => null)
+  ])
+  const hasObjects = Boolean(objectsStat?.isDirectory() || commonDirStat?.isFile())
+  const hasRefs = Boolean(
+    refsStat?.isDirectory() || reftableStat?.isDirectory() || commonDirStat?.isFile()
+  )
+  return hasObjects && hasRefs
 }
 
 export async function resolveGitDir(
@@ -104,38 +71,26 @@ export async function readBranchNamedDetached(
   return head.trim() === 'ref: refs/heads/(detached)' ? '(detached)' : null
 }
 
-type EnclosingGitDirLocation = {
-  worktreeRoot: string
-  gitDir: string
-  commonDir: string
-}
-
-type EnclosingGitDirInspection =
-  | { status: 'found'; location: EnclosingGitDirLocation }
-  | { status: 'not-a-repo' }
-  | { status: 'unknown' }
-
 /**
  * Walk up from `startPath`'s physical path to locate an enclosing checkout or bare repository.
- * Distinguishes a proven walk to the filesystem root with no `.git` (`not-a-repo`) from
- * inconclusive outcomes (`unknown`: relocating env, permission/I/O error, broken `.git`, or depth cap).
+ * Stops immediately (returning null) on a broken `.git` marker so an outer repo is never misattributed.
  */
-export async function inspectEnclosingGitDir(
+export async function findEnclosingGitDir(
   startPath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<EnclosingGitDirInspection> {
+): Promise<{ worktreeRoot: string; gitDir: string; commonDir: string } | null> {
   if (hasRelocatingGitEnv()) {
-    return { status: 'unknown' }
+    return null
   }
   const hostStart = resolveWorktreeHostPath(startPath, options)
   if (!hostStart) {
-    return { status: 'unknown' }
+    return null
   }
   let current: string
   try {
     current = await realpath(hostStart)
   } catch {
-    return { status: 'unknown' }
+    return null
   }
   for (let depth = 0; depth < 64; depth += 1) {
     const dotGitPath = path.join(current, '.git')
@@ -144,79 +99,82 @@ export async function inspectEnclosingGitDir(
       dotGitStat = await stat(dotGitPath)
     } catch (error) {
       if (!isDefinitiveAbsence(error)) {
-        return { status: 'unknown' }
+        return null
       }
     }
     if (dotGitStat) {
+      let gitDir: string | null = null
       if (dotGitStat.isDirectory()) {
-        const candidate = await inspectGitDirectoryCandidate(dotGitPath)
-        if (candidate === 'valid') {
-          try {
-            const commonDir = await resolveGitCommonDir(dotGitPath)
-            return {
-              status: 'found',
-              location: { worktreeRoot: current, gitDir: dotGitPath, commonDir }
-            }
-          } catch {
-            return { status: 'unknown' }
-          }
-        }
-        if (candidate === 'unknown') {
-          return { status: 'unknown' }
-        }
-        // Git ignores a non-repository `.git` directory (e.g. an empty `.git` folder) and keeps walking up.
+        gitDir = dotGitPath
       } else if (dotGitStat.isFile()) {
-        let gitDir: string | null = null
         try {
           const marker = parseGitdirMarkerPayload(await readFile(dotGitPath, 'utf-8'))
           gitDir = marker ? (resolveGitMetadataPath(current, marker, options) ?? null) : null
         } catch {
-          return { status: 'unknown' }
+          return null
         }
-        if (!gitDir || (await inspectGitDirectoryCandidate(gitDir)) !== 'valid') {
-          return { status: 'unknown' }
-        }
-        try {
-          const commonDir = await resolveGitCommonDir(gitDir)
-          return { status: 'found', location: { worktreeRoot: current, gitDir, commonDir } }
-        } catch {
-          return { status: 'unknown' }
-        }
-      } else {
-        return { status: 'unknown' }
+      }
+      if (!gitDir || !(await isValidGitDirectory(gitDir))) {
+        return null
+      }
+      try {
+        const commonDir = await resolveGitCommonDir(gitDir)
+        return { worktreeRoot: current, gitDir, commonDir }
+      } catch {
+        return null
       }
     }
-    const bareCandidate = await inspectGitDirectoryCandidate(current)
-    if (bareCandidate === 'valid') {
+    if (await isValidGitDirectory(current)) {
       try {
         const commonDir = await resolveGitCommonDir(current)
-        return { status: 'found', location: { worktreeRoot: current, gitDir: current, commonDir } }
+        return { worktreeRoot: current, gitDir: current, commonDir }
       } catch {
-        return { status: 'unknown' }
+        return null
       }
-    }
-    if (bareCandidate === 'unknown') {
-      return { status: 'unknown' }
     }
     const parent = path.dirname(current)
     if (parent === current) {
-      return { status: 'not-a-repo' }
+      break
     }
     current = parent
   }
-  return { status: 'unknown' }
+  return null
 }
 
-/**
- * Walk up from `startPath`'s physical path to locate an enclosing checkout or bare repository.
- * Stops immediately (returning null) on a broken `.git` marker so an outer repo is never misattributed.
- */
-export async function findEnclosingGitDir(
-  startPath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<EnclosingGitDirLocation | null> {
-  const inspection = await inspectEnclosingGitDir(startPath, options)
-  return inspection.status === 'found' ? inspection.location : null
+/** True only when no folder up to the filesystem root holds a `.git` or, like a bare repository, a `HEAD`. */
+export async function isProvenOutsideGitRepository(startPath: string): Promise<boolean> {
+  if (hasRelocatingGitEnv()) {
+    return false
+  }
+  try {
+    let current = await realpath(startPath)
+    while (
+      (await isAbsent(path.join(current, '.git'))) &&
+      (await isAbsent(path.join(current, 'HEAD')))
+    ) {
+      const parent = path.dirname(current)
+      if (parent === current) {
+        return true
+      }
+      current = parent
+    }
+  } catch {
+    // An unreadable folder proves nothing.
+  }
+  return false
+}
+
+async function isAbsent(entryPath: string): Promise<boolean> {
+  try {
+    // Not stat: the HEAD of an unborn branch can be a symlink without a target.
+    await lstat(entryPath)
+    return false
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return true
+    }
+    throw error
+  }
 }
 
 /** Linked worktrees name their shared object store in `commondir`; a main gitdir is its own. */

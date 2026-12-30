@@ -2,7 +2,7 @@
 // previously spawned uncached `git remote get-url` and `git remote -v` processes on every call even
 // when `.git/config` was unchanged.
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -177,13 +177,6 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(upstream).toBeNull()
     expect(totalSpawns).toBe(0)
 
-    // An empty non-repository `.git` directory in an ancestor (like a stray ~/.git folder) is ignored by Git too.
-    const nestedDir = join(plainDir, 'nested-empty-dotgit')
-    await mkdir(join(nestedDir, '.git'), { recursive: true })
-    await expect(getRemoteUrl(nestedDir)).resolves.toBeNull()
-    await expect(listCachedRemoteNames(nestedDir, null)).resolves.toBeNull()
-    expect(totalSpawns).toBe(0)
-
     execFileSync('git', ['init', '--quiet', plainDir])
     git(plainDir, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
     await expect(readRemoteUrl({ repoPath: plainDir }, 'origin')).resolves.toBe(
@@ -191,4 +184,19 @@ describe('signed remote URL and stand-in probe caching', () => {
     )
     expect(totalSpawns).toBeGreaterThan(0)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'still asks Git about a repository whose HEAD is a symlink to an unborn branch',
+    async () => {
+      const repoPath = await createRepo()
+      git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
+      await rm(join(repoPath, '.git', 'HEAD'))
+      await symlink('refs/heads/unborn', join(repoPath, '.git', 'HEAD'))
+
+      await expect(readRemoteUrl({ repoPath }, 'origin')).resolves.toBe(
+        'https://github.com/stablyai/orca.git\n'
+      )
+      await expect(listCachedRemoteNames(repoPath, null)).resolves.toEqual(['origin'])
+    }
+  )
 })
