@@ -95,7 +95,7 @@ export function useAppSessionPersistence(): void {
       waitForWriteHold: moveInRehydrator.waitForWriteHold,
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
       onReady: (controls) => {
-        flushPendingSessionWrite = controls.flushNow
+        flushPendingSessionWrite = controls.flushNowOrThrow
         registerSessionWriteFlush(controls.flushNowOrThrow, controls.resendUnkept)
         resumeAfterHold = controls.resumeAfterHold
         runHydration = controls.runHydration
@@ -162,11 +162,15 @@ export function useAppSessionPersistence(): void {
       isPairedWebClientWindow() ? undefined : () => showShutdownCheckpointFailureToast('reload')
     )
     const reportNativeUnloadFailure = (): void => showShutdownCheckpointFailureToast('reload')
+    const abortShutdownCheckpoint = (): void => {
+      shutdownCheckpoint.abortAfterCheckpointFailure()
+      shutdownCheckpointPersist.abandonAttempt()
+    }
     window.addEventListener(ORCA_NATIVE_UNLOAD_FAILED_EVENT, reportNativeUnloadFailure)
     window.addEventListener('beforeunload', persistBeforeUnload)
     window.addEventListener(
       ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-      shutdownCheckpoint.abortAfterCheckpointFailure
+      abortShutdownCheckpoint
     )
     window.addEventListener(ORCA_APP_RESTART_ABORTED_EVENT, shutdownCheckpoint.abandonAttempt)
     window.addEventListener(
@@ -179,7 +183,7 @@ export function useAppSessionPersistence(): void {
       window.removeEventListener('beforeunload', persistBeforeUnload)
       window.removeEventListener(
         ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-        shutdownCheckpoint.abortAfterCheckpointFailure
+        abortShutdownCheckpoint
       )
       window.removeEventListener(ORCA_APP_RESTART_ABORTED_EVENT, shutdownCheckpoint.abandonAttempt)
       window.removeEventListener(

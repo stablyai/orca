@@ -237,21 +237,18 @@ export function beginDesktopCoreShutdown(
   const pendingDisabledAutomationPersistence = core.pendingDisabledPluginAutomationPersistence
   core.pendingDisabledPluginAutomationPersistence = null
   const pureClientPartitions = runtime?.parts.layout.remoteServerLayouts.partitions
-  const pureClientOverlayFlush = pureClientPartitions
-    ? pureClientPartitions
-        .ready()
-        .then(() => pureClientPartitions.overlay.flushPendingOrThrow())
-        .catch((error) => {
-          console.error('[persistence] Failed to flush pure-client desktop overlay:', error)
-        })
-    : Promise.resolve()
   const finalSaves = Promise.all([
     paneGridFlush,
     paintLedgerSave,
     removalQuiescence,
     pendingDisabledAutomationPersistence?.catch(() => {}),
     profileCheckpoint.catch(() => {}),
-    pureClientOverlayFlush,
+    pureClientPartitions
+      ?.ready()
+      .then(() => pureClientPartitions.overlay.flushPendingOrThrow())
+      .catch((error) =>
+        console.error('[persistence] Failed to flush pure-client desktop overlay:', error)
+      ),
     finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)

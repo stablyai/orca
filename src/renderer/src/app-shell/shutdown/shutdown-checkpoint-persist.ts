@@ -25,7 +25,7 @@ export type ShutdownCheckpointPersistDeps = {
   isDegradableShutdownInProgress: () => boolean
   stageBeforeUnloadSync: (args: ShutdownCheckpointStageArgs) => void
   collectPureClientOverlays?: () => {
-    readonly entries: PureClientOverlayUnloadEntry[]
+    readonly entries: readonly PureClientOverlayUnloadEntry[]
     readonly rollback: () => void
   }
 }
@@ -40,7 +40,9 @@ export function createShutdownCheckpointPersist(
   deps: ShutdownCheckpointPersistDeps
 ): ShutdownCheckpointPersist {
   let fullStagingFailedOnPriorAttempt = false
+  let pendingOverlayRollback: (() => void) | null = null
   const run = (): void => {
+    pendingOverlayRollback = null
     const shouldCaptureSession = deps.shouldCaptureSession()
     if (shouldCaptureSession) {
       deps.captureTerminalBuffers()
@@ -57,13 +59,9 @@ export function createShutdownCheckpointPersist(
     // Dirty drafts exist only in the full snapshot and must never be traded for an update.
     const canDegradeToDurableSession = (): boolean =>
       deps.isDegradableShutdownInProgress() && !deps.hasDirtyOpenFiles()
-    const emptyOverlayUnload: {
-      readonly entries: PureClientOverlayUnloadEntry[]
-      readonly rollback: () => void
-    } = { entries: [], rollback: () => {} }
     const overlayUnload = shouldCaptureSession
       ? (deps.collectPureClientOverlays ?? collectPureClientOverlayUnloadPatches)()
-      : emptyOverlayUnload
+      : { entries: [] as const, rollback: () => {} }
     const withOverlays = (
       sessions: WorkspaceSessionHostSnapshot[],
       ui: Partial<PersistedUIState>
@@ -114,11 +112,14 @@ export function createShutdownCheckpointPersist(
       }
     }
     fullStagingFailedOnPriorAttempt = false
+    pendingOverlayRollback = overlayUnload.entries.length > 0 ? overlayUnload.rollback : null
   }
   return {
     run,
     abandonAttempt: () => {
       fullStagingFailedOnPriorAttempt = false
+      pendingOverlayRollback?.()
+      pendingOverlayRollback = null
     }
   }
 }

@@ -8,9 +8,13 @@ import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
-import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import {
+  setFrameDrawnServerWorkspaces,
+  setPureClientPartitionFrozen
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
+import { installFrozenPureClientOverlayOwner } from './pure-client-overlay-flush'
 
 const ENV = 'env-returned'
 const WS = 'repo::/away'
@@ -25,7 +29,13 @@ const typed: PersistedOpenFile = {
 const group = { id: 'group', worktreeId: WS, activeTabId: null, tabOrder: [] }
 const closed = { fileId: 'a', filePath: typed.filePath, content: 'typed', draft: typed }
 
+const cleanups: (() => void)[] = []
+
 afterEach(() => {
+  for (const stop of cleanups.splice(0)) {
+    stop()
+  }
+  setPureClientPartitionFrozen(ENV, false)
   useAppStore.setState(useAppStore.getInitialState(), true)
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
   setFrameDrawnServerWorkspaces(ENV, new Set())
@@ -46,7 +56,10 @@ function openWindow(kept: PersistedOpenFile[]) {
     addEventListener: () => {},
     removeEventListener: () => {}
   })
+  useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+  cleanups.push(installFrozenPureClientOverlayOwner(useAppStore))
   const controller = createPureClientFreezeController(ENV, useAppStore.getState)
+  cleanups.push(() => controller.close(false))
   const draws = (groups: (typeof group)[] | undefined, hasFile: boolean): void => {
     setFrameDrawnServerWorkspaces(ENV, new Set(groups ? [WS] : []))
     useAppStore.setState({

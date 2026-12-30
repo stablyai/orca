@@ -203,12 +203,9 @@ export class RemoteServerPureClientPartitions {
 
   readDesktopOverlay = (envId: string) => this.overlay.getMerged(envId)
 
-  isAcceptingDesktopOverlay(envId: string): boolean {
-    return (
-      !this.verifiedNonPureEnvs.has(envId) &&
-      (this.activePureEnvs.has(envId) || this.isKnownPureOrFrozen(envId))
-    )
-  }
+  isAcceptingDesktopOverlay = (envId: string): boolean =>
+    !this.verifiedNonPureEnvs.has(envId) &&
+    (this.activePureEnvs.has(envId) || this.isKnownPureOrFrozen(envId))
 
   applyDesktopOverlayPatch(
     envId: string,

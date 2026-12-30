@@ -23,6 +23,8 @@ import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-
 import { publicRuntimeEnvironment } from '../../../rpc/testing/paired-runtime-environment-test-fixture'
 import { createTestStore } from '../../../../store/testing/app-store-test-fixture'
 import { installServerLayoutFrames } from '../server-layout-frames'
+import { installFrozenPureClientOverlayOwner } from '../pure-client-overlay-flush'
+import { setPureClientPartitionFrozen } from '../../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { applyWebSessionTabsSnapshotWithContext } from '../../../web-session-tabs-sync/snapshots/apply-snapshot'
 
 export const ENV = 'web-env-1'
@@ -293,12 +295,15 @@ export function createServerHarness(mocks: { owners: Map<string, string> }) {
       return store
     },
     install: (store: TestStore): void => {
+      store.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+      installs.push(installFrozenPureClientOverlayOwner(store))
       installs.push(installServerLayoutFrames(store))
     },
     uninstallAll: (): void => {
       for (const uninstall of installs.splice(0)) {
         uninstall()
       }
+      setPureClientPartitionFrozen(ENV, false)
     }
   }
 }

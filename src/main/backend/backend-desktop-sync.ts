@@ -12,10 +12,10 @@ import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-con
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import {
   createRendererShutdownCheckpointService,
+  createShutdownCheckpointPureClientPartitions,
   type RendererShutdownCapture,
   type ShutdownCheckpointResult
 } from '../core-desktop/renderer-shutdown-checkpoint-service'
-import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import type { RegisterBackendDesktopStateIpcOptions } from './backend-desktop-state-ipc-registration'
 import { syncBackendWindowSettings } from './backend-window-settings-ipc-registration'
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
@@ -41,18 +41,7 @@ export function installBackendDesktopSync(
       hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
       runtimeRehydration: windowOwnership.runtimeRehydration
     },
-    {
-      isRuntimePartitionFrozen: (hostId) => remoteServerLayouts.isRuntimePartitionFrozen(hostId),
-      stageDesktopOverlayPatch: (environmentId, windowKey, patch) => {
-        if (!remoteServerLayouts.partitions.isAcceptingDesktopOverlay(environmentId)) {
-          return false
-        }
-        applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, windowKey, patch)
-        return true
-      },
-      ready: () => remoteServerLayouts.partitions.ready(),
-      flushPendingOverlayOrThrow: () => remoteServerLayouts.partitions.overlay.flushPendingOrThrow()
-    }
+    createShutdownCheckpointPureClientPartitions(remoteServerLayouts)
   )
   registrar.handle(
     BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,

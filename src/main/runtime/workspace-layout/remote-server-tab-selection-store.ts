@@ -130,6 +130,12 @@ export class RemoteServerTabSelectionStore {
     this.file.remove(environmentId)
   }
 
+  flushPendingOrThrow(): void {
+    if (this.file.hasPendingWrite()) {
+      this.file.flushOrThrow()
+    }
+  }
+
   dispose(): void {
     this.file.dispose()
   }

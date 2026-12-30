@@ -27,6 +27,8 @@ import { applyRemoteDesktopOverlayPatch } from '../../../../src/main/runtime/wor
 import { RemoteServerPureClientPartitions } from '../../../../src/main/runtime/workspace-layout/remote-server-pure-client-partitions'
 import { RemoteServerWindowFanout } from '../../../../src/main/runtime/workspace-layout/remote-server-window-fanout'
 import { installServerLayoutFrames } from '@/runtime/workspace-layout/server/server-layout-frames'
+import { installFrozenPureClientOverlayOwner } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
+import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   mirrorSnapshot,
   runtimeEnvironment,
@@ -274,6 +276,7 @@ beforeEach(async () => {
   partitions = new RemoteServerPureClientPartitions()
   shares = {}
   saved = getDefaultWorkspaceSession()
+  const freezeListeners = new Set<(e: { environmentId: string; frozen: boolean }) => void>()
   partitions.initialize(profileDir, {
     getLiveWindowKeys: () => [
       MAIN_WINDOW_KEY,
@@ -282,7 +285,9 @@ beforeEach(async () => {
     readStoredSession: () => saved,
     onHandBackToStore: (_hostId, session) => {
       saved = session
-    }
+    },
+    onFreezeChanged: (environmentId, frozen) =>
+      freezeListeners.forEach((fn) => fn({ environmentId, frozen }))
   })
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
@@ -326,7 +331,13 @@ beforeEach(async () => {
           applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, patch)
         },
         setPureClientFrozen: async (_env: string, frozen: boolean) =>
-          partitions.setHandoverSettled(ENV, frozen, snapshotMapFromRemoteCache(cache))
+          partitions.setHandoverSettled(ENV, frozen, snapshotMapFromRemoteCache(cache)),
+        onPureClientFrozenChanged: (
+          cb: (e: { environmentId: string; frozen: boolean }) => void
+        ) => {
+          freezeListeners.add(cb)
+          return () => freezeListeners.delete(cb)
+        }
       }
     },
     dispatchEvent: () => true,
@@ -339,6 +350,7 @@ beforeEach(async () => {
   hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
   registerSessionWriteFlush(async () => {})
   useAppStore.setState({
+    workspaceSessionReady: true,
     hydrationSucceeded: true,
     repos: [
       {
@@ -354,7 +366,13 @@ beforeEach(async () => {
     runtimeEnvironments: [runtimeEnvironment(ENV, 'r1', 1)],
     runtimeEnvironmentCatalogHydrated: true
   })
-  uninstall = installServerLayoutFrames(useAppStore)
+  const stopOwner = installFrozenPureClientOverlayOwner(useAppStore)
+  const stopFrames = installServerLayoutFrames(useAppStore)
+  uninstall = () => {
+    stopFrames()
+    stopOwner()
+    setPureClientPartitionFrozen(ENV, false)
+  }
   useAppStore.setState({
     runtimeStatusByEnvironmentId: new Map([[ENV, runtimeStatusEntry('r1', true)]])
   })

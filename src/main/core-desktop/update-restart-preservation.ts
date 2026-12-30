@@ -20,8 +20,6 @@ export async function preserveStateBeforeUpdateRestart({
   await preserveAgentAuthBeforeRestart({ codexRuntimeHome, store })
   await Promise.all([
     store.flushPendingOrThrowAsync({ fullCheckpoint: true }),
-    pureClientPartitions
-      ? pureClientPartitions.ready().then(() => pureClientPartitions.overlay.flushPendingOrThrow())
-      : Promise.resolve()
+    pureClientPartitions?.ready().then(() => pureClientPartitions.overlay.flushPendingOrThrow())
   ])
 }

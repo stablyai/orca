@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store'
@@ -7,6 +8,7 @@ import {
   resendDroppedDrafts,
   saveOpenDraftsNow
 } from './open-draft-save'
+import { setSnapshots } from './desktop-relay-write-plan'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 
@@ -175,23 +177,60 @@ it('rejects when a pending text cannot be written yet', async () => {
   await expect(saveOpenDraftsNow()).rejects.toThrow()
 })
 
-it('rejects when a keyed session write is skipped by main', async () => {
+it('rejects on keyed session skip or overlay refusal false and retries cleanly', async () => {
   openUnsaved('first')
   await saveOpenDraftsNow()
-  // Local partition is settled in acknowledged entries; changing a global keyed field uses patchWorkspaceSessionEntriesByHost.
   useAppStore.setState({ activeWorktreeId: 'app::/home/dev/app' })
   skips = true
   await expect(saveOpenDraftsNow()).rejects.toThrow()
   skips = false
   await saveOpenDraftsNow()
   expect(onDisk).toContain('app::/home/dev/app')
-})
 
-it('rejects when main refuses an overlay patch by returning false, and retries cleanly', async () => {
   openUnsaved('refused-draft', ENV)
   refusesOverlayReturnFalse = true
   await expect(saveOpenDraftsNow()).rejects.toThrow()
   refusesOverlayReturnFalse = false
   await saveOpenDraftsNow()
   expect(onDisk).toContain('refused-draft')
+})
+
+it('flushes frozen overlays in setSnapshots and ignores skipped non-draft SSH snapshots', async () => {
+  openUnsaved('frozen-before-lock', ENV)
+  refusesOverlayReturnFalse = true
+  const flushes: unknown[] = []
+  const api = {
+    set: async (_s: unknown, hostId?: string) => ({
+      status: hostId === 'ssh:box' ? ('skipped' as const) : ('applied' as const)
+    }),
+    flush: async (opts?: { unsavedTexts?: boolean }) => void flushes.push(opts)
+  }
+  const empty = getDefaultWorkspaceSession()
+  expect(await setSnapshots(api, [{ state: empty }, { state: empty, hostId: 'ssh:box' }])).toBe(
+    false
+  )
+  expect(flushes).toEqual([])
+  refusesOverlayReturnFalse = false
+  expect(await setSnapshots(api, [{ state: empty }, { state: empty, hostId: 'ssh:box' }])).toBe(
+    true
+  )
+  expect(received).toContain('frozen-before-lock')
+  expect(flushes).toEqual([{ unsavedTexts: true }])
+  const sshDraft = {
+    ...empty,
+    openFilesByWorktree: {
+      ws: [
+        {
+          filePath: '/a.txt',
+          relativePath: 'a.txt',
+          worktreeId: 'ws',
+          language: 'plaintext',
+          dirtyDraftContent: 'ssh'
+        }
+      ]
+    }
+  }
+  expect(await setSnapshots(api, [{ state: empty }, { state: sshDraft, hostId: 'ssh:box' }])).toBe(
+    false
+  )
 })

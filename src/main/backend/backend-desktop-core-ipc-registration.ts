@@ -75,15 +75,10 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
             await import('../providers/accounts/agent-auth-restart-preservation')
           await preserveAgentAuthBeforeRestart({ codexRuntimeHome: services?.codexRuntimeHome })
           await Promise.all([
-            store.flushPendingOrThrowAsync({
-              drainToStableGeneration: false,
-              trackedOnly: true
-            }),
+            store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true }),
             pureClientPartitions
-              ? pureClientPartitions
-                  .ready()
-                  .then(() => pureClientPartitions.overlay.flushPendingOrThrow())
-              : Promise.resolve()
+              ?.ready()
+              .then(() => pureClientPartitions.overlay.flushPendingOrThrow())
           ])
           return true
         }

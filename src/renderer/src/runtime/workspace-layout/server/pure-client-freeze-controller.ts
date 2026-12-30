@@ -14,15 +14,9 @@ import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
 import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createTabsForHiddenUnsavedFiles } from './unsaved-files-without-tab'
-import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
-import {
-  hasFrozenPureClientOverlayOwner,
-  registerFrozenOverlayPatchObserver
-} from './frozen-pure-client-overlay-owner'
 import {
   flushPureClientDesktopOverlay,
-  registerPureClientOverlayHandlers,
-  sendsPureClientOverlaysAtOnce
+  registerFrozenOverlayPatchObserver
 } from './pure-client-overlay-flush'
 import { noteServerStreamClosed } from './stored-texts-known-here'
 
@@ -62,40 +56,7 @@ export function createPureClientFreezeController(
   const stopObserver = registerFrozenOverlayPatchObserver(environmentId, (patch) => {
     returnedTexts.noteGone(goneWithTexts(patch))
   })
-  // Fallback overlay sync only when invoked standalone without the window-wide owner (unit tests).
-  let fallbackSync: ReturnType<typeof createPureClientDesktopOverlaySync> | null = null
-  let stopFallbackHandlers: (() => void) | null = null
-  const ensureFallbackSync = (): ReturnType<typeof createPureClientDesktopOverlaySync> | null => {
-    if (hasFrozenPureClientOverlayOwner()) {
-      return null
-    }
-    if (!fallbackSync) {
-      const sync = createPureClientDesktopOverlaySync(environmentId, {
-        sendPatch: (envId, patch) => {
-          returnedTexts.noteGone(goneWithTexts(patch))
-          return window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)
-        }
-      })
-      fallbackSync = sync
-      stopFallbackHandlers = registerPureClientOverlayHandlers(environmentId, {
-        flush: () => (frozen ? sync.flush(getState()) : Promise.resolve(true)),
-        takeUnloadPatch: () => (frozen ? sync.takeUnloadPatch(getState()) : null)
-      })
-    }
-    return fallbackSync
-  }
-  const disposeFallbackSync = (flushBeforeDispose?: AppState): void => {
-    stopFallbackHandlers?.()
-    stopFallbackHandlers = null
-    fallbackSync?.dispose(flushBeforeDispose)
-    fallbackSync = null
-  }
-  const flushOverlay = (): Promise<boolean> =>
-    hasFrozenPureClientOverlayOwner()
-      ? flushPureClientDesktopOverlay(environmentId)
-      : frozen && fallbackSync
-        ? fallbackSync.flush(getState())
-        : Promise.resolve(true)
+  const flushOverlay = (): Promise<boolean> => flushPureClientDesktopOverlay(environmentId)
   const redrawRelisted = redrawRelistedWorkspaces(environmentId, flushOverlay)
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {
@@ -103,7 +64,6 @@ export function createPureClientFreezeController(
     }
     frozen = true
     setPureClientPartitionFrozen(environmentId, true)
-    ensureFallbackSync()?.sync(getState(), true)
   }
   const clearFreezeWatch = (): void => {
     stopFreezeWatch?.()
@@ -116,7 +76,7 @@ export function createPureClientFreezeController(
       }
       handoverReported = true
       clearFreezeWatch()
-      const unsubLocal = onPureClientPartitionFrozenChanged((envId, isFrozen) => {
+      stopFreezeWatch = onPureClientPartitionFrozenChanged((envId, isFrozen) => {
         if (envId !== environmentId) {
           return
         }
@@ -126,17 +86,6 @@ export function createPureClientFreezeController(
           frozen = false
         }
       })
-      const unsubIpc = hasFrozenPureClientOverlayOwner()
-        ? undefined
-        : window.api?.session?.onPureClientFrozenChanged?.((event) => {
-            if (event.environmentId === environmentId) {
-              setPureClientPartitionFrozen(environmentId, event.frozen)
-            }
-          })
-      stopFreezeWatch = () => {
-        unsubLocal()
-        unsubIpc?.()
-      }
       const report = window.api?.session?.setPureClientFrozen?.(environmentId, true)
       if (!report) {
         activateLocalFreeze()
@@ -151,11 +100,8 @@ export function createPureClientFreezeController(
         })
         .catch(() => {})
     },
-    onStoreChange: (state, live) => {
+    onStoreChange: (state, _live) => {
       redrawRelisted(state)
-      if (live && frozen && !hasFrozenPureClientOverlayOwner()) {
-        ensureFallbackSync()?.sync(state, sendsPureClientOverlaysAtOnce())
-      }
     },
     onFrameDrawn: (keys) => {
       const { openFiles, frameEditorDraftsByFileId } = getState()
@@ -177,16 +123,14 @@ export function createPureClientFreezeController(
         frozen = false
         clearFreezeWatch()
         if (notifyMain) {
-          disposeFallbackSync()
           syncPureClientPartitionFreeze(environmentId, false, true)
         }
       }
     },
-    close: (returnWorkspaces) => {
+    close: (_returnWorkspaces) => {
       closed = true
       stopObserver()
       clearFreezeWatch()
-      disposeFallbackSync(!returnWorkspaces && frozen ? getState() : undefined)
       noteServerStreamClosed(environmentId)
     }
   }

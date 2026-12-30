@@ -1,5 +1,5 @@
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
-import { installFrozenPureClientOverlayOwner } from '@/runtime/workspace-layout/server/frozen-pure-client-overlay-owner'
+import { installFrozenPureClientOverlayOwner } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import {
   createSessionWriteSubscriber,
   type SessionWriteSubscriberDeps

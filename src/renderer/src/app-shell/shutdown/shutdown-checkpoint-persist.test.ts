@@ -101,4 +101,16 @@ describe('createShutdownCheckpointPersist', () => {
     expect(createShutdownCheckpointPersist(deps).run).toThrow('snapshot build failed')
     expect(deps.stageBeforeUnloadSync).not.toHaveBeenCalled()
   })
+
+  it('rolls back staged overlay patches when an async checkpoint attempt is abandoned', () => {
+    const rollback = vi.fn()
+    const entries = [{ environmentId: 'env-1', patch: { draftsSet: {} } }]
+    const persist = createShutdownCheckpointPersist(
+      makeDeps({ collectPureClientOverlays: () => ({ entries, rollback }) })
+    )
+    persist.run()
+    expect(rollback).not.toHaveBeenCalled()
+    persist.abandonAttempt()
+    expect(rollback).toHaveBeenCalledTimes(1)
+  })
 })

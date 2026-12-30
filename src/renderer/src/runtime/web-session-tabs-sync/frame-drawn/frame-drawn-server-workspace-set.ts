@@ -79,56 +79,43 @@ export function setPureClientPartitionFrozen(
   options?: { readonly coldStart?: boolean }
 ): void {
   if (frozen) {
-    const coldStart = options?.coldStart === true
-    if (frozenPureClientEnvs.has(environmentId)) {
-      if (!coldStart) {
-        coldStartFrozenEnvs.delete(environmentId)
-      }
-      return
-    }
+    const already = frozenPureClientEnvs.has(environmentId)
     frozenPureClientEnvs.add(environmentId)
-    if (coldStart) {
+    if (!options?.coldStart) {
+      coldStartFrozenEnvs.delete(environmentId)
+    } else if (!already) {
       coldStartFrozenEnvs.add(environmentId)
     }
-    for (const listener of frozenChangedListeners) {
-      listener(environmentId, true)
+    if (!already) {
+      frozenChangedListeners.forEach((listener) => listener(environmentId, true))
     }
     return
   }
   coldStartFrozenEnvs.delete(environmentId)
   if (frozenPureClientEnvs.delete(environmentId)) {
-    for (const listener of frozenChangedListeners) {
-      listener(environmentId, false)
-    }
+    frozenChangedListeners.forEach((listener) => listener(environmentId, false))
   }
 }
 
-export function listFrozenPureClientEnvs(): string[] {
-  return [...frozenPureClientEnvs]
-}
-
-export function isColdStartFrozenPureClientEnv(environmentId: string): boolean {
-  return coldStartFrozenEnvs.has(environmentId)
-}
+export const listFrozenPureClientEnvs = (): string[] => [...frozenPureClientEnvs]
+export const isColdStartFrozenPureClientEnv = (environmentId: string): boolean =>
+  coldStartFrozenEnvs.has(environmentId)
 
 export function onPureClientPartitionFrozenChanged(
   listener: (environmentId: string, frozen: boolean) => void
 ): () => void {
   frozenChangedListeners.add(listener)
-  return () => {
-    frozenChangedListeners.delete(listener)
-  }
+  return () => frozenChangedListeners.delete(listener)
 }
 
-export function onPureClientPartitionUnfrozen(
+export const onPureClientPartitionUnfrozen = (
   listener: (environmentId: string) => void
-): () => void {
-  return onPureClientPartitionFrozenChanged((environmentId, frozen) => {
+): (() => void) =>
+  onPureClientPartitionFrozenChanged((environmentId, frozen) => {
     if (!frozen) {
       listener(environmentId)
     }
   })
-}
 
 export function hasFrozenPureClientPartitions(): boolean {
   return frozenPureClientEnvs.size > 0

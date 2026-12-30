@@ -50,7 +50,11 @@ import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/draft
 import { captureOwnershipHeldInput } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
+import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { installFrozenPureClientOverlayOwner } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
+import { subscribeWorkspaceSessionHostWrites } from '@/lib/workspace/persistence/workspace-session-host-write-subscriber'
+import { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 
 describe('window ownership release listener draft flush budget', () => {
@@ -100,6 +104,7 @@ describe('window ownership release listener draft flush budget', () => {
   afterEach(() => {
     dispose?.()
     dispose = null
+    setPureClientPartitionFrozen('env-1', false)
     clearNativeChatComposerDraftsForTests()
     vi.unstubAllGlobals()
     vi.useRealTimers()
@@ -171,6 +176,8 @@ describe('window ownership release listener draft flush budget', () => {
       }
     })
     const store = createTestStore()
+    store.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+    const stopOwner = installFrozenPureClientOverlayOwner(store)
     const typeText = (content: string): void => {
       store.setState({
         openFiles: [
@@ -187,7 +194,6 @@ describe('window ownership release listener draft flush budget', () => {
         ],
         editorDrafts: { 'file-1': content }
       })
-      controller.onStoreChange(store.getState(), true)
     }
     const controller = createPureClientFreezeController('env-1', store.getState)
     controller.settle(true, false)
@@ -205,6 +211,39 @@ describe('window ownership release listener draft flush budget', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(sent).toEqual(['typed', 'released'])
     controller.close(true)
+    stopOwner()
+  })
+
+  it('marks flushIncomplete when a skipped session write fails controls.flushNowOrThrow during release', async () => {
+    const store = createTestStore()
+    store.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+    let flushPendingSessionWrite: () => Promise<void> = async () => {}
+    const stopSub = subscribeWorkspaceSessionHostWrites({
+      store,
+      api: {
+        get: async () => {
+          throw new Error('unused')
+        },
+        patch: async () => {},
+        patchEntries: async () => ({ status: 'skipped' as const })
+      },
+      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+      onReady: (c) => (flushPendingSessionWrite = c.flushNowOrThrow)
+    })
+    dispose = installWindowOwnershipReleaseListener({
+      flushPendingSessionWrite: () => flushPendingSessionWrite()
+    })
+    try {
+      store.setState({ activeWorktreeId: 'repo::/w1' })
+      onReleaseHandler?.({
+        transferId: 'tx-skipped',
+        workspaces: [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')]
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(replies).toEqual([{ transferId: 'tx-skipped', heldInput: {}, flushIncomplete: true }])
+    } finally {
+      stopSub()
+    }
   })
 
   it('marks flushIncomplete when a chat draft write is refused by storage', async () => {

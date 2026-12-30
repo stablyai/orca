@@ -66,15 +66,14 @@ function sameTabMeta(
 }
 
 /** True when this window still holds `key`: checks live drawn frames while connected, or restored groups while offline/blocked/held. */
-export function hasServerWorkspaceInWindow(
+export const hasServerWorkspaceInWindow = (
   groupsByWorktree: Readonly<Record<string, unknown>> | undefined,
   environmentId: string,
   key: string
-): boolean {
-  return frameDrawnServerWorkspaceIds(environmentId) !== undefined
+): boolean =>
+  frameDrawnServerWorkspaceIds(environmentId) !== undefined
     ? drawsServerWorkspaceFrames(groupsByWorktree, environmentId, key)
     : groupsByWorktree?.[key] !== undefined
-}
 
 /** Workspaces with sent content that left this window whole, not to another window; closing its last tab leaves the workspace. */
 export function goneWorkspaces(

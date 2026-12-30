@@ -25,6 +25,7 @@ import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore
 } from './remote-server-desktop-overlay-store'
+import { REMOTE_SERVER_TAB_SELECTION_FILE_NAME } from './remote-server-tab-selection-store'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -45,10 +46,12 @@ vi.mock('electron', () => ({
 }))
 
 import { ipcMain } from 'electron'
-import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
+import {
+  createRendererShutdownCheckpointService,
+  createShutdownCheckpointPureClientPartitions
+} from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerSessionHandlers } from '../../ipc/session'
 import { registerSessionReadAndFlushHandlers } from '../../ipc/session-write-trace'
-import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 
 beforeEach(() => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
@@ -694,34 +697,15 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
     reloaded.dispose()
   })
 
-  it('does not broadcast frozen: false on setHandoverSettled(envId, false) while lastSeen keeps the partition frozen', async () => {
-    const dir = makeTempDir()
-    const freezeEvents: { envId: string; frozen: boolean }[] = []
-    const partitions = new RemoteServerPureClientPartitions()
-    partitions.initialize(dir, {
-      onFreezeChanged: (envId, frozen) => freezeEvents.push({ envId, frozen })
-    })
-    await partitions.ready()
-
-    partitions.setHandoverSettled(ENV_ID, true, {
-      [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE)
-    })
-    expect(freezeEvents).toEqual([{ envId: ENV_ID, frozen: true }])
-    expect(partitions.isRuntimePartitionFrozen(HOST_ID)).toBe(true)
-
-    partitions.setHandoverSettled(ENV_ID, false)
-    expect(partitions.isRuntimePartitionFrozen(HOST_ID)).toBe(true)
-    expect(freezeEvents).toEqual([{ envId: ENV_ID, frozen: true }])
-    partitions.dispose()
-  })
-
-  it('fences frozen runtime:* on unload checkpoint, synchronously stages and flushes overlay, and hands back post-refusal text on re-pair', async () => {
+  it('keeps frozen on setHandoverSettled(false), fences unload checkpoint, flushes overlay and tab selection, and hands back text on re-pair', async () => {
     const dir = makeTempDir()
     let storedRuntimeSession = getDefaultWorkspaceSession()
     const stagedHosts: (string | undefined)[] = []
+    const freezeEvents: boolean[] = []
     const manager = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
     manager.partitions.initialize(dir, {
       readStoredSession: () => storedRuntimeSession,
+      onFreezeChanged: (_envId, frozen) => freezeEvents.push(frozen),
       onHandBackToStore: (_hostId, session) => {
         storedRuntimeSession = session
       }
@@ -730,35 +714,19 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
     manager.partitions.setHandoverSettled(ENV_ID, true, {
       [WS_REMOTE]: makePublishedWorkspace(WS_REMOTE)
     })
-
+    manager.partitions.setHandoverSettled(ENV_ID, false)
+    expect(manager.isRuntimePartitionFrozen(HOST_ID)).toBe(true)
+    expect(freezeEvents).toEqual([true])
     const fakeStore = {
       getWorkspaceSession: () => storedRuntimeSession,
       flushPendingOrThrowAsync: async () => {},
       updateUI: () => {},
       parts: {
         sessionSnapshots: {
-          stageWorkspaceSessionBeforeUnload: (_s: WorkspaceSessionState, hostId?: string) => {
+          stageWorkspaceSessionBeforeUnload: (_s: WorkspaceSessionState, hostId?: string) =>
             stagedHosts.push(hostId)
-          }
         }
       }
-    }
-    const pureClientPartitions = {
-      isRuntimePartitionFrozen: (hostId: string | null | undefined) =>
-        manager.isRuntimePartitionFrozen(hostId),
-      stageDesktopOverlayPatch: (
-        envId: string,
-        windowKey: string,
-        patch: Parameters<typeof applyRemoteDesktopOverlayPatch>[3]
-      ) => {
-        if (!manager.partitions.isAcceptingDesktopOverlay(envId)) {
-          return false
-        }
-        applyRemoteDesktopOverlayPatch(manager, envId, windowKey, patch)
-        return true
-      },
-      ready: () => manager.partitions.ready(),
-      flushPendingOverlayOrThrow: () => manager.partitions.overlay.flushPendingOrThrow()
     }
     const checkpoints = createRendererShutdownCheckpointService(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store stub for checkpoint service.
@@ -766,48 +734,54 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       () => [],
       undefined,
       undefined,
-      pureClientPartitions
+      createShutdownCheckpointPureClientPartitions(manager)
     )
-
     const draftPath = '/srv/ws-1/README.md'
     const draftKey = pureClientDraftTabKey(WS_REMOTE, draftPath)
+    const draftEntry = {
+      filePath: draftPath,
+      relativePath: 'README.md',
+      worktreeId: WS_REMOTE,
+      language: 'markdown',
+      runtimeEnvironmentId: ENV_ID,
+      dirtyDraftContent: 'post-refusal-edit'
+    }
     const stageRes = checkpoints.stage({
       sessions: [
         { state: makeSessionWithTerminal(WS_REMOTE, 'tab-shadow', LEAF_1), hostId: HOST_ID }
       ],
       ui: {},
       pureClientOverlays: [
-        {
-          environmentId: ENV_ID,
-          patch: {
-            draftsSet: {
-              [draftKey]: {
-                filePath: draftPath,
-                relativePath: 'README.md',
-                worktreeId: WS_REMOTE,
-                language: 'markdown',
-                runtimeEnvironmentId: ENV_ID,
-                dirtyDraftContent: 'post-refusal-edit'
-              }
-            }
-          }
-        }
+        { environmentId: ENV_ID, patch: { draftsSet: { [draftKey]: draftEntry } } }
       ]
     })
     expect(stageRes.staged).toEqual({ ok: true })
     await expect(stageRes.durable).resolves.toEqual({ ok: true })
     expect(stagedHosts).not.toContain(HOST_ID)
+    expect(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')).toContain(
+      'post-refusal-edit'
+    )
+    const tabSelectionSet = {
+      [WS_REMOTE]: {
+        activeGroupId: 'g1',
+        groups: { g1: { activeTabId: 'tab-2', recentTabIds: ['tab-2'] } }
+      }
+    }
+    const tabStage = checkpoints.stage({
+      sessions: [],
+      ui: {},
+      pureClientOverlays: [{ environmentId: ENV_ID, patch: { tabSelectionSet } }]
+    })
+    expect(tabStage.staged).toEqual({ ok: true })
+    await expect(tabStage.durable).resolves.toEqual({ ok: true })
+    expect(readFileSync(join(dir, REMOTE_SERVER_TAB_SELECTION_FILE_NAME), 'utf8')).toContain(
+      'tab-2'
+    )
 
-    const onDisk = readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
-    expect(onDisk).toContain('post-refusal-edit')
-
-    // Re-pair retires the connection and hands back the latest post-refusal text into stored session.
     manager.partitions.onConnectionRetired(ENV_ID)
     expect(storedRuntimeSession.openFilesByWorktree?.[WS_REMOTE]?.[0]?.dirtyDraftContent).toBe(
       'post-refusal-edit'
     )
-
-    // Overlay IPC returns false once the partition is no longer accepting overlay patches.
     registerSessionReadAndFlushHandlers(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow stub for overlay handler.
       { flushPendingOrThrowAsync: async () => {} } as unknown as Store,
@@ -818,12 +792,15 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       () => {},
       ipcMain
     )
-    const accepted = await ipcHandlers.get('session:save-pure-client-desktop-overlay')!(
-      { sender: { id: 1 } },
-      ENV_ID,
-      { draftsSet: {} }
-    )
-    expect(accepted).toBe(false)
+    expect(
+      await ipcHandlers.get('session:save-pure-client-desktop-overlay')!(
+        { sender: { id: 1 } },
+        ENV_ID,
+        {
+          draftsSet: {}
+        }
+      )
+    ).toBe(false)
     manager.dispose()
   })
 })

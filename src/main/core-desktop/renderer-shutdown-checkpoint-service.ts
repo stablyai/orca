@@ -40,6 +40,8 @@ import {
   resolveSessionWriteOwnerGate,
   type RuntimeRehydrationReader
 } from '../runtime/window-ownership/runtime-rehydration-barrier'
+import type { RemoteServerLayoutManager } from '../runtime/workspace-layout/remote-server-layout-client'
+import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 
 export type RendererShutdownCapture = {
   /** `view`: on main-owned layouts, the window's view record of the partition (its saves carry no layout fields). */
@@ -60,6 +62,21 @@ export type ShutdownCheckpointPureClientPartitions = {
   ) => boolean
   ready: () => Promise<void>
   flushPendingOverlayOrThrow: () => void
+}
+
+export function createShutdownCheckpointPureClientPartitions(
+  layouts: Pick<RemoteServerLayoutManager, 'isRuntimePartitionFrozen' | 'partitions'> &
+    Parameters<typeof applyRemoteDesktopOverlayPatch>[0]
+): ShutdownCheckpointPureClientPartitions {
+  return {
+    isRuntimePartitionFrozen: (hostId) => layouts.isRuntimePartitionFrozen(hostId),
+    stageDesktopOverlayPatch: (environmentId, windowKey, patch) =>
+      layouts.partitions.isAcceptingDesktopOverlay(environmentId)
+        ? (applyRemoteDesktopOverlayPatch(layouts, environmentId, windowKey, patch), true)
+        : false,
+    ready: () => layouts.partitions.ready(),
+    flushPendingOverlayOrThrow: () => layouts.partitions.overlay.flushPendingOrThrow()
+  }
 }
 
 export type ShutdownCheckpointResult = { ok: boolean }
@@ -105,18 +122,11 @@ function flushStagedStateWithDeadline(
   // Retry superseded staged writes without chasing unrelated mutations beyond the shutdown deadline.
   // Skip synchronous leaf entry hashing here; if shutdown is cancelled or non-quit, the sliced seeder catches up.
   const flush = Promise.all([
-    store.flushPendingOrThrowAsync({
-      signal: controller.signal,
-      drainToStableGeneration: false
-    }),
-    pureClientPartitions
-      ? pureClientPartitions.ready().then(() => {
-          if (controller.signal.aborted) {
-            throw new Error('Timed out flushing pure-client desktop overlay')
-          }
-          pureClientPartitions.flushPendingOverlayOrThrow()
-        })
-      : Promise.resolve()
+    store.flushPendingOrThrowAsync({ signal: controller.signal, drainToStableGeneration: false }),
+    pureClientPartitions?.ready().then(() => {
+      controller.signal.throwIfAborted()
+      pureClientPartitions.flushPendingOverlayOrThrow()
+    })
   ])
     .then((): ShutdownCheckpointResult => ({ ok: true }))
     .catch((error): ShutdownCheckpointResult => {
@@ -280,16 +290,11 @@ export function createRendererShutdownCheckpointService(
           }
         }
         flushPending()
-        if (capture.pureClientOverlays?.length) {
-          if (!pureClientPartitions) {
-            throw new Error('Pure-client desktop overlay store is unavailable')
-          }
-          for (const { environmentId, patch } of capture.pureClientOverlays) {
-            if (
-              !pureClientPartitions.stageDesktopOverlayPatch(environmentId, senderWindowKey, patch)
-            ) {
-              throw new Error(`Pure-client desktop overlay refused for ${environmentId}`)
-            }
+        for (const { environmentId, patch } of capture.pureClientOverlays ?? []) {
+          if (
+            !pureClientPartitions?.stageDesktopOverlayPatch(environmentId, senderWindowKey, patch)
+          ) {
+            throw new Error(`Pure-client desktop overlay refused for ${environmentId}`)
           }
         }
         if (!isWslMoveWindowWriteHeld() && senderWindowKey === MAIN_WINDOW_KEY) {
