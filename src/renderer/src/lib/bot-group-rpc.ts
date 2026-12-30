@@ -1,6 +1,8 @@
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
+import type { BotGroup, BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import { stampBotGroupHost } from './bot-group-catalog-snapshot'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
+import { waitForOrca } from '@/runtime/orca-away/orca-away-status'
 import { botTarget, callBotRpc, type BotOnHost } from './bot-hosts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -23,6 +25,24 @@ export async function callBotGroupRpc<Method extends BotGroupReplyMethod>(
 ): Promise<RpcResultByMethod[Method]> {
   const result = await callBotRpc(host, method, params)
   return { ...result, group: stampBotGroupHost(host.hostId, result.group) }
+}
+
+/** Posts to a room. If Orca stops before answering, the message's id gets the answer once it is back:
+ *  the room returns the post it already holds, or takes it then. */
+export async function sendBotGroupMessage(
+  host: BotOnHost,
+  params: RpcSendParams<'bots.groups.send'>
+): Promise<BotGroupMessage> {
+  for (let returned = true; ;) {
+    try {
+      return (await callBotRpc(host, 'bots.groups.send', params)).message
+    } catch (error) {
+      if (!returned || !isBackendUnavailableError(error)) {
+        throw error
+      }
+      returned = await waitForOrca()
+    }
+  }
 }
 
 /** Makes a group once, even when the host's reply is lost. */

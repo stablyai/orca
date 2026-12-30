@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { botTarget, callBotRpc } from '@/lib/bot-hosts'
+import { sendBotGroupMessage } from '@/lib/bot-group-rpc'
+import { botTarget } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -114,7 +115,7 @@ export function useBotGroupComposerTransport(props: {
     images: readonly string[]
   ): Promise<BotGroupMessage | null> => {
     try {
-      const { message } = await callBotRpc(sendGroup, 'bots.groups.send', {
+      const message = await sendBotGroupMessage(sendGroup, {
         groupId: sendGroup.id,
         threadId: sendThreadId,
         revision: sendGroup.revision,
@@ -303,7 +304,8 @@ export function useBotGroupComposerTransport(props: {
       }
     },
     onError: (error) => {
-      if (error !== null && suppressNextSyntheticErrorRef.current) {
+      // The outage's own row already says why Send waits.
+      if (error !== null && (suppressNextSyntheticErrorRef.current || error === outageReason)) {
         suppressNextSyntheticErrorRef.current = false
         return
       }

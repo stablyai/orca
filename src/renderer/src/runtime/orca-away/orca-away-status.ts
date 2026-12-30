@@ -60,6 +60,30 @@ const status = api ? createOrcaAwayStatus(api) : createStore(() => HERE)
 export const useOrcaAwayGap = (): number | null => useStore(status, (state) => state.shownGap)
 export const useOrcaAway = (): boolean => useStore(status, (state) => state.away)
 
+/** True once Orca is back from a gap; false if none is reported, so something else failed. */
+export function waitForOrca(): Promise<boolean> {
+  return new Promise((resolve) => {
+    let wasAway = false
+    const finish = (returned: boolean): void => {
+      clearTimeout(unreported)
+      stop()
+      resolve(returned)
+    }
+    // A call can fail a moment before the main process reports the loss.
+    const unreported = setTimeout(() => finish(false), 5_000)
+    const look = ({ away }: OrcaAwayStatus): void => {
+      if (away) {
+        wasAway = true
+        clearTimeout(unreported)
+      } else if (wasAway) {
+        finish(true)
+      }
+    }
+    const stop = status.subscribe(look)
+    look(status.getState())
+  })
+}
+
 export function retryOrcaNow(): void {
   void api?.retry().catch(() => undefined)
 }

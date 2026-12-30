@@ -6,6 +6,7 @@ import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
+import { backendRoleMessages } from '#shared/backend/backend-service-constants'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -120,6 +121,10 @@ export function useBotGroupComposerRoom(
   return { room, mentionNames, recipientId, localBots }
 }
 
+/** A read that failed only because Orca stopped; a message's refusal has its own words. */
+const isOrcaLossText = (text: string | null): boolean =>
+  text !== null && Object.values(backendRoleMessages('runtime')).some((loss) => text.includes(loss))
+
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []
 
 /** The room composer's one line per cause: the host's outage, else the room's last error, which a regained host clears. */
@@ -137,12 +142,15 @@ export function useBotGroupRoomNotices(group: BotGroup | undefined) {
     [environmentId]
   )
   const orcaAway = useOrcaAway()
-  useEffect(() => (orcaAway ? () => setError(null) : undefined), [orcaAway])
+  useEffect(
+    () => (orcaAway ? () => setError((text) => (isOrcaLossText(text) ? null : text)) : undefined),
+    [orcaAway]
+  )
   const notices = useMemo(
     (): readonly NativeChatComposerNotice[] =>
       outageNotice
         ? [outageNotice]
-        : error && !orcaAway
+        : error && !(orcaAway && isOrcaLossText(error))
           ? [{ key: 'bot-group-error', kind: 'error', text: error }]
           : NO_NOTICES,
     [error, orcaAway, outageNotice]
