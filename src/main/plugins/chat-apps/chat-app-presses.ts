@@ -4,6 +4,7 @@ import { localSenderRole, refusedText } from '../../local-connectors/sender-role
 import type { ChatAppInboxAccount, ChatAppInboxDeps } from './chat-app-inbox'
 import { UNSURE } from './chat-app-questions'
 import { keep } from './chat-app-state-store'
+import { isStop, NOT_STOPPED } from './chat-app-working-posts'
 
 /** Some chat apps change a post only within 5 seconds of a press. */
 const ANSWER_MS = 2_000
@@ -15,7 +16,10 @@ export class ChatAppPresses {
   private readonly answers = new Map<string, { press: string; answer: Promise<ChatPressed> }>()
 
   constructor(
-    private readonly deps: Pick<ChatAppInboxDeps, 'bot' | 'seam' | 'outbox' | 'questions'>
+    private readonly deps: Pick<
+      ChatAppInboxDeps,
+      'bot' | 'seam' | 'host' | 'outbox' | 'questions' | 'working'
+    >
   ) {}
 
   /** Never rejects. */
@@ -32,7 +36,7 @@ export class ChatAppPresses {
       known?.answer ??
       this.answer(account, press).catch((error: unknown) => {
         console.warn('[chat-apps] could not answer a press', error)
-        return { note: UNSURE }
+        return isStop(press) ? NOT_STOPPED : { note: UNSURE }
       })
     keep(this.answers, key, { press: same, answer }, MOST_REMEMBERED)
     const soon = await withTimeout<ChatPressed | null>(answer, ANSWER_MS, null)
@@ -57,10 +61,10 @@ export class ChatAppPresses {
 
   private async answer(account: ChatAppInboxAccount, press: ChatPress): Promise<ChatPressed> {
     const { sender } = press
-    const { bot: botOf, outbox, questions } = this.deps
+    const { bot: botOf, outbox, questions, working } = this.deps
     const seam = this.deps.seam()
     if (!botOf(account.botId) || !seam) {
-      return { note: UNSURE }
+      return isStop(press) ? NOT_STOPPED : { note: UNSURE }
     }
     const live = outbox.connectionOf(account.id)
     const roleNow = () => {
@@ -70,8 +74,11 @@ export class ChatAppPresses {
         ? localSenderRole(bot, 'plugin', account.id, account.owner, sender.id)
         : null
     }
-    return roleNow()
-      ? questions.pressed(seam, account, press, roleNow)
-      : { note: refusedText('answer') }
+    if (!roleNow()) {
+      return { note: refusedText(isStop(press) ? 'stop this' : 'answer') }
+    }
+    return isStop(press)
+      ? working.stop(seam, this.deps.host(), account.id, press)
+      : questions.pressed(seam, account, press, roleNow)
   }
 }
