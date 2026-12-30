@@ -5,7 +5,7 @@ import { sleep } from '../../../../src/shared/timers/sleep'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { readHostQueryLive } from '../../query/host-query'
-import { isOfflineRefusal, offlineRefusal } from '../../query/offline-refusal'
+import { offlineRefusal } from '../../query/offline-refusal'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../transport/rpc/rpc-refusal-message'
@@ -251,7 +251,8 @@ export function moveFailedText(to: StagingSide, path: string, t: Translate): str
     : t('sourceControl.staging.unstageFailed', 'Couldn’t unstage {{name}}.', { name })
 }
 
-function whatFailed({ files }: StagingFailure, t: Translate): string {
+/** What did not move. */
+export function stagingFailureLead({ files }: StagingFailure, t: Translate): string {
   const [only, another] = files
   if (only && !another) {
     return moveFailedText(only[1], only[0], t)
@@ -265,13 +266,4 @@ function whatFailed({ files }: StagingFailure, t: Translate): string {
       ? [t('sourceControl.staging.unstageSomeFailed', 'Couldn’t unstage some files.')]
       : [])
   ].join(' ')
-}
-
-/** What did not move in one sentence, then Git's own words. */
-export function stagingFailureText(failure: StagingFailure, t: Translate): string {
-  if (isOfflineRefusal(failure.reason)) {
-    return failure.reason
-  }
-  const what = whatFailed(failure, t)
-  return failure.reason ? `${what}\n${failure.reason}` : what
 }

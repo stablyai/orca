@@ -265,7 +265,6 @@
       "invalidPairingCode": "No es un código de emparejamiento válido; cópialo de tu ordenador y vuelve a pegarlo.",
       "invalidQrCode": "No es un código QR de Orca válido",
       "openSettings": "Abrir Ajustes",
-      "pairingFailed": "Error de emparejamiento: {{error}}",
       "pasteCodeMessage": "Copia el código que aparece debajo del QR en tu ordenador.",
       "pasteCodePlaceholder": "orca://pair?code=... o pega el código",
       "pasteCodeTitle": "Pegar código de emparejamiento",
@@ -337,7 +336,6 @@
       "predictiveEchoStyle": "Estilo del texto predicho"
     },
     "pairing": {
-      "connectTimedOut": "Tu equipo no respondió en {{seconds}} segundos.",
       "codeExpired": "Este código caducó o ya se usó. Muestra uno nuevo en tu equipo.",
       "noAnswer": "Tu equipo no respondió. Comprueba que esté activo y con Orca abierto, y vuelve a intentarlo.",
       "looking": "Buscando tu equipo…",
@@ -2895,9 +2893,11 @@
       "connectionLog": "Registro de conexión",
       "pickComputer": "Registro de conexión de {{name}}, elegir equipo",
       "more": "Más acciones",
-      "retrySending": "Reintentar envío",
+      "sendFailed": "No se pudo enviar el informe",
+      "copied": "Informe copiado",
+      "copyFailed": "No se pudo copiar el informe",
       "sending": "Enviando…",
-      "sent": "Diagnósticos enviados",
+      "sent": "Informe enviado a Orca",
       "stateWithAttempt": "{{state}} · intento {{attempts}}"
     },
     "mobileWebBundleProbeRow": {
@@ -2934,13 +2934,14 @@
       "openDesktop": "Orca debe estar abierto en tu equipo para aceptar conexiones.",
       "pairAfterUpdate": "Tras una actualización, puede que debas volver a emparejar mediante un código QR.",
       "reconnectWifi": "Prueba a volver a conectar el WiFi en ambos dispositivos.",
+      "getRelay": "Para usar Relay, inicia sesión en Orca en tu equipo y vuelve a emparejar.",
       "restartBothApps": "Reinicia ambas apps si se sigue agotando el tiempo de espera.",
       "restartDesktop": "Prueba a reiniciar Orca: el servidor de conexión móvil se inicia al abrir la app.",
       "restartTailscale": "iOS/Android puede bloquear el túnel sin avisar: desactiva Tailscale y vuelve a activarlo en la app de Tailscale.",
-      "restrictedNetwork": "Las redes de empresas o centros educativos pueden bloquear P2P: prueba con un punto de acceso personal.",
+      "restrictedNetwork": "Las redes de empresas y centros educativos pueden bloquear las conexiones directas. Prueba con un punto de acceso personal.",
       "retryHost": "Vuelve a tus equipos y toca uno para reintentar.",
-      "sameNetwork": "Ambos dispositivos deben estar en la misma LAN (salvo que se conecten a través de Tailscale).",
-      "sameSubnet": "Ethernet y WiFi deben compartir la misma subred.",
+      "relayAnywhere": "Con Orca Relay no hace falta la misma red Wi-Fi. Se conecta desde cualquier lugar.",
+      "sameNetwork": "Sin Relay, tu teléfono y tu equipo deben estar en la misma red, o ambos en Tailscale.",
       "updateTailscale": "Actualiza la app de Tailscale: las versiones recientes corrigen errores de reconexión.",
       "vpnRouting": "Las VPN distintas de Tailscale pueden dirigir el tráfico local a través de un servidor remoto.",
       "wifiSignal": "Comprueba la intensidad de la señal WiFi en tu teléfono.",
@@ -2968,7 +2969,6 @@
       "pairedCount": "Emparejados: {{count}}",
       "pairedHosts": "Equipos emparejados",
       "platform": "Plataforma",
-      "reachable": "Accesible en {{endpoint}}",
       "unexpectedResponse": "Respuesta inesperada"
     },
     "webShellUpdateFailureCopy": {
@@ -3372,7 +3372,8 @@
     },
     "emptyState": {
       "connectComputer": "Conecta tu equipo",
-      "openSettingsMobile": "Abre Orca en tu equipo y ve a Ajustes → Móvil."
+      "openSettingsMobile": "Abre Orca en tu equipo y ve a Ajustes → Móvil.",
+      "getOrca": "¿Aún no tienes Orca en tu equipo? Consíguelo en orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Conecta {{desktop}} para ver y ejecutar automatizaciones.",
@@ -3906,7 +3907,9 @@
       "projectUnavailableOnHost": "El proyecto de este elemento no está disponible en este host.",
       "searchFailed": "Error en la búsqueda",
       "selectedAgentDisabled": "El agente seleccionado está desactivado. Elige un agente habilitado antes de crear.",
-      "jiraLinkFailed": "No se pudo cargar este enlace de Jira. Borra el contenido del campo y vuelve a pegar el enlace."
+      "jiraLinkFailed": "No se pudo cargar este enlace de Jira. Borra el contenido del campo y vuelve a pegar el enlace.",
+      "noBase": "No se encontró la rama de partida. Elige otra e inténtalo de nuevo.",
+      "noGitAccess": "Tu equipo no pudo iniciar sesión en el servidor Git de este proyecto."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
@@ -3916,7 +3919,7 @@
       "taskUnconfirmed": "Orca no pudo confirmar el envío de la tarea. Revisa el espacio de trabajo antes de volver a enviarla.",
       "draftSaveFailed": "No se pudieron guardar los cambios del borrador. Revisa el espacio de trabajo antes de volver a enviar.",
       "draftKept": "Vuelve a abrir «Nuevo espacio de trabajo» para encontrar tu borrador.",
-      "promptNeedsUpdate": "Actualiza Orca en ese equipo para enviar una tarea al iniciar.",
+      "promptNeedsNewerOrca": "Para empezar con una tarea se necesita una versión más reciente.",
       "taskNotSent": "La tarea no se envió. Vuelve a abrir «Nuevo espacio de trabajo» para encontrar tu borrador.",
       "newWorkspace": "Nuevo espacio de trabajo",
       "messageBot": "Escribe a {{name}}",
@@ -3963,8 +3966,7 @@
       "noProject": "Sin proyecto",
       "noProjectNeedsNewerOrca": "Para empezar sin proyecto se necesita una versión más reciente.",
       "noProjectNeedsUpdate": "Actualiza Orca",
-      "startWithoutProject": "Empezar sin proyecto",
-      "updateForNoProject": "Actualiza Orca en ese equipo para empezar sin proyecto."
+      "startWithoutProject": "Empezar sin proyecto"
     }
   },
   "notifications": {
@@ -6330,6 +6332,12 @@
       "stageSomeFailed": "No se pudieron agregar algunos archivos al stage.",
       "unstageFailed": "No se pudo quitar {{name}} del stage.",
       "unstageSomeFailed": "No se pudieron quitar algunos archivos del stage."
+    },
+    "gitErrors": {
+      "busy": "Git está ocupado en tu equipo. Inténtalo de nuevo en un momento.",
+      "changesInTheWay": "Algunos de tus cambios lo impiden. Haz commit o descártalos primero.",
+      "pullFirst": "El remoto tiene commits más nuevos. Haz pull primero.",
+      "remoteUnreachable": "Tu equipo no pudo conectar con el remoto de Git. Inténtalo de nuevo."
     },
     "fileList": {
       "stageAll": "Agregar todo al stage",
@@ -10977,7 +10985,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "No se pudo comprobar el uso compartido de artefactos. Inténtalo de nuevo para comprobar este equipo.",
     "openError": "No se pudo abrir el enlace",
     "back": "Volver a los artefactos",
     "phone": "Usar diseño para teléfono",

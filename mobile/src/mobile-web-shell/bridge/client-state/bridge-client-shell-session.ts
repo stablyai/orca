@@ -64,6 +64,7 @@ export type BridgeClientShellSession = {
   /** Fires when an `init` moved the keys the shell's rail shows, including a replacement's. */
   onTerminalKeyRailUpdate: (listener: (keys: BridgeTerminalKeyRail) => void) => () => void
   onColorSchemeUpdate: (listener: (scheme: BridgeColorScheme) => void) => () => void
+  onFontScaleUpdate: (listener: (scale: number) => void) => () => void
   onUiLocaleUpdate: (listener: (locale: BridgeUiLocale | null) => void) => () => void
   onAppFactsUpdate: (listener: (facts: BridgeAppFacts) => void) => () => void
   /** Drops the session and every listener waiting on one, which `close` is the only caller of. */
@@ -79,6 +80,7 @@ export type BridgeShellSessionListeners = Pick<
   | 'onSafeAreaInsetsUpdate'
   | 'onKeyboardInsetUpdate'
   | 'onColorSchemeUpdate'
+  | 'onFontScaleUpdate'
   | 'onUiLocaleUpdate'
   | 'onPageGeometryUpdate'
   | 'onFoldDivisionUpdate'
@@ -97,6 +99,7 @@ export function shellSessionListeners(
     onSafeAreaInsetsUpdate: session.onSafeAreaInsetsUpdate,
     onKeyboardInsetUpdate: session.onKeyboardInsetUpdate,
     onColorSchemeUpdate: session.onColorSchemeUpdate,
+    onFontScaleUpdate: session.onFontScaleUpdate,
     onUiLocaleUpdate: session.onUiLocaleUpdate,
     onPageGeometryUpdate: session.onPageGeometryUpdate,
     onFoldDivisionUpdate: session.onFoldDivisionUpdate,
@@ -142,6 +145,7 @@ export function createBridgeClientShellSession(args: {
   const foldListeners = new Set<(division: BridgeFoldDivision | null) => void>()
   const railListeners = new Set<(keys: BridgeTerminalKeyRail) => void>()
   const schemeListeners = new Set<(scheme: BridgeColorScheme) => void>()
+  const fontScaleListeners = new Set<(scale: number) => void>()
   const uiLocaleListeners = new Set<(locale: BridgeUiLocale | null) => void>()
   const appFactsListeners = new Set<(facts: BridgeAppFacts) => void>()
 
@@ -189,6 +193,8 @@ export function createBridgeClientShellSession(args: {
       const terminalKeyRail = held === null || movedRail ? sentRail : held.terminalKeyRail
       const colorScheme = message.colorScheme ?? 'dark'
       const movedScheme = held !== null && held.colorScheme !== colorScheme
+      const fontScale = message.fontScale ?? 1
+      const movedFontScale = held !== null && held.fontScale !== fontScale
       const uiLocale = message.uiLocale ?? null
       const movedUiLocale = held !== null && held.uiLocale !== uiLocale
       // Compared by value: every other repeated `init` carries the same facts.
@@ -219,6 +225,7 @@ export function createBridgeClientShellSession(args: {
               foldDivision,
               terminalKeyRail,
               colorScheme,
+              fontScale,
               uiLocale,
               app,
               hostStatus: message.hostStatus ?? null,
@@ -242,6 +249,7 @@ export function createBridgeClientShellSession(args: {
       announce(movedFold, foldListeners, foldDivision)
       announce(movedRail, railListeners, terminalKeyRail)
       announce(movedScheme, schemeListeners, colorScheme)
+      announce(movedFontScale, fontScaleListeners, fontScale)
       announce(movedUiLocale, uiLocaleListeners, uiLocale)
       if (app !== null) {
         announce(movedApp, appFactsListeners, app)
@@ -277,6 +285,7 @@ export function createBridgeClientShellSession(args: {
     onTerminalKeyRailUpdate: listenTo(railListeners),
     onColorSchemeUpdate: listenTo(schemeListeners),
     onAppFactsUpdate: listenTo(appFactsListeners),
+    onFontScaleUpdate: listenTo(fontScaleListeners),
     onUiLocaleUpdate: listenTo(uiLocaleListeners),
     close: () => {
       session = null
