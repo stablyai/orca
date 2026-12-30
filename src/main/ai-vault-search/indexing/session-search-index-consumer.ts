@@ -1,4 +1,4 @@
-import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { isCursorAcpSessionRow } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import { inSessionParseFileLane } from '../../ai-vault/parse-cache/session-parse-file-lane'
 import { isTextTaskRequestSession } from '../../ai-vault/parsing/text-task-request-sessions'
 import { requestWholeTranscriptRead } from '../../ai-vault/transcripts/session-transcript-reader'
@@ -6,7 +6,7 @@ import { traceSessionSearch } from '../session-search-trace'
 import {
   isBuiltInAiVaultAgent,
   type BuiltInAiVaultAgent
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   registerTranscriptConsumer,
   type TranscriptConsumer,
