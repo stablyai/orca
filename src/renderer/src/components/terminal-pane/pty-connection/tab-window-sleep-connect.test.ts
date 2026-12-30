@@ -151,11 +151,18 @@ it('settles a refused wake once with the removed account reason instead of retry
 
 it.each([
   ["Couldn't read the Devin account", true],
+  ["Devin account removed\nThis terminal's conversation was deleted with it.", true],
   ['shell unavailable', false]
 ] as const)(
   'retains a swept conversation only for an account refusal (%s)',
   async (message, retained) => {
+    const retired: string[] = []
     Object.assign(window.api, {
+      worktrees: {
+        retireStrandedSleepRecords: async ({ paneKeys }: { paneKeys: string[] }) => {
+          retired.push(...paneKeys)
+        }
+      },
       runtime: { call: async () => ({ ok: true, result: { ok: true, frameSeq: 0, result: {} } }) }
     })
     const paneKey = makePaneKey('tab-gone', LEAF_ID)
@@ -219,6 +226,17 @@ it.each([
         providerSession: { key: 'session_id', id: 'sess-1' },
         launchConfig: { agentEnv: { ORCA_DATA_ACCOUNT_ID: account } }
       })
+      state.consumeTabStartupCommand(tab.id)
+      state.rememberSleepingAgentSession({ ...kept!, paneKey, tabId: 'tab-gone' })
+      for (let sweep = 0; sweep < 2; sweep++) {
+        expect(resumeSleepingAgentSessionsForWorktree(WT, { suppressNavigation: true })).toBe(0)
+      }
+      await Promise.resolve()
+      expect(retired).toContain(paneKey)
+      expect(retired).not.toContain(session.cacheKey)
+      expect(useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]).toBeUndefined()
+      expect(useAppStore.getState().sleepingAgentSessionsByPaneKey[session.cacheKey]).toEqual(kept)
+      expect(useAppStore.getState().tabsByWorktree[WT]).toHaveLength(1)
     } else {
       expect(kept).toBeUndefined()
     }

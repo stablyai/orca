@@ -82,11 +82,11 @@ function getAgentStatusTabId(entry: {
   return separatorIndex === -1 ? null : entry.paneKey.slice(0, separatorIndex)
 }
 
-function activeOrQueuedResumeClaimsProviderSession(
+function resumeClaimDisposition(
   record: SleepingAgentSessionRecord,
   state: ReturnType<typeof useAppStore.getState>,
   samePaneOwnsRecovery: boolean
-): boolean {
+): 'retain' | 'settle' | null {
   const worktreeTabIds = new Set(
     (state.tabsByWorktree[record.worktreeId] ?? []).map((tab) => tab.id)
   )
@@ -114,14 +114,14 @@ function activeOrQueuedResumeClaimsProviderSession(
         state.terminalLayoutsByTabId[pane.tabId]
       )
     ) {
-      return true
+      return 'settle'
     }
     if (
       entry.state !== 'done' &&
       worktreeTabIds.has(tabId ?? '') &&
       entry.worktreeId === record.worktreeId
     ) {
-      return true
+      return 'settle'
     }
   }
 
@@ -135,7 +135,7 @@ function activeOrQueuedResumeClaimsProviderSession(
         record.providerSession
       )
     ) {
-      return true
+      return tabId === record.tabId ? 'retain' : 'settle'
     }
   }
 
@@ -146,10 +146,10 @@ function activeOrQueuedResumeClaimsProviderSession(
       claim.launchAgent === record.agent &&
       agentProviderSessionsEqual(record.agent, claim.providerSession, record.providerSession)
     ) {
-      return true
+      return tabId === record.tabId ? 'retain' : 'settle'
     }
   }
-  return false
+  return null
 }
 
 function providerSessionOwnedElsewhere(
@@ -281,8 +281,11 @@ export function resumeSleepingAgentSessionsForWorktree(
       }
       continue
     }
-    if (activeOrQueuedResumeClaimsProviderSession(record, currentState, isPaneOwned)) {
-      // Clear stale main wake replays once this provider session is already queued in a fresh tab.
+    const disposition = resumeClaimDisposition(record, currentState, isPaneOwned)
+    if (disposition === 'retain') {
+      continue
+    }
+    if (disposition === 'settle') {
       settleSweptRecord(record)
       continue
     }
