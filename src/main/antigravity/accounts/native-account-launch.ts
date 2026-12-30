@@ -100,7 +100,7 @@ export async function prepareAntigravityAccountForLaunch(args: {
   }
   // Any host terminal may run agy later, typed in its shell: a switch reads who its login is.
   // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
-  if (agent !== 'antigravity' || envSelectsAgyAdcAuth(env)) {
+  if (agent !== 'antigravity' || privateAntigravityAccountsEnabled() || envSelectsAgyAdcAuth(env)) {
     notePane()
     return undefined
   }
@@ -338,6 +338,9 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
 
 // The last agy Orca started on a previous account may have written its login back as it ran.
 AGY_HOST_SELECTION.onOldLoginsGone(() => {
+  if (privateAntigravityAccountsEnabled()) {
+    return
+  }
   void prepareAntigravityAccountForLaunch({
     launchAgent: 'antigravity',
     envToDelete: ['AGY_ADC_AUTH'],

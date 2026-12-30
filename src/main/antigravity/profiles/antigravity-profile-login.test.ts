@@ -21,7 +21,7 @@ vi.mock('@orca/process-host', () => ({
   spawnProcess: spawn,
   runProcess: async () => ({
     code: 0,
-    stdout: fail.version ? '' : 'agy 1.5.30',
+    stdout: fail.version ? '' : 'agy 1.6.5',
     stderr: '',
     timedOut: false
   })

@@ -41,7 +41,7 @@ function createService(
   host?: { launchRestore?: AntigravityLaunchRestore }
 ) {
   const store = createEncryptedAntigravityAccountStore(vaultPath, backend.parse)
-  const launchRestore = host?.launchRestore
+  const launchRestore = privateAntigravityAccountsEnabled() ? undefined : host?.launchRestore
   return new AntigravityAccountService(
     // The host's chats launch on its selected account, so every read and write of it is noted.
     host ? notingSelection(store) : store,
@@ -72,7 +72,7 @@ function notingSelection(store: AntigravityAccountStore): AntigravityAccountStor
       return vault
     },
     write: async (vault) => {
-      const next = withDriftingAccounts(vault)
+      const next = privateAntigravityAccountsEnabled() ? vault : withDriftingAccounts(vault)
       await store.write(next).catch((error: unknown) => {
         driftSyncDirty = true
         throw error
@@ -137,7 +137,10 @@ export async function getAntigravityAccountService(
         }
       )
     service = createService(
-      createAntigravityHostCredentialBackend(getAppEnvironment().getPath('home')),
+      createAntigravityHostCredentialBackend(
+        getAppEnvironment().getPath('home'),
+        privateAntigravityAccountsEnabled()
+      ),
       getAntigravityAccountVaultPath(),
       {
         launchRestore: {
@@ -155,7 +158,9 @@ export async function getAntigravityAccountService(
         }
       }
     )
-    AGY_HOST_SELECTION.onDriftingChanged(syncDrift)
+    if (!privateAntigravityAccountsEnabled()) {
+      AGY_HOST_SELECTION.onDriftingChanged(syncDrift)
+    }
   }
   return service
 }

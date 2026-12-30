@@ -97,6 +97,23 @@ export class AntigravityAccountService {
         }, false)
   }
 
+  get usesPrivateAccounts() {
+    return !!this.privateUserData
+  }
+
+  profileLogin(accountId?: string) {
+    const userDataDir = this.privateUserData
+    if (!userDataDir) {
+      return undefined
+    }
+    return {
+      userDataDir,
+      accountId,
+      withVaultWrite: <T>(operation: (store: AntigravityAccountStore) => Promise<T>) =>
+        this.withVaultWrite(() => operation(this.store))
+    }
+  }
+
   prepareProfile(id: string, purpose?: 'chat' | 'terminal') {
     const root = this.privateUserData
     if (!root) {
@@ -158,11 +175,26 @@ export class AntigravityAccountService {
     resolveLogin: this.resolveLogin
   })
 
+  async withSystemDefault(state: AntigravityAccountState, explicit = false) {
+    if (!this.privateUserData) {
+      return state
+    }
+    const read = () =>
+      profiles.systemLogin(this.store, this.backend, this.logins, this.now, explicit)
+    const systemDefault = explicit ? await read() : await read().catch(() => undefined)
+    return { ...state, systemDefault }
+  }
+
   /** Reads agy's login even where that may raise a keychain dialog; only for an explicit request. */
   readonly readCurrentAccount = (): Promise<AntigravityAccountState> =>
-    this.serialize(async () => this.state(await this.reconcile()))
+    this.privateUserData
+      ? this.listAccounts().then((state) => this.withSystemDefault(state, true))
+      : this.serialize(async () => this.state(await this.reconcile()))
 
   addCurrentAccount(options?: saved.AntigravityLoginSaveOptions): Promise<AntigravityAccountState> {
+    if (this.privateUserData) {
+      return this.listAccounts()
+    }
     const add = async () => {
       const { vault, current } = await this.reconcile()
       if (!current) {
@@ -338,12 +370,18 @@ export class AntigravityAccountService {
     login: loginView.AntigravityLoginView | 'unread' | null = profiles.privateAccountLogin(vault)
   ) => {
     this.savedAccounts.loaded = vault.accounts.length > 0
-    return stateHelpers.antigravityAccountState(
+    const state = stateHelpers.antigravityAccountState(
       orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
       login,
       launch.restoresAtLaunch(this.launchRestore, vault, login),
       this.now()
     )
+    if (this.privateUserData) {
+      state.signedOutAccountIds = vault.accounts
+        .filter((row) => (row.signedOutAt ?? -1) >= row.updatedAt)
+        .map((row) => row.id)
+    }
+    return state
   }
 
   private readonly serialize = <T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> => {

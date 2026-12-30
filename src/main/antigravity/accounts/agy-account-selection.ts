@@ -2,6 +2,9 @@
 // inside one home, so the home can't tell; the selected saved account names it. A chat that
 // launched on another account moves to the selected one at its next send.
 
+import { release } from 'node:os'
+import { isWslGuestProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
 import { AgyAccountProcessTracker, type TrackedAgyProcess } from './agy-account-process-tracker'
 
@@ -25,7 +28,13 @@ export type AgyChatNotMoved = { sessionId: string; to: string; reason: string }
 /** No saved account selected: agy runs on whatever login it holds. */
 const NONE = ''
 
-export const privateAntigravityAccountsEnabled = (): boolean => false
+const privateHost =
+  process.platform === 'darwin' ||
+  (process.platform === 'linux' &&
+    process.env[ORCAD_WSL_HOST_ENV] !== '1' &&
+    !/microsoft|wsl/i.test(release()) &&
+    !isWslGuestProcess())
+export const privateAntigravityAccountsEnabled = (): boolean => privateHost
 
 export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */

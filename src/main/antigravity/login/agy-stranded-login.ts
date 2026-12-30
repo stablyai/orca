@@ -185,17 +185,30 @@ async function publishInTurn(
     }
     mine.forEach((folder) => claiming.add(folder))
     try {
+      let replaced = false
       const published =
         mine.includes(login.folder) &&
         (await createAntigravityFileCredentialBackend(target)
-          .write(login.contents, null)
+          .write(login.contents, null, async () => {
+            // The slot scan may have started before another login reached the Keychain.
+            const latest = await agyKeychainLogin(userHome, env)
+            if (latest !== 'absent') {
+              replaced = latest === 'present'
+              throw new Error('Antigravity login changed.')
+            }
+          })
           .then(
             () => true,
             (error: unknown) => {
-              console.warn("[antigravity] agy's stranded login not published:", error)
+              if (!replaced) {
+                console.warn("[antigravity] agy's stranded login not published:", error)
+              }
               return false
             }
           ))
+      if (replaced) {
+        return 'none'
+      }
       // Left for the next check, unless agy's token file was written meanwhile.
       if (!published && (await mtimeMs(target)) === null) {
         await Promise.all(

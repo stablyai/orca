@@ -9,6 +9,7 @@ import {
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
   parseAntigravityVersionOutput
 } from '../../rate-limits/providers/antigravity/antigravity-usage-command'
+import { SAVED_AGY_MINIMUM } from '../antigravity-cli-version'
 import { privateLoginRow } from '../accounts/native-account-rewritten-login'
 import type { AntigravityAccountStore } from '../accounts/native-account-store'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
@@ -76,7 +77,10 @@ export async function runProfileLogin(
       })
     )
     const unified = account && parseAntigravityNativeCredential(account.credentials).unified
-    const minimum = unified ? ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION : '1.5.16'
+    const minimum =
+      unified && !hasReachedAppVersion(SAVED_AGY_MINIMUM, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)
+        ? ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION
+        : SAVED_AGY_MINIMUM
     if (!version) {
       return { error: 'Orca could not read the agy version. Check the configured command.' }
     }
@@ -106,6 +110,12 @@ export async function runProfileLogin(
       if (!row) {
         countAgy('identity_mismatch')
         return { error: 'Sign in with the original Antigravity account.' }
+      }
+      if (!account) {
+        vault.selectedAccountId = row.id
+        delete vault.pendingAutomaticSelection
+        delete vault.pendingManualSelection
+        delete vault.driftingAccountIds
       }
       const target = paths.antigravityProfileDir(userDataDir, row.id)
       await paths.withAntigravityProfileLock(target, () =>
@@ -143,8 +153,15 @@ export async function runProfileLogin(
           ) {
             throw new Error('Antigravity login changed.')
           }
-          await rename(dir, target)
-          promoted = true
+          try {
+            await rename(dir, target)
+            promoted = true
+          } catch (error) {
+            if (await lstatIfPresent(target)) {
+              throw error
+            }
+            // The vault is durable. First use will fill the missing folder.
+          }
         })
       )
       if (account && account.id === row.id) {

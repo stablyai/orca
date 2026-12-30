@@ -5,16 +5,15 @@ import {
   parseCliVersion
 } from '#shared/app-lifecycle/identity/app-version'
 
-const minimumByPlatform: Partial<Record<NodeJS.Platform, string>> = { darwin: '1.5.16' }
-const minimum = minimumByPlatform[process.platform] ?? '1.5.16'
+export const SAVED_AGY_MINIMUM = process.platform === 'darwin' ? '1.6.5' : '1.5.16'
 
 export function requireSavedAgyVersion(version?: string | null) {
   if (!version || !isValidAppVersion(version)) {
     throw new Error('Orca could not check the agy version for this saved account.')
   }
-  if (!hasReachedAppVersion(version, minimum)) {
+  if (!hasReachedAppVersion(version, SAVED_AGY_MINIMUM)) {
     countAgy('old_cli')
-    throw new Error(`Update agy to ${minimum} or newer to use saved accounts.`)
+    throw new Error(`Update agy to ${SAVED_AGY_MINIMUM} or newer to use saved accounts.`)
   }
 }
 
@@ -44,7 +43,7 @@ export function agyMaintenanceCommand(args: string[]) {
 
 export async function checkAgyTerminalVersion(
   program: string,
-  prefix: string[],
+  prefix: readonly string[],
   args: string[],
   env: NodeJS.ProcessEnv,
   cwd?: string

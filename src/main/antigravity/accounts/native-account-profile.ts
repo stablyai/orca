@@ -16,9 +16,30 @@ import type {
   StoredAntigravityAccount
 } from './native-account-store'
 import { resolveAntigravityLogin } from './native-account-match'
-import { removeAntigravityVaultAccount } from './native-account-state'
+import type { AntigravityLoginReader } from './native-account-login-view'
+import { antigravityAccountState, removeAntigravityVaultAccount } from './native-account-state'
 
 export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['read'] }
+
+export async function systemLogin(
+  store: AntigravityAccountStore,
+  backend: ProfileBackend,
+  logins: AntigravityLoginReader,
+  now: () => number,
+  explicit: boolean
+) {
+  const quiet = await backend.readWithoutPrompt?.()
+  const vault = await store.read()
+  const read = async () => {
+    if (!explicit && quiet && 'fingerprint' in quiet) {
+      return logins.listed(vault, quiet.fingerprint, false)
+    }
+    const current =
+      quiet && 'credential' in quiet ? quiet.credential : await backend.readForImport!()
+    return current && logins.view(vault, current)
+  }
+  return antigravityAccountState(vault, await read(), false, now()).currentAccount
+}
 
 export function privateAccountLogin(vault: AntigravityAccountVault) {
   const row = vault.accounts.find((account) => account.id === vault.selectedAccountId)

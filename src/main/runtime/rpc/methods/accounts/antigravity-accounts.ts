@@ -117,7 +117,11 @@ const accountsAnswer =
       usageMenu === true &&
       process.platform === 'darwin' &&
       target.runtime === 'host'
-    const run = () => getAntigravityAccountService(target).then(operation)
+    const run = async () => {
+      const service = await getAntigravityAccountService(target)
+      const state = await operation(service)
+      return 'systemDefault' in state ? state : service.withSystemDefault(state)
+    }
     const state = await (reduced ? withStrictMacOSProbeRunner(run) : run())
     if (target.runtime === 'host' && (mode === 'remove' || state.accounts.length > 0)) {
       prunePausedAccountsOnStore(
@@ -233,17 +237,21 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatSignInStartParams,
     handler: async (
-      { intent, signInAgain },
+      { intent, signInAgain, accountId },
       ctx
     ): Promise<RpcResultByMethod['accounts.antigravityChatSignInStart']> => {
       const owner = signInOwner(ctx)
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
-      const host = agySignInHost(ctx.runtime, intent)
+      const accounts = await getAntigravityAccountService({ runtime: 'host' })
+      const profile = accounts.profileLogin(accountId)
+      if (accountId && !profile) {
+        throw new Error('Antigravity account was not found.')
+      }
+      const host = agySignInHost(ctx.runtime, intent, profile)
       if (host.profile || intent !== 'changeAccount') {
         return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
       }
-      const accounts = await getAntigravityAccountService({ runtime: 'host' })
       let held = await accounts.listAccounts()
       const cur = held.currentAccount
       const expired = Boolean(cur && antigravityLoginIsDead(cur))

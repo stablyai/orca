@@ -14,6 +14,7 @@ import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account
 import { retireAgySharedServers } from '../../../../antigravity/login/agy-direct-login-revision'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
+  hostAgyInput,
   withAntigravityChatBackend,
   type AgyLaunchSettingsRuntime
 } from './antigravity-chat-backend'
@@ -41,12 +42,31 @@ export async function selectAntigravityAccount(
 ): Promise<AntigravityAccountSelectResult> {
   const { target, accountId, answersAsk } = params
   const service = await getAntigravityAccountService(target)
-  if (answersAsk) {
+  if (accountId === null) {
+    if (answersAsk || !service.usesPrivateAccounts) {
+      throw new Error('Antigravity account was not found.')
+    }
+  } else if (answersAsk) {
     return answerAntigravityTerminalsAsk(runtime, target, accountId, service)
   }
   // The sign-in writes agy's login itself; a switch now would race it.
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {
     throw new HostCopyError('antigravitySigningInSelectLater')
+  }
+  if (accountId && service.usesPrivateAccounts) {
+    const input = await hostAgyInput(runtime)
+    const { checkAgyTerminalVersion, requireSavedAgyVersion } =
+      await import('../../../../antigravity/antigravity-cli-version')
+    if (input?.commandResolutionError) {
+      throw input.commandResolutionError
+    }
+    if (
+      !input ||
+      !(await checkAgyTerminalVersion(input.command, input.prefixArgs ?? [], [], input.env))
+    ) {
+      requireSavedAgyVersion(null)
+    }
+    await service.prepareProfile(accountId)
   }
   const { usageLimits } = runtime.parts
   const selection: SelectionRuntime = {
@@ -72,7 +92,10 @@ export async function selectAntigravityAccount(
       return undefined
     }
   )
-  return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
+  return {
+    ...result,
+    ...(await withAntigravityChatBackend(runtime, target, await service.withSystemDefault(result)))
+  }
 }
 export async function applyAntigravityAccountSelection(
   runtime: SelectionRuntime,
@@ -104,7 +127,7 @@ export async function applyAntigravityAccountSelection(
     const from = switched.previous
     if (from !== undefined) {
       if (target.runtime === 'host') {
-        if (switched.wroteNative) {
+        if (switched.wroteNative && accountId) {
           AGY_HOST_SELECTION.notePendingRepair(accountId, from)
           retireAgySharedServers('all')
         }
@@ -124,25 +147,26 @@ export async function applyAntigravityAccountSelection(
   })
   const repairedSameSelection =
     switched.wroteNative === true && switched.previousSelected === accountId
-  const pendingRepair = target.runtime === 'host' && AGY_HOST_SELECTION.hasPendingRepair(accountId)
+  const pendingRepair =
+    target.runtime === 'host' && AGY_HOST_SELECTION.hasPendingRepair(accountId ?? '')
   const repairingHost = target.runtime === 'host' && (repairedSameSelection || pendingRepair)
   const offAccountHost =
     target.runtime === 'host' &&
     !guard &&
     !repairingHost &&
     switched.previous === undefined &&
-    hasOffAccountHostAgySession(accountId)
+    hasOffAccountHostAgySession(accountId ?? '')
   if (
     target.runtime === 'host' &&
     (repairingHost || switched.previous !== undefined || offAccountHost)
   ) {
     // Retire pooled servers BEFORE notifying selection listeners so idle chats on drained pre-repair
     // servers (including B-labelled ones) release in the single selection sweep without duplicate scans.
-    retireAgySharedServers(repairingHost ? 'all' : { exceptAccountKey: accountId })
+    retireAgySharedServers(repairingHost ? 'all' : { exceptAccountKey: accountId ?? '' })
   }
   const verified =
     target.runtime === 'host'
-      ? AGY_HOST_SELECTION.noteVerifiedLogin(accountId, {
+      ? AGY_HOST_SELECTION.noteVerifiedLogin(accountId ?? '', {
           repaired: repairedSameSelection,
           reconcileOffAccount: offAccountHost
         })
