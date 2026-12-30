@@ -87,7 +87,7 @@ function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
     : null
 }
 
-/** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
+/** Only turn edges and a person's messages write; streamed prose and synthetic startup rows never reach this observer.
  *  The saved record is the dedupe baseline, so nothing outlives a write in flight. */
 export class StructuredAgentSessionSavedStatus {
   private readonly queued = new Map<string, { edge: string | null }>()

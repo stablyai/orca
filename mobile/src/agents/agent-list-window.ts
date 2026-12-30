@@ -90,18 +90,19 @@ function firstSlice(
 const isNews = ({ dotState, unread }: AgentListRow): boolean =>
   unread === true || (dotState !== 'done' && dotState !== 'idle')
 
-/** The first `count` rows, and as many past them with news, as desktop keeps past its cut. Under a status
+/** The first `count` rows, and up to `extra` past them with news, as desktop keeps past its cut. Under a status
  *  the heading already tells the state, so only unread rows are news. */
 function cutRows(
   { kind, rows }: AgentListSection,
   count: number,
+  extra: number,
   grouped: boolean
 ): readonly AgentListRow[] {
   if (kind === 'search' || count === 0 || count >= rows.length) {
     return rows.slice(0, count)
   }
   const news = rows.slice(count).filter(grouped ? isNews : (row) => row.unread === true)
-  const kept = new Set(news.length > count ? news.sort(byStatusThenRecent).slice(0, count) : news)
+  const kept = new Set(news.length > extra ? news.sort(byStatusThenRecent).slice(0, extra) : news)
   return rows.filter((row, index) => index < count || kept.has(row))
 }
 
@@ -117,7 +118,7 @@ function windowSection(
   const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
   const count = open ? Math.min(total, ownCount(state.shown, section.key, first)) : 0
-  const rows = cutRows(section, count, grouped)
+  const rows = cutRows(section, count, first, grouped)
   const data: AgentListWindowItem[] = []
   for (const row of rows) {
     const workersOpen =
@@ -149,7 +150,7 @@ function windowSection(
   }
 }
 
-/** What the list is handed: each section's first slice, never a row under a cut, a closed header or a closed coordinator. */
+/** What the list is handed: each section's first slice and a few rows with news past it, never a row under a closed header or a closed coordinator. */
 export function buildAgentListWindow(
   sections: readonly AgentListSection[],
   state: AgentListWindowState
