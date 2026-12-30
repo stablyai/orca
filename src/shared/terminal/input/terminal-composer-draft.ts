@@ -166,12 +166,17 @@ function findCodexFooterIndex(context: TerminalCursorContext): number {
 }
 
 // Why: a program that asked for focus reports stops painting its caret while unfocused. Text only right
-// of that cursor may be a suggestion, which a light theme doesn't dim, so it proves nothing.
-function isUnfocusedComposer(context: TerminalCursorContext, cursorOnPromptRow: boolean): boolean {
+// of that cursor may be a suggestion, which a light theme doesn't dim, so it proves nothing. Typed reads
+// drop dim text, so for them a dim suggestion alone still leaves the box empty.
+function isUnfocusedComposer(
+  context: TerminalCursorContext,
+  cursorOnPromptRow: boolean,
+  typedOnly: boolean
+): boolean {
   return (
     context.focusReporting === true &&
     (!cursorOnPromptRow ||
-      !context.rawAfterCursor.trim() ||
+      !(typedOnly ? context.afterCursor : context.rawAfterCursor).trim() ||
       Boolean(context.beforeCursor.replace(COMPOSER_PROMPT_PREFIX, '').trim()))
   )
 }
@@ -182,14 +187,15 @@ function isUnfocusedComposer(context: TerminalCursorContext, cursorOnPromptRow: 
 function isHiddenComposerCaret(
   context: TerminalCursorContext,
   cursorOnPromptRow: boolean,
-  closedByFrame: boolean
+  closedByFrame: boolean,
+  typedOnly: boolean
 ): boolean {
   return (
     closedByFrame &&
     (!cursorOnPromptRow || /^\s*\u276F/.test(context.beforeCursor)) &&
     (context.activeBuffer === 'normal' ||
       context.cursorInverse === true ||
-      isUnfocusedComposer(context, cursorOnPromptRow))
+      isUnfocusedComposer(context, cursorOnPromptRow, typedOnly))
   )
 }
 
@@ -263,7 +269,7 @@ function detectTerminalComposer(
             (!COMPOSER_TOP_FRAME_PREFIX.test(top.trimStart()) || !closedByFrame)) ||
           (context.cursorHidden &&
             !shell &&
-            !isHiddenComposerCaret(context, index === cursorIndex, closedByFrame))
+            !isHiddenComposerCaret(context, index === cursorIndex, closedByFrame, typedOnly))
         ) {
           return null
         }

@@ -9,6 +9,7 @@ import { LarkCredentialStore } from '../../../../../lark/lark-credential-store'
 import { LarkHostService } from '../../../../../lark/lark-host-service'
 import { LarkApiError, LarkRestClient } from '../../../../../lark/lark-rest-client'
 import { LarkStateStore } from '../../../../../lark/lark-state-store'
+import { getMainHttpClient } from '../../../../../network/http-client'
 import { setActiveSink } from '../../../../../observability/tracer'
 import type { RpcContext } from '../../../core'
 import { BOT_LARK_METHODS } from './bots-lark'
@@ -161,7 +162,7 @@ describe('BOT_LARK_METHODS', () => {
         : ctx
       const started = Promise.withResolvers<void>()
       const resume = Promise.withResolvers<void>()
-      vi.spyOn(globalThis, 'fetch')
+      vi.spyOn(getMainHttpClient(), 'fetch')
         .mockResolvedValueOnce(jsonResponse({ ok: true }))
         .mockResolvedValueOnce(
           jsonResponse({
@@ -214,7 +215,7 @@ describe('BOT_LARK_METHODS', () => {
       return { status: 'ready', host } as const
     })
     const recoveryCtx = makeRecoveryCtx(recoverWith)
-    vi.spyOn(globalThis, 'fetch')
+    vi.spyOn(getMainHttpClient(), 'fetch')
       .mockResolvedValueOnce(jsonResponse({ ok: true }))
       .mockResolvedValueOnce(
         jsonResponse({
