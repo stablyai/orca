@@ -79,11 +79,11 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     group: 'Tabs',
     scope: 'tabs',
     searchKeywords: ['shortcut', 'tab', 'agent', 'new', 'default', 'launch'],
-    // Why: macOS only — Windows Ctrl+Alt is AltGr and Linux Ctrl+Alt+T is the desktop "open terminal", so no safe default there.
+    // Why Mod+Shift+K off macOS: Ctrl+Alt is AltGr on Windows and Ctrl+Alt+T opens a terminal on Linux; Mod+Shift+K is free on both and not a terminal copy/paste chord.
     defaultBindings: {
       darwin: ['Mod+Alt+T'],
-      linux: [],
-      win32: []
+      linux: ['Mod+Shift+K'],
+      win32: ['Mod+Shift+K']
     }
   },
   {
