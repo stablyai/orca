@@ -7,7 +7,10 @@ import { respondToStreamedBrowserPagePrompt } from '../../guest-lifecycle/prompt
 import { installBrowserSessionPermissionHandlers } from './browser-session-permission-handlers'
 import { sessionBrowserSitePermissions } from './browser-site-permission-memory'
 
-vi.mock('electron', () => ({ app: { getPath: () => '' }, systemPreferences: {} }))
+vi.mock('electron', () => ({
+  app: { getPath: () => '' },
+  systemPreferences: { askForMediaAccess: async () => true }
+}))
 
 const SITE = 'https://meet.example'
 
