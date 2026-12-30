@@ -26978,14 +26978,24 @@
       "importing": "가져오는 중…",
       "submit": "가져오기",
       "result": {
-        "passwordsCount_one": "비밀번호 {{count}}개 추가됨",
-        "passwordsCount_other": "비밀번호 {{count}}개 추가됨",
         "cookiesCount_one": "쿠키 {{count}}개 가져옴",
         "cookiesCount_other": "쿠키 {{count}}개 가져옴",
-        "historyCount_one": "페이지 {{count}}개 가져옴",
-        "historyCount_other": "페이지 {{count}}개 가져옴",
         "extensionsCount": "{{count}}개 설치됨",
-        "extensionsAlready": "{{count}}개는 이미 설치됨"
+        "extensionsAlready": "{{count}}개는 이미 설치됨",
+        "sitesAdded_one": "사이트 {{count, number}}개 추가됨",
+        "sitesAdded_other": "사이트 {{count, number}}개 추가됨",
+        "pagesAdded_one": "페이지 {{count, number}}개 추가됨",
+        "pagesAdded_other": "페이지 {{count, number}}개 추가됨",
+        "cookiesFailed": "쿠키를 가져오지 못했습니다",
+        "passwordsFailed": "비밀번호를 가져오지 못했습니다",
+        "historyFailed": "방문 기록을 가져오지 못했습니다",
+        "extensionsFailed": "확장 프로그램을 설치하지 못했습니다",
+        "partial": "일부 항목을 가져오지 못했습니다",
+        "notImported": "가져오지 않음",
+        "retryLabel": "다시 시도 · {{category}}",
+        "again": "다시 시도",
+        "added_other": "{{count, number}}개 추가됨",
+        "added_one": "{{count, number}}개 추가됨"
       },
       "cookieWarning": {
         "undecryptable": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
@@ -27122,6 +27132,8 @@
       "historyShared": "Orca의 모든 브라우저 프로필에서 공유됩니다",
       "cookieDescription": "사이트 로그인 정보 및 환경설정",
       "another": "다른 브라우저",
+      "running": "{{browser}}에서 가져오는 중",
+      "stopped": "가져오기 중지됨",
       "kinds": {
         "passwords": "비밀번호",
         "cookies": "쿠키",

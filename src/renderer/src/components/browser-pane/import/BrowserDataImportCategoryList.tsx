@@ -32,7 +32,7 @@ export function categoryLabel(category: BrowserImportCategory, t: Translate): st
   }
 }
 
-function categoryDescription(
+export function categoryDescription(
   category: BrowserImportCategory,
   t: Translate,
   file?: BrowserImportFile,
