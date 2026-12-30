@@ -952,11 +952,8 @@
       "retry": "Yeniden dene",
       "done": "Bitti",
       "title": "Tarama verilerini içe aktar",
-      "subtitle": "Yerleşik tarayıcıya aktarılacak verileri seçin",
-      "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
-      "fromFile": "Çerez dosyası…",
       "cancel": "İptal",
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
@@ -994,8 +991,6 @@
         "writeRejected_other": "{{count}} çerez oturuma yazılamadı."
       },
       "actionShort": "İçe aktar",
-      "completeSubtitle": "{{browser}} için özet",
-      "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
@@ -36184,8 +36179,8 @@
       "itsMe": {
         "title": "Microsoft hesabınızı bağlayın",
         "why": "botlarınız sizi Teams’te tanısın diye",
-        "which": "“It’s me” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
-        "again": "Her “It’s me” bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
+        "which": "“Link Orca account” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanacak.",
+        "again": "Her “Link Orca account” düğmesi bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
         "goBack": "Teams’e dönüp yeniden sorun.",
         "done": "Microsoft hesabınız bağlandı"
       },

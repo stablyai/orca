@@ -6276,8 +6276,6 @@
       "copyLinkFailed": "複製連結失敗",
       "copyTextFailed": "複製文字失敗",
       "githubMergeConflicts": "GitHub 回報合併衝突。請在 GitHub 中開啟以繼續。",
-      "linearSubIssueNotFound": "找不到子議題",
-      "loadLinearSubIssueFailed": "載入 Linear 子議題失敗",
       "mergeFailed": "合併失敗",
       "updateGitLabItemFailed": "更新 GitLab 項目失敗",
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
