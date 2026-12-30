@@ -60,18 +60,22 @@ function renderGuard(shown: () => string | null, heldText?: string) {
   return { submit, confirm, sent, notices }
 }
 
-it('asks again when a picture was replaced by another with the same label', async () => {
-  const line = '[Image #1]'
-  input = { composer: { line, typed: 1 } }
-  const { submit, confirm, sent } = renderGuard(() => line)
-  confirm.mockImplementationOnce(async () => {
-    input = { composer: { line, typed: 3 } }
-    return true
-  })
-  await submit()
-  expect(confirm).toHaveBeenCalledTimes(2)
-  expect(sent).toEqual([''])
-})
+it.each(['[Image #1]', '[Image #2]'])(
+  'asks again, then sends, when a picture was replaced by %s',
+  async (next) => {
+    let line = '[Image #1]'
+    input = { composer: { line, typed: 1 } }
+    const { submit, confirm, sent } = renderGuard(() => line)
+    confirm.mockImplementationOnce(async () => {
+      line = next
+      input = { composer: { line, typed: 3 } }
+      return true
+    })
+    await submit()
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(sent).toEqual([''])
+  }
+)
 
 it('sends nothing over an input line its host cannot show', async () => {
   input = { source: 'screen-unavailable' }

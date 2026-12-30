@@ -53,14 +53,14 @@ export function useNativeChatUnsentTerminalGuard(args: {
   const guardedSend = (
     retry: PtyRetry | undefined,
     agreed: AgreedLine | null,
-    onUnsettled: (shown: string | null) => void
+    onUnsettled: () => void
   ): boolean =>
     send(retry, () => {
       const shown = readTerminalDraft?.({ detectEmptyFrame: true }) ?? null
       const input = shown === null ? null : parseUnsentTerminalInput(shown)
       const settled = input && !input.loss ? input : agreed?.shown === shown ? agreed : null
       if (!settled) {
-        onUnsettled(shown)
+        onUnsettled()
         return null
       }
       const unshown = saveTerminalLine(paneKey, settled.words, heldText)
@@ -80,13 +80,19 @@ export function useNativeChatUnsentTerminalGuard(args: {
       guardedSend(asked.retry, { shown: asked.shown, words: answer.words }, notSent)
     }
   })
-  const settleLine = async (retry: PtyRetry | undefined, shown: string | null): Promise<void> => {
+  const settleLine = async (retry: PtyRetry | undefined): Promise<void> => {
     if (askedRef.current || !ptyId) {
       return
     }
     askedRef.current = true
+    let shown: string | null = null
     const answer = await agreeToClearTerminalLine(
-      () => readTerminalInputOnHost(ptyId, paneKey),
+      async () => {
+        const read = await readTerminalInputOnHost(ptyId, paneKey)
+        // The answer holds for the line as it stood at the last look, not at the first.
+        shown = readTerminalDraft?.({ detectEmptyFrame: true }) ?? null
+        return read
+      },
       async (loss) =>
         (await confirm?.({
           title: discardUnsentTitle(loss),
@@ -105,7 +111,5 @@ export function useNativeChatUnsentTerminalGuard(args: {
       sendAgreed({ paneKey, ptyId, draft, retry, shown }, answer)
     }
   }
-  return useLatestHandler((retry) =>
-    guardedSend(retry, null, (shown) => void settleLine(retry, shown))
-  )
+  return useLatestHandler((retry) => guardedSend(retry, null, () => void settleLine(retry)))
 }
