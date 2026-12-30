@@ -13,7 +13,7 @@ import type { AgentActivityFailure } from './use-agent-activity-writes'
 
 /**
  * Tap opens the agent's tab and marks it read; long-press offers it, its workspace, its title and
- * the desktop's read and clear. Shared by Feed and Agents.
+ * the desktop's read and clear. Shared by Threads and Activity.
  */
 export function useAgentListRowActions(
   hosts: readonly HostProfile[],

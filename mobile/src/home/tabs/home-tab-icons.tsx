@@ -1,8 +1,8 @@
 // Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
 import Svg, { Circle, Path } from 'react-native-svg'
-import { Bell, Files, ListTodo, Zap, type LucideIcon } from 'lucide-react-native'
+import { Bell, Files, Folder, ListTodo, Zap, type LucideIcon } from 'lucide-react-native'
 import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../src/shared/bots/avatars/bot-face-glyph'
-import type { HomeBarItemId } from './home-tabs'
+import type { HomeDestinationId } from './home-tab-order'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
 
@@ -12,28 +12,6 @@ const OUTLINE = {
   strokeLinecap: 'round',
   strokeLinejoin: 'round'
 } as const
-
-const TRAY =
-  'M2.25 13.838V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 0 0-2.15-1.588H6.911a2.25 2.25 0 0 0-2.15 1.588L2.35 13.177a2.25 2.25 0 0 0-.1.661Z'
-const TRAY_NOTCH =
-  'M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859'
-
-// Why solid only below the notch: a fully filled tray reads as a blob at 24 pt.
-function FeedIcon({ size, color, active }: HomeTabIconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      {active ? (
-        <Path
-          fill={color}
-          d={`${TRAY_NOTCH}V18a2.25 2.25 0 0 1-2.25 2.25h-15A2.25 2.25 0 0 1 2.25 18Z`}
-        />
-      ) : (
-        <Path {...OUTLINE} stroke={color} d={TRAY_NOTCH} />
-      )}
-      <Path {...OUTLINE} stroke={color} d={TRAY} />
-    </Svg>
-  )
-}
 
 // The bar draws the face smaller than its 24 grid, to weigh the same as the glyphs beside it.
 const BOTS_VIEW_BOX = '-2.54545 -2.54545 29.09091 29.09091'
@@ -119,14 +97,16 @@ export function MoreIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-export const HOME_TAB_ICONS: Record<HomeBarItemId, (props: HomeTabIconProps) => React.JSX.Element> =
-  {
-    feed: FeedIcon,
-    bots: BotsIcon,
-    agents: SessionsIcon,
-    usage: UsageIcon,
-    activity: lucideTabIcon(Bell),
-    automations: lucideTabIcon(Zap),
-    tasks: lucideTabIcon(ListTodo),
-    artifacts: lucideTabIcon(Files)
-  }
+export const HOME_TAB_ICONS: Record<
+  HomeDestinationId,
+  (props: HomeTabIconProps) => React.JSX.Element
+> = {
+  bots: BotsIcon,
+  agents: SessionsIcon,
+  workspaces: lucideTabIcon(Folder),
+  usage: UsageIcon,
+  activity: lucideTabIcon(Bell),
+  automations: lucideTabIcon(Zap),
+  tasks: lucideTabIcon(ListTodo),
+  artifacts: lucideTabIcon(Files)
+}

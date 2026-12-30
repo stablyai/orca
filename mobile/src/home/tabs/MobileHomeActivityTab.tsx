@@ -27,7 +27,7 @@ import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -38,26 +38,44 @@ import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors, useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import {
+  filterHomeBotActivity,
+  NO_HOME_BOTS_FILTER,
+  type HomeBotsFilter
+} from '../bots/home-bots-filter'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
-import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import {
+  HomeSettingsButton,
+  MobileHomeTabHeader,
+  useMobileHomeTabTitle,
+  type MobileHomeTabTitleState
+} from './MobileHomeTabHeader'
 import { useWhileActive } from './use-while-active'
 
 // The picker's value for every computer at once; host ids are never empty.
 const ALL_COMPUTERS = ''
-// Revalidate on Activity open so a replaced same-count question updates without losing Feed/Bots caching.
+// Revalidate on Activity open so a replaced same-count question updates without losing the Bots tab's caching.
 const ACTIVITY_BOT_ITEMS_OPTIONS = { staleTime: 0 } as const
 
-/** Everything that waits on the user and every finished turn, across computers: one inbox. */
+/** Everything that waits on the user and every finished turn, across computers: one inbox.
+ *  The Bots tab shows its own part of it. */
 export function MobileHomeActivityTab(props: {
   data: MobileHomeData
   agentHandlers: AgentListRowHandlers
   /** Home is on screen and this tab is showing: only then does the list follow its reads and are
    *  bots' items read. */
   active: boolean
-  pickedHost: string | null
-  onPickHost: (hostId: string | null) => void
+  /** The Bots tab's Activity: its bots alone, under that tab's header, search and filter. */
+  bots?: {
+    header: (tabTitle: MobileHomeTabTitleState, menu: ReactElement) => ReactElement
+    query: string
+    filter: HomeBotsFilter
+    onClear: () => void
+    /** What the tab's bar covers. */
+    bottomInset: number
+  }
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -65,7 +83,9 @@ export function MobileHomeActivityTab(props: {
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const openBotHome = useOpenBotHome({ standalone: true })
-  const { data, agentHandlers, pickedHost, onPickHost } = props
+  const { data, agentHandlers, bots } = props
+  const onlyBots = bots !== undefined
+  const [pickedHost, setPickedHost] = useState<string | null>(null)
   const hosts = data.sortedHosts
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -99,15 +119,22 @@ export function MobileHomeActivityTab(props: {
           itemsByBot.get(bot.key)?.filter((item) => !isActivityItemCleared(clears, bot, item)),
         {
           hostFilter,
+          onlyBots,
           now: agentList.now
         }
       ),
-    [agentList, askingBots, clears, itemsByBot, hostFilter]
+    [agentList, askingBots, clears, itemsByBot, hostFilter, onlyBots]
   )
   const ordered = useActivityOrder(list.entries, props.active)
+  const { query = '', filter = NO_HOME_BOTS_FILTER } = bots ?? {}
   const entries = useMemo(
-    () => (unreadOnly ? ordered.filter(activityEntryUnread) : ordered),
-    [ordered, unreadOnly]
+    () =>
+      onlyBots
+        ? filterHomeBotActivity(ordered, data.needsYou.botForAgent, query, filter)
+        : unreadOnly
+          ? ordered.filter(activityEntryUnread)
+          : ordered,
+    [ordered, unreadOnly, onlyBots, data.needsYou.botForAgent, query, filter]
   )
   const projectOf = useActivityProjects(entries, data.allClients, props.active)
 
@@ -240,6 +267,14 @@ export function MobileHomeActivityTab(props: {
         />
       )
     }
+    if (bots && ordered.length > 0) {
+      return (
+        <MobileNoMatchState
+          onClear={bots.onClear}
+          clearLabel={query.trim() ? undefined : t('homeWorkspaces.clearFilters', 'Clear filters')}
+        />
+      )
+    }
     if (!list.anyLive) {
       return awaitingDesktop ? (
         <MobileStateView loading title={t('activity.empty.loading', 'Loading activity…')} />
@@ -258,10 +293,17 @@ export function MobileHomeActivityTab(props: {
     ) : (
       <ActivityEmpty
         title={t('activity.empty.caughtUp', 'You’re all caught up')}
-        message={t(
-          'activity.empty.body',
-          'Agents that need you, finished turns and bot asks show up here.'
-        )}
+        message={
+          onlyBots
+            ? t(
+                'home.bots.activityEmpty',
+                'What your bots ask and the turns they finish show up here.'
+              )
+            : t(
+                'activity.empty.body',
+                'Agents that need you, finished turns and bot asks show up here.'
+              )
+        }
       />
     )
   }
@@ -279,28 +321,38 @@ export function MobileHomeActivityTab(props: {
     pickerTitle: t('agents.filterSheet.computer', 'Computer'),
     options: computerOptions,
     selected: hostFilter ?? ALL_COMPUTERS,
-    onPick: (value) => onPickHost(value === ALL_COMPUTERS ? null : value),
+    onPick: (value) => setPickedHost(value === ALL_COMPUTERS ? null : value),
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
       desktop: label
     })
   })
 
+  const menuButton = (
+    <NavBarButton
+      ref={moreRef}
+      icon={Ellipsis}
+      accessibilityLabel={t('agents.options.more', 'More')}
+      active={menuOpen}
+      onPress={() => setMenuOpen(true)}
+    />
+  )
   return (
     <>
-      <MobileHomeTabHeader
-        title={t('home.tabs.activity', 'Activity')}
-        tabTitle={tabTitle}
-        computer={hosts.length > 1 ? computer : null}
-        trailing={
-          <NavBarButton
-            ref={moreRef}
-            icon={Ellipsis}
-            accessibilityLabel={t('agents.options.more', 'More')}
-            active={menuOpen}
-            onPress={() => setMenuOpen(true)}
-          />
-        }
-      />
+      {bots ? (
+        bots.header(tabTitle, menuButton)
+      ) : (
+        <MobileHomeTabHeader
+          title={t('home.tabs.activity', 'Activity')}
+          tabTitle={tabTitle}
+          computer={hosts.length > 1 ? computer : null}
+          trailing={
+            <>
+              {menuButton}
+              <HomeSettingsButton />
+            </>
+          }
+        />
+      )}
       <View style={styles.list}>
         <Animated.FlatList<ActivityEntry>
           {...tabTitle.scrollProps}
@@ -330,10 +382,11 @@ export function MobileHomeActivityTab(props: {
           }
           contentContainerStyle={[
             styles.content,
+            bots && { paddingBottom: bots.bottomInset + spacing.sm },
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
         />
-        {list.entries.length > 0 || unreadOnly ? (
+        {!onlyBots && (list.entries.length > 0 || unreadOnly) ? (
           <MobileActivityUnreadToggle on={unreadOnly} onChange={setUnreadOnly} />
         ) : null}
       </View>
@@ -343,7 +396,10 @@ export function MobileHomeActivityTab(props: {
         groups={menuGroups}
         onClose={() => setMenuOpen(false)}
       />
-      <TransientToast message={message} bottomInset={ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg} />
+      <TransientToast
+        message={message}
+        bottomInset={bots?.bottomInset ?? ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg}
+      />
       {picker}
     </>
   )

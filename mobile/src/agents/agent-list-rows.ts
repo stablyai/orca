@@ -228,57 +228,11 @@ export function rowNeedsYou(row: AgentListRow): boolean {
   return !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
 }
 
-/** Working now, or when a computer still reconnecting was last read: a kept row that was waiting then
- *  has no claim to either heading until its computer answers. */
-export function rowWorks(row: AgentListRow, now: number): boolean {
-  const state = row.stale
-    ? (listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, now))
-    : row.dotState
-  return agentStatusGroup(state) === 'working'
-}
-
-/** Live agents that need the user, workers included: Feed's rows and both badge counts. */
+/** Live agents that need the user, workers included: the badges and the bots' asks. */
 export function selectAgentsNeedingYou(input: AgentListInput): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
     .filter(rowNeedsYou)
     .map(asTopLevel)
     .sort(byStatusThenRecent)
-}
-
-const isActiveGroup = (state: AgentDotState): boolean => {
-  const group = agentStatusGroup(state)
-  return group === 'needs-you' || group === 'working'
-}
-
-/**
- * Agents that need the user or are working, workers included: Feed's Active rows. A computer still
- * reaching (`reaching`) keeps the rows its lost read last showed active, stale, so they hold their place.
- */
-export function selectActiveAgents(
-  input: AgentListInput,
-  reaching: (hostId: string) => boolean = () => false
-): AgentListRow[] {
-  return input.hosts
-    .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter((row) =>
-      row.stale
-        ? reaching(row.hostId) &&
-          isActiveGroup(
-            listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
-          )
-        : isActiveGroup(row.dotState)
-    )
-    .map(asTopLevel)
-    .sort(byStatusThenRecent)
-}
-
-export function countAgentsNeedingYouByHost(
-  rows: readonly AgentListRow[]
-): Readonly<Record<string, number>> {
-  const counts: Record<string, number> = {}
-  for (const row of rows) {
-    counts[row.hostId] = (counts[row.hostId] ?? 0) + 1
-  }
-  return counts
 }

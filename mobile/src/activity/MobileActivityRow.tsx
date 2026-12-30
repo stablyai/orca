@@ -73,7 +73,7 @@ function rowText(entry: ActivityEntry, project: ActivityProject | null, t: Trans
     // The dot's colour alone must not be what says a turn failed.
     preview: [
       failed ? agentStateLabel(row.dotState, t) : '',
-      // An ask reads the same here as on Feed.
+      // An ask reads the same here as on the Bots tab.
       rowNeedsYou(row)
         ? feedAskLine(row.entry.agent, t)
         : agentListPreview(row.entry.agent, group, row.title)

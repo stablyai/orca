@@ -13,36 +13,37 @@ import { MobileHomeBotFace } from './MobileHomeBotFace'
 import { BOT_LANE, type BotFaceState } from '../../bots/avatars/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
 import { pinPlaceLabel, pinRowProps, type PinnableProps } from './use-home-bot-pins'
-import { LineageRail } from '../list-style/LineageRail'
+import { HomeBotNeedsYouBadge, HomeBotNeedsYouButton, needsYouLabel } from './HomeBotNeedsYouBadge'
 
-/** Where a folder's line runs down its tile's middle. */
-export const BOT_RAIL_CENTER = spacing.lg + BOT_LANE / 2
-// A folder's bot starts where the folder's name does.
-export const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
+/** How far an open folder's panel stands in from the page's edge. Its rows give that much padding back,
+ *  so pictures, names and counts keep one column inside it and out. */
+export const FOLDER_PANEL_INSET = spacing.sm
+export const FOLDER_ROW_PADDING = spacing.lg - FOLDER_PANEL_INSET
+/** Where a row's words start inside the panel. */
+export const FOLDER_TEXT_INSET = FOLDER_ROW_PADDING + BOT_LANE + spacing.md
 
-/** What a bot asks, as Feed's Needs you says it, and how many more asks it has. */
+/** What a bot asks first, how many more asks it has, and what opens them. */
 export type HomeBotAskLine = {
   text: string
   more: number
-  /** How long its newest ask has waited. */
-  age: string
   onPress: () => void
 }
 
 /**
- * A bot or room in the Bots tab, shaped like the Sessions rows: its face with the Feed strip's state,
- * the name, and one muted line (what it asks, else what it last did) with the time on the right.
+ * A bot or room in the Bots tab, shaped like the Threads rows: its face with its state,
+ * the name, and one muted line (what it last did) with the time on the right, or how many wait on you.
  */
 function HomeBotListRowComponent(props: {
   row: HomeBotRow
   state: BotFaceState
   ask?: HomeBotAskLine
+  /** How many things wait on the owner; its count takes the time's place. */
+  waiting: number
   /** Another row has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
-  /** Inside an open folder: indented under its line, which fades out after the last bot. */
-  nested?: 'middle' | 'last'
+  /** In an open folder's panel, whose colour its picture's ring takes. */
+  inFolder?: boolean
   place?: PinnableProps['place']
-  marksPin?: boolean
   onPin: PinnableProps['onPin']
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
@@ -50,45 +51,48 @@ function HomeBotListRowComponent(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const { row, state, ask } = props
+  const { row, state, ask, waiting } = props
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
-  // Asks it can't word stay off this list's lines: it says what it last did, not a count.
-  const said = ask?.text ?? limitText ?? homeBotPreview(row, t, intlLocale)
-  // A shared agent runs on its owner's computer, so its line names none.
+  // Its count says how many wait, so the line says what it last did, else what it asks first.
+  const onlyCounts = waiting > 0 && row.kind === 'bot' && row.line?.kind === 'needYouElsewhere'
+  const said = limitText ?? ((onlyCounts ? '' : homeBotPreview(row, t, intlLocale)) || ask?.text)
+  // A shared agent runs on its owner's computer, so its line names none. Any other row with nothing to
+  // say names its own: a second line that came later would move the name.
   const line =
-    (props.nameComputer || row.offline) && row.kind !== 'shared'
+    (props.nameComputer || row.offline || !said) && row.kind !== 'shared'
       ? [row.hostLabel, said].filter(Boolean).join(' · ')
       : said
-  const more = ask && ask.more > 0 ? `+${ask.more}` : null
-  const age = ask?.age ?? row.age
+  const age = waiting > 0 ? null : row.age
   const asleep = state === 'asleep'
-  const pending = row.pending === true && line === ''
   return (
     <View style={styles.cell}>
-      {props.nested ? (
-        <LineageRail depth={1} fades={props.nested === 'last'} center={BOT_RAIL_CENTER} />
-      ) : null}
       <Pressable
         {...pinRowProps(row.key, props, t)}
         accessibilityRole="button"
         accessibilityLabel={[
           row.title,
-          pending ? t('common.loading', 'Loading…') : line,
-          more,
+          line,
+          waiting > 0 ? needsYouLabel(waiting, t) : null,
           age,
           state === 'new' ? t('bots.chats.unread', 'Unread') : null,
           pinPlaceLabel(props.place, t)
         ]
           .filter(Boolean)
           .join(', ')}
-        onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
+        onPress={() => props.onOpen(row, previewPaneKey)}
         style={({ pressed }) => [
           styles.row,
-          props.nested && { paddingLeft: NESTED_INSET },
+          props.inFolder && styles.rowInFolder,
           pressed && styles.pressed
         ]}
       >
-        <MobileHomeBotFace row={row} state={state} size="row" stopped={limitText !== null} />
+        <MobileHomeBotFace
+          row={row}
+          state={state}
+          size="row"
+          stopped={limitText !== null}
+          surface={props.inFolder ? colors.composerSurface : undefined}
+        />
         <View style={styles.text}>
           <View style={styles.titleLine}>
             <Text
@@ -104,19 +108,26 @@ function HomeBotListRowComponent(props: {
             {row.kind === 'shared' ? (
               <Users size={14} color={colors.textMuted} accessibilityLabel={row.preview} />
             ) : null}
-            {props.marksPin && props.place ? <Pin size={14} color={colors.textMuted} /> : null}
+            {props.place ? <Pin size={14} color={colors.textMuted} /> : null}
           </View>
           <View style={styles.subLine}>
             <Text numberOfLines={1} style={styles.sub}>
               {line}
             </Text>
-            {pending ? <View style={styles.pendingLine} /> : null}
-            {more ? <Text style={styles.more}>{more}</Text> : null}
             <View style={styles.fill} />
             {age ? <Text style={styles.age}>{age}</Text> : null}
           </View>
         </View>
+        {waiting > 0 && !ask ? <HomeBotNeedsYouBadge count={waiting} /> : null}
       </Pressable>
+      {waiting > 0 && ask ? (
+        <HomeBotNeedsYouButton
+          name={row.title}
+          count={waiting}
+          edge={props.inFolder ? FOLDER_ROW_PADDING : spacing.lg}
+          onPress={ask.onPress}
+        />
+      ) : null}
     </View>
   )
 }
@@ -125,9 +136,9 @@ function HomeBotListRowComponent(props: {
 export const MobileHomeBotListRow = memo(HomeBotListRowComponent, areStructurallyEqual)
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  // Opaque, so the folder's line shows only where it's drawn.
-  cell: { backgroundColor: colors.groupedPage },
+  cell: { flexDirection: 'row' },
   row: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -135,6 +146,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     minHeight: 62
   },
+  rowInFolder: { paddingHorizontal: FOLDER_ROW_PADDING },
   pressed: { backgroundColor: colors.translucentFill },
   text: { flex: 1, minWidth: 0 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
@@ -146,21 +158,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: spacing.sm,
+    minHeight: type.rowSubtitle.lineHeight,
     marginTop: spacing.xxs
   },
   sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
-  // The skeleton's line, over the empty text that keeps the row's height at any text size.
-  pendingLine: {
-    position: 'absolute',
-    top: '50%',
-    left: 0,
-    width: '40%',
-    height: 10,
-    marginTop: -5,
-    borderRadius: 6,
-    backgroundColor: colors.translucentFill
-  },
-  more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   fill: { flex: 1 },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

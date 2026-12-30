@@ -1,7 +1,7 @@
 import { Bell, ChevronDown, ChevronRight } from 'lucide-react-native'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
-import { Fragment, memo, useCallback, useState } from 'react'
+import { memo } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
@@ -14,7 +14,7 @@ import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
-import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
+import { homeListStylesSheet } from '../home/home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
@@ -23,92 +23,19 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { agentStateLabel } from '../worktree/agent-lineage/agent-row-display'
-import {
-  isDisclosureOpen,
-  toggleDisclosure
-} from '../worktree/agent-lineage/agent-child-disclosure'
 import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
-import {
-  MobileAgentSimpleRowContent,
-  simpleSessionLines,
-  type FeedRowLead
-} from './MobileAgentSimpleRowContent'
+import { MobileAgentSimpleRowContent, simpleSessionLines } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
 
 export const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
 
 const workersKey = (row: AgentListRow) => agentWorkersDisclosureKey(row.key)
-type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean; top?: boolean }
 
 export type { AgentListRowHandlers } from './agent-row-swipe-actions'
-
-/** One inset group of agent rows, with each coordinator's workers: Feed's Active strip. */
-export function MobileAgentListRows(props: {
-  handlers: AgentListRowHandlers
-  rows: readonly AgentListRow[]
-  footer: AgentListSection['footer']
-  nameDesktop: boolean
-  hosts: readonly HostProfile[]
-  /** Stored rows draw no state, so their dots fade in when the live read lands (Feed's Active). */
-  staleStateEmpty?: boolean
-  /** Each top-level row's drawn height, by row key; workers shown under it are not included. */
-  onRowLayout?: (key: string, height: number) => void
-}) {
-  const { onRowLayout } = props
-  const homeListStyles = useThemedStyles(homeListStylesSheet)
-  // Disclosures live in a module cache so they survive remounts; this only redraws after a toggle.
-  const [, setRevision] = useState(0)
-  const toggle = useCallback((key: string) => {
-    toggleDisclosure(key)
-    setRevision((revision) => revision + 1)
-  }, [])
-  const hostById = new Map(props.hosts.map((host) => [host.id, host]))
-  const withWorkers = (rows: readonly AgentListRow[], prefix: string) =>
-    rows.flatMap((row): ShownRow[] => {
-      const key = `${prefix}${row.key}`
-      const workersOpen = row.workers.length > 0 ? isDisclosureOpen(workersKey(row)) : undefined
-      const workers = workersOpen
-        ? row.workers.map((worker) => ({ row: worker, key: `${key}>${worker.key}` }))
-        : []
-      return [{ row, key, workersOpen, top: true }, ...workers]
-    })
-  const renderRows = (items: readonly ShownRow[], separateFirst: boolean) =>
-    items.map((item, index) => (
-      <Fragment key={item.key}>
-        {index > 0 || separateFirst ? (
-          <View
-            style={[
-              homeListStyles.separator,
-              { marginLeft: HOME_ROW_TEXT_INSET + item.row.depth * WORKER_INDENT }
-            ]}
-          />
-        ) : null}
-        <View
-          onLayout={
-            onRowLayout && item.top
-              ? (event) => onRowLayout(item.row.key, event.nativeEvent.layout.height)
-              : undefined
-          }
-        >
-          <MobileAgentListRow
-            row={item.row}
-            host={hostById.get(item.row.hostId) ?? null}
-            footer={props.footer}
-            nameDesktop={props.nameDesktop}
-            workersOpen={item.workersOpen}
-            onToggleWorkers={toggle}
-            handlers={props.handlers}
-            staleStateEmpty={props.staleStateEmpty}
-          />
-        </View>
-      </Fragment>
-    ))
-  return <View style={homeListStyles.group}>{renderRows(withWorkers(props.rows, ''), false)}</View>
-}
 
 // Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
 export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
@@ -120,13 +47,10 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   /** Undefined when the row has no workers to show. */
   workersOpen?: boolean
   onToggleWorkers: (key: string) => void
-  staleStateEmpty?: boolean
   /** Matches the enclosing FlatList keyExtractor so off-screen working indicators pause. */
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
-  /** On Feed a Simple row says which project it works in, led by this name. */
-  feedLead?: FeedRowLead
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -189,9 +113,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const unread = row.unread === true
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
-  const lines = props.simple
-    ? simpleSessionLines(row, props.footer, computer, props.feedLead)
-    : null
+  const lines = props.simple ? simpleSessionLines(row, props.footer, computer) : null
   const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
     <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
@@ -210,9 +132,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               importantForAccessibility="no-hide-descendants"
             >
               <AgentSpinner
-                status={
-                  row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple)
-                }
+                status={agentRowGlyph(row, props.simple)}
                 visibilityKey={props.visibilityKey}
                 largeQuestion
               />
@@ -224,7 +144,6 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 workersOpen={props.workersOpen}
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
-                feedLead={props.feedLead}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>

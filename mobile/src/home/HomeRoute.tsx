@@ -111,6 +111,11 @@ export function HomeRoute() {
   )
 }
 
+function homeTabParams(): Record<string, string> {
+  const tab = currentHomeTab()
+  return tab === '' ? {} : { [HOME_TAB_ROUTE_PARAM]: tab }
+}
+
 function PageHome(props: {
   shown: HomePage
   hostIds: readonly string[]
@@ -141,7 +146,7 @@ function PageHome(props: {
         >
           <AppPageScreen
             pathname="/"
-            {...(tab === null ? {} : { params: { [HOME_TAB_ROUTE_PARAM]: tab } })}
+            {...(!tab ? {} : { params: { [HOME_TAB_ROUTE_PARAM]: tab } })}
             generation={page}
             waiting={waiting}
             onPainted={waiting ? swap.onIncomingPainted : () => homePageDrawn(page.buildId)}
@@ -154,7 +159,7 @@ function PageHome(props: {
             }
             onFilled={waiting ? undefined : homeFilled}
             launchTap={waiting ? null : launchTap}
-            launchParams={() => ({ [HOME_TAB_ROUTE_PARAM]: currentHomeTab() })}
+            launchParams={homeTabParams}
           />
         </View>
       ))}

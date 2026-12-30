@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { refusesPhone } from '../account/computers/use-renew-refused-computer'
 import { computersServiceUrl } from '../account/sign-in-service-url'
 import type { HostProfile } from '../host-catalog/host-profile'
@@ -29,16 +29,4 @@ export function useHomeReconnect(
     [clients, forceReconnect, hosts, router]
   )
   return forceReconnect && reconnect
-}
-
-/** The computer whose sheet is open; none for good once the sign-in that brought it is over. */
-export function useSheetHost(hosts: readonly HostProfile[]) {
-  const [host, setHost] = useState<HostProfile | null>(null)
-  if (
-    host?.openedBy &&
-    !hosts.some((one) => one.id === host.id && one.openedBy === host.openedBy)
-  ) {
-    setHost(null)
-  }
-  return [host, setHost] as const
 }

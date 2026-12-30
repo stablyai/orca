@@ -1,11 +1,15 @@
+import { Settings } from 'lucide-react-native'
 import type { ReactNode } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
 import { NAV_BAR_HEIGHT, useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
 import {
   NAV_BAR_BUTTON_SIZE,
   NAV_BAR_ICON_SIZE,
+  NavBarButton,
   NavBarButtonOnSheetContext
 } from '../../components/nav-bar/NavBarButton'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useRouteHandoff } from '../../navigation/route-handoff'
 import { layout, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
@@ -13,11 +17,24 @@ import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTab
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
 
 // Aligns a trailing NavBarButton's icon edge to the page margin, matching NavBar.
-const TRAILING_EDGE_OFFSET = -(NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
+const EDGE_OFFSET = -(NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 /** Scroll-only hairline state shared by a Home tab's header and its scrollable list. */
 export function useMobileHomeTabTitle() {
   return useNavBarScrollDivider()
+}
+
+/** Settings, on each of the tabs that lead the bar. */
+export function HomeSettingsButton() {
+  const t = useMobileTranslation()
+  const router = useRouteHandoff()
+  return (
+    <NavBarButton
+      icon={Settings}
+      accessibilityLabel={t('common.settings', 'Settings')}
+      onPress={() => router.push('/settings')}
+    />
+  )
 }
 
 /** Single-row Home tab header: left-aligned 22pt title vertically centered with trailing actions. */
@@ -25,9 +42,11 @@ export function MobileHomeTabHeader(props: {
   /** None on the first screen, which has only the button. */
   title?: string
   tabTitle: MobileHomeTabTitleState
-  /** At most two NavBarButtons. */
+  /** At most three NavBarButtons: the page's own, its filter, then Settings, so the last two never move. */
   trailing?: ReactNode
   computer?: HomeTabComputer | null
+  /** Under the title: tabs that switch the page. */
+  accessory?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
@@ -46,6 +65,7 @@ export function MobileHomeTabHeader(props: {
             <MobileHomeTabComputerLine computer={props.computer} />
           </View>
         ) : null}
+        {props.accessory ? <View style={styles.accessory}>{props.accessory}</View> : null}
         <Animated.View
           pointerEvents="none"
           style={[styles.divider, { opacity: props.tabTitle.dividerOpacity }]}
@@ -81,7 +101,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     flexShrink: 0,
     marginLeft: 'auto',
-    marginRight: TRAILING_EDGE_OFFSET
+    marginRight: EDGE_OFFSET
   },
   subtitleRow: {
     flexDirection: 'row',
@@ -91,6 +111,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: -spacing.xs,
     paddingBottom: spacing.xxs
   },
+  accessory: { paddingBottom: spacing.xs },
   divider: {
     position: 'absolute',
     left: 0,

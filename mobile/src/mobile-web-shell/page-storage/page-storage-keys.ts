@@ -92,7 +92,10 @@ export const PAGE_STORAGE_EXACT_KEYS = [
 const APP_PAGE_STORAGE_KEYS = [
   LAUNCH_PICTURE_TARGETS_KEY,
   'orca:homeTabOrder:v1',
+  /** Whether the owner has bots and shows Tasks, for the tab bar's first frame. */
+  'orca:homeUse:v1',
   'orca:homeBotPins:v1',
+  // Written while Home had a Feed; until its note is dismissed, it says who to tell that Activity moved.
   'orca:feedPreviewLayout:v1',
   'orca:homeTabHost:usage',
   'orca:homeTabHost:automations',
@@ -143,6 +146,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
   'orca:botGroupItemsEverywhere',
+  'orca:homeUse:v1',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

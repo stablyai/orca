@@ -2230,18 +2230,8 @@
       "reorderHint": "Чтобы изменить порядок без перетаскивания, используйте действия «Переместить вверх» и «Переместить вниз»"
     },
     "hostCard": {
-      "hostActions": "Действия для {{title}}",
-      "needsYou_few": "{{count}} требуют внимания",
-      "needsYou_many": "{{count}} требуют внимания",
-      "needsYou_one": "{{count}} требует внимания",
-      "needsYou_other": "{{count}} требуют внимания",
-      "offlineSameWifiOnly": "Не в сети · только через тот же Wi-Fi",
-      "openHost": "Открыть {{title}}",
       "pairingInvalid": "Сопряжение недействительно",
       "pairingTemporarilyUnavailable": "Сопряжение временно недоступно",
-      "unlockHint": "Разблокируйте телефон, затем нажмите, чтобы повторить попытку",
-      "worktreeAccessibilitySummary": "{{summary}}, активных: {{activeCount}}",
-      "tapToPairAgain": "Нажмите для повторного сопряжения",
       "serverTooLarge": "{{name}}: слишком много рабочих пространств для списка"
     },
     "hostProtocolGate": {
@@ -2836,9 +2826,7 @@
     },
     "connectionPathLabel": {
       "directLan": "Напрямую · LAN",
-      "directTailscale": "Напрямую · Tailscale",
-      "directViaLan": "Напрямую через LAN",
-      "directViaTailscale": "Напрямую через Tailscale"
+      "directTailscale": "Напрямую · Tailscale"
     },
     "hostEndpoint": {
       "addressRequired": "Введите адрес сервера.",
@@ -3378,16 +3366,11 @@
     "listFooter": {
       "openTasksOn": "Открыть задачи на компьютере"
     },
-    "listHeader": {
-      "computersHeading": "Компьютеры"
-    },
     "screen": {
-      "pairingCheckFailed": "Не удалось проверить сопряжение",
       "tryAgain": "Попробуйте ещё раз.",
       "removeComputerFailed": "Не удалось удалить компьютер",
       "removeComputerTitle": "Удалить компьютер",
-      "removeComputerMessage": "Удалить «{{name}}»? Позже его можно подключить снова.",
-      "sameNetworkOnly": "Подключается только в той же сети Wi-Fi или через Tailscale. Чтобы подключаться откуда угодно, войдите в учётную запись на компьютере и выполните сопряжение заново"
+      "removeComputerMessage": "Удалить «{{name}}»? Позже его можно подключить снова."
     },
     "stats": {
       "agentTime": "Время агентов",
@@ -3400,7 +3383,6 @@
     },
     "tabs": {
       "automations": "Автоматизации",
-      "feed": "Лента",
       "usage": "Расход",
       "agents": "Агенты",
       "bots": "Боты",
@@ -3448,16 +3430,12 @@
         "items_many": "{{count}} элементов",
         "items_other": "{{count}} элемента"
       },
-      "pairComputer": "Сопрягите компьютер, чтобы увидеть здесь его ботов.",
       "needsNewerOrca": "Для ботов нужна более новая версия.",
       "search": "Поиск ботов",
       "newGroupOn": "Компьютер для новой группы",
       "new": "Новый бот или группа",
       "loading": "Загрузка ботов…",
       "unavailable": "Боты недоступны",
-      "checkComputers": "Проверьте подключение компьютеров на вкладке «Лента».",
-      "openFeed": "Открыть ленту",
-      "pairTitle": "Боты на телефоне",
       "firstBody": "Выберите шаблон или опишите, что должен делать бот.",
       "discoveryFailed": "Не удалось загрузить список серверов на {{host}}.",
       "readFailed": "Не удалось загрузить ботов на {{host}}.",
@@ -3469,55 +3447,33 @@
       "pinnedOne": "Закреплено: {{name}}",
       "pinsNotSaved": "Не удалось сохранить закрепление",
       "unpinnedOne": "Закрепление снято: {{name}}",
-      "viewAll": "Показать все",
-      "viewAllNeedsYou": "Показать все: {{title}}, {{asks}}, {{bots}}",
-      "searchNeedsYou": "Поиск в «Ждёт вас»"
+      "activityEmpty": "Здесь появляются вопросы ботов и завершённые ими ходы.",
+      "checkHosts": "Проверьте подключения компьютеров в настройках.",
+      "openHosts": "Открыть хосты",
+      "searchActivity": "Поиск по активности"
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
     },
-    "hostCard": {
-      "activeCount": "Активных: {{count}}",
-      "workspaceCount_one": "{{count}} рабочее пространство",
-      "workspaceCount_other": "{{count}} рабочего пространства",
-      "workspaceListUnavailable": "Список рабочих пространств недоступен",
-      "workspaceCount_few": "{{count}} рабочих пространства",
-      "workspaceCount_many": "{{count}} рабочих пространств"
-    },
-    "search": {
-      "placeholder": "Найти или начать",
-      "start": "Начать",
-      "newBot": "Новый бот",
-      "workspaces": "Рабочие пространства",
-      "agents": "Агенты",
-      "noResults": "По запросу «{{query}}» ничего не найдено среди Bots, рабочих пространств и агентов.",
-      "hint": "Поиск среди Bots, рабочих пространств и агентов на всех компьютерах.",
-      "newThreadOrWorkspace": "Новое обсуждение или рабочее пространство"
-    },
     "start": {
-      "title": "Начать",
-      "sideChatWith": "Побочный чат с",
       "allBots": "Все Bots",
-      "search": "Поиск",
-      "noBots": "Нет ботов",
-      "hold": "Удерживайте, чтобы открыть список ботов"
+      "search": "Поиск"
     },
     "more": {
       "tasksNeedsComputer": "Подключите компьютер, чтобы увидеть его задачи",
       "settings": "Настройки",
       "artifacts": "Артефакты",
       "artifactsOn": "Открыть артефакты на компьютере",
-      "alwaysFirst": "Всегда первая",
       "artifactsNeedsComputer": "Подключите компьютер с артефактами, чтобы увидеть их",
       "hostsChanged": "Список подключённых компьютеров изменился. Повторите попытку.",
       "inMore": "В разделе «Ещё»",
-      "reorderExplainer": "Перетащите, чтобы изменить порядок. Первые 3 показаны на панели вкладок.",
       "saveFailed": "Не удалось сохранить порядок вкладок. Восстановлен прежний порядок.",
-      "resetOrder": "Сбросить"
+      "resetOrder": "Сбросить",
+      "dragToReorder": "Перетащите, чтобы упорядочить",
+      "inBar": "На панели вкладок",
+      "editTabs": "Изменить вкладки"
     },
     "feed": {
-      "nothingNeedsYou": "Ничего не ждёт вас",
-      "moreInSessions": "Ещё {{count}} в «Обсуждениях»",
       "ask": {
         "plan": "План ждёт вашей проверки",
         "runProgram": "Хочет запустить {{program}}",
@@ -3530,11 +3486,12 @@
         "webSearch": "Хочет поискать в интернете",
         "openSite": "Хочет открыть {{site}}",
         "useTool": "Хочет использовать {{tool}}"
-      },
-      "moreWaiting": "Ещё в ожидании: {{count}}"
+      }
     },
-    "bottomBar": {
-      "new": "Создать"
+    "activityMoved": {
+      "title": "Активность теперь в разделе «Ещё»",
+      "body": "У ботов и обсуждений теперь свои страницы, поэтому общий список переехал туда.",
+      "open": "Открыть активность"
     }
   },
   "hooks": {
@@ -5756,6 +5713,9 @@
       "title": "Общие ссылки",
       "bots": "Боты",
       "description": "Ссылки, которые вы опубликовали."
+    },
+    "hosts": {
+      "open": "Открыть"
     }
   },
   "sourceControl": {
@@ -6586,7 +6546,6 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_few": "{{count}} комментария",
       "comments_many": "{{count}} комментариев",
@@ -6621,13 +6580,11 @@
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Описание",
       "noDescription": "Описания нет.",
       "title": "Заголовок"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Все репозитории",
       "upstreamSource": "Вышестоящий · {{slug}}",

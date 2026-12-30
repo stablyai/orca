@@ -18,7 +18,7 @@ const AGENT_REFRESH_FAMILIES = [
   homeWslHostRowsQuery.family
 ] as const
 
-const FEED_BOT_REFRESH_FAMILIES = [homeBotsQuery.family, activityBotItemsQuery.family] as const
+const BOT_REFRESH_FAMILIES = [homeBotsQuery.family, activityBotItemsQuery.family] as const
 
 /**
  * Re-reads one desktop's agents, or a host's it relays. A write's read is fresh, not one already out: that one
@@ -73,7 +73,7 @@ export function useHomeAgentRefetch(
           ? clientsRef.current
           : clientsRef.current.filter((entry) => entry.hostId === hostId)
       const families = options?.includeBots
-        ? [...AGENT_REFRESH_FAMILIES, ...FEED_BOT_REFRESH_FAMILIES]
+        ? [...AGENT_REFRESH_FAMILIES, ...BOT_REFRESH_FAMILIES]
         : AGENT_REFRESH_FAMILIES
       // Pull-to-refresh redials hosts that are down (restarting backoff), never one mid-dial.
       for (const entry of targets) {
@@ -103,7 +103,7 @@ export function useHomeAgentRefetch(
     [clientsRef, queryClient, refetchHostAgents]
   )
   const refreshAgents = useCallback((hostId?: string | null) => refresh({ hostId }), [refresh])
-  const refreshFeed = useCallback(async (): Promise<void> => {
+  const refreshBots = useCallback(async (): Promise<void> => {
     // Mark unobserved past-cap bot-item entries stale; refresh refetches active ones.
     await queryClient.invalidateQueries({
       queryKey: ['orca'],
@@ -113,5 +113,5 @@ export function useHomeAgentRefetch(
     })
     await refresh({ includeBots: true })
   }, [queryClient, refresh])
-  return { refreshAgents, refreshFeed, refetchWrittenAgents }
+  return { refreshAgents, refreshBots, refetchWrittenAgents }
 }

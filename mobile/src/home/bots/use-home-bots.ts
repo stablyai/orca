@@ -16,7 +16,6 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import {
-  compareHomeBotRows,
   homeBotRows,
   reuseUnchangedHomeBotRows,
   type HomeBots,
@@ -252,6 +251,7 @@ export function useHomeBots(args: {
   const botsInput = useMemo<Omit<HomeBotRowsInput, 'now'>>(
     () => ({
       hosts: hostsWithInstallations,
+      order: homeHosts.map(({ hostId }) => hostId),
       hostStates,
       unreachableHosts,
       botsByHost: reads,
@@ -265,6 +265,7 @@ export function useHomeBots(args: {
     }),
     [
       hostsWithInstallations,
+      homeHosts,
       hostStates,
       unreachableHosts,
       reads,
@@ -310,7 +311,7 @@ export function useHomeBots(args: {
       }
     }
   }, [subscribed, fresh, reads, hydrated, bots.activityByHost])
-  // Agents shared with a computer's account list among its own, by the same order.
+  // Agents shared with a computer's account list after its own.
   const botsReadAt = useMemo(
     () => Object.fromEntries(Object.entries(reads).map(([id, read]) => [id, read?.readAt])),
     [reads]
@@ -329,7 +330,7 @@ export function useHomeBots(args: {
   const listed = useMemo(
     () => ({
       ...bots,
-      rows: shared.length === 0 ? bots.rows : [...bots.rows, ...shared].sort(compareHomeBotRows),
+      rows: shared.length === 0 ? bots.rows : [...bots.rows, ...shared],
       firstListed,
       settled,
       scope

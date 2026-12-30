@@ -99,7 +99,7 @@ function commandHeader(source: string): string {
 
 /** The program a command runs ("pnpm" for `cd app && FOO=1 pnpm test`), or null when none stands out. */
 export function commandProgram(command: string): string | null {
-  // A Feed row only needs a prefix. An ellipsis keeps a clipped word from looking like a program.
+  // A row only needs a prefix. An ellipsis keeps a clipped word from looking like a program.
   const unquoted = commandHeader(ellipsizeCodeUnits(command, 4096))
   // Stop at a heredoc line even for delimiters the shared scanner skips, like <<!.
   const heredoc = unquoted.search(/(?:^|[^<])<<(?!<)/)
@@ -145,7 +145,7 @@ function askedQuestion(agent: AskSource): string {
 }
 
 /**
- * What a waiting agent wants, in a few plain words for Feed, never the raw command or patch: the
+ * What a waiting agent wants, in a few plain words, never the raw command or patch: the
  * question it asks, "Wants to run pnpm", "Wants to edit auth.ts", or the first line of what it said.
  * Always something: a host can say only that a chat waits, and a list without it would read as "nothing
  * needs you". A turn that merely ended is done, never waiting, so it isn't asked about here.

@@ -46,7 +46,7 @@ export default function PairScanScreen() {
   const router = useRouter()
   const refreshHostClient = useRefreshHostClient()
   const insets = useSafeAreaInsets()
-  // Feed's Paste code hands its code over in memory; it pairs without the camera.
+  // Home's Paste code hands its code over in memory; it pairs without the camera.
   const [pastedCode] = useState(takePastedPairingCode)
   const [permission, requestPermission, getPermission] = useCameraPermissions()
   const [status, setStatus] = useState<'scanning' | 'connecting' | 'error'>(() =>

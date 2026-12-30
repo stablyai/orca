@@ -16,7 +16,7 @@ export type BotFaceState = 'ask' | 'work' | 'new' | 'asleep' | 'idle'
 /** A row's face lane: the ring around a bot's picture. What nests under a bot lines up with it. */
 export const BOT_LANE = 40
 
-// The Feed strip's large faces and the Bots list's row faces: one look, two sizes.
+// The Bots list's row faces.
 const SIZES = {
   strip: { ring: 64, avatar: 54, stroke: 2.5, badge: 20, dot: 16, border: 2.5, inset: 2, mark: 11 },
   row: { ring: BOT_LANE, avatar: 32, stroke: 2, badge: 15, dot: 11, border: 2, inset: -1, mark: 9 }

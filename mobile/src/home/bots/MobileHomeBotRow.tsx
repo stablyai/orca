@@ -45,7 +45,7 @@ export function useHomeBotRowLimit(row: HomeBotRow): {
 function HomeBotRowComponent(props: {
   row: HomeBotRow
   divider: boolean
-  /** It sits on Feed's grouped panel, which its status ring matches. */
+  /** It sits on a grouped panel, which its status ring matches. */
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
@@ -118,4 +118,4 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   ))
 })
 
-export { sameNameKeys, spansComputers } from './home-bot-duplicate-names'
+export { sameNameKeys } from './home-bot-duplicate-names'

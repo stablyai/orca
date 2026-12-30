@@ -19,7 +19,7 @@ export function MobileHomeSectionHeading(props: {
   asideAccessibilityLabel?: string
   asideRef?: Ref<HostInstance>
   headingRef?: Ref<HostInstance>
-  /** On the Feed, whose padding already lines the cards up with its title: start where they start. */
+  /** On a page whose padding already lines the cards up with its title: start where they start. */
   flush?: boolean
   /** A needs-you count, in its badge before the aside, and what a screen reader says for it. */
   badge?: { count: number; label: string }
@@ -92,7 +92,7 @@ export function MobileHomeSectionHeading(props: {
       variant={props.prominent ? 'prominent' : 'default'}
     />
   )
-  // The header insets 16 pt for rows inside a card; on the Feed the card already starts there.
+  // The header insets 16 pt for rows inside a card; there the card already starts at it.
   return props.flush ? <View style={styles.flush}>{header}</View> : header
 }
 

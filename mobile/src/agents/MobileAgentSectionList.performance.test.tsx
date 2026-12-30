@@ -109,12 +109,14 @@ vi.mock('./agent-list-row-text', async (importOriginal) => {
 // The tab's chrome and each row's leaf widgets are outside what this contract counts.
 vi.mock('../home/tabs/MobileHomeTabHeader', () => ({
   useMobileHomeTabTitle: () => ({ scrollProps: {} }),
-  MobileHomeTabHeader: () => null
+  MobileHomeTabHeader: () => null,
+  HomeSettingsButton: () => null
 }))
 vi.mock('../home/tabs/MobileHomeTabComputer', () => ({
   useHomeTabComputer: () => ({ computer: null, picker: null })
 }))
-vi.mock('../home/tabs/MobileHomeAgentsBottomBar', () => ({ MobileHomeAgentsBottomBar: () => null }))
+vi.mock('../home/tabs/HomeListBottomBar', () => ({ HomeListBottomBar: () => null }))
+vi.mock('../home/tabs/HomeThreadsFilter', () => ({ HomeThreadsFilter: () => null }))
 vi.mock('../home/tabs/MobileHomeTabEmpty', () => ({ MobileHomeTabEmpty: () => null }))
 vi.mock('../components/feedback/MobileStateView', () => ({ MobileStateView: () => null }))
 vi.mock('../components/nav-bar/NavBarButton', () => ({ NavBarButton: () => null }))
@@ -179,8 +181,6 @@ const tab = (data: MobileHomeData, active = true) =>
       data,
       handlers,
       active,
-      segment: 'sessions',
-      onSegmentChange: () => {},
       onBarHeightChange: () => {}
     })
   )

@@ -46,6 +46,8 @@ export const CLIENT_READABLE_SETTINGS = {
     read: (saved) => saved ?? TERMINAL_DEFAULT_WORD_SEPARATOR,
     leftOutOfUpdateReply: false
   },
+  // A phone's tab bar gives Tasks a slot only where this desktop shows them.
+  showTasksButton: { ...ON_UNLESS_OFF, leftOutOfUpdateReply: true },
   defaultTaskSource: { read: (saved) => saved ?? 'github' },
   defaultTaskViewPreset: { read: (saved) => saved ?? 'issues' },
   visibleTaskProviders: { read: (saved) => saved ?? [...TASK_PROVIDERS] },

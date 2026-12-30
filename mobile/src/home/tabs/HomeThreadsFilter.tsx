@@ -1,4 +1,3 @@
-import { Plus, ListFilter } from 'lucide-react-native'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
@@ -9,12 +8,12 @@ import {
 } from '../../agents/agent-list-model'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
+import { HomeFilterButton } from './HomeFilterButton'
 
 type FilterProps = {
   /** Group by Computer is offered only with more than one. */
@@ -32,53 +31,13 @@ function agentsFilterCount(view: AgentListView): number {
   ].filter(Boolean).length
 }
 
-/** The Agents tab's bar above the tabs, like the workspace list's: filter, search, and + for new work. */
-export function MobileHomeAgentsBottomBar({
-  query,
-  onQueryChange,
-  onCoveredHeightChange,
-  onNewWorkspace,
-  ...filters
-}: FilterProps & {
-  query: string
-  onQueryChange: (query: string) => void
-  onCoveredHeightChange: (height: number) => void
-  /** Absent while no computer is connected to start one on. */
-  onNewWorkspace?: () => void
-}) {
-  const t = useMobileTranslation()
-  const [showFilters, setShowFilters] = useState(false)
-  const count = agentsFilterCount(filters.view)
+/** The Threads header's filter, and the sheet it opens. */
+export function HomeThreadsFilter(props: FilterProps) {
+  const [open, setOpen] = useState(false)
   return (
     <>
-      <BottomSearchBar
-        value={query}
-        onChangeText={onQueryChange}
-        placeholder={t('homeSessions.search', 'Search threads')}
-        // The tab bar under it already keeps clear of the home indicator.
-        bottomInset={0}
-        grouped
-        leading={{
-          icon: ListFilter,
-          accessibilityLabel:
-            count === 0
-              ? t('agents.filterSheet.title', 'Filter')
-              : t('agents.filterSheet.activeLabel', 'Filter, {{count}} active', { count }),
-          onPress: () => setShowFilters(true),
-          badge: count
-        }}
-        primary={
-          onNewWorkspace
-            ? {
-                icon: Plus,
-                accessibilityLabel: t('home.bottomBar.new', 'New'),
-                onPress: onNewWorkspace
-              }
-            : undefined
-        }
-        onCoveredHeightChange={onCoveredHeightChange}
-      />
-      <AgentsFilterSheet visible={showFilters} onClose={() => setShowFilters(false)} {...filters} />
+      <HomeFilterButton count={agentsFilterCount(props.view)} onPress={() => setOpen(true)} />
+      <AgentsFilterSheet visible={open} onClose={() => setOpen(false)} {...props} />
     </>
   )
 }

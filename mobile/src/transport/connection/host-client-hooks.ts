@@ -84,10 +84,6 @@ export function useForgetHostClient(): (hostId: string) => void {
   return useRpcClientContext().forgetHostClient
 }
 
-export function useDisconnectHostClient(): (hostId: string) => void {
-  return useRpcClientContext().disconnectHostClient
-}
-
 export function useForceReconnect(): ForceReconnect {
   return useRpcClientContext().forceReconnect
 }

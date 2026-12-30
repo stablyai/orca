@@ -12,7 +12,7 @@ import { markLaunchReopened } from './launch-reopened'
 
 export const LAUNCH_PLACE_KEY = 'orca:launchPlace:v1'
 
-// The splash waits this long for the last place; past it the launch stays on Feed.
+// The splash waits this long for the last place; past it the launch stays on Home's first tab.
 export const RESTORE_DEADLINE_MS = 1000
 
 // Leaving the app stamps leftAt. This bounds how old it gets if the app dies on screen instead.
@@ -20,7 +20,8 @@ const LEFT_AT_REFRESH_MS = 5 * 60 * 1000
 
 const pageSessions = new Map<string, string>()
 let rootState: () => PlaceNavigationState | undefined = () => undefined
-let tab = 'feed'
+// Empty until Home says which it shows: an unknown tab opens the first.
+let tab = ''
 let attempts = 0
 let saved: LaunchPlace | null = null
 let decided = false
@@ -46,13 +47,13 @@ export function decideLaunchPlace(restored: LaunchPlace | null): void {
   resolveDecision(restored?.tab ?? null)
 }
 
-/** Holds the splash until the last place is open under it, so Feed never flashes first. */
+/** Holds the splash until the last place is open under it, so Home never flashes first. */
 export function launchPlaceReady(): Promise<unknown> {
   const deadline = new Promise<void>((resolve) => setTimeout(resolve, RESTORE_DEADLINE_MS))
   return Promise.race([
     decision,
     deadline.then(() => {
-      // Feed is in view now, so a later restore would move the user. iOS can also launch the app
+      // Home is in view now, so a later restore would move the user. iOS can also launch the app
       // in the background for a push, where nobody has seen it yet.
       if (AppState.currentState !== 'background') {
         decideLaunchPlace(null)
@@ -61,7 +62,7 @@ export function launchPlaceReady(): Promise<unknown> {
   ])
 }
 
-/** The Home tab this launch reopens. Taken once, so recovering from a crash still lands on Feed. */
+/** The Home tab this launch reopens. Taken once, so recovering from a crash still lands on the first tab. */
 export function takeLaunchHomeTab(): Promise<string | null> {
   if (launchTabTaken) {
     return Promise.resolve(null)

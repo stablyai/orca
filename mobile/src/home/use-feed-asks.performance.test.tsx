@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { countIo, expectIoAtScale } from '../../../src/shared/testing/operation-count.test-support'
-import { useActivityBotCount, useActivityBotItems } from '../activity/use-activity-bot-items'
+import { useActivityBotItems } from '../activity/use-activity-bot-items'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import {
   createFakeRpcClient,
@@ -167,27 +167,26 @@ async function flushPending(isDone?: () => boolean): Promise<void> {
 
 const EXPECTED_AT_SCALE: Record<
   number,
-  { unfetchedAsks: number; unfetchedBots: number; askingBots: number; totalCount: number }
+  { unfetchedAsks: number; unfetchedBots: number; askingBots: number }
 > = {
-  10: { unfetchedAsks: 14, unfetchedBots: 7, askingBots: 10, totalCount: 20 },
-  100: { unfetchedAsks: 194, unfetchedBots: 97, askingBots: 100, totalCount: 200 }
+  10: { unfetchedAsks: 14, unfetchedBots: 7, askingBots: 10 },
+  100: { unfetchedAsks: 194, unfetchedBots: 97, askingBots: 100 }
 }
 
 type HomeProbeState = {
   queryClient: QueryClient
   latest: ReturnType<typeof useFeedAsks> | null
-  activityCount: number
   view: ReactTestRenderer | null
   HomeProbe: () => null
 }
 
-describe('Home feed bot items operation-count contract (STA-32673 / #76593)', () => {
+describe('Home bot items operation-count contract (STA-32673 / #76593)', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
-  it('bounds Feed bot item-list RPCs to 3 at N=10 and 10N=100 waiting bots while Activity and Bots tab still read all', async () => {
+  it('bounds bot item-list RPCs off the Bots tab to 3 at N=10 and 10N=100 waiting bots while Activity and Bots tab still read all', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
     const io = countIo()
     try {
@@ -203,12 +202,10 @@ describe('Home feed bot items operation-count contract (STA-32673 / #76593)', ()
           const state: HomeProbeState = {
             queryClient,
             latest: null,
-            activityCount: 0,
             view: null,
             HomeProbe() {
               const clients = [{ hostId: 'host-1', client }]
               state.latest = useFeedAsks({ agents: [], bots, clients, active: true, now: NOW })
-              state.activityCount = useActivityBotCount(bots, clients, true, NOW)
               return null
             }
           }
@@ -231,7 +228,6 @@ describe('Home feed bot items operation-count contract (STA-32673 / #76593)', ()
           expect(state.latest?.unfetchedAsks).toBe(expected.unfetchedAsks)
           expect(state.latest?.unfetchedBots).toBe(expected.unfetchedBots)
           expect(state.latest?.askingBotIds.size).toBe(expected.askingBots)
-          expect(state.activityCount).toBe(expected.totalCount)
         },
         {
           n: 10,

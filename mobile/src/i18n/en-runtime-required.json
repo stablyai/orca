@@ -639,10 +639,6 @@
       "threadsWhenInSync_one": "Its GitHub comment shows here once this branch matches the pull request.",
       "threadsWhenInSync_other": "Its {{count}} GitHub comments show here once this branch matches the pull request."
     },
-    "hostCard": {
-      "needsYou_one": "{{count}} needs you",
-      "needsYou_other": "{{count}} need you"
-    },
     "native-chat": {
       "botContext": {
         "memory": "Memory edited outside this chat",
@@ -764,10 +760,6 @@
         "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers"
       }
-    },
-    "hostCard": {
-      "workspaceCount_one": "{{count}} workspace",
-      "workspaceCount_other": "{{count}} workspaces"
     }
   },
   "homeWorkspaces": {

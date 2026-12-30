@@ -40,6 +40,8 @@ export type ActivityList = {
 
 export type ActivityListOptions = {
   hostFilter: string | null
+  /** Leaves out every chat that isn't a bot's. */
+  onlyBots?: boolean
   now: number
 }
 
@@ -56,15 +58,16 @@ export function activityAskingBots(rows: readonly HomeBotRow[]): ActivityBotRow[
 const newestFirst = (a: ActivityEntry, b: ActivityEntry): number =>
   b.at - a.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 
-/** A finished turn the desktop lists: done or failed, never a worker's, and a bot's own only if it failed. */
-function isUpdate(row: AgentListRow): boolean {
+/** A finished turn the desktop lists: done or failed, never a worker's. Beside plain chats, a bot's own
+ *  shows only if it failed; a list of only bots shows the done ones too. */
+function isUpdate(row: AgentListRow, onlyBots: boolean): boolean {
   // Clearing a coordinator temporarily promotes its workers to roots in the Agents list.
   const verdict = listedAgentVerdict(row.entry.agent)
   if (!verdict || verdict.childOf || verdict.foldedChild || row.depth > 0) {
     return false
   }
   const group = agentStatusGroup(row.dotState)
-  return group === 'failed' || (group === 'done' && !row.entry.bot)
+  return group === 'failed' || (group === 'done' && (onlyBots || !row.entry.bot))
 }
 
 /** Bot items and access requests leave when answered, so each one listed still waits. */
@@ -81,7 +84,7 @@ export function buildActivityList(
   itemsOf: (bot: ActivityBotRow) => readonly BotItem[] | undefined,
   options: ActivityListOptions
 ): ActivityList {
-  const { hostFilter, now } = options
+  const { hostFilter, now, onlyBots = false } = options
   const entries: ActivityEntry[] = []
   let anyLive = false
   for (const host of agents.hosts) {
@@ -94,7 +97,10 @@ export function buildActivityList(
     }
     anyLive = true
     for (const row of everyRow(read.roots)) {
-      if (rowNeedsYou(row) || isUpdate(row)) {
+      if (onlyBots && !row.entry.bot) {
+        continue
+      }
+      if (rowNeedsYou(row) || isUpdate(row, onlyBots)) {
         entries.push({ kind: 'agent', key: row.key, at: row.timeAt, row: asTopLevel(row) })
       }
     }

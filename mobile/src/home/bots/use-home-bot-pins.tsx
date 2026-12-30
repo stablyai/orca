@@ -1,18 +1,16 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Pin, PinOff, type LucideIcon } from 'lucide-react-native'
 import { AccessibilityInfo, type AccessibilityActionEvent } from 'react-native'
 import { BotOpeningToast } from './BotOpeningToast'
 import { useTransientToast } from '../../components/feedback/TransientToast'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
-import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeBotFolders, type HomeBotFolderSource } from './home-bot-folders'
 import * as store from './home-bot-pins'
-import type { HomeBotRow, HomeBots } from './home-bot-rows'
-import { botFaceState } from './MobileHomeBotFace'
+import type { HomeBotRow } from './home-bot-rows'
 
 type Choice = [id: string, label: string, icon: LucideIcon, disabled?: boolean]
 export type HomeBotPinHandlers = {
@@ -60,7 +58,7 @@ export function useHomeBotPins(
   onCancelOpening: (() => void) | null
 ) {
   const t = useMobileTranslation()
-  const { keys, folded: pinsFolded } = store.useHomeBotPinState()
+  const { keys } = store.useHomeBotPinState()
   const { folders, computers, titles } = useMemo(() => {
     const folders = homeBotFolders(source)
     const titles = new Map(rows.map((row) => [row.key, row.title]))
@@ -120,17 +118,6 @@ export function useHomeBotPins(
     run: (key, action) => latest.current(key, action)
   }))
 
-  const { showToast } = notice
-  const onFoldPins = useCallback(
-    (folded: boolean) =>
-      void store.foldHomeBotPins(folded).then((before) => {
-        if (!before) {
-          showToast(t('home.bots.pinsNotSaved', 'Couldn’t save pins'))
-        }
-      }),
-    [showToast, t]
-  )
-
   // A Retry goes once its pin is saved some other way.
   const noticed = notice.action && !menu.failed ? null : notice.message
   const place = useWhileActive(places.get(menu.key), menu.visible)
@@ -160,34 +147,5 @@ export function useHomeBotPins(
       />
     </>
   )
-  return { folders, titles, places, pinsFolded, onFoldPins, onPin, overlay }
-}
-
-const NOBODY: ReadonlySet<string> = new Set()
-
-/** Feed's faces: bots that ask, as Home sorts them, then pins in their order, then the rest. */
-export function useHomeBotFaces(
-  { rows, folderSource: { routes } }: HomeBots,
-  askingBotIds: ReadonlySet<string>
-): readonly HomeBotRow[] {
-  const keys = store.useHomeBotPinKeys()
-  // Clock ticks rebuild the routes and the asks; only a change in what they say reorders the faces.
-  const named = store.homeComputers(keys.length > 0 ? routes : [])
-  const computers = useKeptByKey([...named].join(), named)
-  const places = useMemo(() => {
-    const listed = keys.length > 0 ? rows.map((row) => row.key) : []
-    return store.homeBotPlaces(keys, listed, computers)
-  }, [keys, rows, computers])
-  const askers = places.size > 0 ? askingBotIds : NOBODY
-  const [kept, setKept] = useState(askers)
-  const same = kept.size === askers.size && [...askers].every((id) => kept.has(id))
-  if (!same) {
-    setKept(askers)
-  }
-  const asking = same ? kept : askers
-  return useMemo(() => {
-    const rank = (row: HomeBotRow) =>
-      botFaceState(row, asking) === 'ask' ? 0 : (places.get(row.key)?.position ?? rows.length + 1)
-    return places.size === 0 ? rows : [...rows].sort((a, b) => rank(a) - rank(b))
-  }, [places, rows, asking])
+  return { folders, titles, places, onPin, overlay }
 }

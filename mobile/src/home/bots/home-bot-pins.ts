@@ -6,6 +6,7 @@ import type { HomeComputerEntry } from './home-computer-record'
 
 export const HOME_BOT_PINS_KEY = 'orca:homeBotPins:v1'
 
+/** `folded`: kept for a page from before pins lost their heading. */
 export type Pins = { keys: readonly string[]; folded: boolean }
 type Computers = ReadonlyMap<string, string>
 type Listed = ReadonlySet<string>
@@ -82,14 +83,9 @@ export function editHomeBotPins(
   return write
 }
 
-export const foldHomeBotPins = (folded: boolean) =>
-  editHomeBotPins(new Map(), (pins) => ({ ...pins, folded }))
-
 export const readHomeBotPins = (): Pins => shown
-const readKeys = (): readonly string[] => shown.keys
 export const useHomeBotPinState = () =>
   useSyncExternalStore(listeners.subscribe, readHomeBotPins, readHomeBotPins)
-export const useHomeBotPinKeys = () => useSyncExternalStore(listeners.subscribe, readKeys, readKeys)
 
 export const homeComputers = (routes: readonly HomeComputerEntry[]): Computers =>
   new Map(routes.map(({ key, installationId: id }) => [key, id ? `install:${id}` : key]))

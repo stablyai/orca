@@ -2172,16 +2172,8 @@
       "reorderHint": "「上に移動」「下に移動」の操作で、ドラッグせずに並べ替えられます。"
     },
     "hostCard": {
-      "hostActions": "「{{title}}」の操作",
-      "needsYou_one": "{{count}} 件が対応待ち",
-      "needsYou_other": "{{count}} 件が対応待ち",
-      "offlineSameWifiOnly": "オフライン · 同じ Wi-Fi のみ",
-      "openHost": "「{{title}}」を開く",
       "pairingInvalid": "ペアリングが無効",
       "pairingTemporarilyUnavailable": "ペアリングが一時的に利用できません",
-      "unlockHint": "スマートフォンのロックを解除してから、タップして再試行してください。",
-      "worktreeAccessibilitySummary": "{{summary}}、{{activeCount}} 件がアクティブ",
-      "tapToPairAgain": "タップして再ペアリング",
       "serverTooLarge": "{{name}}: ワークスペースが多すぎて一覧表示できません"
     },
     "hostProtocolGate": {
@@ -2753,9 +2745,7 @@
     },
     "connectionPathLabel": {
       "directLan": "直接接続 · LAN",
-      "directTailscale": "直接接続 · Tailscale",
-      "directViaLan": "LAN 経由で直接接続",
-      "directViaTailscale": "Tailscale 経由で直接接続"
+      "directTailscale": "直接接続 · Tailscale"
     },
     "hostEndpoint": {
       "addressRequired": "ホストのアドレスを入力してください。",
@@ -3283,16 +3273,11 @@
     "listFooter": {
       "openTasksOn": "タスクを開くコンピュータ"
     },
-    "listHeader": {
-      "computersHeading": "コンピュータ"
-    },
     "screen": {
-      "pairingCheckFailed": "ペアリングを確認できませんでした",
       "tryAgain": "再試行してください。",
       "removeComputerFailed": "コンピュータを削除できませんでした",
       "removeComputerTitle": "コンピュータを削除",
-      "removeComputerMessage": "「{{name}}」を削除しますか？後で再度ペアリングできます。",
-      "sameNetworkOnly": "同じ Wi-Fi または Tailscale でのみ接続できます。どこからでも接続するには、コンピュータで Orca にサインインしてから、もう一度ペアリングしてください。"
+      "removeComputerMessage": "「{{name}}」を削除しますか？後で再度ペアリングできます。"
     },
     "sections": {
       "tasks": "タスク"
@@ -3308,7 +3293,6 @@
     },
     "tabs": {
       "automations": "自動化",
-      "feed": "フィード",
       "usage": "使用状況",
       "agents": "Agent",
       "bots": "Bots",
@@ -3345,16 +3329,12 @@
         "workers_one": "{{count}} 個のワーカー",
         "items_one": "{{count}} 件の項目"
       },
-      "pairComputer": "コンピュータとペアリングすると、そのコンピュータのボットがここに表示されます。",
       "needsNewerOrca": "ボットを使うには、バージョンの更新が必要です。",
       "search": "ボットを検索",
       "newGroupOn": "新しいグループの作成先",
       "new": "新規ボットまたはグループ",
       "loading": "ボットを読み込み中…",
       "unavailable": "ボットを利用できません",
-      "checkComputers": "フィードでコンピュータの接続を確認してください。",
-      "openFeed": "フィードを開く",
-      "pairTitle": "スマートフォンでボットを使う",
       "firstBody": "テンプレートを選ぶか、ボットにしてほしいことを入力してください。",
       "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
       "readFailed": "{{host}} のボットを読み込めませんでした。",
@@ -3366,53 +3346,33 @@
       "unpinnedOne": "{{name}} のピン留めを解除しました",
       "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
       "allBots": "すべてのボット",
-      "viewAll": "すべて表示",
-      "viewAllNeedsYou": "{{title}}をすべて表示、{{asks}}、{{bots}}",
-      "searchNeedsYou": "確認が必要を検索"
+      "activityEmpty": "ボットからの質問と完了したターンがここに表示されます。",
+      "checkHosts": "設定でコンピューターの接続を確認してください。",
+      "openHosts": "ホストを開く",
+      "searchActivity": "アクティビティを検索"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
     },
-    "hostCard": {
-      "activeCount": "{{count}} 件アクティブ",
-      "workspaceCount_one": "{{count}} 件のワークスペース",
-      "workspaceCount_other": "{{count}} 件のワークスペース",
-      "workspaceListUnavailable": "ワークスペース一覧を取得できません"
-    },
-    "search": {
-      "placeholder": "検索または新規作成",
-      "start": "新規作成",
-      "newBot": "新規ボット",
-      "workspaces": "ワークスペース",
-      "agents": "Agent",
-      "noResults": "「{{query}}」に一致する Bots、ワークスペース、Agent はありません。",
-      "hint": "すべてのコンピュータの Bots、ワークスペース、Agent を検索します。",
-      "newThreadOrWorkspace": "新規スレッドまたはワークスペース"
-    },
     "start": {
-      "title": "新規作成",
-      "sideChatWith": "サイドチャットを始める",
       "allBots": "すべての Bots",
-      "search": "検索",
-      "noBots": "ボットはありません",
-      "hold": "長押しでボットを表示"
+      "search": "検索"
     },
     "more": {
       "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
       "settings": "設定",
       "artifacts": "アーティファクト",
       "artifactsOn": "アーティファクトを開くコンピュータ",
-      "alwaysFirst": "常に先頭",
       "artifactsNeedsComputer": "アーティファクトに対応したコンピュータに接続すると表示されます",
       "hostsChanged": "接続中のコンピュータが変更されました。もう一度お試しください。",
       "inMore": "「その他」内",
-      "reorderExplainer": "ドラッグして並べ替えます。上位 3 つがタブバーに表示されます。",
       "saveFailed": "タブの順序を保存できませんでした。以前の順序に戻しました。",
-      "resetOrder": "リセット"
+      "resetOrder": "リセット",
+      "dragToReorder": "ドラッグして並べ替え",
+      "inBar": "タブバーに表示",
+      "editTabs": "タブを編集"
     },
     "feed": {
-      "nothingNeedsYou": "確認が必要なものはありません",
-      "moreInSessions": "スレッドにあと {{count}} 件",
       "ask": {
         "plan": "プランの確認待ち",
         "runProgram": "{{program}} を実行しようとしています",
@@ -3425,11 +3385,12 @@
         "webSearch": "ウェブを検索しようとしています",
         "openSite": "{{site}} を開こうとしています",
         "useTool": "{{tool}} を使おうとしています"
-      },
-      "moreWaiting": "あと {{count}} 件が待機中"
+      }
     },
-    "bottomBar": {
-      "new": "新規"
+    "activityMoved": {
+      "title": "アクティビティは「その他」に移動しました",
+      "body": "ボットとスレッドがそれぞれ独立したページになったため、まとめて見る画面はそちらに移りました。",
+      "open": "アクティビティを開く"
     }
   },
   "hooks": {
@@ -5559,6 +5520,9 @@
       "title": "共有リンク",
       "bots": "Bots",
       "description": "公開したリンクです。"
+    },
+    "hosts": {
+      "open": "開く"
     }
   },
   "sourceControl": {
@@ -6429,7 +6393,6 @@
       "viewNumber": "ビュー #{{number}}",
       "viewOrder": "ビューの並び順"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
@@ -6462,13 +6425,11 @@
       "cloneTo": "{{host}} にクローン",
       "chooseItsFolder": "フォルダーを選択…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "説明",
       "noDescription": "説明はありません。",
       "title": "タイトル"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
       "upstreamSource": "upstream · {{slug}}",

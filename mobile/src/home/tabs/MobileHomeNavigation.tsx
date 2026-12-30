@@ -11,7 +11,7 @@ import { useRouteHandoff } from '../../navigation/route-handoff'
 import { useOpenMobileTasks } from '../../tasks/use-open-mobile-tasks'
 import { lastVisitedHostId } from '../../worktree/navigation/last-visited-worktree-by-host'
 import { HOME_BAR_SLOTS, useHomeTabOrder, type HomeDestinationId } from './home-tab-order'
-import type { HomeBarItemId, HomeTabId } from './home-tabs'
+import type { HomeTabId } from './home-tabs'
 import { HomeMoreSheet } from './HomeMoreSheet'
 import { HOME_RAIL_MIN_HEIGHT, MobileHomeTabBar, type HomeTabBadges } from './MobileHomeTabBar'
 
@@ -20,16 +20,15 @@ export function MobileHomeNavigation(props: {
   focused: boolean
   active: HomeTabId
   bottomInset: number
-  agentsBadge: number
-  botsBadge: number
-  activityBadge: number
+  agentsBadge: boolean
+  botsBadge: boolean
   connectedHosts: HostProfile[]
   onSelect: (tab: HomeTabId) => void
 }) {
-  const { agentsBadge, botsBadge, activityBadge, connectedHosts, onSelect } = props
+  const { agentsBadge, botsBadge, connectedHosts, onSelect } = props
   const t = useMobileTranslation()
   const router = useRouteHandoff()
-  const order = useHomeTabOrder()
+  const { order, own } = useHomeTabOrder()
   const [moreOpen, setMoreOpen] = useState(false)
   const afterMore = useRef<{
     id: 'tasks' | 'settings' | 'artifacts'
@@ -51,8 +50,8 @@ export function MobileHomeNavigation(props: {
     isCurrent: ArtifactOffer['isCurrent']
   } | null>(null)
   const badges = useMemo<HomeTabBadges>(
-    () => ({ agents: agentsBadge, bots: botsBadge, activity: activityBadge }),
-    [agentsBadge, botsBadge, activityBadge]
+    () => ({ agents: agentsBadge, bots: botsBadge }),
+    [agentsBadge, botsBadge]
   )
 
   const showArtifacts = (offer: ArtifactOffer) => {
@@ -88,7 +87,7 @@ export function MobileHomeNavigation(props: {
     [props.focused, props.active, hostIds]
   )
 
-  const open = (id: HomeBarItemId | 'settings') => {
+  const open = (id: HomeDestinationId | 'settings') => {
     const request = ++navigationRequest.current
     if (id === 'settings') {
       router.push('/settings')
@@ -121,7 +120,7 @@ export function MobileHomeNavigation(props: {
   }
 
   const openFromMore = useCallback(
-    (id: HomeBarItemId | 'settings') => {
+    (id: HomeDestinationId | 'settings') => {
       if (id === 'settings' || id === 'tasks' || id === 'artifacts') {
         // A picker, alert or screen follows, and iOS can't present it over the sheet.
         afterMore.current = { id, hostIds, offer: currentOffer.current }
@@ -146,6 +145,8 @@ export function MobileHomeNavigation(props: {
       onSelect={open}
       onMore={() => {
         navigationRequest.current++
+        // Reordering from the sheet can change the first tab; the one showing stays.
+        onSelect(props.active)
         setMoreOpen(true)
       }}
       rail={onRail}
@@ -161,6 +162,7 @@ export function MobileHomeNavigation(props: {
       <HomeMoreSheet
         visible={moreOpen}
         order={order}
+        arranged={own}
         active={props.active}
         bottomInset={props.bottomInset}
         badges={badges}

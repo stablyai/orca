@@ -210,7 +210,7 @@ export function pageSessionAfter(
   return held !== null && (isStandaloneSessionHref(held) || trailHolds(held, trail)) ? held : null
 }
 
-/** What a launch reopens, or null to start on Feed. */
+/** What a launch reopens, or null to start on Home's first tab. */
 export function launchPlaceToRestore(args: {
   place: LaunchPlace | null
   now: number

@@ -16,7 +16,7 @@ export function botFaceState(
   if (counted) {
     return 'ask'
   }
-  if (row.kind === 'bot' ? askingBotIds.has(row.bot.id) : row.dot === 'permission') {
+  if (row.kind === 'bot' ? askingBotIds.has(row.key) : row.dot === 'permission') {
     return 'ask'
   }
   if (row.dot === 'working') {

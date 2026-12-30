@@ -1,7 +1,7 @@
 // Held in memory, never in the route: an orca://pair-scan?code= link must not pair without the confirm screen.
 let pasted: string | null = null
 
-/** Feed's Paste code hands its code to the scan screen it is about to open. */
+/** Home's Paste code hands its code to the scan screen it is about to open. */
 export function handOffPastedPairingCode(code: string): void {
   pasted = code
 }

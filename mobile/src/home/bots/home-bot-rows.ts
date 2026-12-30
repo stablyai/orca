@@ -1,6 +1,12 @@
-// Every paired computer's bots, and its relayed servers', as one list: Home's Bots tab and Feed's section.
+// Every paired computer's bots, and its relayed servers', as one list for Home's Bots tab.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
+import {
+  arrangeBotSidebarEntries,
+  DEFAULT_BOT_SIDEBAR_VIEW,
+  normalizeBotSidebarView,
+  type BotSidebarSortBy
+} from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
@@ -50,6 +56,9 @@ export type HomeBots = {
 export type HomeBotRowsInput = {
   /** Paired computers in Home's order. */
   hosts: readonly { id: string; name: string; installationId?: string }[]
+  /** Their ids as the phone lists its pairings. `hosts` follows the latest connection, which would trade
+   *  computers' bots places from one launch to the next. */
+  order: readonly string[]
   hostStates: Readonly<Record<string, ConnectionState>>
   /** Paired computers that answer nothing until something changes, as their Home rows say. */
   unreachableHosts: ReadonlySet<string>
@@ -68,14 +77,38 @@ export type HomeBotRowsInput = {
   intlLocale: string
 }
 
-/** Needs you first, then the most recent; name and key keep equal rows in place. */
-export function compareHomeBotRows(a: HomeBotRow, b: HomeBotRow): number {
-  return (
-    Number(b.needsYou > 0) - Number(a.needsYou > 0) ||
-    b.activityAt - a.activityAt ||
-    a.title.localeCompare(b.title) ||
-    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
-  )
+/** One paired computer's rows as its own Bots list sorts them; they come in saved (Manual) order. What
+ *  that list hides still shows here. */
+function inDesktopOrder(rows: readonly HomeBotRow[], sortBy: BotSidebarSortBy): HomeBotRow[] {
+  return arrangeBotSidebarEntries(
+    rows.map((row) => ({
+      kind: 'bot' as const,
+      bot: {
+        name: row.title,
+        paused: false,
+        createdAt:
+          row.kind === 'bot'
+            ? row.bot.createdAt
+            : row.kind === 'group'
+              ? row.group.createdAt
+              : undefined
+      },
+      row
+    })),
+    { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy },
+    ({ row }) => ({
+      signal:
+        row.needsYou > 0
+          ? 'attention'
+          : row.unread
+            ? 'unread'
+            : row.dot === 'working'
+              ? 'working'
+              : null,
+      activityAt: row.activityAt,
+      asleep: false
+    })
+  ).map(({ row }) => row)
 }
 
 /** Why a computer lists no bots on Home, for the Bots tab's lines. */
@@ -274,10 +307,18 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       }
     }
   }
-  rows.sort(compareHomeBotRows)
+  const routes = input.order.flatMap((id) => eligible.filter((entry) => entry.pairedHostId === id))
+  const ordered = input.order.flatMap((id) => {
+    const own = routes.find((entry) => entry.pairedHostId === id && isOwnEntry(entry))
+    const view = own?.answer.kind === 'bots' ? own.answer.view : undefined
+    return inDesktopOrder(
+      rows.filter((row) => row.pairedHostId === id),
+      normalizeBotSidebarView(view).sortBy
+    )
+  })
   return {
-    rows,
-    folderSource: { routes: eligible, rows, hostNames: names },
+    rows: ordered,
+    folderSource: { routes, rows: ordered, hostNames: names },
     computers: entries,
     labels,
     unavailable,

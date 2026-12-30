@@ -2102,16 +2102,8 @@
       "reorderHint": "使用「上移」和「下移」動作即可調整順序，無須拖曳"
     },
     "hostCard": {
-      "hostActions": "{{title}} 的操作",
-      "needsYou_one": "{{count}} 個需要你",
-      "needsYou_other": "{{count}} 個需要你",
-      "offlineSameWifiOnly": "離線 · 僅限同一 Wi-Fi",
-      "openHost": "開啟 {{title}}",
       "pairingInvalid": "配對已失效",
       "pairingTemporarilyUnavailable": "配對暫時無法使用",
-      "unlockHint": "解鎖手機後，點一下以重試",
-      "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 個使用中",
-      "tapToPairAgain": "點一下重新配對",
       "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
     "hostProtocolGate": {
@@ -2684,9 +2676,7 @@
     },
     "connectionPathLabel": {
       "directLan": "直接連線 · LAN",
-      "directTailscale": "直接連線 · Tailscale",
-      "directViaLan": "透過 LAN 直接連線",
-      "directViaTailscale": "透過 Tailscale 直接連線"
+      "directTailscale": "直接連線 · Tailscale"
     },
     "hostEndpoint": {
       "addressRequired": "請輸入主機位址。",
@@ -3214,16 +3204,11 @@
     "listFooter": {
       "openTasksOn": "選擇開啟任務的主機"
     },
-    "listHeader": {
-      "computersHeading": "電腦"
-    },
     "screen": {
-      "pairingCheckFailed": "無法檢查配對狀態",
       "tryAgain": "請再試一次。",
       "removeComputerFailed": "無法移除電腦",
       "removeComputerTitle": "移除電腦",
-      "removeComputerMessage": "要移除「{{name}}」嗎？之後可重新配對。",
-      "sameNetworkOnly": "僅能在同一 Wi-Fi 或 Tailscale 下連線。若要隨時隨地連線，請在電腦上登入 Orca 並重新配對。"
+      "removeComputerMessage": "要移除「{{name}}」嗎？之後可重新配對。"
     },
     "sections": {
       "tasks": "任務"
@@ -3239,7 +3224,6 @@
     },
     "tabs": {
       "automations": "自動化",
-      "feed": "動態",
       "usage": "用量",
       "agents": "代理程式",
       "bots": "Bots",
@@ -3276,16 +3260,12 @@
         "workers_one": "{{count}} 個工作者",
         "items_one": "{{count}} 個項目"
       },
-      "pairComputer": "請先配對電腦，才能在這裡查看其 bots。",
       "needsNewerOrca": "Bots 需要較新版本的 Orca。",
       "search": "搜尋 bots",
       "newGroupOn": "在哪台電腦建立新群組",
       "new": "新 bot 或群組",
       "loading": "正在載入 bots…",
       "unavailable": "無法載入 bots",
-      "checkComputers": "請在「動態」中檢查電腦的連線狀態。",
-      "openFeed": "開啟動態",
-      "pairTitle": "在手機上使用 bots",
       "firstBody": "選擇範本，或描述你想讓 bot 做的事。",
       "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
       "readFailed": "無法載入 {{host}} 上的 bots。",
@@ -3297,53 +3277,33 @@
       "unpinnedOne": "已取消固定 {{name}}",
       "cantReachMany": "無法連線至 {{count}} 台電腦。恢復連線後會顯示其 bots。",
       "allBots": "所有 bots",
-      "viewAll": "檢視全部",
-      "viewAllNeedsYou": "檢視全部「{{title}}」，{{asks}}，{{bots}}",
-      "searchNeedsYou": "在「需要你」中搜尋"
+      "activityEmpty": "機器人的提問和完成的回合會顯示在這裡。",
+      "checkHosts": "請在「設定」中檢查電腦連線。",
+      "openHosts": "開啟主機",
+      "searchActivity": "搜尋活動"
     },
     "computers": {
       "pairComputer": "配對電腦"
     },
-    "hostCard": {
-      "activeCount": "{{count}} 個使用中",
-      "workspaceCount_one": "{{count}} 個工作區",
-      "workspaceCount_other": "{{count}} 個工作區",
-      "workspaceListUnavailable": "無法取得工作區清單"
-    },
-    "search": {
-      "placeholder": "搜尋或新增",
-      "start": "開始",
-      "newBot": "新 bot",
-      "workspaces": "工作區",
-      "agents": "代理程式",
-      "noResults": "沒有符合「{{query}}」的 bots、工作區或代理程式。",
-      "hint": "搜尋所有電腦上的 bots、工作區和代理程式。",
-      "newThreadOrWorkspace": "新討論串或工作區"
-    },
     "start": {
-      "title": "開始",
-      "sideChatWith": "開始側邊聊天",
       "allBots": "所有 bots",
-      "search": "搜尋",
-      "noBots": "沒有 bots",
-      "hold": "長按以查看 bots"
+      "search": "搜尋"
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
       "settings": "設定",
       "artifacts": "成品",
       "artifactsOn": "選擇開啟成品的主機",
-      "alwaysFirst": "固定在最前",
       "artifactsNeedsComputer": "請先連線支援成品的電腦，才能查看成品",
       "hostsChanged": "已連線的電腦有變動。請再試一次。",
       "inMore": "在「更多」中",
-      "reorderExplainer": "拖曳以調整順序。前 3 項會顯示在分頁列中。",
       "saveFailed": "無法儲存分頁順序，已還原先前的順序。",
-      "resetOrder": "重設"
+      "resetOrder": "重設",
+      "dragToReorder": "拖曳以調整順序",
+      "inBar": "顯示在分頁列中",
+      "editTabs": "編輯分頁"
     },
     "feed": {
-      "nothingNeedsYou": "目前沒有需要你處理的事項",
-      "moreInSessions": "「討論串」中還有 {{count}} 個",
       "ask": {
         "plan": "計畫等待你審閱",
         "runProgram": "想執行 {{program}}",
@@ -3356,11 +3316,12 @@
         "webSearch": "想搜尋網路",
         "openSite": "想開啟 {{site}}",
         "useTool": "想使用 {{tool}}"
-      },
-      "moreWaiting": "還有 {{count}} 個在等你"
+      }
     },
-    "bottomBar": {
-      "new": "新增"
+    "activityMoved": {
+      "title": "「活動」已移至「更多」",
+      "body": "機器人和討論串現在各有自己的頁面，因此合併檢視移到了那裡。",
+      "open": "開啟活動"
     }
   },
   "hooks": {
@@ -5490,6 +5451,9 @@
       "bots": "Bots",
       "title": "共用連結",
       "description": "你發布的連結。"
+    },
+    "hosts": {
+      "open": "開啟"
     }
   },
   "sourceControl": {
@@ -6360,7 +6324,6 @@
       "viewNumber": "檢視 #{{number}}",
       "viewOrder": "檢視順序"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 則留言",
       "comments_other": "{{count}} 則留言",
@@ -6393,13 +6356,11 @@
       "cloneTo": "複製到 {{host}}",
       "chooseItsFolder": "選擇其資料夾…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "描述",
       "noDescription": "沒有描述。",
       "title": "標題"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "所有存放庫",
       "upstreamSource": "上游 · {{slug}}",

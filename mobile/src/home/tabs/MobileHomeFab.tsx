@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -68,7 +68,7 @@ export function MobileHomeFab(props: {
               })
             ]}
           >
-            <Plus size={26} strokeWidth={2.4} color={colors.onCreateActionFill} />
+            <Plus size={26} strokeWidth={2} color={colors.textPrimary} />
           </Animated.View>
         </Pressable>
       </Animated.View>
@@ -87,7 +87,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    // The page's + and every list's floating create share this fill.
-    backgroundColor: colors.createActionFill
+    backgroundColor: colors.sheetGroup,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.composerBorder,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 4
   }
 }))

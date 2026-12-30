@@ -1,25 +1,45 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useNavigation } from 'expo-router'
-import { Activity, Edit3, Plus, PowerOff, RefreshCw, Trash2 } from 'lucide-react-native'
+import {
+  Activity,
+  Edit3,
+  Plus,
+  PowerOff,
+  RefreshCw,
+  SquareArrowOutUpRight,
+  Trash2
+} from 'lucide-react-native'
 import { useCallback, useRef, useState } from 'react'
 import { ActivityIndicator, Alert } from 'react-native'
 import {
+  isOneHeldBack,
+  needsUpdate,
+  type HomeComputer
+} from '../../account/computers/account-computers'
+import {
+  useAccountComputersRefresh,
   useCanRemove,
+  useHomeComputers,
+  usePhoneComputersState,
   useReadOnFocus,
-  useRemoveQuestion,
-  useShown
+  useRemoveQuestion
 } from '../../account/computers/use-account-computers'
+import {
+  OrcaUnreachableLine,
+  SignedOutLine,
+  UpdateNeededLine
+} from '../../account/screens/SignedOutLine'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
-import { MachineGlyph } from '../../home/MobileHomeDesktopRow'
+import { MachineGlyph } from '../../host-descriptors/MachineGlyph'
 import { sortHostsByLastConnected } from '../../host-catalog/host-catalog-selection'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecycle'
 import { loadHostCatalog, peekHostCatalog, rereadHostCatalog } from '../../host-catalog/host-store'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { useAppScreenFocus } from '../../navigation/use-app-screen-focus'
+import { useAppScreenFocus, useAppScreenFocused } from '../../navigation/use-app-screen-focus'
 import { renewComputer } from '../../account/computers/renew-computer'
 import { useHoldScreen } from '../../navigation/use-hold-screen'
 import { useOpenMobileHostEdit } from '../../host-screen/identity/use-open-mobile-host-edit'
@@ -87,6 +107,36 @@ function useHostStatus(host: HostCatalogEntry) {
         ? [label, mobileConnectionPathLabel(connection.path, t)].join(' · ')
         : label
   }
+}
+
+/** On the account, and not one of the phone's hosts until it is opened. */
+function UnopenedHostRow({ host, online }: { host: HomeComputer; online: boolean }) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const router = useRouteHandoff()
+  const display = useHostDisplay(host)
+  const label = online
+    ? t('account.computers.online', 'Online')
+    : t('agents.sections.offline', 'Offline')
+  return (
+    <ListRow
+      title={display.title}
+      emphasis="content"
+      titleEllipsis="middle"
+      subtitle={label}
+      subtitleIcon={
+        <StatusDot
+          state={online ? 'connected' : 'disconnected'}
+          verdict={{ kind: 'normal', label }}
+        />
+      }
+      leading={<MachineGlyph kind={display.machineKind} color={colors.textSecondary} size={20} />}
+      navigates
+      onPress={() =>
+        router.push({ pathname: '/open-computer', params: { key: host.publicKeyB64 } })
+      }
+    />
+  )
 }
 
 function HostRow({ host }: { host: HostCatalogEntry }) {
@@ -173,6 +223,15 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
         />
         {host.profile ? (
           <ListRow
+            title={t('settings.hosts.open', 'Open')}
+            leading={<SquareArrowOutUpRight size={18} color={colors.textSecondary} />}
+            navigates
+            disabled={removing}
+            onPress={() => router.push(`/h/${encodeURIComponent(id)}`)}
+          />
+        ) : null}
+        {host.profile ? (
+          <ListRow
             title={t('hostScreen.hostListActionSheetActions.editComputer', 'Edit computer')}
             leading={<Edit3 size={18} color={colors.textSecondary} />}
             navigates
@@ -246,13 +305,18 @@ function HostDetails({ host, retry }: { host: HostCatalogEntry; retry: () => voi
   )
 }
 
+const NO_HOSTS: HostCatalogEntry[] = []
+
 export default function HostSettingsScreen() {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const router = useRouteHandoff()
   const { id } = useLocalSearchParams<{ id?: string }>()
   const [stored, setCatalog] = useState(() => peekHostCatalog())
-  const catalog = useShown(stored)
+  const computers = useHomeComputers(stored ?? NO_HOSTS)
+  const catalog = stored && computers
+  const account = usePhoneComputersState()
+  useAccountComputersRefresh(useAppScreenFocused() && !id, computers.length === 0)
   const [failed, setFailed] = useState(false)
   const revision = useRef(0)
   const refresh = useCallback(async (read = loadHostCatalog) => {
@@ -278,7 +342,7 @@ export default function HostSettingsScreen() {
       }
     }, [refresh])
   )
-  useFollowedComputers(id ? [id] : (catalog ?? []).map((item) => item.id))
+  useFollowedComputers(id ? [id] : computers.flatMap((item) => (item.unopened ? [] : [item.id])))
   const retry = (): void => void refresh(rereadHostCatalog)
   const host = catalog?.find((item) => item.id === id)
   if (host) {
@@ -307,7 +371,13 @@ export default function HostSettingsScreen() {
             {t('host.edit.computerRemoved', 'This computer was removed.')}
           </SettingsEmptyRow>
         ) : catalog.length ? (
-          sortHostsByLastConnected(catalog).map((item) => <HostRow key={item.id} host={item} />)
+          sortHostsByLastConnected(catalog).map((item) =>
+            item.unopened ? (
+              <UnopenedHostRow key={item.id} host={item} online={item.unopened.online} />
+            ) : (
+              <HostRow key={item.id} host={item} />
+            )
+          )
         ) : (
           <SettingsEmptyRow>
             {t('app.terminalSettings.noComputers', 'No computers paired yet.')}
@@ -323,6 +393,16 @@ export default function HostSettingsScreen() {
             onPress={() => router.push('/pair-scan')}
           />
         </SettingsSection>
+      ) : null}
+      {!id && catalog ? (
+        <>
+          {account.problem === 'unreachable' && isOneHeldBack(catalog, account) ? (
+            <OrcaUnreachableLine />
+          ) : needsUpdate(catalog, account) ? (
+            <UpdateNeededLine />
+          ) : null}
+          <SignedOutLine />
+        </>
       ) : null}
     </SettingsScreen>
   )

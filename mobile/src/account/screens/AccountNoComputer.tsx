@@ -11,7 +11,7 @@ import { UpdateNeededText } from './UpdateNeededText'
 // Stands in for the email so it can be bold inside the sentence.
 const EMAIL_SLOT = '\uFFFC'
 
-/** Feed for a signed-in phone with no computer yet. */
+/** Home for a signed-in phone with no computer yet. */
 export function AccountNoComputer(props: {
   email: string
   unreachable: boolean

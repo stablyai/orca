@@ -2106,16 +2106,8 @@
       "reorderHint": "Sürüklemeden yeniden sıralamak için yukarı taşı ve aşağı taşı eylemlerini kullanın"
     },
     "hostCard": {
-      "hostActions": "{{title}} için işlemler",
-      "needsYou_one": "{{count}} sizi bekliyor",
-      "needsYou_other": "{{count}} sizi bekliyor",
-      "openHost": "Aç: {{title}}",
       "pairingInvalid": "Eşleştirme geçersiz",
       "pairingTemporarilyUnavailable": "Eşleştirme geçici olarak kullanılamıyor",
-      "unlockHint": "Telefonunuzun kilidini açın, ardından yeniden denemek için dokunun",
-      "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} etkin",
-      "offlineSameWifiOnly": "Çevrimdışı · yalnızca aynı Wi-Fi",
-      "tapToPairAgain": "Yeniden eşleştirmek için dokunun",
       "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
     "hostProtocolGate": {
@@ -2688,9 +2680,7 @@
     },
     "connectionPathLabel": {
       "directLan": "Doğrudan · LAN",
-      "directTailscale": "Doğrudan · Tailscale",
-      "directViaLan": "LAN üzerinden doğrudan",
-      "directViaTailscale": "Tailscale üzerinden doğrudan"
+      "directTailscale": "Doğrudan · Tailscale"
     },
     "hostEndpoint": {
       "addressRequired": "Bir sunucu adresi girin.",
@@ -3218,16 +3208,11 @@
     "listFooter": {
       "openTasksOn": "Görevlerin Açılacağı Bilgisayar"
     },
-    "listHeader": {
-      "computersHeading": "Bilgisayarlar"
-    },
     "screen": {
-      "pairingCheckFailed": "Eşleştirme kontrol edilemedi",
       "tryAgain": "Lütfen tekrar deneyin.",
       "removeComputerFailed": "Bilgisayar kaldırılamadı",
       "removeComputerTitle": "Bilgisayarı kaldır",
-      "removeComputerMessage": "“{{name}}” kaldırılsın mı? Daha sonra yeniden eşleştirebilirsiniz.",
-      "sameNetworkOnly": "Yalnızca aynı Wi-Fi ağında veya Tailscale üzerinden bağlanır. Her yerden bağlanmak için bilgisayarınızdaki Orca'da oturum açıp yeniden eşleştirin."
+      "removeComputerMessage": "“{{name}}” kaldırılsın mı? Daha sonra yeniden eşleştirebilirsiniz."
     },
     "stats": {
       "agentTime": "Ajan süresi",
@@ -3240,7 +3225,6 @@
     },
     "tabs": {
       "automations": "Otomasyonlar",
-      "feed": "Akış",
       "usage": "Kullanım",
       "agents": "Ajanlar",
       "bots": "Botlar",
@@ -3280,16 +3264,12 @@
         "items_one": "{{count}} öğe",
         "items_other": "{{count}} öğe"
       },
-      "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin.",
       "needsNewerOrca": "Botlar için daha yeni bir sürüm gerekiyor.",
       "search": "Botlarda ara",
       "newGroupOn": "Yeni grubun bilgisayarı",
       "new": "Yeni bot veya grup",
       "loading": "Botlar yükleniyor…",
       "unavailable": "Botlar kullanılamıyor",
-      "checkComputers": "Akış sekmesinden bilgisayar bağlantılarınızı kontrol edin.",
-      "openFeed": "Akışı aç",
-      "pairTitle": "Telefonunuzda botlar",
       "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın.",
       "discoveryFailed": "{{host}} üzerindeki sunucular yüklenemedi.",
       "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
@@ -3301,53 +3281,33 @@
       "unpinnedOne": "{{name}} sabitlemesi kaldırıldı",
       "cantReachMany": "{{count}} bilgisayar yanıt vermiyor. Yeniden bağlandıklarında botları görünür.",
       "allBots": "Tüm botlar",
-      "viewAll": "Tümünü görüntüle",
-      "viewAllNeedsYou": "{{title}}: tümünü görüntüle, {{asks}}, {{bots}}",
-      "searchNeedsYou": "Sizi bekleyenlerde ara"
+      "activityEmpty": "Botlarının soruları ve tamamladığı turlar burada görünür.",
+      "checkHosts": "Bilgisayar bağlantılarını Ayarlar’dan kontrol et.",
+      "openHosts": "Ana makineleri aç",
+      "searchActivity": "Etkinlikte ara"
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
     },
-    "hostCard": {
-      "activeCount": "{{count}} etkin",
-      "workspaceCount_one": "{{count}} çalışma alanı",
-      "workspaceCount_other": "{{count}} çalışma alanı",
-      "workspaceListUnavailable": "Çalışma alanı listesi kullanılamıyor"
-    },
-    "search": {
-      "placeholder": "Ara veya yeni başlat",
-      "start": "Başlat",
-      "newBot": "Yeni bot",
-      "workspaces": "Çalışma alanları",
-      "agents": "Ajanlar",
-      "noResults": "“{{query}}” ile eşleşen Bots, çalışma alanı veya ajan yok.",
-      "hint": "Tüm bilgisayarlarda Bots, çalışma alanları ve ajanlar arasında arama yapın.",
-      "newThreadOrWorkspace": "Yeni ileti dizisi veya çalışma alanı"
-    },
     "start": {
-      "title": "Başlat",
-      "sideChatWith": "Yan sohbet başlat",
       "allBots": "Tüm Bots",
-      "search": "Ara",
-      "noBots": "Bot yok",
-      "hold": "Botlar için basılı tutun"
+      "search": "Ara"
     },
     "more": {
       "tasksNeedsComputer": "Görevlerini görmek için bir bilgisayar bağlayın",
       "settings": "Ayarlar",
       "artifacts": "Artifact'ler",
       "artifactsOn": "Artifact'lerin açılacağı bilgisayar",
-      "alwaysFirst": "Her zaman ilk",
       "artifactsNeedsComputer": "Artifact'leri görmek için artifact özelliği olan bir bilgisayar bağlayın",
       "hostsChanged": "Bağlı bilgisayarlar değişti. Yeniden deneyin.",
       "inMore": "Diğer bölümünde",
-      "reorderExplainer": "Yeniden sıralamak için sürükleyin. İlk 3 öğe sekme çubuğunuzda görünür.",
       "saveFailed": "Sekme sırası kaydedilemedi. Önceki sıra geri yüklendi.",
-      "resetOrder": "Sıfırla"
+      "resetOrder": "Sıfırla",
+      "dragToReorder": "Sıralamak için sürükleyin",
+      "inBar": "Sekme çubuğunuzda",
+      "editTabs": "Sekmeleri düzenle"
     },
     "feed": {
-      "nothingNeedsYou": "Sizi bekleyen bir şey yok",
-      "moreInSessions": "İleti dizilerinde {{count}} tane daha",
       "ask": {
         "plan": "Plan incelemenizi bekliyor",
         "runProgram": "{{program}} çalıştırmak istiyor",
@@ -3360,11 +3320,12 @@
         "webSearch": "Web'de arama yapmak istiyor",
         "openSite": "{{site}} adresini açmak istiyor",
         "useTool": "{{tool}} kullanmak istiyor"
-      },
-      "moreWaiting": "{{count}} tane daha bekliyor"
+      }
     },
-    "bottomBar": {
-      "new": "Yeni"
+    "activityMoved": {
+      "title": "Etkinlik artık Diğer bölümünde",
+      "body": "Botların ve ileti dizilerinin artık kendi sayfaları var, bu yüzden birleşik görünüm oraya taşındı.",
+      "open": "Etkinliği aç"
     }
   },
   "hooks": {
@@ -5494,6 +5455,9 @@
       "title": "Paylaşılan bağlantılar",
       "bots": "Botlar",
       "description": "Yayımladığınız bağlantılar."
+    },
+    "hosts": {
+      "open": "Aç"
     }
   },
   "sourceControl": {
@@ -6270,7 +6234,6 @@
       "viewNumber": "Görünüm #{{number}}",
       "viewOrder": "Görünüm sırası"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} yorum",
       "comments_other": "{{count}} yorum",
@@ -6303,13 +6266,11 @@
       "cloneTo": "{{host}} üzerine klonla",
       "chooseItsFolder": "Klasörünü seç…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Açıklama",
       "noDescription": "Açıklama yok.",
       "title": "Başlık"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tüm repository'ler",
       "upstreamSource": "Upstream · {{slug}}",

@@ -45,7 +45,7 @@ type OpenBotHomeOptions = {
   onWaiting?: (waiting: boolean) => void
   item?: number
   accessRequestId?: string
-  /** Opens on the bot's Items list, as Feed's line for a bot with several asks does. */
+  /** Opens on the bot's Items list, as Needs you's line for a bot with several asks does. */
   itemsList?: boolean
   /** An existing pane in the bot's home (such as the side chat or thread a row previewed); opens it directly without ensuring Home Chat. */
   paneKey?: string

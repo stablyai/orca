@@ -1,8 +1,7 @@
-import { FolderGit2, Plus, ListFilter } from 'lucide-react-native'
+import { FolderGit2 } from 'lucide-react-native'
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { View, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { groupByChoices } from '../../host-screen/workspace-options/workspace-option-controls-copy'
 import { WorkspaceOptionsDrawer } from '../../host-screen/workspace-options/workspace-options-sheet'
 import type { WorkspaceOptionsModel } from '../../host-screen/workspace-options/workspace-options-model'
@@ -14,6 +13,8 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
+import { HomeFilterButton } from '../tabs/HomeFilterButton'
+import { HomeListBottomBar } from '../tabs/HomeListBottomBar'
 import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import { useWhileActive } from '../tabs/use-while-active'
@@ -29,9 +30,11 @@ const homeGroupByChoices = (t: Translate) => [
   { id: COMPUTER_GROUP, label: t('homeWorkspaces.groupByComputer', 'Computer') }
 ]
 
-/** The Sessions tab's Workspaces: every computer's workspaces in the desktop list's shape, with its options. */
+/** The Workspaces tab's list: every computer's workspaces in the desktop list's shape, with its options. */
 export function MobileHomeWorkspaces(props: {
   data: MobileHomeData
+  /** The tab's header, around this list's filter. */
+  header: (filter: ReactElement) => ReactElement
   active: boolean
   /** The field's text; the list filters by `search`, which waits for typing to pause. */
   query: string
@@ -226,9 +229,15 @@ export function MobileHomeWorkspaces(props: {
     )
   }
 
-  const filterCount = listed.activeFilterCount
   return (
     <>
+      {props.header(
+        <HomeFilterButton
+          count={listed.activeFilterCount}
+          label={t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')}
+          onPress={() => setOptionsOpen(true)}
+        />
+      )}
       <MobileHomeWorkspaceList
         sections={listed.sections}
         repoById={listed.repoById}
@@ -251,34 +260,12 @@ export function MobileHomeWorkspaces(props: {
         computerTitle={computerTitle}
       />
       {props.active ? (
-        <BottomSearchBar
-          value={props.query}
-          onChangeText={props.onQueryChange}
+        <HomeListBottomBar
+          query={props.query}
+          onQueryChange={props.onQueryChange}
           placeholder={t('homeWorkspaces.search', 'Search workspaces')}
-          // The tab bar under it already keeps clear of the home indicator.
-          bottomInset={0}
-          grouped
-          leading={{
-            icon: ListFilter,
-            accessibilityLabel:
-              filterCount === 0
-                ? t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
-                : t('agents.filterSheet.activeLabel', 'Filter, {{count}} active', {
-                    count: filterCount
-                  }),
-            onPress: () => setOptionsOpen(true),
-            badge: filterCount
-          }}
-          primary={
-            props.onNewWorkspace
-              ? {
-                  icon: Plus,
-                  accessibilityLabel: t('home.bottomBar.new', 'New'),
-                  onPress: props.onNewWorkspace
-                }
-              : undefined
-          }
           onCoveredHeightChange={props.onCoveredHeightChange}
+          onNewChat={props.onNewWorkspace}
         />
       ) : null}
       <WorkspaceOptionsDrawer

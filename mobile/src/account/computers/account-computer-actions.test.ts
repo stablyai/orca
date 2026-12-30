@@ -2,8 +2,6 @@ import { createElement, type ComponentType } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import { getHostListActionSheetActions } from '../../host-list-action-sheet-actions'
-import { translate } from '../../i18n/mobile-i18n'
 import type { HomeComputer } from './account-computers'
 import type { PhoneComputersState } from './phone-computers'
 
@@ -301,42 +299,6 @@ it('gives the page back, and ends the renewal, once the computer lets the phone 
   await act(async () => app.now.tellState())
   expect(drawn?.root.findAllByType(Host)).toHaveLength(1)
   expect(app.now.renewal?.aborted).toBe(true)
-})
-
-it('lets the sheet go before Reconnect only where that may open a page', () => {
-  const connect = (openedBy?: string) =>
-    getHostListActionSheetActions({
-      host: { ...paired, openedBy },
-      state: 'auth-failed',
-      hasEverConnected: true,
-      onDismiss: () => {},
-      onReconnect: () => {},
-      onDisconnect: () => {},
-      onDiagnostics: () => {},
-      onEdit: () => {},
-      onRemove: undefined,
-      t: translate
-    })[0]
-  expect(connect('me')).toMatchObject({ id: 'connect', closeBeforePress: true })
-  expect(connect()).toMatchObject({ id: 'connect', closeBeforePress: false })
-})
-
-it('closes the sheet of a computer for good once the sign-in that brought it is over', async () => {
-  const { useSheetHost } = await import('../../home/use-home-computer-actions')
-  const mine = { ...paired, openedBy: 'me' }
-  let sheet: ReturnType<typeof useSheetHost> | undefined
-  const Home = ({ hosts }: { hosts: HostProfile[] }) => ((sheet = useSheetHost(hosts)), null)
-  await draw(Home, { hosts: [mine] })
-  await act(async () => sheet?.[1](mine))
-  expect(sheet?.[0]).toBe(mine)
-  await draw(Home, { hosts: [{ ...paired, openedBy: 'you' }] })
-  expect(sheet?.[0]).toBeNull()
-  await draw(Home, { hosts: [mine] })
-  expect(sheet?.[0]).toBeNull()
-  // One paired by code keeps its sheet, as ever.
-  await act(async () => sheet?.[1](paired))
-  await draw(Home, { hosts: [] })
-  expect(sheet?.[0]).toBe(paired)
 })
 
 it('drops the question about removing once the computer is on the account, for good', async () => {

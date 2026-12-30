@@ -23,7 +23,6 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
-import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 
 const FADE_TOP_HEIGHT = 36
 const BUTTON_SIZE = 44
@@ -32,7 +31,6 @@ const BUTTON_SIZE = 44
 export const bottomSearchBarHeight = (bottomInset: number) =>
   FADE_TOP_HEIGHT + BUTTON_SIZE + Math.max(bottomInset, spacing.lg)
 const LEADING_SLIDE_MS = 220
-const LIGHT_RIM = 'inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9)'
 
 function transparentColor(color: string): string {
   if (color.startsWith('#')) {
@@ -56,8 +54,6 @@ type BarButton = {
   disabled?: boolean
   /** A filter is applied: the button lights up and shows the count. */
   badge?: number
-  /** A primary drawn like the filter button instead of filled, e.g. Tasks' New issue. */
-  plain?: boolean
 }
 
 type BottomSearchBarProps = {
@@ -92,8 +88,6 @@ type BottomSearchBarProps = {
   grouped?: boolean
   /** True while kept mounted inside a display:none container (e.g. collapsed embedded sidebar). */
   hidden?: boolean
-  /** Emphasize the field and buttons over a grouped background, as on Feed. */
-  prominent?: boolean
 }
 
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
@@ -116,8 +110,7 @@ export function BottomSearchBar({
   accessibilityLabel,
   inSheet = false,
   grouped = false,
-  hidden = false,
-  prominent = false
+  hidden = false
 }: BottomSearchBarProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -202,7 +195,6 @@ export function BottomSearchBar({
         {leading ? (
           <LeadingSlot
             button={leading}
-            prominent={prominent}
             hidden={leadingWithSearch ? focused || keyboardUp : searching}
           />
         ) : null}
@@ -225,7 +217,7 @@ export function BottomSearchBar({
             showClear={false}
             editable={editable}
             accessibilityLabel={accessibilityLabel}
-            style={[styles.field, prominent && styles.prominent]}
+            style={styles.field}
           />
         </View>
         {searching ? (
@@ -235,10 +227,9 @@ export function BottomSearchBar({
               accessibilityLabel: t('components.bottomSearchBar.closeSearch', 'Close search'),
               onPress: closeSearch
             }}
-            prominent={prominent}
           />
         ) : primary ? (
-          <RoundButton button={primary} emphasis={!primary.plain} prominent={prominent} />
+          <RoundButton button={primary} />
         ) : null}
       </View>
     </View>
@@ -246,15 +237,7 @@ export function BottomSearchBar({
 }
 
 // Folds the leading button's slot away while searching, so the field grows instead of jumping.
-function LeadingSlot({
-  button,
-  hidden,
-  prominent
-}: {
-  button: BarButton
-  hidden: boolean
-  prominent: boolean
-}) {
+function LeadingSlot({ button, hidden }: { button: BarButton; hidden: boolean }) {
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
   const shown = useSharedValue(hidden ? 0 : 1)
@@ -277,20 +260,12 @@ function LeadingSlot({
       accessibilityElementsHidden={hidden}
       importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
     >
-      <RoundButton button={button} prominent={prominent} />
+      <RoundButton button={button} />
     </Animated.View>
   )
 }
 
-function RoundButton({
-  button,
-  emphasis = false,
-  prominent = false
-}: {
-  button: BarButton
-  emphasis?: boolean
-  prominent?: boolean
-}) {
+function RoundButton({ button }: { button: BarButton }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { icon: Icon, badge = 0 } = button
@@ -318,18 +293,12 @@ function RoundButton({
       accessibilityState={{ disabled: button.disabled === true, selected: lit }}
       style={({ pressed }) => [
         styles.button,
-        prominent && styles.prominent,
-        emphasis && styles.buttonEmphasis,
         lit && styles.buttonLit,
         pressed && styles.pressed,
         button.disabled && styles.disabled
       ]}
     >
-      <Icon
-        size={20}
-        color={emphasis ? colors.onCreateActionFill : colors.textPrimary}
-        strokeWidth={2.2}
-      />
+      <Icon size={20} color={colors.textPrimary} strokeWidth={2} />
       {lit ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{badge}</Text>
@@ -339,7 +308,7 @@ function RoundButton({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     position: 'absolute',
     left: 0,
@@ -384,23 +353,6 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.composerBorder
-  },
-  // Compiling the rim and border shaders can stall Android's first frame back on Feed.
-  prominent:
-    Platform.OS === 'android'
-      ? { borderWidth: 0, backgroundColor: colors.sheetGroup }
-      : scheme === 'dark'
-        ? {
-            borderColor: 'rgba(255, 255, 255, 0.16)',
-            boxShadow: 'inset 0px 1px 0px rgba(255, 255, 255, 0.14)'
-          }
-        : {
-            borderColor: 'rgba(0, 0, 0, 0.06)',
-            boxShadow: `${LIGHT_RIM}, ${MENU_SHADOW}`
-          },
-  buttonEmphasis: {
-    backgroundColor: colors.createActionFill,
-    borderColor: 'transparent'
   },
   buttonLit: {
     borderColor: colors.textSecondary

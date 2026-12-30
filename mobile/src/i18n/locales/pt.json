@@ -2240,17 +2240,8 @@
       "reorderHint": "Use as ações mover para cima e mover para baixo para reordenar sem arrastar"
     },
     "hostCard": {
-      "hostActions": "Ações para {{title}}",
-      "needsYou_many": "{{count}} precisam de você",
-      "needsYou_one": "{{count}} precisa de você",
-      "needsYou_other": "{{count}} precisam de você",
-      "offlineSameWifiOnly": "Offline · só na mesma rede Wi-Fi",
-      "openHost": "Abrir {{title}}",
       "pairingInvalid": "Pareamento inválido",
       "pairingTemporarilyUnavailable": "Pareamento temporariamente indisponível",
-      "unlockHint": "Desbloqueie seu celular e depois toque para tentar novamente",
-      "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} em atividade",
-      "tapToPairAgain": "Toque para parear novamente",
       "serverTooLarge": "{{name}}: espaços de trabalho demais para listar"
     },
     "hostProtocolGate": {
@@ -2834,9 +2825,7 @@
     },
     "connectionPathLabel": {
       "directLan": "Direta · LAN",
-      "directTailscale": "Direta · Tailscale",
-      "directViaLan": "Direta via LAN",
-      "directViaTailscale": "Direta via Tailscale"
+      "directTailscale": "Direta · Tailscale"
     },
     "hostEndpoint": {
       "addressRequired": "Digite o endereço de um host.",
@@ -3370,16 +3359,11 @@
     "listFooter": {
       "openTasksOn": "Abrir tarefas em"
     },
-    "listHeader": {
-      "computersHeading": "Desktops"
-    },
     "screen": {
-      "pairingCheckFailed": "Não foi possível verificar o pareamento",
       "tryAgain": "Tente novamente.",
       "removeComputerFailed": "Não foi possível remover o host",
       "removeComputerTitle": "Remover host",
-      "removeComputerMessage": "Remover \"{{name}}\"? Você pode parear novamente mais tarde.",
-      "sameNetworkOnly": "Só conecta na mesma rede Wi-Fi ou pelo Tailscale. Para se conectar de qualquer lugar, entre na sua conta no desktop e pareie novamente"
+      "removeComputerMessage": "Remover \"{{name}}\"? Você pode parear novamente mais tarde."
     },
     "stats": {
       "agentTime": "Tempo de agente",
@@ -3392,7 +3376,6 @@
     },
     "tabs": {
       "automations": "Automações",
-      "feed": "Feed",
       "usage": "Uso",
       "agents": "Agentes",
       "bots": "Bots",
@@ -3433,16 +3416,12 @@
         "items_many": "{{count}} itens",
         "items_other": "{{count}} itens"
       },
-      "pairComputer": "Pareie um computador para ver os bots dele aqui.",
       "needsNewerOrca": "Os bots precisam de uma versão mais recente.",
       "search": "Buscar bots",
       "newGroupOn": "Novo grupo em",
       "new": "Novo bot ou grupo",
       "loading": "Carregando bots…",
       "unavailable": "Bots indisponíveis",
-      "checkComputers": "Verifique a conexão dos computadores na aba Feed.",
-      "openFeed": "Abrir Feed",
-      "pairTitle": "Bots no celular",
       "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
       "readFailed": "Não foi possível carregar os bots de {{host}}.",
@@ -3454,9 +3433,10 @@
       "unpinnedOne": "Item desafixado: {{name}}",
       "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem.",
       "allBots": "Todos os bots",
-      "searchNeedsYou": "Buscar em “Precisam de você”",
-      "viewAll": "Ver tudo",
-      "viewAllNeedsYou": "Ver tudo em {{title}}, {{asks}}, {{bots}}"
+      "activityEmpty": "As perguntas dos seus bots e os turnos que eles concluem aparecem aqui.",
+      "checkHosts": "Verifique as conexões dos computadores em Configurações.",
+      "openHosts": "Abrir hosts",
+      "searchActivity": "Buscar atividade"
     },
     "sections": {
       "tasks": "Tarefas"
@@ -3464,47 +3444,25 @@
     "computers": {
       "pairComputer": "Emparelhe um computador"
     },
-    "hostCard": {
-      "activeCount": "{{count}} em atividade",
-      "workspaceCount_one": "{{count}} espaço de trabalho",
-      "workspaceCount_other": "{{count}} espaços de trabalho",
-      "workspaceListUnavailable": "Lista de espaços de trabalho indisponível",
-      "workspaceCount_many": "{{count}} espaços de trabalho"
-    },
-    "search": {
-      "placeholder": "Buscar ou começar algo novo",
-      "start": "Começar",
-      "newBot": "Novo bot",
-      "workspaces": "Espaços de trabalho",
-      "agents": "Agentes",
-      "noResults": "Nenhum bot, espaço de trabalho ou agente corresponde a “{{query}}”.",
-      "hint": "Busque bots, espaços de trabalho e agentes em todos os computadores.",
-      "newThreadOrWorkspace": "Nova thread ou espaço de trabalho"
-    },
     "start": {
-      "title": "Começar",
-      "sideChatWith": "Chat paralelo com",
       "allBots": "Todos os bots",
-      "search": "Buscar",
-      "noBots": "Nenhum bot",
-      "hold": "Mantenha pressionado para ver os bots"
+      "search": "Buscar"
     },
     "more": {
       "tasksNeedsComputer": "Conecte um computador para ver as tarefas dele",
       "settings": "Configurações",
       "artifacts": "Artefatos",
       "artifactsOn": "Abrir artefatos em",
-      "alwaysFirst": "Sempre primeiro",
       "artifactsNeedsComputer": "Conecte um computador com artefatos para vê-los",
       "hostsChanged": "Os computadores conectados mudaram. Tente novamente.",
       "inMore": "Em “Mais”",
-      "reorderExplainer": "Arraste para reordenar. Os 3 primeiros aparecem na barra de abas.",
       "saveFailed": "Não foi possível salvar a ordem das abas. A ordem anterior foi restaurada.",
-      "resetOrder": "Redefinir"
+      "resetOrder": "Redefinir",
+      "dragToReorder": "Arraste para reordenar",
+      "inBar": "Na sua barra de abas",
+      "editTabs": "Editar abas"
     },
     "feed": {
-      "nothingNeedsYou": "Nada precisa de você",
-      "moreInSessions": "Mais {{count}} em Threads",
       "ask": {
         "plan": "Plano pronto para sua revisão",
         "runProgram": "Quer executar {{program}}",
@@ -3517,11 +3475,12 @@
         "webSearch": "Quer pesquisar na web",
         "openSite": "Quer abrir {{site}}",
         "useTool": "Quer usar {{tool}}"
-      },
-      "moreWaiting": "Mais {{count}} aguardando"
+      }
     },
-    "bottomBar": {
-      "new": "Novo"
+    "activityMoved": {
+      "title": "A atividade agora está em Mais",
+      "body": "Bots e Threads têm cada um sua página, então a visão combinada foi para lá.",
+      "open": "Abrir atividade"
     }
   },
   "hooks": {
@@ -5697,6 +5656,9 @@
       "title": "Links compartilhados",
       "bots": "Bots",
       "description": "Links que você publicou."
+    },
+    "hosts": {
+      "open": "Abrir"
     }
   },
   "sourceControl": {
@@ -6488,7 +6450,6 @@
       "viewNumber": "Visualização #{{number}}",
       "viewOrder": "Ordem da visualização"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} comentários",
       "comments_one": "{{count}} comentário",
@@ -6522,13 +6483,11 @@
       "cloneTo": "Clonar em {{host}}",
       "chooseItsFolder": "Escolher a pasta…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Descrição",
       "noDescription": "Sem descrição.",
       "title": "Título"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Todos os repositórios",
       "upstreamSource": "Upstream · {{slug}}",
