@@ -1,5 +1,6 @@
-import { discardChatFile, packChat } from './chat-move-file'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { packChat, readChatChunk, stageChatChunk } from './chat-move-file'
+import { owedHistoryCatchUp } from '../../agent-session-wire/structured-agent-session-replacement-catch-up'
+import { mkdtemp, rm, truncate } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -410,12 +411,13 @@ it('SqlAgentSessionJournal persists the right physical epoch across fork install
   }
 })
 
-it('packs the whole visible history with its failed sends and links to kept rows', async () => {
+it('moves the whole visible history without losing failed sends or publishing a damaged chat', async () => {
   const root = await mkdtemp(join(tmpdir(), 'move-source-'))
-  roots.push(root)
+  const dest = await mkdtemp(join(tmpdir(), 'move-target-'))
+  roots.push(root, dest)
   const sessionId = 'chat-move-source'
   const sourceStore = await openTestAgentSessionRecordStore(root)
-  await createLiveRecord(sourceStore, sessionId, '2')
+  const record = await createLiveRecord(sourceStore, sessionId, '2')
   const identity = {
     sessionId,
     workspaceId: WORKSPACE_ID,
@@ -537,17 +539,65 @@ it('packs the whole visible history with its failed sends and links to kept rows
   const src = await openTestAgentSessionDatabase(root)
   const { file, cleared } = await packChat(src, sessionId, 'machine')
   expect(cleared).toBe(true)
-  const text = await readFile(join(root, 'chat-moves', `out-${file.id}`), 'utf8')
-  const [header, ...lines] = text.trimEnd().split('\n')
-  const rows = lines.map((line) => JSON.parse(line))
+  for (let offset = 0; offset < file.byteLength;) {
+    const { data } = await readChatChunk(root, file, offset)
+    offset = (await stageChatChunk(dest, file, offset, data)).size
+  }
+  await closeTestAgentSessionRecordStores()
+  const store = await openTestAgentSessionRecordStore(dest)
+  const database = await openTestAgentSessionDatabase(dest)
+  const movedFrom = { sessionId, installationId: 'machine', label: 'Laptop' }
+  const install = async (id: string, input = file) => {
+    const target = await SqlAgentSessionJournal.open({
+      database,
+      identity: { ...identity, sessionId: id }
+    })
+    openJournals.push(target)
+    const operation = {
+      callerKey: 'person',
+      operationId: `${BASE_TIME}-${'6'.repeat(32)}`,
+      fingerprint: 'move'
+    }
+    const request = {
+      sessionId: id,
+      location: record.location,
+      accountHome: record.accountHome,
+      provider: 'claude' as const,
+      operation,
+      expectedFence: null,
+      probe: { outcome: 'pid-absent' as const },
+      claimKeyId: 'key',
+      handoffOperationId: null,
+      spawnToken: '',
+      now: BASE_TIME
+    }
+    const move = { file: input, movedFrom }
+    const forkInstall = await target.stageMove(move, { ...operation, fence: 1 })
+    await target.write({ kind: 'fork-install' }, () => ({
+      forkInstall,
+      receipt: store.founding.receipt(request)
+    }))
+    return target
+  }
+  const target = await install('chat-move-target')
+  const saved = store.getRecord('chat-move-target')
+  expect(saved?.movedFrom).toMatchObject(movedFrom)
+  expect(saved?.movedFrom?.through?.sequence).toBe(visible.length + 1)
+  expect(owedHistoryCatchUp(saved)?.linkId).toBe('rewind-move-chat-move-target')
+  expect((await target.reads.submission('failed'))?.dispatchState).toBe('rejected')
+  expect((await target.reads.submission('uncertain'))?.dispatchState).toBe('unknown')
   goal.status = 'paused'
   stopped.userItemId = 'orca:asked'
-  expect(JSON.parse(header!)).toEqual({ version: 1, sessionId, installationId: 'machine' })
-  expect(rows.pop()).toEqual({ rows: visible.length })
-  expect(rows.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
-  expect(rows.map(({ submission }) => submission?.dispatchState).filter(Boolean)).toEqual([
-    'rejected',
-    'unknown'
-  ])
-  await discardChatFile(root, file)
+  const history = await target.reads.continuationContext()
+  expect(history.items.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
+  const again = await packChat(database, 'chat-move-target', 'machine')
+  expect(again.file.byteLength).toBeGreaterThan(3500000)
+  const path = join(dest, 'chat-moves', `in-${file.id}`)
+  await expect(install('chat-move-damaged', { ...file, sha256: '0'.repeat(64) })).rejects.toThrow(
+    'chat_move_invalid_file'
+  )
+  await truncate(path, file.byteLength - 8)
+  await expect(install('chat-move-cut')).rejects.toThrow('chat_move_invalid_file')
+  expect(store.getRecord('chat-move-damaged')).toBeFalsy()
+  expect(store.getRecord('chat-move-cut')).toBeFalsy()
 })
