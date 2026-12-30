@@ -60,7 +60,7 @@ If you go back to an Orca version without the settings file, it starts from your
 
 ## Appearance
 
-- **Sidebar sections** — show or hide Projects, Bots, and Threads. Threads is experimental and off by default; at least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
+- **Sidebar sections** — show or hide Projects, Bots, and, when the unified sidebar is off, the experimental Threads section. At least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - **Interface font** — font family for the UI.
 - **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
@@ -139,13 +139,13 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## Browser
 
 - Profiles (see [Browser-use profiles](/docs/browser/profiles)).
-- **Password manager** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
+- **Passwords** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
 - **Extensions** — enable Chrome Web Store extensions in local browser profiles. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
 - Default Zoom — zoom level applied to newly opened browser tabs (per-tab adjustments via Cmd-wheel are remembered separately).
 - Design Mode defaults.
 - Devtools opt-in.
 - **Remote server workspaces** — choose **This device** to render new paired-runtime browser pages on this desktop, or **Server (streamed)** to render them on the server. Traffic always goes through the remote server, and the choice applies to new pages only. See [Per-worktree browser → Remote workspaces](/docs/browser/overview#remote-workspaces).
-- **Browse through SSH workspace hosts** — send browser traffic and DNS through each workspace's SSH host. Turn it off to browse from this device instead.
+- **SSH workspaces** — send browser traffic and DNS through each workspace's SSH host. Turn it off to browse from this device instead.
 - **Link routing** — open http(s) links from the terminal, markdown, and editor in Orca's browser or the system browser. Nested **Hold Shift…** inverts that default for one click (`⇧⌘-click` / `Shift+Ctrl+click`). See [Per-worktree browser](/docs/browser/overview#link-routing).
 - **File and URL link clicks** — choose whether a plain URL click opens the action menu, opens directly, or requires a modifier; configure middle-click URL behavior separately.
 - **Default search engine** — used when you type non-URL text in the browser address bar or the [new-tab omnibox](/docs/model/quick-open#new-tab-omnibox).
@@ -251,7 +251,8 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 ## Experimental
 
-- **Unified sidebar** — opt in to show threads and workspaces in one list. **New** opens a start page where you can start a chat without first choosing a project. This replaces the separate Threads section and is off by default.
+- **Unified sidebar** — show threads and workspaces in one list, with a choice of Threads or Workspaces view. **New** opens a start page where you can start a chat without first choosing a project. This replaces the separate Threads section and is on by default for new users. See [Threads view](/docs/agents/session-history#threads-view).
+- **New agent loader** — show moving dots while an agent works. Turn it off to use the spinning ring instead.
 - [Activity Center](/docs/activity) — Slack-style worktree feed for agent events.
 - Compact worktree cards — hide redundant second lines in the sidebar while the layout is still experimental.
 - [Agent hibernation](/docs/agents/hibernation) — pause idle background agents and auto-resume them on reopen.
@@ -401,4 +402,5 @@ A missing line means the default.
 | `chat.showChangedFiles`                | `true`, `false`                                                 | `true`       |
 | `chat.showCiResults`                   | `true`, `false`                                                 | `true`       |
 | `chat.showOpenedPullRequests`          | `true`, `false`                                                 | `true`       |
+| `chat.showToolApps`                    | `true`, `false`                                                 | `true`       |
 | `chat.spellcheck`                      | `true`, `false`                                                 | `true`       |
