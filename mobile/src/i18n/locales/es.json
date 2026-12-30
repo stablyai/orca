@@ -4302,7 +4302,11 @@
       "noConflicts": "Sin conflictos"
     },
     "checkStatus": {
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "actionRequired": "Acción requerida",
+      "checksNeedAction_one": "{{count}} verificación requiere acción",
+      "checksNeedAction_other": "{{count}} verificaciones requieren acción",
+      "checksNeedAction_many": "{{count}} verificaciones requieren acción"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Haz checkout de una rama antes de crear una pull request.",
@@ -7081,6 +7085,7 @@
       "agent": "Agente",
       "project": "Proyecto",
       "unavailable": "No disponible",
+      "updateNeeded": "Requiere actualización",
       "workspace": "Espacio de trabajo",
       "edit": "Editar",
       "deleteAutomation": "Eliminar automatización",
@@ -8867,9 +8872,6 @@
       "reachGoogleUnknown": "Tu cuenta de Google, hasta donde lo permitiste al iniciar sesión",
       "trust": "Añade solo a personas a las que confiarías tu teclado.",
       "adviceHeading": "Antes de compartir",
-      "fixOnlyMe": "Mantener {{name}} solo para ti",
-      "fixOnlyMeDetail": "Quita a las personas que añadiste aquí.",
-      "fixOnlyMeAction": "Mantener solo para mí",
       "fixGoogle": "Desactivar Google para {{name}}",
       "fixGoogleDetail": "Para todos, tú incluido, desde su próxima solicitud a Google.",
       "fixGoogleAction": "Desactivar",
@@ -8878,10 +8880,7 @@
       "fixAskDetail": "{{name}} pregunta antes en más partes de su trabajo. Quien preguntó aún puede aprobar. Las conversaciones ya abiertas conservan su permiso.",
       "fixAskDetailCodex": "Así, Codex trabaja en solo lectura hasta que se apruebe una solicitud. Quien preguntó aún puede aprobar. Las conversaciones ya abiertas conservan su permiso.",
       "fixAskAction": "Cambiar",
-      "fixOnlyMeConfirm": "¿Mantener {{name}} solo para ti?",
-      "fixOnlyMeConfirmDetail": "{{name}} dejará de aceptar preguntas de {{people}}. Para volver a darles acceso, primero se te preguntará.",
       "fixAskConfirm": "¿Iniciar las conversaciones nuevas en Pedir aprobación?",
-      "fixOnlyMeFailed": "No se pudo quitar a {{names}}. Vuelve a intentarlo.",
       "fixAskDone": "Las conversaciones nuevas empiezan en Pedir aprobación.",
       "undo": "Deshacer",
       "separateBot": "Un bot aparte para el equipo de trabajo tiene su propio permiso, su interruptor de Google y sus herramientas. Sigue ejecutándose en {{computer}} como tú.",
@@ -9886,14 +9885,12 @@
       "retry": "Reintentar",
       "searching": "Buscando…",
       "cancel": "Cancelar",
-      "selectedHeading": "Selección",
       "incomplete": "No aparecen todos. Busca por nombre para encontrar a alguien.",
       "searchIn": "Buscar personas en {{workspace}}",
       "peopleIn": "Personas en {{workspace}}",
       "noOneNamed": "Nadie llamado «{{query}}» en {{workspace}}",
       "needsSlack": "Añade {{name}} a Slack primero para elegir personas de tu espacio de trabajo.",
       "noMatchDetail": "Se pueden añadir miembros, invitados y personas de otras organizaciones del Slack de {{workspace}}. Cualquier otra persona recibe una nota privada para pedírtelo.",
-      "add": "Añadir",
       "allAdded": "Ya pueden preguntar",
       "noneYet": "Aún no hay nadie más que añadir",
       "needsUpdate": "Para añadir personas de {{services}}"
@@ -10047,7 +10044,6 @@
         "updatePermissions": "Actualizar los permisos de Slack…"
       },
       "mentionLinePlain": "Menciona a @{{name}} en un canal o mensaje directo.",
-      "replies": "Respuestas",
       "postAs": {
         "title": "Publicar como",
         "changeOn": "Cámbialo en {{host}}",
@@ -10057,7 +10053,8 @@
         "linePlain": "Cuando respondes a un hilo de Slack desde Orca, se publica como {{name}}.",
         "approve": "Aprobar en Slack",
         "waitingOn": "Para cambiar a {{name}}, {{installer}} tiene que aprobarlo en Slack.",
-        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack."
+        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack.",
+        "replyAs": "Tus respuestas se publican como"
       },
       "token": {
         "open": "Obtener token de configuración",
@@ -10102,6 +10099,9 @@
         "check": "Verificar de nuevo",
         "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
         "noAnswer": "Tu administrador de Slack aún no ha respondido."
+      },
+      "owner": {
+        "yours": "Tu cuenta de Slack no está vinculada. Vincúlala en tu ordenador."
       }
     },
     "cloudSignIn": {

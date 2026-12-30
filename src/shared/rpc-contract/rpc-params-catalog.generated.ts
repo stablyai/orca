@@ -240,6 +240,7 @@ import {
   BotLinearWorkspace,
   BotLinkedAccount,
   BotPluginDisconnect,
+  BotPluginPeople,
   BotResultPlacesAsk,
   BotSlackBot,
   BotSlackGrant,
@@ -455,9 +456,14 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import {
+  ChatMoveCreateParams,
   ChatMoveDiscardParams,
+  ChatMoveFinishParams,
+  ChatMoveIdentity,
+  ChatMoveLockParams,
   ChatMovePackParams,
-  ChatMoveReadParams
+  ChatMoveReadParams,
+  ChatMoveStageParams
 } from './chat-move/chat-move-params'
 import {
   ClaimLegacyJournalRetirementParams,
@@ -1696,6 +1702,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.offer.reserve': BotRemoteOfferReserve,
   'bots.offer.settle': BotRemoteOfferReceipt,
   'bots.plugin.disconnect': BotPluginDisconnect,
+  'bots.plugin.people': BotPluginPeople,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.resultPlaces': BotResultPlacesAsk,
   'bots.roster': BotRoster,
@@ -1712,6 +1719,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.forgetGrant': BotSlackTeam,
   'bots.slack.handOff': BotSlackSetUp,
   'bots.slack.members': BotSlackMembers,
+  'bots.slack.ownerSignInOffered': null,
   'bots.slack.remove': BotSlackBot,
   'bots.slack.saveGrant': BotSlackGrant,
   'bots.slack.setPostAs': BotSlackPostAs,
@@ -1908,9 +1916,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
+  'chatMove.cancel': ChatMoveIdentity,
+  'chatMove.create': ChatMoveCreateParams,
+  'chatMove.decision': ChatMoveIdentity,
   'chatMove.discard': ChatMoveDiscardParams,
+  'chatMove.finish': ChatMoveFinishParams,
+  'chatMove.lock': ChatMoveLockParams,
   'chatMove.pack': ChatMovePackParams,
   'chatMove.readChunk': ChatMoveReadParams,
+  'chatMove.stageChunk': ChatMoveStageParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
@@ -1951,6 +1965,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.result': DesktopBrowserBridgeResultParams,
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
   'desktopBrowserBridge.setUnroutedStatus': DesktopBrowserBridgeSetUnroutedStatusParams,
+  'diagnostics.hostLoad': null,
   'diagnostics.memory': DiagnosticsMemoryParams,
   'emulator.addFile': AddFileParams,
   'emulator.attach': AttachParamsOfEmulatorParams,

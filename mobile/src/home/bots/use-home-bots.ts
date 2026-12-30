@@ -21,7 +21,8 @@ import {
   type HomeBotRowsInput
 } from './home-bot-rows'
 import { useHomeSharedAgentRows } from './use-home-shared-agent-rows'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import {
   homeBotsQuery,
   homeRelayedBotGroupsQuery,
@@ -62,6 +63,7 @@ export function useHomeBots(args: {
 }) {
   const { homeHosts, hosts, hostStates, unreachableHosts, worktreeInfo, now, subscribed } = args
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const queries = useMemo(
     () =>
       homeHosts.map((host) => ({
@@ -242,7 +244,8 @@ export function useHomeBots(args: {
       kept,
       hydrated,
       worktreeInfo,
-      t
+      t,
+      intlLocale
     }),
     [
       hostsWithInstallations,
@@ -254,7 +257,8 @@ export function useHomeBots(args: {
       kept,
       hydrated,
       worktreeInfo,
-      t
+      t,
+      intlLocale
     ]
   )
   const botsEntry = useMemo((): BotsCache => {

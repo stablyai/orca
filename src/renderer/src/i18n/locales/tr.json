@@ -8306,13 +8306,6 @@
             "remaining": "%{{value0}} kaldı",
             "bare": "{{value0}}%"
           },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "Kullanım artık % kullanıldı olarak gösteriliyor",
-            "body": "Kalanı mı tercih edersiniz? Ayarlar bölümünde değiştirin.",
-            "dismiss": "Kapat",
-            "openSettings": "Ayarları Aç",
-            "gotIt": "Anladım"
-          },
           "UsageRosterPanel": {
             "title": "Kullanım",
             "openDetails": "Kullanım ayrıntılarını aç",
@@ -8414,10 +8407,6 @@
             "labelCount_one": "Devam ettirilecek {{count}} ajan",
             "checkLabelCount_other": "Kontrol edilecek {{count}} ajan",
             "checkLabelCount_one": "Kontrol edilecek {{count}} ajan"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Kullanım görünümü artık kompakt",
-            "compactBody": "Her sağlayıcı için tek bir temel ölçüm gösterilir. Daha fazla sınır görmek için Kullanım menüsünden <detailed>Ayrıntılı</detailed> seçeneğini seçin."
           },
           "usageUnitLabel": {
             "used": "Kullanılan",
@@ -9818,7 +9807,6 @@
         "SidebarNav": {
           "80611a8b10": "Ara",
           "0c3395fd32": "Worktree'lerde ve tarayıcı sekmelerinde ara",
-          "c86d83b5c3": "Yeni",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Otomasyonlar",
           "e7ad3c540d": "Jira görevlerini aç",
@@ -9861,7 +9849,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "Çalışma alanı panosu alt çubuğa taşındı",
           "a30e34eb5c": "Çalışma alanı panosunu kapat",
           "49f62c5665": "Çalışma alanı panosu"
         },
@@ -28395,13 +28382,6 @@
       "configure": "Yapılandır"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Ajanları bulmak artık daha kolay",
-      "description": "Ajanlar görünümünüz artık ayrı bir kenar çubuğu sekmesi. Etkinliğiniz ve filtreleriniz korunuyor.",
-      "dismiss": "Anladım"
-    }
-  },
   "rendererRecovery": {
     "restart": "Orca’yı yeniden başlat",
     "restartDetail": "Tekrar denemenize rağmen sorun devam ederse Orca’yı yeniden başlatın. Bu işlem tüm Orca pencerelerini kapatır.",
@@ -28810,10 +28790,7 @@
       "failedDescription": "Bu özelliği Ayarlar’dan açın."
     },
     "attentionDeprecated": {
-      "badge": "Deneysel",
-      "title": "Terminal uyarısı kullanımdan kaldırıldı",
-      "body": "Sekme ve bildirim uyarıları çalışmaya devam ediyor.",
-      "gotIt": "Anladım"
+      "badge": "Deneysel"
     },
     "inputAriaLabel": "Terminal girişi",
     "close": {
@@ -33256,9 +33233,6 @@
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "trust": "Yalnızca bilgisayarınızın başına geçmesine güveneceğiniz kişileri ekleyin.",
       "adviceHeading": "Paylaşmadan önce",
-      "fixOnlyMe": "{{name}} botuna yalnızca siz erişin",
-      "fixOnlyMeDetail": "Burada eklediğiniz kişileri kaldırır.",
-      "fixOnlyMeAction": "Yalnızca beni bırak",
       "fixGoogle": "{{name}} için Google erişimini kapat",
       "fixGoogleDetail": "Botun bir sonraki Google isteğinden itibaren, siz dâhil herkes için geçerlidir.",
       "fixGoogleAction": "Kapat",
@@ -33268,16 +33242,12 @@
       "fixAskDetailCodex": "Bu durumda Codex, bir istek onaylanana kadar salt okunur modda çalışır. İsteği gönderen kişi yine onay verebilir. Açık sohbetlerin izinleri değişmez.",
       "fixAskAction": "Geçiş Yap",
       "fixAskDone": "Yeni sohbetler “Onay iste” modunda başlar.",
-      "undo": "Geri al",
       "separateBot": "Ekip için ayrı bir botun kendi izinleri, Google erişim ayarı ve araçları olur. Bot yine {{computer}} üzerinde sizin adınıza çalışır.",
       "newBot": "Yeni bot…",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleUnknown": "Oturum açarken verdiğiniz izinler kapsamında Google hesabınız",
-      "fixOnlyMeConfirm": "{{name}} botuna yalnızca siz mi erişmek istiyorsunuz?",
-      "fixOnlyMeConfirmDetail": "{{people}} artık {{name}} botuna istekte bulunamaz. Yeniden erişim verilmeden önce onayınız istenir.",
       "fixAskConfirm": "Yeni sohbetler “Onay iste” modunda başlatılsın mı?",
-      "fixOnlyMeFailed": "Şu kişiler kaldırılamadı: {{names}}. Yeniden deneyin.",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
       "reachGoogleDocs": "Google Dokümanlar belgelerinizi okuma ve düzenleme",
       "reachGoogleSheets": "Google E-Tablolar dosyalarınızı okuma ve düzenleme",
@@ -34592,9 +34562,9 @@
         "viaOrca": "{{name}} (Orca aracılığıyla)",
         "app": "UYGULAMA",
         "sample": "Ondan sonra yayımla",
-        "line": "Orca’dan bir Slack yazışmasına verdiğiniz yanıt <picker>{{name}}</picker> adına gönderilir",
         "waitingOn": "{{name}} adına gönderim yapabilmek için {{installer}} kullanıcısının Slack’te onay vermesi gerekiyor.",
-        "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor."
+        "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor.",
+        "replyAs": "Yanıtlarınızda görünen ad"
       },
       "mentionLine": "Bir kanalda veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin.",
       "reconnect": {
@@ -34661,6 +34631,24 @@
         "check": "Yeniden kontrol et",
         "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
         "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
+      },
+      "link": {
+        "title": "Slack hesabınızı bağlayın",
+        "why": "botlarınız sizi Slack’te tanısın diye",
+        "which": "“Link Orca account” düğmesine bastığınız çalışma alanında kullandığınız hesapla oturum açın.",
+        "whichIn": "{{place}} içinde kullandığınız hesapla oturum açın.",
+        "to": "Hesap, Orca hesabınıza bağlanacak.",
+        "toNamed": "Hesap, {{email}} Orca hesabınıza bağlanacak.",
+        "continue": "Slack ile devam et",
+        "waiting": "Slack oturumunu açma işlemini tarayıcınızda tamamlayın…",
+        "stopped": "Bu bağlantı artık geçerli değil.",
+        "again": "Her “Link Orca account” düğmesi bir kez geçerlidir. Yenisini almak için Slack’te botunuza yeniden sorun.",
+        "goBack": "Slack’e dönüp yeniden sorun.",
+        "done": "Slack hesabınız bağlandı",
+        "toHost": "Hesap, {{host}} üzerinde oturum açılmış Orca hesabı {{email}} ile bağlanacak."
+      },
+      "owner": {
+        "onComputer": "Slack’i bilgisayarınızda bağlayın"
       }
     },
     "whoCanAsk": {
@@ -34671,13 +34659,9 @@
       "owner": "Sahip",
       "needsSlack": "Çalışma alanınızdan kişi seçebilmek için önce {{name}} botunu Slack’e ekleyin.",
       "outsiders": "{{workspace}} çalışma alanındaki diğer kişilere, size başvurmalarını isteyen özel bir mesaj gönderilir.",
+      "outsidersPublic": "{{name}} adından bahseden diğer kişilere, önce size başvurmalarını isteyen herkese açık bir yanıt gönderilir.",
       "removePerson": "{{name}} adlı kişiyi kaldır",
       "showMore": "{{count}} tane daha göster",
-      "selectedHeading": "Seçili",
-      "canAsk": "Soru sorabilir",
-      "selected": "{{count}} seçili",
-      "addOne": "1 kişi ekle",
-      "addMany": "{{count}} kişi ekle",
       "searchIn": "{{workspace}} çalışma alanında kişi ara",
       "peopleIn": "{{workspace}} çalışma alanındaki kişiler",
       "noOneNamed": "{{workspace}} çalışma alanında “{{query}}” adlı kimse yok",
@@ -34685,22 +34669,14 @@
       "cap": "Buraya en fazla {{count}} kişi eklenebilir.",
       "saving": "Kaydediliyor…",
       "retry": "Yeniden deneyin",
-      "addedCount": "Eklenen: {{count}} / {{max}}",
       "addFailed": "Şu kişiler eklenemedi: {{names}}.",
-      "removeFailed": "Eklediğiniz kişiler kaldırılamadı.",
-      "keptOnlyMe": "{{names}} kaldırıldı.",
       "fullBot": "Kimse eklenmedi. Şu kişileri eklerseniz bot başına {{count}} kişi sınırı aşılır: {{names}}.",
       "fullWorkspace": "Kimse eklenmedi. Şu kişileri eklerseniz bu çalışma alanının {{count}} kişilik sınırı aşılır: {{names}}.",
       "hostAccount": "{{host}} hesabı",
       "caption": "Kimler sorabilir",
       "addPeople": "Kişi ekle",
-      "onlyMe": "Yalnızca ben",
-      "removeAll": "Tümünü kaldır",
-      "removeAllPrompt": "{{count}} kişinin tümü kaldırılsın mı?",
-      "removeAllPrompt_one": "{{count}} kişi kaldırılsın mı?",
-      "removeAllPrompt_other": "{{count}} kişinin tümü kaldırılsın mı?",
       "showLess": "Daha az göster",
-      "addSelected": "Ekle ({{count}})"
+      "allAdded": "Zaten sorabiliyorlar"
     },
     "deepLink": {
       "missing": "Bu sohbet bu bilgisayarda açık değil.",
@@ -34825,7 +34801,6 @@
         "actsAsYou": "Orca bu bilgisayardan Linear’da sizin adınıza işlem yapar."
       },
       "whoCanAsk": {
-        "outsiders": "{{workspace}} çalışma alanındaki diğer kişilere, size başvurmalarını isteyen herkese açık bir yanıt gönderilir.",
         "needsSetup": "{{workspace}} çalışma alanındaki Linear hesabınızı bağlamak için kurulumu tamamlayın. Ardından kişileri buradan seçin.",
         "noMatchDetail": "{{workspace}} adlı Linear çalışma alanının üyelerini ve konuklarını ekleyebilirsiniz. Diğer kişilere, size başvurmalarını isteyen herkese açık bir yanıt gönderilir."
       },
@@ -34875,7 +34850,6 @@
     "github": {
       "whoCanAsk": {
         "search": "GitHub kullanıcı adına göre ara",
-        "outsiders": "GitHub’daki diğer kişilere, size başvurmalarını isteyen herkese açık bir yanıt gönderilir.",
         "needsSetup": "GitHub hesabınızı bağlamak için kurulumu tamamlayın. Ardından kişileri buradan seçin.",
         "found": "GitHub’daki kişiler",
         "noUser": "“{{query}}” adlı bir GitHub kullanıcısı yok",
@@ -35523,8 +35497,6 @@
         "deletedRole": "Silinmiş rol",
         "roleTag": "Discord rolü",
         "roleNote": "{{server}} sunucusunda {{roles}} rolüne sahip herkes {{name}} adlı bota soru sorabilir ve araçlarını kullanabilir. Onaylar için yine {{owner}} gerekir.",
-        "addOneRole": "1 rol ekle",
-        "addSelected": "{{count}} tane ekle",
         "searchIn": "{{server}} sunucusunda Discord rolleri veya kişileri ara",
         "rolesHeading": "Discord rolleri",
         "peopleIn": "{{server}} sunucusunda görülenler",
@@ -35786,8 +35758,6 @@
         "outsiders": "{{org}} içindeki diğer herkese yalnızca sahibin veya davet edilen kişilerin soru sorabileceği bildirilir.",
         "notYet": "{{org}} içinden kişi eklemek için {{service}} bağlantısını yenileyin.",
         "groupTag": "Grup",
-        "addOneGroup": "1 grup ekle",
-        "addManyGroups": "{{count}} grup ekle",
         "loadFailedWithGroups": "{{service}} üzerinden kişiler veya gruplar yüklenemedi. Yeniden deneyin.",
         "searchInWithGroups": "{{org}} içinde grup veya kişi ara",
         "groupsHeading": "{{service}} grupları",
@@ -35963,23 +35933,6 @@
       "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
       "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Gruplar da geçiş yapar. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
-    },
-    "followUpsChangeNotice": {
-      "title": "Yeni: botlar mesajları erken okur",
-      "details": "Ayrıntılar"
-    },
-    "followUpsChangeDialog": {
-      "title": "Meşgul bir bota gönderilen mesajlar",
-      "description": "Bot çalışırken mesaj gönderdiğinizde ne olur?",
-      "steerTitle": "Sonraki adımda oku",
-      "steerTag": "Yeni varsayılan",
-      "steerDescription": "Düzeltmeler daha erken ulaşır. Bot görev sırasında yön değiştirebilir.",
-      "queueTitle": "Bitene kadar bekle",
-      "queueTag": "Önceki",
-      "queueDescription": "Mevcut iş kesintiye uğramaz ve mesajınız sırasını bekler.",
-      "footnote": "Slack mesajları etkilenmez. Bunu istediğiniz zaman Ayarlar › Botlar bölümünden değiştirebilirsiniz.",
-      "usePrevious": "Önceki ayarı kullan",
-      "keepNew": "Yeni varsayılanı koru"
     },
     "pins": {
       "saveFailed": "Sabitlenenler bu cihaza kaydedilemedi.",

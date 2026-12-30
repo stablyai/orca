@@ -8320,13 +8320,6 @@
             "remaining": "{{value0}}% left",
             "bare": "{{value0}}%"
           },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "Usage now shows % used",
-            "body": "Prefer remaining? Change it in Settings.",
-            "dismiss": "Dismiss",
-            "openSettings": "Open Settings",
-            "gotIt": "Got it"
-          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL usage isn't shown yet",
             "title": "Usage",
@@ -8428,10 +8421,6 @@
             "checkLabelCount_other": "{{count}} agents to check",
             "labelCount_one": "{{count}} agent to resume",
             "labelCount_other": "{{count}} agents to resume"
-          },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "Usage display is now compact",
-            "compactBody": "One headline metric per provider. Choose <detailed>Detailed</detailed> in the Usage menu to show more limits."
           },
           "usageUnitLabel": {
             "used": "Used",
@@ -9837,7 +9826,6 @@
         "SidebarNav": {
           "80611a8b10": "Search",
           "0c3395fd32": "Search worktrees and browser tabs",
-          "c86d83b5c3": "New",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automations",
           "e7ad3c540d": "Open Jira tasks",
@@ -9880,7 +9868,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "Workspace board moved to the bottom bar",
           "a30e34eb5c": "Close workspace board",
           "49f62c5665": "Workspace board"
         },
@@ -27579,6 +27566,7 @@
       "fileOwnerResolveFailed": "Failed to resolve file owner."
     },
     "agentNotes": {
+      "customCliUnavailable": "Your notes are still editable. Choose a built-in agent if available.",
       "targetSelected": "selected",
       "targetActive": "active",
       "empty": "No notes to send.",
@@ -28425,13 +28413,6 @@
       "configure": "Configure"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Agents are easier to find",
-      "description": "Your Agents view is now a dedicated sidebar tab. Your activity and filters are preserved.",
-      "dismiss": "Got it"
-    }
-  },
   "rendererRecovery": {
     "restart": "Restart Orca",
     "restartDetail": "If trying again does not help, restart Orca. Restarting closes all Orca windows.",
@@ -28827,10 +28808,7 @@
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
     "attentionDeprecated": {
-      "badge": "Experimental",
-      "title": "Terminal attention deprecated",
-      "body": "Tab and notification alerts still work.",
-      "gotIt": "Got it"
+      "badge": "Experimental"
     },
     "windowsFontWeight": {
       "title": "Terminal text on Windows is now lighter",
@@ -32424,9 +32402,9 @@
         "viaOrca": "{{name}} (via Orca)",
         "app": "APP",
         "sample": "Ship it after that",
-        "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>",
         "waitingOn": "Switching to {{name}} needs {{installer}} to approve in Slack.",
-        "waiting": "Switching to {{name}} needs approval in Slack."
+        "waiting": "Switching to {{name}} needs approval in Slack.",
+        "replyAs": "Your replies post as"
       },
       "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM.",
       "reconnect": {
@@ -32493,6 +32471,24 @@
         "check": "Check again",
         "denied": "Slack didn’t allow this. Only your Slack admin can change that.",
         "noAnswer": "Your Slack admin hasn’t answered yet."
+      },
+      "link": {
+        "title": "Link your Slack account",
+        "why": "so your bots know you in Slack",
+        "which": "Sign in with the account you use in the workspace where you pressed Link Orca account.",
+        "whichIn": "Sign in with the account you use in {{place}}.",
+        "to": "It will be linked to your Orca account.",
+        "toNamed": "It will be linked to your Orca account {{email}}.",
+        "continue": "Continue with Slack",
+        "waiting": "Finish signing in to Slack in your browser…",
+        "stopped": "This link is no longer valid.",
+        "again": "Each Link Orca account button works once. Ask your bot again in Slack to get a new one.",
+        "goBack": "Go back to Slack and ask again.",
+        "done": "Your Slack account is linked",
+        "toHost": "It will be linked to {{email}}, the Orca account {{host}} is signed in to."
+      },
+      "owner": {
+        "onComputer": "Link Slack on your computer"
       }
     },
     "whoCanAsk": {
@@ -32503,18 +32499,10 @@
       "owner": "Owner",
       "needsSlack": "Add {{name}} to Slack first to pick people from your workspace.",
       "outsiders": "Everyone else in {{workspace}} gets a private note to ask you.",
+      "outsidersPublic": "Anyone else who mentions {{name}} is told, publicly, to ask you first.",
       "removePerson": "Remove {{name}}",
-      "onlyMe": "Only me",
-      "removeAll": "Remove all",
-      "removeAllPrompt_one": "Remove all {{count}}?",
-      "removeAllPrompt_other": "Remove all {{count}}?",
       "showMore": "Show {{count}} more",
       "showLess": "Show less",
-      "selectedHeading": "Selected",
-      "canAsk": "Can ask",
-      "selected": "{{count}} selected",
-      "addOne": "Add 1 person",
-      "addMany": "Add {{count}} people",
       "searchIn": "Search people in {{workspace}}",
       "peopleIn": "People in {{workspace}}",
       "noOneNamed": "No one named “{{query}}” in {{workspace}}",
@@ -32522,17 +32510,13 @@
       "cap": "{{count}} people is the most here.",
       "saving": "Saving…",
       "retry": "Try again",
-      "addedCount": "{{count}} of {{max}} added",
       "addFailed": "Couldn’t add {{names}}.",
-      "removeFailed": "Couldn’t remove the people you added.",
-      "keptOnlyMe": "Removed {{names}}.",
       "fullBot": "Nobody was added: {{names}} would go past the {{count}} people a bot can have.",
       "fullWorkspace": "Nobody was added: {{names}} would go past the {{count}} people this workspace can have.",
       "hostAccount": "{{host}}’s account",
       "caption": "Who can ask",
       "addPeople": "Add people",
-      "removeAllPrompt": "Remove all {{count}}?",
-      "addSelected": "Add {{count}}"
+      "allAdded": "They can already ask"
     },
     "deepLink": {
       "missing": "That conversation isn't open on this computer.",
@@ -32713,7 +32697,6 @@
         "actsAsYou": "Orca acts as you in Linear from this computer."
       },
       "whoCanAsk": {
-        "outsiders": "Everyone else in {{workspace}} gets a public reply to ask you.",
         "needsSetup": "Finish setup to link your Linear account in {{workspace}}, then pick people here.",
         "noMatchDetail": "Members and guests of {{workspace}}’s Linear can be added. Anyone else gets a public reply to ask you."
       },
@@ -32763,7 +32746,6 @@
     "github": {
       "whoCanAsk": {
         "search": "Search by GitHub username",
-        "outsiders": "Everyone else on GitHub gets a public reply to ask you.",
         "needsSetup": "Finish setup to link your GitHub account, then pick people here.",
         "found": "People on GitHub",
         "noUser": "No GitHub user named “{{query}}”",
@@ -33014,9 +32996,6 @@
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
-      "fixOnlyMe": "Keep {{name}} to yourself",
-      "fixOnlyMeDetail": "Removes the people you added here.",
-      "fixOnlyMeAction": "Keep only me",
       "fixGoogle": "Turn off Google for {{name}}",
       "fixGoogleDetail": "For everyone, you included, from its next Google request.",
       "fixGoogleAction": "Turn off",
@@ -33026,16 +33005,12 @@
       "fixAskDetailCodex": "Codex then works read-only until a request is approved. Whoever asked can still approve. Conversations already open keep their permission.",
       "fixAskAction": "Switch",
       "fixAskDone": "New conversations start in Ask for approval.",
-      "undo": "Undo",
       "separateBot": "A separate bot for the team gets its own permission, Google switch and tools. It still runs on {{computer}} as you.",
       "newBot": "New bot…",
       "reachGoogleEmail": "Read and send your email",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleUnknown": "Your Google account, as far as you allowed it when you signed in",
-      "fixOnlyMeConfirm": "Keep {{name}} to yourself?",
-      "fixOnlyMeConfirmDetail": "{{people}} can no longer ask {{name}}. Giving them access again asks you first.",
       "fixAskConfirm": "Start new conversations in Ask for approval?",
-      "fixOnlyMeFailed": "Couldn’t remove {{names}}. Try again.",
       "reachGoogleDrive": "Use your Drive files",
       "reachGoogleDocs": "Read and edit your Docs",
       "reachGoogleSheets": "Read and edit your Sheets",
@@ -35798,8 +35773,6 @@
         "deletedRole": "Deleted role",
         "roleTag": "Discord role",
         "roleNote": "Anyone with {{roles}} in {{server}} can ask {{name}} and use its tools. Approvals still need {{owner}}.",
-        "addOneRole": "Add 1 role",
-        "addSelected": "Add {{count}}",
         "searchIn": "Search Discord roles or people in {{server}}",
         "rolesHeading": "Discord roles",
         "peopleIn": "Seen in {{server}}",
@@ -36034,8 +36007,6 @@
         "outsiders": "Everyone else in {{org}} is told that only the owner or invited people can ask.",
         "notYet": "Reconnect {{service}} to add people from {{org}}.",
         "groupTag": "Group",
-        "addOneGroup": "Add 1 group",
-        "addManyGroups": "Add {{count}} groups",
         "loadFailedWithGroups": "Could not load people or groups from {{service}}. Try again.",
         "searchInWithGroups": "Search groups or people in {{org}}",
         "groupsHeading": "{{service}} groups",
@@ -36176,23 +36147,6 @@
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
       "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
-    },
-    "followUpsChangeNotice": {
-      "title": "New: bots read follow-ups sooner",
-      "details": "Details"
-    },
-    "followUpsChangeDialog": {
-      "title": "Messages to a busy bot",
-      "description": "What happens when you send a message while a bot is working.",
-      "steerTitle": "Pick up at the next step",
-      "steerTag": "New default",
-      "steerDescription": "Faster, and corrections land sooner. The bot may change course mid-task.",
-      "queueTitle": "Wait until done",
-      "queueTag": "Previous",
-      "queueDescription": "Current work isn’t interrupted, but your message waits its turn.",
-      "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
-      "usePrevious": "Use previous",
-      "keepNew": "Keep new default"
     },
     "pins": {
       "saveFailed": "Could not save pins on this device.",
@@ -37076,6 +37030,8 @@
     "usage": {
       "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
       "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
+      "limitReached": "{{limit}} limit reached · {{usage}}",
+      "modelWeekly": "{{model}} weekly",
       "cursorModelsPool": "Cursor Models"
     }
   },
