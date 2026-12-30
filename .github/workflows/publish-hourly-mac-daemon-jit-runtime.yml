@@ -1,45 +1,33 @@
 name: Publish Hourly macOS Daemon JIT Runtime
+# fetch-hourly-mac-daemon.mjs finds its run by this title.
+run-name: Mac daemon for hourly ${{ github.event.workflow_run.id }}
 
-# Starts with each hourly and works beside it in a run of its own, so nothing here can fail, delay or hold back an
-# hourly. Without this file Macs keep that hourly's terminal daemon on Node.
-# Apple asks for at most 75 notarizations a day, and the apps alone need about 60. So only some hourlies get one.
+# Compiles the Bun terminal daemon beside each hourly, in a run of its own so that no wait here holds up an hourly. The
+# hourly signs it and notarizes it with the app; then this run checks and publishes it. Without it Macs stay on Node.
 on:
   workflow_run:
     workflows: [Hourly macOS Dev Build]
     types: [requested]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Published hourly to add the missing runtime to (e.g. v1.4.328-hourly.202612300602).
-        required: true
-        type: string
 
 permissions: {}
 
-concurrency:
-  group: publish-hourly-mac-daemon-jit-runtime
-  cancel-in-progress: false
-
-env:
-  HOURS_BETWEEN_BUILDS: 6
-  # Per 24 hours, everything included. The rest is left for releases.
-  MAX_NOTARIZATIONS: 70
-
 jobs:
   plan:
-    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'stablyai/orca' && github.event.workflow_run.head_branch == 'main' &&
+      vars.ORCA_HOURLY_MAC_DAEMON != 'off'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
       actions: read
     outputs:
-      builds: ${{ steps.plan.outputs.builds }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
     steps:
       # An hourly can wait for the one before it. The token below must not expire meanwhile.
       - name: Wait for the hourly to create its release
         id: hourly
-        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
@@ -65,7 +53,7 @@ jobs:
           done
       - name: Mint hourly repo token
         id: token
-        if: github.event_name == 'workflow_dispatch' || steps.hourly.outputs.from != ''
+        if: steps.hourly.outputs.from != ''
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
@@ -74,93 +62,105 @@ jobs:
           repositories: orca-hourly
           # Drafts are hidden from a token that can only read.
           permission-contents: write
-      - name: Find the hourly's source and missing files
+      - name: Find the hourly and its source
         id: plan
+        if: steps.hourly.outputs.from != ''
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           MAIN_REPO_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
           FROM: ${{ steps.hourly.outputs.from }}
           TO: ${{ steps.hourly.outputs.to }}
         run: |
           set -euo pipefail
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "This run made no hourly."
-            echo "builds=[]" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          releases="$(gh api 'repos/stablyai/orca-hourly/releases?per_page=100')"
-          release="$(jq -c --arg tag "$TAG" --arg from "$FROM" --arg to "$TO" '
+          release="$(gh api 'repos/stablyai/orca-hourly/releases?per_page=100' | jq -c --arg from "$FROM" --arg to "$TO" '
             .[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-hourly\\.[0-9]{12}$"))
             | (.tag_name | split(".") | last) as $minute
-            | select(if $tag == "" then $from <= $minute and $minute <= $to else .tag_name == $tag end)' <<<"$releases")"
+            | select($from <= $minute and $minute <= $to) | { tag_name, body }')"
           if [[ "$(jq -s length <<<"$release")" != 1 ]]; then
-            echo "::error::Expected one hourly for '${TAG:-$FROM-$TO}', found: $(jq -r .tag_name <<<"$release" | xargs)"
+            echo "::error::Expected one hourly for $FROM-$TO, found: $(jq -r .tag_name <<<"$release" | xargs)"
             exit 1
           fi
-          TAG="$(jq -r .tag_name <<<"$release")"
+          tag="$(jq -r .tag_name <<<"$release")"
           notes="$(jq -r .body <<<"$release")"
           if ! [[ "$notes" =~ https://github\.com/stablyai/orca/commit/([0-9a-f]{40})\) ]]; then
-            echo "::error::$TAG does not name its source commit."
+            echo "::error::$tag does not name its source commit."
             exit 1
           fi
           sha="${BASH_REMATCH[1]}"
           status="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)"
           if [[ "$status" != ahead && "$status" != identical ]]; then
-            echo "::error::$TAG was built from $sha, which is not on main."
+            echo "::error::$tag was built from $sha, which is not on main."
             exit 1
           fi
-          builds="$(jq -c --arg tag "$TAG" --arg sha "$sha" '
-            [.assets[].name] as $assets | ["arm64", "x64"]
-            | map(select("orca-daemon-runtime-darwin-\(.).zst.sha256" as $file | $assets | index($file) | not))
-            | map({ tag: $tag, arch: ., sha: $sha })' <<<"$release")"
-          files_since() {
-            jq --arg since "$(date -u -d "$1 hours ago" +%Y%m%d%H%M)" '[.[]
-              | select((.tag_name | split(".") | last) as $minute | ($minute | length) == 12 and $minute > $since)
-              | .assets[].name | select(test("^orca-daemon-runtime-darwin-.*\\.sha256$"))] | length' <<<"$releases"
-          }
-          if [[ "$GITHUB_EVENT_NAME" == workflow_run && "$(files_since "$HOURS_BETWEEN_BUILDS")" != 0 ]]; then
-            echo "An hourly of the last $HOURS_BETWEEN_BUILDS hours has the runtime. Skipping $TAG."
-            builds='[]'
-          fi
-          if [[ "$builds" != '[]' ]]; then
-            since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
-            used="$(files_since 24)"
-            # One per chip, and a release's own daemon files double that.
-            for source in hourly-mac-build:2 adhoc-mac-build:2 release-mac-build:4; do
-              for state in success in_progress; do
-                runs="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/${source%:*}.yml/runs" \
-                  -f status="$state" -f created=">=$since" -F per_page=1 --jq .total_count)"
-                used=$((used + runs * ${source#*:}))
-              done
-            done
-            echo "About $used notarizations in the last 24 hours."
-            if (( used + $(jq length <<<"$builds") > MAX_NOTARIZATIONS )); then
-              echo "::notice::Too close to Apple's daily limit. Skipping $TAG."
-              builds='[]'
-            fi
-          fi
-          echo "Building $builds"
-          echo "builds=$builds" >>"$GITHUB_OUTPUT"
+          echo "Building for $tag from $sha"
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
 
-  runtime:
+  # No secrets, no write access. An hourly takes the file only if its commit, version and digest are its own.
+  compile:
     needs: plan
-    if: needs.plan.outputs.builds != '[]'
+    if: needs.plan.outputs.tag != ''
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+        arch: [arm64, x64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 25
     permissions:
       contents: read
-    uses: ./.github/workflows/build-mac-daemon-jit-runtime.yml
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with:
+          install: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Build and check the runtime
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+          SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+          MAC_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run build:packages
+          ORCAD_BUN_EXECUTABLE="$PWD/node_modules/.bin/bun" \
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+            config/scripts/desktop-build/build-daemon-jit-runtime.mjs \
+            --app-version "${TAG#v}" --out-dir .build/daemon-jit
+          jq -n --arg version "${TAG#v}" --arg commit "$SOURCE_SHA" --arg arch "$MAC_ARCH" \
+            --arg sha256 "$(shasum -a 256 .build/daemon-jit/orca-daemon-runtime | cut -d ' ' -f 1)" \
+            '{ version: $version, commit: $commit, arch: $arch, sha256: $sha256 }' >.build/daemon-jit/manifest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hourly-mac-daemon-compiled-${{ matrix.arch }}
+          path: |
+            .build/daemon-jit/orca-daemon-runtime
+            .build/daemon-jit/manifest.json
+          if-no-files-found: error
+          retention-days: 1
+
+  finish:
+    needs: [plan, compile]
+    if: ${{ !cancelled() && needs.plan.outputs.tag != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/finish-hourly-mac-daemon-jit-runtime.yml
     with:
-      tag: ${{ matrix.tag }}
+      tag: ${{ needs.plan.outputs.tag }}
       arch: ${{ matrix.arch }}
-      sha: ${{ matrix.sha }}
+      hourly_run_id: ${{ github.event.workflow_run.id }}
     secrets:
-      MAC_CERTS: ${{ secrets.MAC_CERTS }}
-      MAC_CERTS_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
       HOURLY_RELEASE_APP_ID: ${{ secrets.HOURLY_RELEASE_APP_ID }}
       HOURLY_RELEASE_APP_PRIVATE_KEY: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
