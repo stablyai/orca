@@ -2,6 +2,7 @@ import { useState, type SyntheticEvent } from 'react'
 import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import {
   useMobilePanZoom,
+  type MobilePanZoomDismiss,
   type MobilePanZoomInsets,
   type MobilePanZoomSwipe
 } from './use-mobile-pan-zoom'
@@ -19,6 +20,8 @@ type Props = {
   swipe?: MobilePanZoomSwipe | null
   onLoad?: () => void
   onError?: () => void
+  /** Fitted drags in any direction. Omitted for previews that should keep panning. */
+  dismiss?: MobilePanZoomDismiss | null
 }
 
 // DOM elements, not RN views: pointer capture and touch-action are what make pinch work in Android's WebView.
@@ -30,11 +33,12 @@ export function MobilePanZoomImage({
   insets,
   swipe,
   onLoad: onLoaded,
-  onError
+  onError,
+  dismiss = null
 }: Props) {
   const [loaded, setLoaded] = useState<{ uri: string; size: PanZoomSize } | null>(null)
   const content = size ?? (loaded?.uri === uri ? loaded.size : null)
-  const panZoom = useMobilePanZoom(content, upscale, insets, swipe)
+  const panZoom = useMobilePanZoom(content, upscale, insets, swipe, dismiss)
 
   const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget
