@@ -1,10 +1,12 @@
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
-import { formatTerminalStartFailure } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { errorMessage } from '#shared/errors/error-message'
+import { readableWslDistroHoldText } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { formatTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   describeTerminalHostCapRefusal,
   readTerminalHostCapRefusal
-} from '../../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
-import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import { OPERATOR_CLOSE_EXIT_CAUSE } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isOperatorClosedTerminalError } from '../../../../../terminal/wait/terminal-wait-results'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestration-records'
@@ -23,11 +25,11 @@ import {
   type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
 import { workerModelNotFoundStartWarning } from './launch/worker-model-warning'
-import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import { replaceDispatchCapabilities } from '../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
-import { redactString } from '../../../../../../../shared/observability/redactor'
-import { stripAnsiEscapeSequences } from '../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { toSafeDisplayLine } from '../../../../../../../shared/text/display-text-safety'
+import { redactString } from '#shared/observability/redactor'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 
 type WorkerStartFailureArgs = {
   runtime: OrcaRuntimeService
@@ -103,7 +105,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartRece
     replaceDispatchCapabilities(
       (hostCap && describeTerminalHostCapRefusal(hostCap, "the worker's terminal")) ??
         formatTerminalStartFailure(args.error) ??
-        (args.error instanceof Error ? args.error.message : String(args.error))
+        readableWslDistroHoldText(errorMessage(args.error))
     ).value
   )
   const unknown = isUnknownWorkerStartOutcome(args.error)

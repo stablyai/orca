@@ -1,4 +1,5 @@
-import type { SearchMatch } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchMatch } from '#shared/file-search/code-search-types'
+import { isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 /** Lines whose text up to the match end fits a 220px sidebar keep their start. */
 const FULL_PREFIX_MAX_CHARS = 26
@@ -9,10 +10,6 @@ const ENDS_OUTSIDE_WORD = /[^\p{L}\p{M}\p{N}_$]$/u
 // These scripts put no spaces between words, so trimming to a boundary only loses context.
 const STARTS_UNSPACED =
   /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/u
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff
-}
 
 export type SearchMatchPreviewParts = { before: string; match: string; after: string }
 

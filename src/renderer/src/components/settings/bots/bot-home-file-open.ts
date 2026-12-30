@@ -5,9 +5,9 @@ import { botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import type { Bot } from '../../../../../shared/bot-types'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botHomePath, type BotHome } from './bot-home-files'
 
 export function openBotHomeFileTab(bot: Bot, home: BotHome, relativePath: string): void {

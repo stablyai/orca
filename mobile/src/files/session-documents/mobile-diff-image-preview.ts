@@ -2,7 +2,7 @@ import { buildImageDataUri } from '../../../../src/shared/file-preview/image-dat
 
 // Only modifiedDeleted proves deletion; read failures can also return empty modifiedContent with modifiedIsBinary false.
 // Omit kind: the reply reader admits every non-text arm, including unknown host arms.
-export type MobileBinaryDiffResult = {
+type MobileBinaryDiffResult = {
   kind?: string
   originalContent?: string
   modifiedContent?: string

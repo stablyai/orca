@@ -1,6 +1,6 @@
-import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
+import { BrowserWindow } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import type { PluginStartupState } from './plugin-startup-state'
+import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { PluginAutoUpdater } from '../../plugins/catalog/plugin-auto-updater'
 import type { PluginUpdateReviewNotices } from '../../plugins/catalog/plugin-update-review-notices'
@@ -8,14 +8,14 @@ import {
   isPluginAutoUpdateOn,
   type PluginAutoUpdateState,
   type PluginUpdateReviewNotice
-} from '../../../shared/plugins/catalog/plugin-update-policy'
+} from '#shared/plugins/catalog/plugin-update-policy'
 import { applyPluginConsent } from '../../plugins/activation/plugin-enablement'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 
 const EMPTY_AUTO_UPDATE_STATE: PluginAutoUpdateState = { updated: {}, needsReview: {} }
 
 export type LazyPluginAutoUpdaterDeps = {
-  core: PluginStartupState
+  core: DesktopCore
   store: Store
   pluginService: PluginService
   pluginsDataDir: string
@@ -139,7 +139,14 @@ export class LazyPluginAutoUpdater {
                   version,
                   name: pluginService.findValidPlugin(pluginKey)?.manifest.name ?? pluginKey
                 }))
-                broadcastToAllWindows('plugins:autoUpdateChanged', { state: autoUpdate, updated })
+                for (const window of BrowserWindow.getAllWindows()) {
+                  if (!window.isDestroyed()) {
+                    window.webContents.send('plugins:autoUpdateChanged', {
+                      state: autoUpdate,
+                      updated
+                    })
+                  }
+                }
               }
             })
             const reviewNotices = new PluginUpdateReviewNotices({

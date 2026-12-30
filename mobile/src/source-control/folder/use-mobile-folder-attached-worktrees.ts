@@ -47,7 +47,7 @@ function sameLineage(held: FolderLineage | null, rows: readonly Worktree[]): hel
 const NO_CAPABILITIES: readonly string[] = []
 const NO_SERVER_HOSTS: readonly MobileRelayHost[] = []
 
-export type MobileFolderAttachedWorktrees = {
+type MobileFolderAttachedWorktrees = {
   /** Undefined until the host's list is read; null when the list has no such folder. */
   folder: FolderListRow | null | undefined
   worktrees: readonly FolderListRow[]

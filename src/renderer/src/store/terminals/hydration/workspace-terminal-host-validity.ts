@@ -3,16 +3,13 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 import {
   currentWindowBotClaims,
   currentWindowWorkspaceRef,

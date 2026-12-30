@@ -5,6 +5,10 @@ const BEGIN = '\x1b[200~'
 const END = '\x1b[201~'
 
 describe('buildNativeChatPasteBytes', () => {
+  it('frames a single row so Claude Code does not consume column separators as Tab keys', () => {
+    expect(buildNativeChatPasteBytes('milk\t2\t$4.95')).toBe(`${BEGIN}milk\t2\t$4.95${END}`)
+  })
+
   it('multi-line text is bracketed-paste wrapped with NO trailing submit', () => {
     const text = 'line one\r\nline two\nline three'
     expect(buildNativeChatPasteBytes(text)).toBe(`${BEGIN}line one\rline two\rline three${END}`)

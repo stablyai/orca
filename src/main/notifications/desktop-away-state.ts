@@ -1,4 +1,4 @@
-import { DESKTOP_AWAY_SECONDS } from '../../shared/app-lifecycle/presence/desktop-away-threshold'
+import { DESKTOP_AWAY_SECONDS } from '#shared/app-lifecycle/presence/desktop-away-threshold'
 
 const SAMPLE_INTERVAL_MS = 5_000
 // Wayland reports zero idle for five seconds. Leave two sampling intervals after that.

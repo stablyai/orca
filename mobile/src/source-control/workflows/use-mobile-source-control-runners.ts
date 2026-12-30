@@ -19,9 +19,9 @@ import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from '../commits/mobile-commit-failure-recovery'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
-type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 
 type Params = {
   client: RpcClient | null
@@ -34,7 +34,7 @@ type Params = {
   stageablePaths: string[]
   unstageablePaths: string[]
   router: RouteHandoff
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
@@ -149,7 +149,7 @@ export function useMobileSourceControlRunners(params: Params) {
   const runGitAction = useCallback(
     async (actionId: string, method: string, p: Record<string, unknown>) => {
       return await runGitWorkflow(actionId, async () => {
-        await sendGitRequest<unknown>(method, p)
+        await sendGitRequest(method, p)
       })
     },
     [runGitWorkflow, sendGitRequest]
@@ -161,7 +161,7 @@ export function useMobileSourceControlRunners(params: Params) {
         actionId,
         async () => {
           for (const step of steps) {
-            await sendGitRequest<unknown>(step.method, step.params)
+            await sendGitRequest(step.method, step.params)
           }
         },
         options
@@ -279,7 +279,7 @@ export function useMobileSourceControlRunners(params: Params) {
       await runGitWorkflow(
         'checkout',
         async () => {
-          await sendGitRequest<unknown>('git.checkout', { branch })
+          await sendGitRequest('git.checkout', { branch })
         },
         { refreshOnError: true }
       )

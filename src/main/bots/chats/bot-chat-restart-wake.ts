@@ -12,8 +12,8 @@ import { botOfSession } from './bot-session-tabs'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 type BotChatRestartWakeRuntime = {
-  bots: Pick<BotController, 'list' | 'enabled'>
   parts: {
+    bots: { records: Pick<BotController, 'list' | 'enabled'> }
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     chats: {
       structuredAgentSessionLaunchContinuation: Pick<
@@ -27,7 +27,9 @@ type BotChatRestartWakeRuntime = {
 
 /** An unpaused bot's own chat with bots on; never a worker a Dispatch started in its home. */
 function wakeableBotChat(runtime: BotChatRestartWakeRuntime, sessionId: string): boolean {
-  const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+  const bot = runtime.parts.bots.records.enabled()
+    ? botOfSession(runtime.parts.bots.records, sessionId)
+    : null
   if (!bot || bot.paused) {
     return false
   }

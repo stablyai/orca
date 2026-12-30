@@ -15,9 +15,11 @@ import {
   GITHUB_BOT_MENTION,
   ghSignedOut,
   gitHubLinkedAccounts,
+  gitHubUserFor,
   type ConnectorGitHubInstallation,
   type ConnectorGitHubState
 } from '../../../../src/shared/connector-bot-github-contract'
+import { botMemberAvatarUrl } from '../../../../src/shared/bots/avatars/bot-member-avatar-url'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -159,16 +161,10 @@ export function MobileBotGitHubPage(props: {
   const installs = state ? JSON.stringify(state.installations) : null
   const followOn = following !== null && installs === following
   useFollowHost(followOn, github.refresh)
-  // The linked user who sees this org, as the desktop's gitHubLoginFor; else the first.
   const accounts = state ? gitHubLinkedAccounts(state) : []
-  const account =
-    accounts.find(
-      (entry) => installation && entry.installations.includes(installation.installationId)
-    ) ??
-    accounts[0] ??
-    null
+  const account = state ? gitHubUserFor(state, installation?.installationId) : null
   // A teammate sees the one this org answers as; the rest are the owner's.
-  const listed = teammate ? accounts.filter((entry) => entry === account) : accounts
+  const listed = teammate ? (account ? [account] : []) : accounts
   const picking = accounts.find((entry) => entry.userId === pickingDefault)
   const people = useConnectorPeople({
     bot,
@@ -176,6 +172,10 @@ export function MobileBotGitHubPage(props: {
     people: installation
       ? gitHubMembersOf(bot.members, installation.installationId)
       : botMembersFrom(bot.members, 'github'),
+    owner: account && {
+      name: account.login,
+      avatarUrl: botMemberAvatarUrl({ id: account.userId, name: account.login, source: 'github' })
+    },
     requests: [],
     access: props.access,
     online: props.online,

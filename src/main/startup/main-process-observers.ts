@@ -1,20 +1,20 @@
 import { app, powerMonitor } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
+import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { provideHostUsageAnalytics } from '../usage/host-usage-analytics'
-import { BACKEND_PUBLIC_USAGE_METHOD } from '../../shared/backend/backend-service-contract'
+import { BACKEND_PUBLIC_USAGE_METHOD } from '#shared/backend/backend-service-contract'
 import { AgentAwakeService } from '../power/agent-awake-service'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
-import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { normalizeComputerAwakeMode } from '#shared/app-lifecycle/computer-awake-mode'
 import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import { startPRRefreshEaseMonitor } from '../power/pr-refresh-ease-monitor'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { holdDesktopForBackgroundRun } from '../power/desktop-background-run-hold'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { readDesktopAwayState, warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import {
@@ -28,6 +28,8 @@ import { getDesktopCoreOwnerStatus } from './desktop-core-owner-store'
 import { initializeMainObservabilityAndHangReporting } from './main-observability-hang-reporting'
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { mainWindow } from '../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 
 export { registerCodexServerTelemetry }
@@ -88,7 +90,12 @@ export function initializeMainProcessObservers(store: Store): void {
   // Hydrated rows preserve UI only; only this runtime's live hook events may keep the machine awake.
   state.agentAwakeService.setStatuses([])
   const unsubscribeHookStatus = bindAgentAwakeToHookStatus(agentHookServer, state.agentAwakeService)
-  initializeSyntheticTitleRuntime()
+  const stopTitles = initializeSyntheticTitleRuntime(agentHookServer, {
+    runtime: () => state.core.runtime,
+    windowFor: (ptyId) => resolvePtyHolderWindow(ptyId) ?? mainWindow(),
+    isVisible: (window) => window.isVisible() && !window.isMinimized(),
+    getSettings: () => store.getSettings()
+  })
   const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
     (blocked) => state.agentAwakeService?.setBlockedByTeam(blocked)
@@ -111,6 +118,7 @@ export function initializeMainProcessObservers(store: Store): void {
   }
   state.unsubscribeAgentAwakeStatusChanges = () => {
     wslAwakeDisposed = true
+    stopTitles()
     unsubscribeHookStatus()
     unsubscribeKeepAwakePolicy()
     stopWslHostAgentAwake?.()

@@ -61,7 +61,7 @@ async function resolveThemeSource(
 }
 
 export async function previewWarpThemeImport(
-  _store: Pick<Store, 'getSettings'>,
+  _store: Store,
   source: unknown = { kind: 'auto' },
   webContents?: WebContents,
   options: WarpThemePreviewOptions = {}

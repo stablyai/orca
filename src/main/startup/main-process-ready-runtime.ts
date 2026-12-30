@@ -42,9 +42,9 @@ import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopWindowStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
-import { includeUnwatchedWslHost } from '../wsl/host-lifecycle/wsl-host-service-instance'
+import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -147,12 +147,22 @@ function startThemeAndSpeech(store: Store, fallbackMs: number): void {
 function getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
   const awake = state.agentAwakeService
   const active = [...(awake?.getMaintenanceActiveWorktreeIds() ?? [])]
-  return includeUnwatchedWslHost(active, awake?.getStatus().mode === 'auto')
+  // When keep-awake is Off/On on Windows, the WSL watcher is stopped; treat a ready WSL host as active so idle-only maintenance never races unobserved WSL agents on shared drives.
+  if (
+    process.platform === 'win32' &&
+    awake?.getStatus().mode !== 'auto' &&
+    (getWslHostService()
+      ?.getStatuses()
+      .some((host) => host.state === 'ready') ??
+      false)
+  ) {
+    active.push(undefined)
+  }
+  return active
 }
 
 function desktopCoreNative(store: Store): DesktopCoreNative {
   return {
-    loadPluginStartupHost: () => import('./plugin-startup/desktop-plugin-startup'),
     isQuitting: () => state.isQuitting,
     isNativeUpdateInstallUnderWay,
     isServeMode: () => state.isServeMode,

@@ -19,7 +19,7 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
     dispatched: t('automations.mobile.dispatched', 'Dispatched'),
     completed: t('automations.mobile.completed', 'Completed'),
     skipped_precheck: t('automations.mobile.skippedPrecheck', 'Skipped · precheck'),
-    skipped_missed: t('automations.mobile.skippedMissedSchedule', 'Skipped · missed schedule'),
+    skipped_missed: t('automations.mobile.skipped', 'Skipped'),
     skipped_unavailable: t(
       'automations.mobile.skippedHostUnavailable',
       'Skipped · host unavailable'
@@ -243,6 +243,10 @@ const COPY: Record<
   },
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  mailSenderNotConfirmed: (_params, t) =>
+    t('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
+  chatMoveInProgress: (_params, t) =>
+    t('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params, t) =>
     withSeconds(params, (seconds) =>

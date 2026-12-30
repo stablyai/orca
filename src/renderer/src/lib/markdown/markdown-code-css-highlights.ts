@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { subscribeChromiumAccessibility } from './chromium-accessibility-state'
 import {
   extractLanguageFromClassList,
   highlightMarkdownCodeIndex,
@@ -395,6 +396,14 @@ function mutationsAffectCodeBlocks(records: readonly MutationRecord[]): boolean 
   return false
 }
 
+export function useSupportsMarkdownCodeCssHighlights(): boolean {
+  return useSyncExternalStore(
+    subscribeChromiumAccessibility,
+    supportsMarkdownCodeCssHighlights,
+    supportsMarkdownCodeCssHighlights
+  )
+}
+
 /** Paint viewport-windowed CSS.highlights on all `<pre><code>` blocks inside a Markdown preview container. */
 export function useMarkdownCodeCssHighlights(
   containerElement: HTMLElement | null,
@@ -402,9 +411,10 @@ export function useMarkdownCodeCssHighlights(
   contentSignature: unknown
 ): void {
   const controllerRef = useRef<MarkdownCodeCssHighlightController | null>(null)
+  const supported = useSupportsMarkdownCodeCssHighlights()
 
   useLayoutEffect(() => {
-    if (!containerElement || !supportsMarkdownCodeCssHighlights()) {
+    if (!containerElement || !supported) {
       return
     }
     const controller = createMarkdownCodeCssHighlightController({
@@ -429,9 +439,9 @@ export function useMarkdownCodeCssHighlights(
         controllerRef.current = null
       }
     }
-  }, [containerElement, scrollRootElement])
+  }, [containerElement, scrollRootElement, supported])
 
   useLayoutEffect(() => {
     controllerRef.current?.syncNow(false)
-  }, [containerElement, scrollRootElement, contentSignature])
+  }, [containerElement, scrollRootElement, contentSignature, supported])
 }

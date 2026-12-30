@@ -42,11 +42,15 @@ const sources = {
     orchestration: {
       getOrchestrationDb: () => actsForDb,
       getExistingOrchestrationDb: () => actsForDb
+    },
+    commands: {
+      automations: {
+        listRuns: () => [],
+        show: () => {
+          throw new Error('gone')
+        }
+      }
     }
-  },
-  listAutomationRuns: () => [],
-  showAutomation: () => {
-    throw new Error('gone')
   }
 }
 

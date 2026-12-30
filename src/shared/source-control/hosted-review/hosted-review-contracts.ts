@@ -219,7 +219,7 @@ export type HostedReviewCreationBlockedReason =
   | 'base_not_on_remote'
   | null
 
-export type HostedReviewCreationNextAction =
+type HostedReviewCreationNextAction =
   | 'commit'
   | 'publish'
   | 'push'
@@ -237,7 +237,8 @@ export type HostedReviewCreationEligibility = {
   canCreate: boolean
   blockedReason: HostedReviewCreationBlockedReason
   nextAction: HostedReviewCreationNextAction
-  reviewLookupOutcome: HostedReviewLookupOutcome
+  /** Hosts before v1.4.147 omit it. */
+  reviewLookupOutcome?: HostedReviewLookupOutcome
   defaultBaseRef?: string | null
   head?: string | null
   title?: string | null

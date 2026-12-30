@@ -15,7 +15,6 @@ import {
 import type { AgentJournalRenderItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionLatestTurn } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentJournalCardSubmission } from '../../../../../src/shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentSessionOptionsResult } from '../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import { mobileStructuredSessionStatusFeed } from '../agent-session/mobile-structured-session-status-feed'
 import {
@@ -201,7 +200,7 @@ export function useMobileNativeChatUsageLimit(
         setSwitchAnswer({ turnItemId, canSwitch, canSwitchAntigravity })
       }
     }
-    callAgentSession<AgentSessionOptionsResult>(client, 'agentSession.options', { sessionId }).then(
+    callAgentSession(client, 'agentSession.options', { sessionId }).then(
       (result) =>
         answer(result.canSwitchAccount === true, result.canSwitchAntigravityAccount === true),
       () => answer(false, false)

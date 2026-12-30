@@ -5,11 +5,11 @@ import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   isBotItemStale,
   type BotItem
-} from '../../../shared/bots/items/bot-items'
-import { botItemStaleDays } from '../../../shared/bots/bot-item-groups'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { BotAgent } from '../../../shared/bot-types'
-import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
+} from '#shared/bots/items/bot-items'
+import { botItemStaleDays } from '#shared/bots/bot-item-groups'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { BotAgent } from '#shared/bot-types'
+import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from '../chats/bot-active-work'
 import type { BotItemRecord } from '../items/bot-items-schema'
@@ -312,12 +312,12 @@ export function readBotActiveWork(
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
-  const bot = runtime.bots?.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
     items: (status, limit, cursor, options) =>
-      runtime.botItems.store().list({
+      runtime.parts.bots.botItems.store().list({
         botId,
         statuses: [status],
         ...(status === 'working' ? { withStatusEvents: true } : {}),
@@ -328,8 +328,8 @@ export function readBotActiveWork(
         ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
         ...(options?.skipCounts ? { skipCounts: true } : {})
       }),
-    views: (items) => runtime.botItems.views(items),
-    workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : []),
+    views: (items) => runtime.parts.bots.botItems.views(items),
+    workers: async () => (scope.workers ? runtime.parts.bots.botWork.listActive(botId) : []),
     staleDays,
     turn
   })

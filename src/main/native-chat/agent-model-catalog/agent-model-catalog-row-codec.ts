@@ -1,8 +1,8 @@
 import { promisify } from 'node:util'
 import { zstdCompress, zstdDecompress } from 'node:zlib'
 import type { KeyedJsonRow } from '../../sqlite/row-cache/keyed-json-row-cache'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   agentModelCatalogEntry,
   type AgentModelCatalogConfiguredDefault,
@@ -12,8 +12,8 @@ import {
 import { serializedAgentModelCatalogListing } from './agent-model-catalog-listing-key'
 import { configuredDeclarationModels } from './agent-model-catalog-models'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
-import { isStructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { asPlainRecord } from '../../../shared/validation/plain-record'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const compressZstd = promisify(zstdCompress)
 const decompressZstd = promisify(zstdDecompress)
@@ -99,6 +99,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     ...(defaultEffort ? { defaultEffort } : {}),
     efforts: efforts.filter((effort): effort is AgentSessionOptionChoice => effort !== null),
     ...(row.levelVariants === true ? { levelVariants: true as const } : {}),
+    ...(row.terminalIgnoresEffort === true ? { terminalIgnoresEffort: true as const } : {}),
     ...(typeof row.supportsFastMode === 'boolean'
       ? { supportsFastMode: row.supportsFastMode }
       : {}),
@@ -113,7 +114,8 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
             .map(parseChoice)
             .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
         }
-      : {})
+      : {}),
+    ...(row.ultracodeAtAnyLevel === true ? { ultracodeAtAnyLevel: true as const } : {})
   }
 }
 

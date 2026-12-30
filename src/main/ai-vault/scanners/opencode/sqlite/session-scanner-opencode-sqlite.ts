@@ -26,7 +26,7 @@ import { normalizeTitleText } from '../../../parsing/session-scanner-text-normal
 import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-visibility'
 import { zcodeTranscriptOrder } from '../../zcode/session-scanner-zcode-order'
 import type SyncDatabase from '../../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../../sqlite/sqlite-schema-probes'
 import { sessionTokenTotal } from '../../../../opencode-usage/opencode-usage-row-queries'
 
 const OPENCODE_SQLITE_PREVIEW_LIMIT = 5

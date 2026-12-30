@@ -3,6 +3,10 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import {
+  useViewerPendingFocus,
+  type ViewerFocusPane
+} from '@/components/editor/commands/use-viewer-pending-focus'
 import { csvSelectionBounds, type CsvCellPosition } from './csv-cell-selection'
 import { CsvGridRowCells } from './CsvGridCell'
 import type { CsvGridInteraction } from './csv-grid-interaction'
@@ -43,7 +47,8 @@ export function CsvGrid({
   onOpenUrl,
   interaction,
   columnWidths,
-  onColumnWidthsChange
+  onColumnWidthsChange,
+  focusPane = null
 }: {
   header: string[]
   rowCount: number
@@ -55,6 +60,7 @@ export function CsvGrid({
   interaction?: CsvGridInteraction
   columnWidths?: CsvColumnWidths
   onColumnWidthsChange?: (widths: CsvColumnWidths) => void
+  focusPane?: ViewerFocusPane | null
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -65,6 +71,7 @@ export function CsvGrid({
   const scrolledFocusVersion = useRef(-1)
   const pendingEditScroll = useRef<CsvCellPosition | null>(null)
   const focusGrid = useCallback(() => gridRef.current?.focus({ preventScroll: true }), [])
+  useViewerPendingFocus(focusPane, gridRef)
   const [requestedWindowStart, setWindowStart] = useState(0)
   const windowStart = Math.min(
     requestedWindowStart,
@@ -317,7 +324,7 @@ export function CsvGrid({
           }}
           aria-rowcount={rowCount + 1}
           aria-colcount={columnCount + 1}
-          className="relative min-w-full"
+          className="relative min-w-full outline-none"
           style={{ width: totalWidth }}
         >
           <div

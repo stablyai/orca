@@ -1,5 +1,6 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
+import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
@@ -20,7 +21,7 @@ import {
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { isLateLarkMessageGone } from './lark-recalled-message'
 import { LarkRestClient } from './lark-rest-client'
-import { resolveLarkOwnerPlace } from './lark-message-text'
+import { larkReplyAccount, resolveLarkOwnerPlace } from './lark-message-text'
 import { startLarkMessageRuns, type LarkUnaskedMessage } from './lark-message-triggers'
 import { openLarkAsyncQuestion } from './lark-prompt-delivery'
 import { invalidateLarkDirectory } from './lark-people-directory'
@@ -125,6 +126,9 @@ export class LarkHostService {
         onStateChange: (appId, state) => {
           if (state === 'connected') {
             void this.bridge.drainReplies(appId)
+            localItemCards()?.connected(larkReplyAccount(appId))
+          } else if (state === 'disconnected') {
+            localItemCards()?.disconnected(larkReplyAccount(appId))
           }
           this.deps.onStateChanged?.()
         },

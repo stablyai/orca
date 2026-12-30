@@ -4,7 +4,7 @@ import { PLUGIN_APPROVAL_REQUIRED_CODE, PLUGIN_APPROVAL_STALE_CODE } from './plu
 
 /** Adding a catalog widens what Orca installs by name and auto-updates, so it needs `--approve` too. */
 
-export type PluginCatalogApprovalRequest = {
+type PluginCatalogApprovalRequest = {
   kind: 'catalog'
   catalog: { url: string; ref: string; owner: string | null; repository: string | null }
   approvalFingerprint: string
@@ -15,7 +15,7 @@ export type PluginCatalogApprovalRequest = {
 }
 
 /** Bound to the exact URL and branch added, so approving one catalog never adds another. */
-export function pluginCatalogApprovalFingerprint(source: { url: string; ref: string }): string {
+function pluginCatalogApprovalFingerprint(source: { url: string; ref: string }): string {
   const canonical = JSON.stringify(['orca-plugin-catalog-approval-v1', source.url, source.ref])
   return `cat1-${createHash('sha256').update(canonical).digest('hex').slice(0, 32)}`
 }
@@ -46,7 +46,7 @@ export function buildPluginCatalogApprovalRequest(source: {
   }
 }
 
-export function formatPluginCatalogApprovalMessage(
+function formatPluginCatalogApprovalMessage(
   request: PluginCatalogApprovalRequest,
   stale: boolean
 ): string {

@@ -1,4 +1,4 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { ActivityEvent, ActivityLiveAgentSnapshot } from '../threads/activity-thread-types'
 import type { ActivityEventBuildCache } from './activity-event-build-cache'
 import type { BuildActivityEventsArgs } from './activity-event-builder'

@@ -2,19 +2,19 @@ import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-w
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 import {
   OrcaCloudSessionStorageRefusedError,
   sealedStorageRefusal
 } from './profile-cloud-session-sealing'
-import { isUnreadableError, writeSecureJsonFile } from '../../../shared/secure-storage/secure-file'
+import { isUnreadableError, writeSecureJsonFile } from '#shared/secure-storage/secure-file'
 import type {
   OrcaCloudCapabilities,
   OrcaCloudOrgSummary,
   OrcaCloudSessionPersistence
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { getOrcaProfileDirectory } from '../profile-storage-paths'
 import { allowsPlaintextOrcaCloudSession } from '../cloud-auth/profile-cloud-auth-config'
 import {
@@ -37,6 +37,8 @@ export type OrcaCloudSession = {
   identity?: OrcaCloudSessionIdentity
   /** The last refresh's wake token, kept so a launch can dial before the next refresh. */
   wakeToken?: OrcaCloudWakeToken
+  /** This computer's key as the sign-in service was last told it. */
+  computerKey?: string
 }
 
 export type OrcaCloudSessionIdentity = { userId: string; cloudProfileId: string }
@@ -163,11 +165,12 @@ export function captureSessionBeforeSignIn(profileId: string, userDataPath: stri
   }
 }
 
-export async function settleSessionSaves(): Promise<void> {
+export async function settleSessionSaves(): Promise<boolean> {
   flushUnsavedOrcaCloudSessions()
   while (saves.size) {
     await Promise.all(saves.values())
   }
+  return unsavedRotations.size === 0
 }
 
 function writeOrcaCloudSession(

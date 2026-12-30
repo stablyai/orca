@@ -20,7 +20,7 @@ const WINDOW_SAMPLES = (DICTATION_SAMPLE_RATE * WINDOW_MS) / 1000
 // More backlog than a second of page drains only adds lag.
 const MAX_BACKLOG_MS = 1_000
 
-export type MobileDictationMeterState = DictationMeterState & {
+type MobileDictationMeterState = DictationMeterState & {
   /** Date.now() when recording began; 0 while idle. */
   readonly startedAt: number
 }
@@ -29,6 +29,8 @@ export type MobileDictationMeter = {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => MobileDictationMeterState
   readonly start: () => void
+  /** A new dictation: speech measured in the last one no longer counts. */
+  readonly forgetSpeech: () => void
   readonly push: (pcm: Uint8Array) => void
   readonly stop: () => void
   /** Date.now() when a pushed window last measured as speech; 0 until then. */
@@ -40,7 +42,7 @@ const IDLE_METER: MobileDictationMeterState = { ...DEFAULT_DICTATION_METER, star
 type QueuedWindow = { readonly meter: DictationMeterState; readonly durationMs: number }
 
 // Measure the 16-bit PCM the phone already streams, so both shells get a level without a native event crossing the page bridge.
-export function createMobileDictationMeter(): MobileDictationMeter {
+function createMobileDictationMeter(): MobileDictationMeter {
   const listeners = createListenerSet()
   let snapshot = IDLE_METER
   let analyzer: DictationMeterAnalyzerState = createDictationMeterAnalyzerState()
@@ -98,7 +100,6 @@ export function createMobileDictationMeter(): MobileDictationMeter {
       stop()
       analyzer = createDictationMeterAnalyzerState()
       sampleClockMs = 0
-      lastSpeechAt = 0
       creditMs = 0
       lastTickAt = performance.now()
       timer = setInterval(tick, WINDOW_MS)
@@ -132,6 +133,9 @@ export function createMobileDictationMeter(): MobileDictationMeter {
       queue.splice(0, dropped)
     },
     stop,
+    forgetSpeech: () => {
+      lastSpeechAt = 0
+    },
     lastSpeechAt: () => lastSpeechAt
   }
 }

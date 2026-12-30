@@ -38,6 +38,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     loadLinearContext,
     loadTasks,
     loading,
+    repoListReload,
     revalidating,
     selectedHostedRepos,
     setError,
@@ -356,6 +357,11 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       tasksSupported
     ]
   )
+  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
+  const refreshTasks = useCallback(() => {
+    void repoListReload().catch(() => {})
+    void loadTasks({ silent: true, wakeWslDistro: true })
+  }, [loadTasks, repoListReload])
   return {
     ...model,
     connectLinearAccount,
@@ -369,6 +375,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     githubCanShowPagination,
     githubCanRetryPage,
     handleGitHubPageChange,
+    refreshTasks,
     retryGitHubPage: () => handleGitHubPageChange(githubPages.length, true)
   }
 }

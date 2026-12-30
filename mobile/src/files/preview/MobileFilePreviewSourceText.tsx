@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import {
   Platform,
   Text,
@@ -27,8 +36,10 @@ import {
 import { formatPreviewByteLength } from './mobile-file-preview-response'
 import {
   MOBILE_FILE_PREVIEW_LINE_HEIGHT,
-  scrollOffsetForPreviewLine
+  previewPlaceAt,
+  previewStartOffset
 } from './mobile-file-preview-line-column'
+import { MobileFilePreviewPlaceContext } from './mobile-file-preview-place'
 import {
   createPreviewHighlightScheduler,
   visibleHighlightBlockRange,
@@ -153,7 +164,9 @@ export function MobileFilePreviewSourceText({
   // Wait for both list height and measured scaled line height so initialLine lands accurately under font scaling.
   const listRef = useRef<VirtualizedListInstance>(null)
   const revealedRef = useRef<string | null>(null)
-  const revealKey = initialLine ? `${relativePath}:${initialLine}` : null
+  const place = useContext(MobileFilePreviewPlaceContext)
+  const start = place?.start ?? null
+  const revealKey = start || initialLine ? `${relativePath}:${initialLine ?? ''}` : null
   const schedulerRef = useRef<PreviewHighlightScheduler | null>(null)
   const scrollOffsetRef = useRef(0)
   const lastPathRef = useRef(relativePath)
@@ -165,16 +178,28 @@ export function MobileFilePreviewSourceText({
         return scrollOffsetRef.current
       }
       const height = viewportHeight > 0 ? viewportHeight : FALLBACK_VIEWPORT_HEIGHT
-      if (target) {
-        return scrollOffsetForPreviewLine(target, {
-          topInset: LIST_TOP,
-          viewportHeight: height,
-          lineHeight
-        })
-      }
-      return Math.max(0, LIST_TOP + document.lineCount * lineHeight + bottomPadding - height)
+      return previewStartOffset(start ?? (target ? { line: target, top: null } : null), {
+        topInset: LIST_TOP,
+        viewportHeight: height,
+        lineHeight,
+        end: LIST_TOP + document.lineCount * lineHeight + bottomPadding - height
+      })
     },
-    [bottomPadding, document.lineCount, revealKey, target]
+    [bottomPadding, document.lineCount, revealKey, start, target]
+  )
+
+  // Rows are drawn from here at once, so a file opened part way down never shows its top first.
+  const [firstOffset] = useState(() => resolveOffset(0, MOBILE_FILE_PREVIEW_LINE_HEIGHT))
+  const measured = viewport.height > 0 && measuredLineHeight > 0
+  useLayoutEffect(() => {
+    if (firstOffset > 0) {
+      listRef.current?.scrollToOffset({ offset: firstOffset, animated: false })
+    }
+  }, [firstOffset])
+
+  useImperativeHandle(
+    place?.readRef,
+    () => () => previewPlaceAt(scrollOffsetRef.current, target, layoutRef.current)
   )
 
   const syncVisibleRange = useCallback(
@@ -223,12 +248,7 @@ export function MobileFilePreviewSourceText({
   }, [document, relativePath, resolveOffset, syncVisibleRange])
 
   useEffect(() => {
-    if (
-      !revealKey ||
-      viewport.height === 0 ||
-      measuredLineHeight === 0 ||
-      revealedRef.current === revealKey
-    ) {
+    if (!revealKey || !measured || revealedRef.current === revealKey) {
       return
     }
     const offset = resolveOffset(viewport.height, measuredLineHeight)
@@ -236,7 +256,7 @@ export function MobileFilePreviewSourceText({
     scrollOffsetRef.current = offset
     syncVisibleRange(offset, viewport.height, measuredLineHeight)
     listRef.current?.scrollToOffset({ offset, animated: false })
-  }, [measuredLineHeight, resolveOffset, revealKey, syncVisibleRange, viewport.height])
+  }, [measured, measuredLineHeight, resolveOffset, revealKey, syncVisibleRange, viewport.height])
 
   const getItemLayout = useCallback(
     (_data: unknown, index: number) => ({
@@ -302,6 +322,12 @@ export function MobileFilePreviewSourceText({
         contentContainerStyle={[styles.codeListContent, { paddingBottom: bottomPadding }]}
         keyExtractor={keyExtractor}
         getItemLayout={getItemLayout}
+        // Only until measured: a list that keeps its first index draws nothing when it jumps to its top.
+        initialScrollIndex={
+          firstOffset > LIST_TOP && !measured
+            ? (firstOffset - LIST_TOP) / MOBILE_FILE_PREVIEW_LINE_HEIGHT
+            : undefined
+        }
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout
           setViewport((current) =>

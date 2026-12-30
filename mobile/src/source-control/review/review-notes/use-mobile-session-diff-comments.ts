@@ -148,7 +148,7 @@ export function useMobileSessionDiffComments(
   }, [notesSync])
 
   useEffect(() => {
-    // Catch at the fire-and-forget mount caller; the recording adapter still needs the loader’s rejection.
+    // Catch at the fire-and-forget mount caller; the loader itself still rejects.
     void loadDiffComments().catch(() => undefined)
   }, [loadDiffComments])
 

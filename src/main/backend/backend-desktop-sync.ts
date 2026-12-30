@@ -1,5 +1,3 @@
-import { setSpeechServiceFactoriesLoader } from '../speech/speech-runtime-service'
-import { stopSpeechBeforeExit } from '../startup/quit/speech-quit-shutdown'
 import type { RelayNetwork } from '../orcad/orcad-relay'
 import { createSavedProxyApplication } from '../network/bounded-proxy-application'
 import { API_RESPONSE_MAX_BYTES } from '#shared/network/fetch-response-body'
@@ -66,7 +64,7 @@ export function installBackendHttpClient(
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>,
   request: ElectronRequestFactory | undefined,
   lifetime: AbortSignal
-): { dispose: () => Promise<void>; relayNetwork?: RelayNetwork } {
+): { dispose: () => void; relayNetwork?: RelayNetwork } {
   const proxy = createSavedProxyApplication(
     async ({ httpProxyUrl, httpProxyBypassRules }) =>
       (await callHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })) === true
@@ -77,47 +75,6 @@ export function installBackendHttpClient(
       void proxy.apply(next)
     }
   })
-  setSpeechServiceFactoriesLoader(async () => {
-    const [
-      { orcadSpeechServiceFactories },
-      { ModelManager },
-      { electronSpeechDownloadRequest },
-      locale
-    ] = await Promise.all([
-      import('../orcad/host-runtime/orcad-speech-services'),
-      import('../speech/model-manager'),
-      import('../host/electron-speech-download-request'),
-      callHost({ op: 'speechLocale' })
-    ])
-    if (!request) {
-      return orcadSpeechServiceFactories
-    }
-    return {
-      ...orcadSpeechServiceFactories,
-      getSystemLocale: () => String(locale),
-      createModelManager: (dir) =>
-        new ModelManager(
-          dir,
-          (url) =>
-            electronSpeechDownloadRequest(request({ method: 'GET', url }), () =>
-              proxy.wait(lifetime, 10000)
-            ),
-          undefined,
-          (modelId) => {
-            void callHost({
-              op: 'send',
-              senderId: null,
-              channel: 'speech:downloadProgress',
-              args: [{ modelId, progress: -1 }]
-            }).catch(() => {})
-          }
-        )
-    }
-  })
-  const dispose = async (): Promise<void> => {
-    unsubscribe()
-    await stopSpeechBeforeExit()
-  }
   if (request) {
     const send = async (
       url: string,
@@ -153,7 +110,7 @@ export function installBackendHttpClient(
         send(url, init, { maxBytes: API_RESPONSE_MAX_BYTES, proxyTimeoutMs: 9_500 })
     })
     return {
-      dispose,
+      dispose: unsubscribe,
       relayNetwork: {
         whenNetworkReady,
         proxySession: {
@@ -169,5 +126,5 @@ export function installBackendHttpClient(
       }
     }
   }
-  return { dispose }
+  return { dispose: unsubscribe }
 }

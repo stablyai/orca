@@ -14,9 +14,8 @@ import type {
   NotificationDispatchResult,
   NotificationAttentionAcknowledgement
 } from '#shared/notifications/notification-settings-types'
-import type { NotificationPhoneMessage } from '../../backend/backend-notifications'
+import type { NotificationPhone } from '../../backend/backend-notifications'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendRuntimeControlClient } from '../runtime-client/backend-runtime-forwarding'
 import { registerNotificationHandlers } from './notifications'
 import { triggerStartupNotificationRegistration } from './startup-notification-registration'
@@ -27,10 +26,7 @@ export function receiveNotificationEvent(event: NotificationEvent): void {
   receive?.(event)
 }
 
-export type BackendNotificationBridge = Pick<
-  OrcaRuntimeService,
-  NotificationPhoneMessage['method']
-> & {
+export type BackendNotificationBridge = NotificationPhone & {
   pending: ReturnType<typeof createPendingDispatches>
   listen(listener: (event: NotificationEvent) => void): void
 }

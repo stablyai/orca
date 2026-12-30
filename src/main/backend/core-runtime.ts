@@ -1,14 +1,8 @@
-import type { PluginDesktopCall, createPluginDesktop } from './backend-plugin-desktop'
-import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
-import type { PluginStartupState } from '../startup/plugin-startup/plugin-startup-state'
-import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
-import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
-import type { createDesktopPairing } from './backend-desktop-pairing'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { OrcadHandle, OrcadOptions } from '../orcad/serve-startup/orcad-start-contract'
 import type { AutomationService } from '../automations/automation-service'
@@ -25,8 +19,6 @@ import { activateBackendServices, type BackendServiceCleanup } from './service-c
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
-  plugins?: PluginStartupState & { desktop: ReturnType<typeof createPluginDesktop> }
-  rpc: OrcaRuntimeRpcServer
   orcaAccount: OrcaAccountService
   fenceCloudForRelaunch: () => void
   stats: StatsCollector
@@ -42,38 +34,21 @@ export type BackendCoreHost = {
   supervised: boolean
   /** Only a real `orca serve`: this core also runs as the desktop app's backend. */
   startedByOrcaServe?: boolean
-  /** Desktop only: a server's new profile must not gain a project folder. */
-  initializeHomeWorkspace?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
-  callPluginDesktop?: PluginDesktopCall
   windowRestoresTerminals?: boolean
-  pluginShortcuts?: BackendBootstrap['pluginShortcuts']
-  elevatedTerminalRestart?: { signal: AbortSignal; confirm: () => Promise<boolean> }
-  installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
-  publishRelayStatus?: MobileRelayStatusPublisher
   relayNetwork?: () => RelayNetwork | undefined
   openBrowser?: OpenAccountBrowser
+  hasSavedTabWindows?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
   statusBarVisibility?: ProviderAccountStatusBarVisibilitySource
   installDesktopAgentStatusPublisher?(
-    runtime: OrcaRuntimeService,
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
-  ): void
-  desktopPairing?: ReturnType<typeof createDesktopPairing>
-  startDesktopConnections?(
-    runtime: OrcaRuntimeService,
-    store: Store,
-    connectorLifetime: AbortSignal
-  ): Promise<void>
-  helperRuntime?: {
-    beforeDaemonSpawn(): Promise<void>
-    prepare(store: Store): Promise<void>
-    cancel(): void
-  }
+  ): (runtime: OrcaRuntimeService) => void
+  startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(

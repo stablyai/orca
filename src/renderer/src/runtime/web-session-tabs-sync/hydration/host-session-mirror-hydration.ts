@@ -1,5 +1,5 @@
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Mirrored handles arrive after tabs; unknown is not dead or recovery duplicates host agents (codex active-writer errors). Full inventory speaks for all worktrees by omission; scoped frames never answer for background workspaces.
 

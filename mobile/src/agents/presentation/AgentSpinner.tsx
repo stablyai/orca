@@ -10,7 +10,8 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
-import { AGENT_FAILURE_COLOR, AgentQuestionIcon, WorkingRing } from './AgentStateDot'
+import { AGENT_FAILURE_COLOR, AgentQuestionIcon } from './AgentStateDot'
+import { AgentWorkingSpinner } from './AgentWorkingSpinner'
 
 const STATUS_SLOT_SIZE = 12
 const LARGE_QUESTION_SIZE = 18
@@ -39,8 +40,6 @@ type AgentSpinnerProps = {
   workingMode?: AgentWorkingMode
   paused?: boolean
   visibilityKey?: string
-  /** Turns the working ring with every other `inStep` ring. */
-  inStep?: boolean
   /** For columns with room: a "?" needs more size than a dot to read. */
   largeQuestion?: boolean
 }
@@ -79,7 +78,6 @@ function AgentStatusGlyph({
   workingMode,
   paused,
   visibilityKey,
-  inStep,
   largeQuestion
 }: AgentSpinnerProps & { status: AgentSpinnerStatus }) {
   const t = useMobileTranslation()
@@ -129,11 +127,10 @@ function AgentStatusGlyph({
   if (status === 'working') {
     return (
       <View style={styles.wrapper}>
-        <WorkingRing
+        <AgentWorkingSpinner
           size={STATUS_SLOT_SIZE}
           paused={paused}
           visibilityKey={visibilityKey}
-          inStep={inStep}
         />
       </View>
     )

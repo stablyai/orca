@@ -70,7 +70,8 @@ export const gitStatusHostPayloadSchema = z.looseObject({
   ignoreCase: salvagedOptional('ignoreCase', z.boolean()),
   upstreamStatus: salvagedOptional('upstreamStatus', gitUpstreamStatusSchema),
   // The host's own failure reading status, sent with whatever entries it got.
-  readError: salvagedOptional('readError', z.string())
+  readError: salvagedOptional('readError', z.string()),
+  folderProject: salvagedOptional('folderProject', z.boolean())
 })
 
 export type MobileGitStatusEntry = z.output<typeof gitStatusEntrySchema>

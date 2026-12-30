@@ -1,7 +1,7 @@
 import type { Terminal } from '@xterm/xterm'
 import { terminalHasStoredInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import { useAppStore } from '@/store/index'
-import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
+import { resolveTerminalInlineImagesEnabled } from '#shared/terminal/images/terminal-inline-images-settings'
 import type { RendererPtyVisibilityClaimOwner } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase, HiddenRestoreProgress } from '../pane-session-field-groups'

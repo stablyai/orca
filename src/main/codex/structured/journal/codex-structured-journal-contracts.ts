@@ -1,9 +1,9 @@
 import type { RestoredCodexOrder } from './codex-turn-ordinals'
 import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
-import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentJournalBoundedPayload } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import type {
   CodexDispatchEchoes,
   CodexDispatchRequestOrigin
@@ -45,6 +45,8 @@ export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
   /** The primary thread's model, for a rejection that names none. */
   model?: () => string | undefined
+  /** The version of the person's own Codex this chat runs; undefined for any other or unproven copy. */
+  ownCliVersion?: () => string | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
   sink: StructuredAgentSessionEventSink
@@ -128,6 +130,7 @@ export type CodexJournalTranslator = {
 export type CodexKeptTurnState = {
   id: string
   running: boolean
+  refusedPrompt?: true
   /** A running turn's saved start and opener, so its end keeps the turn's timing and prompt. */
   startedAt?: number
   requestOrigin?: CodexJournalRequestOrigin

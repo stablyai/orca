@@ -1,6 +1,7 @@
 // Build durable-record access lazily and scope every restart offer action to agents this client renders.
 // Listing spends no offer; resume re-derives eligibility from host state, never trusts supplied ids.
 
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { defineMethod } from '../../../core'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
@@ -13,8 +14,8 @@ import {
   RestartLaunchSettledParams,
   RestartResumableParams,
   RestartResumeParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { ContinueInterruptedParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { ContinueInterruptedParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import { structuredAgentsReadBy } from '../structured-agent-session-policy'
 import { restartRowsFor } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import {
@@ -22,6 +23,8 @@ import {
   dismissRestartOffers,
   listRestartOffers
 } from './terminal-worker-restart-offer-rows'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
   defineMethod({
@@ -31,7 +34,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     // History's interrupted-chats banner and its Resume all; phones gate on agent-session.restart-resume.phone.v1.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: RestartResumableParams,
-    handler: async (_params, ctx) => {
+    handler: async (_params, ctx): Promise<RpcResultByMethod['agentSession.restartResumable']> => {
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredHost(ctx)
       const audience = structuredAgentsReadBy(ctx, host.reads.knownAgentIds())
@@ -53,7 +56,10 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: RestartResumableParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.restartResumableDismiss']> => {
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredHost(ctx)
       // Offers this client was never shown stay for a client that can show them.
@@ -86,7 +92,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: RestartResumeParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.restartContinue']> => {
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredHost(ctx)
       return continueRestartOffers(
@@ -107,7 +113,10 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     // A paired window waits on the host's own launch continuation before offering the rest.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: RestartLaunchSettledParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.restartLaunchSettled']> => {
       const launch = ctx.runtime.parts.chats.structuredAgentSessionLaunchContinuation
       const caller = structuredCallerFor(ctx).callerKey
       if (params.until === 'taken') {
@@ -140,7 +149,12 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       return {
         continuedSessionIds: [...continued],
         continued: answer.continued,
-        ...(answer.skipped ? { skipped: answer.skipped } : {}),
+        ...(answer.skipped
+          ? ({ skipped: answer.skipped } satisfies AddedReplyField<
+              RpcResultByMethod['agentSession.restartLaunchSettled'],
+              'skipped'
+            >)
+          : {}),
         sessions: await listRestartOffers(
           ctx.runtime.parts.recovery.terminalWorkerRestartOffers,
           host,
@@ -156,9 +170,12 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Continue a turn Orca's own stop cut off; phones gate on agent-session.continue-interrupted.phone.v1.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ContinueInterruptedParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.continueInterrupted']> => {
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredSessionHost(ctx, params.sessionId)
       return host.restartResume.continueInterrupted(params.sessionId, params.turnItemId)

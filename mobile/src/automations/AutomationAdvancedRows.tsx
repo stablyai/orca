@@ -88,19 +88,21 @@ export function AutomationAdvancedRows({
             }
           />
         ) : null}
-        <PickerRow
-          key="setup"
-          label={t('automations.mobile.setupScript', 'Setup script')}
-          value={draft.setupDecision}
-          options={[
-            { value: 'inherit', label: t('automations.mobile.setupProject', 'Project default') },
-            { value: 'run', label: t('automations.mobile.setupRun', 'Run') },
-            { value: 'skip', label: t('automations.mobile.setupSkip', 'Skip') }
-          ]}
-          present={present}
-          disabled={disabled}
-          onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
-        />
+        {draft.workspaceMode === 'new_per_run' ? (
+          <PickerRow
+            key="setup"
+            label={t('automations.mobile.setupScript', 'Setup script')}
+            value={draft.setupDecision}
+            options={[
+              { value: 'inherit', label: t('automations.mobile.setupProject', 'Project default') },
+              { value: 'run', label: t('automations.mobile.setupRun', 'Run') },
+              { value: 'skip', label: t('automations.mobile.setupSkip', 'Skip') }
+            ]}
+            present={present}
+            disabled={disabled}
+            onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
+          />
+        ) : null}
         {draft.workspaceMode === 'existing' ? (
           <ListRow
             key="reuse"

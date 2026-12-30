@@ -5,9 +5,9 @@ import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-e
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { setRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   claimHostCatalogFence,
   isHostCatalogIdentityCurrent

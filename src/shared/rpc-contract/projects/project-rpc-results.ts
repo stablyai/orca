@@ -67,6 +67,7 @@ export type ProjectRpcResults = {
   'projectGroup.scanNested': NestedRepoScanResult
   'projectGroup.update': { group: ProjectGroup | null }
   'projectGroup.updateMany': { groups: ProjectGroup[] | null }
+  'projectHostSetup.clone': { result: ProjectHostSetupResult }
   'projectHostSetup.create': { result: ProjectHostSetupCreateResult }
   'projectHostSetup.delete': { result: ProjectHostSetupDeleteResult }
   'projectHostSetup.list': { setups: ProjectHostSetup[] }

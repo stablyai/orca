@@ -1,24 +1,22 @@
-import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
-import { ephemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   ProjectHostSetupExistingFolderArgs,
   ProjectHostSetupResult
-} from '../../../../shared/project/project-types'
+} from '#shared/project/project-types'
 import {
   getEphemeralVmRecipeResultCheckoutMode,
   getEphemeralVmRecipeResultProjectRoot
-} from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import type { EphemeralVmRecipeResultWarning } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRecipeResultWarning } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY
-} from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -59,23 +57,16 @@ export type PrepareEphemeralVmWorkspaceTargetResult =
 export async function prepareEphemeralVmWorkspaceTarget(
   args: PrepareEphemeralVmWorkspaceTargetArgs
 ): Promise<PrepareEphemeralVmWorkspaceTargetResult> {
-  const provisioned = await window.api.ephemeralVm
-    .provision({
-      repoId: args.repoId,
-      recipeId: args.recipeId,
-      projectId: args.projectId,
-      workspaceName: args.workspaceName,
-      ...(args.branch ? { branch: args.branch } : {}),
-      ...(args.ref ? { ref: args.ref } : {}),
-      ...(args.provisionId ? { provisionId: args.provisionId } : {}),
-      ...(args.approvedRecipeHash ? { approvedRecipeHash: args.approvedRecipeHash } : {})
-    })
-    .catch((error: unknown) => {
-      if (!isBackendUnavailableError(error)) {
-        throw error
-      }
-      return { ok: false, ...ephemeralVmFailure('provisionInterrupted'), stderr: '' } as const
-    })
+  const provisioned = await window.api.ephemeralVm.provision({
+    repoId: args.repoId,
+    recipeId: args.recipeId,
+    projectId: args.projectId,
+    workspaceName: args.workspaceName,
+    ...(args.branch ? { branch: args.branch } : {}),
+    ...(args.ref ? { ref: args.ref } : {}),
+    ...(args.provisionId ? { provisionId: args.provisionId } : {}),
+    ...(args.approvedRecipeHash ? { approvedRecipeHash: args.approvedRecipeHash } : {})
+  })
   if (!provisioned.ok) {
     return {
       ok: false,

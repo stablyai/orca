@@ -1,26 +1,17 @@
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../shared/worktree/lineage-types'
-import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { getProjectedWorktreeLineage } from '../../../../../shared/worktree/lineage/workspace-lineage-graph'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { getProjectedWorktreeLineage } from '#shared/worktree/lineage/workspace-lineage-graph'
 import {
   getFolderWorkspaceChildWorktrees,
   type FolderWorkspaceChildWorktrees
-} from '../../../../../shared/folder-workspace-child-worktrees'
+} from '#shared/folder-workspace-child-worktrees'
 
 export type AttachedWorktreeOwner = {
   worktreeId: string

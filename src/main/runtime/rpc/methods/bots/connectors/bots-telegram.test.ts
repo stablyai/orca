@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
-import { BotSchema, type Bot } from '../../../../../../shared/bot-types'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import type {
   ConnectorTelegramPairingPollResult,
   ConnectorTelegramPairingStartResult
-} from '../../../../../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import { FakeTelegramServer } from '../../../../../telegram/__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from '../../../../../telegram/telegram-credential-store'
 import { TelegramHostService } from '../../../../../telegram/telegram-host-service'
@@ -20,6 +20,7 @@ import {
   pollTelegramPairing,
   startTelegramPairing
 } from '../../../../../telegram/telegram-setup-service'
+import { commitTelegramLink } from '../../../../../telegram/telegram-link-record'
 import type { RpcContext } from '../../../core'
 import { BOT_TELEGRAM_METHODS } from './bots-telegram'
 
@@ -123,22 +124,26 @@ describe('bots.telegram.* RPCs', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for RPC unit tests
     return {
       runtime: {
-        telegramHost: activeHost,
-        telegramHostLifecycle: {
-          ensureStarted: async () =>
-            activeHost
-              ? ({ status: 'ready', host: activeHost } as const)
-              : ({ status: 'off' } as const),
-          startIfConfigured: async () => activeHost,
-          recoverWith: async () => ({ status: 'off' }) as const,
-          credentialFilePath: () => ''
-        },
-        getConnectorCloud: () => cloud,
-        bots: {
-          list: () => [bot],
-          update: async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
-            bot = { ...bot, ...updater(bot) }
-            return bot
+        parts: {
+          bots: {
+            telegramHost: activeHost,
+            telegramHostLifecycle: {
+              ensureStarted: async () =>
+                activeHost
+                  ? ({ status: 'ready', host: activeHost } as const)
+                  : ({ status: 'off' } as const),
+              startIfConfigured: async () => activeHost,
+              recoverWith: async () => ({ status: 'off' }) as const,
+              credentialFilePath: () => ''
+            },
+            getConnectorCloud: () => cloud,
+            records: {
+              list: () => [bot],
+              update: async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
+                bot = { ...bot, ...updater(bot) }
+                return bot
+              }
+            }
           }
         }
       }
@@ -219,6 +224,50 @@ describe('bots.telegram.* RPCs', () => {
     await method('bots.telegram.disconnect').handler(params, makeCtx(host))
     expect(bot.telegramBots).toEqual([])
     expect(host.getCredential('777001')?.botId).toBe('bot-other')
+  })
+
+  it('puts back the credential there was when a reconnect can’t be saved', async () => {
+    const connect = (botId: string, updateBot: () => Promise<void>) =>
+      finishTelegramConnect({
+        host,
+        updateBot,
+        input: { botId, token: TOKEN, botUsername: 'scout_a8f29c10fe_bot' },
+        apiBaseUrl: fake.baseUrl
+      })
+    await connect('bot-other', async () => {})
+    const before = host.getCredential('777001')
+    const refused = connect(bot.id, async () => {
+      throw new Error('denied')
+    })
+    await refused.catch(() => undefined)
+    expect(before?.botId).toBe('bot-other')
+    expect(host.getCredential('777001')).toMatchObject({ botId: 'bot-other', botToken: TOKEN })
+  })
+
+  it('ends on the credential there was when two overlapping reconnects both can’t be saved', async () => {
+    const input = { botId: 'bot-other', token: TOKEN, botUsername: 'scout_a8f29c10fe_bot' }
+    const updateBot = async () => {}
+    await finishTelegramConnect({ host, updateBot, input, apiBaseUrl: fake.baseUrl })
+    const original = host.getCredential('777001')!
+    const saving = Promise.withResolvers<void>()
+    const denied = Promise.withResolvers<never>()
+    const reconnect = (botId: string) =>
+      commitTelegramLink(
+        host,
+        () => {
+          saving.resolve()
+          return denied.promise
+        },
+        { ...original, botId },
+        undefined
+      )
+    const first = reconnect('bot-first')
+    await saving.promise
+    const both = Promise.allSettled([first, reconnect('bot-second')])
+    denied.reject(new Error('denied'))
+    expect((await both).map(({ status }) => status)).toEqual(['rejected', 'rejected'])
+    expect(host.getCredential('777001')).toEqual(original)
+    expect((await credStore.listBots()).map(({ botId }) => botId)).toEqual(['bot-other'])
   })
 
   it('keeps the burned pairing token in memory on transient getMe failure and purges orphan credentials on start', async () => {

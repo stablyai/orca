@@ -6,13 +6,12 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
 import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
-import type { RuntimeWorkspacesPart } from '../../runtime/workspaces/runtime-workspaces-part'
+import type { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
 import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -22,7 +21,7 @@ import type {
   ProjectGroup
 } from '../../../shared/project/groups/project-group-types'
 import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   ProjectGroupCancelNestedScanArgs,
   ProjectGroupCreateArgs,
@@ -70,7 +69,12 @@ export function registerProjectGroupHandlers(
         >
       }
       readonly tabs: Pick<SessionTabListsPart, 'migrateClientSessionTabSelections'>
-      readonly workspaces: Pick<RuntimeWorkspacesPart, 'assertNoLiveChildWorker'>
+      readonly projects: {
+        readonly projectGroups: Pick<
+          RuntimeProjectGroupController,
+          'assertGroupHasNoLiveChildWorker'
+        >
+      }
       readonly window: {
         readonly windowOwnership: Pick<
           RuntimeWindowPart['windowOwnership'],
@@ -140,14 +144,7 @@ export function registerProjectGroupHandlers(
       rawArgs,
       'invalid_project_group_delete_args'
     )
-    const deletedGroups = getProjectGroupSubtreeIds(store.getProjectGroups(), args.groupId)
-    const folderIds = store
-      .getFolderWorkspaces()
-      .filter((f) => deletedGroups.has(f.projectGroupId))
-      .map((f) => folderWorkspaceKey(f.id))
-    if (folderIds.length > 0) {
-      runtime.parts.workspaces.assertNoLiveChildWorker(folderIds)
-    }
+    runtime.parts.projects.projectGroups.assertGroupHasNoLiveChildWorker(args.groupId)
     const deleted = store.deleteProjectGroup(args.groupId)
     if (deleted) {
       notifyReposChanged(mainWindow)

@@ -1,7 +1,7 @@
 import {
   isWorkspaceCleanupHeadLanded,
   type WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 
 export type WorkspaceCleanupGitState = 'clean' | 'dirty' | 'unpushed' | 'unknown'
 

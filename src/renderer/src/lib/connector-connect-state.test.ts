@@ -2,17 +2,16 @@
 import { createElement } from 'react'
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type {
-  OauthLoopbackOpenArgs,
-  OauthLoopbackWaitResult
-} from '../../../shared/oauth-loopback-ipc'
-import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import type { OauthLoopbackOpenArgs, OauthLoopbackWaitResult } from '#shared/oauth-loopback-ipc'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import {
   cancelConnectorConnect,
   redeemConnectorLink,
+  redeemTeamsLink,
   startConnectorConnect,
+  startTeamsSetup,
   useConnectorConnect
 } from './connector-connect-state'
 import { useRunPendingGitHubAccess } from './bot-github-pending-access'
@@ -22,7 +21,7 @@ import {
   closeGitHubInstall,
   minimizeGitHubInstall
 } from './bot-github-install-record'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
 import { GitHubAccountSettings } from '../components/bots/github/GitHubAccountSettings'
 import { makeBot } from '../components/automations/automations-page-fixtures'
@@ -540,4 +539,99 @@ it('keeps the linked GitHub user when Reconnect is cancelled, and lists another 
   screen.getByText('Linked as octocat')
   screen.getByText('Linked as hubot')
   expect(screen.getAllByRole('button', { name: 'Unlink' })).toHaveLength(2)
+})
+
+it('opens only Microsoft’s own page for Teams, and no foreign link ends the sign-in', async () => {
+  const setup = { companyId: 'acme', state: 'review', since: 1 }
+  const teamsLink = { source: 'teams', teamsSetup: { botId: 'bot', company: setup } }
+  let page = 'https://login.microsoftonline.com.evil.example/authorize'
+  let answer: object = { ok: false, error: 'expired' }
+  rpc.mockImplementation(async (_target, method) => {
+    switch (method) {
+      case 'bots.teams.setUp':
+        return { ok: true, value: { tripId: 'trip', authorizeUrl: page, expiresAt: 1 } }
+      case 'bots.connect.wait':
+        return { state: 'done', result: { ok: true, value: null } }
+      case 'bots.connect.redeem':
+        return answer
+      default:
+        return { ok: false, error: 'teams_off' }
+    }
+  })
+  const { result } = renderHook(() => useConnectorConnect('local', 'teams'))
+  // Before any sign-in, a link prepared for somebody else leaves no error behind.
+  const foreign = 'f'.repeat(43)
+  expect(await redeemTeamsLink(foreign)).toBeNull()
+  expect(result.current).toEqual({ status: 'idle' })
+
+  const local = {
+    bot: { id: 'bot', hostId: 'local' },
+    destination: 'regular',
+    owner: 'setup'
+  } as const
+  await act(() => startTeamsSetup('local', 'bot', local))
+  expect(openUrl).not.toHaveBeenCalled()
+  expect(result.current.status).toBe('failed')
+
+  page = 'https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize'
+  await act(() => startTeamsSetup('local', 'bot', local))
+  expect(openUrl).toHaveBeenCalledOnce()
+  for (const error of ['expired', 'wrong_account', 'cloud_error']) {
+    answer = { ok: false, error }
+    await act(() => redeemTeamsLink(foreign))
+    expect(result.current).toEqual({ status: 'waiting' })
+  }
+  rpc.mockClear()
+  await act(() => redeemTeamsLink('malformed'))
+  expect(rpc).not.toHaveBeenCalled()
+
+  answer = { ok: true, value: teamsLink }
+  await act(() => redeemTeamsLink('o'.repeat(43)))
+  expect(result.current).toEqual({ status: 'linked', link: teamsLink })
+
+  // "It's me" says it is connected only after a sign-in of its own, and closing it ends no other.
+  const itsMe = renderHook(() => useConnectorConnect('local', 'teams', 'its-me'))
+  expect(itsMe.result.current).toEqual({ status: 'idle' })
+  act(() => cancelConnectorConnect('local', 'teams', 'its-me'))
+  expect(result.current.status).toBe('linked')
+})
+
+it('leaves another window’s paired sign-in alone when an idle window closes', async () => {
+  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+  const stored = JSON.stringify(localStorage)
+  vi.resetModules()
+  const idleWindow = await import('./connector-connect-state')
+  rpc.mockClear()
+
+  idleWindow.cancelConnectorConnect(bot.hostId, 'github')
+
+  expect(JSON.stringify(localStorage)).toBe(stored)
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+it('ends a sign-in cancelled before the computer had begun it, and opens no page for it', async () => {
+  const started = Promise.withResolvers<object>()
+  const ended: unknown[] = []
+  const asked: string[] = []
+  rpc.mockImplementation(async (_target, method, params) => {
+    asked.push(method)
+    if (method === 'bots.connect.cancel') {
+      ended.push(params.tripId)
+    }
+    return method === 'bots.connect.start' ? started.promise : {}
+  })
+  const start = startConnectorConnect('local', 'slack', {
+    destination: 'regular',
+    owner: 'a',
+    slackLink: { slackPerson: { teamId: 'T1' }, expectedAccountId: 'maya' }
+  })
+  cancelConnectorConnect('local', 'slack', 'a')
+  // Nothing to end there yet.
+  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel'])
+  started.resolve({ ok: true, value: { tripId: 'late', authorizeUrl: url } })
+  await start
+  expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel', 'bots.connect.cancel'])
+  // By its own id, so another window's newer sign-in goes on.
+  expect(ended).toEqual([undefined, 'late'])
+  expect(openUrl).not.toHaveBeenCalled()
 })

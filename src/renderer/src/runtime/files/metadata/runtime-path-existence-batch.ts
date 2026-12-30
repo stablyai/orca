@@ -1,3 +1,6 @@
+import { groupedBy } from '#shared/collections/grouped-by'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   capturePathExistence,
   HOST_PATH_EXISTENCE_BATCH_CAPABILITY,
@@ -5,7 +8,7 @@ import {
   PATH_EXISTENCE_BATCH_CAPABILITY,
   requirePathExistenceResults,
   type PathExistenceResult
-} from '../../../../../shared/file-access/path-existence-batch'
+} from '#shared/file-access/path-existence-batch'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import { assertLocalFilesystemFallbackAllowed, getRemoteFileArgs } from '../runtime-file-routing'
 import { isMissingRuntimePathError, runtimePathExists } from './runtime-file-metadata-client'
@@ -16,7 +19,6 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
 import { observedRuntimeEnvironmentRuntimeId } from '../../rpc/compatibility/runtime-compatibility-cache'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { runtimeTargetEnvironmentId } from '../../rpc/targets/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -71,27 +73,49 @@ export async function runtimePathsExist(
     ) {
       return await fallback()
     }
-    const result = requirePathExistenceResults(
-      await callRuntimeRpc(
-        first.target,
-        'files.pathsExist',
-        {
-          worktree: first.worktreeSelector,
-          relativePaths: routes.map((route) => route!.relativePath)
-        },
-        { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
-      ),
-      paths.length
+    const groups = groupedBy([...paths.keys()], (index) => routes[index]!.worktreeSelector)
+    const results = Array<PathExistenceResult>(paths.length)
+    await Promise.all(
+      Array.from(groups, async ([worktree, indexes]) => {
+        const reply = await callRuntimeRpc(
+          first.target,
+          'files.pathsExist',
+          { worktree, relativePaths: indexes.map((index) => routes[index]!.relativePath) },
+          { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
+        ).catch((error: unknown) => {
+          // A missing, refused or slow scratch root can fail while the workspace still answers.
+          if (
+            groups.size > 1 &&
+            (hasRuntimeRpcErrorCode(error, 'selector_not_found') ||
+              hasRuntimeRpcErrorCode(error, 'path_not_found') ||
+              hasRuntimeRpcErrorCode(error, 'runtime_timeout'))
+          ) {
+            return indexes.map(() => ({ error: UNVERIFIABLE_PATH_EXISTENCE }))
+          }
+          if (
+            !options.codedAbsenceOnly &&
+            !isMethodMissing(error, HOSTS_BEFORE.v1_4_204) &&
+            isMissingRuntimePathError(error)
+          ) {
+            return indexes.map(() => ({ exists: false }))
+          }
+          throw error
+        })
+        const rows = requirePathExistenceResults(reply, indexes.length)
+        indexes.forEach((index, rowIndex) => {
+          results[index] = rows[rowIndex]!
+        })
+      })
     )
     if (options.codedAbsenceOnly) {
-      return result
+      return results
     }
     // Preserve runtimePathExists's legacy missing-error interpretation.
-    return result.map((row) =>
+    return results.map((row) =>
       'error' in row && isMissingRuntimePathError(row.error) ? { exists: false } : row
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_204)) {
       return fallback()
     }
     if (!options.codedAbsenceOnly && isMissingRuntimePathError(error)) {
@@ -201,7 +225,7 @@ export async function runtimeHostPathsExist(
     }
     return results
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_310)) {
       rememberUnsupportedHostPathsExist(
         environmentId,
         expectedEnvironmentPairingRevision,
