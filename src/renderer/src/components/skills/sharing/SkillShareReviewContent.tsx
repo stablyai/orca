@@ -97,6 +97,7 @@ export function SkillSharePreparationReview({
   hasCloudAccount,
   releaseNotes,
   publishingNewVersion,
+  disabled = false,
   onReleaseNotesChange,
   onSubmit
 }: {
@@ -104,6 +105,7 @@ export function SkillSharePreparationReview({
   hasCloudAccount: boolean
   releaseNotes: string
   publishingNewVersion: boolean
+  disabled?: boolean
   onReleaseNotesChange: (notes: string) => void
   onSubmit: () => void
 }): React.JSX.Element {
@@ -114,6 +116,7 @@ export function SkillSharePreparationReview({
       <SkillShareReleaseNotesField
         value={releaseNotes}
         newVersion={publishingNewVersion}
+        disabled={disabled}
         onChange={onReleaseNotesChange}
         onSubmit={onSubmit}
       />
