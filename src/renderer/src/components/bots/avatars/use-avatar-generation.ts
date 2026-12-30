@@ -27,7 +27,7 @@ import {
 
 const NO_AGENTS: readonly AvatarImageAgentStatus[] = []
 
-export type AvatarGenerationRun =
+type AvatarGenerationRun =
   | { kind: 'idle' }
   | { kind: 'running'; agent: AvatarImageAgent }
   | { kind: 'error'; failure: AvatarGenerationFailure; agent?: AvatarImageAgent }
@@ -41,7 +41,7 @@ function rememberAgent(agent: AvatarImageAgent): void {
 
 let draftCount = 0
 
-export type AvatarGenerationOptions = { owner: () => AvatarRequestOwner; onFailed?: () => void }
+type AvatarGenerationOptions = { owner: () => AvatarRequestOwner; onFailed?: () => void }
 /** A Generate face's: `background` when its host keeps it above the picker's popover. */
 export type GenerateFaceOptions = AvatarGenerationOptions & { background?: boolean }
 
