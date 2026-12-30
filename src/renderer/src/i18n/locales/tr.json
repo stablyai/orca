@@ -1036,7 +1036,10 @@
       "passwordsUndecryptableCsvHint": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
       "passwordsUndecryptableCsvHint_one": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
       "passwordsUndecryptableCsvHint_other": "{{count}} kayıtlı parolanın şifresi çözülemedi. İçe aktarmak için {{browser}} üzerinden bir CSV dışa aktarın.",
-      "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor."
+      "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor.",
+      "folder": {
+        "expired": "Devam etmek için profil klasörünü yeniden seçin."
+      }
     },
     "passkey": {
       "notice": {
@@ -30468,7 +30471,8 @@
       "importGhosttyConfig": "Ghostty yapılandırmasını içe aktar",
       "importKittyConfig": "Kitty yapılandırmasını içe aktar",
       "pickAppIcon": "Uygulama simgesini seç",
-      "appIconImage": "Uygulama simgesi görseli"
+      "appIconImage": "Uygulama simgesi görseli",
+      "browserProfileFolder": "Tarayıcı profili klasörü seçin"
     },
     "pet": {
       "openOrca": "Orca'yı aç",
