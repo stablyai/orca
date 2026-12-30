@@ -25,7 +25,7 @@ import { googleStatusRead } from '../../session/native-chat/transcript/bot-cards
 
 export type PhoneGoogleStatus = ReturnType<typeof googleStatusRead.interpret>
 
-/** `status` is null until read; `unread` when a read failed with nothing shown yet. */
+/** `status` is null until read; `unread` when the latest read failed. */
 export type PhoneGoogle = {
   status: PhoneGoogleStatus | null
   unread: boolean
@@ -69,7 +69,7 @@ export function usePhoneGoogleStatus(
         // Unread, the page keeps what it showed.
         .catch(() => null)
       if (read && sentAt >= cell.value.readAt) {
-        setConnectorRead(cell, { status: read, unread: false, readAt: sentAt })
+        setConnectorRead(cell, { ...cell.value, status: read, readAt: sentAt })
       } else if (!read && mine === cell.asked) {
         setConnectorRead(cell, { ...cell.value, unread: true })
       }
