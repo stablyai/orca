@@ -1,7 +1,8 @@
+import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {
-  profileUsageCurrent,
-  saveProfileRenewal,
+  profileUsageRead,
+  confirmProfileUsage,
   type ProfileUsageRead
 } from './native-account-profile'
 import type {
@@ -10,7 +11,7 @@ import type {
   RateLimitRuntimeTarget
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveStoredAntigravityEmail } from '../credentials/native-credential-codec'
-import type { AntigravityAccountVault } from './native-account-store'
+import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import {
   hasSavedAntigravityAccounts,
   resolvePromptFreeLogin,
@@ -42,6 +43,7 @@ export type InactiveAntigravityUsageRecordInput = {
   profile?: ProfileUsageRead
   refreshedCredentials?: string | null
   limits?: ProviderRateLimits | null
+  onActive?: () => void
   selectedAtRead?: boolean
   now?: number
 }
@@ -69,19 +71,36 @@ export async function readInactiveAntigravityAccounts(
       return {
         id: a.id,
         email: a.email,
-        ...(deps.prepareUsageProfile && {
-          profile: {
-            id: a.id,
-            credentials: a.credentials,
-            prepare: deps.prepareUsageProfile,
-            revision: AGY_HOST_SELECTION.selectionRevision()
-          }
+        ...(deps.privateUserData && {
+          profile: profileUsageRead(deps.privateUserData, a, activeAccountId)
         }),
         credentials: a.credentials,
         storedReadingUpdatedAt: storedReading?.updatedAt ?? null,
         storedReading
       }
     })
+  }
+}
+
+function validRenewal(
+  deps: AntigravityUsageReadDeps,
+  latest: AntigravityAccountVault,
+  saved: StoredAntigravityAccount,
+  credentials: string
+) {
+  try {
+    const fresh = deps.parseCredential(credentials)
+    const owner = deps.resolveLogin(latest.accounts, fresh)
+    // agy can strip both identity fields when renewing the only login in the private home.
+    const sameAccount =
+      owner.status === 'none'
+        ? !fresh.identity && !fresh.credentialEmail
+        : owner.status === 'match'
+          ? owner.account === saved
+          : owner.matches.includes(saved)
+    return fresh.refreshToken && fresh.authMethod === saved.authMethod && sameAccount
+  } catch {
+    return false
   }
 }
 
@@ -98,7 +117,10 @@ export async function recordInactiveAntigravityUsageReadings(
   let activeAccountId: string | null = null
   const vault = await runWrite(async () => {
     const latest = await deps.store.read()
-    const resolved = await resolvePromptFreeLogin(deps, latest, false)
+    const profile = inputs[0]?.profile
+    const resolved = profile
+      ? { activeAccountId: latest.selectedAccountId ?? profile.activeAccountId, login: null }
+      : await resolvePromptFreeLogin(deps, latest, false)
     activeAccountId = resolved.activeAccountId
     const effectiveActiveId =
       activeAccountId ?? (resolved.login !== null ? latest.selectedAccountId : null)
@@ -106,19 +128,44 @@ export async function recordInactiveAntigravityUsageReadings(
     let mutated = false
     for (const input of inputs) {
       const saved = accountsById.get(input.accountId)
-      if (!saved || saved.credentials !== input.originalCredentials) {
+      if (
+        !saved ||
+        saved.credentials !== input.originalCredentials ||
+        (input.profile && input.profile.row.id !== saved.id)
+      ) {
         continue
       }
-      if (input.profile) {
-        if (saved.id !== input.profile.id || !(await profileUsageCurrent(input.profile))) {
-          continue
-        }
-        if (input.refreshedCredentials) {
-          if (!saveProfileRenewal(deps, saved, input.refreshedCredentials)) {
-            continue
-          }
-          mutated = true
-        }
+      const { profile: read, refreshedCredentials: fresh, accountId } = input
+      const renew =
+        fresh &&
+        fresh !== input.originalCredentials &&
+        (read ||
+          (effectiveActiveId !== accountId &&
+            (latest.selectedAccountId !== accountId || input.selectedAtRead))) &&
+        validRenewal(deps, latest, saved, fresh)
+      if (
+        read &&
+        read.folder !== undefined &&
+        !(await confirmProfileUsage(read, renew ? fresh : null))
+      ) {
+        continue
+      }
+      if (renew) {
+        saved.email = resolveStoredAntigravityEmail(saved)
+        saved.credentials = fresh
+        mutated = true
+      }
+      if (
+        read &&
+        (read.revision !== AGY_HOST_SELECTION.selectionRevision() ||
+          (input.onActive && latest.selectedAccountId !== accountId))
+      ) {
+        continue
+      }
+      input.onActive?.()
+      if (input.onActive && input.limits && readingNeedsSignIn(input.limits)) {
+        saved.signedOutAt = input.limits.updatedAt
+        mutated = true
       }
       if (input.limits?.status === 'ok') {
         const existing = storedAntigravityReading(saved, target)
@@ -134,35 +181,9 @@ export async function recordInactiveAntigravityUsageReadings(
                 account: { id: saved.id, email: saved.email }
               }
             },
-            input.profile ? 'profile' : 'inactive'
+            read ? 'active' : 'inactive'
           )
           mutated = true
-        }
-      }
-      if (
-        !input.profile &&
-        input.refreshedCredentials &&
-        input.refreshedCredentials !== input.originalCredentials &&
-        effectiveActiveId !== input.accountId &&
-        (latest.selectedAccountId !== input.accountId || input.selectedAtRead)
-      ) {
-        try {
-          const fresh = deps.parseCredential(input.refreshedCredentials)
-          const owner = deps.resolveLogin(latest.accounts, fresh)
-          // agy can strip both identity fields when renewing the only login in the private home.
-          const sameAccount =
-            owner.status === 'none'
-              ? !fresh.identity && !fresh.credentialEmail
-              : owner.status === 'match'
-                ? owner.account === saved
-                : owner.matches.includes(saved)
-          if (fresh.refreshToken && fresh.authMethod === saved.authMethod && sameAccount) {
-            saved.email = resolveStoredAntigravityEmail(saved)
-            saved.credentials = input.refreshedCredentials
-            mutated = true
-          }
-        } catch {
-          // Drop malformed refreshed tokens rather than corrupting the vault.
         }
       }
     }

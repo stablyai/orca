@@ -102,7 +102,6 @@ export async function agyDiscoveryHomeArgs(
     env?: NodeJS.ProcessEnv
     /** Whose `~/.gemini` holds a keyring host's unified flag when `sourceHome` is an Orca home. */
     userHome?: string
-    profileDir?: string
   }
 ): Promise<string[]> {
   const home = join(folder, 'agy-home')
@@ -134,17 +133,6 @@ export async function agyDiscoveryHomeArgs(
     await copyFile(join(from, 'settings.json'), join(target, 'settings.json')).catch(ignoreMissing)
     await shareAntigravityInstallationId(from, target)
     const env = options?.env ?? process.env
-    if (options?.profileDir) {
-      const { copyAgyLoginIntoAppDataDir } = await import('../login/agy-login-copy')
-      await copyAgyLoginIntoAppDataDir(
-        target,
-        options.userHome ?? dirname(sourceHome),
-        true,
-        env,
-        options.profileDir
-      )
-      return ['--gemini-dir', home, '--app-data-dir', appData]
-    }
     const keyringBypassed = await antigravityUsesFileStoreAsync(env)
     const location = {
       userHome: options?.userHome ?? dirname(sourceHome),

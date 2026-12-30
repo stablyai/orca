@@ -2,18 +2,7 @@ import {
   AntigravityKeychainAccessError,
   withBriefKeychainAccess
 } from '../credentials/native-macos-credentials'
-import type {
-  ProviderRateLimits,
-  RateLimitRuntimeTarget
-} from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
-import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
-import {
-  buildAntigravityAccountUsageList,
-  storedAntigravityReading,
-  withStoredAntigravityReading
-} from './native-account-usage-schema'
 import {
   AntigravitySelectionSuperseded,
   type AntigravitySelectionGuard,
@@ -25,7 +14,7 @@ import type {
   AntigravityAccountVault,
   StoredAntigravityAccount
 } from './native-account-store'
-import { resolveAntigravityLogin, antigravityEmailLoginMatches } from './native-account-match'
+import { resolveAntigravityLogin } from './native-account-match'
 import { removeAntigravityVaultAccount } from './native-account-state'
 
 export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['read'] }
@@ -178,106 +167,62 @@ export async function removePrivateAccount(
   )
 }
 
-export type ProfileUsageRead = {
-  id: string
-  revision: number
-  prepare: (id: string) => Promise<string>
-  credentials: string
-  assertCurrent?: () => Promise<void>
+export function profileUsageRead(
+  root: string,
+  row: StoredAntigravityAccount,
+  activeAccountId: string | null
+) {
+  const revision = AGY_HOST_SELECTION.selectionRevision()
+  return { root, row, activeAccountId, revision, credentials: row.credentials }
+}
+
+export type ProfileUsageRead = ReturnType<typeof profileUsageRead> & {
+  folder?: string | null
   appData?: string
-  refreshed?: string | null
 }
 
 export async function prepareProfileUsage(read: ProfileUsageRead) {
-  const { profileCredential } = await import('../profiles/antigravity-profile-credential')
-  const source = await profileCredential(await read.prepare(read.id))
-  const { antigravityProfileAppDataDir } = await import('../profiles/antigravity-profile-paths')
-  read.appData = antigravityProfileAppDataDir(source.dir)
-  read.credentials = source.login.contents
-  read.assertCurrent = source.assertCurrent
-  if (!(await profileUsageCurrent(read))) {
-    throw new Error('Antigravity selection changed.')
-  }
-  return read
+  const { ensureAntigravityProfileDir, withAntigravityProfileLock, antigravityProfileAppDataDir } =
+    await import('../profiles/antigravity-profile-paths')
+  const { matchesProfileOwner, withProfileCredentialFile } =
+    await import('../profiles/antigravity-profile-credential')
+  const { parseAntigravityNativeCredential } =
+    await import('../credentials/native-credential-codec')
+  const { profileDir } = await ensureAntigravityProfileDir(read.root, read.row.id)
+  read.appData = antigravityProfileAppDataDir(profileDir)
+  return withAntigravityProfileLock(profileDir, () =>
+    withProfileCredentialFile(profileDir, async (file) => {
+      const live = await file.read()
+      const saved = parseAntigravityNativeCredential(read.credentials)
+      if (live && !matchesProfileOwner(read.row, saved, live)) {
+        throw new Error('Sign in again with the original Antigravity account.')
+      }
+      read.folder = live?.contents ?? null
+      const expiry = saved.accessTokenExpiresAt
+      return live && !(expiry && live.accessTokenExpiresAt && expiry > live.accessTokenExpiresAt)
+        ? live.contents
+        : read.credentials
+    })
+  )
 }
 
-export async function profileUsageCurrent(read: ProfileUsageRead) {
-  try {
-    await read.assertCurrent?.()
-    return read.revision === AGY_HOST_SELECTION.selectionRevision()
-  } catch {
-    return false
-  }
-}
-
-export function saveProfileRenewal(
-  deps: AntigravityUsageReadDeps,
-  row: StoredAntigravityAccount,
-  contents: string
-) {
-  const fresh = deps.parseCredential(contents)
-  if (
-    fresh.refreshToken &&
-    fresh.authMethod === row.authMethod &&
-    (fresh.identity && row.subject
-      ? fresh.identity.subject === row.subject
-      : antigravityEmailLoginMatches(row, fresh) || (!fresh.identity && !fresh.credentialEmail))
-  ) {
-    row.credentials = contents
-    return true
-  }
-  return false
-}
-
-export async function recordProfileReading(
-  deps: AntigravityUsageReadDeps,
-  target: RateLimitRuntimeTarget,
-  read: ProfileUsageRead,
-  limits: ProviderRateLimits,
-  signal?: AbortSignal
-) {
-  return deps.withVaultWrite!(async () => {
-    const latest = await deps.store.read()
-    const row = latest.accounts.find((a) => a.id === read.id)
-    const accounts = () =>
-      buildAntigravityAccountUsageList(latest, target, latest.selectedAccountId)
-    if (
-      !row ||
-      latest.selectedAccountId !== read.id ||
-      row.credentials !== read.credentials ||
-      (limits.status === 'ok' && !read.assertCurrent) ||
-      !(await profileUsageCurrent(read))
-    ) {
-      return { switched: true, unconfirmed: true, account: null, accounts: accounts() }
-    }
-    signal?.throwIfAborted()
-    const account = { id: row.id, email: row.email }
-    if (read.refreshed && !saveProfileRenewal(deps, row, read.refreshed)) {
-      return { switched: true, unconfirmed: true, account: null, accounts: accounts() }
-    }
-    let changed = Boolean(read.refreshed)
-    if (
-      limits.status === 'ok' &&
-      (storedAntigravityReading(row, target)?.updatedAt ?? -1) < limits.updatedAt
-    ) {
-      delete row.signedOutAt
-      row.usage = withStoredAntigravityReading(
-        row,
-        target,
-        {
-          ...limits,
-          usageMetadata: { ...limits.usageMetadata, account }
-        },
-        'profile'
-      )
-      changed = true
-    } else if (readingNeedsSignIn(limits)) {
-      row.signedOutAt = limits.updatedAt
-      changed = true
-    }
-    if (changed) {
-      await deps.store.write(latest)
-    }
-    return { switched: false, account, accounts: accounts() }
-  })
+export async function confirmProfileUsage(read: ProfileUsageRead, renewal?: string | null) {
+  const { antigravityProfileDir, withAntigravityProfileLock } =
+    await import('../profiles/antigravity-profile-paths')
+  const { withProfileCredentialFile } = await import('../profiles/antigravity-profile-credential')
+  const dir = antigravityProfileDir(read.root, read.row.id)
+  return withAntigravityProfileLock(dir, () =>
+    withProfileCredentialFile(dir, async (file, check) => {
+      const current = (await file.read())?.contents ?? null
+      if (current !== read.folder && !(read.folder === null && current === read.credentials)) {
+        return false
+      }
+      if (renewal) {
+        await check()
+        await file.write(renewal, current)
+        read.folder = read.credentials = renewal
+      }
+      return true
+    })
+  )
 }

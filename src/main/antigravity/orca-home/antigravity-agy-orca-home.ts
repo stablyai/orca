@@ -28,9 +28,8 @@ import {
 import { errorMessage } from '#shared/errors/error-message'
 import { hasAntigravityChatApiKey } from '../chat/antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from '../chat/antigravity-chat-credential'
-import { checkAgyTerminalVersion } from '../antigravity-cli-version'
-import { privateChatAccount, privateTaskEnv } from '../profiles/antigravity-profile-session'
-import { copyAgyLoginIntoOrcaHome, copyAgyLoginIntoAppDataDir } from '../login/agy-login-copy'
+import { privateChatAccount } from '../profiles/antigravity-profile-session'
+import { copyAgyLoginIntoOrcaHome } from '../login/agy-login-copy'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
@@ -217,37 +216,12 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       }
       const googleChat = role === 'chat' && isGoogle(auth.method)
       let account
-      if (isGoogle(auth.method)) {
-        account = await privateChatAccount(env, envToDelete, auth.method === 'oauth-business')
+      if (googleChat && purpose !== 'listing') {
+        account = await privateChatAccount(env, envToDelete, !personalChat)
         if (account && 'key' in account && account.key) {
-          if (role === 'naming') {
-            if (!invocation?.command) {
-              throw new Error('Cannot determine the agy executable.')
-            }
-            const child = resolveProviderChildEnv({ env, envToDelete }, process.env)
-            await checkAgyTerminalVersion(
-              invocation.command,
-              [...(invocation.prefixArgs ?? [])],
-              [],
-              child,
-              home
-            )
-            const { getAntigravityAccountService } = await import('../accounts/native-account-host')
-            const service = await getAntigravityAccountService({ runtime: 'host' })
-            await copyAgyLoginIntoAppDataDir(
-              join(home, ANTIGRAVITY_ACP_HOME),
-              user,
-              true,
-              child,
-              await service.prepareProfile(account.key)
-            )
-            Object.assign(env, privateTaskEnv(home))
-          }
           return account
         }
-        if (googleChat && purpose !== 'listing') {
-          await clearContainedStaleOverrideAuthState(home, ANTIGRAVITY_ACP_HOME)
-        }
+        await clearContainedStaleOverrideAuthState(home, ANTIGRAVITY_ACP_HOME)
       }
       // Google chats here use agy's login too, so they (and their listings) follow the selected
       // account like terminals; naming runs have their own home and leave agy's login alone.

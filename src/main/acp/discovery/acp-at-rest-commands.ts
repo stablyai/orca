@@ -1,4 +1,3 @@
-import { captureAgyTaskSelection } from '../../antigravity/profiles/antigravity-profile-session'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import { join } from 'node:path'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
@@ -81,10 +80,9 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
           resolve: answer,
           reject: fail
         } = Promise.withResolvers<AtRestCommandScan>()
-        const selection = captureAgyTaskSelection(spec.agent)
         const check = () => {
           signal.throwIfAborted()
-          if (!isCurrent() || selection?.stale()) {
+          if (!isCurrent()) {
             throw new Error('ACP command context retired')
           }
         }
@@ -213,10 +211,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   deps.logger
                 ))
               args = await listing.argsInSessionFolder(folder.path, args, launch.env, {
-                antigravityChatAuth: auth,
-                version: version.version,
-                envToDelete: launch.envToDelete,
-                sessionEnv: launch.env
+                antigravityChatAuth: auth
               })
               gated.throwIfAborted()
               check()

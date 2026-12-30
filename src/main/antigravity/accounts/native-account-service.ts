@@ -72,13 +72,8 @@ export class AntigravityAccountService {
     briefAccessFailed: this.logins.briefAccessFailed,
     pending: this.pending
   }))
-  readonly automaticSelectionBlock =
-    async (): Promise<commit.AntigravityAutomaticSelectionBlock> => {
-      if (this.privateUserData) {
-        return this.pending ? 'busy' : null
-      }
-      return this.automaticSelection.check()
-    }
+  readonly automaticSelectionBlock = async () =>
+    this.privateUserData ? null : this.automaticSelection.check()
 
   /** Never reads a login whose read could raise a keychain dialog: such a login is named from
    *  the last read while its keychain item is unchanged, else listed as signed in but unread. */
@@ -136,7 +131,10 @@ export class AntigravityAccountService {
     duringPrompt: 'parallel' | 'skip' = 'skip',
     signal?: AbortSignal
   ): Promise<T | undefined> {
-    if (signal?.aborted || (this.prompting > 0 && duringPrompt === 'skip')) {
+    if (
+      signal?.aborted ||
+      (this.prompting > 0 && duringPrompt === 'skip' && !this.privateUserData)
+    ) {
       return Promise.resolve(undefined)
     }
     if (this.prompting > 0) {
@@ -149,7 +147,7 @@ export class AntigravityAccountService {
   }
 
   private usageReadDeps = () => ({
-    prepareUsageProfile: this.privateUserData ? (id: string) => this.prepareProfile(id) : undefined,
+    privateUserData: this.privateUserData,
     savedAccounts: this.savedAccounts,
     store: this.store,
     withVaultWrite: this.withVaultWrite,
@@ -210,17 +208,8 @@ export class AntigravityAccountService {
     guard?: commit.AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {
     if (this.privateUserData) {
-      if (guard && this.pending) {
-        return this.automaticSelection.rejection('busy')
-      }
       const select = () =>
-        profiles.selectPrivateAccount(
-          this.store,
-          id,
-          switched,
-          guard,
-          () => this.pending === 1 && this.accountSwitchingEnabled()
-        )
+        profiles.selectPrivateAccount(this.store, id, switched, guard, this.accountSwitchingEnabled)
       return this.serialize(() => this.withVaultWrite(select).then(this.summary), false)
     }
     if (id === null) {

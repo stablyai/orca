@@ -210,7 +210,7 @@ async function runInactiveAntigravityPass(
       ) {
         return false
       }
-      if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
+      if (!account.profile && !isEligibleInactiveAntigravityCredential(account.credentials)) {
         unsupportedSignIns.push(account.id)
         return false
       }

@@ -327,3 +327,19 @@ privateTest('shares model and trusted folders in the first terminal after Add', 
   await writeFile(join(shared, 'settings.json'), settings)
   expect(await readFile(join(app(a), 'settings.json'), 'utf8')).toBe(settings)
 })
+
+privateTest('finishes an automatic switch when a read queues during preparation', async () => {
+  const { a, b, reopen } = await privateAccounts()
+  const service = reopen()
+  await service.selectAccount(a)
+  let queued
+  const state = await service.selectAccount(b, undefined, {
+    source: a,
+    prepare: async () => {
+      queued = service.settled()
+      return () => {}
+    }
+  })
+  await queued
+  expect(state.activeAccountId).toBe(b)
+})

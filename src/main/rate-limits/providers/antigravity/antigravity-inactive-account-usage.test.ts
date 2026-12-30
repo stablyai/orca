@@ -213,3 +213,105 @@ describe('antigravity-inactive-account-usage', () => {
     expect(skipSpy).not.toHaveBeenCalled()
   })
 })
+
+describe.skipIf(process.platform === 'win32')('saved account probes', () => {
+  async function setup() {
+    const { harness, credential } =
+      await import('../../../antigravity/accounts/native-account-test-fixtures')
+    const { AntigravityAccountService } =
+      await import('../../../antigravity/accounts/native-account-service')
+    const { createAntigravityAccountUsageRecorderForService } =
+      await import('./antigravity-account-usage')
+    const h = harness(credential('a'))
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    h.setNative(credential('b', 2))
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
+    const readForImport = vi.fn(async () => null)
+    const service = new AntigravityAccountService(
+      h.store,
+      { ...h.backend, readForImport },
+      Date.now,
+      undefined,
+      () => true,
+      tempDir
+    )
+    await service.selectAccount(a)
+    const recorder = createAntigravityAccountUsageRecorderForService(service)
+    const target = { runtime: 'host' as const, wslDistro: null }
+    const { antigravityProfileAppDataDir, antigravityProfileDir } =
+      await import('../../../antigravity/profiles/antigravity-profile-paths')
+    const file = join(
+      antigravityProfileAppDataDir(antigravityProfileDir(tempDir, a)),
+      'antigravity-oauth-token'
+    )
+    const accounts = (await recorder.readInactiveCandidates!(target)).accounts
+    const probe = (
+      run: HostAntigravityRunner['run'],
+      account = accounts.find((row) => row.id === a)!
+    ) =>
+      fetchInactiveAntigravityAccountUsage(account, makeRunner(run), {
+        usageRootDir: usageRoot,
+        saveRenewal: async (input) => {
+          await recorder.recordInactiveReadings!(target, [input])
+        }
+      })
+    return { a, b, h, service, recorder, target, file, accounts, probe, readForImport }
+  }
+
+  it('keeps a rotating renewal in its folder after a switch', async () => {
+    const { b, service, probe, file } = await setup()
+    const renewed = makeCredential({
+      id_token_email: 'A@example.invalid',
+      token: { access_token: 'new', refresh_token: 'rotated' }
+    })
+    await probe(async (_args, _timeout, opts) => {
+      await writeFile(
+        join(opts!.env!.HOME!, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+        renewed
+      )
+      await service.selectAccount(b)
+      return probeResult(VALID_USAGE_STDOUT)
+    })
+    expect(await readFile(file, 'utf8')).toBe(renewed)
+  })
+
+  it('leaves first-use import to the user when checking several saved accounts', async () => {
+    const { accounts, probe, readForImport } = await setup()
+    for (const account of accounts) {
+      await probe(async () => probeResult(VALID_USAGE_STDOUT), account)
+    }
+    expect(readForImport).not.toHaveBeenCalled()
+  })
+
+  it('attributes equal-expiry folder credentials even when vault text differs', async () => {
+    const { a, service, file, recorder, target } = await setup()
+    await service.prepareProfile(a)
+    const contents = `${await readFile(file, 'utf8')}\n`
+    await writeFile(file, contents)
+    const { login } = await recorder.readSnapshot(target)
+    const result = await fetchInactiveAntigravityAccountUsage(
+      { id: a, credentials: login!.profile!.credentials, profile: login!.profile },
+      makeRunner(async (_args, _timeout, opts) => {
+        expect(
+          await readFile(
+            join(opts!.env!.HOME!, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+            'utf8'
+          )
+        ).toBe(contents)
+        return probeResult(VALID_USAGE_STDOUT)
+      }),
+      { usageRootDir: usageRoot }
+    )
+    if (result.kind !== 'ok') {
+      throw new Error(result.kind)
+    }
+    expect((await recorder.finish(target, login!, result.limits))?.account?.id).toBe(a)
+  })
+
+  it('preserves network failure classification for a saved account', async () => {
+    const { probe } = await setup()
+    expect(
+      await probe(async () => ({ ...probeResult('', 1), proxyError: 'proxy unreachable' }))
+    ).toMatchObject({ kind: 'error', limits: { usageMetadata: { failureKind: 'network' } } })
+  })
+})

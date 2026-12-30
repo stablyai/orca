@@ -1,4 +1,3 @@
-import { captureAgyTaskSelection } from '../../antigravity/profiles/antigravity-profile-session'
 import { conversationNameTaskPrompt } from '../../../shared/source-control/ai/generation/conversation-name-generation'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath } from 'node:fs/promises'
@@ -93,11 +92,10 @@ export class AcpTextTasks {
       SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     )
     const signal = AbortSignal.any([parent, deadline.signal])
-    const selection = captureAgyTaskSelection(spec.agent)
     const stale = Symbol('stale naming task')
     const checkCurrent = (): void => {
       signal.throwIfAborted()
-      if (input.shouldExecute?.() === false || selection?.stale()) {
+      if (input.shouldExecute?.() === false) {
         throw stale
       }
     }
@@ -284,7 +282,7 @@ export class AcpTextTasks {
         throw new Error('The naming agent did not complete its reply')
       }
       completed = true
-      return selection?.stale() ? null : output
+      return output
     } catch (error) {
       if (error === stale) {
         return null

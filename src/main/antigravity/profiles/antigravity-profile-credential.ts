@@ -153,7 +153,7 @@ export async function publishProfileCredential(
   }
 }
 
-function matchesProfileOwner(
+export function matchesProfileOwner(
   row: StoredAntigravityAccount,
   saved: ReturnType<typeof parse>,
   live: ReturnType<typeof parse>
@@ -175,15 +175,7 @@ export async function syncProfileCredential(
   row: StoredAntigravityAccount,
   firstUse: () => Promise<ReturnType<typeof parse> | null>
 ) {
-  const pinned = await openPinnedSubdirectory(dirname(dir), [basename(dir)], {
-    create: false,
-    rejectLinks: true
-  })
-  if (!pinned) {
-    conflict()
-  }
-  try {
-    const file = createProfileCredentialBackend(antigravityProfileAppDataDir(pinned.dirPath))
+  return withProfileCredentialFile(dir, async (file, check) => {
     const live = await file.read()
     if (live?.contents === row.credentials) {
       return null
@@ -199,11 +191,31 @@ export async function syncProfileCredential(
       return null
     }
     const next = other && expiry && nextExpiry && nextExpiry > expiry ? other : saved
-    await pinned.assertStillContained()
+    await check()
     if (next !== live) {
       await file.write(next.contents, live?.contents ?? null)
     }
     return next
+  })
+}
+
+export async function withProfileCredentialFile<T>(
+  dir: string,
+  operation: (
+    file: ReturnType<typeof createProfileCredentialBackend>,
+    check: () => Promise<void>
+  ) => Promise<T>
+) {
+  const pinned = await openPinnedSubdirectory(dirname(dir), [basename(dir)], {
+    create: false,
+    rejectLinks: true
+  })
+  if (!pinned) {
+    conflict()
+  }
+  try {
+    const file = createProfileCredentialBackend(antigravityProfileAppDataDir(pinned.dirPath))
+    return await operation(file, () => pinned.assertStillContained())
   } finally {
     await pinned.close()
   }

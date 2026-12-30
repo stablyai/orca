@@ -21,7 +21,16 @@ import {
   MAC_PRIVATE_USAGE_MINIMUM,
   supportsInactiveAntigravityUsageOnPlatform
 } from './antigravity-usage-command'
-import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
+import {
+  antigravityUsageTimedOut,
+  antigravityUsageFailed,
+  antigravityUsageUnavailable
+} from './antigravity-usage-credential-gate'
+import {
+  buildMissingAntigravityReadingResult,
+  ANTIGRAVITY_NO_QUOTA_REASON,
+  stderrShowsInteractiveSignIn
+} from './antigravity-usage-error'
 import {
   isAntigravityUsageRuntimeUnsupported,
   markAntigravityUsageRuntimeUnsupported
@@ -70,7 +79,7 @@ export type InactiveAntigravityReadResult =
   | { kind: 'sign-in-hold' }
   | { kind: 'unsupported-runtime' }
   | { kind: 'skipped'; probed?: true }
-  | { kind: 'error' }
+  | { kind: 'error'; limits?: ProviderRateLimits }
 
 const activeInactiveAntigravityHomeNames = new Set<string>()
 
@@ -188,15 +197,16 @@ export async function fetchInactiveAntigravityAccountUsage(
   ) {
     return { kind: 'skipped' }
   }
+  let credentials = account.credentials
   if (account.profile) {
     const { prepareProfileUsage } =
       await import('../../../antigravity/accounts/native-account-profile')
-    account.credentials = (await prepareProfileUsage(account.profile)).credentials
+    credentials = await prepareProfileUsage(account.profile)
   }
-  if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
+  if (!account.profile && !isEligibleInactiveAntigravityCredential(credentials)) {
     return { kind: 'skipped' }
   }
-  const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(account.credentials))
+  const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(credentials))
   // An older agy reads only the legacy file, so it would find no login and may start a browser one.
   if (
     slot === 'unified' &&
@@ -217,7 +227,7 @@ export async function fetchInactiveAntigravityAccountUsage(
   try {
     await mkdir(cliDir, { recursive: true, mode: 0o700 })
     await chmod(privateHome, 0o700)
-    await writeFile(tokenPath, account.credentials, { mode: 0o600 })
+    await writeFile(tokenPath, credentials, { mode: 0o600 })
     await chmod(tokenPath, 0o600)
     // The probe keeps agy on its file store, where this flag selects the unified slot.
     if (slot === 'unified') {
@@ -233,16 +243,12 @@ export async function fetchInactiveAntigravityAccountUsage(
     if (!hasInstallationId && account.profile?.appData) {
       const { shareAntigravityInstallationId } =
         await import('../../../antigravity/orca-home/antigravity-installation-id')
-      await shareAntigravityInstallationId(
-        account.profile.appData,
-        cliDir,
-        async (source, target) => {
-          const bytes = await readBoundedFile(source, MAX_INSTALLATION_ID_BYTES)
-          if (bytes) {
-            await writeFile(target, bytes, { mode: 0o600 })
-            hasInstallationId = true
-          }
-        }
+      await shareAntigravityInstallationId(account.profile.appData, cliDir)
+      hasInstallationId = Boolean(
+        await readBoundedFile(
+          join(cliDir, ANTIGRAVITY_INSTALLATION_ID_FILE),
+          MAX_INSTALLATION_ID_BYTES
+        )
       )
     }
 
@@ -293,7 +299,17 @@ export async function fetchInactiveAntigravityAccountUsage(
         return { kind: 'sign-in-hold' }
       }
       if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
-        return { kind: 'error' }
+        if (!account.profile) {
+          return { kind: 'error' }
+        }
+        const failure = result.proxyError
+          ? antigravityUsageFailed(result.proxyError, 'network', now())
+          : result.timedOut
+            ? antigravityUsageTimedOut(now())
+            : !reading
+              ? buildMissingAntigravityReadingResult(result, now())
+              : antigravityUsageUnavailable(ANTIGRAVITY_NO_QUOTA_REASON, 'usage-unavailable', now())
+        return { kind: 'error', limits: failure }
       }
 
       const projected = projectAntigravityUsageLimits(reading, startedAt)
@@ -303,7 +319,7 @@ export async function fetchInactiveAntigravityAccountUsage(
       }
       return { kind: 'ok', limits }
     } finally {
-      const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
+      const refreshedCredentials = await readRefreshedTokenFile(tokenPath, credentials)
       if (refreshedCredentials) {
         await options.saveRenewal?.({
           accountId: account.id,

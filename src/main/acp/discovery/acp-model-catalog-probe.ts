@@ -1,4 +1,3 @@
-import { captureAgyTaskSelection } from '../../antigravity/profiles/antigravity-profile-session'
 import {
   readAgentCliVersion,
   type AgentCliVersionReader
@@ -142,7 +141,6 @@ export function createAcpModelCatalogProbe(
         const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
         let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
         let configured: { model?: string; effort?: string } | undefined
-        const selection = captureAgyTaskSelection(spec.agent)
         const authSnapshot = resolved.authSnapshot ?? spec.captureAuthSnapshot?.(resolved)
         try {
           const current = () => assertStructuredAgentResolutionCurrent(operation)
@@ -213,15 +211,8 @@ export function createAcpModelCatalogProbe(
               try {
                 assertStructuredAgentResolutionCurrent(operation)
                 const base = spec.args({ fullAccess: false, pluginDirs: [], model })
-                const sessionEnv: Record<string, string> = {}
                 const listed =
-                  folderArgs && folder
-                    ? await folderArgs(folder.path, base, env, {
-                        ...resolved,
-                        version: release.version,
-                        sessionEnv
-                      })
-                    : base
+                  folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
                 const args = [...prefixArgs, ...listed]
                 const folderEnv = folder ? listing.envInSessionFolder?.(folder.path) : undefined
                 assertStructuredAgentResolutionCurrent(operation)
@@ -230,11 +221,7 @@ export function createAcpModelCatalogProbe(
                   () =>
                     (listingProcess = gate.retain(
                       (deps.connectSession ?? connectAcp)(
-                        {
-                          ...sessionLaunch,
-                          args,
-                          env: { ...launch.env, ...folderEnv, ...sessionEnv }
-                        },
+                        { ...sessionLaunch, args, env: { ...launch.env, ...folderEnv } },
                         connectionOptions
                       )
                     )),
@@ -253,13 +240,7 @@ export function createAcpModelCatalogProbe(
                       selectedModels,
                       launchedModel: model,
                       ready: sessionReady,
-                      publish:
-                        hooks.onProgress &&
-                        ((result) => {
-                          if (!selection?.stale()) {
-                            hooks.onProgress?.(result)
-                          }
-                        }),
+                      publish: hooks.onProgress,
                       deferred: hooks.deferred,
                       onSessionStarted: gate.onSession(started),
                       authContext: {
@@ -330,9 +311,6 @@ export function createAcpModelCatalogProbe(
           throw gate.stopped(acpListingFailure(spec, listing, error))
         } finally {
           gate.leave()
-        }
-        if (selection?.stale()) {
-          throw new Error('Antigravity selection changed.')
         }
         if (models.length === 0) {
           throw new Error(`${spec.agent} listed no models`)
