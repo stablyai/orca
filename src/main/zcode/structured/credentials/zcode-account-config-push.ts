@@ -76,7 +76,7 @@ async function readCatalog(path: string) {
     throw new Error('Invalid ZCode built-in model catalog revision.')
   }
   const sourceKey = createHash('sha256').update(path).digest('hex')
-  return { path, revision: `zcode-builtin:${revision}:${sourceKey}` }
+  return { path, contents: buffer, revision: `zcode-builtin:${revision}:${sourceKey}` }
 }
 
 async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
@@ -142,7 +142,7 @@ async function resolveCatalog(
   }
   const overridden = Boolean(settings.agentCmdOverrides?.zcode?.trim())
   if (!hasCredentials && runtime.kind === 'standalone-cli') {
-    return overridden ? overriddenDesktopCatalog(runtime) : null
+    return overridden ? withWritableCatalog(env, await overriddenDesktopCatalog(runtime)) : null
   }
   const catalog =
     (await builtinCatalog(runtime)) ?? (overridden ? await overriddenDesktopCatalog(runtime) : null)
@@ -151,17 +151,19 @@ async function resolveCatalog(
   }
   // A wrapper can delegate to the CLI on PATH. Keep launching the wrapper.
   const cli = await resolveZcodeCli(env)
-  return cli.command === runtime.command ? null : withWritableCatalog(env, await builtinCatalog(cli))
+  return cli.command === runtime.command
+    ? null
+    : withWritableCatalog(env, await builtinCatalog(cli))
 }
 
 async function withWritableCatalog(
   env: Record<string, string>,
-  catalog: { path: string; revision: string } | null
-): Promise<{ path: string; revision: string } | null> {
+  catalog: Awaited<ReturnType<typeof readCatalog>> | null
+) {
   if (!catalog) {
     return null
   }
-  const path = await writableZcodeCatalogPath(catalog.path, env)
+  const path = await writableZcodeCatalogPath(catalog, env)
   return path === catalog.path ? catalog : readCatalog(path)
 }
 
