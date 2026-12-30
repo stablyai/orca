@@ -92,6 +92,7 @@ export function bindPluginHostServices(input: {
       return {
         worktreeId: context.worktreeId,
         ...(context.identityKey ? { identityKey: context.identityKey } : {}),
+        path: context.path,
         branch: context.branch,
         displayName: context.displayName
       }
