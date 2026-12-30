@@ -212,11 +212,21 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
       rosterProviders.some((entry) => entry.provider === provider)
     )
+    const codebuddyDisplayed = rosterProviders.some((entry) => entry.provider === 'codebuddy')
     setIsRefreshing(true)
     await runWithFinally(
       () =>
         Promise.all([
-          (refreshRemote ?? refreshRateLimits)(displayedAccounts),
+          refreshRemote
+            ? // The paired contract validates displayedAccounts to claude/codex, so a displayed
+              // CodeBuddy row retries through its own provider request, not the shared list.
+              Promise.all([
+                refreshRemote(displayedAccounts),
+                codebuddyDisplayed ? refreshRemote(undefined, 'codebuddy') : Promise.resolve()
+              ])
+            : refreshRateLimits(
+                codebuddyDisplayed ? [...displayedAccounts, 'codebuddy'] : displayedAccounts
+              ),
           refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
         ]),
       () => {

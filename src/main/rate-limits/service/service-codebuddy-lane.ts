@@ -141,11 +141,10 @@ export class CodebuddyLane {
       credentials.status === 'ok' &&
       credentials.digest === this.rejectedDigest
     ) {
-      // The login stays rejected; settle an emptied slot again so it cannot look like a
-      // pending read, without restoring the rejected account's cached credits. An existing
-      // settled stale-token display already names the rejection and is left untouched.
-      if (this.rejectedReading && previous?.usageMetadata?.failureKind !== 'stale-token') {
-        readings.set('codebuddy', this.rejectedReading)
+      // The login stays rejected; settle it without restoring the rejected account's cached
+      // credits, letting a display retained from a recent success age out through stale policy.
+      if (this.rejectedReading) {
+        readings.set('codebuddy', applyStalePolicy(this.rejectedReading, previous))
       }
       return
     }
