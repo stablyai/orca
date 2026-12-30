@@ -734,6 +734,18 @@ describe('the person a read names', () => {
     expect(await says('read')).toEqual(['someone_else', undefined])
   })
 
+  it('is nobody for what another assistant asks inside Orca, in whomever’s chat', async () => {
+    const mail = { message: 'mail-notice', messages: [{ messageId: 'req-1' }] }
+    const asks = { ...message, from: { sessionId: 'other-bot', orchestration: mail } }
+    journal.request = { askers: [DANA], askedBy: [DANA] }
+    onTestFinished(() => void (journal.request = null))
+    for (const chat of [OWNER, DANA]) {
+      runningTurn(asks, false, [], typed)
+      journal.actsFor = [chat]
+      expect(await says('read')).toEqual(['someone_else', undefined])
+    }
+  })
+
   it('is the Orca account of a Member whose automation runs', async () => {
     const run = { runId: 'run-1', automation: { id: 'auto-1', name: 'Digest' }, home: SOL.userId }
     runningTurn({ ...message, memorySource: 'Digest', automationRun: run }, false, [], typed)

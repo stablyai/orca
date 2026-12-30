@@ -143,10 +143,15 @@ function turnIsFor(
     reading.kind === 'asker'
       ? [reading.asker]
       : reading.kind === 'request'
-        ? records.flatMap(
-            (record) =>
-              [record?.isFor, record?.askedBy, record?.askers].find((list) => list?.length) ?? []
-          )
+        ? records
+            .flatMap(
+              (record) =>
+                [record?.isFor, record?.askedBy, record?.askers].find((list) => list?.length) ?? []
+            )
+            // Another assistant wrote it, in whomever's chat it lands.
+            .map((asker) =>
+              asker.kind === 'person' ? { ...asker, relayed: true as const } : asker
+            )
         : run
           ? runActsFor(run, lookups.personName ?? noName)
           : body.kind === 'message' && body.memorySource
@@ -166,7 +171,7 @@ function turnIsFor(
   const chatIsFor = run || reading.kind === 'asker' || actsForOwner(chat) ? [] : chat
   return {
     isFor: {
-      people: distinctAskers([...chatIsFor, ...asked, ...carried]),
+      people: distinctAskers([...asked, ...chatIsFor, ...carried]),
       ...(notOwner ? { notOwner: true as const } : {})
     }
   }
