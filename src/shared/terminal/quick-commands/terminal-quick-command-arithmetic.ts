@@ -1,6 +1,6 @@
-const EXPANSION_OR_QUOTE_RE = /\$\{[^{}]*\}|\$\([^()]*\)|`[^`]*`|'[^']*'|"[^"]*"/g
-// Two values without an operator between them, or a line that starts with a path.
-const NOT_ARITHMETIC_RE = /[\w$.)}\]]\s+[\w$.({[]|\n(?:\/[\w.]|~)/
+const EXPANSION_OR_QUOTE_RE = /\$\{[^{}]*\}|`[^`]*`|'[^']*'|"[^"]*"/g
+// Two values without an operator between them, or a line that starts with a path such as `/bin/rm`.
+const NOT_ARITHMETIC_RE = /[\w$.)}\]]\s+[\w$.({[]|\n(?:\/[\w.-]+|~)\//
 
 /** Adds each `((` that a touching `))` closes and that can be arithmetic to `starts`. Offsets are in the whole script. */
 export function trackArithmetic(lines: string[], starts: Set<number>) {
@@ -38,5 +38,24 @@ function holdsSubshells(script: string, start: number, end: number): boolean {
     before = text
     text = text.replace(EXPANSION_OR_QUOTE_RE, '$$')
   }
-  return NOT_ARITHMETIC_RE.test(text)
+  return NOT_ARITHMETIC_RE.test(maskSubstitutions(text))
+}
+
+/** `$` for each `$(...)`, whose own words say nothing about the text around it. */
+function maskSubstitutions(text: string): string {
+  let masked = ''
+  let depth = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (depth > 0) {
+      depth += char === '(' ? 1 : char === ')' ? -1 : 0
+    } else {
+      masked += char
+      if (char === '$' && text[index + 1] === '(') {
+        depth = 1
+        index += 1
+      }
+    }
+  }
+  return masked
 }

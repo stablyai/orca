@@ -242,8 +242,16 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     // dash runs these as commands; joined with a space, the first would delete the second line's files.
     'nested subshells closed like arithmetic',
     'linux',
-    ['((rm a', 'rm b))', '((cp $a $b', '/bin/rm "$c"))', '(( x = y[1]', '- $(a b) * (z)', '))'],
-    '((rm a; rm b)); ((cp $a $b; /bin/rm "$c")); (( x = y[1] - $(a b) * (z) ))'
+    [
+      '((rm a',
+      'rm b))',
+      '((cp $a $b',
+      '/bin/rm "$c"))',
+      '(( x = y[1]',
+      '- $( (a b) ) * (z)',
+      '/2 ))'
+    ],
+    '((rm a; rm b)); ((cp $a $b; /bin/rm "$c")); (( x = y[1] - $( (a b) ) * (z) /2 ))'
   ],
   [
     'PowerShell method call before an expression',
