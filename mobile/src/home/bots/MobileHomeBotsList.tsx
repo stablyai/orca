@@ -185,7 +185,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     return null
   }
   const botRow = (row: HomeBotRow) => (
-    <RowBoundary key={row.key} of={row}>
+    <RowBoundary key={row.key} of={[row]}>
       <MobileHomeBotListRow
         row={row}
         state={botFaceState(row, props.askingBotIds)}
@@ -385,7 +385,7 @@ function FolderMembersComponent({ items, holdOrder, onPin, onOpen }: FolderMembe
   return (
     <Presence>
       {visible?.map(({ row, state, nameComputer }, at) => (
-        <RowBoundary key={row.key} of={row}>
+        <RowBoundary key={row.key} of={[row]}>
           <MobileHomeBotListRow
             row={row}
             state={state}

@@ -97,7 +97,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
       (props.hosts.some((host) => host.openedBy && props.hostStates[host.id] !== 'connected') &&
         (phoneAccount.heldSession()?.phonePass?.expiresAt ?? 0) <= props.now))
   const row = (host: HomeComputer, folded = false) => (
-    <RowBoundary key={host.id} of={host}>
+    <RowBoundary key={host.id} of={[host]}>
       <MobileHomeHostRow
         item={host}
         autoConnectHostIds={props.autoConnectHostIds}

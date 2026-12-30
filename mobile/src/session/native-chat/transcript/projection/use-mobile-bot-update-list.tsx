@@ -106,7 +106,7 @@ export function useMobileBotUpdateList(
         >
           <MobileNativeChatTimeStamp fontScale={fontScale} />
           <RowBoundary
-            of={group}
+            of={[group]}
             fallback={<MobileNativeChatUnreadableLine fontScale={fontScale} />}
           >
             <MobileBotUpdateGroupRow

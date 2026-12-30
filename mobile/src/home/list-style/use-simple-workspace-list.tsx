@@ -127,13 +127,13 @@ export function useSimpleWorkspaceList(props: {
       if (view.botFacts || view.botChatLine || view.botWorkspace) {
         return (
           <FoldRow phase={sectionPhaseOf(info.section, info.index)} reduced={reduced}>
-            <RowBoundary of={info.item}>{renderBotItem(info)}</RowBoundary>
+            <RowBoundary of={[info.item]}>{renderBotItem(info)}</RowBoundary>
           </FoldRow>
         )
       }
       return (
         <FoldRow phase={phaseFor(info.section, info.index)} reduced={reduced}>
-          <RowBoundary of={info.item}>
+          <RowBoundary of={[info.item]}>
             <SimpleWorkspaceRow
               item={row}
               view={view}

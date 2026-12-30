@@ -6,13 +6,13 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
 type RowBoundaryProps = {
-  /** The row's data; the row is tried again when it changes. */
-  of: unknown
+  /** What the row draws; the row is tried again when any of it changes. */
+  of: readonly unknown[]
   /** Stands in the row's place. */
   fallback?: ReactNode
   children: ReactNode
 }
-type RowBoundaryState = { of: unknown; faulted: boolean }
+type RowBoundaryState = { of: readonly unknown[]; faulted: boolean }
 
 /** Keeps one row that cannot be drawn from taking its whole screen down. */
 export class RowBoundary extends Component<RowBoundaryProps, RowBoundaryState> {
@@ -26,7 +26,8 @@ export class RowBoundary extends Component<RowBoundaryProps, RowBoundaryState> {
     { of }: RowBoundaryProps,
     state: RowBoundaryState
   ): RowBoundaryState | null {
-    return of === state.of ? null : { of, faulted: false }
+    const same = of.length === state.of.length && of.every((item, at) => item === state.of[at])
+    return same ? null : { of, faulted: false }
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
