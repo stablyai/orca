@@ -10,6 +10,7 @@ import { isRuntimeFileSearchTextWithinLimit } from '@/runtime/files/search/runti
 import { createParsedLineReader } from './parsed-source-lines'
 import {
   buildDeclarationPattern,
+  buildGoGroupEntryPattern,
   DECLARATION_KEYWORDS,
   mapWithBoundedConcurrency,
   MAX_DECLARATION_RESULTS
@@ -19,7 +20,7 @@ import {
   resolveGrammarForFile,
   type LanguageFamilyId
 } from './language-grammar-registry'
-import { findAllDefinitionsInText } from './navigation-worker-client'
+import { findAllDefinitionsInText, findDeclaringFilePaths } from './navigation-worker-client'
 import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
@@ -139,8 +140,13 @@ export async function searchWorkspaceSymbols(
   if (request.signal?.aborted) {
     return []
   }
-  // Uses alone can fill the cap.
-  if (mentions.totalMatches < MAX_RIPGREP_RESULTS) {
+  const capped = mentions.totalMatches >= MAX_RIPGREP_RESULTS
+  if (!capped && mentions.files.length <= MAX_CANDIDATE_FILES) {
+    return firstHits
+  }
+  const goFiles = mentions.files.filter((file) => file.relativePath.endsWith('.go'))
+  const unreadGo = goFiles.filter((file) => !parsedFiles.has(file.filePath))
+  if (!capped && (unreadGo.length === 0 || firstHits.some((hit) => hit.name === query))) {
     return firstHits
   }
   if (firstHits.length > 0) {
@@ -152,12 +158,24 @@ export async function searchWorkspaceSymbols(
     /[a-z]/gi,
     (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`
   )
+  // A write looks like a Go group entry. Only try unread files after the normal candidates.
+  if (!capped) {
+    const pattern = buildGoGroupEntryPattern(`\\w*${anyCaseName}\\w*`)
+    const paths = await findDeclaringFilePaths(unreadGo, pattern)
+    const groups = unreadGo.filter((file) => paths.includes(file.filePath))
+    const more = await findSymbolsInFiles(groups, query, parsedFiles, request, host)
+    return request.signal?.aborted ? [] : [...firstHits, ...more].sort(compareHits)
+  }
   // Declarations of longer names could fill the cap too, so ask for the exact name.
-  const searchDeclarations = (pattern: string): Promise<SearchResult | null> =>
+  const searchDeclarations = (
+    pattern: string,
+    includePattern = textSearch.includePattern
+  ): Promise<SearchResult | null> =>
     host
       .searchFiles(
         {
           ...textSearch,
+          includePattern,
           query: pattern,
           useRegex: true,
           caseSensitive: true,
@@ -190,7 +208,17 @@ export async function searchWorkspaceSymbols(
     ]
   }
   const laterHits = await findSymbolsInFiles(declarationFiles, query, parsedFiles, request, host)
-  return request.signal?.aborted ? [] : [...firstHits, ...laterHits].sort(compareHits)
+  const hits = [...firstHits, ...laterHits]
+  if (
+    !request.signal?.aborted &&
+    /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query) &&
+    goFiles.length > 0 &&
+    !hits.some((hit) => hit.name === query)
+  ) {
+    const groups = await searchDeclarations(buildGoGroupEntryPattern(anyCaseName), '*.go')
+    hits.push(...(await findSymbolsInFiles(groups?.files ?? [], query, parsedFiles, request, host)))
+  }
+  return request.signal?.aborted ? [] : hits.sort(compareHits)
 }
 
 function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {

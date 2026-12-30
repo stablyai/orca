@@ -1,5 +1,4 @@
-// The area a pointer may cross from a side-panel row to its hover card, which opens beside the panel with
-// a gap between them: the convex hull of the point where the pointer left the row and the card's box.
+// The area a pointer may cross from a row to its hover card, which opens beside it with a gap between them: the convex hull of the point where the pointer left the row and the card's box.
 export type Point = { x: number; y: number }
 
 /** The pointer's exit point is padded this much so a pointer leaving along the row's edge still counts. */
@@ -26,7 +25,7 @@ function convexHull(points: Point[]): Point[] {
 }
 
 /** True when `pointer` is between `exit` (where it left the row) and `card`, or on the card. */
-export function inRowCardGraceArea(
+export function inHoverCardGraceArea(
   pointer: Point,
   exit: Point,
   card: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>
