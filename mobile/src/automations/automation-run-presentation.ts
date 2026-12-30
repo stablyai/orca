@@ -64,6 +64,10 @@ export function runMatchesOutcome(run: MobileAutomationRun, outcome: string): bo
   return run.status === outcome
 }
 
+export function automationRunStartedAt(run: MobileAutomationRun): number | null {
+  return run.trigger === 'scheduled' && runMatchesOutcome(run, 'skipped') ? null : run.startedAt
+}
+
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
 const SETUP_STATE_COPY: Record<string, (t: Translate) => string> = {
   'not-set-up': (t) =>

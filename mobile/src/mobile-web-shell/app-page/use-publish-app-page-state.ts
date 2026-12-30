@@ -13,19 +13,21 @@ export function usePublishAppPageState(
     facts: BridgeAppFacts
     refreshStorage: Parameters<typeof useShellPageStorageRefresh>[0]
     colorScheme: Parameters<BridgeHost['publishColorScheme']>[0]
+    fontScale: number
     uiLocale: Parameters<BridgeHost['publishUiLocale']>[0]
     keyboardInset: number
     fold: Pick<ReturnType<typeof usePageFoldDivision>, 'division' | 'geometry' | 'safeAreaInsets'>
     route: { pathname: string; params: Record<string, string> }
   }
 ): void {
-  const { colorScheme, uiLocale, keyboardInset, fold } = page
+  const { colorScheme, fontScale, uiLocale, keyboardInset, fold } = page
   useEffect(() => hostRef.current?.publishAppFacts(), [hostRef, page.facts])
   useShellPageStorageRefresh(
     page.refreshStorage,
     useCallback(() => hostRef.current?.publishStorage(), [hostRef])
   )
   useEffect(() => hostRef.current?.publishColorScheme(colorScheme), [colorScheme, hostRef])
+  useEffect(() => hostRef.current?.publishFontScale(fontScale), [fontScale, hostRef])
   useEffect(() => hostRef.current?.publishUiLocale(uiLocale), [hostRef, uiLocale])
   useEffect(
     () => hostRef.current?.publishKeyboardInset(keyboardInset, keyboardMotionMs()),

@@ -25,6 +25,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
@@ -99,6 +100,7 @@ export function PullDownMenu({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const window = useWindowDimensions()
+  const textScale = useSystemTextScale()
   const insets = useWindowSafeAreaInsets()
   const [placement, setPlacement] = useState<PullDownMenuPlacement | null>(null)
   // The Modal outlives `visible` by the exit fade, so the menu fades out instead of vanishing.
@@ -128,7 +130,8 @@ export function PullDownMenu({
             insets,
             align,
             keyboard: keyboardInset ?? 0,
-            menuWidth: stacked ? WIDE_MENU_WIDTH : undefined
+            menuWidth: stacked ? WIDE_MENU_WIDTH : undefined,
+            textScale
           })
         )
       })
@@ -138,7 +141,17 @@ export function PullDownMenu({
     }
     const timer = setTimeout(place, KEYBOARD_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [anchorRef, visible, window.width, window.height, insets, align, keyboardInset, stacked])
+  }, [
+    anchorRef,
+    visible,
+    window.width,
+    window.height,
+    insets,
+    align,
+    keyboardInset,
+    stacked,
+    textScale
+  ])
 
   // The modal goes once the close has played; reopening mid-close keeps it and grows back from there.
   useEffect(() => {
@@ -305,6 +318,7 @@ function PullDownMenuRow({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const reduceMotion = useReduceMotion()
+  const largerText = useSystemTextScale() > 1
   const Icon = action.icon
   const tint = action.destructive ? colors.statusRed : colors.textPrimary
   const check = action.checked ? <Check size={17} color={tint} strokeWidth={2.2} /> : null
@@ -328,7 +342,7 @@ function PullDownMenuRow({
         <MotionView
           style={[
             styles.item,
-            stacked && styles.itemStacked,
+            (stacked || largerText) && styles.itemPadded,
             divided && styles.itemDivider,
             pressFeedbackStyle('row', pressed, {
               fill: colors.translucentFill,
@@ -341,7 +355,7 @@ function PullDownMenuRow({
           <View style={[styles.labelBlock, stacked && styles.labelBlockStacked]}>
             <Text
               style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
-              numberOfLines={wrapLabels ? undefined : stacked ? 2 : 1}
+              numberOfLines={wrapLabels ? undefined : stacked || largerText ? 2 : 1}
             >
               {action.label}
             </Text>
@@ -468,7 +482,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     gap: spacing.md,
     paddingHorizontal: spacing.lg
   },
-  itemStacked: { paddingVertical: spacing.sm },
+  itemPadded: { paddingVertical: spacing.sm },
   itemDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.separator

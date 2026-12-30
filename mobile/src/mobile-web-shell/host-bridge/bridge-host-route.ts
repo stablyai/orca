@@ -46,6 +46,7 @@ export type BridgeHostRoute = {
   readonly publishTerminalKeyRail: (next: BridgeTerminalKeyRail, deliverable: boolean) => void
   readonly colorScheme: () => BridgeColorScheme
   readonly publishColorScheme: (next: BridgeColorScheme, deliverable: boolean) => void
+  readonly publishFontScale: (next: number, deliverable: boolean) => void
   readonly uiLocale: () => BridgeUiLocale | undefined
   readonly publishUiLocale: (next: BridgeUiLocale, deliverable: boolean) => void
   /** What `init` says of the view the page is shown in. */
@@ -57,6 +58,7 @@ export type BridgeHostRoute = {
     foldDivision: BridgeFoldDivision | null
     terminalKeyRail: BridgeTerminalKeyRail
     colorScheme: BridgeColorScheme
+    fontScale: number
     uiLocale: BridgeUiLocale | undefined
   }
 }
@@ -74,6 +76,7 @@ export function createBridgeHostRoute(args: {
   foldDivision?: BridgeFoldDivision | null
   terminalKeyRail?: BridgeTerminalKeyRail
   colorScheme?: BridgeColorScheme
+  fontScale?: number
   uiLocale?: BridgeUiLocale
 }): BridgeHostRoute {
   const parsed = BridgeInitRouteSchema.safeParse(args.opened)
@@ -85,6 +88,7 @@ export function createBridgeHostRoute(args: {
   let fold = args.foldDivision ?? null
   let rail = args.terminalKeyRail ?? []
   let scheme = args.colorScheme ?? 'dark'
+  let fontScale = args.fontScale ?? 1
   let uiLocale = args.uiLocale
   return {
     current: () => route,
@@ -96,6 +100,7 @@ export function createBridgeHostRoute(args: {
       foldDivision: fold,
       terminalKeyRail: rail,
       colorScheme: scheme,
+      fontScale,
       uiLocale
     }),
     openIssue: () => (parsed.success ? 'unknown' : (parsed.error.issues[0]?.message ?? 'unknown')),
@@ -167,6 +172,15 @@ export function createBridgeHostRoute(args: {
         return
       }
       scheme = next
+      if (deliverable) {
+        args.sendInit()
+      }
+    },
+    publishFontScale: (next, deliverable) => {
+      if (fontScale === next) {
+        return
+      }
+      fontScale = next
       if (deliverable) {
         args.sendInit()
       }

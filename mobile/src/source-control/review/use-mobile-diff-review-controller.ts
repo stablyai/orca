@@ -35,6 +35,7 @@ import { useMobileDiffReviewNoteDraft } from './review-notes/use-mobile-diff-rev
 import { workspaceDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import type { LineRange } from './diff-screen/MobileDiffReviewLines'
+import { useActionError } from '../../query/offline-refusal'
 
 const NO_COMMENTS: readonly DiffComment[] = []
 
@@ -86,11 +87,11 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     openSheet: sheetIntents.openSheet
   })
   const { composerBody, setComposerBody } = noteDraft
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionError, setActionError] = useActionError(connState === 'connected')
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const staging = useStagingQueue(hostId, client, worktreeId)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
-  const { screenState, setScreenState, statusRevision, target, loadReviewData } =
+  const { screenState, setScreenState, statusRevision, readAt, target, loadReviewData } =
     useMobileDiffReviewSnapshot({
       client,
       connState,
@@ -254,6 +255,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     prSidebarIsGithubRepo: prSidebar.prSidebarIsGithubRepo && commitOid === null,
     prSidebarIsSupportedRepo: prSidebar.prSidebarIsSupportedRepo && commitOid === null,
     ...sheetIntents,
+    readAt,
     agentLaunchAvailability: resolveMobileAgentLaunchAvailability({
       hostCapabilities,
       statusPending: hostStatusPending,
@@ -277,7 +279,10 @@ export function useMobileDiffReviewController(input: ControllerInput) {
         : null,
     clearScrollToLine,
     actionError,
+    closeActionError: () => setActionError(null),
     stagingError: staging.failureText,
+    stagingErrorLead: staging.failureLead,
+    closeStagingError: staging.clearFailure,
     busyAction,
     commentsByLine,
     composerBody,
