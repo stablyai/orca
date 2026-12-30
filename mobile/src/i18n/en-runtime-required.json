@@ -1238,6 +1238,8 @@
       "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
       "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
       "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
+      "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
+      "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
       "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
       "selectedModel": "the selected model",
       "startFolderNotPrivate": "The {{folder}} folder in Orca's data folder isn't private.",
