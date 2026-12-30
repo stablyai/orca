@@ -11,6 +11,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BrowserBrandIcon } from './BrowserBrandIcon'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
+function profileLabel(profile: BrowserImportSourceOption): string {
+  return profile.duplicateName && profile.browserFamily !== 'firefox'
+    ? `${profile.profileName} · ${profile.profileDirectory}`
+    : (profile.dropdownName ?? profile.profileName)
+}
+
 type BrowserDataImportSourceSelectProps = {
   options: readonly BrowserImportSourceOption[]
   selectedOption: BrowserImportSourceOption | null
@@ -74,7 +80,7 @@ export function BrowserDataImportSourceSelect({
                 {selectedOption.browserLabel}
               </span>
               <span className="truncate text-xs text-muted-foreground">
-                {selectedOption.profileName}
+                {profileLabel(selectedOption)}
               </span>
             </span>
           </SelectValue>
@@ -85,7 +91,7 @@ export function BrowserDataImportSourceSelect({
               <span className="flex min-w-0 items-center gap-2">
                 <BrowserBrandIcon family={opt.browserFamily} />
                 <span className="truncate font-medium">{opt.browserLabel}</span>
-                <span className="truncate text-muted-foreground">{opt.profileName}</span>
+                <span className="truncate text-muted-foreground">{profileLabel(opt)}</span>
                 {opt.account ? (
                   <span className="truncate text-2xs text-muted-foreground/80">
                     · {opt.account}
