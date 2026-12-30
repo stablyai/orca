@@ -1,4 +1,8 @@
 import type { AgentTurnFailure } from '#shared/agent-status/lifecycle/main-agent-status'
+import {
+  isClaudeTerminalSignOut,
+  normalizeClaudeTerminalError
+} from '#shared/program-status/claude-refused-report'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 
 const CLAUDE_API_ERROR_STATUS_PATTERNS = [
@@ -156,36 +160,22 @@ export function claudeAuthFailureKind(
   return 'notSignedIn'
 }
 
-const CLAUDE_TERMINAL_SIGN_OUT_LOCAL = new Set([
-  'not logged in · please run /login',
-  'login expired · please run /login',
-  'oauth token revoked · please run /login',
-  'login reached its time limit · please run /login'
-])
-
-const CLAUDE_TERMINAL_SIGN_OUT_API = new Set([
-  'api error: 401 invalid authentication credentials',
-  'api error: 401 oauth token has expired',
-  'api error: 403 oauth token has been revoked',
-  'api error: 403 oauth access token has been revoked',
-  'api error: 403 account is no longer a member of the organization',
-  'api error: 403 account is no longer a member of the organization associated with this token',
-  'api error: 403 this organization has been disabled'
-])
-
 const CLAUDE_TERMINAL_POLICY_DENIAL =
   /^your organization has disabled api key authentication(?:\s\u00b7\s|$)/
 
+/** Claude's own tag for a working login whose account has no plan Claude Code may use. */
+export const CLAUDE_NO_SUBSCRIPTION_ERROR = 'oauth_org_not_allowed'
+
 export function classifyClaudeTerminalAuthFailure(failure: AgentTurnFailure | undefined) {
+  if (failure?.error === CLAUDE_NO_SUBSCRIPTION_ERROR) {
+    return 'noSubscription'
+  }
   if (failure?.error !== 'authentication_failed') {
     return null
   }
   const raw = failure.message ?? ''
-  const norm = raw.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase()
-  if (
-    CLAUDE_TERMINAL_SIGN_OUT_LOCAL.has(norm) ||
-    CLAUDE_TERMINAL_SIGN_OUT_API.has(norm.replace(/^please run \/login \u00b7 /, ''))
-  ) {
+  const norm = normalizeClaudeTerminalError(raw)
+  if (isClaudeTerminalSignOut(norm)) {
     return 'signedOut'
   }
   if (isUpstreamNonAuthErrorText(raw)) {

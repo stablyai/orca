@@ -195,6 +195,7 @@ export function JiraConnectDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
+        scrollable
         overlayClassName={overlayClassName}
         className={cn('sm:max-w-md', contentClassName)}
         onPointerDownOutside={guardOutsideDismiss}

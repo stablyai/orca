@@ -119,6 +119,7 @@ export function useLauncher(args: {
     executionHostId: args.executionHostId,
     connectionId: args.connectionId,
     bot: bots.bot,
+    recipient: bots.pickedKey,
     awaitingTarget: bots.awaiting || (!bots.bot && !args.hasUploadTarget),
     setError: args.setError
   })
@@ -132,6 +133,7 @@ export function useLauncher(args: {
     bot: bots.bot,
     agent: args.agentSelection.selectedAgent.id,
     prompt: attachments.prompt,
+    photos: attachments.photos,
     sessionOptions: models.sessionOptions,
     hostSettings: args.hostSettings,
     settleDraft: args.draft.settleDraft,

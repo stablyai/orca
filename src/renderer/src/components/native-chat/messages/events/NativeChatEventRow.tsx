@@ -157,6 +157,7 @@ export function NativeChatEventDetails({
       {clamp && !findActive && (cut || full) ? (
         <button
           type="button"
+          data-native-chat-message-fold=""
           aria-expanded={full}
           className="mt-1.5 rounded-sm text-xs font-medium text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setFull(!full)}

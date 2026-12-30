@@ -253,31 +253,30 @@ export function getWorkspaceDecisionDetails(
   ).length
   const repo = hostId && findRepoOfWorktree(inputs.repos, { repoId: worktree.repoId, hostId })
   const gitStatus = getWorkspaceGitStatus(worktree, repo, inputs)
-  const inspectedBranch =
-    worktree.isMainWorktree && !worktree.isFolder ? gitStatus?.branch : undefined
+  const inspectedBranch = worktree.isFolder ? undefined : gitStatus?.branch
   const ownerExecutionHostId = repo?.executionHostId ?? hostId ?? null
   const reviewLabel = getReviewLabel(
     worktree,
     inputs,
     repo,
     ownerExecutionHostId,
-    inspectedBranch,
+    worktree.isMainWorktree ? inspectedBranch : undefined,
     gitStatus?.head,
     t
   )
   const linkedIssue = workspaceRecord?.linkedIssue ?? null
   const issueCacheKey =
     linkedIssue && repo && workspaceRecord
-      ? getIssueCacheKey(
-          repo.path,
-          repo.id,
-          linkedIssue,
-          inputs.settings,
-          repo.connectionId,
-          ownerExecutionHostId,
-          true,
-          getWorktreeGitHubIssueRepository(workspaceRecord)
-        )
+      ? getIssueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: linkedIssue,
+          settings: inputs.settings,
+          connectionId: repo.connectionId,
+          executionHostId: ownerExecutionHostId,
+          hasRepoOwner: true,
+          ownerRepo: getWorktreeGitHubIssueRepository(workspaceRecord)
+        })
       : null
   const issue = issueCacheKey ? inputs.issueCache[issueCacheKey]?.data : null
   const issueLabel = linkedIssue

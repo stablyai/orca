@@ -23,11 +23,11 @@ function getLineageSourceLabel(source: string): string {
 }
 
 /** The summary line for a parent saved in another Orca store. */
-export function formatCrossStoreParentLine(lineage: CrossStoreWorkspaceLineage): string {
+function formatCrossStoreParentLine(lineage: CrossStoreWorkspaceLineage): string {
   return `parent: ${lineage.parent.workspaceKey} on another machine (${lineage.capture.confidence} from ${getLineageSourceLabel(lineage.capture.source)})`
 }
 
-export function formatFolderParentLine(lineage: WorkspaceLineage): string {
+function formatFolderParentLine(lineage: WorkspaceLineage): string {
   return `parent: ${lineage.parentWorkspaceKey} (folder workspace)`
 }
 

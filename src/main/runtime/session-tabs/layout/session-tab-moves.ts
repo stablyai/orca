@@ -32,7 +32,7 @@ export class SessionTabMoves {
     if (movedInMain) {
       return movedInMain
     }
-    if (!windowOwns(worktreeId) || !window.notifier?.moveSessionTab) {
+    if (!windowOwns(worktreeId) || !window.notifier) {
       return this.headlessMoves.move(worktreeId, snapshot, move)
     }
     // Clients address panes as tab::leaf; desktop groups use the outer tab id.

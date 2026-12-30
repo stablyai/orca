@@ -91,7 +91,7 @@ export function shareModuleCacheAcrossRoots(
     if (key === undefined) {
       const { base, mode, consumer, resolve: resolution, plugins } = environment.config
       // The directory name already covers the config files' contents.
-      key = JSON.stringify(
+      const settings = JSON.stringify(
         [
           cache.version,
           process.env.NODE_ENV,
@@ -106,6 +106,7 @@ export function shareModuleCacheAcrossRoots(
               ? detach(value)
               : value
       )
+      key = hash('sha256', settings)
       environmentKeys.set(environment, key)
     }
     return `${key}${environment.depsOptimizer?.metadata.browserHash ?? ''}`

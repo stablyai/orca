@@ -53,6 +53,7 @@ type TargetUsageHost = {
     skip: boolean
     homePath: string | null
     readingAccount?: UsageReadingAccount
+    stoppedReason?: string
   }>
 }
 
@@ -289,7 +290,9 @@ export class RuntimeTargetUsageReader {
     }
     // Why null: a stopped distro must not be booted by an owner usage read.
     if (home.skip) {
-      return { reading: null }
+      return {
+        reading: home.stoppedReason ? usageReadError('codex', home.stoppedReason) : null
+      }
     }
     const readingAccountId = home.readingAccount?.accountId
     const missingWslHome = home.homePath ? null : missingWslCodexHomeReading(target)

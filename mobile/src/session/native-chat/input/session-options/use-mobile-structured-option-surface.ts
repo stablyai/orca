@@ -7,7 +7,7 @@ import type {
 
 export function useMobileStructuredOptionSurface(args: {
   admits: NonNullable<SessionOptionsSurface['admits']>
-  demandModelCatalog: () => void
+  demandModelCatalog: NonNullable<SessionOptionsSurface['demandModelCatalog']>
   optionSnapshot: SessionOptionDescriptor[]
   setStructuredOption: (id: string, value: SessionOptionValue) => Promise<boolean>
   readOptionSnapshot: () => SessionOptionDescriptor[]

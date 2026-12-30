@@ -23,6 +23,7 @@ import {
   terminalHasFocusReportingEnabled,
   terminalOwnsDomFocus
 } from '../reattach/cursor-agent-reattach-screen'
+import { resizePaneForReplay } from '../reattach/reattach-grid-fit'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
@@ -169,18 +170,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       }
       // Replay wraps/cursor moves require host geometry; wrong-grid clipping can persist forever on idle TUIs.
       const sourceGrid = resolvePositiveTerminalDimensions(snapshotCols, snapshotRows)
-      if (
-        sourceGrid &&
-        (session.pane.terminal.cols !== sourceGrid.cols ||
-          session.pane.terminal.rows !== sourceGrid.rows)
-      ) {
-        // Do not forward parsing-only resize; destination fit owns the host’s real grid.
-        session.suppressStructuralReplayPtyResize = true
-        try {
-          session.pane.terminal.resize(sourceGrid.cols, sourceGrid.rows)
-        } finally {
-          session.suppressStructuralReplayPtyResize = false
-        }
+      if (sourceGrid && resizePaneForReplay(session, sourceGrid.cols, sourceGrid.rows)) {
         replayedAtSourceGrid = true
       }
       // Authoritative empty clearing frames must also retire prior agent-screen evidence.
