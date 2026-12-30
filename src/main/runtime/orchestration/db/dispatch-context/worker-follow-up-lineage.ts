@@ -95,7 +95,7 @@ export type WorkerLineage = {
 }
 
 /** The reads a lineage walk needs; the database itself, or a reader that memoizes them. */
-export type WorkerLineageReader = Pick<OrchestrationDb, 'db'> & {
+type WorkerLineageReader = Pick<OrchestrationDb, 'db'> & {
   dispatches: Pick<DispatchStore, 'getDispatchContextById'>
   workerTerminals: Pick<
     WorkerTerminalStore,
