@@ -19,6 +19,7 @@ import {
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   findExistingFileMatches,
+  isFileNamedBy,
   isLikelyNewFileIntent,
   type ExistingFileMatch
 } from './tab-create-entry-file-matches'
@@ -316,10 +317,13 @@ export function getTabEntryOptions(
       : [invalidPathOption(pathError)]
   }
   if (isLikelyNewFileIntent(target.pathQuery)) {
+    if (!namesLine) {
+      return toOptions([...createFile, search, ...existingFiles], actionLimit)
+    }
+    const namedFiles = existingFiles.filter((file) => isFileNamedBy(target.pathQuery, file))
+    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
     return toOptions(
-      namesLine
-        ? [...existingFiles.slice(0, Math.max(actionLimit - 1, 1)), search]
-        : [...createFile, search, ...existingFiles],
+      [...namedFiles.slice(0, Math.max(actionLimit - 1, 1)), search, ...otherFiles],
       actionLimit
     )
   }

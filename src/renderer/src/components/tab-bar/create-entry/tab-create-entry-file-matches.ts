@@ -43,6 +43,12 @@ export function isLikelyNewFileIntent(query: string): boolean {
   return hasFilenameExtension(trimmed) || /^\.[^.].*$/.test(trimmed)
 }
 
+/** Tools print paths from their own folder, so `src/app.ts` also names `packages/web/src/app.ts`. */
+export function isFileNamedBy(query: string, { relativePath }: ExistingFileMatch): boolean {
+  const path = lowerQuickOpenText(normalizeFileMatchQuery(query)).replace(/^\.\//, '')
+  return `/${lowerQuickOpenText(relativePath)}`.endsWith(`/${path}`)
+}
+
 function findLiteralFilenameMatches(
   query: string,
   files: readonly QuickOpenIndexedFile[],

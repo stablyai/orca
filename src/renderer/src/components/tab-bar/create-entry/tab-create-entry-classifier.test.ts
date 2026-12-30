@@ -191,6 +191,8 @@ describe('tab create entry file locations', () => {
       { kind: 'absolute-file', filePath: '/repo/src/cart.ts', location: { line: 12 } }
     ])
     expect(optionsFor('src/missing.ts:12').map(({ kind }) => kind)).toEqual(['search'])
+    // `src/cart.ts` only resembles this name.
+    expect(optionsFor('src/car.ts:12')[0]).toMatchObject({ kind: 'search' })
     for (const [query, relativePath] of [
       ['docs/plan:12.md', 'docs/plan:12.md'],
       ['cart.ts:12', 'log/cart.ts:12']
