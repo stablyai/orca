@@ -35,6 +35,7 @@ describe('Feishu/Lark tags in what a bot writes', () => {
         messagesById,
         sendErrors,
         chats: [
+          { chatId: 'oc_dm', mode: 'p2p', members: [{ openId: 'ou_owner_ada', name: 'Ada' }] },
           {
             chatId: 'oc_topic_grp',
             members: [
@@ -139,9 +140,14 @@ describe('Feishu/Lark tags in what a bot writes', () => {
     const ref = `lark:${APP_SCOUT}:oc_topic_grp::om_own`
     await larkChatActions.act({ verb: 'edit', ref, args: { text: '<@all>' } }, context(h))
     expect(cards(h).at(-1)!.text).toBe('@all')
-    const person = `lark:${APP_SCOUT}:user:ou_owner_ada`
-    await larkChatActions.act({ verb: 'post', ref: person, args: { text: '<@all>' } }, context(h))
-    expect(cards(h).at(-1)!.text).toBe('@all')
+    for (const dm of ['user:ou_owner_ada', 'oc_dm']) {
+      const to = `lark:${APP_SCOUT}:${dm}`
+      await larkChatActions.act({ verb: 'post', ref: to, args: { text: 'Hi <@all>' } }, context(h))
+      expect(cards(h).at(-1)!.text).toBe('Hi @all')
+    }
+    const sent = h.server.ops.length
+    expect(await post(h, `${'x'.repeat(40_000)}\n\n<@all>`)).toMatchObject({ refusal: 'too_large' })
+    expect(h.server.ops).toHaveLength(sent)
   })
 
   const TAG = `<@${SAM}>`

@@ -16,6 +16,7 @@ import {
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
+import { larkChatIsGroup } from './lark-chat-members'
 import { LARK_EVERYONE_TAG, larkMentionText } from './lark-mentions'
 import { checkNotLarkWaking } from './lark-action-waking-guard'
 
@@ -132,6 +133,14 @@ export function larkPostedRef(dest: ParsedLarkRef, sent: LarkMessageResult): str
     : `lark:${dest.appId}:${chatId}`
 }
 
+/** `<@all>` rings only a group; a direct message can be named by its chat too. */
+const mayRing = async (
+  client: LarkRestClient,
+  target: ResolvedLarkDeliveryTarget,
+  text: string
+): Promise<boolean> =>
+  target.kind !== 'user' && /<@all\b/i.test(text) && (await larkChatIsGroup(client, target.chatId))
+
 export async function handleLarkPost(
   host: LarkActionHost,
   dest: ParsedLarkRef,
@@ -165,10 +174,18 @@ export async function handleLarkPost(
       return target
     }
     const text = await larkMentionText(client, target, rawText, {
-      everyone: target.kind !== 'user'
+      everyone: await mayRing(client, target, rawText)
     })
     everyone = text.markdown.includes(LARK_EVERYONE_TAG)
     const delivery = await prepareAnswerDelivery(text)
+    if (everyone && delivery.mode === 'file_upload') {
+      return {
+        ok: false,
+        refusal: 'too_large',
+        message:
+          'A post with <@all> has to fit in one Feishu / Lark message. Shorten it, or post the rest separately. Nothing sent.'
+      }
+    }
     const aborted = abortedLarkAction(context.signal)
     if (aborted) {
       return aborted
