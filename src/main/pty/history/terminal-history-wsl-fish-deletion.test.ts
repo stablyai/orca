@@ -86,7 +86,13 @@ function deleteHistory(
 
 async function pass(ms: number): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms)
-  await flushPendingWorktreeHistoryDeletions()
+  // After a silent failure the next running check waits out the settle time first.
+  let flushed = false
+  const flush = flushPendingWorktreeHistoryDeletions().finally(() => (flushed = true))
+  while (!flushed) {
+    await vi.advanceTimersByTimeAsync(50)
+  }
+  await flush
 }
 
 beforeAll(() => {
