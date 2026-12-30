@@ -114,6 +114,36 @@ describe('resolveConflict on a real merge conflict', () => {
     expect(git('ls-files', '--unmerged', '--', 'guide.md')).toBe('')
   })
 
+  it('refuses to stage unresolved markers with a short conflict-marker-size attribute', async () => {
+    const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
+    write('.gitattributes', 'a.txt conflict-marker-size=3\n')
+    git('add', '.gitattributes')
+    git('commit', '--quiet', '-m', 'short conflict markers')
+    expect(() => git('merge', 'main')).toThrow()
+    expect(readFileSync(join(repoPath, 'a.txt'), 'utf8')).toContain('<<< HEAD\n')
+    await expect(resolveConflict(repoPath, 'a.txt', 'mark_resolved')).rejects.toThrow(
+      'a.txt still has conflict markers (lines 1, 5).'
+    )
+    expect(git('ls-files', '--unmerged', '--', 'a.txt')).not.toBe('')
+
+    write('a.txt', 'resolved\n')
+    await resolveConflict(repoPath, 'a.txt', 'mark_resolved')
+    expect(git('show', ':a.txt')).toBe('resolved\n')
+
+    await expect(resolveConflict(repoPath, 'b.txt', 'mark_resolved')).rejects.toThrow(
+      'b.txt still has conflict markers (lines 1, 5).'
+    )
+    write('.gitattributes', 'a.txt conflict-marker-size=3\nb.txt conflict-marker-size=invalid\n')
+    await expect(resolveConflict(repoPath, 'b.txt', 'mark_resolved')).rejects.toThrow(
+      'b.txt still has conflict markers (lines 1, 5).'
+    )
+    write('b.txt', 'new text >>> without a configured short marker size\n<<< note\n')
+    await resolveConflict(repoPath, 'b.txt', 'mark_resolved')
+    expect(git('show', ':b.txt')).toBe(
+      'new text >>> without a configured short marker size\n<<< note\n'
+    )
+  })
+
   it('refuses to stage a resolution with a leftover diff3 ancestor marker', async () => {
     // Why: only <<<<<<< and >>>>>>> were checked, so a kept ||||||| ancestor section was staged.
     const { repoPath, git, write } = createMergeConflicts()
@@ -131,9 +161,13 @@ describe('resolveConflict on a real merge conflict', () => {
     expect(git('show', ':a.txt')).toBe('resolved\n')
   })
 
-  it.each(['UTF-16', 'UTF-32LE'])(
-    'keeps an unresolved %s script out of the index until its conflict is fixed',
-    async (encoding) => {
+  it.each([
+    { encoding: 'UTF-16', markerSize: 7 },
+    { encoding: 'UTF-32LE', markerSize: 7 },
+    { encoding: 'UTF-16', markerSize: 3 }
+  ])(
+    'keeps an unresolved $encoding script with $markerSize-character markers out of the index',
+    async ({ encoding, markerSize }) => {
       const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
       const script = join(repoPath, 'deploy.ps1')
       const writeScript = (target: string) => {
@@ -150,13 +184,18 @@ describe('resolveConflict on a real merge conflict', () => {
       }
       for (const branch of ['main', 'feature']) {
         git('checkout', '--quiet', branch)
-        write('.gitattributes', `*.ps1 text working-tree-encoding=${encoding} eol=crlf -diff\n`)
+        write(
+          '.gitattributes',
+          `*.ps1 text working-tree-encoding=${encoding} eol=crlf -diff${markerSize === 7 ? '' : ` conflict-marker-size=${markerSize}`}\n`
+        )
         writeScript(branch)
         git('add', '.gitattributes', 'deploy.ps1')
         git('commit', '--quiet', '-m', `${branch} script`)
       }
       expect(() => git('merge', 'main')).toThrow()
-      expect(git('diff', '--ours', '--text', '--', 'deploy.ps1')).toContain('<<<<<<< HEAD')
+      expect(git('diff', '--ours', '--text', '--', 'deploy.ps1')).toContain(
+        `${'<'.repeat(markerSize)} HEAD`
+      )
 
       await expect(resolveConflict(repoPath, 'deploy.ps1', 'mark_resolved')).rejects.toThrow(
         'deploy.ps1 still has conflict markers (lines 2, 6).'
