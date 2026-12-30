@@ -337,7 +337,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineStreamingMethod({
     name: 'managedRuntime.subscribe',
     ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
     handler: async ({ agent }, ctx, emit) =>
       streamManagedRuntimeInstall(agent, ctx, emit, {
@@ -351,7 +351,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineMethod({
     name: 'managedRuntime.install',
     ...notShared('host-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ManagedRuntimeAgentParams,
     handler: async (
       { agent, program },
@@ -365,7 +365,7 @@ export const MANAGED_RUNTIME_INSTALL_METHODS = [
   defineMethod({
     name: 'managedRuntime.cancel',
     ...notShared('host-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ManagedRuntimeCancelParams,
     handler: async (
       { agent, operationId },

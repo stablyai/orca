@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import * as z from 'zod'
 import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { MANAGED_RUNTIME_INSTALL_MOBILE_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-launch/installation/managed-runtime-install'
 import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   agentSessionInstallCommand,
@@ -14,7 +16,10 @@ import {
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useAppActive } from '../../../hooks/use-now'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { triggerError } from '../../../platform/haptics/haptics'
 import { terminalProcessInspect } from '../../../terminal/host-operations/mobile-terminal-operations'
+import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
+import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../worktree/execution-hosts/use-route-capability'
 import { preflightRefreshAgentsRead } from '../../agent-launch/mobile-agent-detection-operations'
@@ -28,7 +33,12 @@ import {
 } from '../agent-session/mobile-structured-agent-availability-feed'
 import { useMobileRegisteredAgent } from '../agent-session/use-mobile-registered-agent'
 import { useMobileStructuredSessionHostExecutionPhase } from '../agent-session/use-mobile-structured-session-host-execution'
-import { mobileTerminalInstallCard, type MobileAgentInstallCard } from './mobile-agent-install-card'
+import {
+  mobileManagedInstallCard,
+  mobileTerminalInstallCard,
+  type MobileAgentInstallCard
+} from './mobile-agent-install-card'
+import { useMobileManagedInstall } from './use-mobile-managed-install'
 
 export type MobileAgentInstall = {
   agent: string
@@ -43,6 +53,19 @@ type TerminalInstall = { phase: 'running'; tabId: string; at: number } | { phase
 const LOOK_INTERVAL_MS = 3_000
 const AGENT_IN_FRONT_RECHECK_MS = 15_000
 const PUBLISH_TIMEOUT_MS = 10_000
+
+const managedInstallWrite = (method: 'managedRuntime.install' | 'managedRuntime.cancel') =>
+  bindDeferredRpcOperation(
+    defineRpcOperation({
+      name: method,
+      method,
+      acceptance: 'require-result-or-throw-message',
+      barrier: 'after-caller-barrier',
+      read: rpcResultVariant('managed-install-written', z.unknown())
+    })
+  )
+const managedInstall = managedInstallWrite('managedRuntime.install')
+const managedCancel = managedInstallWrite('managedRuntime.cancel')
 
 /** Asks the host again which agents it has; its next availability frame carries the answer. */
 async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise<boolean> {
@@ -79,6 +102,7 @@ export function useMobileAgentInstall(
   const name = tuiAgentDisplayName(agent) ?? agent
   const gates = useOptionalHostProtocolGates()
   const publishes = useRouteCapability(AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY)
+  const installs = useRouteCapability(MANAGED_RUNTIME_INSTALL_MOBILE_RUNTIME_CAPABILITY)
   const phase = useMobileStructuredSessionHostExecutionPhase({
     client,
     sessionId: resolveMobileNativeChatSessionId(controller.selection.activeSessionTab),
@@ -89,16 +113,20 @@ export function useMobileAgentInstall(
   const availability = useMobileStructuredAgentAvailability(client, follows)
   const published = availability.state === 'received' ? availability.byAgent.get(agent) : undefined
   const program = follows && published?.state !== 'refused' ? published?.chatProgram : undefined
-  const registered = useMobileRegisteredAgent(client, program === 'missing', agent)
+  const absent = program === 'missing' || program === 'installable'
+  const registered = useMobileRegisteredAgent(client, absent, agent)
+  const managed = registered?.managedRuntime === true
+  const managedState = useMobileManagedInstall(client, agent, absent && managed && installs)
   const missing =
     program === 'missing' &&
     registered !== undefined &&
-    !registered?.managedRuntime &&
+    !managed &&
     !isAgentSessionHandleProvider(agent)
 
   const [terminalInstalls, setTerminalInstalls] = useState<ReadonlyMap<string, TerminalInstall>>(
     new Map()
   )
+  const [busy, setBusy] = useState(false)
   const install = terminalInstalls.get(agent)
   const setInstall = (next: TerminalInstall | undefined): void =>
     setTerminalInstalls((current) => {
@@ -182,6 +210,38 @@ export function useMobileAgentInstall(
     return () => clearInterval(timer)
   }, [watching, installing])
 
+  if (managedState && client) {
+    const card = mobileManagedInstallCard(name, managedState, t)
+    const operationId = managedState.operation?.id
+    return (
+      card && {
+        agent,
+        card,
+        busy,
+        act: () => {
+          setBusy(true)
+          void (
+            card.action?.kind === 'cancel' && operationId
+              ? managedCancel
+                  .request(client, { agent, operationId })
+                  .then((reply) => managedCancel.interpret(reply))
+              : managedInstall
+                  .request(client, { agent })
+                  .then((reply) => managedInstall.interpret(reply))
+          )
+            .catch((error: unknown) => {
+              triggerError()
+              controller.feedback.showToast(
+                error instanceof Error
+                  ? error.message
+                  : t('chat.install.failed', 'Installation failed. Try again.')
+              )
+            })
+            .finally(() => setBusy(false))
+        }
+      }
+    )
+  }
   if (!missing) {
     return null
   }
