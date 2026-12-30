@@ -7,6 +7,7 @@ import { useContext, useDeferredValue, useMemo, useState } from 'react'
 import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
+  NATIVE_CHAT_LIVE_LINE_SPACE,
   nativeChatLiveLine,
   type NativeChatLiveLine
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
@@ -67,6 +68,8 @@ export function useNativeChatTranscriptSlots(
     line: {
       /** The row drawn under the transcript, if any. */
       tailRow: 'awaiting-input' | 'activity' | null
+      /** Room for the line stays while none is drawn. */
+      keepsLineSpace: boolean
       stopping?: boolean
       activityText?: string | null
       retry?: AgentSessionTurnRetryActivity | null
@@ -251,7 +254,8 @@ export function useNativeChatTranscriptSlots(
   )
   // An ended turn's bar says how it ended, so its line goes at once; one that fades out takes it along.
   const held = input.turnEnded ? turnWatch.read() : null
-  const lastLine = !input.turnEnded ? stepLine : held && held.key === liveTurnKey ? held.line : null
+  const standing = stepLine ?? (line.keepsLineSpace ? NATIVE_CHAT_LIVE_LINE_SPACE : null)
+  const lastLine = !input.turnEnded ? standing : held && held.key === liveTurnKey ? held.line : null
   const liveLine = input.turnEnded ? null : stepLine
   const liveThoughtIds = useShallow(
     (shown: NativeChatLiveLine | null) => shown?.reasoning?.rowIds ?? NO_THOUGHT_IDS
