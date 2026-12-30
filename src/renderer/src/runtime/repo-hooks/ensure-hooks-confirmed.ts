@@ -238,7 +238,7 @@ export async function ensureHooksApproved(
       recheckTrusted = async (trusted) => {
         const { pairing } = paired
         const groupId = group?.id
-        const args = { state, repoId, scriptKind, inspectedHostId, groupId, pairing }
+        const args = { state, repoId, scriptKind, inspectedHostId, context, groupId, pairing }
         const content = await readHookScriptContentForApproval(args)
         return content.ok && content.unreadable ? { ...trusted, unreadable: true } : trusted
       }
@@ -262,6 +262,7 @@ export async function ensureHooksApproved(
       repoId,
       scriptKind,
       inspectedHostId,
+      context,
       groupId: group?.id,
       createSource,
       preinspectedHooks,

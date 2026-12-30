@@ -16,7 +16,12 @@ import type { AppState } from '@/store/types'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { findHookPolicyRepo, findHookRepo } from './hook-owner-resolution'
-import { RUN_ANY, skipHookApproval, type HookTrustApproval } from './hook-script-confirmation'
+import {
+  RUN_ANY,
+  skipHookApproval,
+  type HookTrustApproval,
+  type HookTrustContext
+} from './hook-script-confirmation'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
 
@@ -33,6 +38,7 @@ export async function readHookScriptContentForApproval(args: {
   repoId: string
   scriptKind: OrcaHookTrustKind
   inspectedHostId: ExecutionHostId
+  context: HookTrustContext
   groupId?: string
   createSource?: SetupHooksCreateSource
   preinspectedHooks?: OrcaHooks | null
@@ -58,7 +64,9 @@ export async function readHookScriptContentForApproval(args: {
       return { ok: true, scriptContent: getIssueCommandTrustContent(result) }
     }
     const host = parseExecutionHostId(args.inspectedHostId)
+    // Only interactive creates send this window's script; automation runs and VM creates never do.
     const includeClientSetupSettings =
+      args.context === 'workspace' &&
       args.scriptKind === 'setup' &&
       host?.kind === 'runtime' &&
       (await runtimeEnvironmentSupportsCapability(

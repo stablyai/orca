@@ -61,6 +61,7 @@ describe('readHookScriptContentForApproval', () => {
       repoId: 'repo',
       scriptKind: 'setup',
       inspectedHostId: 'runtime:env',
+      context: 'automation',
       createSource: { kind: 'base' }
     })
     const workspace = await readHookScriptContentForApproval({
@@ -68,6 +69,7 @@ describe('readHookScriptContentForApproval', () => {
       repoId: 'repo',
       scriptKind: 'setup',
       inspectedHostId: 'runtime:env',
+      context: 'workspace',
       createSource: { kind: 'base' }
     })
 
