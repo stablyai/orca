@@ -456,6 +456,13 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['http://localhost:3000'])
   })
 
+  it('keeps the custom host when a first listener starts between two banners', async () => {
+    watcher.ingest('pty-a', 'Local: https://app.test:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(11) }])
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 12_000)
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://app.test:3000'])
+  })
+
   it('keeps a reprinted HTTPS origin when the same PTY starts a new listener PID', async () => {
     watcher.ingest('pty-a', '- Local: https://localhost:3000\n', t0 + 10_000)
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
@@ -565,6 +572,14 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
       reconcile(5001)
       watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
       expect(lookup(5002)).toBe('https://localhost:3000')
+    })
+
+    it('keeps the reprinted banner when the server from a partial scan restarts', () => {
+      watcher.ingest('pty-a', 'Local: https://app.test:3000\n', t0 + 10_000)
+      expect(lookup(5001)).toBe('https://app.test:3000')
+      watcher.ingest('pty-a', 'Local: https://app.test:3000\n', t0 + 20_000)
+      reconcile(5002)
+      expect(lookup(5002)).toBe('https://app.test:3000')
     })
 
     it('ends every terminal mention when the server from a partial scan restarts', () => {

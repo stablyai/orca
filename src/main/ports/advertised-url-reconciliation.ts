@@ -133,6 +133,7 @@ export function shouldEvictAdvertisedUrl(args: {
     owner.creationTimeMs !== undefined
   ) {
     if (
+      changedPid &&
       entry.lastSeenAt < owner.creationTimeMs &&
       owner.creationTimeMs <= entry.laterBanner.lastSeenAt
     ) {

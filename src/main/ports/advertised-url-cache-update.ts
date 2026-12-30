@@ -101,7 +101,10 @@ export class AdvertisedUrlCache {
       port = { candidates: new Map() }
       this.ports.set(key, port)
     }
-    entry.baseline ??= port.lastListener
+    // Without a known terminal, the PID may belong to the server this banner replaces.
+    if (port.lastListener?.ptyId !== undefined) {
+      entry.baseline ??= port.lastListener
+    }
     const { candidates } = port
     // Insertion order breaks ties when several chunks arrive in the same millisecond.
     if (!candidates.delete(entry.ptyId)) {
