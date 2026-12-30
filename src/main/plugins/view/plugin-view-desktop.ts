@@ -8,7 +8,7 @@ import type {
   PluginShotResult,
   PluginViewOpenResult
 } from '#shared/plugins/view/plugin-view-replies'
-import type { WebContents } from 'electron'
+import { BrowserWindow, type WebContents } from 'electron'
 import type { z } from 'zod'
 import type {
   PluginShotChromeParams,
@@ -226,7 +226,8 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
                     drawn.settled && drawn.guestRect && guests.length === 1 ? guest : undefined,
                     drawn.guestUrl,
                     acts,
-                    () => deps.windowShown()
+                    () => deps.windowShown(),
+                    BrowserWindow.fromWebContents(contents)
                   )
                 : drawn.actions
             const image = await capturePluginPanelPng(

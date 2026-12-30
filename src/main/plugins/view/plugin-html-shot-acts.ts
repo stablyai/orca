@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { WebContents } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type {
   PluginShotAct,
@@ -71,7 +71,8 @@ export async function runPluginHtmlShotActs(
   guest: WebContents | undefined,
   guestUrl: string | null,
   acts: readonly PluginShotAct[],
-  windowShown: () => boolean
+  windowShown: () => boolean,
+  owner: BrowserWindow | null
 ): Promise<PluginShotActResult[]> {
   const results: PluginShotActResult[] = []
   for (const act of acts) {
@@ -80,6 +81,8 @@ export async function runPluginHtmlShotActs(
       continue
     }
     if (
+      !owner ||
+      owner.isDestroyed() ||
       !guest ||
       !guestUrl ||
       guest.isDestroyed() ||
@@ -101,6 +104,16 @@ export async function runPluginHtmlShotActs(
         ? 0
         : expires - performance.now()
     )
+    // An authorization reply can already be in flight when the user shows or restores Orca.
+    const revoke = (): void => {
+      tickets.delete(ticket)
+      if (!guest.isDestroyed()) {
+        guest.send('orca-plugin-shot-revoke', ticket)
+      }
+    }
+    owner.on('show', revoke)
+    owner.on('restore', revoke)
+    owner.on('closed', revoke)
     let result: unknown
     try {
       result = await withTimeout<unknown>(
@@ -113,6 +126,9 @@ export async function runPluginHtmlShotActs(
         'the panel did not finish drawing; the press may have run'
       )
     } finally {
+      owner.off('show', revoke)
+      owner.off('restore', revoke)
+      owner.off('closed', revoke)
       tickets.delete(ticket)
     }
     if (result === true) {
