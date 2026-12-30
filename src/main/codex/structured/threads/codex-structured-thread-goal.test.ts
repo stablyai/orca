@@ -1,6 +1,7 @@
 // A stalled goal fallback read holds the chat operation lane behind Stop, so aborting must release it.
 import { expect, it } from 'vitest'
 import { AGENT_SESSION_GOAL_CONTROL_COPY } from '#shared/agent-session/view/agent-session-goal-control-copy'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { changeCodexThreadGoal } from './codex-structured-thread-goal'
@@ -52,7 +53,7 @@ it('releases a stalled fallback read when Stop aborts', async () => {
   try {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(settled).toBe(true)
-    expect(String(await result)).toContain('stopped while starting')
+    expect(await result).toBe(abortSignalReason(controller.signal))
   } finally {
     resolveRead({ goal: null })
     await result
