@@ -1,6 +1,6 @@
 // Match server session-tab handles to the paired desktop’s bound panes.
-import { expect } from './orca-app'
-import type { HeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
+import { expect } from '../electron-app/orca-app'
+import type { HeadlessPairedRuntimeHost } from '../server-hosts/headless-paired-runtime-host'
 import type { PairedElectronClient } from './paired-electron-client'
 
 export async function openTab(client: PairedElectronClient, worktreeId: string, webTabId: string) {
