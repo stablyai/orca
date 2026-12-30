@@ -66,8 +66,7 @@ export class TerminalHistorySessionWriter {
   private logBytes: number | null
   private logStateLoad: Promise<void> | null = null
   private lastRecordedCwd: string | null = null
-  private cwdUnsaved = false
-  /** The files still call the terminal ended; until a save corrects that, a crash loses its text. */
+  /** The wake could not read the metadata, which still calls the terminal ended. */
   endUncleared = false
   private kept: KeptOutput | null = null
   private outputUnsaved = false
@@ -112,12 +111,11 @@ export class TerminalHistorySessionWriter {
     this.outputUnsaved = this.kept !== null
   }
 
+  /** Only once, after a save: until then a crash would lose the terminal's text. */
   async clearEnd(): Promise<void> {
     if (this.endUncleared) {
-      await clearTerminalHistoryEnd(this.dir).then(
-        () => (this.endUncleared = false),
-        () => {} // The next save tries again.
-      )
+      this.endUncleared = false
+      await clearTerminalHistoryEnd(this.dir).catch(() => {})
     }
   }
 
@@ -166,7 +164,6 @@ export class TerminalHistorySessionWriter {
     seq,
     records
   }: KeptOutput): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
-    await this.clearEnd()
     await this.resolveLogState()
     const batch = encodeLogBatch(seq, records)
     const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
@@ -241,18 +238,9 @@ export class TerminalHistorySessionWriter {
       await this.recreateFolder()
     }
     // Damaged metadata can be any size, and this save replaces it.
-    let metaLocked = false
-    const meta =
-      this.damaged?.meta ??
-      (await readTerminalHistoryMetaFromDirAsync(this.dir).catch(() => {
-        metaLocked = true
-        return null
-      }))
+    const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
     // Keep the last known cwd until the shell sends OSC 7.
-    const effectiveCwd =
-      snapshot.cwd ??
-      (this.cwdUnsaved ? this.lastRecordedCwd : null) ??
-      (await this.lastKnownCwd(meta))
+    const effectiveCwd = snapshot.cwd ?? (await this.lastKnownCwd(meta))
     await this.resolveLogState()
     const generation = (this.logGeneration ?? 0) + 1
     let data: string
@@ -298,15 +286,9 @@ export class TerminalHistorySessionWriter {
       await fsPromises.rm(this.logPath, { force: true }).catch(() => {})
     }
     this.lastRecordedCwd = effectiveCwd
-    // An older probed folder left in the metadata outranks this checkpoint.
-    const wasCwdUnsaved = this.cwdUnsaved
-    this.cwdUnsaved &&= metaLocked
-    await this.clearEnd()
     if (meta?.lastProbedCwd !== undefined || meta?.movedFolders !== undefined) {
       // All output is saved by now; the next full save clears it again.
-      await updateTerminalHistoryProbedCwd(this.dir, null).catch(() => {
-        this.cwdUnsaved = wasCwdUnsaved
-      })
+      await updateTerminalHistoryProbedCwd(this.dir, null).catch(() => {})
     }
     if (this.damaged) {
       await replaceTerminalHistoryMetaAsync(this.dir, this.damaged.meta)
@@ -374,22 +356,17 @@ export class TerminalHistorySessionWriter {
     if (this.damaged) {
       return
     }
-    await this.clearEnd()
     if (this.lastRecordedCwd === null) {
-      // Locked says nothing about the saved folder, so the update below still runs.
-      const meta = await readTerminalHistoryMetaFromDirAsync(this.dir).catch(() => undefined)
-      if (meta !== undefined && this.lastRecordedCwd === null) {
+      const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
+      if (this.lastRecordedCwd === null) {
         this.lastRecordedCwd = await this.lastKnownCwd(meta)
       }
     }
-    if (cwd === this.lastRecordedCwd && !this.cwdUnsaved) {
+    if (cwd === this.lastRecordedCwd) {
       return
     }
-    this.lastRecordedCwd = cwd
-    this.cwdUnsaved = true
     await updateTerminalHistoryProbedCwd(this.dir, cwd)
-    // A terminal still marked as ended takes no folder.
-    this.cwdUnsaved = this.endUncleared
+    this.lastRecordedCwd = cwd
   }
 
   private async lastKnownCwd(meta: SessionMeta | null): Promise<string | null> {

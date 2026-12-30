@@ -116,7 +116,6 @@ export class HistoryManager {
       if (writer?.keptOutput && this.recoveryFreezes.get(sessionId) === activeFreeze) {
         await this.mutations.track(sessionId, writer.appendKept())
       }
-      await writer?.clearEnd()
       activeFreeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, sessionId)
       return handle
     } catch (err) {
@@ -193,7 +192,9 @@ export class HistoryManager {
     this.registerWriter(sessionId, recoveryFreeze)
     const writer = this.writers.get(sessionId)
     if (writer) {
-      writer.endUncleared = !this.updateMeta(sessionId, { endedAt: null, exitCode: null })
+      this.updateMeta(sessionId, { endedAt: null, exitCode: null }, () => {
+        writer.endUncleared = true
+      })
     }
   }
 
@@ -227,10 +228,16 @@ export class HistoryManager {
     }
     return this.mutations.track(
       sessionId,
-      writer.appendIncrements(seq, records).catch((err) => {
-        this.handleWriteError(sessionId, err)
-        return 'ok'
-      })
+      writer
+        .appendIncrements(seq, records)
+        .then(async (result) => {
+          await writer.clearEnd()
+          return result
+        })
+        .catch((err) => {
+          this.handleWriteError(sessionId, err)
+          return 'ok'
+        })
     )
   }
 
@@ -274,6 +281,10 @@ export class HistoryManager {
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {
         // The next full save stamps it again.
         await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel).catch(() => {})
+      }
+      // Quit tries each file once and takes no extra write.
+      if (!opts?.tryOnce) {
+        await writer.clearEnd()
       }
       if (checkpoint.result === 'retryable') {
         this.onWriteError?.(sessionId, checkpoint.error)
@@ -379,14 +390,15 @@ export class HistoryManager {
     }
   }
 
-  /** False when the file could not be read or written; saving goes on either way. */
-  private updateMeta(sessionId: string, updates: Partial<SessionMeta>): boolean {
+  private updateMeta(
+    sessionId: string,
+    updates: Partial<SessionMeta>,
+    onLocked?: () => void
+  ): void {
     try {
-      updateTerminalHistoryMeta(this.sessionDir(sessionId), updates)
-      return true
+      updateTerminalHistoryMeta(this.sessionDir(sessionId), updates, onLocked)
     } catch (err) {
-      this.onWriteError?.(sessionId, err as Error)
-      return false
+      this.handleWriteError(sessionId, err)
     }
   }
 

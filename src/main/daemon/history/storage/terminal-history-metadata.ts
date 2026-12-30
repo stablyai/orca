@@ -1,6 +1,6 @@
-import { isFileMissing } from '#shared/errors/errno-code'
 import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isFileMissing } from '#shared/errors/errno-code'
 import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
@@ -54,23 +54,19 @@ export function readTerminalHistoryMeta(basePath: string, sessionId: string): Se
   }
 }
 
+/** `onLocked` hears of a file that is there and could not be read just now. */
 export function readTerminalHistoryMetaFromDir(
   dir: string,
-  onError: (error: unknown) => null = () => null
+  onLocked?: () => void
 ): SessionMeta | null {
   try {
     return JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf-8'))
   } catch (error) {
-    return onError(error)
-  }
-}
-
-/** Missing or damaged metadata holds nothing to update; a file that can't be read just now does. */
-function nullUnlessLocked(error: unknown): null {
-  if (isFileMissing(error) || isTerminalHistoryContentError(error)) {
+    if (!isFileMissing(error) && !isTerminalHistoryContentError(error)) {
+      onLocked?.()
+    }
     return null
   }
-  throw error
 }
 
 export async function readTerminalHistoryMetaAsync(
@@ -100,8 +96,8 @@ export async function readTerminalHistoryMetaFromDirAsync(
 ): Promise<SessionMeta | null> {
   try {
     return JSON.parse(await fsPromises.readFile(join(dir, 'meta.json'), 'utf-8'))
-  } catch (error) {
-    return nullUnlessLocked(error)
+  } catch {
+    return null
   }
 }
 
@@ -136,9 +132,12 @@ export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
   }
 }
 
-/** Throws when the file can't be read or written. */
-export function updateTerminalHistoryMeta(dir: string, updates: Partial<SessionMeta>): void {
-  const meta = readTerminalHistoryMetaFromDir(dir, nullUnlessLocked)
+export function updateTerminalHistoryMeta(
+  dir: string,
+  updates: Partial<SessionMeta>,
+  onLocked?: () => void
+): void {
+  const meta = readTerminalHistoryMetaFromDir(dir, onLocked)
   if (!meta) {
     return
   }
