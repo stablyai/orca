@@ -5,8 +5,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { resolveAiVaultSearchSettings } from '../../../../../../shared/ai-vault/search/ai-vault-search-settings'
 import type { AiVaultSearchHostOutcome } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { canonicalExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
+import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import type { useAiVaultPanelSearch } from './use-ai-vault-search'
 
 // Keep reasons short to match adjacent host labels; null means the host answered.
@@ -40,21 +41,36 @@ const UNSETTLED_SCOPE_OUTCOMES = new Set<AiVaultSearchHostOutcome['outcome']>([
   'unreachable'
 ])
 
+const NO_HOST_OPTIONS: readonly AiVaultHostScopeOption[] = []
+
 // Name hosts lacking the project only when that explains otherwise empty results.
 function describeSkippedHosts(
   hosts: readonly AiVaultSearchHostOutcome[],
+  hostOptions: readonly AiVaultHostScopeOption[] = NO_HOST_OPTIONS,
   t: Translate = translate
 ): string | null {
+  if (hosts.length === 0) {
+    return null
+  }
   const anyResolved = hosts.some((entry) => !UNSETTLED_SCOPE_OUTCOMES.has(entry.outcome))
+  const optionLabels = new Map(
+    hostOptions.map((option) => [
+      canonicalExecutionHostId(option.id) ?? option.id,
+      aiVaultHostScopeLabel(option, t)
+    ])
+  )
   const skipped = hosts.flatMap((entry) => {
     if (entry.outcome === 'scope-unknown' && anyResolved) {
       return []
     }
     const reason = hostSkipReason(entry.outcome, t)
-    const label = getTranslatedExecutionHostLabel(
-      parseExecutionHostId(entry.executionHostId)?.id ?? null
-    )
-    return reason ? [`${label} (${reason})`] : []
+    if (!reason) {
+      return []
+    }
+    const hostId = canonicalExecutionHostId(entry.executionHostId)
+    const label =
+      (hostId ? optionLabels.get(hostId) : undefined) ?? getTranslatedExecutionHostLabel(hostId, t)
+    return [`${label} (${reason})`]
   })
   return skipped.length > 0
     ? t('sessionSearch.panel.hostsSkipped', 'Not searched: {{value0}}', {
@@ -65,12 +81,14 @@ function describeSkippedHosts(
 
 export function AiVaultPanelSearch({
   search,
+  hostOptions = NO_HOST_OPTIONS,
   noAgents,
   listed,
   listIncomplete,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
+  hostOptions?: readonly AiVaultHostScopeOption[]
   noAgents: boolean
   listed: boolean
   /** Only listed sessions are matched, and the list is still refreshing. */
@@ -173,7 +191,7 @@ export function AiVaultPanelSearch({
     message = t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
   }
   const skippedHosts =
-    response?.kind === 'results' ? describeSkippedHosts(response.hosts ?? [], t) : null
+    response?.kind === 'results' ? describeSkippedHosts(response.hosts ?? [], hostOptions, t) : null
   return (
     <>
       {(message || skippedHosts) && (
