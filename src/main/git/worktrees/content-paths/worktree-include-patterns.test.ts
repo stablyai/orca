@@ -226,6 +226,53 @@ it('copies the ignored files inside a literal folder whose name has glob charact
   expect(await resolveLines('[slug]/')).toEqual(['[slug]/token'])
 })
 
+it('copies the ignored files inside a literal folder whose name starts with a bang', async () => {
+  write('!vault/keep.txt')
+  git('--literal-pathspecs', 'add', '!vault/keep.txt')
+  git('commit', '-qm', 'track bang folder')
+  write('!vault/notes.log')
+
+  expect(await resolveLines('/!vault/')).toEqual(['!vault/notes.log'])
+})
+
+it('keeps excluded files out of a literal folder with a tracked subfolder', async () => {
+  write('.gitignore', '.env*\n')
+  write('apps/web/index.ts')
+  git('add', '.gitignore', 'apps/web/index.ts')
+  git('commit', '-qm', 'tracked subfolder')
+  write('apps/.env')
+  write('apps/web/.env')
+  write('apps/web/.env.production')
+
+  expect(await resolveLines('apps/')).toEqual([
+    'apps/.env',
+    'apps/web/.env',
+    'apps/web/.env.production'
+  ])
+  expect(await resolveLines('apps/', '**/.env*', '!.env.production')).toEqual([
+    '.envrc',
+    'apps/.env',
+    'apps/web/.env',
+    'svc-a/.envrc',
+    'svc-b/.envrc'
+  ])
+  expect(await resolveLines('apps/', '!.env.production')).toEqual(['apps/.env', 'apps/web/.env'])
+})
+
+it('keeps files in an excluded subfolder out of a literal folder', async () => {
+  write('.gitignore', 'secrets/*\n!secrets/keep\n')
+  write('secrets/keep')
+  write('secrets/d/tracked.txt')
+  git('add', '.gitignore', 'secrets/keep')
+  git('add', '-f', 'secrets/d/tracked.txt')
+  git('commit', '-qm', 'tracked secrets subfolder')
+  write('secrets/top')
+  write('secrets/d/k')
+
+  expect(await resolveLines('secrets/')).toEqual(['secrets/d/k', 'secrets/top'])
+  expect(await resolveLines('secrets/', '!/secrets/d/')).toEqual(['secrets/top'])
+})
+
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {
   const checkout = join(repo, '.agent', 'one')
   git('worktree', 'add', '-q', checkout, '--detach')

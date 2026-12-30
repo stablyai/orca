@@ -25,6 +25,18 @@ function parentPaths(path: string): string[] {
   return parents
 }
 
+function excludeArguments(patterns: readonly string[]): string[] {
+  return patterns.map((pattern) => `--exclude=${pattern}`)
+}
+
+function remainingArgumentChars(excludeArgs: readonly string[]): number {
+  return MAX_ARGUMENT_CHARS - excludeArgs.reduce((sum, arg) => sum + arg.length + 3, 0)
+}
+
+export function patternArgumentsFit(patterns: readonly string[]): boolean {
+  return remainingArgumentChars(excludeArguments(patterns)) >= 0
+}
+
 async function listUntracked(
   repoPath: string,
   args: string[],
@@ -299,8 +311,8 @@ export async function listWorktreeIncludePatternCandidates(
   literalPaths: readonly string[] = [],
   options: GitRuntimeOptions = {}
 ): Promise<string[]> {
-  const excludeArgs = patterns.map((pattern) => `--exclude=${pattern}`)
-  const budget = MAX_ARGUMENT_CHARS - excludeArgs.reduce((sum, arg) => sum + arg.length + 3, 0)
+  const excludeArgs = excludeArguments(patterns)
+  const budget = remainingArgumentChars(excludeArgs)
   if (budget < 0) {
     console.warn('[worktree-include] Skipping patterns: they are too long to pass to git')
     return []

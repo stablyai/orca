@@ -7,6 +7,7 @@ import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-conc
 import {
   expandAroundLinkedWorktrees,
   listWorktreeIncludePatternCandidates,
+  patternArgumentsFit,
   withoutLinkedWorktrees
 } from './worktree-include-patterns'
 import { getSafeRelativePath } from './worktree-symlink-detection'
@@ -137,7 +138,7 @@ async function resolveLiterals(
   // A folder line also covers the ignored files inside a folder Git does not ignore as a whole.
   const folderPatterns = existing
     .filter(({ relativePath, isDirectory }) => isDirectory && !ignored.has(relativePath))
-    .map(({ relativePath }) => `${escapeGitignoreGlob(relativePath)}/**`)
+    .map(({ relativePath }) => `/${escapeGitignoreGlob(relativePath)}/**`)
     .sort()
   try {
     return {
@@ -151,23 +152,35 @@ async function resolveLiterals(
   }
 }
 
-async function resolvePatterns(
+type PatternListing = { patterns: string[]; listedPaths: string[] }
+
+async function listPatternMatches(
   repoPath: string,
-  patterns: string[],
-  literalPaths: string[],
+  { patterns, listedPaths }: PatternListing,
   options: GitRuntimeOptions
 ): Promise<string[]> {
   if (!patterns.some((pattern) => !pattern.startsWith('!'))) {
     return []
   }
   try {
-    const matches = await listWorktreeIncludePatternCandidates(
-      repoPath,
-      patterns,
-      literalPaths,
-      options
-    )
-    const candidates = matches
+    return await listWorktreeIncludePatternCandidates(repoPath, patterns, listedPaths, options)
+  } catch (error) {
+    // A bad pattern must not cost the user their literal entries.
+    console.warn(`[worktree-include] Failed to match ${WORKTREE_INCLUDE_FILE} patterns:`, error)
+    return []
+  }
+}
+
+async function resolvePatterns(
+  repoPath: string,
+  listings: readonly PatternListing[],
+  options: GitRuntimeOptions
+): Promise<string[]> {
+  try {
+    const matches = (
+      await Promise.all(listings.map((listing) => listPatternMatches(repoPath, listing, options)))
+    ).flat()
+    const candidates = [...new Set(matches)]
       // The copier normalizes names, which would point it at a different file.
       .filter((path) => {
         const safePath = getSafeRelativePath(path, { preserveEdgeSpaces: true })
@@ -192,6 +205,35 @@ async function resolvePatterns(
   }
 }
 
+async function listExcludedPaths(
+  repoPath: string,
+  patterns: readonly string[],
+  options: GitRuntimeOptions
+): Promise<string[] | null> {
+  const negations = patterns
+    .filter((pattern) => pattern.startsWith('!'))
+    .map((pattern) => pattern.slice(1))
+    .filter(Boolean)
+  if (negations.length === 0) {
+    return []
+  }
+  if (!patternArgumentsFit(negations)) {
+    console.warn(
+      `[worktree-include] Skipping literal folder contents: excluded ${WORKTREE_INCLUDE_FILE} patterns are too long to pass to git`
+    )
+    return null
+  }
+  try {
+    return await listWorktreeIncludePatternCandidates(repoPath, negations, [], options)
+  } catch (error) {
+    console.warn(
+      `[worktree-include] Failed to list excluded ${WORKTREE_INCLUDE_FILE} paths:`,
+      error
+    )
+    return null
+  }
+}
+
 /** Copy only existing, gitignored paths; failures return [] so inclusion cannot block creation. */
 export async function resolveWorktreeIncludePaths(
   repoPath: string,
@@ -209,12 +251,18 @@ export async function resolveWorktreeIncludePaths(
       literals,
       options
     )
-    const patternPaths = await resolvePatterns(
-      repoPath,
-      [...folderPatterns, ...patterns],
-      literalPaths,
-      options
-    )
+    const listings: PatternListing[] = []
+    if (folderPatterns.length > 0) {
+      const excludedPaths = await listExcludedPaths(repoPath, patterns, options)
+      if (excludedPaths !== null) {
+        listings.push({
+          patterns: folderPatterns,
+          listedPaths: [...literalPaths, ...excludedPaths]
+        })
+      }
+    }
+    listings.push({ patterns, listedPaths: literalPaths })
+    const patternPaths = await resolvePatterns(repoPath, listings, options)
     // Literal entries go first so a broad pattern cannot use up their copy budget.
     return [...literalPaths, ...patternPaths]
   } catch (error) {
