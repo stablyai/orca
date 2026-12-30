@@ -3,6 +3,7 @@
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -15,6 +16,7 @@ import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
+import type { BotItemsSearchResult } from '../../../../../shared/bots/bot-items-search'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
 import type { BotNeedsYouAsks } from '../BotNeedsYouSection'
 import type { BotHostReadState } from '../use-bot-host-read'
@@ -44,7 +46,8 @@ export function BotItemsSection({
   focusFallback,
   scroller,
   personMark = null,
-  teammate = null
+  teammate = null,
+  search = null
 }: {
   bot: Bot
   list: BotItemsShownList
@@ -68,14 +71,25 @@ export function BotItemsSection({
   personMark?: ((item: BotItem) => string | null) | null
   /** The teammate whose items the list shows, by name. */
   teammate?: string | null
+  /** Active search state when filtering loaded items by title or number. */
+  search?: {
+    query: string
+    result: BotItemsSearchResult | null
+    enterTargetUid?: string | null
+    onClear: () => void
+  } | null
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, shown, staleDays } = list
   // Rows wait for the seen mark as the tab opened, so none flashes as changed.
   const read = seenEventId === null ? null : list.read
-  const groups = read ? list.groups : NO_GROUPS
+  const searchResult = search?.result ?? null
+  const searching = searchResult !== null
+  const groups = read ? (searchResult?.groups ?? list.groups) : NO_GROUPS
   const filtered = isBotItemFilterOn(filter)
   const asking = asks.needs.length + asks.stoppedForSignIn.length > 0
+  const activeAsks = asking ? asks : undefined
+  const openItem = useLatestHandler(onOpen)
   // Every message here speaks for items only; the asks above it stand on their own.
   const itemsNote = (): React.ReactNode => {
     if (!read) {
@@ -85,6 +99,23 @@ export function BotItemsSection({
         // Needs you shows only for counted asks; runs a sign-in stopped, alone, leave it out.
         <BotItemsLoading afterAsks={asks.needs.length > 0} />
       )
+    }
+    if (searching) {
+      return searchResult.matches.size === 0 ? (
+        <div
+          role="status"
+          className="flex flex-col items-center gap-2 px-6 py-10 text-center text-xs text-muted-foreground"
+        >
+          <span className="max-w-full break-words">
+            {t('bots.items.search.noMatches', 'No items match “{{query}}”.', {
+              query: search!.query.trim()
+            })}
+          </span>
+          <Button variant="outline" size="xs" onClick={search!.onClear}>
+            {t('bots.search.clear', 'Clear search')}
+          </Button>
+        </div>
+      ) : null
     }
     if (items.length === 0 && teammate) {
       return (
@@ -131,6 +162,7 @@ export function BotItemsSection({
   const allClear =
     read !== null &&
     items.length > 0 &&
+    !searching &&
     !asking &&
     !filtered &&
     !bot.paused &&
@@ -150,12 +182,15 @@ export function BotItemsSection({
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
-        onOpen={onOpen}
-        asks={asks}
+        onOpen={openItem}
+        asks={activeAsks}
         offline={offline}
         focusFallback={focusFallback}
         scroller={scroller}
         personMark={personMark}
+        searchMatches={searchResult?.matches ?? null}
+        enterTargetUid={search?.enterTargetUid ?? null}
+        numberItems={shown}
       />
       {itemsNote()}
     </>

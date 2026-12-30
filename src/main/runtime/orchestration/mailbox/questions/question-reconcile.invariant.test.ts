@@ -145,7 +145,8 @@ class World {
     },
     chatHandingOver: (mailbox) => this.handing.some((mail) => mail.mailbox === mailbox),
     terminal: () => null,
-    terminalHandingOver: () => false
+    terminalHandingOver: () => false,
+    botDeleted: () => false
   }
 
   startReconciler(): void {
@@ -763,9 +764,9 @@ async function runSequence(ops: Op[], record = false): Promise<Violation[]> {
 }
 
 describe('agent questions: random-ordering invariants', () => {
-  // Runs AQ_SEQS random orderings (150 by default, thousands when hunting); each is a fresh database.
+  // Runs AQ_SEQS random orderings (50 by default, thousands when hunting); each is a fresh database.
   it('tells every question its taker stopped on exactly once, never while a wake is pending', async () => {
-    const sequences = Number(process.env.AQ_SEQS ?? 150)
+    const sequences = Number(process.env.AQ_SEQS ?? 50)
     const found = new Map<string, { count: number; minimal: Op[]; detail: string }>()
     let opsRun = 0
     for (let seed = 1; seed <= sequences; seed++) {

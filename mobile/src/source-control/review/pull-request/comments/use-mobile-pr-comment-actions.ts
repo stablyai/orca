@@ -190,6 +190,48 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     [prRepo, run]
   )
 
+  const isReplyBusy = useCallback(
+    (commentId: number) => busyKeys.has(replyKey(commentId)),
+    [busyKeys]
+  )
+  const isResolveBusy = useCallback(
+    (threadId: string) => busyKeys.has(resolveKey(threadId)),
+    [busyKeys]
+  )
+  const isEditBusy = useCallback(
+    (commentId: number) => busyKeys.has(editKey(commentId)),
+    [busyKeys]
+  )
+  const isDeleteBusy = useCallback(
+    (commentId: number) => busyKeys.has(deleteKey(commentId)),
+    [busyKeys]
+  )
+  // The object returned below is new on every render, so rows take this one.
+  const threadActions = useMemo(
+    () => ({
+      reply,
+      toggleResolve,
+      editComment,
+      deleteComment,
+      isReplyBusy,
+      isResolveBusy,
+      isEditBusy,
+      isDeleteBusy,
+      draftKey
+    }),
+    [
+      reply,
+      toggleResolve,
+      editComment,
+      deleteComment,
+      isReplyBusy,
+      isResolveBusy,
+      isEditBusy,
+      isDeleteBusy,
+      draftKey
+    ]
+  )
+
   return {
     ready,
     hasPendingWrites: useCallback(() => inFlightRef.current.size > 0, []),
@@ -198,23 +240,11 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
         ? error
         : t('session.usePrCommentActions.actionFailed', 'Comment action failed'),
     clearError: useCallback(() => setError(null), []),
-    isReplyBusy: useCallback((commentId: number) => busyKeys.has(replyKey(commentId)), [busyKeys]),
-    isResolveBusy: useCallback(
-      (threadId: string) => busyKeys.has(resolveKey(threadId)),
-      [busyKeys]
-    ),
-    isEditBusy: useCallback((commentId: number) => busyKeys.has(editKey(commentId)), [busyKeys]),
-    isDeleteBusy: useCallback(
-      (commentId: number) => busyKeys.has(deleteKey(commentId)),
-      [busyKeys]
-    ),
     isRootBusy: busyKeys.has(ROOT_KEY),
     draftKey,
-    reply,
-    toggleResolve,
     addRootComment,
-    editComment,
-    deleteComment
+    toggleResolve,
+    threadActions
   }
 }
 
@@ -226,23 +256,9 @@ export function usePrThreadActions(
   prRepo: GitHubPrRepoSlug | null | undefined,
   provider: PrSidebarProvider = 'github'
 ): PrThreadActions | undefined {
+  const threadActions = actions?.threadActions
   return useMemo<PrThreadActions | undefined>(
-    () =>
-      actions
-        ? {
-            provider,
-            reply: actions.reply,
-            toggleResolve: actions.toggleResolve,
-            editComment: actions.editComment,
-            deleteComment: actions.deleteComment,
-            isReplyBusy: actions.isReplyBusy,
-            isResolveBusy: actions.isResolveBusy,
-            isEditBusy: actions.isEditBusy,
-            isDeleteBusy: actions.isDeleteBusy,
-            draftKey: actions.draftKey,
-            prRepo: prRepo ?? null
-          }
-        : undefined,
-    [actions, prRepo, provider]
+    () => threadActions && { ...threadActions, provider, prRepo: prRepo ?? null },
+    [threadActions, prRepo, provider]
   )
 }

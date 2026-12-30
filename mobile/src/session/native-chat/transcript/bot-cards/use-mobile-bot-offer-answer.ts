@@ -1,6 +1,7 @@
 // An offer card's answer, kept on its bot as on the desktop: Not now (which tells the bot Dismiss) or
 // the card's own action, claimed on the host first so a second device or press sends nothing.
 import { useContext, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
 import {
   answerBotOffer,
@@ -8,8 +9,8 @@ import {
   type BotOfferAnswer
 } from '../../../../../../src/shared/bots/bot-offer-answers'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import { botUpdate } from '../../../../bots/bot-sheet-operations'
-import { publishHostBot, useHostBotById } from '../../../../bots/host-bot-store'
+import { botUpdate } from '../../../../bots/core/bot-sheet-operations'
+import { publishHostBot, useHostBotById } from '../../../../bots/core/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
@@ -36,6 +37,7 @@ export type MobileBotOfferAnswer = {
 export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBotOfferAnswer {
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
+  const queryClient = useQueryClient()
   const card = useContext(MobileBotCardSendContext)
   const takesCardAnswers = useRouteCapability(BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY)
   const bot = useHostBotById(botId)
@@ -61,7 +63,8 @@ export function useMobileBotOfferAnswer(botId: string, cardId: string): MobileBo
         publishHostBot(
           host.hostKey,
           botUpdate.interpret(await botUpdate.request(client, { botId, updates: { offerAnswer } }))
-            .bot
+            .bot,
+          queryClient
         ),
       send: async () => (await mobileBotOfferTell(card, cardAnswer, text)) === true,
       deliveryUnknown: isRpcDeliveryUnknown

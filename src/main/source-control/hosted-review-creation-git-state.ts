@@ -19,7 +19,10 @@ import {
 } from '../git/source-control/status/porcelain-v1-records'
 import { resolveDefaultBaseRefViaExec } from '../../shared/git/refs/git-default-base-ref'
 import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
-import { findExistingWorktreeSymlinkPaths } from '../git/worktrees/content-paths/worktree-symlink-detection'
+import {
+  findExistingWorktreeSymlinkPaths,
+  getSafeRelativePath
+} from '../git/worktrees/content-paths/worktree-symlink-detection'
 import { isAtOrInsideLink } from '../../shared/git/paths/git-shared-link-rows'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
@@ -27,6 +30,7 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
+import { iterateLines } from '../../shared/text/line-iteration'
 
 export function stripRefPrefix(ref: string): string {
   return normalizeHostedReviewHeadRef(ref)
@@ -47,24 +51,6 @@ type HostedReviewGitRun = (
   options?: HostedReviewGitRunOptions
 ) => Promise<{ stdout: string }>
 
-function* iterateGitOutputLines(output: string): Generator<string> {
-  let lineStart = 0
-  for (let index = 0; index < output.length; index++) {
-    const code = output.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      continue
-    }
-    yield output.slice(lineStart, index)
-    if (code === 13 && output.charCodeAt(index + 1) === 10) {
-      index++
-    }
-    lineStart = index + 1
-  }
-  if (lineStart <= output.length) {
-    yield output.slice(lineStart)
-  }
-}
-
 function parseSuffixRemoteRefs(
   output: string,
   base: string,
@@ -72,7 +58,7 @@ function parseSuffixRemoteRefs(
   allowRemoteShorthand: boolean
 ): string[] {
   const refs = new Set<string>()
-  for (const line of iterateGitOutputLines(output)) {
+  for (const line of iterateLines(output)) {
     const separator = line.indexOf(' ')
     if (separator === -1) {
       continue
@@ -289,15 +275,27 @@ async function anyRecordIsUserDirt(
   records: readonly PorcelainV1Record[],
   options: HostedReviewExecutionOptions
 ): Promise<boolean> {
-  const sharedLinkPaths = options.sharedLinkPaths ?? []
-  if (sharedLinkPaths.length === 0 || !records.some((record) => record.xy === '??')) {
+  const links = options.sharedLinks
+  if (!links?.paths.length || records.some((record) => record.xy !== '??')) {
     return true
   }
-  // Exclude configured real symlinks only; translate guest paths before lstat or Orca-owned WSL links look like user dirt.
-  const sharedLinks = await findExistingWorktreeSymlinkPaths(worktreePath, sharedLinkPaths, {
-    wslDistro: getHostedReviewLocalGitOptions(options).wslDistro
+  // Tracked or ignored links are absent from these rows and must not invalidate a clean sibling.
+  const untracked = new Set<string>()
+  for (const { path } of records) {
+    untracked.add(path)
+    for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
+      untracked.add(path.slice(0, i))
+    }
+  }
+  const candidates = links.paths.filter((path) => {
+    const safe = getSafeRelativePath(path)
+    return safe.safe && untracked.has(safe.rel)
   })
-  return records.some((record) => record.xy !== '??' || !isAtOrInsideLink(record.path, sharedLinks))
+  const sharedLinks = await findExistingWorktreeSymlinkPaths(worktreePath, candidates, {
+    wslDistro: getHostedReviewLocalGitOptions(options).wslDistro,
+    removalRepo: { path: links.repoPath }
+  }).catch(() => [])
+  return records.some((record) => !isAtOrInsideLink(record.path, sharedLinks))
 }
 
 export async function getHostedReviewUpstreamStatus(

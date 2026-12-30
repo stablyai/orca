@@ -11,6 +11,7 @@ import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel
 import { EphemeralVmRecipeRow } from './EphemeralVmRecipeRow'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { EPHEMERAL_VMS_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -80,12 +81,11 @@ export function EphemeralVmsPane(): React.JSX.Element {
     } catch (error) {
       if (mountedRef.current && generation === refreshGenerationRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.settings.EphemeralVmsPane.loadError',
-                'Could not load recipes.'
-              )
+          readIpcErrorDetail(error) ??
+            translate(
+              'auto.components.settings.EphemeralVmsPane.loadError',
+              'Could not load recipes.'
+            )
         )
       }
     } finally {

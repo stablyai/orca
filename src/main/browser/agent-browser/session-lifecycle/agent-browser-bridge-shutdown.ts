@@ -28,7 +28,8 @@ export abstract class AgentBrowserBridgeShutdown extends AgentBrowserBridgeLifec
       AGENT_BROWSER_CLEANUP_CONCURRENCY,
       (sessionName) => this.destroySession(sessionName, options)
     )
-    this.pendingInterceptRestore.clear()
+    this.pageInterceptPatterns.clear()
+    this.unconfirmedDisables.clear()
   }
 }
 

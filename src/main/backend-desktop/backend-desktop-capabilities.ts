@@ -255,6 +255,7 @@ export type BackendChildMessage = {
   capabilities?: string[]
   incarnation?: string
   stage?: string
+  errorCode?: string
 }
 
 export function isBackendReadyMessage(

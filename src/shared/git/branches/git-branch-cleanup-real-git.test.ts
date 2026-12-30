@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -205,48 +204,6 @@ describe('branch cleanup with real Git', () => {
     await expect(proveWithoutMergeTree()).resolves.toBe(landed)
   })
 
-  it('deletes a picked branch whose target added the missing final newline first', async () => {
-    await commitFile('lines.txt', tenLines.join('\n'), 'lines')
-    await git(remote, ['checkout', '-qb', 'feature'])
-    await commitFile('lines.txt', edit({ 6: 'feature' }).join('\n'), 'feature')
-    await git(remote, ['checkout', '-q', 'main'])
-    await commitLines(tenLines, 'main final newline')
-    await pick('feature')
-
-    await expect(proveWithoutMergeTree()).resolves.toBe(true)
-  })
-
-  it('deletes a picked lockfile-sized branch whose lockfile main edited afterwards', async () => {
-    const lockfile = (versionAt: (at: number) => string) =>
-      `${Array.from({ length: 2060 }, (_, at) => {
-        const integrity = createHash('sha512')
-          .update(`${at}@${versionAt(at)}`)
-          .digest('base64')
-        return `  /package-${at}@${versionAt(at)}:\n    resolution: {integrity: sha512-${integrity}}\n    dev: false`
-      }).join('\n')}\n`
-    await commitFile(
-      'pnpm-lock.yaml',
-      lockfile(() => '1.0.0'),
-      'lockfile'
-    )
-    await git(remote, ['checkout', '-qb', 'feature'])
-    await commitFile(
-      'pnpm-lock.yaml',
-      lockfile(() => '1.1.0'),
-      'bump every package'
-    )
-    await git(remote, ['checkout', '-q', 'main'])
-    await commit(remote, 'main-only')
-    await pick('feature')
-    await commitFile(
-      'pnpm-lock.yaml',
-      lockfile((at) => (at === 7 ? '2.0.0' : '1.1.0')),
-      'main bumps one package'
-    )
-
-    await expect(proveWithoutMergeTree()).resolves.toBe(true)
-  })
-
   it('keeps a branch whose only match differs by a space when merge-tree is available', async () => {
     await commitLines(tenLines, 'lines')
     await git(remote, ['checkout', '-qb', 'feature'])
@@ -330,36 +287,6 @@ describe('branch cleanup with real Git', () => {
     ).resolves.toBe(false)
   })
 
-  it('proves a squash of new and edited files after main adds a sibling', async () => {
-    await mkdir(join(remote, 'dir'))
-    await commit(remote, 'dir/edited')
-    await git(remote, ['checkout', '-qb', 'feature'])
-    await writeFile(join(remote, 'dir/edited'), 'feature')
-    await commit(remote, 'dir/added')
-    await git(remote, ['commit', '-qam', 'feature edit'])
-    await git(remote, ['checkout', '-q', 'main'])
-    await git(remote, ['merge', '-q', '--squash', 'feature'])
-    await git(remote, ['commit', '-qm', 'squash feature'])
-    await commit(remote, 'dir/main-only')
-    const capabilities = new GitCapabilityCache()
-    capabilities.rememberSupported('merge-tree-write-tree')
-    let readWitness = false
-    const runGitWithWitness: GitBranchCleanupExec = (args, options) => {
-      readWitness ||= args[0] === 'ls-tree'
-      return runGit(args, options)
-    }
-
-    await expect(
-      branchHasNoUnmergedChangesOnAnyTarget(
-        runGitWithWitness,
-        'feature',
-        ['refs/heads/main'],
-        capabilities
-      )
-    ).resolves.toBe(true)
-    expect(readWitness).toBe(true)
-  })
-
   it.each([
     ['proves a squash-merged branch that merged main and whose lines main rewrote', true],
     ['preserves the same branch when main never squashed it', false]
@@ -395,6 +322,58 @@ describe('branch cleanup with real Git', () => {
         new GitCapabilityCache()
       )
     ).resolves.toBe(squashed)
+  })
+
+  it('preserves an undo even when its net patch already landed and the target rewrote the undone line', async () => {
+    await commitLines(tenLines, 'base lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(edit({ 1: 'work' }), 'work')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commit(remote, 'upstream')
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['merge', '-q', '--no-edit', 'main'])
+    await commitLines(edit({ 1: 'work', 6: 'debug' }), 'debug')
+    await git(remote, ['checkout', '-q', 'main'])
+    await pick('feature~2')
+    await pick('feature')
+    await commitLines(edit({ 1: 'work', 6: 'rewrite' }), 'rewrite')
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['revert', '--no-edit', 'HEAD'])
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
+  })
+
+  it('keeps a partial undo on a path renamed upstream before the squash', async () => {
+    const path = 'renamed[1].txt'
+    await commitLines(tenLines, 'base lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(edit({ 1: 'work', 6: 'debug' }), 'feature')
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['mv', 'lines.txt', path])
+    await git(remote, ['commit', '-qm', 'rename'])
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['merge', '-q', '--no-edit', 'main'])
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'squashed'])
+    await git(remote, ['checkout', '-q', 'feature'])
+    await commitFile(path, `${edit({ 1: 'work' }).join('\n')}\n`, 'remove debug')
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(false)
   })
 
   it('keeps a branch whose merge commit adds a file when the merge count cannot be read', async () => {

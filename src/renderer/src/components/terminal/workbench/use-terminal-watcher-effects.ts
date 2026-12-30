@@ -93,12 +93,11 @@ export function useTerminalWatcherEffects(controller: TerminalColdActivationCont
     }
     if (previous) {
       if (
-        previous.activeTabId !== activeTabId ||
-        previous.backgroundMountRevision !== backgroundMountRevision
+        (previous.activeTabId !== activeTabId ||
+          previous.backgroundMountRevision !== backgroundMountRevision) &&
+        renderedActiveWorktreeId
       ) {
-        if (renderedActiveWorktreeId) {
-          dirty.add(renderedActiveWorktreeId)
-        }
+        dirty.add(renderedActiveWorktreeId)
       }
       if (
         previous.activeView !== activeView ||

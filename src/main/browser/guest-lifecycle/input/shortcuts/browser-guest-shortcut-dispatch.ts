@@ -15,7 +15,10 @@ import {
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord
 } from './browser-guest-tab-shortcut'
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition
+} from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
 export type ShouldForwardDictationShortcut = () => boolean
 export type IsMobileEmulatorEnabled = () => boolean
@@ -78,6 +81,14 @@ export function forwardGuestShortcutInput(
     }
     return pageChord
   }
+  // Replay in the renderer for plugin bindings, after the page and its grab shortcut get priority.
+  const replayRightSidebar =
+    page &&
+    action?.type === 'toggleRightSidebar' &&
+    matchPageChord() === null &&
+    !textInputOwnsComposition(input) &&
+    !shortcutProducesText(input, process.platform) &&
+    !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
   // An IME composition keeps the key, as in the main window.
   const forwardsDictation =
     action?.type === 'dictationKeyDown' &&
@@ -134,6 +145,7 @@ export function forwardGuestShortcutInput(
   if (input.isAutoRepeat) {
     if (
       forwardsDictation ||
+      replayRightSidebar ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
       // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
@@ -223,7 +235,6 @@ export function forwardGuestShortcutInput(
     // Why: Orca takes Mod+B over page shortcuts, as it does in terminals and editors.
     renderer.send('ui:toggleLeftSidebar')
   } else if (!page && action?.type === 'toggleRightSidebar') {
-    // Why: a browser page keeps Mod+L for its address bar.
     renderer.send('ui:toggleRightSidebar')
   } else if (action?.type === 'toggleWorktreePalette') {
     renderer.send('ui:toggleWorktreePalette')
@@ -261,6 +272,7 @@ export function forwardGuestShortcutInput(
     }
     renderer.send('ui:dictationKeyDown')
   } else if (
+    replayRightSidebar ||
     matchesPlugins ||
     matchesGuestTabShortcut(
       input,

@@ -5,7 +5,7 @@ import type { AppState } from '@/store/types'
  * requires both the experimental Activity Center and experimental App rail settings.
  */
 export function selectActivityInboxEnabled(
-  state: Pick<AppState, 'settings'> & Partial<Pick<AppState, 'appRailIntroStage'>>
+  state: Pick<AppState, 'settings' | 'appRailIntroStage'>
 ): boolean {
   // The intro previews the rail and its inbox together.
   if (state.appRailIntroStage === 'preview') {

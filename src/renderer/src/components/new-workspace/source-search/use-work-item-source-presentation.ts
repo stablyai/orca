@@ -135,7 +135,8 @@ export function useWorkItemSourcePresentation(
       githubUrlIntent,
       gitlabUrlIntent,
       mode,
-      resultLimit: RESULT_LIMIT,
+      // A Jira number search returns key matches plus text matches, each up to RESULT_LIMIT.
+      resultLimit: mode === 'jira' ? RESULT_LIMIT * 2 : RESULT_LIMIT,
       value
     })
     return foundation.typedTextEnabled
@@ -242,7 +243,12 @@ export function useWorkItemSourcePresentation(
     linearLoading && (!linearUrlIntentOwnsInput || showLinearUrlLoadingFeedback)
   const loading = jiraSource.intent
     ? jiraSource.loading
-    : githubLoading || gitlabLoading || branchesLoading || visibleLinearLoading || jiraLoading
+    : githubLoading ||
+      gitlabLoading ||
+      branchesLoading ||
+      visibleLinearLoading ||
+      jiraLoading ||
+      (mode === 'jira' && !foundation.disabled && !foundation.jiraConnection.loaded)
   // Why: only spin on first load, not refreshes with retained rows.
   const showSearchSpinner = loading && searchResultRows.length === 0
   const ActiveInputIcon =

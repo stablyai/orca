@@ -9,7 +9,7 @@ import {
   waitForConnectorTrip
 } from './bot-connector-host-calls'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
-import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/components/bots/bot-host-copy'
+import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
 import type { BotRef } from './bot-hosts'
 import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
 import { openConnectorPageIn } from './connector-page-browser-open'

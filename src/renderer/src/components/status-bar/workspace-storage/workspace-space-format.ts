@@ -106,6 +106,9 @@ export function getWorkspaceSpaceBranchLabel(
   worktree: WorkspaceSpaceWorktree,
   t: Translate = translate
 ): string {
+  if (worktree.isFolder) {
+    return t('workspaceSpace.folder', 'folder')
+  }
   const branch = worktree.branch.replace(/^refs\/heads\//, '').trim()
   return (
     branch ||

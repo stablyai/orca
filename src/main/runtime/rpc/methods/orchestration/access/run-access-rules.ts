@@ -89,7 +89,7 @@ export function taskUpdateAccess(
   const reporter = resolveWorkerReporterIdentity(input.ctx.runtime, db, {
     from,
     authority: input.ctx.orchestrationCompatibilityCallerAuthority,
-    hasSessionCaller: Boolean(input.ctx.orchestrationCaller),
+    sessionCaller: input.ctx.orchestrationCaller,
     evidence: input.ctx.orchestrationCompatibilityEvidence,
     candidateDispatchId: undefined
   })

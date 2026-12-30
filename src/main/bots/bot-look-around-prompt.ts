@@ -7,7 +7,7 @@ import { fenceQuotedText, quotedFor } from '../../shared/quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'
 import { BOT_ACTIVE_WORK, type BotIdleItem } from './bot-active-work'
-import { BOT_ORCA_CLI } from './bot-preamble'
+import { BOT_ORCA_CLI } from './bot-orca-cli-command'
 import type { lookHistory, LookHistoryEntry } from './bot-look-around-state'
 
 const DEFAULT_FOCUS =
@@ -63,14 +63,15 @@ export const LOOK_AROUND_PROMPT_OPENING = 'Look around: find what is waiting on 
 export function lookAroundPrompt(input: {
   focus: string
   history: ReturnType<typeof lookHistory>
+  cliCommand?: string
 }): string {
-  const cli = BOT_ORCA_CLI
+  const cli = input.cliCommand ?? BOT_ORCA_CLI
   return [
     `${LOOK_AROUND_PROMPT_OPENING} and suggest up to ${SUGGESTION_LIMITS.perRun} next steps for their Suggestions list.`,
     '',
     'Orca started this background run. This run only reads. Read files, run read-only commands (`gh pr view|list|checks|diff`, `gh issue|run view|list`, `git log|show|diff|status|rev-parse|ls-files`, ' +
       `\`${cli} bot connectors|list|chats\`, \`${cli} bot item list|show\`, \`${cli} bot work list\`, \`${cli} slack find|read|check\`, \`${cli} linear issue|search|list-issues\`, \`${cli} automations list|show\`, \`${cli} repo list\`, \`${cli} worktree ps\`), and suggest. ` +
-      'You may chain reads with `;`, `&&` or `||` and end one with `2>&1`; pipes, `$(...)` and other redirects are refused. Anything else is refused; do not retry it, suggest it instead. Do not edit MEMORY.md or any other file.',
+      'Put the subcommand first (`git -C` and `cd` are refused). You may chain reads with `;`, `&&` or `||` and end one with `2>&1`; pipes, `$(...)` and other redirects are refused. Anything else is refused; do not retry it, suggest it instead. Do not edit MEMORY.md or any other file.',
     ...(process.platform === 'win32'
       ? [
           `${windowsSandboxCliEscalationRule(cli, `\`${cli} bot suggest\``)} Escalation is approved only for these reads and \`${cli} bot suggest\`.`

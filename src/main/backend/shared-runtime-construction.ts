@@ -3,7 +3,7 @@ import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { toAgentStatusIpcPayload } from '../agent-hooks/server/server-status-identity'
 import { agentHookRuntimeDeps } from '../agent-hooks/runtime/agent-hook-runtime-deps'
-import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../providers/pty/registry'
 import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -183,7 +183,7 @@ export function configureSharedCloudServices(
   options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
   const { userDataPath, isPackaged, getSettings } = options
-  runtime.setArtifactService(
+  runtime.artifacts.setService(
     new ArtifactCloudService(
       userDataPath,
       () => isArtifactSharingEnabled(getSettings()),

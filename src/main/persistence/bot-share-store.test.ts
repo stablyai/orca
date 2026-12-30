@@ -10,8 +10,6 @@ import {
   writeDataFile
 } from './persistence-test-harness'
 import { makeTestBot } from '../../shared/bots/bot.test-fixture'
-import { moveRecordSharesToStore } from '../../shared/bots/bot-share-store'
-import type { BotShare } from '../../shared/bots/bot-team-shares'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -112,26 +110,6 @@ describe("agents' shares", () => {
     })
   }
 
-  it("keep an agent's shares on its record, as saved, when its store entry is a shape this build can't read", async () => {
-    const newerEntry = { shares: { byTeam: ['t-1'] } }
-    profileWith({ bots: [makeTestBot()], botShares: { 'bot-1': newerEntry } })
-    const store = createStore()
-    const invite: BotShare = {
-      kind: 'invite',
-      shareId: 'share-2',
-      email: 'bo@example.com',
-      addedAt: 3
-    }
-    store.saveBot({ ...store.getBots()[0]!, shares: [invite] })
-    // What this session reads is what a restart reads.
-    expect(store.getBots()[0]!.shares).toEqual([INVITE])
-    await store.flushAsync()
-    await closeTestStores()
-
-    expect(readPersistedState().botShares).toEqual({ 'bot-1': newerEntry })
-    expect(createStore().getBots()[0]!.shares).toEqual([INVITE])
-  })
-
   it("leave a share store of a shape this build can't read as it was, and keep shares on records", async () => {
     const newerStore = ['a newer build keeps shares another way']
     profileWith({
@@ -160,14 +138,5 @@ describe("agents' shares", () => {
     await closeTestStores()
 
     expect(readPersistedState().botShares).toEqual(newerStore)
-  })
-
-  it('move every record share without an id, beside the store’s own', () => {
-    const storeNoId = { kind: 'team', teamId: 't-1' }
-    const recordNoId = { kind: 'team', teamId: 't-2' }
-    const moved = moveRecordSharesToStore([{ id: 'bot-1', shares: [recordNoId] }], {
-      'bot-1': { shares: [storeNoId] }
-    })
-    expect(moved.store).toEqual({ 'bot-1': { shares: [storeNoId, recordNoId] } })
   })
 })

@@ -7,7 +7,6 @@ type QuickSubmitSourcePreparationInput = Pick<
   | 'compareBaseRef'
   | 'disabledTuiAgents'
   | 'effectiveLinkedPR'
-  | 'decisions'
   | 'fallbackCreatureName'
   | 'lastAutoNameRef'
   | 'linkedGitLabMR'
@@ -23,6 +22,7 @@ import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
+import { isExplicitWorkspaceNameInput, resolveSmartGitHubCreateNames } from '../composer-decisions'
 
 export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparationInput) {
   const {
@@ -31,7 +31,6 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
     compareBaseRef,
     disabledTuiAgents,
     effectiveLinkedPR,
-    decisions,
     fallbackCreatureName,
     lastAutoNameRef,
     linkedGitLabMR,
@@ -40,7 +39,6 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
     parsedLinkedIssueNumber,
     pushTarget
   } = input
-  const { isExplicitWorkspaceNameInput, resolveSmartGitHubCreateNames } = decisions
 
   const prepareQuickSubmitSource = useCallback(
     (
@@ -154,11 +152,9 @@ export function useQuickSubmitSourcePreparation(input: QuickSubmitSourcePreparat
       effectiveLinkedPR,
       fallbackCreatureName,
       linkedGitLabMR,
-      isExplicitWorkspaceNameInput,
       linkedWorkItem,
       name,
       parsedLinkedIssueNumber,
-      resolveSmartGitHubCreateNames,
       pushTarget,
       compareBaseRef,
       lastAutoNameRef

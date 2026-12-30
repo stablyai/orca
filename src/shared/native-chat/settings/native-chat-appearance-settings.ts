@@ -1,4 +1,6 @@
+import type { NativeChatSendShortcut } from '../input/composer/native-chat-send-shortcut'
 import type { NativeChatProviderChoices } from './native-chat-providers'
+import type { PromptSuggestionPredictorConfig } from '../prompt-suggestions/prompt-suggestion-predictor-config'
 
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
@@ -33,19 +35,27 @@ export type NativeChatGlobalSettings = {
   nativeChatProviders?: NativeChatProviderChoices
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
   nativeChatScrollToLatestOnSend?: boolean
+  /** With `mod-enter` or `shift-enter`, that chord sends and Enter adds a line. Absent means `enter`. */
+  nativeChatSendShortcut?: NativeChatSendShortcut
   /** The changed-files card under each turn that edited files. Absent means on. */
   nativeChatTurnDiffSummary?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */
   nativeChatCiResultLines?: boolean
+  /** Bare `#123` in chat text links to the project's GitHub repo. Absent means on. */
+  nativeChatLinkBareGitHubReferences?: boolean
   /** A "New" line above what arrived while the reader was away. Absent follows the default below. */
   nativeChatMarkNewMessages?: boolean
   /** Markdown styled as it is typed in the chat composer; the text sent is unchanged. Absent means on. */
   nativeChatComposerMarkdown?: boolean
   /** The agent's suggested next prompt in an empty composer. Absent means on. */
   nativeChatPromptSuggestions?: boolean
+  /** Opt-in sidecar next-prompt suggestions for ACP and other agents without native predictions. Absent means off. */
+  nativeChatPromptSuggestionsFallback?: boolean
+  /** Which connected CLI predictor generates sidecar next-prompt suggestions (`auto` or explicit agent/model). */
+  nativeChatPromptSuggestionPredictor?: PromptSuggestionPredictorConfig
   /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
   nativeChatComposerDetails?: boolean
-  /** The chat header's Continue in terminal button; off for new profiles, on for older ones. */
+  /** The chat header's Open a copy in terminal button; off for new profiles, on for older ones. */
   nativeChatContinueInTerminalButton?: boolean
 }
 
@@ -78,6 +88,13 @@ export function nativeChatShowsCiResultLines(
   settings: { readonly nativeChatCiResultLines?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatCiResultLines !== false
+}
+
+/** Only explicit OFF leaves bare `#123` as text; `owner/repo#123` and URLs link either way. */
+export function nativeChatLinksBareGitHubReferences(
+  settings: { readonly nativeChatLinkBareGitHubReferences?: unknown } | null | undefined
+): boolean {
+  return settings?.nativeChatLinkBareGitHubReferences !== false
 }
 
 export const MIN_NATIVE_CHAT_FONT_SIZE = 12
@@ -211,9 +228,32 @@ export function resetNativeChatAppearanceSettings(
   )
 }
 
+export type NativeChatPromptSuggestionSettingsSlice = Pick<
+  NativeChatGlobalSettings,
+  | 'nativeChatPromptSuggestions'
+  | 'nativeChatPromptSuggestionsFallback'
+  | 'nativeChatPromptSuggestionPredictor'
+>
+
 /** Only explicit OFF stops this client asking for, and showing, suggested next prompts. */
 export function nativeChatShowsPromptSuggestions(
   settings: { readonly nativeChatPromptSuggestions?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatPromptSuggestions !== false
+}
+
+/** Opt-in sidecar suggestions require both the master switch and explicit opt-in. */
+export function nativeChatUsesSidecarPromptSuggestions(
+  settings:
+    | {
+        readonly nativeChatPromptSuggestions?: unknown
+        readonly nativeChatPromptSuggestionsFallback?: unknown
+      }
+    | null
+    | undefined
+): boolean {
+  return (
+    nativeChatShowsPromptSuggestions(settings) &&
+    settings?.nativeChatPromptSuggestionsFallback === true
+  )
 }

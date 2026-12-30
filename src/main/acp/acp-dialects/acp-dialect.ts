@@ -7,6 +7,7 @@ import type {
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
   AgentJournalThreadGoal,
   AgentJournalToolCallItem
@@ -18,8 +19,10 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
+import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -28,7 +31,6 @@ import type {
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
-  ClientCapabilities,
   CompactionUpdate,
   InitializeResponse,
   ModelInfo,
@@ -231,14 +233,18 @@ export type AcpListedChatModel = {
   thinking: 'true' | 'false'
 }
 
+type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpUpdateNormalization
+
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
-export type AcpDialect = AcpHiddenCommands & {
+export type AcpDialect = AcpDialectBase & {
   /** Session steering can join a prompt without cancelling it. */
   sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
+  /** Until its first model write, a new or loaded session can report another chat's last pick. */
+  pinInitialModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
   requiresModelWrite?: true
   /** An open that lists no models cannot run a prompt. */
@@ -279,7 +285,7 @@ export type AcpDialect = AcpHiddenCommands & {
   /** The used count omits the system prompt until the session's first model response, so it is
    *  held back until one completes. */
   usageAwaitsResponse?: true
-  /** An `in_progress` execute call still open when later planner output arrives in the same turn
+  /** An `in_progress` execute call still open when a later model step starts in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
   /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */
@@ -288,13 +294,13 @@ export type AcpDialect = AcpHiddenCommands & {
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */
   outdatedBelow?: { version: string; notice: AgentSessionHostStatusPresentation }
-  /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
-  normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** A diff with no old text is a file the call created; others also omit it for edits. */
   diffNullOldTextIsNewFile?: true
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */
   diffRepeatsCall?(call: AgentJournalToolCallItem, diffCount: number): boolean
   toolName?(update: ToolCallUpdate): string | undefined
+  /** The plan a permission request asks to approve; its card shows the plan instead of a tool call. */
+  planApproval?(toolCall: ToolCallUpdate): AgentJournalPlanApprovalSubject | undefined
   toolBackgroundTasks?(
     update: ToolCallUpdate,
     tool: AgentJournalToolCallItem,
@@ -337,8 +343,6 @@ export type AcpDialect = AcpHiddenCommands & {
   switchedEffort?: StructuredAgentSwitchedEffort
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */
   clampsUnlistedEffort?: true
-  /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
-  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | '_meta'>
   /** Requests that name no session; they belong to the chat's own. */
   sessionlessRequests?: readonly string[]
   /** Claimed permission requests are never auto-approved. */
@@ -377,10 +381,10 @@ export type AcpDialect = AcpHiddenCommands & {
   reopenRefusedKeepSession?(error: AcpAgentError): boolean
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
-  /** A prompt refused unrun because another turn is active; it is resent until accepted or cancelled. */
-  promptBusy?(error: AcpAgentError): boolean
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
+  /** Loading an external session must not raise its permission level. */
+  keepStricterAdoptedMode?: true
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
@@ -393,6 +397,9 @@ export type AcpDialect = AcpHiddenCommands & {
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
+  /** An agent may lack /compact and pass it to the model: a reported command list must name it, and
+   *  a text reply without a completion report leaves the compaction unconfirmed. */
+  compactCommandIsOptional?: true
   /** The agent's own command for /compact. */
   compactCommand?: string
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */

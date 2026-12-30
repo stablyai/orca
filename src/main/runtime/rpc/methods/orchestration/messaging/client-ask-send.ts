@@ -3,7 +3,7 @@ import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'

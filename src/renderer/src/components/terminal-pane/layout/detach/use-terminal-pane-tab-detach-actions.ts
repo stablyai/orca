@@ -1,40 +1,14 @@
 import { useCallback } from 'react'
-import type { PaneExternalDropTarget } from '@/lib/pane-manager/pane-manager-types'
+import type { BeginExternalPaneDrag } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '../../../../store/index'
 import { detachTerminalPaneToTab, type TerminalPaneNewTabTarget } from './terminal-pane-tab-detach'
-import {
-  isTerminalTabStripDropTarget,
-  resolveTerminalTabStripDropTarget
-} from './terminal-tab-strip-drop-target'
+import { beginTerminalPaneTabDrag } from './terminal-pane-tab-drag'
 import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
 
 /** Moving a pane out to a new tab: by dragging it onto a tab strip, or for another client. */
 export function useTerminalPaneTabDetachActions(controller: TerminalPaneBindingController) {
   const { managerRef, paneCwdRef, paneTransportsRef, persistLayoutSnapshot, tabId, worktreeId } =
     controller
-  const resolveExternalPaneDropTarget = useCallback(
-    ({
-      sourcePaneId,
-      clientX,
-      clientY
-    }: {
-      sourcePaneId: number
-      clientX: number
-      clientY: number
-    }) => {
-      const panes = managerRef.current?.getPanes() ?? []
-      if (panes.length <= 1 || !panes.some((pane) => pane.id === sourcePaneId)) {
-        return null
-      }
-      return resolveTerminalTabStripDropTarget({
-        clientX,
-        clientY,
-        groupsByWorktree: useAppStore.getState().groupsByWorktree,
-        worktreeId
-      })
-    },
-    [worktreeId, managerRef]
-  )
   const detachPaneToNewTab = useCallback(
     (sourcePaneId: number, target: TerminalPaneNewTabTarget) => {
       const sourceTransport = paneTransportsRef.current.get(sourcePaneId)
@@ -57,19 +31,34 @@ export function useTerminalPaneTabDetachActions(controller: TerminalPaneBindingC
     },
     [persistLayoutSnapshot, tabId, worktreeId, managerRef, paneCwdRef, paneTransportsRef]
   )
-  const handleExternalPaneDrop = useCallback(
-    (sourcePaneId: number, target: PaneExternalDropTarget): boolean => {
-      if (!isTerminalTabStripDropTarget(target)) {
-        return false
+  const beginExternalPaneDrag = useCallback<BeginExternalPaneDrag>(
+    (sourcePaneId, refresh) => {
+      const manager = managerRef.current
+      const leafId = manager?.getLeafId(sourcePaneId)
+      if (!manager || !leafId) {
+        return null
       }
-      void detachPaneToNewTab(sourcePaneId, {
-        groupId: target.groupId,
-        index: target.insertionIndex
-      }).catch((error) => console.warn('[terminal-pane-detach] move failed', error))
-      return true
+      const pty = () => paneTransportsRef.current.get(sourcePaneId)?.getPtyId() ?? null
+      const ptyId = pty()
+      return beginTerminalPaneTabDrag({
+        worktreeId,
+        tabId,
+        leafId,
+        ptyId,
+        refresh,
+        stillAttached: () =>
+          manager === managerRef.current &&
+          manager.getLeafId(sourcePaneId) === leafId &&
+          pty() === ptyId,
+        detach: (groupId, index) => {
+          void detachPaneToNewTab(sourcePaneId, { groupId, index }).catch((error) =>
+            console.warn('[terminal-pane-detach] move failed', error)
+          )
+        }
+      })
     },
-    [detachPaneToNewTab]
+    [detachPaneToNewTab, managerRef, paneTransportsRef, tabId, worktreeId]
   )
 
-  return { resolveExternalPaneDropTarget, handleExternalPaneDrop, detachPaneToNewTab }
+  return { beginExternalPaneDrag, detachPaneToNewTab }
 }

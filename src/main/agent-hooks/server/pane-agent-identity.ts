@@ -1,5 +1,6 @@
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { promoteSavedLiveResumeRecord } from '../../../shared/agent-session/lifecycle/resume/promote-saved-live-resume-record'
+import type { AgentProcessIdentity } from '../../../shared/agent-status/process/agent-process-presence'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentMainAgentVerdict } from '../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 
@@ -11,8 +12,13 @@ export type PaneAgentIdentity = {
   resumeKept?: true
   /** Positive local process observation; shell foreground does not end a stopped job. */
   suspended?: true
+  /** The process this host's hooks named as the pane's owner, with no exit or stop seen since.
+   *  It can be gone already: check its presence before relying on it. */
+  sessionOwner?: AgentProcessIdentity
   /** Shared servers survive the pane; their conversation must not be launched again on wake. */
   executionHost?: 'pane-owned' | 'shared' | 'unverifiable'
+  /** The pane runs only a client of that shared host, and the client ends with its command. */
+  attachedClient?: true
 }
 
 /** The one rule for which agent conversation a pane holds: its hook row in any at-rest shape,
@@ -97,6 +103,11 @@ export function paneAgentIdentity(args: {
 /** A restored pane resumes no conversation its user ended, nor one a shared server still runs. */
 export function refusesPaneResume(identity: PaneAgentIdentity | null | undefined): boolean {
   return endedByUser(identity) || identity?.executionHost === 'shared'
+}
+
+/** A shared server outlives the command at the pane's shell; a client attached to one does not. */
+export function outlivesPaneCommand(identity: PaneAgentIdentity | null | undefined): boolean {
+  return identity?.executionHost === 'shared' && !identity.attachedClient
 }
 
 /** The pane's agent ended and its user chose it: a signal's end (a host power-off, #9827) keeps

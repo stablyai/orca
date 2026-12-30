@@ -33,8 +33,8 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
 
   return [
     '#!/bin/sh',
-    // Same bytes as the default reader; the capture subshell execs cat instead of forking it.
-    ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
+    // Same bytes as the default reader; keep Codex stdin capture unchanged here (gated separately).
+    ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC, { guardPane: false }),
     ...buildHookTmuxPaneCapture(),
     ...buildPosixHookSpoolLines('codex'),
     ...buildPosixClaudeBackgroundJobGuardLines(),

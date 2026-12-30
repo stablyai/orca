@@ -46,7 +46,7 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   return { pathText, ...parseLineColumn(match[2], match[3]) }
 }
 
-const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]+\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
+const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]*\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
 
 /** Same-folder file:line text can look like a URL scheme. */
 export function isBareFileLinkLocation(value: string): boolean {

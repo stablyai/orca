@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotMentionHostBadge } from '@/components/bots/BotMentionHostBadge'
 import { useBotHostLabels } from '@/components/bots/use-bot-host-label'
 import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'

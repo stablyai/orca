@@ -135,5 +135,3 @@ export function useExternalAutomationActions({
     confirmDeleteExternalAutomation
   }
 }
-
-export type ExternalAutomationActions = ReturnType<typeof useExternalAutomationActions>

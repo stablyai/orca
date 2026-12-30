@@ -18,7 +18,7 @@ export type BackfillItem = {
 
 export type RootBackfillState = {
   fingerprint: string
-  /** True once a full sweep has checked every missing-cwd row at this fingerprint. */
+  /** True once a full sweep has checked every owned row at this fingerprint. */
   fullComplete: boolean
   /** Highest (mtimeMs, path) observed after fullComplete, resuming late batches in O(1) memory. */
   fullMaxCursor: PostCompleteCursor | null

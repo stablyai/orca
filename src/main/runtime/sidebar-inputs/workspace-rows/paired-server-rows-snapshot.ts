@@ -19,7 +19,7 @@ export function pairedServerRowsSnapshot(
     (listing
       ? describePairedServerHosts({
           ...listing,
-          hostLabelOverrides: hostLabelOverrides
+          hostLabelOverrides
         })
       : []
     ).map(({ environmentId, label, health, compatibility, pairedDeviceId, installationId }) => [
@@ -34,7 +34,7 @@ export function pairedServerRowsSnapshot(
     ])
   )
   return {
-    revision: revision,
+    revision,
     servers: [...servers].map((entry) => {
       const hostId = toRuntimeExecutionHostId(entry.environmentId)
       return {

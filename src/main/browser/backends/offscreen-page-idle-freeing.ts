@@ -3,11 +3,11 @@ import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import { getBrowserJavaScriptDialog } from '../guest-lifecycle/prompts/browser-javascript-dialogs'
-import { browserGuestShowsFormPost } from '../guest-lifecycle/browser-guest-freeing'
 import {
-  readBrowserGuestDiscardAdmission,
-  refreshBrowserGuestDiscardProtection
-} from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
+  browserGuestShowsFormPost,
+  captureFreeableBrowserGuest
+} from '../guest-lifecycle/browser-guest-freeing'
+import { readBrowserGuestDiscardAdmission } from '../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import {
   attemptBrowserGuestUnload,
   canAttemptBrowserGuestUnload
@@ -217,12 +217,13 @@ export function probeOffscreenPageIdleFree(input: {
   void attemptBrowserGuestUnload(guest, {
     signal: controller.signal,
     onRetryableAbort: restart,
-    prepare: (signal) => {
-      const history = guest.navigationHistory
-      entries = redactBrowserHistorySnapshot(history.getAllEntries())
-      index = history.getActiveIndex()
-      return refreshBrowserGuestDiscardProtection(guest, signal)
-    },
+    prepare: (signal) =>
+      captureFreeableBrowserGuest(guest, signal, () => {
+        const history = guest.navigationHistory
+        entries = redactBrowserHistorySnapshot(history.getAllEntries())
+        index = history.getActiveIndex()
+        return true
+      }),
     canClose,
     onDestroyed: () => {
       if (!input.isCurrent()) {

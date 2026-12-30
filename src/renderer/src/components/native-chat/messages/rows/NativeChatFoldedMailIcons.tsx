@@ -1,11 +1,12 @@
 import { senderBotMark } from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar, CarriedBotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { overlapCutoutMask } from '@/lib/overlap-cutout-mask'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { isSelfNamedScriptSender } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
+import { mailSenderKey } from '../../../../../../shared/agent-session/view/messages/mail-message-sender'
 import { useAgentMessageSenderBot } from '../agent-senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 
@@ -13,6 +14,7 @@ const STACK_SIZE = 18
 const STACK_STEP = 13
 const STACK_GAP = 1.5
 const SPACING_PX = 4
+export const BOT_ROW_TILE = 'size-4 rounded-full border-0 text-3xs'
 const BOT_STACK_TILE = 'size-[18px] rounded-full border-0 text-3xs'
 
 export type FoldedIconStackItem = {
@@ -112,7 +114,7 @@ export function FoldedMailIconStack({
       slotClassName="bg-chat-pane"
       overflow={overflow}
       items={senders.map((sender) => ({
-        key: sender.party.address,
+        key: mailSenderKey(sender),
         icon: (
           <FoldedMailSenderGlyph
             sender={sender}

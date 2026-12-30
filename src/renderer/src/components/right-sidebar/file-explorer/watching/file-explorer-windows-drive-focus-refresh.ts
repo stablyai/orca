@@ -51,7 +51,7 @@ export function useWindowsDriveFocusRefresh({
       return
     }
     return bindWindowsDriveFocusRefresh(window, async () => {
-      // A stopped distro keeps the last tree: reading would fail into an error, or wake it (E9).
+      // A stopped distro keeps the last tree: reading would fail into an error, or wake it.
       if (isWslHostDistroDown(useAppStore.getState(), runtimeEnvironmentId)) {
         return
       }

@@ -42,7 +42,7 @@ export type SidebarProjectDropRoute =
   | { kind: 'local'; path: string }
   /** The dropped folder is inside a WSL host's distro: that host owns it, whatever is focused. */
   | { kind: 'wsl-host'; hostId: ExecutionHostId; linuxPath: string }
-  /** D7: a Windows drive folder stays on this computer, never on the focused WSL host. */
+  /** A Windows drive folder stays on this computer, never on the focused WSL host. */
   | { kind: 'windows-drive-on-wsl-host'; distro: string; path: string }
   | { kind: 'runtime-focused' }
 

@@ -5,6 +5,7 @@ import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
 import * as failure from './native-chat-staged-upload-failure'
+import { stagedUploadTelemetry } from '@/diagnostics/telemetry/remote-outcome-telemetry'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
 export type NativeChatStagedUploadState =
@@ -39,11 +40,13 @@ export function setNativeChatStagedUploadState(p: string, next?: NativeChatStage
   listenersByPath.get(p)?.forEach((l) => l(p))
 }
 
-const updateIfCurrent = (p: string, id: string, next?: NativeChatStagedUploadState): void => {
+const updateIfCurrent = (p: string, id: string, next?: NativeChatStagedUploadState): boolean => {
   const cur = uploadStates.get(p)
   if (cur?.status === 'uploading' && cur.requestId === id) {
     setNativeChatStagedUploadState(p, next)
+    return true
   }
+  return false
 }
 
 function ensureProgressSubscription(): void {
@@ -121,6 +124,7 @@ async function startUploadsForOwner(
   ownerFiles.uploads.set(key, uploads)
   for (const source of paths.filter((p) => ownerFiles.paths.has(p) && !uploads.has(p))) {
     const requestId = createUuidV4()
+    const isRetry = stagedUploadTelemetry.begin(requestId, uploadStates.get(source)?.status)
     const requests = ownerFiles.activeRequests.get(source) ?? new Set<string>()
     requests.add(requestId)
     ownerFiles.activeRequests.set(source, requests)
@@ -131,6 +135,7 @@ async function startUploadsForOwner(
       requestId
     })
     const clearReq = (): void => {
+      stagedUploadTelemetry.end(requestId)
       const a = current().activeRequests.get(source)
       a?.delete(requestId)
       void (!a?.size && current().activeRequests.delete(source))
@@ -142,7 +147,7 @@ async function startUploadsForOwner(
         clearReq()
         const up = res.uploaded.find((f) => f.sourcePath === source)
         if (up) {
-          updateIfCurrent(source, requestId)
+          stagedUploadTelemetry.ok(updateIfCurrent(source, requestId), isRetry)
           return up.path
         }
         throw failure.uploadResultFailureError(res, source)
@@ -162,11 +167,11 @@ async function startUploadsForOwner(
         failure.readStagedUploadRefusal(err) && err instanceof Error
           ? err.message
           : extractIpcErrorMessage(err, 'Upload failed.')
-      updateIfCurrent(
-        source,
-        requestId,
-        store.paths.has(source) ? failure.failedState(msg, store.scope, owner, err) : undefined
-      )
+      const next = store.paths.has(source)
+        ? failure.failedState(msg, store.scope, owner, err)
+        : undefined
+      const currentReq = updateIfCurrent(source, requestId, next)
+      stagedUploadTelemetry.failed(currentReq, isRetry, next, 'transfer_failed')
     })
   }
   return { ok: true as const, key, uploads }
@@ -181,8 +186,11 @@ const failPaths = (
 ): void => {
   const store = current()
   for (const p of paths) {
-    if (store.paths.has(p) && uploadStates.get(p)?.status !== 'uploading') {
-      setNativeChatStagedUploadState(p, failure.failedState(reason, store.scope, owner, cause))
+    const prev = uploadStates.get(p)
+    if (store.paths.has(p) && prev?.status !== 'uploading') {
+      const next = failure.failedState(reason, store.scope, owner, cause)
+      setNativeChatStagedUploadState(p, next)
+      stagedUploadTelemetry.failed(true, prev?.status === 'failed', next, 'prepare_failed')
     }
   }
 }
@@ -243,12 +251,12 @@ export async function prepareStagedInputUploads<
     const store = current()
     abortStagedUploadRequests(store.activeRequests, targets)
     targets.forEach((p) => {
+      const stalled = isStalled && store.paths.has(p)
+      stagedUploadTelemetry.stalled(stalled, uploadStates.get(p))
       store.uploads.get(started.key)?.delete(p)
       setNativeChatStagedUploadState(
         p,
-        isStalled && store.paths.has(p)
-          ? failure.failedState('Upload stalled', store.scope, owner)
-          : undefined
+        stalled ? failure.failedState('Upload stalled', store.scope, owner) : undefined
       )
     })
     return abortError(signal?.reason)

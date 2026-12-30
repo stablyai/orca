@@ -1,9 +1,11 @@
-import React, { Suspense, useEffect } from 'react'
+import React, { Suspense, useEffect, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslMoveDialogStore } from './wsl-move-dialog-store'
 import { collectWslMoveSleptPaneBindings } from './wsl-move-slept-pane-bindings'
 import { followWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
+import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -25,7 +27,7 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
   const open = useWslMoveDialogStore(
     (s) => s.dialog.stage !== 'closed' && !('hidden' in s.dialog && s.dialog.hidden)
   )
-  // D3a-2: the per-distro move state for the host rows' status lines, only while hosts are on.
+  // The per-distro move state for the host rows' status lines, only while hosts are on.
   useEffect(() => followWslMoveOrchestratorStatus(), [])
   // A run this window did not start (it reloaded mid-move) still gets its progress and reload.
   useEffect(
@@ -45,17 +47,28 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
     return s.activeWorktreeId ? (findWorktreeById(s, s.activeWorktreeId)?.path ?? null) : null
   })
   const activeWslDistro = activePath ? getWslDistroFromPath(activePath) : null
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const reported = useRef<{ distro: string; byUser: boolean } | null>(null)
   useEffect(() => {
-    if (activeWslDistro) {
-      void window.api.wslMove.orchestratorProjectOpened(activeWslDistro)
+    if (!activeWslDistro || !activeWorktreeId) {
+      reported.current = null
+      return
     }
-  }, [activeWslDistro])
+    const byUser = takeRecentWorkspaceSwitchWake(activeWorktreeId, 'wsl-move')
+    const last = reported.current
+    // Once per distro, and once more when the user opens a project after a restored one.
+    if (last?.distro === activeWslDistro && (last.byUser || !byUser)) {
+      return
+    }
+    reported.current = { distro: activeWslDistro, byUser }
+    void window.api.wslMove.orchestratorProjectOpened(activeWslDistro, byUser)
+  }, [activeWslDistro, activeWorktreeId])
   useEffect(() => {
     if (activePath) {
       noteWslBridgeProjectOpened(activePath)
     }
   }, [activePath])
-  // An automatic move (D3a) needs this window's slept-pane bindings, as the dialog's start does.
+  // An automatic move needs this window's slept-pane bindings, as the dialog's start does.
   useEffect(
     () =>
       window.api.wslMove.onOrchestratorSleptPanesRequest((requestId) => {

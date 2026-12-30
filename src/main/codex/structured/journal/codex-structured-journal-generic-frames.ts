@@ -68,12 +68,14 @@ export class CodexJournalGenericFrames {
       | 'onAuthFailure'
     > & {
       attributionFor: CodexRowAttribution
+      model?: (threadId: string) => string | undefined
       stopTurnId?: (threadId: string, providerTurnId: string) => string
     },
     private readonly activeTurn: (threadId: string) => string | null
   ) {
     this.failures = new CodexTurnFailures({
       account: deps.account,
+      model: deps.model,
       localClock: deps.localClock === true,
       activeTurn,
       receivedAt: () => this.receiptTime(),

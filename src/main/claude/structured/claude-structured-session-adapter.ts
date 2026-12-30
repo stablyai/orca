@@ -170,6 +170,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   ) => copyClaudeConversation(input, (await this.deps.resolveLaunchEnv?.()) ?? {})
   catchUpGoneRun = claudeGoneRun.catchUpClaudeGoneRun
   proveGoneRunUsageLimit = claudeGoneRun.proveClaudeGoneRunUsageLimit
+  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   reconcileAtRestHistory = this.atRestHistory.reconcile
   forgetAtRestHistory = this.atRestHistory.forget
   stopProviderNaming = (): void => this.naming?.stop()
@@ -207,6 +208,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       timeoutMs: this.deps.requestTimeoutMs
     })
   backgroundTaskStops = controlActions.claudeBackgroundTaskStops(this.sessions)
+  awaitsSchedule = controlActions.claudeAwaitsScheduleOf(this.sessions)
   relayOpenWork = controlActions.claudeRelayOpenWorkOf(this.sessions)
   readCommands = (id: string) => mcpSkills.claudeSessionCommands(this.sessions.get(id))
   refreshCommands = (id: string) => mcpSkills.refreshClaudeMcpSkills(this.sessions.get(id))

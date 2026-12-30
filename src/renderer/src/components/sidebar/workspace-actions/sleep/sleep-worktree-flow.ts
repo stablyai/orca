@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 
 /** One per host asked to stop the workspace's chats. */
@@ -20,7 +21,7 @@ export async function runSleepWorktree(worktreeId: string): Promise<WorkspaceSle
 }
 
 function describeSleepFailure(error: unknown): string {
-  const detail = error instanceof Error ? error.message : String(error)
+  const detail = errorMessage(error)
   // Check twin ambiguity before terminal errors because its message also contains terminal_.
   if (detail.includes('ambiguous_terminal_owner')) {
     return translate(
@@ -156,7 +157,7 @@ export async function sleepWorktreesReportingFailures(
           .catch((error: unknown): WorkspaceSleepOutcome[] =>
             targets.map(({ worktreeId }) => ({
               worktreeId,
-              failure: error instanceof Error ? error.message : String(error),
+              failure: errorMessage(error),
               chatFailed: false,
               receipts: []
             }))

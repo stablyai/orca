@@ -2,13 +2,16 @@ import { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import {
+  ChatFolderAsleepError,
+  chatPassiveReadFolder,
+  isChatFolder
+} from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
 import type {
   AtRestCommandChange,
   StructuredAgentSessionAtRestCommands
 } from './structured-agent-session-at-rest-commands'
 import { atRestCommandContextReady } from './at-rest-command-context'
-import { stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   type AtRestCommandStamped,
@@ -239,20 +242,13 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       const wait = <T>(work: Promise<T>): Promise<T> =>
         waitForPromiseWithSignal(work, attempt.signal)
       await wait(Promise.resolve(atRestCommandContextReady()))
-      const cwd =
-        agentSessionPinnedLaunchDirectory(record) ??
-        (await wait(this.source.resolveWorkspacePath(record.location.workspaceId)))
-      const directory = await wait(stat(cwd)).catch((error: unknown) => {
-        if (error && typeof error === 'object' && 'code' in error && isDefinitiveAbsence(error)) {
-          return undefined
-        }
-        throw error
-      })
+      const cwd = await wait(chatPassiveReadFolder(record, this.source.resolveWorkspacePath))
+      const exists = await wait(isChatFolder(cwd))
       const accountHome =
         (await wait(Promise.resolve(this.source.resolveAccountHome?.()))) ?? record.accountHome
       const chat = { ...record, accountHome }
       attempt.signal.throwIfAborted()
-      if (!directory?.isDirectory()) {
+      if (!exists) {
         if (this.source.missingWorkspaceIsFailure) {
           throw new Error('Command discovery workspace unavailable')
         }
@@ -299,11 +295,15 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
           if (!owns()) {
             return
           }
-          entry.failures += 1
+          // A stopped distro is no failure: its folder reads as soon as it runs.
+          const asleep = error instanceof ChatFolderAsleepError
+          entry.failures += asleep ? 0 : 1
           entry.scannedAt = this.canRetry(entry)
             ? this.now() - AT_REST_COMMANDS_TTL_MS + FAILED_SCAN_RETRY_MS
             : this.now()
-          console.warn(`[${this.source.label}] reading the at-rest \`/\` commands failed:`, error)
+          if (!asleep) {
+            console.warn(`[${this.source.label}] reading the at-rest \`/\` commands failed:`, error)
+          }
         }
       )
       .finally(() => {

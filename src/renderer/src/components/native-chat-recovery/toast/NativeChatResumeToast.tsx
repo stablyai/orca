@@ -232,7 +232,7 @@ export function NativeChatResumeToast({
         onClick={onClose}
       />
       <div
-        className={`flex min-w-0 py-2 pl-3 ${!stacked && showDetails ? 'pr-5' : 'pr-3'} ${stacked ? 'items-start gap-2' : 'items-center gap-1.5'}`}
+        className={`flex min-w-0 py-2 pr-5 pl-3 ${stacked ? 'items-start gap-2' : 'items-center gap-1.5'}`}
       >
         <span className={`inline-flex shrink-0 ${stacked ? 'mt-0.5' : 'mr-0.5'}`}>
           <HeadlineIcon view={view} />

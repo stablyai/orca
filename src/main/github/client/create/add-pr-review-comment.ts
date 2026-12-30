@@ -14,6 +14,7 @@ import {
   codeHostFailure,
   classifiedFailure
 } from '../../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 export async function addPRReviewComment(
   args: GitHubPRReviewCommentInput & {
     connectionId?: string | null
@@ -69,7 +70,7 @@ export async function addPRReviewComment(
       comment: await mapReviewCommentResponse(data, args.body, args.path, args.line, args.startLine)
     }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr = errorMessage(err)
     return classifiedFailure(classifyGhError(stderr))
   } finally {
     release()
@@ -125,7 +126,7 @@ export async function addPRReviewCommentReply(
       comment: await mapReviewCommentResponse(data, body, path, line, undefined, threadId)
     }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr = errorMessage(err)
     return classifiedFailure(classifyGhError(stderr))
   } finally {
     release()

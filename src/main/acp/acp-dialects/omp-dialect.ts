@@ -36,6 +36,15 @@ const toolResultSchema = lazyZodSchema(() =>
   })
 )
 
+const writeInputSchema = lazyZodSchema(() =>
+  z.looseObject({ rawInput: z.looseObject({ path: z.string().min(1) }) })
+)
+// OMP also writes to URLs (incl. local:/x), SQLite rows (db:table:key) and archive members (zip:path).
+function isPlainFilePath(update: ToolCallUpdate): boolean {
+  const path = writeInputSchema.safeParse(update).data?.rawInput.path
+  return path !== undefined && /^(?:[a-z]:)?[^:]+$/i.test(path)
+}
+
 function contentText(block: ToolCallContent | undefined): string | undefined {
   return block?.type === 'content' && block.content.type === 'text' ? block.content.text : undefined
 }
@@ -128,6 +137,7 @@ function compactionReplyTokens(reply: string): AgentSessionCompactionTokens | un
 
 // `/model` (builtin-modes.ts) says "Model set to p/id." only after the model and any :level apply.
 const MODEL_SET = /^Model set to (\S+)\.$/
+const UNKNOWN_MODEL = /^Unknown model: /
 
 function modelCommandReply(text: string): AcpModelCommandReply {
   const reply = text.trim()
@@ -135,10 +145,15 @@ function modelCommandReply(text: string): AcpModelCommandReply {
   if (applied) {
     return { applied }
   }
+  if (/\bNo API key\b/.test(reply)) {
+    return { refused: 'notSignedIn', detail: reply }
+  }
   // A failure after the switch still says "Failed to set model"; the value stays unapplied.
+  // OMP reads models.yml only at session/new, so "Unknown model" may name a model added since.
   return {
-    refused: /\bNo API key\b/.test(reply) ? 'notSignedIn' : 'modelUnavailable',
-    detail: reply
+    refused: 'modelUnavailable',
+    detail: reply,
+    ...(UNKNOWN_MODEL.test(reply) ? { unlisted: true as const } : {})
   }
 }
 
@@ -164,6 +179,9 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { elicitation: { form: {} } },
   planEndsReply: true,
   normalizeToolUpdate,
+  // A file `write` ({path, content}) sends no diff block, so it renders as Claude's Write.
+  // Edits keep their name: OMP sends their diffs itself, except for files over its snapshot cap.
+  toolName: (update) => (update.name === 'write' && isPlainFilePath(update) ? 'Write' : undefined),
   toolIdleWork: ompToolIdleWork,
   toolBackgroundState: ompToolBackgroundState,
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,

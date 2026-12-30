@@ -268,21 +268,17 @@ export async function importPairedServerItem(
     const reply = ClientReplyPayload.safeParse(json)
     if (reply.success && knownConversation(db, asks, item.conversationId)) {
       // A reply on a conversation an agent here took part in goes to that agent with no consent step.
-      const data = plain(reply.data)
+      const { sender, threadId, ...mail } = plain(reply.data)
       await storePeerMailForAgent(
         runtime,
         {
           conversationId: item.conversationId,
           messageId: item.messageId,
-          senderLabel: data.senderLabel,
-          subject: data.subject,
-          threadId: data.threadId ?? undefined,
-          replyTo: data.replyTo,
-          to: data.to,
-          body: data.body,
+          ...mail,
+          threadId: threadId ?? undefined,
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,
-          senderSnapshot: peerMailSenderSnapshot(data.senderLabel, data.sender, {
+          senderSnapshot: peerMailSenderSnapshot(mail.senderLabel, sender, {
             ownInstallationId:
               typeof runtime.getRuntimeId === 'function'
                 ? getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId
@@ -291,7 +287,8 @@ export async function importPairedServerItem(
             teammate: asks.sharedHost === true
           }),
           admits: (to) => tookPart(db, item.conversationId, to),
-          keepLegacyAttachedRouting: true
+          keepLegacyAttachedRouting: true,
+          dropIfRunMissing: true
         },
         () => (db.getPeerMailMessage(item.messageId) ? true : null)
       )

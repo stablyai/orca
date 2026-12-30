@@ -12,6 +12,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { getWorktreeRowLocalPathOpenOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import { useAppStore } from '@/store/index'
 import {
@@ -57,6 +59,18 @@ function formatCopyTarget(thread: AgentPaneThread, target: CopyTarget): string {
     thread.repo?.connectionId
   )
   return formatClipboardFilePath(target.value, owner)
+}
+
+function copyActivityThreadTarget(thread: AgentPaneThread, target: CopyTarget): void {
+  const text = formatCopyTarget(thread, target)
+  if (target.key === 'path') {
+    void copyPathText(text)
+    return
+  }
+  void copyClipboardText({
+    text,
+    failureMessage: translate('browser.grabToast.copyFailed', "Couldn't copy")
+  })
 }
 
 /** Right-click actions for an activity row; mirrors the row's own click and hover actions. */
@@ -172,10 +186,7 @@ function ActivityThreadSingleMenuItems({
       ) : null}
       <ContextMenuSeparator />
       {getActivityThreadCopyTargets(thread, canJump, t).map((target) => (
-        <ContextMenuItem
-          key={target.key}
-          onSelect={() => void window.api.ui.writeClipboardText(formatCopyTarget(thread, target))}
-        >
+        <ContextMenuItem key={target.key} onSelect={() => copyActivityThreadTarget(thread, target)}>
           <Copy className="size-3.5" />
           {target.label}
         </ContextMenuItem>

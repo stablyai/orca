@@ -20,10 +20,10 @@ export async function botItemViewsFromRows(
   summary: boolean,
   includeDescriptionSnippet = false
 ): Promise<BotItem[]> {
-  const refs = Object.values(rows.links)
-    .flat()
-    .flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
+  const links = Object.values(rows.links).flat()
+  const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
   const workers = refs.length > 0 ? await deps.join.readLinkedWorkers(refs) : new Map()
+  const automationsById = deps.join.automationsById(links)
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
   const names = new Map<string, string | null>()
@@ -70,7 +70,7 @@ export async function botItemViewsFromRows(
       closeNote: summary ? null : item.closeNote,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
       links: (rows.links[item.uid] ?? []).map((link) =>
-        deps.join.linkView(link, workers.get(link.ref))
+        deps.join.linkView(link, workers.get(link.ref), automationsById)
       ),
       version: item.version,
       lastEventId: botItemEventId(item.lastEventId),

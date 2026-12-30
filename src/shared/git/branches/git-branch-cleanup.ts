@@ -25,7 +25,7 @@ export type BranchTargetProofMemo = (
   prove: (runGit: GitBranchCleanupExec) => Promise<boolean>
 ) => Promise<boolean>
 
-function isLocalTargetRef(ref: string): boolean {
+export function isLocalTargetRef(ref: string): boolean {
   return ref === 'HEAD' || ref.startsWith('refs/heads/') || ref.startsWith('refs/tags/')
 }
 

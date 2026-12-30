@@ -4,8 +4,8 @@ import type {
   ClaudeUsageLocationBreakdown,
   ClaudeUsageSession
 } from './types'
-import { addLongContext } from './claude-billable-tokens'
-import { longContextTurnTokens } from './claude-model-pricing'
+import { addLongContext, totalClaudeTokens } from './claude-billable-tokens'
+import { longContextTurnTokens, resolveClaudeSessionModel } from './claude-model-pricing'
 
 function cloneClaudeLocationBreakdown(
   location: ClaudeUsageLocationBreakdown
@@ -41,7 +41,7 @@ export function mergeClaudeSessions(
       existing.lastCwd = session.lastCwd
       existing.lastGitBranch = session.lastGitBranch
     }
-    existing.model = session.model ?? existing.model
+    existing.model = resolveClaudeSessionModel(existing.model, session.model)
     existing.turnCount += session.turnCount
     existing.totalInputTokens += session.totalInputTokens
     existing.totalOutputTokens += session.totalOutputTokens
@@ -99,11 +99,9 @@ export function finalizeClaudeSessions(
   sessionsById: Map<string, ClaudeUsageSession>
 ): ClaudeUsageSession[] {
   for (const session of sessionsById.values()) {
-    session.locationBreakdown.sort((left, right) => {
-      const leftTotal = left.inputTokens + left.outputTokens
-      const rightTotal = right.inputTokens + right.outputTokens
-      return rightTotal - leftTotal
-    })
+    session.locationBreakdown.sort(
+      (left, right) => totalClaudeTokens(right) - totalClaudeTokens(left)
+    )
     const primaryLocation = session.locationBreakdown[0] ?? null
     if (primaryLocation) {
       session.primaryRepoId = primaryLocation.repoId
@@ -155,7 +153,7 @@ export function aggregateClaudeUsage(turns: ClaudeUsageAttributedTurn[]): {
       session.lastCwd = turn.cwd
       session.lastGitBranch = turn.gitBranch
     }
-    session.model = turn.model ?? session.model
+    session.model = resolveClaudeSessionModel(session.model, turn.model)
     session.turnCount++
     session.totalInputTokens += turn.inputTokens
     session.totalOutputTokens += turn.outputTokens

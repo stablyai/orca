@@ -30,8 +30,9 @@ function defaultIsPidAlive(pid: number): boolean {
 export async function findLiveDaemonPinnedBunAotVersions(
   userDataPath: string,
   isPidAlive: (pid: number) => boolean = defaultIsPidAlive
-): Promise<{ pinned: Set<string>; unsafeToPrune: boolean }> {
+): Promise<{ pinned: Set<string>; livePids: number[]; unsafeToPrune: boolean }> {
   const pinned = new Set<string>()
+  const livePids: number[] = []
   let unsafeToPrune = false
   const daemonDirs = [join(userDataPath, 'daemon'), join(userDataPath, 'daemon', 'relay')]
 
@@ -65,6 +66,7 @@ export async function findLiveDaemonPinnedBunAotVersions(
             if (pid === null || pid <= 0 || !isPidAlive(pid)) {
               return
             }
+            livePids.push(pid)
             if ('appVersion' in parsed && typeof parsed.appVersion === 'string') {
               pinned.add(normalizeTagToVersion(parsed.appVersion))
             }
@@ -72,7 +74,7 @@ export async function findLiveDaemonPinnedBunAotVersions(
       )
     })
   )
-  return { pinned, unsafeToPrune }
+  return { pinned, livePids, unsafeToPrune }
 }
 
 /**
@@ -119,11 +121,10 @@ export async function pruneBunAotRuntimes(options: {
         isValidAppVersion(entry.name) &&
         (!options.pruneChannel ||
           releaseAssetPolicyChannelForAppVersion(entry.name) === options.pruneChannel) &&
-        compareAppVersions(entry.name, keepNewerThan) > 0
+        compareAppVersions(entry.name, keepNewerThan) > 0 &&
+        (!newestStaged || compareAppVersions(entry.name, newestStaged) > 0)
       ) {
-        if (!newestStaged || compareAppVersions(entry.name, newestStaged) > 0) {
-          newestStaged = entry.name
-        }
+        newestStaged = entry.name
       }
     }
     if (newestStaged) {

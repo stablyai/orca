@@ -213,7 +213,7 @@ function home(owner: Bot, fields: Parameters<typeof makeFolderWorkspace>[0] = {}
 const fold = (folded: boolean, working = 1) => ({
   folded,
   total: 2,
-  counts: { permission: 0, working, failed: 0 },
+  counts: { permission: 0, working },
   onToggle: () => {}
 })
 

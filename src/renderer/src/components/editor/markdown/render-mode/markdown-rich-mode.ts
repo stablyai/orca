@@ -7,6 +7,7 @@ import {
   hasRichMarkdownReferenceDefinition,
   preservesEmbeddedHtml
 } from './markdown-round-trip'
+import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
 import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
@@ -22,11 +23,7 @@ import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich
 const FULL_ROUND_TRIP_MAX_CODE_UNITS = 50_000
 const roundTripCache = new BoundedMap<string, boolean>({ maxEntries: 20 })
 
-export type MarkdownRichModeUnsupportedReason =
-  | 'html-or-jsx'
-  | 'reference-links'
-  | 'footnotes'
-  | 'other'
+type MarkdownRichModeUnsupportedReason = 'html-or-jsx' | 'reference-links' | 'footnotes' | 'other'
 
 type UnsupportedMatch = {
   reason: MarkdownRichModeUnsupportedReason
@@ -77,14 +74,12 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains reference-style links.'
       )
     },
-    // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition.
-    pattern: /^ {0,3}\[[^\]]+\]:\s+\S+/m
+    // Why: `[label]: ` also opens prose, so the rich parser confirms it.
+    // The empty label is a stripped code label with its URL on the next line; the encoder check finds one-line definitions.
+    pattern:
+      /^ {0,3}\[(?:[^\]]+\]:\s+\S+|\]:[ \t]*\r?\n[ \t]*(?:<[^>\n]+>|\S+)(?:[ \t]+["'(].*["')])?[ \t]*$)/m
   }
 ]
-
-export function getMarkdownRichModeUnsupportedMessage(content: string): string | null {
-  return resolveMarkdownRichModeUnsupportedMessage(getMarkdownRichModeUnsupportedReason(content))
-}
 
 /** Resolve through the getter so messages follow the active UI language. */
 export function resolveMarkdownRichModeUnsupportedMessage(
@@ -118,7 +113,14 @@ export function getMarkdownRichModeUnsupportedReason(
     if (matcher.reason === 'html-or-jsx') {
       continue
     }
-    if (!mayHaveDefinition || !matcher.pattern.test(contentWithoutCode)) {
+    if (!mayHaveDefinition) {
+      continue
+    }
+    // Why: the encoder also removes definitions with no space after the colon, so ask it too.
+    const isCandidate =
+      matcher.pattern.test(contentWithoutCode) ||
+      (matcher.reason === 'reference-links' && hasMarkdownReferenceDefinitionLines(body))
+    if (!isCandidate) {
       continue
     }
     if (
@@ -181,17 +183,6 @@ export function getMarkdownRichModeEligibilityDecision({
   return {
     exceedsSizeLimit: !canRenderMarkdownAtSize(content, sizeOverridden),
     unsupportedReason: getMarkdownRichModeUnsupportedReason(content)
-  }
-}
-
-export function getMarkdownRichModeEligibility(params: {
-  content: string
-  sizeOverridden: boolean
-}): MarkdownRichModeEligibility {
-  const decision = getMarkdownRichModeEligibilityDecision(params)
-  return {
-    exceedsSizeLimit: decision.exceedsSizeLimit,
-    unsupportedMessage: resolveMarkdownRichModeUnsupportedMessage(decision.unsupportedReason)
   }
 }
 

@@ -29,7 +29,12 @@ const remoteImageRead = bindDeferredRpcOperation(
 
 // Absolute paths leave the workspace; an external-file tab's document has no workspace images.
 function isOutsideWorkspace(path: string): boolean {
-  return /^[\\/]/.test(path) || isWindowsAbsolutePathLike(path) || path.includes('\0')
+  return (
+    /^file:/i.test(path) ||
+    /^[\\/]/.test(path) ||
+    isWindowsAbsolutePathLike(path) ||
+    path.includes('\0')
+  )
 }
 
 export async function loadMarkdownPreviewImage(

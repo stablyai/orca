@@ -16,6 +16,8 @@ import { resolveComposerBranchNameOverrideForCreate } from '../../../../../share
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { resolveParentBranchBase } from '../workspace-start-point/parent-branch-start-point'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
@@ -31,6 +33,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
     loadHookCheckForRepo,
     name,
     note,
+    parentBranchPrefill,
     prepareQuickSubmitSource,
     repoId,
     resolvedSetupDecision,
@@ -173,10 +176,31 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
           smartGitHubResolution.kind === 'none' && smartNameMode === 'branches'
       })
 
+      const settleSubmitBaseBranch = async (): Promise<string | undefined> => {
+        if (!selectedRepoIsGit) {
+          return undefined
+        }
+        if (
+          parentBranchPrefill === 'undecided' &&
+          smartGitHubResolution.kind !== 'pr-start-point' &&
+          smartSubmitBaseBranch &&
+          selectedRepo
+        ) {
+          const decided = await resolveParentBranchBase(
+            smartSubmitBaseBranch,
+            {
+              hostId: getRepoExecutionHostId(selectedRepo),
+              repoId: selectedRepo.id,
+              pinnedBase: selectedRepo.worktreeBaseRef
+            },
+            { wakeWslDistro: true }
+          )
+          return decided.branch
+        }
+        return resolveWorktreeCreateBaseBranch({ explicitBaseBranch: smartSubmitBaseBranch })
+      }
       const baseBranchSettlement = await settleComposerSubmit(
-        selectedRepoIsGit
-          ? resolveWorktreeCreateBaseBranch({ explicitBaseBranch: smartSubmitBaseBranch })
-          : Promise.resolve(undefined),
+        settleSubmitBaseBranch(),
         isSubmissionCancelled
       )
 
@@ -231,6 +255,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
       loadHookCheckForRepo,
       name,
       note,
+      parentBranchPrefill,
       prepareQuickSubmitSource,
       repoId,
       resolvedSetupDecision,

@@ -165,7 +165,7 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
   const promise = (async () => {
     // A local project's runtime may run its Git in a distro, whatever its path.
     const git = getProjectRuntimeReadGitOptions(store, repo)
-    // E9: git on a stopped distro's repo boots it; no deadline, so the next sweep retries once it runs.
+    // Git on a stopped distro's repo boots it; no deadline, so the next sweep retries once it runs.
     // Checked synchronously first so host repos keep probing without an extra await.
     if (
       wslDistroForPath(repo.path, git.wslDistro) &&
@@ -175,7 +175,7 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
     }
     const result = await probeGitRemoteIdentity(repo.path, hostId, {
       signal: controller.signal,
-      // Only the D1c router reads it, to wait for a stopped distro; main's sweep keeps its tier.
+      // Only the project-runtime Git router reads it, to wait for a stopped distro; main's sweep keeps its tier.
       ...(isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {}),
       ...git
     })

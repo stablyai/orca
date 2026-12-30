@@ -1,4 +1,3 @@
-import type { StateCreator } from 'zustand'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
 
@@ -354,7 +353,3 @@ export type BrowserSlice = {
   setBrowserHistoryPageId: (pageId: string | null) => void
   setDefaultBrowserSessionProfileId: (profileId: string | null) => Promise<void>
 }
-
-type BrowserStateCreator = StateCreator<AppState, [], [], BrowserSlice>
-export type BrowserSliceSet = Parameters<BrowserStateCreator>[0]
-export type BrowserSliceGet = Parameters<BrowserStateCreator>[1]

@@ -35,7 +35,8 @@ const storedHydrationSchema = z.object({
   settings: z.looseObject({}),
   ui: z.object({ taskResumeState: z.looseObject({}).optional() }).nullable(),
   glabInstalled: z.boolean(),
-  linearConnected: z.boolean()
+  linearConnected: z.boolean(),
+  linearWorkspaceId: z.string().nullable().optional()
 })
 
 export const taskHydrationStorage: PersistedHostFamily<TaskHydration> = {
@@ -51,7 +52,10 @@ export const taskHydrationStorage: PersistedHostFamily<TaskHydration> = {
       ),
       ui: hydration.ui && { taskResumeState: hydration.ui.taskResumeState },
       glabInstalled: hydration.glabInstalled,
-      linearConnected: hydration.linearConnected
+      linearConnected: hydration.linearConnected,
+      ...(hydration.linearWorkspaceId === undefined
+        ? {}
+        : { linearWorkspaceId: hydration.linearWorkspaceId })
     })
   }
 }
@@ -105,6 +109,16 @@ export const taskListStorage: PersistedHostFamily<TaskListSnapshot> = {
           }
         : { items: snapshot.items }
   }
+}
+
+/** The Tasks tabs' other reads; a family of its own, as a new GitHub list read cancels every `tasks.list` one. */
+export const taskStreamStorage: PersistedHostFamily<TaskListSnapshot> = {
+  ...taskListStorage,
+  family: 'tasks.stream'
+}
+
+export function taskStreamKey(hostId: string, params: HostQueryParams) {
+  return hostQueryKey(hostId, taskStreamStorage.family, TASKS_TARGET, params)
 }
 
 /** Per provider, the inputs of the list it showed last, so the next launch knows which stored list to draw. */

@@ -1,10 +1,9 @@
 import type { RpcRequest } from '../core'
-import '../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 
 export const KEEPALIVE_INTERVAL_MS = 10_000
 
-// Reserve half the 32 connections for short RPCs; overflow returns runtime_busy (design §7).
+// Reserve half the 32 connections for short RPCs; overflow returns runtime_busy.
 export const LONG_POLL_CAP = 16
 // Agent waits keep their own bounded pool so waiting on chats cannot starve terminal/ask/browser-host polls.
 export const AGENT_WAIT_LONG_POLL_CAP = 16
@@ -19,7 +18,7 @@ export const SPECIALIZED_LONG_POLL_SHARE = 0.75
 // Ask shares abort/keepalive wiring with a sub-cap; agent-wait has its own pool and skips local keepalives.
 export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait' | 'agent-wait'
 
-// One long-poll classifier owns admission, abort and keepalive (design §3.1).
+// One long-poll classifier owns admission, abort and keepalive.
 export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollClass | null {
   // A removal that also destroys its recipe environment waits on that environment's Git removal and
   // the recipe's destroy step; other removals stay short calls.

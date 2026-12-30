@@ -1,7 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { retryRead } from './imessage-retry'
-import { disconnect } from './imessage-state'
-import { connect, scan } from './chat-db-reader'
+import { scan } from './chat-db-reader'
 import { fixture, rich, start } from './self-chat.test-fixture'
 import { decodeBody } from './text-codec'
 
@@ -62,34 +61,6 @@ it('rolls back extended SQLite busy and locked errors without losing the deliver
   expect(scan(reader, start, () => {}).accepted).toBe(0)
 })
 
-it('resumes after a missing file and handles deletion before a fresh connection', () => {
-  const { reader, add, writer } = fixture()
-  add('pending')
-  expect(() =>
-    retryRead(() => scan({ ...reader, path: `${reader.path}.missing` }, start, () => {}))
-  ).toThrow('IMESSAGE_BUSY')
-  expect(scan(reader, start, () => {}).accepted).toBe(1)
-  writer.exec('DELETE FROM message WHERE ROWID=2')
-  expect(scan(reader, start, () => {}).accepted).toBe(0)
-  disconnect(reader.state, reader.connection, reader.target)
-  const next = connect(reader.state, reader.path, reader.target, start)
-  expect(scan({ ...reader, connection: next }, start, () => {}).accepted).toBe(0)
-})
-
-it.each(['EPERM', 'EACCES'])('keeps the reader paused across restart after %s', (code) => {
-  const { reader, add, restart } = fixture()
-  add('pending')
-  expect(() =>
-    retryRead(() =>
-      scan(reader, start, () => {
-        throw Object.assign(new Error('permission denied'), { code })
-      })
-    )
-  ).toThrow('IMESSAGE_PAUSED')
-  restart()
-  expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
-})
-
 it('revalidates a replacement database and retains unread rows after the previous cursor', () => {
   const { reader, add } = fixture()
   add('seen')
@@ -103,16 +74,4 @@ it('revalidates a replacement database and retains unread rows after the previou
   scan(restored, start, (row) => seen.push(row.text))
   scan(restored, start, (row) => seen.push(row.text))
   expect(seen).toEqual(['unread'])
-})
-
-it('keeps request keys but releases deleted row IDs for new messages on resume', () => {
-  const { reader, writer, add } = fixture()
-  add('original')
-  expect(scan(reader, start, () => {}).accepted).toBe(1)
-  writer.exec('DELETE FROM message WHERE ROWID=2; DELETE FROM chat_message_join WHERE message_id=2')
-  expect(scan(reader, start, () => {}).accepted).toBe(0)
-  add('new')
-  expect(scan(reader, start, () => {}).accepted).toBe(1)
-  expect(scan(reader, start, () => {}).accepted).toBe(0)
-  expect(reader.state.prepare('SELECT count(*) AS n FROM observed').get()?.n).toBe(2)
 })

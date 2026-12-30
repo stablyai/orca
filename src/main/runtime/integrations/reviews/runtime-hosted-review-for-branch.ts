@@ -24,7 +24,7 @@ export type RuntimeHostedReviewForBranchArgs = {
   linkedBitbucketPR?: number | null
   linkedAzureDevOpsPR?: number | null
   linkedGiteaPR?: number | null
-  /** A user's Refresh; a poll or open never starts a stopped WSL distro (E9). */
+  /** A user's Refresh; a poll or open never starts a stopped WSL distro. */
   wakeWslDistro?: boolean
 }
 

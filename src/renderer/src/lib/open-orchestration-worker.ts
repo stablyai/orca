@@ -9,9 +9,9 @@ import {
   type LookupFailure
 } from './agent-session/open/open-located-agent-message-sender'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
-import { openAiVaultSessionLogInOrca } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-log-open'
-import { canOpenAiVaultSessionLogInOrca } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-path-actions'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
+import { openAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-log-open'
+import { canOpenAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-path-actions'
 import {
   isAiVaultAgent,
   type AiVaultSession
@@ -184,10 +184,12 @@ export async function openWorkerTranscript(
             executionHostId: LOCAL_EXECUTION_HOST_ID
           }
         : null
-    if (log && canOpenAiVaultSessionLogInOrca(log)) {
-      if (await openAiVaultSessionLogInOrca(log, { notifyMissingWorkspace: false })) {
-        return true
-      }
+    if (
+      log &&
+      canOpenAiVaultSessionLogInOrca(log) &&
+      (await openAiVaultSessionLogInOrca(log, { notifyMissingWorkspace: false }))
+    ) {
+      return true
     }
   }
   return !signal?.aborted && (await noLog()) === true

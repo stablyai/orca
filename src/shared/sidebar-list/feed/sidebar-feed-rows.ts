@@ -9,7 +9,11 @@ import {
 import { collectActiveRowKeys } from '../selection/active-workspace'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
-import { indexSidebarFeed, rankSidebarFeedWorktrees } from './sidebar-feed-index'
+import {
+  indexSidebarFeed,
+  rankSidebarFeedDoneLane,
+  rankSidebarFeedWorktrees
+} from './sidebar-feed-index'
 import type { FeedLineagePolicy } from './sidebar-feed-lineage-parents'
 import {
   planSidebarFeedRows,
@@ -41,7 +45,10 @@ export function renderSidebarFeedRows(
   forceCollapseHosts = false
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
   if (planned.projectWindowScope) {
-    const collapsed = filterCollapsedGroupsForProjectWindow(collapsedGroups)
+    const collapsed = filterCollapsedGroupsForProjectWindow(
+      collapsedGroups,
+      planned.projectWindowScope
+    )
     const rawRows = planned.plan.render(collapsed)
     const rows = filterRowsForProjectWindow(rawRows, planned.projectWindowScope)
     return { rows, sectionRows: rows }
@@ -64,7 +71,12 @@ export function renderSidebarFeedRows(
     getProjectGroupHostIds: planned.plan.getProjectGroupHostIds
   })
   const sectionRows = planned.hostScoped
-    ? scopeHostSectionCollapse({ rows: sectioned, plannedRows: rows, collapsedGroups: collapsed })
+    ? scopeHostSectionCollapse({
+        rows: sectioned,
+        plannedRows: rows,
+        collapsedGroups: collapsed,
+        defaultHostId: view.defaultHostId
+      })
     : sectioned
   return { rows, sectionRows }
 }
@@ -78,7 +90,10 @@ export function buildSidebarFeedRows(
 ): SidebarFeedRows {
   const index = indexSidebarFeed(domains, catalog.repos, extras)
   const ranked = rankSidebarFeedWorktrees(index, view.sortBy)
-  const planned = planSidebarFeedRows(domains, index, catalog, view, ranked, extras)
+  const planned = planSidebarFeedRows(domains, index, catalog, view, ranked, {
+    ...extras,
+    doneLaneOrder: rankSidebarFeedDoneLane(index, view)
+  })
   const { rows, sectionRows } = renderSidebarFeedRows(planned, view, view.collapsedGroups)
   const active = {
     worktreeId: domains.desktop?.desktopActive.worktreeId ?? null,

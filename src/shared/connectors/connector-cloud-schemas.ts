@@ -123,7 +123,9 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       .object({
         ...DeliveryBase,
         kind: z.literal('answer'),
-        ...ConnectorAnswerFields
+        ...ConnectorAnswerFields,
+        asker: OptionalAsker,
+        askedAt: OptionalAskedAt
       })
       .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
     // A Stop names the turn it was pressed for (its turn-started `at`).

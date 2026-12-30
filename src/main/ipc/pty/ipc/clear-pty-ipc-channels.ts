@@ -28,6 +28,7 @@ const PTY_IPC_HANDLE_CHANNELS = [
   'pty:clearPendingPaneSerializer',
   'pty:reportRendererSerializerReady',
   'pty:getMainBufferSnapshot',
+  'pty:getPlaceholderImages',
   'pty:sideEffectSnapshot',
   'pty:getRendererDeliveryDebugSnapshot',
   'pty:resetRendererDeliveryDebug',

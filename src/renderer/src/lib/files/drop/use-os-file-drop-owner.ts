@@ -208,7 +208,10 @@ export function useOsFileDropOwner<Destination = undefined>(
           : []
         const preparation = prepareOsFileDropPaths(paths, preparationConsumer).then((prepared) => ({
           paths: prepared.paths,
-          failures: [...resolutionFailures, ...prepared.failures]
+          failures: [...resolutionFailures, ...prepared.failures],
+          ...(prepared.storedChatImagePaths?.length
+            ? { storedChatImagePaths: prepared.storedChatImagePaths }
+            : {})
         }))
         queueDelivery(preparation)
       }

@@ -3,23 +3,35 @@
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { nativeChatAskRunBlocks } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  isBlankTextBlock
+} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { nativeChatWorkRunEntries } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
-import { nativeChatBotMessageCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import {
-  nativeChatActivityEdges,
-  nativeChatMessageDrawsOneLineRow
-} from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
+  nativeChatBotCardOf,
+  nativeChatBotMessageCardOf
+} from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { nativeChatMessageDrawsOneLineRow } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
 import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
+import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import type { MobileNativeChatTurnLineSide } from '../turn-state/mobile-native-chat-turn-line-sides'
 import { spacing } from '../../../../theme/mobile-theme'
+import {
+  mobileNativeChatNoticeDrawsBoundary,
+  mobileNativeChatNoticeDrawsLine
+} from '../notices/mobile-native-chat-boundary-notice'
 
-/** What a row draws at one of its edges: a one-line row, the agent's words, a boxed card, or your message. */
-export type MobileNativeChatEdge = 'line' | 'prose' | 'card' | 'you'
+/** What a row draws at one of its edges: a one-line row, the agent's words, the Copy and ⋯ that close
+ *  them, a card, your message, or a boundary in the conversation. */
+export type MobileNativeChatEdge = 'line' | 'prose' | 'actions' | 'card' | 'you' | 'boundary'
 export type MobileNativeChatEdges = { top: MobileNativeChatEdge; bottom: MobileNativeChatEdge }
 
 export const MOBILE_NATIVE_CHAT_GAP = {
@@ -29,6 +41,8 @@ export const MOBILE_NATIVE_CHAT_GAP = {
   /** Two runs of the agent's words read as paragraphs. */
   paragraph: spacing.md,
   afterYou: spacing.lg,
+  /** Around a card or a boundary. */
+  card: spacing.lg,
   newTurn: spacing.xxl
 } as const
 
@@ -43,13 +57,19 @@ export function mobileNativeChatGap(
   if (below === 'you' || opensTurn) {
     return MOBILE_NATIVE_CHAT_GAP.newTurn
   }
+  if (above === 'boundary' || below === 'boundary') {
+    return MOBILE_NATIVE_CHAT_GAP.card
+  }
   if (above === 'you') {
     return MOBILE_NATIVE_CHAT_GAP.afterYou
   }
   if (above === 'line' && below === 'line') {
     return MOBILE_NATIVE_CHAT_GAP.stack
   }
-  return above === 'prose' && below === 'prose'
+  if (above === 'card' || below === 'card') {
+    return MOBILE_NATIVE_CHAT_GAP.card
+  }
+  return (above === 'prose' || above === 'actions') && below === 'prose'
     ? MOBILE_NATIVE_CHAT_GAP.paragraph
     : MOBILE_NATIVE_CHAT_GAP.inTurn
 }
@@ -85,15 +105,25 @@ export function mobileNativeChatRowParts(
     : withoutSubagentGroupTwins(
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
-  // A row whose only words were a task's plain-text twin leads with nothing.
-  if (drawnProse.length === 0) {
+  // A row whose only words were blank or a task's plain-text twin leads with nothing.
+  if (drawnProse.every(isBlankTextBlock)) {
     return { lead: null, lines }
   }
   // A subagent's row draws as a one-line row, in a reply or a roster notice alike.
   if (drawnProse.every(Chat.isSubagentGroupBlock)) {
     return { lead: 'line', lines }
   }
-  return { lead: message.role === 'system' ? 'card' : 'prose', lines }
+  if (message.role !== 'system') {
+    return { lead: 'prose', lines }
+  }
+  return {
+    lead: mobileNativeChatNoticeDrawsBoundary(drawnProse, message.id)
+      ? 'boundary'
+      : mobileNativeChatNoticeDrawsLine(drawnProse, message.id)
+        ? 'line'
+        : 'card',
+    lines
+  }
 }
 
 export function mobileNativeChatPartsEdges(
@@ -105,7 +135,7 @@ export function mobileNativeChatPartsEdges(
     return null
   }
   // Copy and ⋯ close the agent's words, whatever ran under them.
-  const bottom = lead === 'prose' && actions ? 'prose' : lines ? 'line' : top
+  const bottom = lead === 'prose' && actions ? 'actions' : lines ? 'line' : top
   return { top, bottom }
 }
 
@@ -113,13 +143,44 @@ export type MobileNativeChatRowShape = {
   message: Chat.NativeChatMessage
   /** Folded, joined into a run, quiet, or drawn as nothing. */
   hidden: boolean
-  bar: 'above' | 'below' | undefined
+  bar: MobileNativeChatTurnLineSide | undefined
   diff: boolean
   receipt: boolean
   workRun: readonly Chat.NativeChatMessage[] | undefined
   /** The reply draws its copy and ⋯. */
   actions: boolean
   liveReasoning: boolean
+  /** A note's reply says what it changed, so only its questions draw. */
+  othersInReply?: boolean
+}
+
+/** A bot's notes and its reports of something done: a line each, whatever the shared table calls them. */
+function drawsBotLine(notice: Chat.NativeChatTextBlock): boolean {
+  const kind = nativeChatBotCardOf(notice)?.kind
+  return (
+    kind === 'memoryUpdated' ||
+    kind === 'botRequest' ||
+    kind === 'sentSessionRequest' ||
+    [notice.botContext, notice.tidyUp, notice.lookAroundOff, notice.tidyUpOff].some(Boolean)
+  )
+}
+
+/** Whether a note still asks the owner something, as of each item's last event. */
+function nativeChatBotNoteWaits(note: BotItemNoteView): boolean {
+  return nativeChatBotNoteAskedItems(note).some(
+    ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
+  )
+}
+
+/** Whether a note draws a line besides its open questions: each other item, unless its reply says
+ *  them, and each question that no longer waits. */
+function nativeChatBotNoteDrawsLines(note: BotItemNoteView, othersInReply: boolean): boolean {
+  const asked = new Set(nativeChatBotNoteAskedItems(note).map(({ uid }) => uid))
+  return note.entries.some(({ uid }) =>
+    asked.has(uid)
+      ? note.entries.findLast((entry) => entry.uid === uid)?.status !== 'needs_you'
+      : !othersInReply
+  )
 }
 
 /** What the row's own content draws first and last, without its turn bar or diff; null: nothing. */
@@ -143,14 +204,21 @@ export function mobileNativeChatContentEdges(
     message.orcaNotice === 'bot-created' ||
     (message.orcaNotice === 'took-over' && !message.tookOver?.goal)
   ) {
+    return { top: 'boundary', bottom: 'boundary' }
+  }
+  const notice = message.role === 'system' ? nativeChatNoticeBlock(message.blocks) : undefined
+  if (notice && drawsBotLine(notice)) {
     return { top: 'line', bottom: 'line' }
   }
   if (message.botItemNote) {
-    const edges = nativeChatActivityEdges(message)
-    return { top: edges.top ? 'line' : 'prose', bottom: edges.bottom ? 'line' : 'prose' }
+    // Its questions are cards, above a line each for the rest.
+    const asks = nativeChatBotNoteWaits(message.botItemNote)
+    const others = nativeChatBotNoteDrawsLines(message.botItemNote, row.othersInReply === true)
+    return { top: asks ? 'card' : 'line', bottom: asks && !others ? 'card' : 'line' }
   }
-  if (nativeChatBotMessageCardOf(message)) {
-    return nativeChatMessageDrawsOneLineRow(message)
+  const card = nativeChatBotMessageCardOf(message)
+  if (card) {
+    return card.kind === 'toolAdded' || nativeChatMessageDrawsOneLineRow(message)
       ? { top: 'line', bottom: 'line' }
       : { top: 'card', bottom: 'card' }
   }
@@ -163,7 +231,7 @@ export function mobileNativeChatContentEdges(
     mobileNativeChatRowParts(message, row.workRun),
     row.actions
   )
-  return edges && message.orcaNotice === 'took-over' ? { ...edges, top: 'line' } : edges
+  return edges && message.orcaNotice === 'took-over' ? { ...edges, top: 'boundary' } : edges
 }
 
 /** The row's edges with its turn bar and diff; null when it draws nothing. */
@@ -216,7 +284,7 @@ export function mobileNativeChatRowGaps(
         index,
         shape.bar === 'above'
           ? mobileNativeChatGap('line', content.top)
-          : mobileNativeChatGap(content.bottom, 'line')
+          : mobileNativeChatGap(shape.bar === 'within' ? content.top : content.bottom, 'line')
       )
     }
     const gap = mobileNativeChatGap(last, edges.top, opensTurn(index))

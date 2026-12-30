@@ -32,6 +32,8 @@ type MermaidBlockProps = {
   className?: string
   pendingContent?: React.ReactNode
   renderEnabled?: boolean
+  /** Shown under the block only while a diagram stands in for its source. */
+  drawnSource?: React.ReactNode
   onRenderComplete?: () => void
   onExpand?: (diagram: RenderedMermaidDiagram) => void
 }
@@ -48,6 +50,7 @@ export default function MermaidBlock({
   className,
   pendingContent,
   renderEnabled = true,
+  drawnSource,
   onRenderComplete,
   onExpand
 }: MermaidBlockProps): React.JSX.Element {
@@ -127,7 +130,12 @@ export default function MermaidBlock({
   ) : (
     <DrawnDiagram svg={result?.svg} />
   )
-  return className ? <div className={className}>{diagram}</div> : diagram
+  return (
+    <>
+      {className ? <div className={className}>{diagram}</div> : diagram}
+      {view === 'diagram' || view === 'placeholder' ? drawnSource : null}
+    </>
+  )
 }
 
 // Mirrors pele's root SVG attributes so each surface's `.mermaid-block svg` rules size it like the real diagram.

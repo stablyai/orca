@@ -20,7 +20,7 @@ import {
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { RecipeWorkspaceRemovalError } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { formatWorktreeRemovalError } from '../../ipc/worktrees/paths/worktree-logic'
+import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { deleteLostContact } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import {
   removeNestedWorktreePlanChildren,

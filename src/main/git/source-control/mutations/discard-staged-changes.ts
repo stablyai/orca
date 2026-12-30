@@ -145,6 +145,6 @@ export async function discardStagedChanges(
     return changed.has(gitPath) || occupied.get(gitPath) === 'unreported-file'
   })
   await bulkUnstageFiles(worktreePath, selectedPaths, options)
-  await bulkDiscardChanges(worktreePath, discardPaths, options)
-  return { keptWorktreePaths }
+  const { refused } = await bulkDiscardChanges(worktreePath, discardPaths, options)
+  return { keptWorktreePaths: [...keptWorktreePaths, ...refused.map(({ path }) => path)] }
 }

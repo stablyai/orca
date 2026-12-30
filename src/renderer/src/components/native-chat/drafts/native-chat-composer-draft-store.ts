@@ -39,7 +39,8 @@ import { nativeChatPastedTextToken } from '../paste/native-chat-pasted-text-refe
 import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 import {
   sameNativeChatComposerDraftDocument,
-  sameNativeChatComposerDraftImages
+  sameNativeChatComposerDraftImages,
+  samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import {
@@ -48,11 +49,15 @@ import {
 } from './native-chat-composer-draft-load'
 
 import {
+  additionMetadata,
   type NativeChatComposerDraftAddition,
   placeNativeChatComposerDraftAddition,
   withIndependentNativeChatComposerDraft,
   withNativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
+import { holdPendingCreationDraft, launchTargets } from './native-chat-launch-draft-checkpoint'
+import { ownerForDraftSave } from './native-chat-pane-draft-moves'
+import { rememberPaneEdit } from './native-chat-pane-draft-edits'
 import { journalNativeChatComposerDraftAddition } from './native-chat-composer-draft-journal'
 
 /** Edit scopes share input machinery but never enter draft persistence. */
@@ -112,20 +117,6 @@ export function finishNativeChatComposerSubmission(
   }
 }
 
-function samePastedTextFiles(
-  left: Readonly<Record<string, string>> | undefined,
-  right: Readonly<Record<string, string>> | undefined
-): boolean {
-  if (left === right) {
-    return true
-  }
-  const keys = Object.keys(left ?? {})
-  return (
-    keys.length === Object.keys(right ?? {}).length &&
-    keys.every((key) => right && Object.hasOwn(right, key) && left?.[key] === right[key])
-  )
-}
-
 /** Coalesce typing, persist hand-backs/clears immediately, and remove empty drafts so sent input cannot return. */
 export function updateNativeChatComposerDraft(
   reference: string,
@@ -163,6 +154,7 @@ export function updateNativeChatComposerDraft(
     'targetSelection' in change ? change.targetSelection : current.targetSelection
   if (
     !position &&
+    !change.launchReceipt &&
     targetSelection === current.targetSelection &&
     skillOrigin === current.skillOrigin &&
     text === current.text &&
@@ -187,9 +179,13 @@ export function updateNativeChatComposerDraft(
   }
   // A setup's first non-empty input creates its session source; other scopes have none.
   retainLaunchDraftSource(reference)
-  // Why stamped once: a conversation never moves to another workspace, so its owner stays true.
-  const owner = current.owner ?? change.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
+  const owner = ownerForDraftSave(scopeKey, current.owner ?? change.owner)
+  holdPendingCreationDraft(scopeKey)
+  const launchMoveTarget = launchTargets.get(scopeKey)
+  const launchReceipt = change.launchReceipt ?? current.launchReceipt
   const record: DraftRecord = {
+    ...(launchMoveTarget ? { launchMoveTarget } : {}),
+    ...(launchReceipt ? { launchReceipt } : {}),
     text,
     ...(pastedTextFiles && Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),
     ...(document ? { document } : {}),
@@ -199,10 +195,12 @@ export function updateNativeChatComposerDraft(
       ? current.images
       : [...images],
     savedAt: nextSavedAt(),
+    ...(current.paneTransferId ? { paneTransferId: current.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
+  rememberPaneEdit(scopeKey, record, records.get(scopeKey))
   installNativeChatDraftRecord(scopeKey, record, position)
   reconcileRestoredImageChecks(scopeKey, record.images)
   notifyScope(scopeKey)
@@ -244,11 +242,12 @@ export function appendToNativeChatComposerDraft(
       document,
       skillOrigin,
       pastedTextFiles,
+      ...additionMetadata(current, placed),
       ...(owner ? { owner } : {})
     },
     'immediate',
     (loaded) => {
-      const merged = compose(loaded)
+      const merged = { ...compose(loaded), ...additionMetadata(loaded, placed) }
       if (position) {
         nativeChatDraftPositions.set(merged, position(merged))
       }

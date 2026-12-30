@@ -7,6 +7,7 @@ import {
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentFullAccessBlocked } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type { AgentPickerKeptDefaultPermission } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { BotAgent } from '../../../../shared/bot-types'
 import { botAgentLabel } from './bot-presentation'
@@ -37,6 +38,14 @@ export function botDefaultPermissionTooltip({
 }): string {
   if (fellBackFrom) {
     const configured = nativeChatPermissionModeLabel(fellBackFrom, t)
+    // Every agent with chat modes has Full access, so only the team's rule can take it away.
+    if (fellBackFrom === 'full-access' && isAgentFullAccessBlocked()) {
+      return t(
+        'settings.bots.permissionDefaultTooltipTeamDisabled',
+        '{{configured}} is turned off by your team, so it starts in {{mode}}.',
+        { configured, mode: resolvedLabel }
+      )
+    }
     const agentName = botAgentLabel(agent)
     return hostLabel
       ? t(

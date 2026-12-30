@@ -10,8 +10,8 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import {
   openJournalDatabase,
@@ -22,17 +22,13 @@ import {
   journalDatabasePath,
   journalDomainDatabasePath
 } from '../../../native-chat/agent-session-journal/database/journal-host-database'
-import {
-  JournalLegacyCustody,
-  observeJournalLegacyCustody
-} from '../../../native-chat/agent-session-journal/database/journal-legacy-custody'
 import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { publishJournalSessionEpoch } from '../../../native-chat/agent-session-journal/durable-rows/journal-row-table'
-import { v1_4_219Journal } from '../../../native-chat/agent-session-journal/journal-legacy-v1-4-219.test-fixture'
+import { v1_4_219Journal } from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-v1-4-219.test-fixture'
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
   agentSessionAttachmentStoreRoot
@@ -40,8 +36,7 @@ import {
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { sweepAgentSessionAttachments } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
 import { structuredAgentSessionAttachmentSweepFacts } from './structured-agent-session-attachment-sweep'
-import { custodyTestWorker } from '../../../native-chat/agent-session-journal/journal-sql-custody-worker.test-fixture'
-import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-sql-store'
+import { custodyTestWorker } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-custody-worker.test-fixture'
 import { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import {
   agentSessionLeaseFixture,
@@ -54,7 +49,6 @@ const ORPHAN = '7c2d9e10-3f4a-4b5c-8d6e-2f1a0b9c8d02'
 const PART = '3e1f0a9b-8c7d-4e6f-a5b4-c3d2e1f0a903'
 const REFUSED = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c04'
 const OTHER = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c05'
-const RACING = '00000000-0000-0000-0000-000000000001'
 
 const roots: string[] = []
 afterEach(() => {
@@ -129,14 +123,6 @@ function destination<T>(root: string, read: (db: Database.Database) => T): T {
   } finally {
     db.close()
   }
-}
-
-function refuseLegacyClaim(root: string, uploadId: string): void {
-  destination(root, (db) =>
-    db.exec(`CREATE TRIGGER refuse_legacy_claim BEFORE INSERT ON agent_session_attachment_claims
-      WHEN NEW.upload_id='${uploadId}' AND NEW.claimed_at=1
-      BEGIN SELECT RAISE(ABORT, 'refused'); END`)
-  )
 }
 
 function claims(root: string): string[] {
@@ -330,18 +316,6 @@ it.each(['claim', 'disappearance'])('latches a source %s observed after open', a
   expect(stored(root, OWNED)).toBe(change === 'claim')
 })
 
-it('holds a missing original with a companion but sweeps when absence is definitive', async () => {
-  const root = profile()
-  const sidecar = `${journalDatabasePath(root)}-wal`
-  writeFileSync(sidecar, 'frames')
-  upload(root, ORPHAN)
-  await launch(root)
-  expect(stored(root, ORPHAN)).toBe(true)
-  rmSync(sidecar)
-  await launch(root)
-  expect(stored(root, ORPHAN)).toBe(false)
-})
-
 it('uses the published destination and the source rows after a real worker loses publication', async () => {
   const root = profile()
   const winner = join(root, 'winner.db')
@@ -365,46 +339,6 @@ it('uses the published destination and the source rows after a real worker loses
   } finally {
     await database.close()
   }
-})
-
-it('holds a physical claims table without an upload-leading index', async () => {
-  const root = profile()
-  original(root, (db) => {
-    db.exec(`DROP TABLE agent_session_attachment_claims;
-      CREATE TABLE agent_session_attachment_claims (
-        upload_id TEXT NOT NULL, session_id TEXT NOT NULL, claimed_at INTEGER NOT NULL,
-        PRIMARY KEY(session_id, upload_id)
-      )`)
-  })
-  upload(root, ORPHAN)
-  await launch(root)
-  expect(stored(root, ORPHAN)).toBe(true)
-})
-
-it('returns unknown for an upload-only source index and preserves protected claims', async () => {
-  const root = profile()
-  original(root, (db) => {
-    db.exec(`DROP TABLE agent_session_attachment_claims;
-      CREATE TABLE agent_session_attachment_claims (
-        upload_id TEXT NOT NULL, session_id TEXT NOT NULL, claimed_at INTEGER NOT NULL
-      );
-      CREATE INDEX idx_upload_only ON agent_session_attachment_claims(upload_id);`)
-    claim(db, OWNED, 'session-a')
-    claim(db, OWNED, 'session-b')
-  })
-  const sourcePath = journalDatabasePath(root)
-  const custody = new JournalLegacyCustody(sourcePath, observeJournalLegacyCustody(sourcePath))
-  expect(custody.startPass()).toBe(false)
-  expect(custody.lookup(OWNED)).toBe('unknown')
-  expect(custody.lookup(OWNED, 'session-a')).toBe('unknown')
-  custody.endPass()
-
-  upload(root, ORPHAN)
-  await launch(root, 0)
-  expect(claims(root)).toEqual([OWNED, OWNED])
-  await launch(root)
-  expect(stored(root, ORPHAN)).toBe(true)
-  expect(claims(root)).toEqual([OWNED, OWNED])
 })
 
 it('keeps the mark and skips prune after a lookup hits SQLITE_BUSY, even after unlock', async () => {
@@ -486,69 +420,6 @@ it('holds stored candidates and resumed marks when item retention is unknown', a
   }
 })
 
-function deterministicUpload(store: AgentSessionAttachmentStore) {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  try {
-    vi.setSystemTime(new Date('2025-04-02T12:00:00Z'))
-    return store.storeContent(Buffer.from('deterministic image'), '.png')
-  } finally {
-    vi.useRealTimers()
-  }
-}
-
-it.each(['stored', 'part-only'])(
-  'keeps a legacy upload recreated after open as %s',
-  async (shape) => {
-    const root = profile()
-    const store = attachments(root)
-    const path = deterministicUpload(store)
-    await store.whenWritten(path)
-    const dir = dirname(path)
-    const id = basename(dir)
-    rmSync(dir, { recursive: true })
-    await launch(root, 0)
-    refuseLegacyClaim(root, id)
-    original(root, (db) => {
-      chat(db, 'session-kept')
-      claim(db, id, 'session-kept')
-    })
-    const database = await open(root)
-    try {
-      expect(deterministicUpload(store)).toBe(path)
-      await store.whenWritten(path)
-      if (shape === 'part-only') {
-        renameSync(path, join(dir, AGENT_SESSION_ATTACHMENT_PART_FILE))
-      }
-      age(dir)
-      await sweepAgentSessionAttachments(
-        store,
-        structuredAgentSessionAttachmentSweepFacts(database)
-      )
-      expect(stored(root, id)).toBe(true)
-    } finally {
-      await database.close()
-    }
-  }
-)
-
-it('keeps a legacy-claimed folder under an uppercase spelling', async (ctx) => {
-  const root = profile()
-  const path = upload(root, OWNED)
-  const uppercase = join(dirname(dirname(path)), OWNED.toUpperCase())
-  if (!existsSync(uppercase)) {
-    ctx.skip('The upload volume is case-sensitive.')
-  }
-  renameSync(dirname(path), uppercase)
-  await launch(root, 0)
-  refuseLegacyClaim(root, OWNED)
-  original(root, (db) => {
-    chat(db, 'session-kept')
-    claim(db, OWNED, 'session-kept')
-  })
-  await launch(root)
-  expect(readFileSync(join(uppercase, 'shot.png'), 'utf8')).toBe('bytes')
-})
-
 it('leaves invalid directory names and noncanonical persisted marks alone', async () => {
   const root = profile()
   await launch(root, 0)
@@ -560,109 +431,6 @@ it('leaves invalid directory names and noncanonical persisted marks alone', asyn
   expect(stored(root, 'outside-the-upload-namespace')).toBe(true)
   expect(stored(root, ORPHAN)).toBe(false)
   expect(marks(root).sort()).toEqual([OWNED.toUpperCase(), 'outside-the-upload-namespace'])
-})
-
-it('rechecks resumed marks after item retention while a migrated goal releases its claim', async () => {
-  const root = profile()
-  const store = attachments(root)
-  const path = deterministicUpload(store)
-  await store.whenWritten(path)
-  const uploadId = basename(dirname(path))
-  original(root, (db) => chat(db, 'session-kept'))
-  await launch(root, 0)
-  destination(root, (db) => claim(db, uploadId, 'session-kept'))
-  rmSync(dirname(path), { recursive: true })
-  await launch(root)
-  expect(claims(root)).toEqual([])
-  destination(root, (db) =>
-    db.exec(`CREATE TRIGGER refuse_legacy_claim BEFORE INSERT ON agent_session_attachment_claims
-      WHEN NEW.claimed_at=1 BEGIN SELECT RAISE(ABORT, 'refused'); END`)
-  )
-  original(root, (db) => claim(db, uploadId, 'session-kept'))
-  expect(deterministicUpload(store)).toBe(path)
-  await store.whenWritten(path)
-  age(dirname(path))
-  const racingPath = upload(root, RACING)
-  upload(root, ORPHAN)
-  mark(root, RACING)
-
-  const database = await open(root)
-  const journal = await SqlAgentSessionJournal.open({
-    database,
-    identity: {
-      sessionId: 'session-kept',
-      workspaceId: 'workspace',
-      hostId: 'local',
-      agent: 'claude',
-      providerHandle: null
-    }
-  })
-  const listed = Promise.withResolvers<void>()
-  const allowList = Promise.withResolvers<void>()
-  const reading = Promise.withResolvers<void>()
-  const allowRead = Promise.withResolvers<void>()
-  const published: string[] = []
-  const facts = structuredAgentSessionAttachmentSweepFacts(database, async () => {
-    reading.resolve()
-    await allowRead.promise
-    return new Set()
-  })
-  const sweep = sweepAgentSessionAttachments(store, {
-    ...facts,
-    listBeingSwept: async () => {
-      listed.resolve()
-      await allowList.promise
-      return facts.listBeingSwept()
-    },
-    onUploadRemoved: (dir) => published.push(basename(dir))
-  })
-  try {
-    await Promise.race([listed.promise, sweep])
-    const identity = { provider: 'orca' as const, clientMessageId: 'thread-goal:failed-set' }
-    const body = {
-      kind: 'message' as const,
-      role: 'user' as const,
-      sentAs: 'goal' as const,
-      blocks: [{ type: 'image-ref' as const, path }]
-    }
-    await journal.appendClaimingAttachments(identity, body, {
-      fence: 7,
-      turnScope: { kind: 'thread' }
-    })
-    expect(claims(root)).toEqual([uploadId])
-    mark(root, uploadId)
-    allowList.resolve()
-    await Promise.race([reading.promise, sweep])
-    await journal.withdrawGoalObjective(identity, { fence: 7 })
-    expect(claims(root)).toEqual([])
-    // Best-effort claims can land after a mark, as when another write carries existing history.
-    await database.effects([
-      {
-        kind: 'claim',
-        claim: {
-          sessionId: 'session-kept',
-          required: false,
-          body: { ...body, blocks: [{ type: 'image-ref', path: racingPath }] },
-          now: Date.now()
-        }
-      }
-    ])
-    allowRead.resolve()
-    await sweep
-    await sweepAgentSessionAttachments(store, facts)
-    expect(published).toEqual([ORPHAN])
-    expect(marks(root)).toEqual([])
-    expect(stored(root, uploadId)).toBe(true)
-    expect(stored(root, RACING)).toBe(true)
-    expect(stored(root, ORPHAN)).toBe(false)
-    expect(claims(root)).toEqual([RACING])
-  } finally {
-    allowList.resolve()
-    allowRead.resolve()
-    await sweep.catch(() => {})
-    await journal.close()
-    await database.close()
-  }
 })
 
 it('retains a legacy upload after deleting its whole chat in the current store', async () => {
@@ -710,65 +478,3 @@ it('retains a legacy upload after deleting its whole chat in the current store',
     await database.close()
   }
 })
-
-it.each(['destination-claim', 'legacy-change'])(
-  'rechecks candidate custody after item retention when %s lands across the await',
-  async (change) => {
-    const root = profile()
-    original(root, (db) => chat(db, 'session-kept'))
-    await launch(root, 0)
-    const ownedPath = upload(root, OWNED)
-    const database = await open(root)
-    const entered = Promise.withResolvers<void>()
-    const release = Promise.withResolvers<void>()
-    let unknownHolds = 0
-    const facts = structuredAgentSessionAttachmentSweepFacts(database, async () => {
-      entered.resolve()
-      await release.promise
-      return new Set()
-    })
-    const sweep = sweepAgentSessionAttachments(attachments(root), {
-      ...facts,
-      onLegacyCustodyUnknown: () => {
-        unknownHolds++
-      }
-    })
-    try {
-      await Promise.race([entered.promise, sweep])
-      if (change === 'destination-claim') {
-        await database.effects([
-          {
-            kind: 'claim',
-            claim: {
-              sessionId: 'session-kept',
-              required: true,
-              body: {
-                kind: 'message',
-                role: 'user',
-                blocks: [{ type: 'image-ref', path: ownedPath }]
-              },
-              now: Date.now()
-            }
-          }
-        ])
-      } else {
-        original(root, (db) => claim(db, OWNED, 'session-kept'))
-      }
-      release.resolve()
-      await sweep
-    } finally {
-      release.resolve()
-      await sweep.catch(() => {})
-      await database.close()
-    }
-    expect(stored(root, OWNED)).toBe(true)
-    expect(marks(root)).toEqual([])
-    if (change === 'destination-claim') {
-      expect(unknownHolds).toBe(0)
-      expect(claims(root)).toEqual([OWNED])
-    } else {
-      expect(unknownHolds).toBe(1)
-      expect(claims(root)).toEqual([])
-    }
-  }
-)

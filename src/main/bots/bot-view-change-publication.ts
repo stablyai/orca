@@ -10,7 +10,7 @@ import {
   lineageLiveSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { ShareNamesChange } from './bot-share-name-changes'
+import type { ShareNamesChange } from './sharing/bot-share-name-changes'
 import { installTeammateResourceReader } from './team-share/teammate-resource-reader'
 
 type BotViewRuntime = Pick<

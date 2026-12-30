@@ -13,7 +13,7 @@ import {
 import {
   flushEditorViewsForSave,
   hasPendingEditorBufferChange
-} from '../flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { createAutoSaveHolds } from '../../autosave/editor-autosave-holds'
 import { editorPhysicalFileKey } from '../../model-lifetime/identity/editor-physical-file-key'
 import {
@@ -49,6 +49,7 @@ import {
 } from './editor-save-writer-view'
 import { createEditorSaveSlots, type EditorSaveRequest } from './editor-save-slots'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
+import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
 
@@ -105,7 +106,9 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
 
     const nothingToWrite = trigger === 'autosave' ? 'failed' : 'written'
     // Check the queued record’s generation before flushing discarded text; rejoined views may now have a different generation.
-    const discarded = (): boolean => request.discardGeneration.discarded
+    const discarded = (): boolean =>
+      request.discardGeneration.discarded ||
+      (trigger === 'autosave' && isEditDroppedOnClose(fileId))
     if (discarded()) {
       return nothingToWrite
     }

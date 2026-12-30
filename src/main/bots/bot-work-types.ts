@@ -72,6 +72,8 @@ export type BotWorkRecordDeps = {
     sessionId: string,
     message: Pick<AgentJournalMessageItem, 'origin'>
   ) => Promise<BotTurnAddress | null>
+  /** The session's Orca CLI command; the shared default when absent. */
+  cliCommand?: (sessionId: string) => string
 }
 
 /** A live row as validated now: its worker, or null when that can't be read. */

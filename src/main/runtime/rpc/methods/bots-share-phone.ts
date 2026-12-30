@@ -14,7 +14,7 @@ import {
   SHARED_BOTS_PHONE_ERRORS,
   SharedBotsPhoneProvisionParams
 } from '../../../../shared/bots/bot-share-phone'
-import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
+import { sharedHostPhoneGrants } from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
 import { defineMethod, type RpcContext } from '../core'
 import { SHARE_SELF } from '../../../../shared/bots/bot-share-rpc-methods'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'

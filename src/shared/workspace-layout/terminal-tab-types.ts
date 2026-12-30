@@ -118,4 +118,9 @@ export type TerminalLayoutSnapshot = {
   lastGridsByLeafId?: Record<string, TerminalGrid>
 }
 
-export type TerminalGrid = { cols: number; rows: number }
+export type TerminalGrid = {
+  cols: number
+  rows: number
+  /** An indefinitely phone-sized pane needs its desktop dimensions for Restore after restart. */
+  desktopBeforePhone?: { cols: number; rows: number }
+}

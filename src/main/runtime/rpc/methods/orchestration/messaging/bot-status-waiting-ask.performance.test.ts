@@ -10,7 +10,7 @@ const ASKER = '11111111-1111-4111-8111-111111111111'
 const ASKED = '22222222-2222-4222-8222-222222222222'
 const CREATED_AT = '2026-11-30 07:00:00'
 
-// #52986: retained Runs do not increase the work of seeking or continuing through direct asks.
+// #52986: Runs the asked chat no longer coordinates add no seeks; each it still coordinates adds one.
 it.each([
   [100, 101],
   [1000, 1001]
@@ -55,6 +55,7 @@ it.each([
 
       const prepare = db.db.prepare.bind(db.db)
       const prepareItem = itemDb.prepare.bind(itemDb)
+      let coordinated = 0
       const check = async (id: string, seeks: number, itemReads: number) => {
         const getStatus = vi.fn(async (uid: string) => items.getStatus(uid))
         const itemStatements = new Set<SqliteStatement>()
@@ -82,12 +83,15 @@ it.each([
           ).rejects.toThrow(`reply --id ${id}`)
           expect(getStatus).toHaveBeenCalledTimes(itemReads)
           expect(itemStatements.size).toBe(itemReads === 0 ? 0 : 1)
-          expect(statements.mock.calls).toHaveLength(2)
-          for (const { value: statement } of statements.mock.results) {
+          expect(statements.mock.calls).toHaveLength(3)
+          const [runs, asks, requests] = statements.mock.results.map(({ value }) => value)
+          expect(runs.all).toHaveBeenCalledTimes(1)
+          for (const statement of [asks, requests]) {
             expect(statement.all).not.toHaveBeenCalled()
-            expect(statement.get).toHaveBeenCalledTimes(seeks)
           }
-          return statements.mock.calls[0][0]
+          expect(asks.get).toHaveBeenCalledTimes(seeks + coordinated)
+          expect(requests.get).toHaveBeenCalledTimes(seeks)
+          return statements.mock.calls[1][0]
         } finally {
           vi.restoreAllMocks()
         }
@@ -99,6 +103,15 @@ it.each([
         "UPDATE bot_requests SET record = json_object('item', message_id) WHERE message_id LIKE 'msg_direct_%'"
       ).run()
       await check('msg_older', continuations, n)
+
+      prepare(
+        `UPDATE runs SET coordinator_orca_session_id = ?,
+           coordinator_orca_session_id_generation = consumer_generation
+         WHERE id IN ('run_old_0', 'run_old_1')`
+      ).run(ASKED)
+      prepare("DELETE FROM messages WHERE id LIKE 'msg_run_%' OR id LIKE 'msg_direct_%'").run()
+      coordinated = 2
+      await check('msg_older', 1, 0)
 
       const plan = prepare(`EXPLAIN QUERY PLAN ${lookup}`)
         .all('ranger', from, to, CREATED_AT, '9999-12-31 23:59:59', Number.MAX_SAFE_INTEGER)

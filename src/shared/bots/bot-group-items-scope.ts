@@ -1,6 +1,11 @@
+import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { BotActivity } from './bot-activity-model'
 import type { BotChatTreeChat } from './bot-chat-tree'
 import { findBotGroupRoomOfSession, type BotGroup } from './bot-group'
+import type { BotGroupCountedSessions } from './bot-group-status'
 import type { BotItem } from './bot-items'
+import { botActivityRowWaitsOnOwner } from './bot-now'
+import { scopeBotActivityForStatus, type BotOthersWorkScope } from './bot-others-work'
 import { CONNECTOR_SOURCE_NAMES } from '../connectors/external-conversation-link'
 
 export type BotGroupItemsScope = 'group' | 'all'
@@ -47,6 +52,49 @@ export const botNeedChat = (n: BotScopeNeed, l: BotChatLookup): string | null =>
       : n.kind === 'session'
         ? botActivityRowChat(n.row, l)
         : null
+
+/** The sessions whose own turns these asks and rows are, a worker's being no chat's turn.
+ *  One string, so the same sessions compare equal. */
+function countedSessionsKey(counted: readonly (BotScopeNeed | BotScopeRow)[]): string {
+  return counted
+    .flatMap((entry) => {
+      const turn = entry.kind === 'session' ? entry.row : entry
+      return 'sessionId' in turn && turn.sessionId ? [turn.sessionId] : []
+    })
+    .join('\n')
+}
+
+/** What of a member's own work the header counts in the chats `matches` takes, with the sessions each
+ *  count includes, one per line (ids hold no line breaks). */
+export function botScopedOwnWork(member: {
+  ownNeeds: readonly BotScopeNeed[]
+  activity: Pick<BotActivity, 'workers' | 'inProgress'>
+  others: BotOthersWorkScope
+  hostId: ExecutionHostId
+  lookup: BotChatLookup
+  matches: (chatId: string | null) => boolean
+}): { asks: number; working: number; countedNeeds: string; countedWorking: string } {
+  const { lookup, matches } = member
+  const activity = scopeBotActivityForStatus(member.activity, member.others, member.hostId)
+  const needs = member.ownNeeds.filter((need) => matches(botNeedChat(need, lookup)))
+  const working = [...activity.workers, ...activity.inProgress].filter(
+    (row) => !botActivityRowWaitsOnOwner(row.dot) && matches(botActivityRowChat(row, lookup))
+  )
+  return {
+    asks: needs.length,
+    working: working.length,
+    countedNeeds: countedSessionsKey(needs),
+    countedWorking: countedSessionsKey(working)
+  }
+}
+
+/** The sessions every member's counts include. */
+export const botGroupCountedSessions = (
+  members: readonly Pick<ReturnType<typeof botScopedOwnWork>, 'countedNeeds' | 'countedWorking'>[]
+): BotGroupCountedSessions => ({
+  needsYou: new Set(members.flatMap((member) => member.countedNeeds.split('\n'))),
+  working: new Set(members.flatMap((member) => member.countedWorking.split('\n')))
+})
 
 const groupName = (gs: readonly BotGroup[], id: string) =>
   findBotGroupRoomOfSession(gs, id)?.group.name ?? null

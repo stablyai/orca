@@ -5,6 +5,7 @@ import { PROFILE_STATE_DATABASE_FILE_NAME } from '../../../shared/orca-profiles/
 import { getActiveProfileStateLocation } from '../../persistence/profile-state/offline-access/profile-state-active-location'
 import { readProfileStateDomain } from '../../persistence/profile-state/documents/profile-state-domain-reader'
 import { classifyProfileStateStorage } from '../../persistence/profile-state/database/profile-state-storage-classification'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Inspect SSH targets without creating, locking or migrating state owned by the next serve host. */
 export function serveProfileHasSshTargets(userDataPath: string): boolean {
@@ -20,7 +21,7 @@ export function serveProfileHasSshTargets(userDataPath: string): boolean {
   }
   if (storage === 'json-only') {
     const parsed: unknown = JSON.parse(readFileSync(location.dataFile, 'utf8'))
-    return hasEntries(isRecord(parsed) ? parsed.sshTargets : undefined)
+    return hasEntries(isPlainRecord(parsed) ? parsed.sshTargets : undefined)
   }
   const result = readProfileStateDomain(location.databaseFile, location.profileId, 'sshTargets')
   if (result.kind === 'unreadable') {
@@ -31,8 +32,4 @@ export function serveProfileHasSshTargets(userDataPath: string): boolean {
 
 function hasEntries(value: unknown): boolean {
   return Array.isArray(value) && value.length > 0
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

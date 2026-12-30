@@ -7,12 +7,94 @@ import {
   rmdirSync,
   statSync,
   symlinkSync,
-  unlinkSync
+  unlinkSync,
+  type Dirent
 } from 'node:fs'
-import { dirname } from 'node:path'
+import { readdir, realpath, stat, symlink } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { lstatIfPresent, removeDirectoryLink } from '../../../filesystem/merged-directory-link'
+import { linkNamesPath } from '../../../skills/provider-placement/skill-removable-placement'
 import type { ClaudeProfileSurfaceOutcome } from '../claude-profile-report'
+
+export const PRIVATE_FILES = [
+  '.config.json',
+  '.credentials.json',
+  '.claude.json',
+  '.claude.json.backup',
+  '.session_ingress_token',
+  'hfi-auth.json'
+]
+export const SETTINGS_FILES = ['settings.json', 'settings.local.json']
+
+async function fileIdentity(path: string): Promise<string | undefined> {
+  const entry = await stat(path, { bigint: true })
+  if (!entry.isFile()) {
+    return undefined
+  }
+  return entry.ino === 0n ? realpath(path) : `${entry.dev}:${entry.ino}`
+}
+
+async function fileIdentities(paths: string[]): Promise<Set<string>> {
+  const ids = new Set<string>()
+  for (const path of new Set(paths)) {
+    try {
+      const id = await fileIdentity(path)
+      if (id) {
+        ids.add(id)
+      }
+    } catch (error) {
+      const loop =
+        typeof error === 'object' && error !== null && 'code' in error && error.code === 'ELOOP'
+      if (!isDefinitiveAbsence(error) && !loop) {
+        throw error
+      }
+    }
+  }
+  return ids
+}
+
+// Linked settings and credentials can themselves point at ordinary-looking filenames.
+export function privateProfileFiles(
+  home: string,
+  extraPaths: string[] = [],
+  settingsPaths: string[] = []
+) {
+  let privateIds: Set<string> | undefined
+  let settingsIds: Set<string> | undefined
+  return async (source: string, kind: 'settings' | 'shared'): Promise<boolean> => {
+    let id: string | undefined
+    try {
+      id = await fileIdentity(source)
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return false
+      }
+      throw error
+    }
+    if (!id) {
+      return false
+    }
+    const name = basename(await realpath(source)).toLowerCase()
+    privateIds ??= await fileIdentities([
+      ...PRIVATE_FILES.map((file) => join(home, file)),
+      ...extraPaths
+    ])
+    if (PRIVATE_FILES.includes(name) || privateIds.has(id)) {
+      return true
+    }
+    if (kind === 'settings') {
+      return false
+    }
+    settingsIds ??= await fileIdentities([
+      ...SETTINGS_FILES.map((file) => join(home, file)),
+      ...settingsPaths
+    ])
+    return SETTINGS_FILES.includes(name) || settingsIds.has(id)
+  }
+}
 
 export function linkClaudeProfileDirectory(
   source: string,
@@ -55,6 +137,73 @@ export function linkClaudeProfileDirectory(
   // Link the source path so later user symlink changes are followed.
   symlinkSync(source, target, platform === 'win32' ? 'junction' : 'dir')
   return 'linked'
+}
+
+/** False for a link to a directory. */
+export async function isFilledDirectory(path: string): Promise<boolean> {
+  return Boolean((await lstatIfPresent(path))?.isDirectory()) && (await readdir(path)).length > 0
+}
+
+/** Names Orca never links; `synced` holds each claude.ai account's own skills. */
+function isReservedSkillName(name: string): boolean {
+  return name === 'synced' || name.startsWith('.')
+}
+
+/** Claude keeps its own entries in the account's skills folder, so link personal skills one by one. */
+export async function linkClaudeProfileSkills(args: {
+  source: string
+  target: string
+  platform: NodeJS.Platform
+  onWarning: (error: unknown) => void
+}): Promise<ClaudeProfileSurfaceOutcome> {
+  const { source, target, platform, onWarning } = args
+  let outcome: ClaudeProfileSurfaceOutcome = 'unchanged'
+  let personal = new Set<string>()
+  try {
+    personal = new Set(await readdir(source))
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
+  const existing = new Set<string>()
+  const settleEntry = async (entry: Dirent): Promise<void> => {
+    try {
+      if (
+        entry.isSymbolicLink() &&
+        !isReservedSkillName(entry.name) &&
+        !personal.has(entry.name) &&
+        (await linkNamesPath(join(target, entry.name), join(source, entry.name)))
+      ) {
+        await removeDirectoryLink(join(target, entry.name))
+        outcome = 'synced'
+        return
+      }
+    } catch (error) {
+      onWarning(error)
+    }
+    existing.add(entry.name)
+  }
+  await Promise.all((await readdir(target, { withFileTypes: true })).map(settleEntry))
+  for (const name of personal) {
+    if (isReservedSkillName(name) || existing.has(name)) {
+      continue
+    }
+    try {
+      const skill = join(source, name)
+      if ((await stat(skill)).isDirectory()) {
+        await symlink(skill, join(target, name), platform === 'win32' ? 'junction' : 'dir')
+        outcome = 'linked'
+      }
+    } catch (error) {
+      // EEXIST: on a case-insensitive disk the account's `Foo` already takes the name `foo`.
+      if (!isDefinitiveAbsence(error) && errnoCodeOrUnknown(error) !== 'EEXIST') {
+        // One unreadable skill must not hide the rest.
+        onWarning(error)
+      }
+    }
+  }
+  return outcome
 }
 
 /** Copy files because rename-replace saves break links. */

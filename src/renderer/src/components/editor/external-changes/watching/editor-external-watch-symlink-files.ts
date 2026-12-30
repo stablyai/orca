@@ -25,6 +25,8 @@ type LinkEntry = {
 export class SymlinkedTabFiles {
   /** Per tab id. A tab whose file turns out not to be a link leaves this map. */
   private readonly links = new Map<string, LinkEntry>()
+  /** Several tabs can share a path across workspaces, each with its own authorized root. */
+  private readonly plainByPath = new Map<string, Map<string, LinkEntry>>()
   /** Tab ids already checked, so a store update that opens no tab costs one lookup per tab. */
   private readonly checkedTabIds = new Set<string>()
   /** Links queued for main this pass, per root, so a restore of many tabs authorizes each root once. */
@@ -77,7 +79,9 @@ export class SymlinkedTabFiles {
   /** For a local watch: adds a copy of each create or update on a link's target under the link's path, so the link's tab reloads. */
   withLinkEvents(payload: FsChangedPayload, runtimeEnvironmentId: string | null): FsChangedPayload {
     if (
-      this.links.size === 0 ||
+      (this.links.size === 0 &&
+        (this.plainByPath.size === 0 ||
+          payload.events.every((event) => event.kind === 'overflow'))) ||
       runtimeEnvironmentId !== null ||
       payload.connectionId !== undefined
     ) {
@@ -146,6 +150,16 @@ export class SymlinkedTabFiles {
         this.resolve(tabId, linkPath, rootPath)
       }
     }
+    for (const key of changedPaths) {
+      const matches = this.plainByPath.get(key)
+      if (!matches) {
+        continue
+      }
+      this.plainByPath.delete(key)
+      for (const [tabId, { linkPath, rootPath }] of matches) {
+        this.resolve(tabId, linkPath, rootPath)
+      }
+    }
   }
 
   private resolve(tabId: string, linkPath: string, rootPath: string): void {
@@ -189,6 +203,9 @@ export class SymlinkedTabFiles {
               entry.targetKey = normalizeRuntimePathForComparison(target)
             } else {
               this.links.delete(tabId)
+              const matches = this.plainByPath.get(entry.linkKey) ?? new Map<string, LinkEntry>()
+              matches.set(tabId, entry)
+              this.plainByPath.set(entry.linkKey, matches)
             }
             if (entry.wasWatched || this.watchesTab(tabId)) {
               changed = true
@@ -208,6 +225,16 @@ export class SymlinkedTabFiles {
       if (!openIds.has(tabId)) {
         this.checkedTabIds.delete(tabId)
         this.links.delete(tabId)
+      }
+    }
+    for (const [key, matches] of this.plainByPath) {
+      for (const tabId of matches.keys()) {
+        if (!openIds.has(tabId)) {
+          matches.delete(tabId)
+        }
+      }
+      if (matches.size === 0) {
+        this.plainByPath.delete(key)
       }
     }
   }

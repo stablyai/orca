@@ -56,7 +56,7 @@ export type BotSidebarChatView<T> = {
 export type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
   /** The open workspace when no listed chat has it, or when it moved under a folded Home Chat, so the
-   *  sidebar still shows where you are. A worker lists only under a listed chat; the rest stay in the Chats tab. */
+   *  sidebar still shows where you are. A worker left out here stays in the Chats tab. */
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
   notes: ReadonlyMap<string, BotSidebarLineNote>
@@ -97,7 +97,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     input.botHostId
   )
   const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
-  // Lines under Home Chat whose own chat is not listed: the viewer's live work from a chat with no tab here.
+  // Lines under Home Chat whose own chat is not listed (closed, or no tab here).
   const listedChats = new Set(groups.map((group) => group.chat.chatId))
   const resolveOriginChat = createWorkspaceOriginChatResolver(
     input.chats,
@@ -154,8 +154,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   }
 }
 
-/** A chat's moved lines as its folded line counts them: waiting on the owner, else running; one a worker
- *  the chat already counts runs in is not counted twice. */
+/** A chat's moved lines as its folded line counts them: waiting on the owner, else running; an idle one
+ *  and one a worker the chat already counts runs in are not counted. */
 function movedCounts(
   chat: BotChatTreeChat,
   lines: readonly { id: string }[],
@@ -169,7 +169,7 @@ function movedCounts(
       .filter((worker) => worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker))
       .map((worker) => worker.worktreeId)
   )
-  const own = lines.filter((line) => !counted.has(line.id))
+  const own = lines.filter((line) => lineLive.has(line.id) && !counted.has(line.id))
   const waiting = own.filter((line) => lineLive.get(line.id) === 0).length
   return { waiting, running: own.length - waiting }
 }

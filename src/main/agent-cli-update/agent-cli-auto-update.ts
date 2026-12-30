@@ -5,7 +5,6 @@ import { allowed, consentWrite } from './agent-cli-consent'
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
-  resolveAgentCliUpdateMode,
   effectiveAgentCliUpdateMode,
   type AgentCliAutoUpdateState
 } from '../../shared/updater/agent-cli-update-mode'
@@ -33,7 +32,7 @@ import { notifyAgentCliUpdateFinished as announce } from './agent-cli-update-eve
 type Fence = ReturnType<typeof captureAgentCliPolicy>
 
 export function createAgentCliAutoUpdate(
-  store: Pick<RuntimeStore, 'getSettings' | 'updateSettingsAndFlush' | 'onSettingsChanged'>,
+  store: Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'>,
   busy: () => boolean,
   notify: (state: AgentCliAutoUpdateState) => void
 ) {
@@ -50,37 +49,6 @@ export function createAgentCliAutoUpdate(
     allowed(fence)
   const queued = () => (started ? undefined : controller)
   const schedule = createAgentCliSchedule(store, automatic, busy, evaluate, queued, notify, recover)
-  const implicit = (settings: ReturnType<RuntimeStore['getSettings']>) =>
-    getActiveAgentCliPolicy() === 'member' &&
-    resolveAgentCliUpdateMode(settings) === 'remind' &&
-    settings.agentCliUpdateMode === undefined &&
-    !settings.agentCliAutoUpdatePromptSeen
-
-  async function claimPrompt(fence = captureAgentCliPolicy()) {
-    let claimed = false
-    const offerNow =
-      !disposed && implicit(store.getSettings()) && allowed(fence)
-        ? await agentCliAutoUpdateOffer(store.getSettings())
-        : undefined
-    if (offerNow && !disposed && allowed(fence)) {
-      await store.updateSettingsAndFlush?.(
-        { agentCliAutoUpdatePromptSeen: true },
-        {
-          notifyListeners: true,
-          shouldUpdate: (current) => {
-            claimed =
-              !disposed &&
-              current === offerNow.settings &&
-              implicit(current) &&
-              allowed(fence) &&
-              cachedTarget() === offerNow.targetVersion
-            return claimed
-          }
-        }
-      )
-    }
-    return { claimed }
-  }
 
   async function autoPlan(fence = captureAgentCliPolicy()) {
     const valid = () => !disposed && automatic(fence) && !busy()
@@ -300,7 +268,6 @@ export function createAgentCliAutoUpdate(
     autoRun,
     autoResult: async (id: string) =>
       (await readReceipt(id, !controller, history.root).catch(() => null)) ?? null,
-    claimPrompt,
     evaluate: (fence = captureAgentCliPolicy()) => evaluate(fence),
     dispose: () => {
       disposed = true

@@ -8,8 +8,8 @@ import {
   terminateWatcherChild
 } from '../child-lifecycle/parcel-watcher-child-termination'
 import { resetPendingSubscribeAttempt } from './parcel-watcher-pending-subscribe'
-import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
-import type { WatcherProcessSubscriptionRecord } from '../parcel-watcher-process-subscription'
+import { WatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import type { WatcherProcessSubscriptionRecord } from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import type { WatcherRecoveryBindings } from './parcel-watcher-child-recovery'
 
 export function restoreWatcherRecordsAfterCancellation(

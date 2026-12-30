@@ -21,10 +21,10 @@ import {
 } from './messages/structured-agent-session-tool-call-block'
 
 /** Host current-work scope excludes turns from ended generations. */
-export function activeStructuredAgentSessionTurnId(
+export function activeStructuredAgentSessionTurn(
   items: readonly AgentJournalRenderItem[],
   current?: (item: AgentJournalRenderItem) => boolean
-): string | null {
+): AgentJournalTurnLifecycle | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     if (isAgentSessionContextClear(item?.body)) {
@@ -32,10 +32,17 @@ export function activeStructuredAgentSessionTurnId(
     }
     const turn = readAgentJournalTurn(item?.body)
     if (turn) {
-      return turn.state === 'running' && (!current || (item && current(item))) ? turn.turnId : null
+      return turn.state === 'running' && (!current || (item && current(item))) ? turn : null
     }
   }
   return null
+}
+
+export function activeStructuredAgentSessionTurnId(
+  items: readonly AgentJournalRenderItem[],
+  current?: (item: AgentJournalRenderItem) => boolean
+): string | null {
+  return activeStructuredAgentSessionTurn(items, current)?.turnId ?? null
 }
 
 /** Read unordered items by sequence; ties choose the later-reduced item, matching stable render sort. */
@@ -195,14 +202,6 @@ export function structuredAgentSessionHostSaysWorking(
   derived: () => boolean
 ): boolean {
   return hostWorking ?? derived()
-}
-
-/** Working through the gap between turn end/Resume and the host's next queued-send update. */
-export function structuredAgentSessionQueueSendsNext(
-  nextQueuedMessageId: string | null | undefined,
-  isWorking: boolean
-): boolean {
-  return nextQueuedMessageId != null && !isWorking
 }
 
 /** Use host-named actionable prompts; older hosts treat every pending prompt as waiting. */

@@ -7,7 +7,9 @@ import {
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import { scopedCrewChange } from '../runtime/orchestration/crew/crew-changes'
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { activeRunIds } from '../runtime/orchestration/db/runs/active-runs'
 
 export type SideChatRuns = {
   runIds: string[]
@@ -17,20 +19,20 @@ export type SideChatRuns = {
 
 export type SideChatOpenQuestion = { id: string; to: string; subject: string | null }
 
+/** The work a handover notice names, as its payload lists it. */
+export type SideChatNoticeWork = {
+  runIds: readonly string[]
+  dispatchIds: readonly string[]
+  itemNumbers: readonly number[]
+  automationIds: readonly string[]
+  questionMessageIds: readonly string[]
+  /** Requests the replaced Home Chat read and never answered, which its successor owes now. */
+  incomingRequestIds: readonly string[]
+}
+
 const LIMIT = 10
 const J = 'IN (SELECT value FROM json_each(?))'
 const EMPTY_RUNS: SideChatRuns = { runIds: [], finished: [], workers: [] }
-
-const ACTIVE_RUN_SQL = `SELECT 1 WHERE
-  EXISTS (SELECT 1 FROM dispatch_contexts WHERE run_id = ?1 AND status IN ('pending', 'dispatched'))
-  OR EXISTS (SELECT 1 FROM remote_dispatches WHERE run_id = ?1 AND status IN ('pending', 'dispatched') AND task_settled_here = 0)
-  OR EXISTS (SELECT 1 FROM remote_run_links l JOIN remote_placements rp ON rp.conversation_id = l.conversation_id WHERE l.run_id = ?1 AND l.state = 'open' AND rp.state = 'reserved')
-  OR EXISTS (SELECT 1 FROM tasks WHERE run_id = ?1 AND status IN ('pending', 'ready', 'dispatched', 'blocked'))
-  OR EXISTS (SELECT 1 FROM decision_gates WHERE run_id = ?1 AND status = 'pending')
-  OR EXISTS (SELECT 1 FROM messages WHERE to_handle = ?2 AND read = 0 AND delivery_contract = 'current_delivery')
-  OR EXISTS (SELECT 1 FROM question_threads WHERE run_id = ?1 AND status = 'pending')
-  OR EXISTS (SELECT 1 FROM remote_owned_questions WHERE run_id = ?1 AND ended IS NULL)
-  OR EXISTS (SELECT 1 FROM open_bot_requests WHERE from_handle = ?2)`
 
 const strCol = (row: unknown, key: string) => {
   const v = row && typeof row === 'object' ? Object.getOwnPropertyDescriptor(row, key)?.value : null
@@ -95,7 +97,7 @@ const OPEN_QUESTION_SQL = `SELECT br.message_id AS id, br.to_bot_id AS toBotId, 
   JOIN bot_requests br ON br.message_id = obr.message_id
   JOIN messages m ON m.id = obr.message_id
   WHERE obr.from_handle ${J}
-  ORDER BY m.sequence LIMIT ${LIMIT}`
+  ORDER BY m.sequence`
 
 /** Open peer questions/handoffs sent from the chat's own address; Run-sent ones follow the Run. */
 export function readSideChatOpenQuestions(
@@ -125,10 +127,43 @@ const fmtQuestion = (q: SideChatOpenQuestion) =>
   q.subject ? `to ${q.to} "${q.subject}"` : `to ${q.to}`
 
 /** Handover notice line; answers still go to the asking address, so a closed chat keeps its own. */
-export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]) =>
-  questions.length
-    ? `Open peer questions/handoffs: ${questions.map(fmtQuestion).join(', ')}. Answers addressed to the old chat stay there; ask again from here if still needed.`
-    : ''
+export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]) => {
+  if (!questions.length) {
+    return ''
+  }
+  // Newest, so a repeat notice names the question that caused it.
+  const shown = questions.slice(-LIMIT)
+  const extra = questions.length > shown.length ? ` (+${questions.length - shown.length} more)` : ''
+  return `Open peer questions/handoffs: ${shown.map(fmtQuestion).join(', ')}${extra}. Answers addressed to the old chat stay there; ask again from here if still needed.`
+}
+
+const fmtWorker = (w: SideChatRuns['workers'][number]) =>
+  w.title ? `dispatch:${w.id} ("${w.title}")` : `dispatch:${w.id}`
+
+/** Handover notice line for the Runs that moved. */
+export const sideChatRunsLine = ({ runIds, workers }: SideChatRuns) =>
+  workers.length
+    ? `Active workers: ${workers.map(fmtWorker).join(', ')}.`
+    : runIds.length
+      ? `Handed over ${runIds.length} active ${runIds.length === 1 ? 'Run' : 'Runs'} with pending worker mail or questions.`
+      : ''
+
+const UNCOVERED_WORK_SQL = `SELECT path, atom FROM json_tree(?1) WHERE atom IS NOT NULL
+  EXCEPT
+  SELECT told.path, told.atom FROM messages m INDEXED BY idx_thread,
+    json_tree(CASE WHEN json_valid(m.payload) THEN m.payload ELSE '{}' END) told
+  WHERE m.thread_id = ?2 AND m.to_handle = ?3 AND m.from_handle = ?4 AND m.read = 0
+  LIMIT 1`
+
+/** Whether the unread notices on a thread already name all of this work, so another adds nothing. */
+export const unreadNoticesCover = (
+  db: OrchestrationDb,
+  { threadId, to }: { threadId: string; to: string },
+  work: SideChatNoticeWork
+): boolean =>
+  !db.db
+    .prepare(UNCOVERED_WORK_SQL)
+    .get(JSON.stringify(work), threadId, to, BOT_SIDE_CHAT_NOTICE_SENDER)
 
 export function sideChatOwesNoRunsOrAutomations(
   db: OrchestrationDb | null,
@@ -171,16 +206,8 @@ export function readSideChatRuns(
   if (!bound.length) {
     return EMPTY_RUNS
   }
-  const stmt = db.db.prepare(ACTIVE_RUN_SQL)
-  const runIds: string[] = []
-  const finished: string[] = []
-  for (const id of bound) {
-    if (stmt.get(id, `run:${id}`)) {
-      runIds.push(id)
-    } else {
-      finished.push(id)
-    }
-  }
+  const runIds = activeRunIds(db, bound)
+  const finished = bound.filter((id) => !runIds.includes(id))
   if (!includeWorkers || !runIds.length) {
     return { runIds, finished, workers: [] }
   }

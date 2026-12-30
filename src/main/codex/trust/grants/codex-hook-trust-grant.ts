@@ -59,10 +59,6 @@ const diagnostics = {
   verifyFailed: 0,
   lastFallbackReason: null as CodexTrustGrantFallbackReason | null
 }
-export type CodexTrustGrantDiagnostics = typeof diagnostics
-
-export const getCodexTrustGrantDiagnostics = (): CodexTrustGrantDiagnostics => ({ ...diagnostics })
-
 type GrantSessionRunner = (
   request: CodexHookTrustGrantRequest
 ) => Promise<CodexHookTrustGrantSessionResult>

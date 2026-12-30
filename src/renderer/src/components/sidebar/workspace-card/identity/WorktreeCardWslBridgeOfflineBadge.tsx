@@ -7,7 +7,10 @@ import {
   selectWslBridgeOfflineWorkspaceDistro,
   type WslBridgeOfflineOwner
 } from '@/components/wsl-move/wsl-bridge-offline'
-import { useWslMappedDriveShare } from '@/components/wsl-move/wsl-mapped-drive-share-store'
+import {
+  useWslMappedDriveShare,
+  wslMappedDriveLetterOf
+} from '@/components/wsl-move/wsl-mapped-drive-share-store'
 
 /** Title-row mark for a Windows-drive project's workspace inside WSL while the bridge is offline. */
 export function WorktreeCardWslBridgeOfflineBadge({
@@ -23,7 +26,10 @@ export function WorktreeCardWslBridgeOfflineBadge({
     repo ? selectWslBridgeOfflineLocalPath({ wslBridgeOffline }, repo) : null
   )
   const ownerShare = useWslMappedDriveShare(projectPath)
-  const workspaceShare = useWslMappedDriveShare(projectPath ? path : null)
+  const sameDrive =
+    projectPath && wslMappedDriveLetterOf(projectPath) === wslMappedDriveLetterOf(path)
+  const distinctShare = useWslMappedDriveShare(projectPath && !sameDrive ? path : null)
+  const workspaceShare = sameDrive ? ownerShare : distinctShare
   const distro =
     repo && projectPath
       ? selectWslBridgeOfflineWorkspaceDistro({ wslBridgeOffline: true }, repo, path, {
@@ -54,7 +60,7 @@ export function WorktreeCardWslBridgeOfflineBadge({
           <div className="text-muted-foreground">
             {t(
               'wslMove.offline.workspaceWhy',
-              'Orca no longer opens folders inside WSL from Windows. Remove this workspace, or open it from a WSL terminal to keep its changes.'
+              'Orca no longer opens folders inside WSL from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.'
             )}
           </div>
         </div>

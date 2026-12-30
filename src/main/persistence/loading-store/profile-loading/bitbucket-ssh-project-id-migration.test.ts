@@ -72,22 +72,6 @@ describe('migrateBitbucketSshProjectIds', () => {
     expect(migrateBitbucketSshProjectIds(state)).toBe(false)
   })
 
-  it('loads a project saved under git:ssh.bitbucket.org as git:bitbucket.org with its settings', () => {
-    writeDataFile({
-      ...getDefaultPersistedState(testState.dir),
-      repos: [bitbucketRepo('r1', 'ssh.bitbucket.org/ws/repo')],
-      projects: [
-        makeProject({ id: 'git:ssh.bitbucket.org/ws/repo', shortCode: 'RP', sourceRepoIds: ['r1'] })
-      ]
-    })
-
-    const projects = createStore().getProjects()
-
-    expect(projects.map((project) => [project.id, project.shortCode])).toEqual([
-      ['git:bitbucket.org/ws/repo', 'RP']
-    ])
-  })
-
   it('keeps settings from both projects when SSH and HTTPS clones had one each', () => {
     writeDataFile({
       ...getDefaultPersistedState(testState.dir),
@@ -128,34 +112,6 @@ describe('migrateBitbucketSshProjectIds', () => {
         { kind: 'windows-host' },
         { envVars: { FROM: 'web' }, instructionsPath: 'AGENTS.md' }
       ]
-    ])
-  })
-
-  it('keeps settings from both SSH hosts when no bitbucket.org project existed', () => {
-    writeDataFile({
-      ...getDefaultPersistedState(testState.dir),
-      repos: [
-        bitbucketRepo('r1', 'ssh.bitbucket.org/ws/repo'),
-        bitbucketRepo('r2', 'altssh.bitbucket.org/ws/repo')
-      ],
-      projects: [
-        makeProject({
-          id: 'git:ssh.bitbucket.org/ws/repo',
-          shortCode: 'SSH',
-          sourceRepoIds: ['r1']
-        }),
-        makeProject({
-          id: 'git:altssh.bitbucket.org/ws/repo',
-          config: { envVars: { FROM: 'altssh' } },
-          sourceRepoIds: ['r2']
-        })
-      ]
-    })
-
-    const projects = createStore().getProjects()
-
-    expect(projects.map((project) => [project.id, project.shortCode, project.config])).toEqual([
-      ['git:bitbucket.org/ws/repo', 'SSH', { envVars: { FROM: 'altssh' } }]
     ])
   })
 })

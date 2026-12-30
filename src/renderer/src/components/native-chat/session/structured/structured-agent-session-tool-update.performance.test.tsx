@@ -57,7 +57,8 @@ const EMPTY_HELD: never[] = []
 const EMPTY_CHAT_META = {
   queuedMessages: null,
   queuePause: null,
-  submissions: EMPTY_SUBMISSIONS
+  submissions: EMPTY_SUBMISSIONS,
+  sendsWait: true
 }
 
 function makeTranscript(size: number): AgentJournalRenderItem[] {

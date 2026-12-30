@@ -12,6 +12,7 @@ import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initiali
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { prepareFirstRunEducationState } from './profile-startup/onboarding-settlement'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { errorMessage } from '../../shared/errors/error-message'
 import { loadWslMoveFenceAndMovedChats } from '../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import { mayHaveWslDriveUncConversions } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
 import { wslHostsGateOpen, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
@@ -32,6 +33,7 @@ import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { startDesktopBrowserHub } from './browser-hub-startup'
+import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -40,7 +42,7 @@ import { createStoreNativeSettingsProjection } from '../core-desktop/native-sett
 import { followNativeSettingChanges } from './native-setting-subscriptions'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { updateHookTransport } from '../agent-hooks/installation/agent-hook-host-settings'
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
 import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
@@ -131,7 +133,7 @@ export async function initializeReadyFoundation(): Promise<void> {
           state.managedWslCliReconciliationStatus = 'failed'
           console.warn(
             '[wsl-cli] Managed registration reconciliation discovery failed:',
-            error instanceof Error ? error.message : String(error)
+            errorMessage(error)
           )
         })
     const { createWslCliReconciliationStartupBarrier } =
@@ -291,15 +293,7 @@ export async function initializeReadyFoundation(): Promise<void> {
     ) {
       applyWindowsShellPath(settings)
     }
-    if ('agentStatusHooksEnabled' in updates) {
-      agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
-      // The ensure gate blocks only new relays; stop live guests/timers on disable and resume on enable for existing panes.
-      if (isAgentStatusHooksEnabled(settings)) {
-        LazyWslHookRelay.resumeLoadedWslHookRelays()
-      } else {
-        LazyWslHookRelay.disposeLoadedWslHookRelays({ permanent: false })
-      }
-    }
+    updateHookTransport(agentHookServer, LazyWslHookRelay, updates, settings)
   })
   applyAppIcon(nativeSettings.getSettings().appIcon)
   await prepareFirstRunEducationState(store, {
@@ -312,7 +306,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   registerLazyDocPreviewGrantHandlers()
   // Session setup needs the extension support decision before loading profiles.
   await initializeBrowserExtensionSupportIfEnabled({
-    enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
+    enabled:
+      nativeSettings.getSettings().browserExtensionsEnabled !== false &&
+      !isTeamBrowserExtensionsBlocked(),
     savedBrowserTabs: store
   })
   await startDesktopBrowserHub({

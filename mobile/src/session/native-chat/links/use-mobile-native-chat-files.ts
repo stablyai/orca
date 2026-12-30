@@ -67,7 +67,8 @@ export function useMobileNativeChatFiles({
     worktreeHostId,
     knownWorkspaceRoots,
     pathBase,
-    isWorking: controller.nativeChatTurnActive
+    isWorking: controller.nativeChatTurnActive,
+    linksBareGitHubReferences: controller.nativeChatLinksBareGitHubReferences
   })
   const openFile = useCallback(
     (pathText: string) => onOpenFile(pathText, pathBase ?? undefined),

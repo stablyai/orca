@@ -54,7 +54,7 @@ export async function extractCatalogImages(
   marketplace: PluginMarketplace,
   readBlob: CatalogBlobReader,
   fill?: CatalogEntryImageFill,
-  memo?: CatalogBufferMemo,
+  memo: CatalogBufferMemo = createCatalogBufferMemo(),
   deferUnread?: CatalogImageDefer
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
@@ -66,10 +66,16 @@ export async function extractCatalogImages(
     kind: PluginImageKind,
     read: CatalogBlobReader
   ): Promise<boolean> => {
-    if (verified.has(image.sha256) || deferred.has(image.sha256)) {
+    const cached = verified.get(image.sha256)
+    if (cached) {
+      return catalogImageMatches(image, kind, cached, memo)
+    }
+    const deferralKey = `${kind}:${image.sha256}:${image.width}x${image.height}`
+    if (deferred.has(deferralKey)) {
       return true
     }
-    if (rejected.has(image.sha256)) {
+    const rejectionKey = `${deferralKey}:${image.path}`
+    if (rejected.has(rejectionKey)) {
       return false
     }
     const ruleMaxBytes = PLUGIN_IMAGE_RULES[kind].maxBytes
@@ -82,10 +88,10 @@ export async function extractCatalogImages(
       return true
     }
     if (!bytes && (deferUnread?.(image.path, maxBytes, ruleMaxBytes) ?? false)) {
-      deferred.add(image.sha256)
+      deferred.add(deferralKey)
       return true
     }
-    rejected.add(image.sha256)
+    rejected.add(rejectionKey)
     return false
   }
   const keep = async (

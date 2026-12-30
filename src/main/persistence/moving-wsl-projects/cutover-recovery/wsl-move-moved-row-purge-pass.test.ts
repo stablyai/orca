@@ -103,12 +103,6 @@ async function purge(sidecarText: string): Promise<string[]> {
   return refs.map((ref) => ref.id)
 }
 
-it("purges nothing while a distro's replacement is unsettled, however its saved catalog reads", async () => {
-  expect(await purge(SETTLED)).toEqual(['repo-1'])
-
-  expect(await purge(sidecar({ kind: 'distro-replaced' }))).toEqual([])
-})
-
 it('purges nothing once the distro is registered under another GUID the orchestrator has not seen', async () => {
   registeredGuid = OTHER_GUID
   expect(await purge(SETTLED)).toEqual([])

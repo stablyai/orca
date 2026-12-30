@@ -160,6 +160,18 @@ export async function applyEmptyIndexRemovals(
     if (entries.length === 1) {
       return []
     }
+    // A concurrent bulk stage can reject every entry; bisecting those costs 2N-1 applies.
+    const { emptyBlobModes } = await listTrackedIndexEntries(
+      worktreePath,
+      entries.map((entry) => entry.filePaths[0]),
+      options
+    )
+    const stillEmpty = entries.filter((entry) =>
+      emptyBlobModes.has(gitReportedPath(entry.filePaths[0], worktreePath, options))
+    )
+    if (stillEmpty.length < entries.length) {
+      return applyEmptyIndexRemovals(worktreePath, stillEmpty, options)
+    }
     const mid = Math.floor(entries.length / 2)
     const left = await applyEmptyIndexRemovals(worktreePath, entries.slice(0, mid), options)
     const right = await applyEmptyIndexRemovals(worktreePath, entries.slice(mid), options)

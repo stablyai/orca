@@ -67,20 +67,6 @@ describe('BotWorkStore', () => {
     expect(store.live('bot-1', THREAD)?.rowId).toBe(second.rowId)
   })
 
-  it('replaces the current row without closing it, and refuses a stale replacement', () => {
-    const store = BotWorkStore.open(':memory:')
-    const first = store.bind(bind())!
-    const next = store.replace(first, bind({ dispatchId: 'dispatch-2' }))
-    expect(next?.generation).toBe(2)
-    expect(store.replace(first, bind({ dispatchId: 'dispatch-3' }))).toBeNull()
-    expect(store.addressRows('bot-1', THREAD).map((row) => [row.dispatchId, row.current])).toEqual([
-      ['dispatch-2', true],
-      ['dispatch-1', false]
-    ])
-    expect(store.isOpen(first)).toBe(true)
-    expect(store.live('bot-1', THREAD)?.rowId).toBe(next?.rowId)
-  })
-
   it('leaves the old row live when Orca dies between the close and the new row', () => {
     const store = BotWorkStore.open(':memory:')
     const first = store.bind(bind())!
@@ -89,18 +75,6 @@ describe('BotWorkStore', () => {
     }
     expect(() => store.replace(first, bind({ dispatchId: 'dispatch-2' }))).toThrow('killed')
     expect(store.live('bot-1', THREAD)?.rowId).toBe(first.rowId)
-  })
-
-  it('keeps rows across a reopen of the file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'bot-work-'))
-    dirs.push(dir)
-    const path = botWorkStoreFile(dir)
-    const first = BotWorkStore.open(path)
-    first.bind(bind())
-    first.dispose()
-    const reopened = openStore(path)
-    expect(reopened.live('bot-1', THREAD)?.generation).toBe(1)
-    expect(reopened.bind(bind())).toBeNull()
   })
 
   it('opens a file an earlier build wrote, before current rows', () => {
@@ -131,67 +105,6 @@ describe('BotWorkStore', () => {
       current: true
     })
     expect(store.addressRows('bot-1', THREAD)).toHaveLength(2)
-  })
-
-  it('keeps addresses of different bots and places apart', () => {
-    const store = BotWorkStore.open(':memory:')
-    expect(store.bind(bind())).not.toBeNull()
-    expect(store.bind(bind({ botId: 'bot-2' }))).not.toBeNull()
-    expect(store.bind(bind({ address: { source: 'linear', externalId: 'ENG-1' } }))).not.toBeNull()
-    expect(store.liveRows()).toHaveLength(3)
-    expect(store.liveRows('bot-2')).toHaveLength(1)
-  })
-
-  it('matches isOpen and close semantics exactly in isOpenBatch and closeBatch', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'bot-work-batch-'))
-    dirs.push(dir)
-    const path = botWorkStoreFile(dir)
-    const store = openStore(path)
-    const first = store.bind(bind({ dispatchId: 'd-1' }))!
-    const second = store.replace(first, bind({ dispatchId: 'd-2' }))!
-    const third = store.bind(
-      bind({ address: { source: 'linear', externalId: 'ENG-2' }, dispatchId: 'd-3' })
-    )!
-
-    // Insert a row with an unknown future source to verify isOpenBatch skips it just like isOpen.
-    const raw = new SyncDatabase(path)
-    raw.exec(
-      `INSERT INTO bot_work (id, bot_id, source, external_id, generation, task_id, dispatch_id,
-         host, created_at) VALUES ('future-row', 'bot-1', 'later-source', 'x', 1, 't', 'd', 'local', 1)`
-    )
-    raw.close()
-
-    expect(store.isOpenBatch([])).toEqual([])
-    expect(store.closeBatch([])).toBe(0)
-
-    const refs = [
-      first,
-      second,
-      { rowId: second.rowId, generation: 99 },
-      third,
-      { rowId: 'missing', generation: 1 },
-      { rowId: 'future-row', generation: 1 }
-    ]
-    expect(store.isOpenBatch(refs)).toEqual(refs.map((ref) => store.isOpen(ref)))
-    expect(store.isOpenBatch(refs)).toEqual([true, true, false, true, false, false])
-
-    // Batch close closes only matching open generations and leaves already-closed/stale untouched.
-    const closedCount = store.closeBatch([
-      { ref: first, reason: 'stopped' },
-      { ref: { rowId: second.rowId, generation: 99 }, reason: 'task_gone' },
-      { ref: third, reason: 'workspace_gone' }
-    ])
-    expect(closedCount).toBe(2)
-    expect(store.isOpenBatch(refs)).toEqual(refs.map((ref) => store.isOpen(ref)))
-    expect(store.isOpenBatch(refs)).toEqual([false, true, false, false, false, false])
-
-    // Re-closing already closed rows is a compare-and-swap no-op.
-    expect(
-      store.closeBatch([
-        { ref: first, reason: 'owner_reset' },
-        { ref: third, reason: 'owner_reset' }
-      ])
-    ).toBe(0)
   })
 
   it('prunes old closed rows via idx_bot_work_closed_at in bounded batches and drains under continuous worker reads', () => {

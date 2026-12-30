@@ -10,7 +10,7 @@ import {
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { PreflightWorktreeLockError } from '../../../shared/worktree/removal/removal'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
@@ -29,10 +29,10 @@ import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-oper
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
 import {
-  dirtyEditorWorktreeIds,
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { readCleanupSession } from './workspace-cleanup-session-evidence'
 
 export function describeRemovalError(error: unknown): string {
   return errorMessage(error).split(/\r?\n/)[0] || 'Removal failed.'
@@ -183,7 +183,7 @@ export async function deleteCheckedWorkspace(args: {
         withCleanupHostBlockers(
           workspace.input,
           evidence.summary,
-          dirtyEditorWorktreeIds(store, runtime).has(worktreeIdentityKey(worktreeId))
+          readCleanupSession(store, runtime, worktreeId)
         ),
         evidence.terminalBlocker,
         workspace.policy,
@@ -244,6 +244,9 @@ export async function deleteCheckedWorkspace(args: {
     )
   } catch (error) {
     // A veto must reject the queued command so it does not settle as a completed deletion.
+    if (error instanceof PreflightWorktreeLockError) {
+      return { outcome: 'kept', keepCause: 'locked-by-git', keptOnRecheck: true }
+    }
     if (error instanceof WorkspaceCleanupHold) {
       return { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
     }

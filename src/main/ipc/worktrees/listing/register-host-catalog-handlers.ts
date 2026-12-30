@@ -11,20 +11,16 @@ import type {
 } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type { DetectedWorktree } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import {
-  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
-  getRepoIdFromWorktreeId
-} from '../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
-import { findExactRepoOwner, hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import { findExactRepoOwner } from './worktree-host-ownership'
 import {
   buildDisconnectedDetectedWorktrees,
-  buildFolderDetectedWorktrees
+  listFolderRepoWorktrees
 } from './folder-workspace-catalog'
-import { getFolderWorkspaceRootId } from '../folder-workspace-model'
+import { listKnownLocalWorktrees } from './known-local-worktree-listing'
 import {
   createSshWorktreeMetaIndexForRepo,
   listDisconnectedSshWorktrees
@@ -41,6 +37,10 @@ export function registerHostCatalogHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
+
+  ipc.handle('worktrees:listKnownLocal', (_event, args: { repoIds: string[] }) =>
+    listKnownLocalWorktrees(store, args.repoIds)
+  )
 
   ipc.handle(
     'worktrees:listKnownForExecutionHost',
@@ -75,27 +75,8 @@ export function registerHostCatalogHandlers(
       })
       // Folder instance suffixes require the folder builder rather than Git path synthesis.
       if (isFolderRepo(repo)) {
-        const rootId = getFolderWorkspaceRootId(repo)
-        const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
-        const folderWorkspaceIds: string[] = []
-        const allWorktreeMeta = store.getAllWorktreeMeta()
-        for (const worktreeId in allWorktreeMeta) {
-          if (
-            (worktreeId === rootId || worktreeId.startsWith(instancePrefix)) &&
-            Object.hasOwn(allWorktreeMeta, worktreeId)
-          ) {
-            folderWorkspaceIds.push(worktreeId)
-          }
-        }
-        return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
-          ? rejected()
-          : complete(
-              projectWorktreeLineageWithHostPeers(
-                store,
-                repo,
-                buildFolderDetectedWorktrees(store, repo)
-              )
-            )
+        const worktrees = listFolderRepoWorktrees(store, repo)
+        return worktrees ? complete(worktrees) : rejected()
       }
       const hostMeta = readAllWorktreeMetaForHost(store, requestedExecutionHostId, repo.id)
       const metaIndex = createSshWorktreeMetaIndexForRepo(hostMeta, repo.id)

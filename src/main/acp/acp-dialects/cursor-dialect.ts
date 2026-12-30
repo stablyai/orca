@@ -31,6 +31,8 @@ const SKILL_SCOPE_TAG = /\s*\((?:project |user |builtin )?skill\)$/
 const QUESTION_FALLBACK_SKIP = '__ask_question_skip__'
 // cursor-agent's exact chunk for a billing refusal; "Upgrade" also means plan-gated models, so not a usage limit.
 const BILLING_NOTICE = /^\n\n(?:Upgrade your plan|Add a payment method) to continue$/
+// cursor-agent's exact chunk when a prompt dies on any retriable error (dropped or stalled connection).
+const TRANSPORT_NOTICE = /^\n\nError: RetriableError: [^\n]+$/
 
 const questionRequestSchema = lazyZodSchema(() =>
   z.object({
@@ -243,7 +245,17 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
   diffNullOldTextIsNewFile: true,
-  notification: (method, params) => acpReplyNoticeFailure(method, params, BILLING_NOTICE),
+  notification: (method, params) =>
+    acpReplyNoticeFailure(method, params, BILLING_NOTICE) ??
+    acpReplyNoticeFailure(
+      method,
+      params,
+      TRANSPORT_NOTICE,
+      {},
+      // The frame keeps the notice as an automation run's provider detail.
+      (text) => ({ failureDetail: text, failureFrame: text }),
+      { provisional: true }
+    ),
   skillDescription: ({ description }) => {
     const untagged = description.replace(SKILL_SCOPE_TAG, '')
     return untagged === description ? null : untagged

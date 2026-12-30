@@ -153,7 +153,7 @@ export function registerProjectWorkspaceHandlers(
     'projects:pushCompanionMember',
     (
       _event,
-      args: { worktreeId: string; memberRootPath: string; expectedStatus?: string }
+      args: Omit<Parameters<typeof pushCompanionMember>[0], 'store'>
     ): Promise<{ branch: string; remote: string; compareUrl: string | null }> => {
       return pushCompanionMember({ store, ...args })
     }

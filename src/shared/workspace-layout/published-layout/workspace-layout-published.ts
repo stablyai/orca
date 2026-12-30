@@ -91,6 +91,7 @@ export type PublishedTab = {
   isPinned?: boolean
   viewMode?: 'terminal' | 'chat'
   isPreview?: boolean
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
   terminal?: PublishedTerminal
   /** What a non-plain editor tab shows, so a window lacking its open file can rebuild it. */
@@ -145,6 +146,7 @@ export function publishEditorView(editorView: LayoutEditorView): LayoutEditorVie
         'worktreeId',
         'runtimeEnvironmentId',
         'externalSshTargetId',
+        'sourceControlOwnerHostId',
         'readOnly'
       ])
     }
@@ -187,6 +189,7 @@ function publishTab(
       'isPinned',
       'viewMode',
       'isPreview',
+      'sourceControlOwnerHostId',
       'agentSessionAgent'
     ])
   }

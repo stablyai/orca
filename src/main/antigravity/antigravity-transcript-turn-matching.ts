@@ -80,6 +80,13 @@ export type AntigravityJournalTurn = {
   unansweredSteer: boolean
   /** Output-less failed or interrupted native turn: agy may not have recorded it on disk. */
   unrecordedFailure?: boolean
+  failedAttempt?: boolean
+  /** Last position of each answer in this run of identical native retries. */
+  recordedRetry?: {
+    index: number
+    answers?: ReadonlyMap<string, number>
+    following?: AntigravityJournalTurn
+  }
 }
 
 export function antigravityUserPromptsMatch(
@@ -134,17 +141,12 @@ export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
-  if (journalTurn.hasAssistText !== transcriptTurn.hasAssistText) {
-    return false
-  }
-  if (
-    journalTurn.hasAssistText &&
-    journalTurn.assistTextDigest !== transcriptTurn.fullAssistDigest &&
-    journalTurn.assistTextDigest !== transcriptTurn.boundedAssistDigest
-  ) {
-    return false
-  }
-  return true
+  return (
+    journalTurn.hasAssistText === transcriptTurn.hasAssistText &&
+    (!journalTurn.hasAssistText ||
+      journalTurn.assistTextDigest === transcriptTurn.fullAssistDigest ||
+      journalTurn.assistTextDigest === transcriptTurn.boundedAssistDigest)
+  )
 }
 
 /**

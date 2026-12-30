@@ -5,7 +5,7 @@ import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'elect
 import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
 import {
   desktopAppResourcesPathEnv,
-  resolveDesktopBunAotRuntimePath
+  resolveReadyDesktopBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
@@ -94,7 +94,7 @@ export function spawnUtilityWorkerHostProcess(
   serviceName: string,
   entryPath: string
 ): UtilityProcess {
-  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
+  const desktopAotRuntime = resolveReadyDesktopBunAotRuntimePath()
   if (desktopAotRuntime) {
     const env = {
       ...process.env,

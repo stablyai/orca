@@ -1,4 +1,4 @@
-// A paired desktop's re-adoption of its own browser tab (layout owner, L315).
+// A paired desktop's re-adoption of its own browser tab (layout owner).
 
 import { applied, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf } from '../workspace-layout-command-types'

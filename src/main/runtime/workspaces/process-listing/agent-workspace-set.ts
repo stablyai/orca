@@ -51,10 +51,8 @@ export function collectAgentWorkspaceSet(
     }
   }
   for (const repo of store?.getRepos() ?? []) {
-    if (repoIds.has(repo.id)) {
-      if (repo.projectGroupId) {
-        groupIds.add(repo.projectGroupId)
-      }
+    if (repoIds.has(repo.id) && repo.projectGroupId) {
+      groupIds.add(repo.projectGroupId)
     }
   }
   return { homeKey, keys, repoIds, groupIds }

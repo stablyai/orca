@@ -1,6 +1,10 @@
 // Incremental window-graph install and shared post-install finalization for OrcaRuntimeWithSyncWindowGraph.
 
-import { OrcaRuntimeWithSleptLeafHandles } from './slept-leaf-handles'
+import type {
+  SessionTitleAuthority,
+  ScopedSessionTitleAuthority
+} from '../session-tabs/publication/session-title-publisher'
+import { OrcaRuntimeWithAdmitWindowPublisher } from './session-window-publisher'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeRendererSyncWindowGraph,
@@ -20,7 +24,7 @@ import * as windowGraphLeaves from './window-graph-stale-leaves'
 
 type Graph = RuntimeSyncWindowGraph
 
-export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeWithSleptLeafHandles {
+export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeWithAdmitWindowPublisher {
   protected readonly leafRecordReuse = new LeafRecordReuse()
   protected lastInstalledGraphToken: symbol | null = null
   protected lastInstalledGraphStructureVersion = -1
@@ -52,8 +56,8 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
   protected finishInstalledWindowGraph(
     args: FinishInstalledWindowGraphArgs<
       ReturnType<OrcaRuntimeWithIncrementalWindowGraph['admitWindowPublisher']>,
-      ReturnType<OrcaRuntimeWithIncrementalWindowGraph['beginScopedSessionTitleAuthority']>,
-      ReturnType<OrcaRuntimeWithIncrementalWindowGraph['captureSessionTitleAuthority']> | null
+      ScopedSessionTitleAuthority | null,
+      SessionTitleAuthority | null
     >
   ): void {
     this.markGraphReady(args.windowId)
@@ -62,9 +66,9 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       (args.windowId === HEADLESS_RUNTIME_WINDOW_ID || args.graph.mobileSessionTabs !== undefined)
     ) {
       if (args.mobileSessionResyncWorktrees.size === 0) {
-        this.markSessionTabsInventoryPublished()
+        this.sessionTabsInventoryPublication.markPublished()
       } else {
-        this.sessionTabsInventoryPublicationEpoch = null
+        this.sessionTabsInventoryPublication.withdraw()
       }
     }
     const statusEpoch = this.recordWindowGenerationAndStatusEpoch(
@@ -86,10 +90,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     if (args.scopedTitleAuthority) {
       args.scopedTitleAuthority.republish(args.changedMobileWorktrees)
     } else if (args.previousTitleAuthority) {
-      this.republishSessionTitleAuthorityChanges(
-        args.previousTitleAuthority,
-        args.changedMobileWorktrees
-      )
+      this.sessionTitles.republishChanges(args.previousTitleAuthority, args.changedMobileWorktrees)
     }
     if (args.absorbedMobileAliases.size > 0) {
       this.emitAbsorbedMobileSessionAliases(args.absorbedMobileAliases, args.changedMobileWorktrees)
@@ -125,12 +126,8 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     graphDelta: ComposedGraphDelta | null
     trackedMainOwned: ReadonlySet<string> | null
     rendererGeneration: ReturnType<OrcaRuntimeWithIncrementalWindowGraph['admitWindowPublisher']>
-    scopedTitleAuthority: ReturnType<
-      OrcaRuntimeWithIncrementalWindowGraph['beginScopedSessionTitleAuthority']
-    >
-    previousTitleAuthority: ReturnType<
-      OrcaRuntimeWithIncrementalWindowGraph['captureSessionTitleAuthority']
-    > | null
+    scopedTitleAuthority: ScopedSessionTitleAuthority | null
+    previousTitleAuthority: SessionTitleAuthority | null
   }): Set<string> | null {
     const { windowId, graph, rendererGraph, graphDelta, rendererGeneration } = args
     const { scopedTitleAuthority, previousTitleAuthority } = args
@@ -238,7 +235,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
         )
       },
       retainOrInvalidateLeafHandle: (leafKey, nextLeaf, previousPtyId, ptyId, ptyGeneration) => {
-        if (!this.retainLeafHandle(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
+        if (!this.sleptLeafHandles.retain(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
           this.invalidateLeafHandle(leafKey)
         }
       },
@@ -255,10 +252,9 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
           onProcesslessLeafDropped: this.leafRecordReuse.noteProcesslessChange,
           unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
           carrySleptLeafHandle: (leafKey) =>
-            this.carrySleptLeafHandleIncremental(leafKey, upsertedRecords, removedSet),
+            this.sleptLeafHandles.carryIncremental(leafKey, upsertedRecords, removedSet),
           invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
         }),
-      pruneSleptLeafHandles: () => this.pruneSleptLeafHandles(),
       followExportedPaneKeys: () => this.followExportedPaneKeys(),
       reconcilePtyIncarnationHandles: () => this.reconcilePtyIncarnationHandles(),
       bumpGraphOnlyMobileChangedWorktrees: (visibleChanged, changedMobile) =>

@@ -1,6 +1,6 @@
 import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk-close'
 
-type SessionCommandDockVisibilityState = Pick<
+export type SessionCommandDockVisibilityState = Pick<
   MobileSessionBulkCloseModel,
   'activeHandle' | 'activeSessionTab' | 'showNativeChat'
 >

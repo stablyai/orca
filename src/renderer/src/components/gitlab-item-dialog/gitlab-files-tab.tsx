@@ -124,8 +124,12 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                     ) : null}
                   </div>
                   <div className="shrink-0 text-[11px] text-muted-foreground">
-                    <span className="text-emerald-600">+{file.additions}</span>{' '}
-                    <span className="text-rose-600">-{file.deletions}</span>
+                    <span className="text-[color:var(--git-decoration-added)]">
+                      +{file.additions}
+                    </span>{' '}
+                    <span className="text-[color:var(--git-decoration-deleted)]">
+                      -{file.deletions}
+                    </span>
                   </div>
                 </div>
                 {file.diff ? (

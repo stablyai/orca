@@ -159,7 +159,7 @@ export async function probeThenWatchWslOrcadBridges(
 
 /**
  * The connector's bridge events: the guest ending the last bridge (the filtered exit, never a
- * normal one-shot or WebSocket close) is the first sign the distro may have stopped (E9), so later
+ * normal one-shot or WebSocket close) is the first sign the distro may have stopped, so later
  * dials and reachability re-read rather than trust a cached "running".
  */
 export function wslHostBridgeEvents(

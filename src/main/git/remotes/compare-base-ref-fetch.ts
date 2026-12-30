@@ -2,7 +2,9 @@ import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing
 import { isTransientReviewHeadFetchError } from './fetch-error-classification'
 import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
 import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../../shared/worktree/hosted-review/review-head-tracking-ref'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
 
 type CompareBaseGitExec = (args: string[]) => Promise<{ stdout: string }>
 
@@ -32,10 +34,10 @@ export async function fetchReviewHead(options: {
 }): Promise<string | undefined> {
   const { remote, headRefspec, targetBranch, gitOptions } = options
   const fetch = (...refs: string[]) =>
-    gitExecFileAsync(['fetch', ...(options.noTags ? ['--no-tags'] : []), remote, ...refs], {
-      ...gitOptions,
-      timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS
-    })
+    fetchDespiteSubmoduleFailure(
+      ['fetch', ...(options.noTags ? ['--no-tags'] : []), remote, ...refs],
+      (args) => gitExecFileAsync(args, { ...gitOptions, timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS })
+    )
   const source = `refs/heads/${targetBranch}`
   const destination = `refs/remotes/${remote}/${targetBranch}`
   if (!targetBranch || !isSafeGitRefName(source) || !isSafeGitRefName(destination)) {
@@ -52,7 +54,7 @@ export async function fetchReviewHead(options: {
     return destination
   } catch (error) {
     // A bad target object can abort both updates without naming the optional ref.
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     const missingHead =
       isMissingRemoteRefGitError(error) &&
       message

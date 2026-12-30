@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   MESSAGE_TYPES,
   type MessagePriority,
@@ -83,7 +84,7 @@ export function parseFederatedLifecycle(
     return {
       kind: 'rejected',
       code: 'invalid_payload',
-      reason: error instanceof Error ? error.message : String(error)
+      reason: errorMessage(error)
     }
   }
   if (payload.dispatchId !== dispatchId || payload.taskId !== taskId) {

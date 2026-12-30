@@ -41,6 +41,7 @@ const dialog = (tab?: 'Icon' | 'Emoji' | 'Letters' | 'Image') =>
         action={{ kind: 'new', keys: [] }}
         layout={layout}
         entries={[]}
+        order={[]}
         onClose={noop}
         onSaved={noop}
       />
@@ -78,6 +79,7 @@ const change = (value: BotFolder) =>
         action={{ kind: 'icon', folder: value }}
         layout={layout}
         entries={[]}
+        order={[]}
         onClose={noop}
         onSaved={noop}
       />
@@ -132,6 +134,7 @@ const addDialog = (entries: BotSidebarSelectionEntry[], pick = true) =>
           loose: []
         }}
         entries={entries}
+        order={[]}
         onClose={noop}
         onSaved={noop}
       />
@@ -168,7 +171,7 @@ export const rows = defineFixture({
             folder: value,
             members: value.name === 'Engineering' ? members : []
           }}
-          permissions={new Set()}
+          permissions={new Map()}
           onReview={noop}
           dragging={false}
           filtered={false}
@@ -199,7 +202,7 @@ const asking = (open: boolean) =>
                 home: makeFolderWorkspace({ id: `home-${bot.id}` })
               }))
             }}
-            permissions={new Set(askingBots.map(botRefKey))}
+            permissions={new Map(askingBots.map((bot) => [botRefKey(bot), [null]]))}
             onReview={noop}
             dragging={false}
             filtered={false}

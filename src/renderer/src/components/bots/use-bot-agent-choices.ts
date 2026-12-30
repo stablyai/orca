@@ -10,7 +10,7 @@ import { useAgentMenuObservation } from '../agent/launch-menu/use-new-tab-agent-
 import type {
   AgentMenuRowsTarget,
   NewTabAgentMenuModel
-} from '../agent/launch-menu/new-tab-agent-menu-model'
+} from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { botAgentChoices, readyBotDefaultAgent } from '../../../../shared/bots/bot-agent-choices'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 
@@ -64,15 +64,6 @@ export function useBotAgentMenu(
           ? hostDefault
           : undefined
   }
-}
-
-/** The agents a bot can be set to on the host; see `botAgentChoices`. */
-export function useBotAgentChoices(
-  hostId: ExecutionHostId,
-  open: boolean,
-  current?: BotAgent
-): BotAgent[] {
-  return useBotAgentMenu(hostId, open, current).choices
 }
 
 /** New bot's menu: on a WSL host, whose install chats offer agents only Windows has, only installed agents. */

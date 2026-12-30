@@ -11,7 +11,7 @@ import {
 import {
   legacyCompanionsPresent,
   legacyFilePresent
-} from '../../../native-chat/agent-session-journal/journal-legacy-retirement-files'
+} from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-files'
 
 type ServingRuntime = Pick<
   OrcaRuntimeService,

@@ -4,7 +4,6 @@ import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use
 import { useTerminalPaneTitleAgents } from '../titles/use-terminal-pane-title-agents'
 import { getCachedTerminalTabForWorktree } from './tab-state/terminal-tab-lookup'
 import { useTerminalTabAgentTypes } from '../titles/use-terminal-tab-agent-types'
-import '../layout/terminal-layout-leaf-traversal'
 import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { EMPTY_LAYOUT } from '../layout/empty-terminal-layout'
 import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'

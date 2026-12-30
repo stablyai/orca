@@ -30,6 +30,7 @@ import {
   getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
   indexPRFiles,
+  usePRFileCommentableLines,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
@@ -83,12 +84,7 @@ export function PRFilesCombinedDiffViewer({
     [diffEntrySignature]
   )
   const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
-  // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
-  const getCommentableLineNumbers = useCallback(
-    (section: DiffSection): readonly number[] | undefined =>
-      fileByPath.get(section.path)?.reviewCommentLineNumbers,
-    [fileByPath]
-  )
+  const getCommentableLineNumbers = usePRFileCommentableLines(fileByPath)
   const inlineReviewComments = useMemo(
     () => buildInlineReviewComments(comments, repoId, prNumber),
     [comments, prNumber, repoId]

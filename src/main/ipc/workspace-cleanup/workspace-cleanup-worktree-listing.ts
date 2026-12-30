@@ -1,19 +1,30 @@
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
-  listRepoWorktreeGraph,
-  createFolderWorktree
-} from '../../workspaces/catalog/repo-worktrees'
+  listWorktreeGraph,
+  listWorktreesStrict
+} from '../../git/worktrees/catalog/worktree-listing'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../workspaces/catalog/folder-upgrade-worktree-path'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { createFolderWorktree } from '../../workspaces/catalog/repo-worktrees'
 import type { Repo } from '../../../shared/repository/repo-types'
+import {
+  getRepoHostIdentity,
+  type HostScopedRepoKey
+} from '../../../shared/repository/repo-host-identity'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
-import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
+import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
+import { mergeWorktree } from '../../workspaces/catalog/worktree-metadata-merge'
 import { isWorktreeMetaOwnedByRepo } from '../../workspaces/catalog/worktree-metadata-ownership'
 import { synthesizeDisconnectedSshCleanupCandidates } from './workspace-cleanup-disconnected-ssh'
 import { listWorkspaceCleanupFolderWorkspaces } from './workspace-cleanup-folder-workspaces'
+import { createCompanionCheckoutFilter } from './workspace-cleanup-companion-checkouts'
 import { shouldScanBroadWorkspaceCleanupWorktree } from './workspace-cleanup-scan-eligibility'
-import type { WorkspaceCleanupScanRepoProgress } from './workspace-cleanup-progress-emitter'
+import type {
+  WorkspaceCleanupCatalogCheck,
+  WorkspaceCleanupScanRepoProgress
+} from './workspace-cleanup-progress-emitter'
 import type {
   WorkspaceCleanupScanError,
   WorkspaceCleanupScanResult
@@ -44,12 +55,17 @@ import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/
 import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { resolveWorktreeScanRuntime } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import { readDesktopWorktreeCatalog } from '../worktrees/listing/detected-worktree-scan-cache'
+import { peekWorktreeCatalog } from '../../workspaces/catalog/repo-worktree-catalog-owner'
+import type { WorktreeCatalogObservation } from '../../workspaces/catalog/repo-worktree-catalog-observation'
+
+const verifiedForPass = new WeakMap<WorktreeCatalogObservation, string>()
 
 export async function listCleanupGitWorktrees(
   store: RuntimeStore,
   repo: Repo,
   repoIsFolder: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  catalogCheck: WorkspaceCleanupCatalogCheck = 'verify'
 ): Promise<{
   route: WorkspaceCleanupGitRoute
   gitWorktrees: GitWorktreeInfo[]
@@ -63,15 +79,25 @@ export async function listCleanupGitWorktrees(
     return { route, gitWorktrees: [] }
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty (E9).
+  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty.
   await assertWslUncPathRunning(repo.path, localGitOptions.wslDistro)
   return {
     route,
     localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
-      async (signal) =>
-        (await readSharedLocalCatalog(store, repo, localGitOptions)) ??
-        (await listRepoWorktreeGraph(repo, { ...localGitOptions, signal })),
+      async (signal) => {
+        const options = { ...localGitOptions, signal }
+        if (catalogCheck !== 'fresh') {
+          const rows = await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)
+          if (rows) {
+            return rows
+          }
+        }
+        // Never join a raw listing started before this lock check.
+        const list = catalogCheck === 'fresh' ? listWorktreesStrict : listWorktreeGraph
+        const rows = await list(repo.path, options)
+        return preserveFolderUpgradeWorktreePathAsync(repo, rows)
+      },
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
       signal
@@ -83,28 +109,89 @@ export async function listCleanupGitWorktrees(
 async function readSharedLocalCatalog(
   store: RuntimeStore,
   repo: Repo,
-  gitOptions: { wslDistro?: string }
+  gitOptions: { wslDistro?: string },
+  catalogCheck: WorkspaceCleanupCatalogCheck
 ): Promise<GitWorktreeInfo[] | null> {
-  // A WSL listing must not boot a stopped distro (E9); keep the existing listing there.
+  // A WSL listing must not boot a stopped distro; keep the existing listing there.
   if (
     getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
     wslDistroForPath(repo.path, gitOptions.wslDistro)
   ) {
     return null
   }
+  const runtimeKey = resolveWorktreeScanRuntime(store, repo).runtimeKey
+  const passId = typeof catalogCheck === 'object' ? catalogCheck.passId : undefined
+  const known = passId && peekWorktreeCatalog(repo, runtimeKey)
+  const samePass =
+    known &&
+    known.current &&
+    !known.latestScanFailed &&
+    verifiedForPass.get(known.observation) === passId
   const { observation, superseded } = await readDesktopWorktreeCatalog(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as in the runtime catalog reader, the hygiene plan reads only settings, worktree meta and roots.
     store as unknown as Store,
     repo,
-    resolveWorktreeScanRuntime(store, repo).runtimeKey,
+    runtimeKey,
     gitOptions,
-    false
+    false,
+    catalogCheck !== 'reuse' && !samePass
   )
-  // Superseded or failed owner reads fall back to this listing's own Git read.
   if (!observation || superseded || observation.outcome.kind === 'failed') {
     return null
   }
+  if (passId && !samePass) {
+    verifiedForPass.set(observation, passId)
+  }
   return observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
+}
+
+type CleanupGitWorktrees = Awaited<ReturnType<typeof listCleanupGitWorktrees>>
+
+export type WorkspaceCleanupListing = {
+  listRepo: (repo: Repo) => Promise<CleanupGitWorktrees>
+  /** Keyed by `canonicalWorktreePath`; rejects when the repo could not be listed. */
+  checkoutsByPath: (repo: Repo) => Promise<ReadonlyMap<string, GitWorktreeInfo>>
+  /** A companion lives and dies with its workspace, so only a gone workspace's leftovers count alone. */
+  withoutCompanionCheckouts: ReturnType<typeof createCompanionCheckoutFilter>
+}
+
+/** Lists each repo at most once per scan, for its own rows and for its companions elsewhere. */
+export function createWorkspaceCleanupListing(
+  store: RuntimeStore,
+  signal?: AbortSignal,
+  catalogCheckFor?: (repoId: string) => WorkspaceCleanupCatalogCheck
+): WorkspaceCleanupListing {
+  const listings = new Map<HostScopedRepoKey, Promise<CleanupGitWorktrees>>()
+  const indexes = new Map<HostScopedRepoKey, Promise<ReadonlyMap<string, GitWorktreeInfo>>>()
+  const listRepo = (repo: Repo): Promise<CleanupGitWorktrees> => {
+    const key = getRepoHostIdentity(repo)
+    let listing = listings.get(key)
+    if (!listing) {
+      const catalogCheck = catalogCheckFor?.(repo.id)
+      listing = listCleanupGitWorktrees(store, repo, isFolderRepo(repo), signal, catalogCheck)
+      listings.set(key, listing)
+    }
+    return listing
+  }
+  const indexCheckouts = async (repo: Repo) => {
+    const { gitWorktrees } = await listRepo(repo)
+    // Git always lists a repo's main checkout; this listing reports a failed read as empty.
+    if (gitWorktrees.length === 0) {
+      throw new Error(`Could not list the checkouts of ${repo.path}`)
+    }
+    return new Map(gitWorktrees.map((row) => [canonicalWorktreePath(row.path), row]))
+  }
+  const checkoutsByPath = (repo: Repo): Promise<ReadonlyMap<string, GitWorktreeInfo>> => {
+    const key = getRepoHostIdentity(repo)
+    const index = indexes.get(key) ?? indexCheckouts(repo)
+    indexes.set(key, index)
+    return index
+  }
+  return {
+    listRepo,
+    checkoutsByPath,
+    withoutCompanionCheckouts: createCompanionCheckoutFilter(store, checkoutsByPath)
+  }
 }
 
 export function handleRepoWorktreeListError(args: {
@@ -147,14 +234,14 @@ export async function discoverWorkspaceCleanupRepo(
     scannedAt: number
     targetWorktreeIds?: ReadonlySet<string>
     includeAllWorkspaces: boolean
-    signal?: AbortSignal
+    listing: WorkspaceCleanupListing
   } & WorkspaceCleanupScanRepoProgress
 ): Promise<DiscoveredLocalCleanupRepo | { result: WorkspaceCleanupScanResult }> {
   const { store, repo, repoOwnerCount, scannedAt, targetWorktreeIds, includeAllWorkspaces } = args
   const repoIsFolder = isFolderRepo(repo)
-  let discovered: Awaited<ReturnType<typeof listCleanupGitWorktrees>>
+  let discovered: CleanupGitWorktrees
   try {
-    discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, args.signal)
+    discovered = await args.listing.listRepo(repo)
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error
@@ -199,13 +286,15 @@ export async function discoverWorkspaceCleanupRepo(
         })
   const candidateWorktrees = targetWorktreeIds
     ? mergedWorktrees.filter((wt) => targetWorktreeIds.has(wt.id))
-    : mergedWorktrees.filter((worktree) =>
-        shouldScanBroadWorkspaceCleanupWorktree({
-          includeAllWorkspaces,
-          repoIsFolder,
-          worktree,
-          scannedAt
-        })
+    : await args.listing.withoutCompanionCheckouts(
+        mergedWorktrees.filter((worktree) =>
+          shouldScanBroadWorkspaceCleanupWorktree({
+            includeAllWorkspaces,
+            repoIsFolder,
+            worktree,
+            scannedAt
+          })
+        )
       )
   return { repo, route, mergedWorktrees, candidateWorktrees, localGitOptions, targetWorktreeIds }
 }

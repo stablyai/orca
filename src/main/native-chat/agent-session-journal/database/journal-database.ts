@@ -11,7 +11,7 @@ import {
 } from './journal-database-schema'
 import { ensurePRWatchTables } from '../../../github/pr-watch/pr-watch-tables'
 import { JournalUnreleasedSchemaError } from '../replay/journal-open-failure'
-import { readForgottenJournalChats } from '../journal-forgotten-chats'
+import { readForgottenJournalChats } from '../maintenance/journal-forgotten-chats'
 import { ensureQueuedMessagesTable } from '../queued-messages/queued-message-schema'
 import { ensureCommandReceiptsTable } from '../writing/command-receipt-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../../agent-session-attachments/agent-session-attachment-claims'

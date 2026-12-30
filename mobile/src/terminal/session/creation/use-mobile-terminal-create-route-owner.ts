@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
 import type { MobileSessionAttachmentsModel } from '../../../files/attachments/use-mobile-session-attachments'
 
-export function useMobileTerminalCreateRouteOwner(
-  scope: Pick<
-    MobileSessionAttachmentsModel,
-    'hostId' | 'worktreeId' | 'client' | 'sessionTabsRef' | 'creatingTerminalRef' | 'setCreating'
-  >
-) {
+export type MobileTerminalCreateRouteOwnerScope = Pick<
+  MobileSessionAttachmentsModel,
+  'hostId' | 'worktreeId' | 'client' | 'sessionTabsRef' | 'creatingTerminalRef' | 'setCreating'
+>
+
+export function useMobileTerminalCreateRouteOwner(scope: MobileTerminalCreateRouteOwnerScope) {
   const { hostId, worktreeId, client, sessionTabsRef, creatingTerminalRef, setCreating } = scope
   const activationRef = useRef<symbol | null>(null)
   useEffect(() => {

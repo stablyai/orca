@@ -9,27 +9,14 @@ import {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { useAgentBucketCounts } from '@/components/dashboard/bucket-counts/useAgentBucketCounts'
 import { resolveAgentDashboardMode } from '@/components/dashboard/settings/agent-dashboard-open-mode'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { dashboardBucketLabel } from '@/components/dashboard/dashboard-bucket-label'
 
 const DASHBOARD_BUCKET_DOT_CLASS: Record<'working' | 'done' | 'idle', string> = {
   working: 'bg-yellow-500',
   done: 'bg-emerald-500',
   idle: 'bg-neutral-500/50'
-}
-
-function dashboardBucketLabel(bucket: DashboardBucket, t: Translate = translate): string {
-  switch (bucket) {
-    case 'attention':
-      return t('dashboardPopout.bucket.attention', 'Needs You')
-    case 'working':
-      return t('dashboardPopout.bucket.working', 'Working')
-    case 'done':
-      return t('dashboardPopout.bucket.done', 'Done')
-    case 'idle':
-      return t('dashboardPopout.bucket.idle', 'Idle')
-  }
 }
 
 function DashboardBucketCounts({

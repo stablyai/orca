@@ -16,7 +16,7 @@ import {
   isQuietGitControlFlowExit,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
-  resolveGitCommand
+  resolveGitCommandAsync
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
@@ -81,7 +81,7 @@ async function gitExecFileAsyncUnlocked(
           : options
       const hostPathBeforeEnvReady =
         process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
-      let resolved = resolveGitCommand(args, effectiveOptions, false, true)
+      let resolved = await resolveGitCommandAsync(args, effectiveOptions, false, true)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
         effectiveOptions.env,
@@ -97,7 +97,7 @@ async function gitExecFileAsyncUnlocked(
           effectiveOptions = { ...effectiveOptions, env }
         }
         if (envChanged || hostPathChanged) {
-          resolved = resolveGitCommand(args, effectiveOptions, false, true)
+          resolved = await resolveGitCommandAsync(args, effectiveOptions, false, true)
         }
       }
       const isNetworkCommand =
@@ -174,6 +174,7 @@ async function gitExecFileAsyncUnlocked(
           admissionTier: options.admissionTier,
           spawnOnWorkerThread: options.spawnOnWorkerThread,
           ...(options.canStart && { canStart: options.canStart }),
+          ...(options.canDispatch && { canDispatch: options.canDispatch }),
           onChildTerminated: reportTerminated,
           onWorkerLost: () => {
             workerLost = true
@@ -224,7 +225,7 @@ async function gitExecFileAsyncUnlocked(
             if (options.canStart?.() === false || (await options.beforeStart?.()) === false) {
               throw createAbortError()
             }
-            const fallback = resolveGitCommand(args, effectiveOptions, true, true)
+            const fallback = await resolveGitCommandAsync(args, effectiveOptions, true, true)
             result = await capture(fallback)
             // Why: matching failures can be normal Git control flow; only a successful login retry proves the direct environment was insufficient.
             disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)
@@ -274,7 +275,7 @@ async function gitExecFileAsyncUnlocked(
 export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
   const options = routeLocalGitOptions(callerOptions)
   try {
-    // Before the fetch-head lock reads the git dir over 9P, which could boot the distro (E9).
+    // Before the fetch-head lock reads the git dir over 9P, which could boot the distro.
     assertWslBridgePathOnline(options.cwd)
   } catch (error) {
     return Promise.reject(error)
@@ -289,7 +290,7 @@ export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) 
       command.needsLock
         ? runWithGitFetchHeadLock(
             command.cwd,
-            options.signal,
+            options.admissionSignal ?? options.signal,
             () => gitExecFileAsyncUnlocked(args, options, terminationState),
             command.gitDir,
             process.platform === 'win32' ? () => terminationState.current : undefined

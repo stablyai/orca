@@ -14,9 +14,10 @@ import type { useBotCollapseAll } from './use-bot-collapse-all'
 
 export function BotSidebarSectionHeader({
   windowScoped,
+  flushTop = windowScoped,
+  standalone,
   reorderable,
   collapsed,
-  collapseLabel,
   preview,
   toggleBots,
   collapseAll,
@@ -37,9 +38,10 @@ export function BotSidebarSectionHeader({
   onNewGroup
 }: {
   windowScoped: boolean
+  flushTop?: boolean
+  standalone?: boolean
   reorderable: boolean
   collapsed: boolean
-  collapseLabel: string
   preview: { total: number; attention: number; unread: number; working: number }
   toggleBots: () => void
   collapseAll: ReturnType<typeof useBotCollapseAll>
@@ -61,28 +63,37 @@ export function BotSidebarSectionHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const folders = React.useContext(FolderMenuContext)
+  const collapseLabel = collapsed
+    ? t('bots.section.expand', 'Expand Bots')
+    : t('bots.section.collapse', 'Collapse Bots')
+
   return (
     <SidebarSectionHeader
+      customizeSection={windowScoped ? undefined : 'bots'}
       title={t('bots.section.title', 'Bots')}
       sectionId="bots"
       reorderable={!windowScoped && reorderable}
-      flushTop={windowScoped}
-      fold={{
-        collapsed,
-        label: t(
-          'bots.section.summary',
-          '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-          {
-            action: collapseLabel,
-            total: preview.total,
-            attention: preview.attention,
-            unread: preview.unread,
-            working: preview.working
-          }
-        ),
-        tooltip: collapseLabel,
-        onToggle: toggleBots
-      }}
+      flushTop={flushTop}
+      fold={
+        standalone
+          ? undefined
+          : {
+              collapsed,
+              label: t(
+                'bots.section.summary',
+                '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+                {
+                  action: collapseLabel,
+                  total: preview.total,
+                  attention: preview.attention,
+                  unread: preview.unread,
+                  working: preview.working
+                }
+              ),
+              tooltip: collapseLabel,
+              onToggle: toggleBots
+            }
+      }
       titleAccessory={
         !collapsed && collapseAll && !searchOpen ? (
           <BotsCollapseAllButton collapseAll={collapseAll} />
@@ -113,7 +124,9 @@ export function BotSidebarSectionHeader({
               onNewBot={onNewBot}
               onImport={onImport}
               onNewGroup={onNewGroup}
-              onNewFolder={folders ? () => folders.edit({ kind: 'new', keys: [] }) : undefined}
+              onNewFolder={
+                folders && !windowScoped ? () => folders.edit({ kind: 'new', keys: [] }) : undefined
+              }
             />
           </>
         )

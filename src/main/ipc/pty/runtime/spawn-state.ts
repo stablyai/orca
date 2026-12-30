@@ -1,7 +1,7 @@
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
-import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
+import type { PtySpawnSizeSeed } from '../spawn/spawn-size-seed'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
@@ -34,7 +34,7 @@ import type {
   AgentSessionExecutionClaim,
   AgentSessionSurfaceBinding
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { localProvider } from '../provider/registry'
+import { localProvider } from '../../../providers/pty/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -99,6 +99,7 @@ export type RuntimePtySpawnState = {
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
   spawnOptions: PtySpawnOptions
+  applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   provisionalPtySize: PtySpawnSizeSeed | undefined
   materializedPaneKey: string | null
   metadataLeafId: string | null
@@ -112,7 +113,7 @@ export type RuntimePtySpawnState = {
     agentSessionEnsure?: unknown
   }
   stablePaneOwner: StablePaneOwner | null
-  /** A dead pane binding kept for the fresh bind to swap (layout-owner build). */
+  /** A dead pane binding kept for the fresh bind to swap. */
   replacedPaneOwner?: ReplacedPaneOwner | null
   stablePaneBindingPersisted: boolean
   rejectedRegistrationCandidate: PtySpawnResult | null
@@ -184,6 +185,7 @@ export type RuntimePtySpawnArgs = {
   signal?: AbortSignal
   refuseSleptWorktree?: boolean
   onPtySpawnCommitted?: () => void
+  assertManualResume?: () => void
   /** Right before the provider spawn; a throw refuses the start. */
   onBeforeProviderSpawn?: () => void
   /** Publish fresh resume outcome before writing its pane binding. */
@@ -270,7 +272,7 @@ export function createRuntimePtySpawnState(
   }
 }
 
-/** Default-deny (E9): a main-side start is background unless its caller names the user's act; an adopted pane starts nothing. */
+/** Default-deny: a main-side start is background unless its caller names the user's act; an adopted pane starts nothing. */
 export function isRuntimeWslBackgroundStart(ctx: RuntimePtySpawnState): boolean {
   return !ctx.preAdoptedStablePane && ctx.args.wslUserAct !== true
 }

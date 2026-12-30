@@ -131,6 +131,14 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           "Orca ran into a problem, so this didn't go through. Try again.",
           values
         ),
+      hostDiskFull: (values) =>
+        t(
+          'session.failure.hostDiskFull',
+          '{{agent}} stopped because the disk on the computer running this chat was full.',
+          values
+        ),
+      freeDiskSpace: () =>
+        t('session.writeNotice.freeDiskSpace', 'Free up space on that disk, then try again.'),
       hostStopped: (values) =>
         t(
           'session.failure.hostStopped',

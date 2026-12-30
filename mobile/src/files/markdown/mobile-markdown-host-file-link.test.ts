@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
+import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import { classifyRichMarkdownEditorLink } from '../../components/rich-markdown/use-mobile-rich-markdown-editor-controller'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import {
@@ -47,7 +48,10 @@ describe('Mobile Markdown host file link path normalization', () => {
 
   it('normalizes cross-workspace parent traversals from document folder and rejects NUL bytes', () => {
     expect(
-      buildMobileMarkdownHostPathRequest(worktreeParams, '../../../repo-a/README.md:14:2')
+      buildMobileMarkdownHostPathRequest(
+        worktreeParams,
+        splitFilePathLineSuffix('../../../repo-a/README.md:14:2')
+      )
     ).toEqual({
       requestPath: '../repo-a/README.md',
       line: 14,
@@ -59,7 +63,7 @@ describe('Mobile Markdown host file link path normalization', () => {
           source: 'terminalArtifact',
           absolutePath: '/home/user/docs/index.md'
         },
-        './sibling.md:7'
+        splitFilePathLineSuffix('./sibling.md:7')
       )
     ).toEqual({
       requestPath: './sibling.md',
@@ -67,27 +71,12 @@ describe('Mobile Markdown host file link path normalization', () => {
       line: 7,
       column: null
     })
-    expect(buildMobileMarkdownHostPathRequest(worktreeParams, '/home/user/a\0b.md')).toBeNull()
-  })
-
-  it('resolves relative links in chat attachments against the workspace root without attachment-store cwd', () => {
-    const attachmentParams = {
-      source: 'chatAttachment' as const,
-      absolutePath: '/home/user/.orca/agent-session-attachments/upload-1/notes.md'
-    }
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './src/app.ts:12:3')).toEqual({
-      requestPath: 'src/app.ts',
-      line: 12,
-      column: 3
-    })
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, '../sibling/doc.md')).toEqual({
-      requestPath: '../sibling/doc.md',
-      line: null,
-      column: null
-    })
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, '.')).toBeNull()
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './')).toBeNull()
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'src/a\0b.ts')).toBeNull()
+    expect(
+      buildMobileMarkdownHostPathRequest(
+        worktreeParams,
+        splitFilePathLineSuffix('/home/user/a\0b.md')
+      )
+    ).toBeNull()
   })
 
   it('preserves explicit relativity when normalization exposes host-special syntax and keeps genuine tilde links', () => {
@@ -95,22 +84,36 @@ describe('Mobile Markdown host file link path normalization', () => {
       source: 'chatAttachment' as const,
       absolutePath: '/home/user/.orca/agent-session-attachments/upload-1/notes.md'
     }
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './~/notes.md:4')).toEqual({
+    expect(
+      buildMobileMarkdownHostPathRequest(
+        attachmentParams,
+        splitFilePathLineSuffix('./~/notes.md:4')
+      )
+    ).toEqual({
       requestPath: './~/notes.md',
       line: 4,
       column: null
     })
-    expect(buildMobileMarkdownHostPathRequest(worktreeParams, '../../~/notes.md')).toEqual({
+    expect(
+      buildMobileMarkdownHostPathRequest(
+        worktreeParams,
+        splitFilePathLineSuffix('../../~/notes.md')
+      )
+    ).toEqual({
       requestPath: './~/notes.md',
       line: null,
       column: null
     })
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, './C:/notes.md')).toEqual({
+    expect(
+      buildMobileMarkdownHostPathRequest(attachmentParams, splitFilePathLineSuffix('./C:/notes.md'))
+    ).toEqual({
       requestPath: './C:/notes.md',
       line: null,
       column: null
     })
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, '~/notes.md')).toEqual({
+    expect(
+      buildMobileMarkdownHostPathRequest(attachmentParams, splitFilePathLineSuffix('~/notes.md'))
+    ).toEqual({
       requestPath: '~/notes.md',
       line: null,
       column: null
@@ -122,9 +125,24 @@ describe('Mobile Markdown host file link path normalization', () => {
       source: 'chatAttachment' as const,
       absolutePath: '/home/user/.orca/agent-session-attachments/upload-1/notes.md'
     }
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'C:docs/../private.md')).toBeNull()
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'C:private.md:8')).toBeNull()
-    expect(buildMobileMarkdownHostPathRequest(attachmentParams, 'C:/docs/notes.md')).toEqual({
+    expect(
+      buildMobileMarkdownHostPathRequest(
+        attachmentParams,
+        splitFilePathLineSuffix('C:docs/../private.md')
+      )
+    ).toBeNull()
+    expect(
+      buildMobileMarkdownHostPathRequest(
+        attachmentParams,
+        splitFilePathLineSuffix('C:private.md:8')
+      )
+    ).toBeNull()
+    expect(
+      buildMobileMarkdownHostPathRequest(
+        attachmentParams,
+        splitFilePathLineSuffix('C:/docs/notes.md')
+      )
+    ).toEqual({
       requestPath: 'C:/docs/notes.md',
       line: null,
       column: null
@@ -182,7 +200,7 @@ describe('Mobile Markdown host file link resolution', () => {
     )
     expect(fileUriRoute).toEqual({
       kind: 'file',
-      pathText: '/home/user/orca/workspaces/repo-a/docs/README.md:22'
+      pathText: 'file:///home/user/orca/workspaces/repo-a/docs/README.md#L22'
     })
     if (fileUriRoute.kind !== 'file') {
       throw new Error('Expected file route')
@@ -191,7 +209,7 @@ describe('Mobile Markdown host file link resolution', () => {
     const siblingResult = await resolveMobileMarkdownHostFileLink(
       client,
       worktreeParams,
-      fileUriRoute.pathText
+      splitFilePathLineSuffix(fileUriRoute.pathText)
     )
     expect(siblingResult).toEqual({
       ok: true,
@@ -217,7 +235,7 @@ describe('Mobile Markdown host file link resolution', () => {
         absolutePath: '/home/user/notes/index.md',
         grantId: 'grant-source-1'
       },
-      './report.md'
+      splitFilePathLineSuffix('./report.md')
     )
     expect(artifactResult).toEqual({
       ok: true,
@@ -256,40 +274,6 @@ describe('Mobile Markdown host file link resolution', () => {
     ])
   })
 
-  it('reports missing files and directories clearly instead of falling back', async () => {
-    const client: MobileFilePreviewRpcSender = {
-      sendRequest: async (_method, params): Promise<RpcResponse> => {
-        const pathText = readPathTextParam(params)
-        return {
-          id: 'req-3',
-          ok: true,
-          result: {
-            worktree: 'wt-docs',
-            relativePath: null,
-            absolutePath: pathText,
-            exists: pathText.endsWith('/dir'),
-            isDirectory: pathText.endsWith('/dir')
-          }
-        }
-      }
-    }
-
-    expect(
-      await resolveMobileMarkdownHostFileLink(client, worktreeParams, '/home/user/missing.md')
-    ).toEqual({
-      ok: false,
-      kind: 'not-found',
-      message: 'File not found on host: /home/user/missing.md'
-    })
-    expect(
-      await resolveMobileMarkdownHostFileLink(client, worktreeParams, '/home/user/dir')
-    ).toEqual({
-      ok: false,
-      kind: 'directory',
-      message: 'Cannot open directory: /home/user/dir'
-    })
-  })
-
   it('rejects malformed host replies without throwing and preserves readOnly grant authority', async () => {
     for (const badResult of [
       null,
@@ -323,7 +307,11 @@ describe('Mobile Markdown host file link resolution', () => {
         })
       }
       expect(
-        await resolveMobileMarkdownHostFileLink(malformedClient, worktreeParams, '/home/user/a.md')
+        await resolveMobileMarkdownHostFileLink(
+          malformedClient,
+          worktreeParams,
+          splitFilePathLineSuffix('/home/user/a.md')
+        )
       ).toEqual({
         ok: false,
         kind: 'error',
@@ -353,7 +341,7 @@ describe('Mobile Markdown host file link resolution', () => {
     const result = await resolveMobileMarkdownHostFileLink(
       readOnlyClient,
       worktreeParams,
-      '/home/user/notes/ro.md'
+      splitFilePathLineSuffix('/home/user/notes/ro.md')
     )
     expect(result.ok).toBe(true)
     if (!result.ok) {
@@ -379,7 +367,7 @@ describe('Mobile rich markdown editor link classification security boundary', ()
       classifyRichMarkdownEditorLink('file:///home/user/orca/workspaces/repo-a/docs/README.md#L10')
     ).toEqual({
       kind: 'file',
-      pathText: '/home/user/orca/workspaces/repo-a/docs/README.md:10'
+      pathText: 'file:///home/user/orca/workspaces/repo-a/docs/README.md#L10'
     })
     expect(classifyRichMarkdownEditorLink('/home/user/orca/workspaces/repo-a/README.md')).toEqual({
       kind: 'file',

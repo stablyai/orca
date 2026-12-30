@@ -1,4 +1,6 @@
 /** Unknown failures, including older hosts without census support, stay unverifiable and never mean zero live terminals. */
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY,
   ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY
@@ -22,6 +24,8 @@ import { verifyOrcadManagedServing } from './orcad-managed-serving-verify'
 
 export type OrcadTerminalCensusRequestOptions = {
   releaseFinishedAutomationTerminals?: boolean
+  assessChatRestart?: boolean
+  pauseChatSends?: boolean
   /** Close the server's terminal admission this long before counting; 0 reopens it. */
   closeAdmissionForMs?: number
   admissionFenceId?: string
@@ -32,7 +36,7 @@ export async function collectManagedTerminalCensus(
   userDataPath: string,
   environment: KnownRuntimeEnvironment,
   record: OrcadActivationRecord,
-  timeoutMs = 15_000,
+  timeoutMs?: number,
   options: OrcadTerminalCensusRequestOptions = {}
 ): Promise<OrcadTerminalCensus> {
   if (!record.active) {
@@ -63,10 +67,15 @@ export async function collectManagedTerminalCensus(
 export async function requestOrcadTerminalCensus(
   connection: PairedRuntimeConnection,
   activatedAt: number,
-  timeoutMs = 15_000,
+  requestedTimeoutMs?: number,
   options: OrcadTerminalCensusRequestOptions = {}
 ): Promise<OrcadTerminalCensus> {
   try {
+    // The final count may wait for spawns, daemon inventory and idle provider confirmation.
+    const timeoutMs =
+      requestedTimeoutMs ??
+      (options.assessChatRestart && options.closeAdmissionForMs ? 25_000 : 15_000)
+    const deadline = Date.now() + timeoutMs
     const response = await sendRemoteRuntimeRequestOnSocket<unknown>(
       connection,
       ORCAD_TERMINAL_CENSUS_METHOD,
@@ -75,6 +84,8 @@ export async function requestOrcadTerminalCensus(
         ...(options.releaseFinishedAutomationTerminals
           ? { releaseFinishedAutomationTerminals: true }
           : {}),
+        ...(options.assessChatRestart ? { assessChatRestart: true } : {}),
+        ...(options.pauseChatSends ? { pauseChatSends: true } : {}),
         // Older servers safely omit both unsupported admission request and reply fields.
         ...(options.closeAdmissionForMs === undefined
           ? {}
@@ -104,10 +115,87 @@ export async function requestOrcadTerminalCensus(
       undefined,
       undefined
     )
-    return response.ok
-      ? { ...OrcadTerminalCensusSchema.parse(response.result), answered: true }
-      : UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+    if (!response.ok) {
+      return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+    }
+    const census: OrcadTerminalCensus = {
+      ...OrcadTerminalCensusSchema.parse(response.result),
+      answered: true
+    }
+    if (
+      !options.assessChatRestart ||
+      census.updateBlockingChats !== undefined ||
+      census.chatSessions === undefined
+    ) {
+      return census
+    }
+    // Older hosts count all attached providers. Only the same runtime's quit assessment can clear that hold.
+    const { chatSessions, liveSessions, liveRelays } = census
+    const fallback =
+      chatSessions === 0 && !liveRelays
+        ? census
+        : { ...census, updateBlockingChats: chatSessions || null }
+    if (
+      chatSessions === null ||
+      (chatSessions === 0 && !liveRelays) ||
+      census.inProcessSessions !== 0 ||
+      liveSessions === null ||
+      (options.closeAdmissionForMs !== undefined &&
+        (!options.closeAdmissionForMs || !census.admissionClosedUntil))
+    ) {
+      return fallback
+    }
+    const impact = await legacyRestartImpact(
+      connection,
+      response._meta.runtimeId,
+      deadline - Date.now()
+    )
+    if (!impact || (!impact.chats.length && (!liveRelays || liveSessions < liveRelays))) {
+      return fallback
+    }
+    const title = impact.chats.find((chat) => chat.title)?.title
+    return {
+      ...census,
+      updateBlockingChats: impact.chats.length,
+      ...(impact.chats.length === 0 ? { legacyChatHandoff: true as const } : {}),
+      ...(title ? { firstBlockingChatTitle: title } : {})
+    }
   } catch {
     return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
   }
+}
+
+const LegacyRestartImpact = lazyZodSchema(() =>
+  z.object({
+    chats: z.array(z.object({ title: z.string().nullable() })),
+    terminalPtyIds: z.tuple([]),
+    // Earlier impact responses could omit a chat starting without a provider yet.
+    plainSshTerminals: z.tuple([])
+  })
+)
+
+/** Older servers know quit's handback rules but count every loaded agent in their census. */
+async function legacyRestartImpact(
+  connection: PairedRuntimeConnection,
+  runtimeId: string,
+  timeoutMs: number
+): Promise<z.infer<typeof LegacyRestartImpact> | null> {
+  if (timeoutMs <= 0) {
+    return null
+  }
+  const impact = await sendRemoteRuntimeRequestOnSocket<unknown>(
+    connection,
+    'updater.restartImpact',
+    undefined,
+    timeoutMs,
+    undefined,
+    undefined,
+    undefined,
+    ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+  ).catch(() => null)
+  if (!impact?.ok || !runtimeId || impact._meta.runtimeId !== runtimeId) {
+    return null
+  }
+  const parsed = LegacyRestartImpact.safeParse(impact.result)
+  return parsed.success ? parsed.data : null
 }

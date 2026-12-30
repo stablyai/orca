@@ -1,8 +1,13 @@
-import type { StructuredTab } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { Translate } from '@/i18n/use-translate'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  hasUnsettledOrchestrationDispatch,
+  type AgentStatusEntry
+} from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
@@ -144,6 +149,20 @@ export function buildLiveActivityPaneSlot(
     ctx.cache,
     seenCacheKeys
   )
+  // A deleted checkout has no tab to open. Retain its history and any active assignment.
+  const orphanedChat =
+    owner.missingWorktree &&
+    isChatPane &&
+    entry.state === 'done' &&
+    // A chat with no tab host can report a null connection on either a local or a paired repo.
+    (entry.connectionId !== null ||
+      tabHostIndex.get(context.worktreeId)?.get(context.tab.id) ||
+      (!args.worktreeMap.has(context.worktreeId) &&
+        findIndexedRepoOwner(args.repos, getRepoIdFromWorktreeId(context.worktreeId)))) &&
+    !entry.structuredHostOwned &&
+    !hasLivePty &&
+    !hasUnsettledOrchestrationDispatch(orchestration) &&
+    !hasUnsettledOrchestrationDispatch(build.rowEntry.orchestration)
   const rawDecaysAfter = agentRowStateDecaysAfter(entry)
   return {
     cacheKey,
@@ -164,6 +183,6 @@ export function buildLiveActivityPaneSlot(
     // Already-stale rows stay stale while the clock moves forward.
     decaysAfter:
       rawDecaysAfter !== undefined && rawDecaysAfter >= args.now ? rawDecaysAfter : undefined,
-    build
+    build: orphanedChat ? null : build
   }
 }

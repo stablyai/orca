@@ -50,7 +50,7 @@ export function registerWslMoveWorktreeRepairHandler(
       event: { sender?: Pick<WebContents, 'id'> },
       request: unknown
     ): Promise<WslWorktreeRepairResult> => {
-      const shares = wslMoveMappedDrivePorts().driveShares
+      const shares = wslMoveMappedDrivePorts(store).driveShares
       if (!shares || !wslHostsAcceptNewWork() || !wslHostsOptedIn(store.getSettings())) {
         return failed('unavailable')
       }

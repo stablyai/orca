@@ -150,7 +150,7 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     }
     return getTaskPageRepoSourceContext(dialogRepo, 'github')
   }, [dialogRepo, dialogWorkItem, pageData.openGitHubSourceContext, pageData.openGitHubWorkItem])
-  // The act reaches pageData a commit before the drawer item follows it; only its own item may spend it (E9).
+  // The act reaches pageData a commit before the drawer item follows it; only its own item may spend it to start a stopped WSL distro.
   const openAct = pageData.openGitHubOpenAct
   const dialogOpenAct =
     openAct && dialogWorkItem && isGitHubItemOpenActFor(openAct, dialogWorkItem)

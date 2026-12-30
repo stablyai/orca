@@ -7,6 +7,7 @@
  *  `Permission denied for <tool>: <message>`. */
 import { readClaudeTranscriptTailText } from '../../../../claude/transcripts/claude-transcript-tail-text'
 import type { WorkerApprovalOutcome } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { isRecord } from '#shared/validation/record'
 
 export type ClaudeToolResult = { isError: boolean; text: string }
 /** What the transcript holds for one call so far: the hook decision Claude took, then its result. */
@@ -86,10 +87,6 @@ function textOf(content: unknown): string {
         .map((part) => (isRecord(part) && typeof part.text === 'string' ? part.text : ''))
         .join('')
     : ''
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** `ourDeny`: the message Orca's hook sent, so only that text, bare or behind Code Mode's prefix, is

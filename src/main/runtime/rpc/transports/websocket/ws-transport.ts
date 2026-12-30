@@ -15,6 +15,7 @@ import {
 import { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
 import { assertPortNotShadowingListener } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   classifyNetworkSource,
   normalizeSourceAddress,
@@ -214,7 +215,7 @@ export class WebSocketTransport implements RpcTransport {
           throw error
         }
         console.warn(
-          `[ws-transport] Failed to bind port ${port} (${error instanceof Error ? error.message : String(error)}), trying next candidate`
+          `[ws-transport] Failed to bind port ${port} (${errorMessage(error)}), trying next candidate`
         )
       }
     }

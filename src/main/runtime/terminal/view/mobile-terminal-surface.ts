@@ -1,5 +1,10 @@
+import { PairedRendererTerminals } from '../../session-tabs/restoration/paired-renderer-terminals'
+import { HeadlessTerminalRecovery } from './headless-terminal-recovery'
+import { isReadyMobileTerminalSurface } from './mobile-terminal-surface-readiness'
+import { RendererTerminalRescue } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
+import { RendererTerminalSerializer } from './renderer-terminal-serializer'
+import { TerminalSplitSources } from '../launch/terminal-split-sources'
 import { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal } from '../launch/mobile-terminal-owned-create'
-import type { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from './terminal-surface-deadlines'
@@ -12,13 +17,50 @@ import type {
 } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal {
-  protected abstract resolveTerminalSplitSourceAuthority(
-    ...args: Parameters<
-      OrcaRuntimeWithResolveTerminalSplitSourceAuthority['resolveTerminalSplitSourceAuthority']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithResolveTerminalSplitSourceAuthority['resolveTerminalSplitSourceAuthority']
-  >
+  /** Public for the pane adoption a window's attach runs. */
+  readonly terminalSplitSources = new TerminalSplitSources({
+    getTab: (tabId) => this.tabs.get(tabId),
+    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    getMobileSnapshots: () => this.mobileSessionTabsByWorktree
+  })
+
+  readonly rendererTerminalSerializer = new RendererTerminalSerializer({
+    getHandleRecord: (handle) => this.handles.get(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+    getPtyController: () => this.ptyController
+  })
+
+  readonly headlessTerminalRecovery = new HeadlessTerminalRecovery({
+    preferProviderSnapshot: (ptyId) => this.providerSnapshotPreferredPtys.add(ptyId),
+    dispose: (ptyId) => this.headlessRetention.dispose(ptyId),
+    seed: (ptyId, data, size, metadata) => this.seedHeadlessTerminal(ptyId, data, size, metadata),
+    getTerminalSize: (ptyId) => this.getTerminalSize(ptyId),
+    resize: (ptyId, cols, rows) => this.headlessModels.resize(ptyId, cols, rows),
+    track: (ptyId, data, seq) => this.headlessLiveOutput.track(ptyId, data, seq),
+    markHydrated: (ptyId) => this.headlessHydrationState.set(ptyId, 'done')
+  })
+
+  protected readonly pairedRendererTerminals = new PairedRendererTerminals({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    paneOfPty: (pty) => this.paneOfPty(pty),
+    getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
+    publishTerminal: (worktreeId, pty, options) =>
+      this.ptyBackedSessionTabs.publish(worktreeId, pty, options)
+  })
+
+  protected readonly rendererTerminalRescue = new RendererTerminalRescue({
+    getPtys: () => this.ptysById,
+    paneOfPty: (pty) => this.paneOfPty(pty),
+    getPendingStartupCommand: (worktreeId, tabId) =>
+      this.pendingMobileTerminalCreatesByKey.get(`${worktreeId}::${tabId}`)?.startupCommand,
+    hasSpawnCommand: (ptyId) => this.terminalSpawnCommandsByPtyId.has(ptyId),
+    noteSpawnCommand: (ptyId, command) => this.noteTerminalSpawnCommand(ptyId, command),
+    getPtyController: () => this.ptyController
+  })
 
   protected waitForMobileTerminalSurface(
     worktreeId: string,
@@ -88,7 +130,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       publicationEpoch: result.publicationEpoch,
       snapshotVersion: result.snapshotVersion
     }
-    if (options.requireReady === true && !this.isReadyMobileTerminalSurface(surface)) {
+    if (options.requireReady === true && !isReadyMobileTerminalSurface(surface)) {
       return null
     }
     return surface
@@ -162,7 +204,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       return null
     }
     if (
-      !this.resolveTerminalSplitSourceAuthority(
+      !this.terminalSplitSources.resolve(
         list,
         surface.tab.parentTabId,
         surface.tab.leafId,
@@ -184,16 +226,16 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       return null
     }
     const existing = this.findMobileTerminalSurface(worktreeId, tabId)
-    const pty = this.findLiveRegisteredPtyForRendererTab(worktreeId, tabId)
+    const pty = this.rendererTerminalRescue.findRegisteredPty(worktreeId, tabId)
     if (pty) {
       pty.runtimeSessionOwned = true
       if (pending.paired) {
-        this.setPairedRendererSessionOwnership(pty.ptyId, true)
+        this.pairedRendererTerminals.setOwned(pty.ptyId, true)
       }
     }
     if (
       existing &&
-      this.isReadyMobileTerminalSurface(existing) &&
+      isReadyMobileTerminalSurface(existing) &&
       (pending.viewMode === undefined || existing.tab.viewMode === pending.viewMode)
     ) {
       // Why: the renderer's ready publication already landed with the intended mode; only a pending shell needs the main-side rescue.
@@ -203,7 +245,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
     if (!pty || !leafId) {
       return existing
     }
-    this.publishPtyBackedMobileSessionTerminal(worktreeId, pty, {
+    this.ptyBackedSessionTabs.publish(worktreeId, pty, {
       tabId,
       leafId,
       title: null,

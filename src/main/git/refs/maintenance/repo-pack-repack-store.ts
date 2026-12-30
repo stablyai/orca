@@ -12,13 +12,14 @@ import {
   wslMappedDriveLetterForCheck
 } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { noWslForMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-verification'
-import { isMissingPackIndexPath, readRepoPackDirectoryStamp } from './repo-pack-index-state'
+import { readRepoPackDirectoryStamp } from './repo-pack-index-state'
 import {
   hasActiveGcPid,
   hasActiveMaintenanceLock,
   hasRepoAlternates,
   normalizeRepoCommonDirKey
 } from './repo-pack-repack-guards'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 // Cap post-exit termination wait so worker loss or an unverifiable tree can never hang forever.
 const PROCESS_TREE_VERIFY_GRACE_MS = 5_000
@@ -41,10 +42,6 @@ export function markRepoPackRepackActive(commonDir: string): () => void {
       activeRepackStores.delete(key)
     }
   }
-}
-
-export function clearActiveRepoPackRepacks(): void {
-  activeRepackStores.clear()
 }
 
 /**
@@ -74,7 +71,7 @@ export async function hasShallowFile(commonDir: string): Promise<boolean> {
     await stat(pathLib.join(commonDir, 'shallow'))
     return true
   } catch (error) {
-    return !isMissingPackIndexPath(error)
+    return !isFileMissing(error)
   }
 }
 
@@ -125,7 +122,7 @@ export async function verifyGitDirMatchesCommonDir(
     }
     return normalizeRepoCommonDirKey(resolved) === normalizeRepoCommonDirKey(expectedCommonDir)
   } catch (error) {
-    if (isMissingPackIndexPath(error)) {
+    if (isFileMissing(error)) {
       return normalizeRepoCommonDirKey(hostGitDir) === normalizeRepoCommonDirKey(expectedCommonDir)
     }
     return false

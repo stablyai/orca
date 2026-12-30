@@ -1,3 +1,7 @@
+import type { editor as monacoEditor } from 'monaco-editor'
+import { useCallback } from 'react'
+import { countLinesWithoutAllocation } from '@/components/editor/diff/sections/diff-line-stats'
+import type { DiffSectionItemProps } from '@/components/editor/diff/sections/diff-section-item-props'
 import { isPRFileViewed } from './pr-file-content-size'
 import {
   MAX_RENDERED_DIFF_COMBINED_CHARACTERS,
@@ -119,6 +123,51 @@ export function getPRFileDiffResult(contents: GitHubPRFileContents): GitDiffResu
     originalIsBinary: false,
     modifiedIsBinary: false
   }
+}
+
+const PATCH_CONTEXT_LINES = 3
+
+/** GitHub takes comments on large diffs whose patch it omits, so those hunks come from the editor's diff. */
+export function getPRFileCommentableLineNumbers(
+  file: GitHubPRFile | undefined,
+  modifiedContent: string,
+  lineChanges: readonly monacoEditor.ILineChange[] | null
+): readonly number[] | undefined {
+  const fromPatch = file?.reviewCommentLineNumbers
+  if (!file || fromPatch?.length !== 0 || file.additions + file.deletions === 0 || !lineChanges) {
+    return fromPatch
+  }
+  // Monaco also breaks lines at a bare CR, so its numbers would put the comment on the wrong GitHub line.
+  if (/\r(?!\n)/.test(modifiedContent)) {
+    return fromPatch
+  }
+  // Monaco adds an empty last line after a trailing newline that GitHub's diff does not have.
+  const lineCount = countLinesWithoutAllocation(modifiedContent)
+  const lines = new Set<number>()
+  for (const { modifiedStartLineNumber: start, modifiedEndLineNumber: end } of lineChanges) {
+    // An end of 0 is a pure deletion after line `start`.
+    const first = Math.max(1, (end === 0 ? start + 1 : start) - PATCH_CONTEXT_LINES)
+    const last = Math.min(lineCount, (end === 0 ? start : end) + PATCH_CONTEXT_LINES)
+    for (let line = first; line <= last; line += 1) {
+      lines.add(line)
+    }
+  }
+  return [...lines]
+}
+
+export function usePRFileCommentableLines(
+  fileByPath: ReadonlyMap<string, GitHubPRFile>
+): NonNullable<DiffSectionItemProps['getCommentableLineNumbers']> {
+  // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
+  return useCallback(
+    (section, lineChanges) =>
+      getPRFileCommentableLineNumbers(
+        fileByPath.get(section.path),
+        section.modifiedContent,
+        lineChanges
+      ),
+    [fileByPath]
+  )
 }
 
 export type PRFilesCombinedDiffViewerProps = {

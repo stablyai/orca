@@ -5,7 +5,10 @@
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { recheckWslMappedDriveLetterFromGate } from './wsl-mapped-drive-gate-checks'
 
-/** `read`: Windows answered; `failed`: the lookup errored. Absent on answers saved before either. */
+/**
+ * `read`: Windows answered; `failed`: the lookup errored, or gave no answer. A share beside `failed`
+ * is only a guess: it gates reads, but names the drive for nothing else. Absent on older answers.
+ */
 export type WslMappedDriveLookup = 'read' | 'failed'
 
 /** A letter's settled answer: the share it maps to (null: nowhere), when, and how it was learned. */
@@ -22,13 +25,28 @@ type Known = Omit<WslMappedDriveAnswer, 'letter'>
 export const lastKnownWslMappedDrives = new Map<string, Known>()
 const lastKnown = lastKnownWslMappedDrives
 
+/**
+ * Letters Windows gave no answer for, with a guess in WSL: background reads wait whether or not the
+ * guessed distro runs, as the drive may lead to a stopped one now. This session only.
+ */
+export const heldWslMappedDrives = new Set<string>()
+
+export function isWslMappedDriveHeld(path: string): boolean {
+  const letter = /^([A-Za-z]):(?:[\\/]|$)/.exec(path)?.[1]
+  return letter !== undefined && heldWslMappedDrives.has(letter.toUpperCase())
+}
+
+export function isGuessedWslMappedDriveAnswer({ share, lookup }: Omit<Known, 'at'>): boolean {
+  return share !== null && lookup === 'failed'
+}
+
 export function isWslShare(share: string | null): share is string {
   return share !== null && parseWslUncPath(share) !== null
 }
 
 /**
- * The letter's last answer, never read here; null before any lookup of it settled, when it is
- * older than `maxAgeMs`, or dated after `now` (a clock that moved back can't vouch for it).
+ * The letter's last answer, never read here; null before any lookup of it settled, when only a
+ * guess is left, when it is older than `maxAgeMs`, or dated after `now` (a clock that moved back can't vouch for it).
  */
 export function wslMappedDriveLastKnownShare(
   letter: string,
@@ -36,7 +54,10 @@ export function wslMappedDriveLastKnownShare(
   now: number = Date.now()
 ): { share: string | null; lookup?: WslMappedDriveLookup } | null {
   const known = lastKnown.get(letter.toUpperCase())
-  return known && known.at <= now && now - known.at < maxAgeMs
+  return known &&
+    !isGuessedWslMappedDriveAnswer(known) &&
+    known.at <= now &&
+    now - known.at < maxAgeMs
     ? { share: known.share, lookup: known.lookup }
     : null
 }

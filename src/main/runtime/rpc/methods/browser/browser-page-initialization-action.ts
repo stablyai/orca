@@ -9,7 +9,7 @@ export const BROWSER_PAGE_INITIALIZATION_ACTION_METHODS = [
     share: 'not-shared',
     params: BrowserPageInitializationActionParams,
     handler: async (params, { runtime, pairedDeviceId, clientKind, clientCapabilities }) => {
-      await runtime.actOnClientPageInitialization(params)
+      await runtime.browserRpcRouting.actOnPageInitialization(params)
       const snapshot = projectSessionTabsForClient(
         await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
           includeInitialSurfaceLaunch: true

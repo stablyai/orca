@@ -8,7 +8,12 @@ import type {
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
-import { isSecureOAuthEndpoint, secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
+import {
+  OAuthFetchRefused,
+  isSecureOAuthEndpoint,
+  secureOAuthFetch,
+  type OAuthFetch
+} from './secure-oauth-fetch'
 import type { AddressLookup } from './oauth-endpoint-address'
 
 /** Where an app signs Orca in, as discovery found it. */
@@ -25,10 +30,14 @@ export type BotToolAuthNeed =
   /** The app answered an MCP request without a sign-in and names no authorization server. */
   | { kind: 'none' }
   | ({ kind: 'oauth' } & BotToolAuthServer)
-  /** It needs a sign-in Orca can't make yet: no dynamic registration. */
+  /** It needs a sign-in Orca can't make yet: no client ID metadata document, no registration. */
   | { kind: 'unsupported' }
   /** No answer to decide on: unreachable, a server error, or not an MCP server. Try again later. */
-  | { kind: 'unavailable' }
+  | {
+      kind: 'unavailable'
+      /** The sign-in server refused for its private address while the app is public. */
+      privateOrigin?: string
+    }
 
 export type BotToolDiscoveryOptions = {
   signal?: AbortSignal
@@ -190,6 +199,22 @@ export async function issuerMetadata(
   return metadata?.issuer === issuer ? metadata : undefined
 }
 
+/**
+ * Whether the server takes a client ID metadata document (MCP 2025-11-25) from a public client:
+ * Orca's names no secret, so the token endpoint must accept `none` (RFC 8414's default is a secret).
+ */
+export const takesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
+  metadata.client_id_metadata_document_supported === true &&
+  metadata.token_endpoint_auth_methods_supported?.includes('none') === true
+
+/**
+ * Whether Orca signs in with its client ID metadata document: only where the server can't register
+ * Orca. MCP (2025-11-25) prefers the document, but a server that registers Orca today keeps doing so
+ * until the document is known to be served.
+ */
+export const usesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
+  !metadata.registration_endpoint && takesClientMetadataDocument(metadata)
+
 /** Sorts an app's address into what it needs. Never registers, and never sends a credential. */
 export async function discoverBotToolAuth(
   url: string,
@@ -230,11 +255,17 @@ export async function discoverBotToolAuth(
     if (server === 'none') {
       return open ? { kind: 'none' } : { kind: 'unsupported' }
     }
-    if (server === 'unsupported' || !server.metadata.registration_endpoint) {
+    if (
+      server === 'unsupported' ||
+      (!server.metadata.registration_endpoint && !takesClientMetadataDocument(server.metadata))
+    ) {
       return { kind: 'unsupported' }
     }
     return { kind: 'oauth', ...server }
-  } catch {
+  } catch (error) {
+    if (error instanceof OAuthFetchRefused && error.code === 'private-endpoint') {
+      return { kind: 'unavailable', privateOrigin: error.origin }
+    }
     // Unreachable, timed out, or a document that isn't metadata: nothing to decide on yet.
     return { kind: 'unavailable' }
   }
@@ -284,10 +315,10 @@ export async function findAuthServer(
       },
       watched
     )
-  } catch {
+  } catch (error) {
     // Only a clear answer (a 404 or another refusal below 500) means "no metadata".
     if (status === null || transient(status)) {
-      throw new Unavailable()
+      throw error
     }
     resourceMetadata = undefined
   }
@@ -310,12 +341,7 @@ export async function findAuthServer(
   if (!isSecureOAuthEndpoint(new URL(issuer))) {
     return 'unsupported'
   }
-  let metadata: AuthorizationServerMetadata | undefined
-  try {
-    metadata = await issuerMetadata(issuer, fetchFn)
-  } catch {
-    throw new Unavailable()
-  }
+  const metadata = await issuerMetadata(issuer, fetchFn)
   if (!metadata) {
     return 'unsupported'
   }

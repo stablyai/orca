@@ -3,6 +3,9 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { chatAgentNamingPath } from '../../../../../shared/source-control/ai/generation/chat-agent-naming-path'
+import { isNativeChatAgent } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatAuthConfig } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
@@ -287,6 +290,7 @@ export function ChatNamingSetting({
                   writeSourceControlAiSettings={remoteNaming.writeDiscoveredModels}
                   selectedAgent={recipe?.agentId ?? null}
                   defaultAgentLabel={defaultAgentLabel}
+                  defaultAgentRunsPick={cliRecipe ? undefined : chatAgentRunsNamingPick}
                   defaultAgentSupportText={
                     cliRecipe && !cliRecipe.ok
                       ? cliRecipe.error
@@ -325,6 +329,11 @@ export function ChatNamingSetting({
       ) : null}
     </SettingsGroup>
   )
+}
+
+/** Only an agent with a chat that the recipe names runs the Chat name Model and Effort. */
+function chatAgentRunsNamingPick(agent: TuiAgent): boolean {
+  return isNativeChatAgent(agent) && chatAgentNamingPath(agent) === 'cli'
 }
 
 /** Where a naming run's usage lands depends on the saved Antigravity sign-in method. */

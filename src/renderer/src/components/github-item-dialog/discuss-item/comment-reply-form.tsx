@@ -34,7 +34,8 @@ export function CommentReplyForm({
     }
     setSubmitting(true)
     try {
-      const ok = await onSubmit(bodyState.body)
+      // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+      const ok = await onSubmit(body)
       if (!mountedRef.current) {
         return
       }

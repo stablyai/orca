@@ -14,7 +14,7 @@ import {
 import { noteQuestionEdge } from '../../../../../orchestration/db/messages/question-edges'
 import { botRequestRecord } from '../../messaging/bot-request-record'
 import { getRemoteOwnedQuestion } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
-import { botRequestSenderName } from '../../../../../../bots/bot-request-view'
+import { botRequestSenderName } from '../../../../../../bots/requests/bot-request-view'
 import type { WorkerStartInput } from './worker-start-input'
 
 export type WorkerQuestionLink =

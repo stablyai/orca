@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import type { subscribeViaWatcherProcess } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
-import type { WatcherProcessSubscription } from '../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
+import type { WatcherProcessSubscription } from './watcher-process/parcel-watcher-process-subscription'
 
 /** `ready` settles once the child watches, the watch failed or closed, or after READY_TIMEOUT_MS:
  *  a read after it misses no change, since a watch that lands later reports `onChange(null)`. */

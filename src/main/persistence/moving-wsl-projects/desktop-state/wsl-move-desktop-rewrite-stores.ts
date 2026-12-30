@@ -11,9 +11,13 @@ export type WslMoveDesktopRewriteContext = {
   recordSeededHostWorkspaceIds: (workspaceIds: readonly string[]) => void
 }
 
+export const WSL_MOVE_HOST_SESSION_SEED_STORE_ID = 'host-session-seed'
+
 export type WslMoveMainRewriteStore = {
   id: string
   side: 'main'
+  /** Rewrites state open windows also save, so they lock and save before it runs. */
+  windowState?: true
   /** Must be idempotent: crashes before the ledger write rerun this step. */
   run: (context: WslMoveDesktopRewriteContext) => Promise<void> | void
   /** Resolve durably before the journal records this store. */

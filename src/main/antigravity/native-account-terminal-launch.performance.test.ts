@@ -86,7 +86,7 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
       import('../providers/local-pty/local-pty-spawn-environment'),
       import('../providers/local-pty/local-pty-provider'),
       import('../ipc/pty/provider/local-configure'),
-      import('../ipc/pty/provider/registry')
+      import('../providers/pty/registry')
     ])
 
     const fakeSecurity = createFakeWindowsSecurity()

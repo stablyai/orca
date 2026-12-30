@@ -10,7 +10,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type {
   EmulatorStreamInfo,
   SimulatorDeviceRow
-} from '@/components/emulator-pane/session/emulator-pane-types'
+} from '@/lib/simulator/runtime/emulator-pane-types'
 import { scrcpyDeviceIdFromStreamUrl } from '@/components/emulator-pane/streaming/emulator-scrcpy-stream-url'
 import { formatSimulatorTabLabel } from '../tabs/simulator-tab-label'
 import { emulatorRuntimeTarget } from './emulator-runtime-target'

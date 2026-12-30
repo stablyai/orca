@@ -10,6 +10,7 @@ import {
   assertFolderParentSetSupported,
   supportsCrossStoreLineage
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '../../shared/errors/error-message'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -187,7 +188,7 @@ async function inferCallerCrossStoreParent(
       ...(resolved.botOwner ? { botOwner: resolved.botOwner } : {})
     }
   } catch (error) {
-    return notNested(error instanceof Error ? error.message : String(error))
+    return notNested(errorMessage(error))
   }
 }
 

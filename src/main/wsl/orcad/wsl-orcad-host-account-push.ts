@@ -43,7 +43,7 @@ export async function prepareWslOrcadHostLaunchEnv(
 ): Promise<HostAccountLaunchEnv> {
   return {
     wslDistro: distro,
-    claude: await prepareWslOrcadAccountEnv(distro, 'claude', dependencies),
+    claude: await prepareWslOrcadAccountEnv(distro, 'claude', dependencies, 'push'),
     terminal: await prepareWslOrcadAccountEnv(distro, null, dependencies)
   }
 }

@@ -5,6 +5,7 @@ import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
 } from '../../text/surrogate-safe-text-slice'
+import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
 const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
@@ -191,27 +192,6 @@ function lastNonEmptyLine(message: string): string | null {
   return null
 }
 
-function* iterateLinesFromEnd(value: string): Generator<string> {
-  let lineEnd = value.length
-  let index = value.length - 1
-
-  while (index >= 0) {
-    const code = value.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      index--
-      continue
-    }
-
-    const delimiterStart =
-      code === 10 && index > 0 && value.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield value.slice(index + 1, lineEnd)
-    lineEnd = delimiterStart
-    index = delimiterStart - 1
-  }
-
-  yield value.slice(0, lineEnd)
-}
-
 // Why: Git 2.27+ refuses divergent pulls when no pull.rebase/pull.ff policy is set; detected so callers can retry as merge.
 export function isDivergentPullReconciliationError(error: unknown): boolean {
   if (!(error instanceof Error)) {
@@ -253,6 +233,8 @@ export function isExecKilledError(error: unknown): boolean {
 export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
 
 // Why: Git's closing push summary; it names the remote, not the cause.
+export const PUSH_TRACKING_FAILURE_PREFIX = 'Pushed successfully, but could not set upstream.'
+
 export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =

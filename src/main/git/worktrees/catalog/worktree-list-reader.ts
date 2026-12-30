@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
+import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { WORKTREE_LIST_TIMEOUT_MS, gitExecOptions } from '../worktree-operation-options'
 import {
@@ -18,6 +19,7 @@ import {
 } from './worktree-path-comparison'
 import { annotatePrunableByExistence } from './worktree-prunable-probe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 
 type RepoLocation = { topLevel: string; commonDir: string; gitDir: string }
@@ -192,6 +194,18 @@ async function normalizeMainWorktreePath(
   return normalized
 }
 
+/** Removal deletes files between listings, so one held pipe must not strand it; fresh pipes can still reach EOF. */
+async function readWorktreeListOutput(args: string[], options: GitExecOptions): Promise<string> {
+  try {
+    return (await gitExecFileAsync(args, options)).stdout
+  } catch (error) {
+    if (!isIncompleteChildOutput(error) || options.signal?.aborted) {
+      throw error
+    }
+    return (await gitExecFileAsync(args, options)).stdout
+  }
+}
+
 export async function readWorktreeList(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
@@ -207,7 +221,7 @@ export async function readWorktreeList(
       capabilities.runWithFallback(
         'worktree-list-z',
         async () => {
-          const { stdout } = await gitExecFileAsync(
+          const stdout = await readWorktreeListOutput(
             ['worktree', 'list', '--porcelain', '-z'],
             execOptions
           )
@@ -219,7 +233,7 @@ export async function readWorktreeList(
         },
         async () => {
           // Git <2.36 rejects -z, which preserves embedded newlines in paths.
-          const { stdout } = await gitExecFileAsync(
+          const stdout = await readWorktreeListOutput(
             ['worktree', 'list', '--porcelain'],
             execOptions
           )

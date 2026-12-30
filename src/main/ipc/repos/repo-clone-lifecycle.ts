@@ -11,7 +11,8 @@ import { gitSpawnAfterWindowsEnvironmentReady } from '../../git/command-runner/g
 import { promptGuardGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { reuseSavedCloneTarget } from '../../git/repositories/cloning/saved-clone-target'
 import { checkCloneTarget } from '../../git/repositories/cloning/clone-target-check'
-import type { CloneTargetArgs } from '../../../shared/git/clone/clone-target-check'
+import type { CloneTargetArgs, RepoCloneArgs } from '../../../shared/git/clone/clone-target-check'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 
@@ -19,8 +20,8 @@ import {
   type ClaimedCloneTarget,
   cleanupClaimedCloneTarget,
   claimCloneTarget,
+  cloneUrlFromGitHubPage,
   deriveValidatedClonePath,
-  ensureCloneDestination,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
 } from '../../git/repositories/cloning/repo-clone-path'
@@ -28,6 +29,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
@@ -83,7 +85,8 @@ export function registerRepoCloneHandlers(
     checkCloneTarget(args, findLocalSaved, LOCAL_EXECUTION_HOST_ID)
   )
 
-  ipc.handle('repos:clone', async (event, args: CloneTargetArgs): Promise<Repo> => {
+  ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
+    const args = { ...requested, url: cloneUrlFromGitHubPage(requested.url) }
     const clonePath = deriveValidatedClonePath(args)
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
@@ -114,7 +117,7 @@ export function registerRepoCloneHandlers(
                 return reused
               }
               throwIfSignalAborted(pendingController.signal)
-              await ensureCloneDestination(resolvedDestination)
+              await ensureDirectory(resolvedDestination)
               throwIfSignalAborted(pendingController.signal)
               claimedTarget = await claimCloneTarget(resolvedClonePath)
               // Stream progress to avoid execFile buffer limits; --progress also works without a TTY.
@@ -136,7 +139,7 @@ export function registerRepoCloneHandlers(
               } catch (err) {
                 await cleanupClaimedCloneTarget(resolvedClonePath, claimedTarget)
                 throwIfSignalAborted(pendingController.signal)
-                const message = err instanceof Error ? err.message : String(err)
+                const message = errorMessage(err)
                 throw new Error(`Clone failed: ${message}`)
               }
             } finally {
@@ -244,7 +247,7 @@ export function registerRepoCloneHandlers(
             const repo: Repo = {
               id: randomUUID(),
               path: repoPath,
-              displayName: getRepoName(clonePath),
+              displayName: args.displayName?.trim() || getRepoName(clonePath),
               badgeColor: DEFAULT_REPO_BADGE_COLOR,
               ...detected,
               addedAt: Date.now(),

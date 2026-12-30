@@ -49,13 +49,13 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
   const newIssueRepoLabels = useRepoLabels(
     newIssueOpen ? (newIssueTargetRepo?.path ?? null) : null,
     newIssueOpen ? (newIssueTargetRepo?.id ?? null) : null,
-    // Mounted by the New issue click: a user act (E9).
+    // Mounted by the New issue click, so it may start a stopped WSL distro.
     { target: newIssueOpen ? newIssueRuntimeTarget : null, wakeWslDistro: true }
   )
   const newIssueRepoAssignees = useRepoAssignees(
     newIssueOpen ? (newIssueTargetRepo?.path ?? null) : null,
     newIssueOpen ? (newIssueTargetRepo?.id ?? null) : null,
-    // Mounted by the New issue click: a user act (E9).
+    // Mounted by the New issue click, so it may start a stopped WSL distro.
     { target: newIssueOpen ? newIssueRuntimeTarget : null, wakeWslDistro: true }
   )
 

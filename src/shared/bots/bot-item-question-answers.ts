@@ -133,11 +133,44 @@ function answeredLines(
   return next === -1 ? none : { lines: [next], byOrder: true }
 }
 
+// Only immutable events from a live item reader may share the parsed prompt and its reply labels.
+export type BotItemQuestionParseCache = WeakMap<
+  BotItemEvent,
+  { shape: BotItemQuestionShape; leads: string[] }
+>
+
+function readQuestion(
+  event: BotItemEvent,
+  asked: Set<string>,
+  parsed?: BotItemQuestionParseCache
+): BotItemQuestionShape {
+  const cached = parsed?.get(event)
+  if (cached) {
+    for (const lead of cached.leads) {
+      asked.add(lead)
+    }
+    return cached.shape
+  }
+  const shape = botItemQuestionShape(event.data)
+  const leads: string[] | undefined = parsed && []
+  for (const decision of shape.decisions) {
+    for (const lead of botItemQuestionLeads(decision.question)) {
+      asked.add(lead)
+      leads?.push(lead)
+    }
+  }
+  if (parsed && leads) {
+    parsed.set(event, { shape, leads })
+  }
+  return shape
+}
+
 // Hosts keep the waiting ask this pairs: a change to what it pairs bumps WAITING_ASK_RULES
 // (src/main/bots/bot-item-waiting-ask-keep.ts), and one to what events can't change it updates waitingAskChange there.
 export function botItemQuestionPairing(
   item: Pick<BotItem, 'status'>,
-  events: readonly BotItemEvent[]
+  events: readonly BotItemEvent[],
+  parsed?: BotItemQuestionParseCache
 ): BotItemQuestionPairing {
   const questions = new Map<string, BotItemQuestionAnswers>()
   const replies = new Map<string, { questionId: string; decision: BotItemDecision }>()
@@ -161,7 +194,7 @@ export function botItemQuestionPairing(
       continue
     }
     if (event.actor.kind !== 'owner') {
-      const shape = botItemQuestionShape(event.data)
+      const shape = readQuestion(event, asked, parsed)
       if (shape.decisions.length > 0) {
         const entry: BotItemQuestionAnswers = {
           shape,
@@ -171,11 +204,6 @@ export function botItemQuestionPairing(
           ended: null
         }
         questions.set(event.id, entry)
-        for (const decision of shape.decisions) {
-          for (const lead of botItemQuestionLeads(decision.question)) {
-            asked.add(lead)
-          }
-        }
         if (open?.entry.answers.includes(null)) {
           // A new ask replaces the earlier one's open lines; its answers so far stand.
           open.entry.ended = 'replaced'

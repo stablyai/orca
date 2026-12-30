@@ -13,7 +13,10 @@ export class MailPointerRepointScheduler {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly refusals = new Map<string, EscalationRetryConditions>()
 
-  constructor(private readonly repoint: (handle: string) => void) {}
+  constructor(
+    private readonly repoint: (handle: string) => void,
+    private readonly repointRestored = repoint
+  ) {}
 
   schedule(handle: string): void {
     if (this.timers.has(handle)) {
@@ -22,6 +25,18 @@ export class MailPointerRepointScheduler {
     this.setTimer(handle, MAIL_POINTER_REPOINT_DELAY_MS, () => {
       this.timers.delete(handle)
       this.repoint(handle)
+    })
+  }
+
+  /** Mail found when the database opened; its own timer, so a live repoint is never downgraded. */
+  scheduleRestored(handle: string): void {
+    const key = `restored:${handle}`
+    if (this.timers.has(key)) {
+      return
+    }
+    this.setTimer(key, MAIL_POINTER_REPOINT_DELAY_MS, () => {
+      this.timers.delete(key)
+      this.repointRestored(handle)
     })
   }
 

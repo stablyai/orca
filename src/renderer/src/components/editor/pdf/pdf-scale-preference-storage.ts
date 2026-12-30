@@ -2,7 +2,7 @@ import type { PdfScalePreference } from './pdf-scale-preference'
 import {
   readFileViewPreference,
   writeFileViewPreference
-} from '../view-mode/file-view-preference-storage'
+} from '@/lib/editor/appearance/file-view-preference-storage'
 
 export const PDF_SCALE_PREFERENCES_STORAGE_KEY = 'orca.pdf.scale-preferences.v1'
 

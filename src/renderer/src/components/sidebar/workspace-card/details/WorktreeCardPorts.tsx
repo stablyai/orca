@@ -46,7 +46,7 @@ export function WorktreeCardPortsTrigger({
   return (
     <button
       type="button"
-      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
+      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
       aria-label={t('auto.components.sidebar.WorktreeCardPorts.livePorts', '{{count}} live ports', {
         count: ports.length,
         defaultValue_one: '{{count}} live port'
@@ -56,7 +56,7 @@ export function WorktreeCardPortsTrigger({
         recordFeatureInteraction('ports')
       }}
     >
-      <Plug className="size-3.5" />
+      <Plug className="size-3.5 opacity-70 forced-colors:opacity-100" />
     </button>
   )
 }
@@ -103,13 +103,8 @@ function PortAction({
   )
 }
 
-function WorktreePortRow({
-  port,
-  runtimeTarget
-}: {
-  port: WorkspacePort
-  runtimeTarget: RuntimeClientTarget
-}): React.JSX.Element {
+/** What a port row says and does, shared by the workspace card's line and the Activity card's row. */
+export function useWorktreePortRow(port: WorkspacePort, runtimeTarget: RuntimeClientTarget) {
   const t = useTranslate()
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
 
@@ -125,10 +120,6 @@ function WorktreePortRow({
       : t('auto.components.sidebar.WorktreeCardPorts.unknownProcess', 'Unknown process'))
   const address = addressForPort(port)
   const canStop = canStopWorkspacePort(port)
-  const openBrowserLabel = t(
-    'auto.components.sidebar.WorktreeCardPorts.33bc7d7495',
-    'Open in Browser'
-  )
 
   const handleOpen = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -229,6 +220,24 @@ function WorktreePortRow({
       replaceWorkspacePortScans,
       setWorkspacePortScanRefreshing
     ]
+  )
+
+  return { processLabel, address, canStop, handleOpen, copyStatus, handleCopy, handleStop }
+}
+
+function WorktreePortRow({
+  port,
+  runtimeTarget
+}: {
+  port: WorkspacePort
+  runtimeTarget: RuntimeClientTarget
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { processLabel, address, canStop, handleOpen, copyStatus, handleCopy, handleStop } =
+    useWorktreePortRow(port, runtimeTarget)
+  const openBrowserLabel = t(
+    'auto.components.sidebar.WorktreeCardPorts.33bc7d7495',
+    'Open in Browser'
   )
 
   return (

@@ -6,6 +6,7 @@ import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
   GitTaskFolderMemberDiff,
+  GitTaskFolderPushMember,
   GitTaskFolderStatus
 } from '../../../../../../shared/rpc-contract/source-control/git-task-folder-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -41,6 +42,7 @@ export const GIT_TASK_FOLDER_METHODS = [
       // Members come from this host's own metadata, so a client cannot widen what is read.
       return collectAuthorizedMultiRepoStatus(runtime.requireStore(), {
         worktreeId,
+        memberRootPath: params.memberRootPath,
         workspaceRoot: '',
         discoverNested: false,
         wakeWslDistro: params.wakeWslDistro
@@ -76,6 +78,22 @@ export const GIT_TASK_FOLDER_METHODS = [
         worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
         memberRootPath: params.memberRootPath,
         expectedStatus: params.expectedStatus
+      })
+  }),
+  defineMethod({
+    name: 'git.taskFolderPushReviewedMember',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GitTaskFolderPushMember,
+    handler: async (params, { runtime }) =>
+      pushCompanionMember({
+        store: runtime.requireStore(),
+        worktreeId: await resolveLocalTaskFolderWorktreeId(runtime, params.worktree),
+        memberRootPath: params.memberRootPath,
+        expectedStatus: params.expectedStatus,
+        pushTarget: params.pushTarget,
+        forceWithLease: params.forceWithLease,
+        setUpstream: params.setUpstream
       })
   }),
   defineMethod({

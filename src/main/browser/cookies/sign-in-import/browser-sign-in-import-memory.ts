@@ -6,6 +6,7 @@ import { browserSessionRegistry } from '../../sessions/profiles/browser-session-
 import { localBrowserProfileIdForSession } from '../../sessions/profiles/browser-session-local-profile'
 import { localSshBrowserPartitionForSession } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { browserRouteSessionRegistry } from '../../routing/sessions/browser-route-session-runtime'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** The cookie jar a page uses, as far as the suggestion's memory is concerned. */
 export type SignInImportJar = {
@@ -42,25 +43,27 @@ const clearEpochByPartition = new Map<string, number>()
 const quietUntilRestart = new Set<string>()
 
 const storePath = (): string => filePath ?? join(app.getPath('userData'), FILE_NAME)
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
 const own = <T>(record: Record<string, T>, key: string): T | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined
 
 function parse(raw: string): MemoryState {
   const parsed: unknown = JSON.parse(raw)
-  if (!isObject(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return EMPTY_STATE
   }
   const declined: Record<string, string[]> = {}
-  for (const [key, sites] of Object.entries(isObject(parsed.declined) ? parsed.declined : {})) {
+  for (const [key, sites] of Object.entries(
+    isPlainRecord(parsed.declined) ? parsed.declined : {}
+  )) {
     if (Array.isArray(sites)) {
       declined[key] = sites.filter((site): site is string => typeof site === 'string')
     }
   }
   const imported: Record<string, Record<string, number>> = {}
-  for (const [part, rawSites] of Object.entries(isObject(parsed.imported) ? parsed.imported : {})) {
-    if (isObject(rawSites)) {
+  for (const [part, rawSites] of Object.entries(
+    isPlainRecord(parsed.imported) ? parsed.imported : {}
+  )) {
+    if (isPlainRecord(rawSites)) {
       const entries = Object.entries(rawSites).filter(
         (e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1])
       )
@@ -95,7 +98,7 @@ function load(path: string): Promise<MemoryState> {
       .then(parse)
       .catch((error: unknown): MemoryState => {
         // Missing or corrupt file means empty state; transient I/O errors must not overwrite it.
-        const code = isObject(error) ? error.code : null
+        const code = isPlainRecord(error) ? error.code : null
         if (code === 'ENOENT' || error instanceof SyntaxError) {
           return EMPTY_STATE
         }

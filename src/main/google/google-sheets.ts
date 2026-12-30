@@ -7,12 +7,16 @@ import type {
   SheetsTab,
   SheetsWriteView
 } from '../../shared/google/google-files-types'
-import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
+import { columnLetters, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
-import { createUpsertRowIndex, normalizeUpsertInputKey } from './google-sheets-upsert-keys'
+import {
+  createUpsertRowIndex,
+  keyColumn,
+  normalizeUpsertInputKey
+} from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -241,14 +245,18 @@ export async function upsertSheet(
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
   const existing = createUpsertRowIndex(keys, args.key)
-  let remaining = keys.length
-  for (let i = 1; i < current.values.length && remaining > 0; i++) {
+  for (let i = 1; i < current.values.length; i++) {
     const key = asText(current.values[i][keyIndex]).trim()
-    // Preserve the first stored row when the sheet already has duplicate keys.
-    if (existing.get(key) === -1) {
-      existing.set(key, i)
-      remaining--
+    const previous = existing.get(key)
+    if (previous === undefined) {
+      continue
     }
+    if (previous !== -1) {
+      throw new GoogleToolError(
+        `Existing key ${JSON.stringify(key)} matches rows ${origin.row + previous}, ${origin.row + i}. Make that key unique in the sheet; nothing changed.`
+      )
+    }
+    existing.set(key, i)
   }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
@@ -280,23 +288,6 @@ export async function upsertSheet(
     ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas)))
   }
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
-}
-
-/** The key column by its header (ignoring case), or by letter when no header has that name. */
-function keyColumn(header: string[], key: string, firstColumn: number): number {
-  const byName = header.findIndex((name) => name.toLowerCase() === key.trim().toLowerCase())
-  if (byName !== -1) {
-    return byName
-  }
-  if (/^[A-Za-z]{1,3}$/.test(key.trim())) {
-    const index = columnNumber(key.trim()) - firstColumn
-    if (index >= 0) {
-      return index
-    }
-  }
-  throw new GoogleToolError(
-    `No column "${key}". Use a header from row 1 (${header.filter(Boolean).join(', ') || 'none'}) or a column letter.`
-  )
 }
 
 const sameRow = (row: Cell[], header: string[]) =>

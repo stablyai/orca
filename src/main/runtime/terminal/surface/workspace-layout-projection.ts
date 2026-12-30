@@ -141,7 +141,7 @@ export class WorkspaceLayoutProjection {
     }
     const pending = this.stale.get(hostId)
     const written = workspaces && savedPartitionRefHolders(store, hostId, workspaces, refs)
-    // Window-owned builds always reload whole partitions.
+    // A write that names no workspaces reloads the whole partition.
     if (!written || pending === 'whole') {
       this.stale.set(hostId, 'whole')
     } else {
@@ -248,7 +248,7 @@ export class WorkspaceLayoutProjection {
     return store
   }
 
-  /** Read a workspace's writable dirty drafts from its cached owning partition (desktop windows only, H6). */
+  /** Read a workspace's writable dirty drafts from its cached owning partition (desktop windows only). */
   editorDraftsOf(key: string): Record<string, EditorDraft> | undefined {
     const home = this.homeOf(key, new Set())
     return home ? readPartitionEditorDrafts(this.partitions.get(home), key) : undefined

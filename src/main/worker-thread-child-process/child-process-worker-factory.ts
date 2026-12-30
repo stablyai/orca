@@ -12,7 +12,7 @@ export function createChildProcessWorker(): Worker {
     currentWorkerEntryLayout(__dirname),
     WORKER_ENTRY_FILENAME
   )
-  // A missing entry surfaces as the worker's own error before it answers, which retires the host (failedToStart).
+  // A missing entry surfaces as the worker's own error before it answers, which makes the host back off.
   // SHARE_ENV shares main's live process.env so worker spawns see runtime PATH hydration without cloning process.env on main.
   return spawnWorkerThread(workerPath, { name: 'orca-child-process-spawner', env: SHARE_ENV })
 }

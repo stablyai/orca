@@ -1,6 +1,7 @@
 import React from 'react'
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { FileText, ListChecks, LoaderCircle, MessageSquare, RefreshCw } from 'lucide-react'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -19,12 +20,20 @@ import type { TaskSourceContext } from '../../../../../shared/work-items/task-so
 import { ChecksTab } from '../inspect-pull-request/checks-tab'
 import { ConversationTab } from '../discuss-item/conversation-tab'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
-import { PRFilesCombinedDiffViewer } from '../inspect-pull-request/pr-files-combined-diff-viewer'
 import {
   patchCachedPRChecks,
   patchCachedPRReviewRequests,
   patchCachedWorkItemBody
 } from '../load-item-details/work-item-details-cache'
+
+// Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
+const PRFilesCombinedDiffViewer = lazyWithPreload(
+  () =>
+    import('../inspect-pull-request/pr-files-combined-diff-viewer').then((module) => ({
+      default: module.PRFilesCombinedDiffViewer
+    })),
+  { reloadKey: 'github-item-dialog-files' }
+)
 
 export function GitHubItemDialogPRTabs({
   workItem,
@@ -84,6 +93,17 @@ export function GitHubItemDialogPRTabs({
     () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
     [hasFiles, workItem, projectOrigin]
   )
+  const isPullRequest = workItem.type === 'pr'
+  React.useEffect(() => {
+    if (isPullRequest) {
+      PRFilesCombinedDiffViewer.preload()
+    }
+  }, [isPullRequest])
+  const filesLoading = (
+    <div className="flex items-center justify-center py-10">
+      <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+    </div>
+  )
   return (
     <Tabs
       value={tab}
@@ -97,6 +117,7 @@ export function GitHubItemDialogPRTabs({
       />
       <TabsList
         variant="line"
+        aria-label={t('auto.components.GitHubItemDialog.a2495e4784', 'Pull request')}
         className="mx-4 mt-2 justify-start gap-3 border-b border-border/60 bg-transparent"
       >
         <TabsTrigger value="conversation" className="px-2">
@@ -132,6 +153,7 @@ export function GitHubItemDialogPRTabs({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={details?.bodyImageUrls}
             comments={comments}
             timelineItems={timelineItems}
@@ -190,9 +212,7 @@ export function GitHubItemDialogPRTabs({
 
             <TabsContent value="files" className="mt-0 h-full min-h-0 overflow-hidden">
               {(loading || !detailsLoaded) && files.length === 0 ? (
-                <div className="flex items-center justify-center py-10">
-                  <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-                </div>
+                filesLoading
               ) : !canUseFilesRepoContext ? (
                 // Why: without a repo path or runtime host the viewer would call IPC with empty ids; diff loads and review comments both fail silently.
                 <div className="px-4 py-10 text-center text-[12px] text-muted-foreground">
@@ -220,7 +240,8 @@ export function GitHubItemDialogPRTabs({
                   {t('auto.components.GitHubItemDialog.3cd5ae5b7b', 'No files changed.')}
                 </div>
               ) : (
-                <PRFilesCombinedDiffViewer
+                <PRFilesCombinedDiffViewer.WithFallback
+                  fallback={filesLoading}
                   files={files}
                   comments={comments}
                   repoPath={repoPath ?? ''}

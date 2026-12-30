@@ -1,11 +1,7 @@
 // Reconcile a Swarm child's state with the subagent record Antigravity writes on manage_subagents kill.
 
 import { stat } from 'node:fs/promises'
-import {
-  isMissingFsError,
-  isSafeAntigravityConversationId,
-  type FileTail
-} from './antigravity-brain-paths'
+import { isSafeAntigravityConversationId, type FileTail } from './antigravity-brain-paths'
 import {
   readAntigravitySubagentKilled,
   type SubagentKilledStat
@@ -14,6 +10,7 @@ import { isTerminalChildState } from './antigravity-child-state'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
 import type { DirectiveApplyContext, SwarmSyncState } from './antigravity-child-directive-handler'
 import { readSwarmMembersFile, type SwarmMemberSnapshot } from './antigravity-swarm-members'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 export { readAntigravitySubagentKilled }
 export { createSubagentKillWatch, SubagentKillWatch } from './antigravity-subagent-kill-watch'
@@ -29,7 +26,7 @@ export async function readParentTranscriptWatermark(
     const st = await stat(transcriptPath)
     return Math.max(tail.offset, tail.size, st.isFile() ? st.size : 0)
   } catch (error) {
-    return isMissingFsError(error) ? Math.max(tail.offset, tail.size) : null
+    return isFileMissing(error) ? Math.max(tail.offset, tail.size) : null
   }
 }
 

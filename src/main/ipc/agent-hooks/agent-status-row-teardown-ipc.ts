@@ -5,7 +5,7 @@ import {
   clearMigrationUnsupportedPtysByTabPrefix,
   clearMigrationUnsupportedPtysForPaneKey
 } from '../../agent-hooks/observations/migration-unsupported-pty-state'
-import { isValidAgentStatusDropTabId } from './agent-status-ipc-boundary'
+import { isValidAgentStatusDropTabId } from '../../agent-hooks/observations/agent-status-ipc-boundary'
 import type { AgentStatusNotifyRegistrar } from './agent-pane-authority-ipc'
 
 /** Dismissal preserves live pane caches; confirmed exits must clear latches that could revive a stale working row. */

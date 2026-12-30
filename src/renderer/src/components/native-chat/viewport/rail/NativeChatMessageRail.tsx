@@ -15,7 +15,14 @@ import { useNativeChatRailInput } from './use-native-chat-rail-input'
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
 import { useNativeChatTranscriptInteractive } from '../../conversation/projection/NativeChatContextClearFade'
 
-type Preview = { id: string; slot: number; travel: number | null; reply: string }
+type Preview = {
+  id: string
+  slot: number
+  /** The ticks when shown, held so a new prompt can't change the one under a still pointer. */
+  ticks: readonly (string | undefined)[]
+  travel: number | null
+  reply: string
+}
 
 function railKeyStep(key: string, index: number, count: number): number | null {
   if (key === 'ArrowDown') {
@@ -54,6 +61,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     openerId: string
     query: string
     selectedId: string
+    keyboard: boolean
   } | null>(null)
   const openerId = search?.openerId ?? null
   const query = search?.query.trim() ?? ''
@@ -87,18 +95,23 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     [results, rail.activeId, openerId, resultId, focusId, pendingId, rail.maxTicks]
   )
   const index = target && positions.get(target.id)
+  const slots: readonly (NativeChatRailItem | undefined)[] =
+    target && target.ticks.length <= rail.maxTicks
+      ? target.ticks.map((id) => (id === undefined ? undefined : items[positions.get(id) ?? -1]))
+      : overview
   const open =
     enabled &&
     !search &&
     target !== null &&
     previewId === target.id &&
     index != null &&
-    target.slot < overview.length
+    target.slot < slots.length
   // The overview samples the thread. Once wheeling, every adjacent tick is one prompt away.
-  const ticks =
-    open && target.travel !== null
-      ? overview.map((_, slot) => items[index + slot - target.slot])
-      : overview
+  const ticks = !open
+    ? overview
+    : target.travel === null
+      ? slots
+      : slots.map((_, slot) => items[index + slot - target.slot])
   // Keep the original button for focus restoration even when it falls outside the results.
   const hiddenOpener =
     openerId && !ticks.some((item) => item?.id === openerId)
@@ -111,6 +124,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   const litId = open ? target.id : (resultId ?? openerId ?? rail.activeId)
   const expanded = open || openerId !== null
   const previewIndex = search ? resultIndex : index
+  const searchAnchorId = rail.activeId ?? items.at(-1)?.id ?? target?.id ?? null
 
   if (openerId && (!enabled || !positions.has(openerId))) {
     setSearch(null)
@@ -140,7 +154,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     if (!enabled || openerId) {
       return
     }
-    setTarget({ id: item.id, slot, travel, reply: '' })
+    setTarget({ id: item.id, slot, ticks: ticks.map((tick) => tick?.id), travel, reply: '' })
     onPreview(item.id)
   }
   const close = (): void => {
@@ -151,9 +165,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     setTarget({ ...target, reply: rail.previewReply })
     onPreview(null)
   }
-  const startSearch = (id: string): void => {
+  const startSearch = (id: string, keyboard: boolean): void => {
     resetWheel()
-    setSearch({ openerId: id, query: '', selectedId: id })
+    setSearch({ openerId: id, query: '', selectedId: id, keyboard })
   }
   const move = (next: number): void => {
     const item = results[next]
@@ -161,7 +175,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
       return
     }
     if (search) {
-      setSearch({ ...search, selectedId: item.id })
+      setSearch((current) => current && { ...current, selectedId: item.id })
       onPreview(item.id)
     } else if (open) {
       if (railRef.current?.contains(document.activeElement)) {
@@ -244,7 +258,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             enabled
           ) {
             event.preventDefault()
-            startSearch(tabId)
+            startSearch(tabId, true)
             return
           }
           if (open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
@@ -277,7 +291,11 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             open={expanded}
             index={previewIndex}
             total={results.length}
-            onSearch={!search && target ? () => startSearch(target.id) : undefined}
+            onSearch={
+              !search && target && searchAnchorId
+                ? () => startSearch(searchAnchorId, false)
+                : undefined
+            }
           />
         )}
         {(hiddenOpener ? [...ticks, hiddenOpener] : ticks).map((item, slot) => {
@@ -361,8 +379,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
           open={expanded}
           offset={
             target && !search
-              ? railWheelY(target.slot + 0.5, overview.length) -
-                railWheelHeight(overview.length) / 2
+              ? railWheelY(target.slot + 0.5, slots.length) - railWheelHeight(slots.length) / 2
               : 0
           }
           reply={expanded ? rail.previewReply : (target?.reply ?? '')}
@@ -372,12 +389,17 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             search && {
               panelId,
               query: search.query,
+              keyboard: search.keyboard,
               positions,
               onQuery: (query) => {
                 resetWheel()
                 setSearch({ ...search, query, selectedId: search.openerId })
               },
               onMove: stepTo,
+              onArrow: (next) => {
+                setSearch((current) => current && { ...current, keyboard: true })
+                stepTo(next)
+              },
               onClose: returnToRail,
               onFocusLeave: endSearch
             }

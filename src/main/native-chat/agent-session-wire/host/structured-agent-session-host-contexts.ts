@@ -56,9 +56,9 @@ export function createStructuredAgentSessionHostContexts(
     const host = read()
     return {
       ...lifetimeContext(),
-      serialize: host.serialize,
+      ...collaborators(),
       seal: (id: string) => read().runtimeState.sealEventSink(id),
-      clientDelivery: host.clientDelivery,
+      retireIdleChild: host.lifetime.idleSweep.retireIdleChild,
       conversation: (sessionId: string) => read().lifetime.conversation(sessionId)
     }
   }

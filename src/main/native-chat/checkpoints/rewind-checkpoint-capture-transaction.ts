@@ -17,6 +17,7 @@ import {
   type WorkspaceLockMap,
   type WorkspaceScope
 } from './rewind-checkpoint-budget'
+import { readRewindCheckpointFolderTarget } from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
 export async function saveRewindCheckpointRow(
@@ -182,6 +183,7 @@ export async function executeRewindCheckpointCapture(input: {
     await saveRow({ ...baseRow, status: 'missing' }, input.signal)
     return
   }
+  baseRow.folderTarget = (await readRewindCheckpointFolderTarget(cwd)) ?? null
   baseRow.gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
   // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
@@ -193,6 +195,7 @@ export async function executeRewindCheckpointCapture(input: {
   if (
     latest &&
     latest.checkpointRef !== checkpointRef &&
+    latest.folderTarget === baseRow.folderTarget &&
     (await copyGitCheckpointRefIfUnchanged(target, latest.checkpointRef, checkpointRef).catch(
       () => false
     ))

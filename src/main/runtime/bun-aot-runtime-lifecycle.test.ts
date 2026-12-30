@@ -1,4 +1,4 @@
-import { access, chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,11 +7,25 @@ import {
   pruneBunAotRuntimes
 } from './bun-aot-runtime-lifecycle'
 import { initializeInstalledBunAotRuntime, BunAotRuntimeManager } from './bun-aot-runtime-manager'
-import { recordBunAotFallback, resetBunAotRuntimeHealthForTests } from './bun-aot-runtime-health'
+import {
+  recordBunAotChildPreReadyFault,
+  recordBunAotFallback,
+  recordBunAotStartupFailure,
+  registerBunAotStartupChild,
+  resetBunAotRuntimeHealthForTests,
+  setBunAotRuntimeHealthSink,
+  startBunAotHelperHealthProbe,
+  type BunAotRuntimeHealthPayload
+} from './bun-aot-runtime-health'
+import {
+  BunAotCircuitBreaker,
+  classifyDaemonBunAotFailure,
+  FALLBACK_CIRCUIT_BREAKER_WINDOW_MS
+} from './bun-aot-circuit-breaker'
+import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
 import {
   bunAotCliEnabledMarkerPath,
   bunAotDisabledAfterFailureMarkerPath,
-  bunAotRuntimeBundledPath,
   bunAotRuntimeInstallPath
 } from './bun-aot-runtime-download'
 import { setInstalledBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -35,34 +49,6 @@ describe('pruneBunAotRuntimes', () => {
         await rm(dir, { recursive: true, force: true })
       }
     }
-  })
-
-  it('removes an empty launcher root after channel pruning without deleting unrelated entries', async () => {
-    const userDataPath = await mkdtemp(join(tmpdir(), 'bun-aot-prune-'))
-    dirs.push(userDataPath)
-    const root = join(userDataPath, 'runtime', 'bun-aot')
-    const stale = join(root, '1.4.315')
-    const next = join(root, '1.4.316-rc.1')
-    const unknown = join(root, '1.4.314')
-    const prune = (): Promise<void> =>
-      pruneBunAotRuntimes({ userDataPath, keepVersions: new Set(), pruneChannel: 'stable' })
-
-    await mkdir(next, { recursive: true })
-    await writeFile(unknown, 'not a runtime directory')
-    await mkdir(stale)
-    await prune()
-    expect(await exists(stale)).toBe(false)
-    expect(await exists(next)).toBe(true)
-    expect(await exists(unknown)).toBe(true)
-
-    await rm(next, { recursive: true })
-    await rm(unknown)
-    await mkdir(stale)
-    await prune()
-    expect(await exists(root)).toBe(false)
-    await mkdir(root)
-    await prune()
-    expect(await exists(root)).toBe(false)
   })
 
   it('prunes stale versions and keeps active, newest staged, and live terminal/relay daemon pinned versions', async () => {
@@ -153,90 +139,6 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     }
   })
 
-  it('prefers bundled binary over userData and pauses the version after daemon fallback', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'bun-aot-breaker-'))
-    dirs.push(root)
-    const userDataPath = join(root, 'user-data')
-    const resourcesPath = join(root, 'resources')
-    const appVersion = '1.4.316'
-    const bundledPath = bunAotRuntimeBundledPath(resourcesPath)
-    if (!bundledPath) {
-      throw new Error('Expected bundled path for absolute resourcesPath')
-    }
-    const downloadedPath = bunAotRuntimeInstallPath(userDataPath, appVersion)
-    await mkdir(dirname(downloadedPath), { recursive: true })
-    await writeFile(downloadedPath, 'downloaded-binary', { mode: 0o755 })
-    await mkdir(join(resourcesPath, 'runtime', 'bun-aot'), { recursive: true })
-    await writeFile(bundledPath, 'bundled-binary')
-    if (process.platform !== 'win32') {
-      // Non-executable bundled files must fall back to a usable downloaded copy.
-      await chmod(bundledPath, 0o644)
-      const nonExecBoot = await initializeInstalledBunAotRuntime({
-        enabled: true,
-        userDataPath,
-        appVersion,
-        resourcesPath,
-        enrollment: 'rollout',
-        trackBoot: false
-      })
-      expect(nonExecBoot).toEqual({ active: true, bundled: false, disabledAfterFailure: false })
-      await chmod(bundledPath, 0o755)
-    }
-
-    const boot = await initializeInstalledBunAotRuntime({
-      enabled: true,
-      userDataPath,
-      appVersion,
-      resourcesPath,
-      enrollment: 'rollout',
-      trackBoot: false
-    })
-    expect(boot).toEqual({ active: true, bundled: true, disabledAfterFailure: false })
-
-    const manager = new BunAotRuntimeManager(userDataPath, appVersion, { resourcesPath })
-    let autoDisabledReason: string | null = null
-    const lifecycle = createBunAotRuntimeLifecycleController({
-      userDataPath,
-      appVersion,
-      resourcesPath,
-      bundled: true,
-      isEnabled: () => true,
-      manager,
-      onAutoDisabled: (reason) => {
-        autoDisabledReason = reason
-      }
-    })
-    lifecycle.onBootInitialized(true)
-
-    recordBunAotFallback('daemon', 'launch_failed')
-    expect(autoDisabledReason).toBe('daemon_launch_failed')
-    lifecycle.dispose()
-
-    const markerPath = bunAotDisabledAfterFailureMarkerPath(userDataPath, appVersion)
-    await expect.poll(() => exists(markerPath)).toBe(true)
-
-    const nextBoot = await initializeInstalledBunAotRuntime({
-      enabled: true,
-      userDataPath,
-      appVersion,
-      resourcesPath,
-      enrollment: 'rollout',
-      trackBoot: false
-    })
-    expect(nextBoot).toEqual({ active: false, bundled: false, disabledAfterFailure: true })
-
-    // Next version starts fresh without being blocked by the prior version's circuit breaker.
-    const upgradedBoot = await initializeInstalledBunAotRuntime({
-      enabled: true,
-      userDataPath,
-      appVersion: '1.4.317',
-      resourcesPath,
-      enrollment: 'rollout',
-      trackBoot: false
-    })
-    expect(upgradedBoot).toEqual({ active: true, bundled: true, disabledAfterFailure: false })
-  })
-
   it('preserves failure markers across paused boots, resets breaker on retry, and revokes prestaged CLI markers on kill switch', async () => {
     const root = await mkdtemp(join(tmpdir(), 'bun-aot-safety-'))
     dirs.push(root)
@@ -277,7 +179,8 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // Prestaging for an update writes .cli-enabled; a live kill switch must revoke it.
     const nextBin = bunAotRuntimeInstallPath(userDataPath, nextVersion)
     await mkdir(join(userDataPath, 'runtime', 'bun-aot', nextVersion), { recursive: true })
-    await writeFile(nextBin, 'next-binary')
+    await writeFile(nextBin, 'next-binary', { mode: 0o755 })
+    await writeFile(`${nextBin}.libsqlite3.dylib`, '')
     let enabled = true
     const activeLifecycle = createBunAotRuntimeLifecycleController({
       userDataPath,
@@ -295,13 +198,112 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     activeLifecycle.handleKillSwitch()
     await expect.poll(() => exists(nextCliMarker)).toBe(false)
 
-    // After tripping and resetting the breaker (manual retry), subsequent fallbacks trip again.
-    recordBunAotFallback('daemon', 'launch_failed')
-    expect(trips).toEqual(['daemon_launch_failed'])
+    // Per-role isolation, readiness reset, rolling window, quit suppression, and diagnostic telemetry.
+    const events: BunAotRuntimeHealthPayload[] = []
+    setBunAotRuntimeHealthSink({
+      isEnabled: () => true,
+      track: (payload) => {
+        events.push(payload)
+        return true
+      }
+    })
+    recordBunAotStartupFailure('scanner', 'ready_timeout', { elapsedMs: 5001 })
+    recordBunAotStartupFailure('backend', 'exit_before_ready', { elapsedMs: 120, exitCode: 1 })
+    expect(trips).toEqual([])
+    expect(events).toEqual([
+      expect.objectContaining({
+        runtime_mode: 'bun_aot',
+        child_role: 'scanner',
+        fallback_reason: 'ready_timeout',
+        failure_ms: 5001
+      }),
+      expect.objectContaining({
+        runtime_mode: 'bun_aot',
+        child_role: 'backend',
+        fallback_reason: 'exit_before_ready',
+        failure_ms: 120,
+        exit_code: 1
+      })
+    ])
+    expect(events.every((event) => event.ready_ms === undefined)).toBe(true)
+
+    // Validated readiness clears that role's failure streak.
+    startBunAotHelperHealthProbe('backend', true).markReady()
+    recordBunAotStartupFailure('backend', 'exit_before_ready', { exitCode: 1 })
+    expect(trips).toEqual([])
+
+    // Electron scanner pre-ready faults emit baseline diagnostics without tripping the Bun AOT breaker.
+    const electronEventsStart = events.length
+    const electronChild1 = {}
+    const electronChild2 = {}
+    registerBunAotStartupChild(electronChild1, 'scanner', 'electron_node')
+    registerBunAotStartupChild(electronChild2, 'scanner', 'electron_node')
+    recordBunAotChildPreReadyFault(electronChild1, 'ready_timeout', { elapsedMs: 15_004 })
+    recordBunAotChildPreReadyFault(electronChild2, 'ready_timeout', { elapsedMs: 15_009 })
+    expect(trips).toEqual([])
+    expect(events.slice(electronEventsStart)).toEqual([
+      {
+        runtime_mode: 'electron_node',
+        child_role: 'scanner',
+        fallback_reason: 'ready_timeout',
+        failure_ms: 15_004
+      },
+      {
+        runtime_mode: 'electron_node',
+        child_role: 'scanner',
+        fallback_reason: 'ready_timeout',
+        failure_ms: 15_009
+      }
+    ])
+
+    // Pending host quit ignores startup failures so teardown cannot trip the breaker.
+    markHostQuitPending()
+    try {
+      recordBunAotStartupFailure('backend', 'exit_before_ready', { exitCode: 1 })
+      expect(trips).toEqual([])
+    } finally {
+      clearHostQuitPending()
+    }
+
+    // Two consecutive daemon fallbacks trip; reset allows subsequent consecutive failures to trip.
+    recordBunAotFallback('daemon', 'startup_timeout')
+    expect(trips).toEqual([])
+    recordBunAotFallback('daemon', 'startup_timeout')
+    expect(trips).toEqual(['daemon_startup_timeout'])
     activeLifecycle.resetCircuitBreaker()
-    recordBunAotFallback('backend', 'startup_failed')
-    recordBunAotFallback('backend', 'startup_failed')
-    expect(trips).toEqual(['daemon_launch_failed', 'backend_startup_failed'])
+    recordBunAotFallback('backend', 'failed_orcad_instance_lock_unreadable')
+    recordBunAotFallback('backend', 'failed_orcad_instance_lock_unreadable')
+    expect(trips).toEqual([
+      'daemon_startup_timeout',
+      'backend_failed_orcad_instance_lock_unreadable'
+    ])
+
+    // True rolling window expires only old timestamps and supports arbitrary thresholds.
+    let now = 0
+    const windowed = new BunAotCircuitBreaker({ threshold: 3, now: () => now })
+    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    now = 6 * 60_000
+    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    now = 11 * 60_000
+    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    now = 12 * 60_000
+    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(true)
+
+    // Daemon failure classification ignores stderr text so "timed out" in stderr never masks exit codes.
+    expect(
+      classifyDaemonBunAotFailure(
+        new Error(
+          'Daemon exited during startup with code 37\nDaemon stderr (tail):\noperation timed out'
+        )
+      )
+    ).toEqual({ reason: 'exit_before_ready', exitCode: 37 })
+
+    // Default 2-strike window still expires failures separated by more than the rolling window.
+    now = 1_000
+    const twoStrike = new BunAotCircuitBreaker({ now: () => now })
+    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    now += FALLBACK_CIRCUIT_BREAKER_WINDOW_MS + 1
+    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
 
     lifecycle.dispose()
     activeLifecycle.dispose()

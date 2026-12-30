@@ -1,6 +1,6 @@
 // A bot row's second line on the desktop: the shared pick (`selectBotRowLine`) read from the window's
 // agent rows, as a workspace's agent row says them.
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { Translate } from '@/i18n/use-translate'
 import {
   getCompactAgentStatus,

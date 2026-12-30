@@ -140,7 +140,7 @@ function DropdownMenuItem({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   inset?: boolean
   /** `launch`: rows in the shared agent menu; at least 36px tall in either density.
-   *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout).
+   *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout). `switch`: 30px rows ending in a switch.
    *  `sortable`: compact drag-handle rows that lift while `data-dragging` is set.
    *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both. */
   variant?:
@@ -148,6 +148,7 @@ function DropdownMenuItem({
     | 'destructive'
     | 'launch'
     | 'combobox'
+    | 'switch'
     | 'sortable'
     | 'create'
     | 'account-row'

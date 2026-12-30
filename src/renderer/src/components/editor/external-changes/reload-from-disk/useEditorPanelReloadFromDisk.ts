@@ -48,7 +48,7 @@ export function useEditorFileWatchPaused(file: OpenFile | null): boolean {
   return useLocalFileWatchPaused(filePath) || unwatched
 }
 
-/** Whether a reveal or focus should read the file now; a stopped distro waits (E9). */
+/** Whether a reveal or focus should read the file now; a stopped distro waits. */
 function shouldCheckOnReveal(state: AppState, file: OpenFile | undefined): boolean {
   if (isUnwatchedHostFile(state, file)) {
     return !isWslHostDistroDown(state, file?.runtimeEnvironmentId)

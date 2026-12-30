@@ -146,20 +146,35 @@ export async function sleepChatWorkerForRelease(args: {
       return ok
     })
   const self = { kind: 'self' } as const
+  // A superseded chat can return neither a receipt nor an explicit failure.
+  let candidates = 0
+  const workerRelease = {
+    stopped: false,
+    count: () => {
+      candidates++
+      return true
+    }
+  }
   const [outcome] = await sleepWorkspaces.call(
     runtime,
-    { targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }], markChatsAsleep: true },
+    {
+      targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }],
+      markChatsAsleep: true,
+      workerRelease
+    },
     admit
   )
   if (refused) {
     return 'refused'
   }
-  const stopped = outcome?.receipts.some(
+  const stopped = outcome?.receipts.find(
     (receipt) =>
       receipt.executionHostId === LOCAL_EXECUTION_HOST_ID &&
       receipt.stoppedSessionIds.includes(sessionId)
   )
   if (stopped) {
+    workerRelease.stopped =
+      !outcome.chatFailed && !outcome.failure && stopped.stoppedSessionIds.length === candidates
     return 'slept'
   }
   return admitted ? 'unproven' : 'not_applicable'

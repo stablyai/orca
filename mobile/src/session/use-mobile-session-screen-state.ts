@@ -27,9 +27,11 @@ import type { TerminalRecord as Terminal } from '../terminal/session/inventory/m
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionHeaderMenuTarget } from './mobile-header-menu-target'
 import type { MobileSessionFoundationModel } from './use-mobile-session-foundation'
-import { createBotItemsPageSlot } from '../bots/bot-items-page-host'
+import { createBotItemsPageSlot } from '../bots/items/bot-items-page-host'
 
-export function useMobileSessionScreenState(scope: MobileSessionFoundationModel) {
+export function useMobileSessionScreenState(
+  scope: Pick<MobileSessionFoundationModel, 'worktreeId' | 'initialCreateWarning'>
+) {
   const { worktreeId, initialCreateWarning } = scope
   const [botItemsPageSlot] = useState(createBotItemsPageSlot)
   const terminalSplitLayout = useTerminalSplitLayout()
@@ -66,7 +68,10 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [creating, setCreating] = useState(false)
   // Use a synchronous create id lock to block same-tick double taps and prevent old launches from releasing newer locks.
   const creatingTerminalRef = useRef<string | null>(null)
-  const [creatingBrowser, setCreatingBrowser] = useState(false)
+  const [creatingBrowser, setCreatingBrowser] = useState<{
+    pageId: string
+    isLink: boolean
+  } | null>(null)
   const [creatingMarkdown, setCreatingMarkdown] = useState(false)
   const [createError, setCreateError] = useState('')
   const [createWarningState, setCreateWarningState] = useState(() =>
@@ -156,7 +161,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     creating,
     setCreating,
     creatingTerminalRef,
-    creatingBrowser,
+    creatingBrowser: creatingBrowser !== null,
+    openingLinkPageId: creatingBrowser?.isLink ? creatingBrowser.pageId : null,
     setCreatingBrowser,
     creatingMarkdown,
     setCreatingMarkdown,

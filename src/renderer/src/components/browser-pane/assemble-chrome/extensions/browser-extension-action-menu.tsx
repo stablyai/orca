@@ -23,6 +23,7 @@ import { cn } from '@/lib/class-names'
 import type { BrowserExtensionContextMenuItem } from '../../../../../../shared/browser/extensions/browser-extension-context-menu-types'
 import type { BrowserExtensionActionResult } from '../../../../../../shared/browser/extensions/browser-extension-types'
 import type { BrowserExtensionToolbarAction } from '../../../../../../shared/browser/extensions/browser-extension-toolbar-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useBrowserExtensionActionContextMenu } from './browser-extension-action-context-items'
 import {
   browserExtensionMenuCheck,
@@ -70,7 +71,7 @@ async function reportFailure(
 ): Promise<void> {
   const outcome = await result.catch((error: unknown) => ({
     ok: false as const,
-    error: error instanceof Error ? error.message : String(error)
+    error: errorMessage(error)
   }))
   if (!outcome.ok) {
     toast.error(browserExtensionFailureMessage(t, outcome))

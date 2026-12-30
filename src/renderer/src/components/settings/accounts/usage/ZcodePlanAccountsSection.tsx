@@ -4,11 +4,8 @@ import { useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { ExternalLink, Loader2, Lock, LockOpen, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import {
-  ZCODE_PLAN_SITE_CONSOLE_URLS,
-  type ZcodePlanSite
-} from '../../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
+import { useTranslate } from '@/i18n/use-translate'
+import { ZCODE_PLAN_SITE_CONSOLE_URLS } from '../../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '../../../../lib/window-activity/use-now'
@@ -16,9 +13,10 @@ import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { collectZcodeUsageWindows, ZcodeUsageWindowView } from './zcode-plan-usage-windows'
+import { ZcodePlanCredentialStatus } from './ZcodePlanCredentialStatus'
+import { ZcodePlanSiteSetting } from './ZcodePlanSiteSetting'
 import { useZcodePlanCredentials } from './use-zcode-plan-credentials'
 import { ZcodeCliSetupSection } from '../../agents/launch/ZcodeCliSetupSection'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
@@ -33,16 +31,6 @@ import type { UsageHostSettingsModel } from './use-usage-host-settings'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { AccountProvider } from '../account-provider'
 import { appStoreActions } from '@/store/actions'
-
-function siteLabel(site: ZcodePlanSite, t: Translate): string {
-  if (site === 'bigmodel') {
-    return t(
-      'auto.components.settings.ZcodePlanAccountsSection.site.bigmodel',
-      'Zhipu · BigModel (open.bigmodel.cn)'
-    )
-  }
-  return t('auto.components.settings.ZcodePlanAccountsSection.site.zai', 'Z.AI (z.ai)')
-}
 
 export function ZcodePlanAccountsSection({
   host,
@@ -152,85 +140,14 @@ export function ZcodePlanAccountsSection({
                 'Plan credential details are only readable on the computer running Orca.'
               )}
             </p>
-          ) : apiKeyConfigured ? (
-            <>
-              <p className="text-xs font-medium">
-                {t(
-                  'auto.components.settings.ZcodePlanAccountsSection.keyStored',
-                  'API key saved · {{value0}}',
-                  { value0: siteLabel(site ?? 'zai', t) }
-                )}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {hostLabel === null
-                  ? t(
-                      'auto.components.settings.ZcodePlanAccountsSection.keyStoredHelp',
-                      'Stored locally and sent only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.'
-                    )
-                  : !hostNamed
-                    ? t(
-                        'auto.components.settings.ZcodePlanAccountsSection.keyStoredOnHostHelpNoName',
-                        'Stored on the remote server and sent from there only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.'
-                      )
-                    : t(
-                        'auto.components.settings.ZcodePlanAccountsSection.keyStoredOnHostHelp',
-                        'Stored on {{host}} and sent from there only to the selected site for usage refreshes. It takes priority over the ZCode CLI sign-in.',
-                        { host: hostLabel }
-                      )}
-              </p>
-            </>
-          ) : status?.zcodeCliConfigured ? (
-            <>
-              <p className="text-xs font-medium">
-                {t(
-                  'auto.components.settings.ZcodePlanAccountsSection.usingCli',
-                  'Using the ZCode CLI sign-in'
-                )}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {hostLabel === null
-                  ? t(
-                      'auto.components.settings.ZcodePlanAccountsSection.usingCliHelp',
-                      'Orca reads the selected Coding Plan from the ZCode CLI credential store on this computer. Save an API key below to link the plan here instead.'
-                    )
-                  : !hostNamed
-                    ? t(
-                        'auto.components.settings.ZcodePlanAccountsSection.usingCliOnHostHelpNoName',
-                        'Orca reads the selected Coding Plan from the ZCode CLI credential store on the remote server. Save an API key below to link the plan there instead.'
-                      )
-                    : t(
-                        'auto.components.settings.ZcodePlanAccountsSection.usingCliOnHostHelp',
-                        'Orca reads the selected Coding Plan from the ZCode CLI credential store on {{host}}. Save an API key below to link the plan there instead.',
-                        { host: hostLabel }
-                      )}
-              </p>
-            </>
           ) : (
-            <>
-              <p className="text-xs font-medium">
-                {t(
-                  'auto.components.settings.ZcodePlanAccountsSection.notConfigured',
-                  'No GLM Coding Plan linked'
-                )}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {hostLabel === null
-                  ? t(
-                      'auto.components.settings.ZcodePlanAccountsSection.notConfiguredHelp',
-                      'Save the plan API key below, or sign in with the ZCode CLI on this computer.'
-                    )
-                  : !hostNamed
-                    ? t(
-                        'auto.components.settings.ZcodePlanAccountsSection.notConfiguredOnHostHelpNoName',
-                        'Save the plan API key below, or sign in with the ZCode CLI on the remote server.'
-                      )
-                    : t(
-                        'auto.components.settings.ZcodePlanAccountsSection.notConfiguredOnHostHelp',
-                        'Save the plan API key below, or sign in with the ZCode CLI on {{host}}.',
-                        { host: hostLabel }
-                      )}
-              </p>
-            </>
+            <ZcodePlanCredentialStatus
+              hostLabel={hostLabel}
+              hostNamed={hostNamed}
+              apiKeyConfigured={apiKeyConfigured}
+              cliConfigured={status?.zcodeCliConfigured === true}
+              site={site}
+            />
           )}
           {staleUsageError ? <p className="text-xs text-destructive">{staleUsageError}</p> : null}
         </div>
@@ -261,40 +178,11 @@ export function ZcodePlanAccountsSection({
         </p>
       ) : null}
 
-      <SearchableSetting
-        title={t('auto.components.settings.ZcodePlanAccountsSection.siteTitle', 'Plan site')}
-        description={t(
-          'auto.components.settings.ZcodePlanAccountsSection.siteDescription',
-          'Choose Z.AI for international plans or Zhipu BigModel for mainland China.'
-        )}
-        keywords={ZCODE_SEARCH_KEYWORDS}
-        className="space-y-2 py-3"
-      >
-        <Label htmlFor="zcode-plan-site">
-          {t('auto.components.settings.ZcodePlanAccountsSection.siteTitle', 'Plan site')}
-        </Label>
-        <Select
-          value={site ?? ''}
-          onValueChange={handleSiteChange}
-          disabled={credentialBusy || !siteEditable}
-        >
-          <SelectTrigger id="zcode-plan-site" size="sm" className="w-full">
-            <SelectValue
-              placeholder={t(
-                'auto.components.settings.ZcodePlanAccountsSection.siteUnavailable',
-                'Host plan site unavailable'
-              )}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {(['zai', 'bigmodel'] as const).map((option) => (
-              <SelectItem key={option} value={option}>
-                {siteLabel(option, t)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SearchableSetting>
+      <ZcodePlanSiteSetting
+        site={site}
+        disabled={credentialBusy || !siteEditable}
+        onSiteChange={handleSiteChange}
+      />
 
       <SearchableSetting
         title={t('auto.components.settings.ZcodePlanAccountsSection.keyTitle', 'API key')}

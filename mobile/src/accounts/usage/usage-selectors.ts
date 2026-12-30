@@ -1,6 +1,6 @@
 // Keep shapes aligned with shared types/rate-limit-types without pulling Electron-coupled desktop graph into mobile.
 import { formatResetCountdown } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { hasUsageData } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { hostSystemDefaultUsageId } from '../../../../src/shared/agent-accounts/host-system-default-usage'
 import {
   getObservedAccountUsage,
@@ -139,7 +139,7 @@ export function getSystemDefaultProviderUsage(
 
 // System-default logins still fetch quota without managed accounts. Show successful provider or any window data; empty unavailable/error means no credentials.
 export function hasActiveProviderUsage(limits: ProviderRateLimits | null): boolean {
-  return limits !== null && (hasUsageData(limits) || limits.status === 'ok')
+  return limits !== null && (hasWindowsOrPrepaidBalance(limits) || limits.status === 'ok')
 }
 
 // Determine availability per window because transient provider errors retain successful window data.
@@ -186,7 +186,7 @@ export function getOtherUsageProviders(snapshot: AccountsSnapshot): ProviderRate
     if (
       parsed.success &&
       !seen.has(parsed.data.provider) &&
-      (hasUsageData(parsed.data) ||
+      (hasWindowsOrPrepaidBalance(parsed.data) ||
         parsed.data.status === 'error' ||
         isUnsupportedUsageNotice(parsed.data))
     ) {

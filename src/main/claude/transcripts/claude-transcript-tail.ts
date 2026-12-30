@@ -28,6 +28,8 @@ export async function readClaudeTranscriptTail(input: {
   maxRecords?: number
   /** Reject unterminated trailing lines or corrupt JSON in the suffix instead of skipping them. */
   strictSuffix?: boolean
+  requireLinearSession?: string
+  expectedFile?: { ino: bigint; size: number; mtimeMs: number }
   onInvalidSuffix?: () => void
   check: () => void
   onLeafAbsent?: () => void
@@ -52,7 +54,17 @@ export async function readClaudeTranscriptTail(input: {
   try {
     const handle = await wait(opening)
     input.check()
-    const { size } = await wait(handle.stat())
+    const info = await wait(handle.stat({ bigint: true }))
+    const size = Number(info.size)
+    const expected = input.expectedFile
+    if (
+      expected &&
+      (info.ino !== expected.ino ||
+        size !== expected.size ||
+        Number(info.mtimeNs) / 1_000_000 !== expected.mtimeMs)
+    ) {
+      throw new Error('Claude transcript changed before read')
+    }
     input.check()
     const newestFirst: Record<string, unknown>[] = []
     // The newest row of `throughMessage` read so far going backward: its earliest, once past it.
@@ -64,6 +76,15 @@ export async function readClaudeTranscriptTail(input: {
           return null
         }
         const tail = mainChain(newestFirst.toReversed(), input.leafUuid)
+        if (input.requireLinearSession) {
+          const chain = new Set(tail.rows)
+          if (
+            row.sessionId !== input.requireLinearSession ||
+            newestFirst.some((entry) => isClaudeConversationEntry(entry) && !chain.has(entry))
+          ) {
+            tail.rewound = true
+          }
+        }
         if (strictSuffix) {
           const ids = createClaudeReusedMessageIdObserver()
           const firstTurn = new Map<string, number>()

@@ -6,8 +6,9 @@ import {
   type NotebookKernelSession
 } from './ipynb-kernel-store'
 
-export function startRun(): CellRun {
+export function startRun(code?: string): CellRun {
   return {
+    code,
     outputs: [],
     clearOnNextOutput: false,
     executionCount: null,
@@ -15,13 +16,6 @@ export function startRun(): CellRun {
     finishedAt: null,
     committed: false
   }
-}
-
-export function markRunCommitted(filePath: string, key: string): void {
-  updateSession(filePath, ({ runs }) => {
-    const run = runs[key]
-    return run ? { runs: { ...runs, [key]: { ...run, outputs: [], committed: true } } } : {}
-  })
 }
 
 /** Forgets finished runs, e.g. after Clear All Outputs; the executing run keeps streaming. */

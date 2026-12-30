@@ -41,8 +41,7 @@ export function clearDismissedClaudePermissionState(
 /** Confirms a Claude permission dialog dismissal from Claude's own transcript tool_result, off the event loop. */
 export class ClaudePermissionDismissalCheck {
   private readonly timers = new PaneTimers()
-  private readonly claims = new Map<string, number>()
-  private nextClaimId = 0
+  private readonly claims = new Map<string, { paneKey: string }>()
 
   constructor(
     private readonly state: HookListenerState,
@@ -55,9 +54,23 @@ export class ClaudePermissionDismissalCheck {
       return
     }
     this.cancel(row.paneKey)
-    const claimId = ++this.nextClaimId
-    this.claims.set(row.paneKey, claimId)
-    void this.probe(row.paneKey, claimId, toolUseId, transcriptPath, 0)
+    const claim = { paneKey: row.paneKey }
+    this.claims.set(row.paneKey, claim)
+    void this.probe(claim, toolUseId, transcriptPath, 0)
+  }
+
+  move(from: string, to: string): void {
+    if (from === to) {
+      return
+    }
+    this.cancel(to)
+    const claim = this.claims.get(from)
+    if (claim) {
+      this.claims.delete(from)
+      claim.paneKey = to
+      this.claims.set(to, claim)
+      this.timers.move(from, to)
+    }
   }
 
   cancel(paneKey: string): void {
@@ -70,8 +83,8 @@ export class ClaudePermissionDismissalCheck {
     this.timers.clear()
   }
 
-  private clearClaim(paneKey: string, claimId: number): void {
-    if (this.claims.get(paneKey) === claimId) {
+  private clearClaim(paneKey: string, claim: { paneKey: string }): void {
+    if (this.claims.get(paneKey) === claim) {
       this.claims.delete(paneKey)
       this.timers.cancel(paneKey)
     }
@@ -113,23 +126,23 @@ export class ClaudePermissionDismissalCheck {
   }
 
   private async probe(
-    paneKey: string,
-    claimId: number,
+    claim: { paneKey: string },
     toolUseId: string,
     transcriptPath: string,
     attempt: number
   ): Promise<void> {
     const record = await readClaudeToolRecord(transcriptPath, toolUseId).catch(() => null)
+    const { paneKey } = claim
     const current =
-      this.claims.get(paneKey) === claimId
+      this.claims.get(paneKey) === claim
         ? this.eligibleRow(paneKey, toolUseId, transcriptPath)
         : null
     if (!current) {
-      this.clearClaim(paneKey, claimId)
+      this.clearClaim(paneKey, claim)
       return
     }
     if (record?.result) {
-      this.clearClaim(paneKey, claimId)
+      this.clearClaim(paneKey, claim)
       if (claudeUserStoppedTurn(record.result)) {
         this.host.onUserStopped(current, toolUseId)
       }
@@ -137,12 +150,12 @@ export class ClaudePermissionDismissalCheck {
     }
     const delayMs = DISMISSAL_RETRY_DELAYS_MS[attempt]
     if (delayMs === undefined) {
-      this.clearClaim(paneKey, claimId)
+      this.clearClaim(paneKey, claim)
       return
     }
     // cancel()/clearClaim() drop this timer, and probe re-checks eligibility after its read.
     this.timers.defer(paneKey, delayMs, () => {
-      void this.probe(paneKey, claimId, toolUseId, transcriptPath, attempt + 1)
+      void this.probe(claim, toolUseId, transcriptPath, attempt + 1)
     })
   }
 }

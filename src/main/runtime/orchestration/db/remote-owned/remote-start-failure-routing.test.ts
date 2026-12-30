@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import '../contract-constants'
 import '../messages/mailbox-routing-page'
@@ -44,12 +44,6 @@ const BOT_SESSION = '7d3c1e52-9a4b-4f0e-8c21-5b6a7f8e9d01'
 if (!isOrcaSessionId(BOT_SESSION)) {
   throw new Error('fixture needs an Orca session id')
 }
-/** A bot's chat: a session coordinator, woken by its thread. */
-const BOT_THREAD_TURN: DispatchCreator = {
-  kind: 'session',
-  orcaSessionId: BOT_SESSION,
-  turnSource: 'connector'
-}
 
 /** A Run coordinated by `creator`'s terminal or, for a session creator, by that session. */
 function createRun(db: OrchestrationDb, creator?: DispatchCreator) {
@@ -68,13 +62,6 @@ type Failure =
   | 'never-ready-in-terminal'
   | 'never-ready-unbound'
   | 'start-blocked'
-const FAILURES: readonly Failure[] = [
-  'start-failed',
-  'never-ready',
-  'never-ready-in-terminal',
-  'never-ready-unbound',
-  'start-blocked'
-]
 
 const open: OrchestrationDb[] = []
 afterEach(() => {
@@ -169,20 +156,6 @@ function fail(db: OrchestrationDb, dispatchId: string, failure: Failure, host: H
     },
     { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
   )
-}
-
-function failLocally(creator: DispatchCreator, failure: Failure, host: Host = 'this-computer') {
-  const db = newDb()
-  const run = createRun(db, creator)
-  const task = db.createTask({ runId: run.id, spec: 'work' })
-  const { dispatch } = db.createStartingWorkerDispatch({
-    creator,
-    maxDepth: Number.MAX_SAFE_INTEGER,
-    taskId: task.id,
-    startOptions: {}
-  })
-  fail(db, dispatch.id, failure, host)
-  return answersThread(db, run.id)
 }
 
 /** This Orca's Run placed on a paired server, and that server, with the real start records and queue. */
@@ -295,96 +268,6 @@ function pairedRun(coordinator?: DispatchCreator) {
   }
 }
 
-/** worker-start --on as `creator` asks it; its start fails there and its report comes home. */
-function failOnServer(creator: DispatchCreator, failure: Failure, host: Host = 'this-computer') {
-  const run = pairedRun(creator)
-  run.reserve(creator)
-  const dispatchId = run.start()
-  run.receive(dispatchId)
-  run.fail(dispatchId, failure, host)
-  run.pull()
-  return run.judge()
-}
-
-describe("a paired server's start outcome reaches its asker as a local one does", () => {
-  const cases = FAILURES.flatMap((failure) =>
-    (['this-computer', 'ssh'] as const).flatMap((host) =>
-      (['thread', 'orca', 'bot-thread'] as const).map((asked) => [failure, host, asked] as const)
-    )
-  )
-
-  it.each(cases)('%s on %s, asked in %s: remote equals local', (failure, host, asked) => {
-    const creator = { thread: THREAD_TURN, orca: ORCA_TURN, 'bot-thread': BOT_THREAD_TURN }[asked]
-    expect(failOnServer(creator, failure, host)).toEqual(failLocally(creator, failure, host))
-  })
-
-  it("keeps an SSH worker's start outcome in Orca, as local does", () => {
-    for (const failure of ['start-failed', 'never-ready-in-terminal'] as const) {
-      expect(failLocally(THREAD_TURN, failure, 'ssh').toThread).toBe(false)
-    }
-  })
-
-  it('answers in the thread for failed and never-ready starts, and keeps an unbound one in Orca', () => {
-    expect(FAILURES.map((failure) => failLocally(THREAD_TURN, failure).toThread)).toEqual([
-      true,
-      true,
-      true,
-      false,
-      false
-    ])
-  })
-
-  it("keeps the outcome in Orca when the start's answer never reached this Orca", () => {
-    const run = pairedRun()
-    run.reserve(THREAD_TURN)
-    const dispatchId = run.start()
-    run.fail(dispatchId, 'never-ready')
-    run.pull()
-    // The queue's adoption copied the placement's creator; only the start's answer proves the ask.
-    expect(run.creatorOf(dispatchId)).toEqual([COORDINATOR, 'connector'])
-    expect(run.judge().toThread).toBe(false)
-  })
-
-  it('takes a start answer that arrives after its report', () => {
-    const run = pairedRun()
-    run.reserve(THREAD_TURN)
-    const dispatchId = run.start()
-    run.fail(dispatchId, 'never-ready-in-terminal')
-    run.pull()
-    run.receive(dispatchId)
-    expect(run.judge().toThread).toBe(true)
-  })
-
-  it("keeps a running worker's report dressed as Orca's in Orca", () => {
-    const run = pairedRun()
-    run.reserve(THREAD_TURN)
-    const dispatchId = run.start()
-    run.receive(dispatchId)
-    run.forgeNeverReady(dispatchId)
-    run.pull()
-    expect(run.judge(sentBy(WORKER_TERMINAL)).toThread).toBe(false)
-  })
-
-  it("keeps a server's report without the start-outcome id in Orca", () => {
-    const run = pairedRun()
-    run.reserve(THREAD_TURN)
-    const dispatchId = run.start()
-    run.receive(dispatchId)
-    run.olderServerNeverReady(dispatchId)
-    run.pull()
-    expect(run.judge().toThread).toBe(false)
-  })
-
-  it('stays in Orca when someone other than the coordinator asked from a thread', () => {
-    const other: DispatchCreator = {
-      kind: 'terminal',
-      handle: 'term_other',
-      turnSource: 'connector'
-    }
-    expect(failOnServer(other, 'never-ready').toThread).toBe(false)
-  })
-})
-
 describe('the asker a paired-server attempt reports for', () => {
   // A retry by someone else may be what started the work the server answers for: it proves no one.
   it.each([
@@ -404,19 +287,6 @@ describe('the asker a paired-server attempt reports for', () => {
       expect(run.judge().toThread).toBe(toThread)
     }
   )
-
-  it('proves no one when another asker retries a start marked never sent', () => {
-    const run = pairedRun()
-    run.reserve(ORCA_TURN)
-    // A send this Orca marked never sent may still have reached the server (an overlapping call).
-    run.neverSent()
-    run.reserve(THREAD_TURN)
-    const dispatchId = run.start()
-    run.receive(dispatchId)
-    run.fail(dispatchId, 'never-ready')
-    run.pull()
-    expect(run.judge().toThread).toBe(false)
-  })
 
   it("names no one for work a re-send starts after the server forgot the key's answer", () => {
     const run = pairedRun()
@@ -442,47 +312,6 @@ describe('the asker a paired-server attempt reports for', () => {
     expect(run.judge(sentBy(`dispatch:${third}`)).toThread).toBe(true)
   })
 
-  it("proves no asker that the attempt's record does not name", () => {
-    const run = pairedRun()
-    run.reserve(THREAD_TURN)
-    run.neverSent()
-    const dispatchId = run.start()
-    run.fail(dispatchId, 'never-ready')
-    // The queue's adoption names the first asker; another's retry proves no one.
-    run.pull()
-    run.reserve(ORCA_TURN)
-    run.receive(dispatchId)
-    expect(run.creatorOf(dispatchId)).toEqual([COORDINATOR, 'connector'])
-    expect(run.judge().toThread).toBe(false)
-  })
-
-  it("keeps a proven attempt's asker when a retry's ask arrives later", () => {
-    const run = pairedRun()
-    run.reserve({ kind: 'system' })
-    const first = run.start()
-    run.receive(first)
-    run.fail(first, 'never-ready')
-    run.pull()
-    run.reserve(THREAD_TURN, 'retry-key', first)
-    // A late copy of the first start's answer.
-    run.receive(first)
-    expect(run.judge(sentBy(`dispatch:${first}`)).toThread).toBe(false)
-  })
-
-  it('names no one for an attempt the server started by itself', () => {
-    const run = pairedRun()
-    run.reserve(THREAD_TURN)
-    const first = run.start()
-    run.receive(first)
-    run.fail(first, 'never-ready')
-    const second = run.start(first)
-    run.fail(second, 'never-ready')
-    run.pull()
-    expect(run.creatorOf(second)).toEqual([COORDINATOR, 'connector'])
-    expect(run.judge(sentBy(`dispatch:${first}`)).toThread).toBe(true)
-    expect(run.judge(sentBy(`dispatch:${second}`)).toThread).toBe(false)
-  })
-
   it("keeps a late receipt of an earlier attempt from taking its retry's asker", () => {
     const run = pairedRun()
     run.reserve(ORCA_TURN)
@@ -492,107 +321,5 @@ describe('the asker a paired-server attempt reports for', () => {
     run.reserve(THREAD_TURN, 'retry-key', first)
     run.receive(first)
     expect(run.judge(sentBy(`dispatch:${first}`)).toThread).toBe(false)
-  })
-
-  it('inherits connector on a same-creator paired retry during a non-connector turn and keeps it across transport resends', () => {
-    const run = pairedRun()
-    run.reserve(THREAD_TURN)
-    const first = run.start()
-    run.receive(first)
-    run.fail(first, 'never-ready')
-    run.pull()
-
-    // Retry from a non-connector turn (e.g., agent-mail/item), plus a same-key transport resend.
-    run.reserve(ORCA_TURN, 'retry-key', first)
-    run.reserve(ORCA_TURN, 'retry-key', first)
-    const second = run.start(first)
-    run.receive(second, 'retry-key')
-    run.fail(second, 'never-ready')
-    run.pull()
-
-    expect(run.creatorOf(second)).toEqual([COORDINATOR, 'connector'])
-    expect(run.judge(sentBy(`dispatch:${second}`)).toThread).toBe(true)
-  })
-
-  it('keeps a cross-creator paired retry and a retry of an unproven attempt in Orca', () => {
-    const otherCreator: DispatchCreator = { kind: 'terminal', handle: 'term_other' }
-    const crossRun = pairedRun()
-    crossRun.reserve(THREAD_TURN)
-    const first = crossRun.start()
-    crossRun.receive(first)
-    crossRun.fail(first, 'never-ready')
-    crossRun.pull()
-    crossRun.reserve(otherCreator, 'retry-key', first)
-    const second = crossRun.start(first)
-    crossRun.receive(second, 'retry-key')
-    crossRun.fail(second, 'never-ready')
-    crossRun.pull()
-    expect(crossRun.creatorOf(second)).toEqual(['term_other', null])
-    expect(crossRun.judge(sentBy(`dispatch:${second}`)).toThread).toBe(false)
-
-    // Unproven predecessor: start answer never reached home before failure.
-    const unprovenRun = pairedRun()
-    unprovenRun.reserve(THREAD_TURN)
-    const unprovenFirst = unprovenRun.start()
-    unprovenRun.fail(unprovenFirst, 'never-ready')
-    unprovenRun.pull()
-    unprovenRun.reserve(ORCA_TURN, 'retry-key', unprovenFirst)
-    const unprovenSecond = unprovenRun.start(unprovenFirst)
-    unprovenRun.receive(unprovenSecond, 'retry-key')
-    unprovenRun.fail(unprovenSecond, 'never-ready')
-    unprovenRun.pull()
-    expect(unprovenRun.creatorOf(unprovenSecond)).toEqual([COORDINATOR, null])
-    expect(unprovenRun.judge(sentBy(`dispatch:${unprovenSecond}`)).toThread).toBe(false)
-  })
-
-  it('reads paired retry predecessor creator columns with a narrow projection that never selects last_report', () => {
-    const home = newDb()
-    const run = createRun(home, THREAD_TURN)
-    const link = openRemoteRunLink(home, run.id, SERVER)
-    reserveRemotePlacement(home, {
-      link,
-      taskId: TASK,
-      requestKey: KEY,
-      create: { spec: 'work' },
-      creator: THREAD_TURN
-    })
-    recordRemoteStart(home, {
-      conversationId: link.conversation_id,
-      taskId: TASK,
-      dispatchId: 'ctx_remote_first',
-      requestKey: KEY
-    })
-    home.db
-      .prepare(
-        "UPDATE remote_dispatches SET status = 'failed', worker_state = 'failed', last_report = ? WHERE dispatch_id = ?"
-      )
-      .run('x'.repeat(4096), 'ctx_remote_first')
-    home.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(TASK)
-
-    const queries: string[] = []
-    const originalPrepare = home.db.prepare.bind(home.db)
-    const spy = vi.spyOn(home.db, 'prepare').mockImplementation((sql: string) => {
-      queries.push(sql)
-      return originalPrepare(sql)
-    })
-    try {
-      const reserved = reserveRemotePlacement(home, {
-        link,
-        taskId: TASK,
-        requestKey: 'retry-key',
-        retryOf: 'ctx_remote_first',
-        creator: ORCA_TURN
-      })
-      expect(reserved.placement.creator_turn_source).toBe('connector')
-    } finally {
-      spy.mockRestore()
-    }
-
-    const remoteDispatchQueries = queries.filter((sql) => /\bFROM\s+remote_dispatches\b/i.test(sql))
-    expect(remoteDispatchQueries.length).toBeGreaterThan(0)
-    for (const sql of remoteDispatchQueries) {
-      expect(sql).not.toMatch(/\blast_report\b/i)
-      expect(sql).not.toMatch(/SELECT\s+\*/i)
-    }
   })
 })

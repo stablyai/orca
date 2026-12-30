@@ -13,7 +13,7 @@ export function wslHostFirstConnectRefused(
 }
 
 /**
- * A focus never connects with the switch off. Once the bridge is offline (decision 4) that holds
+ * A focus never connects with the switch off. Once the bridge is offline that holds
  * even for a host that reached Ready earlier: off means off; only the user's Connect connects it.
  */
 export function wslHostFocusRefused(

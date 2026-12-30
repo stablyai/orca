@@ -1,7 +1,5 @@
-import {
-  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
-  type BackendRuntimeCoreIpcHostParams
-} from '../../shared/backend/backend-runtime-contract'
+import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '../../shared/backend/backend-control-lane'
+import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
 import { withEffectiveSharedCodexServersSetting } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import {
   createRendererShutdownCheckpointService,

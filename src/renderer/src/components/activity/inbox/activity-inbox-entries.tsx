@@ -5,9 +5,8 @@ import { CircleHelp, UserPlus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -39,6 +38,7 @@ import {
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
+import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
@@ -99,7 +99,7 @@ type EntryRowProps = {
   isFirst?: boolean
   selected: boolean
   popoverOpen?: boolean
-  onPopoverOpenChange?: (key: string, open: boolean) => void
+  onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
   onClosePopover?: () => void
   onOpened: (entry: ActivityInboxEntry) => void
   onOpenThread: (thread: AgentPaneThread) => void
@@ -260,14 +260,15 @@ function AgentEntryRow({
       rowKey={entry.key}
       isFirst={isFirst}
       {...controls}
-      avatar={bot ? botAvatar(bot) : <AgentTypeIcon agentType={thread.agentType} size={14} />}
+      avatar={bot ? botAvatar(bot) : <ThreadProjectMark thread={thread} />}
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
       line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
       contextIcon={
         <AgentStateDot state={activityThreadStatusId(thread)} size="sm" unread={thread.unread} />
       }
-      context={`${threadAgentStateLabel(thread, t)} · ${where}`}
+      context={[threadAgentStateLabel(thread, t), where].filter(Boolean).join(' · ')}
+      contextEnd={bot ? undefined : <ThreadAgentMark thread={thread} />}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}
       onOpen={() => {
@@ -299,7 +300,7 @@ function ItemEntryRow({
   onOpened
 }: RowProps<'item'> & {
   popoverOpen: boolean
-  onPopoverOpenChange?: (key: string, open: boolean) => void
+  onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
   onClosePopover?: () => void
 }): React.JSX.Element {
   const { bot, item } = entry
@@ -344,7 +345,9 @@ function ItemEntryRow({
       item={item}
       open={popoverOpen}
       canOpenInBot={canOpenInBot}
-      onOpenChange={(nextOpen) => onPopoverOpenChange?.(entry.key, nextOpen)}
+      onOpenChange={(nextOpen, restoreFocus) =>
+        onPopoverOpenChange?.(entry.key, nextOpen, restoreFocus)
+      }
       onOpenInBot={openFullInBot}
       renderAnchor={(controlsId, anchorRef) => (
         <ActivityInboxRow
@@ -374,7 +377,7 @@ function ItemEntryRow({
               openFullInBot()
               return
             }
-            onPopoverOpenChange?.(entry.key, !popoverOpen)
+            onPopoverOpenChange?.(entry.key, !popoverOpen, popoverOpen)
           }}
         />
       )}

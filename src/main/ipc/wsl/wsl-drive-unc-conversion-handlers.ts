@@ -1,5 +1,5 @@
 /**
- * IPC for converting UNC Windows-drive projects to their drive paths (D1c), and what the last
+ * IPC for converting UNC Windows-drive projects to their drive paths, and what the last
  * startup did with a journaled conversion. Refused off Windows and while the internal WSL hosts
  * gate is closed, before anything is read.
  */
@@ -63,7 +63,7 @@ export function registerWslDriveUncConversionHandlers(
             return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
           },
           pause: (scope) =>
-            pauseWslMoveScope(createWslMoveDriverDeps(store, runtime, 'user'), scope),
+            pauseWslMoveScope(createWslMoveDriverDeps(store, runtime, 'user', 'pause-only'), scope),
           // Host Git on purpose: Git for Windows must be able to own the converted project.
           runWindowsGit: async (gitArgs, cwd) =>
             (await gitExecFileAsync(gitArgs, { cwd, hostGit: true })).stdout,

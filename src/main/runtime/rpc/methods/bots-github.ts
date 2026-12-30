@@ -7,7 +7,7 @@ import {
   BotGitHubUnlink,
   BotGitHubUsers
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { readGhSignIn } from '../../../bots/bot-local-sign-ins'
+import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'
 import { defineMethod } from '../core'
 import { withHostCloudClient } from './bots-slack'
 

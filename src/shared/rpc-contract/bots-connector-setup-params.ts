@@ -29,10 +29,20 @@ export const BotSlackGrant = lazyZodSchema(() =>
 export const BotSlackTeam = lazyZodSchema(() => z.object({ teamId: Id }))
 /** Without a team, the bot's first workspace (remove: every workspace). */
 export const BotSlackBot = lazyZodSchema(() => z.object({ botId: Id, teamId: Id.optional() }))
-export const BotSlackSetUp = lazyZodSchema(() => z.object({ botId: Id, teamId: Id }))
+/** `viaOrca`: the caller takes the answers of one approval for the whole workspace; `adminRequest`: and
+ *  those about an admin's approval of this bot. An older host drops them. */
+export const BotSlackSetUp = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    teamId: Id,
+    viaOrca: z.literal(true).optional(),
+    adminRequest: z.enum(['offer', 'send']).optional()
+  })
+)
+export type BotSlackSetUp = z.infer<typeof BotSlackSetUp>
 export const BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD = 'bots.slack.setUpAppForAccount'
 export const BotSlackSetUpForAccount = lazyZodSchema(() =>
-  z.object({ botId: Id, teamId: Id, expectedAccountId: Id })
+  BotSlackSetUp.extend({ expectedAccountId: Id })
 )
 export const BotSlackMembers = lazyZodSchema(() =>
   z.object({ botId: Id, query: Query, teamId: Id.optional() })

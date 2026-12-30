@@ -35,6 +35,7 @@ import { backfillFolderScopeConnectionIds } from '../../restoring-sessions/folde
 import { prepareLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedProfileState } from './normalize-loaded-profile-state'
+import { keepBotWorkspacesCleanupOffForExistingProfiles } from './bot-workspaces-cleanup-cohort'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { LoadedCohortMigrationOperations } from './loaded-cohort-migrations'
@@ -259,22 +260,26 @@ export class LoadedStateParsingOperations {
     const migrated = {
       ...this.cohorts.carryChatUiChoices(
         this.cohorts.seedDeleteOrcaChatsWithWorkspace(
-          this.cohorts.keepMobileButtonForExistingProfiles(
-            this.cohorts.keepAppRailAndActivityCenterOffForExistingProfiles(
-              this.cohorts.seedWorktreeCardStyle(
-                this.cohorts.keepResumeOnRestartOffForExistingProfiles(
-                  this.cohorts.migrateTelemetry(
-                    current,
-                    fileExistedOnLoad,
-                    assignOnboardingAgentSurfaceCohort
+          keepBotWorkspacesCleanupOffForExistingProfiles(
+            this.cohorts.keepMobileButtonForExistingProfiles(
+              this.cohorts.keepAppRailAndActivityCenterOffForExistingProfiles(
+                this.cohorts.seedWorktreeCardStyle(
+                  this.cohorts.keepResumeOnRestartOffForExistingProfiles(
+                    this.cohorts.migrateTelemetry(
+                      current,
+                      fileExistedOnLoad,
+                      assignOnboardingAgentSurfaceCohort
+                    ),
+                    parsed
                   ),
-                  parsed
+                  rawSavedProfile
                 ),
                 rawSavedProfile
               ),
               rawSavedProfile
             ),
-            rawSavedProfile
+            rawSavedProfile,
+            this.runtime
           ),
           rawSavedProfile
         ),

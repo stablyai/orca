@@ -3,7 +3,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { useBotHome } from '../settings/bots/use-bot-home-file'
 import type { NativeChatPersona } from '../native-chat/host-access/NativeChatEmptyState'
 import { useBotForChat, type BotChatHome } from './bot-workspace'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { useBotSoulDescription } from './bot-soul-description'
 
 /** The first paragraph of the bot's SOUL.md; null until it has one of its own. */

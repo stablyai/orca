@@ -10,6 +10,8 @@ export async function openPushDatabase(
   input: Omit<OpenCloudDatabaseInput, 'service' | 'schemaStatements'>
 ): Promise<CloudDatabase> {
   return await openCloudDatabase({
+    // Skip the receipt column lock on PostgreSQL after the first gateway migrates.
+    migrationOwner: {},
     ...input,
     service: 'push',
     schemaStatements: pushSchemaStatements()

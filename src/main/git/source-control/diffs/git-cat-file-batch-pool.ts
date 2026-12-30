@@ -5,7 +5,7 @@ import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-opti
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import {
   pendingWslDirectGitReadEnvironment,
-  resolveGitCommand
+  resolveGitCommandAsync
 } from '../../command-runner/host-routing/git-command-resolution'
 import { pendingWslDriveCheckoutGitRouting } from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
 import { prepareWindowsHostGitEnvironment } from '../../command-runner/host-routing/windows-host-git-environment'
@@ -185,7 +185,7 @@ export async function tryReadGitBlobFromBatchPool(params: {
     }
     await pendingWslDriveCheckoutGitRouting(rawBaseArgs, routed)
     await pendingWslDirectGitReadEnvironment(rawBaseArgs, routed)
-    const probeResolved = resolveGitCommand(rawBaseArgs, offlineRoute(), false, true)
+    const probeResolved = await resolveGitCommandAsync(rawBaseArgs, offlineRoute(), false, true)
     const effectiveWsl = Boolean(probeResolved.wsl)
     failureDistro = probeResolved.wsl?.distro ?? (effectiveWsl ? initialDistro : undefined)
 
@@ -244,10 +244,13 @@ export async function tryReadGitBlobFromBatchPool(params: {
         ]
       : rawBaseArgs
 
-    let resolved = resolveGitCommand(baseArgs, offlineRoute(), false, true)
-    await prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
-    // Rebuild env after Windows PATH hydration so resolveGitCommand sees the updated PATH.
-    resolved = resolveGitCommand(baseArgs, offlineRoute(), false, true)
+    let resolved = await resolveGitCommandAsync(baseArgs, offlineRoute(), false, true)
+    const environmentReady = prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
+    if (environmentReady) {
+      await environmentReady
+      // Rebuild env after Windows PATH hydration so resolveGitCommandAsync sees the updated PATH.
+      resolved = await resolveGitCommandAsync(baseArgs, offlineRoute(), false, true)
+    }
 
     // WSL login-shell mode can emit rc banners onto stdout and corrupt binary batch framing.
     if (

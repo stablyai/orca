@@ -1,5 +1,9 @@
+import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import type { RemoveLocalWorktreeMarkerOptions } from './local-worktree-filesystem'
+import type {
+  CheckoutMarkerState,
+  RemoveLocalWorktreeMarkerOptions
+} from './local-worktree-filesystem'
 
 const PARSE_ORCA_GITDIR_LINE = [
   'orca_line=$(LC_ALL=C head -n 1 ./.git)',
@@ -108,4 +112,101 @@ export function buildWslMarkerLastScript(
   ]
     .filter(Boolean)
     .join(' ')
+}
+
+const VERIFY_ADMIN_BACKLINK = [
+  'orca_file="$orca_admin/gitdir" &&',
+  '[ -f "$orca_file" ] && [ ! -L "$orca_file" ] && [ "$(stat -c "%s" -- "$orca_file")" -le 4096 ] &&',
+  'orca_back=$(head -n 1 -- "$orca_file") &&',
+  'case "$orca_back" in /*) ;; *) orca_back="$orca_admin/$orca_back" ;; esac &&',
+  '[ "${orca_back##*/}" = .git ] &&',
+  '[ "${orca_git%/*}" -ef "${orca_back%/*}" ] &&'
+]
+
+// An archive hook can restore a git-annex symlink. Only this checkout's own admin directory qualifies.
+export const wslArchiveSymlinkMarker = [
+  "'symbolic link#'*)",
+  'orca_admin=$(CDPATH= cd -P -- "$orca_git" && pwd -P) &&',
+  'orca_id=$(stat -c "%d:%i" -- "$orca_admin") &&',
+  ...VERIFY_ADMIN_BACKLINK,
+  '[ "$(LC_ALL=C stat -c "%F#%d:%i#%i" -- "$orca_git")" = "$orca_meta" ] &&',
+  '[ "$(stat -Lc "%d:%i" -- "$orca_git")" = "$orca_id" ] &&',
+  'printf "file:symlink:%s\\ngitdir: %s\\n" "$orca_id" "$orca_admin" || printf "other\\n" ;;'
+].join(' ')
+
+export function wslAdminIdentityScript(target: string, gitdir: string): string {
+  return [
+    `CDPATH= cd -P -- ${target}`,
+    `orca_admin=$(CDPATH= cd -P -- ${quotePosixShell(gitdir)} && pwd -P)`,
+    'orca_id=$(stat -c "%d:%i" -- "$orca_admin")',
+    'printf "%s#symlink:%s\\n" "$orca_admin" "$orca_id"'
+  ].join(' && ')
+}
+
+export const WSL_MARKER_READ_EXIT_1 = 7
+export const WSL_MARKER_READ_EXIT_OTHER = 8
+
+export function parseWslCheckoutMarkerOutput(stdout: string): CheckoutMarkerState {
+  const newline = stdout.indexOf('\n')
+  const header = (newline === -1 ? stdout : stdout.slice(0, newline)).replace(/\r$/, '')
+  if (header === 'absent') {
+    return { kind: 'absent' }
+  }
+  if (!header.startsWith('file:')) {
+    return { kind: 'other' }
+  }
+  const ino = header.slice('file:'.length).trim()
+  const rest = newline === -1 ? '' : stdout.slice(newline + 1)
+  const gitdir = parseGitdirMarkerPayload(rest)
+  return ino && gitdir ? { kind: 'file', identity: `${gitdir}#${ino}` } : { kind: 'other' }
+}
+
+export function wslCheckoutMarkerReadBody(recognizeAnnexLink = false): string {
+  return [
+    'orca_meta=$(LC_ALL=C stat -c \'%F#%d:%i#%i\' -- "$orca_git") &&',
+    'case "$orca_meta" in',
+    ...(recognizeAnnexLink ? [wslArchiveSymlinkMarker] : []),
+    "'regular file#'*|'regular empty file#'*)",
+    'orca_rest=${orca_meta#*#};',
+    'orca_id=${orca_rest%#*};',
+    'orca_ino=${orca_rest#*#};',
+    'orca_line=$(LC_ALL=C head -n 1 -- "$orca_git") &&',
+    'orca_after=$(LC_ALL=C stat -c \'%F#%d:%i\' -- "$orca_git") &&',
+    'case "$orca_after" in',
+    '\'regular file#\'*|\'regular empty file#\'*) [ "${orca_after#*#}" = "$orca_id" ] && printf \'file:%s\\n%s\\n\' "$orca_ino" "$orca_line" || printf \'other\\n\' ;;',
+    "*) printf 'other\\n' ;;",
+    'esac ;;',
+    "*) printf 'other\\n' ;;",
+    'esac'
+  ].join(' ')
+}
+
+export function wslUnlockedWorktreeScript(
+  repo: string,
+  checkout: string,
+  gitdir: string,
+  common?: string,
+  options?: { includeMarker?: boolean; recognizeAnnexLink?: boolean }
+): string {
+  const unlockedBranch = options?.includeMarker
+    ? [
+        "printf 'unlocked\\n';",
+        `{ ${wslCheckoutMarkerReadBody(options.recognizeAnnexLink)}; } || { orca_rc=$?; [ "$orca_rc" -eq 1 ] && exit ${WSL_MARKER_READ_EXIT_1}; exit ${WSL_MARKER_READ_EXIT_OTHER}; }`
+      ].join(' ')
+    : 'printf unlocked'
+  return [
+    `orca_worktrees=${common ?? `${repo}/.git`}/worktrees;`,
+    // Resolve bare, linked and separate Git directories inside the same WSL invocation.
+    'if [ ! -d "$orca_worktrees" ]; then',
+    `CDPATH= cd -P -- ${repo} &&`,
+    'orca_common=$(unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE; git rev-parse --git-common-dir) || { printf resolve-common; exit 0; };',
+    '[ -n "$orca_common" ] &&',
+    'orca_worktrees=$(CDPATH= cd -P -- "$orca_common/worktrees" && pwd -P) || exit 1; fi;',
+    `orca_git=${checkout}/.git &&`,
+    `orca_admin=$(CDPATH= cd -P -- ${checkout} && CDPATH= cd -P -- ${quotePosixShell(gitdir)} && pwd -P) &&`,
+    '[ "${orca_admin%/*}" -ef "$orca_worktrees" ] &&',
+    ...VERIFY_ADMIN_BACKLINK,
+    'if orca_lock=$(LC_ALL=C stat -c %F -- "$orca_admin/locked" 2>&1); then printf locked; exit 0; fi || exit 1;',
+    `case "$orca_lock" in *': No such file or directory') ${unlockedBranch} ;; *) exit 1 ;; esac`
+  ].join(' ')
 }

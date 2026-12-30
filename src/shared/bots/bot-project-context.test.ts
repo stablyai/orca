@@ -26,18 +26,6 @@ const sampleProject: Project = {
 }
 
 describe('Bot optional Project binding', () => {
-  it('preserves standalone folder-bot behavior when projectId is absent', () => {
-    const ctx = resolveBotProjectContext({
-      bot: { skillProjects: ['repo-local'] },
-      projects: [sampleProject],
-      isOwnerTurn: true
-    })
-    expect(ctx.mode).toBe('standalone')
-    expect(ctx.project).toBeNull()
-    expect(ctx.effectiveSkillRepoIds).toEqual(['repo-local'])
-    expect(ctx.grantedSecretNames).toEqual([])
-  })
-
   it('inherits Project repos/config and enforces explicit owner-only secret grants', () => {
     const ownerCtx = resolveBotProjectContext({
       bot: {

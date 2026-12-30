@@ -90,7 +90,7 @@ export async function resolveSkillDiscoveryTarget(
   if (process.platform !== 'win32') {
     throw new Error('WSL skill discovery is only available on Windows.')
   }
-  // E9: discovery runs from passive UI; the home probe and the in-distro scan would start a stopped distro.
+  // Discovery runs from passive UI; the home probe and the in-distro scan would start a stopped distro.
   if (options.refuseStoppedWslDistro) {
     await assertWslUncPathRunning('', wslDistro)
   }

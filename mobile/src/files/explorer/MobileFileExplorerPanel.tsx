@@ -17,6 +17,7 @@ import { useHostQueries, useHostQuery } from '../../query/host-query'
 import { hostQueryKey, hostScopeKey } from '../../query/host-query-key'
 import { hostScreenState } from '../../query/host-query-screen-state'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
+import { HostRouteNoticeBanner } from '../../components/host-connection/HostRouteNoticeBanner'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
@@ -202,18 +203,19 @@ export function MobileFileExplorerPanel(props: {
     maxAgeMs: SEARCH_MAX_AGE_MS
   })
   const searchesContents = useRouteCapability(MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY)
+  const explorerRows = useMobileFileExplorerRows({
+    scope,
+    legacyListTruncated,
+    directoryCache,
+    expanded,
+    setExpanded,
+    loadDirectory: refreshDirectory,
+    search,
+    contentSearch: searchesContents ? { client, worktreeId } : null,
+    connected: connState === 'connected'
+  })
   const { filter, setFilter, filtering, rows, searchPending, contentPending, onToggleDirectory } =
-    useMobileFileExplorerRows({
-      scope,
-      legacyListTruncated,
-      directoryCache,
-      expanded,
-      setExpanded,
-      loadDirectory: refreshDirectory,
-      search,
-      contentSearch: searchesContents ? { client, worktreeId } : null,
-      connected: connState === 'connected'
-    })
+    explorerRows
   const refreshing = useRefreshHint(searchPending || contentPending)
   const decorate = useMobileFileExplorerDecorations({
     host,
@@ -346,6 +348,9 @@ export function MobileFileExplorerPanel(props: {
   const listProps = {
     data: rows,
     renderItem,
+    ListFooterComponent: explorerRows.incompleteNotice ? (
+      <HostRouteNoticeBanner message={explorerRows.incompleteNotice} />
+    ) : undefined,
     keyExtractor: (item: (typeof rows)[number]) => item.id,
     windowSize: 7,
     initialNumToRender: 20,
@@ -374,7 +379,11 @@ export function MobileFileExplorerPanel(props: {
     ) : rows.length === 0 && filtering && (searchPending || contentPending) ? (
       <MobileStateView loading title={t('files.fileExplorerPanel.searching', 'Searching…')} />
     ) : rows.length === 0 && filtering ? (
-      <MobileNoMatchState onClear={() => setFilter('')} bottomInset={filterBarHeight} />
+      <MobileNoMatchState
+        message={explorerRows.incompleteNotice}
+        onClear={() => setFilter('')}
+        bottomInset={filterBarHeight}
+      />
     ) : rows.length === 0 ? (
       <MobileStateView
         icon={FolderOpen}

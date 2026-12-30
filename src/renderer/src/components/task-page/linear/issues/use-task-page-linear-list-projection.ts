@@ -6,6 +6,7 @@ import {
   LINEAR_ISSUE_LIST_MAX
 } from '../../../../../../shared/linear/issue-read-limits'
 import { compareLinearIssues } from './task-page-linear-issue-grouping'
+import { settleTaskPageLinearIssueTargetPage } from './task-page-linear-cache-selectors'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { useTaskPageLinearListPresentation } from './use-task-page-linear-list-presentation'
 export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearListSelectionModel) {
@@ -29,7 +30,6 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     activeLinearIssues,
     activeLinearIssueLoading,
     activeLinearIssueError,
-    activeLinearIssueHasCollectionError,
     activeLinearIssueContextLabel,
     activeLinearIssuePage,
     activeLinearIssueLoadingTargetPage,
@@ -66,11 +66,16 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     1,
     Math.ceil(orderedLinearIssues.length / LINEAR_ITEM_LIMIT)
   )
+  const pendingUnloadedPage =
+    activeLinearIssueLoadingTargetPage !== null &&
+    activeLinearIssueLoadingTargetPage >= loadedLinearIssuePages
   const linearIssueTotalPages =
     orderedLinearIssues.length === 0
       ? 1
       : loadedLinearIssuePages +
-        (activeLinearIssueCanRequestMore && !activeLinearIssueError ? 1 : 0)
+        (pendingUnloadedPage || (activeLinearIssueCanRequestMore && !activeLinearIssueError)
+          ? 1
+          : 0)
   const visibleLinearIssuePage = Math.min(
     activeLinearIssuePage,
     Math.max(0, loadedLinearIssuePages - 1)
@@ -170,12 +175,14 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     if (activeLinearIssueLoading || activeLinearIssueLoadingTargetPage === null) {
       return
     }
-    const maxLoadedPage = Math.max(0, loadedLinearIssuePages - 1)
-    const targetPageLoaded = activeLinearIssueLoadingTargetPage <= maxLoadedPage
-    const targetPageCannotLoad =
-      !activeLinearIssueCanRequestMore || activeLinearIssueLimit >= LINEAR_ISSUE_LIST_MAX
-    if (targetPageLoaded || targetPageCannotLoad) {
-      setActiveLinearIssuePage(Math.min(activeLinearIssueLoadingTargetPage, maxLoadedPage))
+    const settledPage = settleTaskPageLinearIssueTargetPage({
+      page: activeLinearIssueLoadingTargetPage,
+      loadedPages: loadedLinearIssuePages,
+      canRequestMore: activeLinearIssueCanRequestMore,
+      hasError: activeLinearIssueError !== null
+    })
+    if (settledPage !== null) {
+      setActiveLinearIssuePage(settledPage)
       setActiveLinearIssueLoadingTargetPage(null)
       return
     }
@@ -184,7 +191,7 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     ensureActiveLinearIssueLimit(activeLinearIssueLimit + LINEAR_ITEM_LIMIT)
   }, [
     activeLinearIssueCanRequestMore,
-    activeLinearIssueHasCollectionError,
+    activeLinearIssueError,
     activeLinearIssueLimit,
     activeLinearIssueLoading,
     activeLinearIssueLoadingTargetPage,
@@ -195,6 +202,7 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
   ])
   useEffect(() => {
     if (
+      activeLinearIssueLoading ||
       activeLinearIssueLoadingTargetPage !== null ||
       activeLinearIssuePage <= visibleLinearIssuePage
     ) {
@@ -202,6 +210,7 @@ export function useTaskPageLinearListProjectionPrelude(model: TaskPageLinearList
     }
     setActiveLinearIssuePage(visibleLinearIssuePage)
   }, [
+    activeLinearIssueLoading,
     activeLinearIssueLoadingTargetPage,
     activeLinearIssuePage,
     setActiveLinearIssuePage,

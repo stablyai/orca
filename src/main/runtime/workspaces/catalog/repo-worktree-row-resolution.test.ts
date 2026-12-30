@@ -7,12 +7,9 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
-import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
 import { scanRepoWorktreeRows, type RepoWorktreeRowDeps } from './repo-worktree-row-resolution'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
-import { runtimeResultForObservation } from './runtime-worktree-catalog-read'
 import { resolveScopedWorktreeIdRow } from './scoped-worktree-row-resolution'
-import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 
 const repo: Repo = {
   id: 'repo-orca',
@@ -137,60 +134,5 @@ describe('scanRepoWorktreeRows transient failure fallback', () => {
     expect((await resolveScopedWorktreeIdRow(deps, `${repo.id}::/work/orca`))?.path).toBe(
       '/work/orca'
     )
-  })
-})
-
-describe('scanRepoWorktreeRows while a checkout is being created', () => {
-  const rows = [
-    checkout('/work/orca', 'refs/heads/main', true),
-    checkout('/work/orca/wt-new', 'refs/heads/feat-new')
-  ]
-
-  it.each([
-    [
-      'last-good rows of a failed scan',
-      { scanRepo: async () => ({ ok: false as const, worktrees: rows }) }
-    ],
-    [
-      'cached rows a failed scan falls back to',
-      {
-        scanRepo: async () => ({ ok: false as const, worktrees: [] }),
-        getCachedSuccessfulScan: () => ({ ok: true as const, worktrees: rows })
-      }
-    ]
-  ])('hides it from the %s', async (_, options) => {
-    const release = await holdInFlightWorktreeCreate(repo.id, '/work/orca/wt-new')
-    try {
-      const { deps } = createHarness(options)
-      const scan = await scanRepoWorktreeRows(deps, repo, new Map())
-      expect(scan.worktrees.map((w) => w.path)).toEqual(['/work/orca'])
-      expect(await resolveScopedWorktreeIdRow(deps, `${repo.id}::/work/orca/wt-new`)).toBeNull()
-    } finally {
-      release()
-    }
-  })
-})
-
-describe('runtimeResultForObservation', () => {
-  it('distinguishes confirmed true-empty from transient failed observations', () => {
-    const base: Omit<WorktreeCatalogObservation, 'outcome'> = {
-      startedAt: 1,
-      completedAt: 2,
-      generation: 0,
-      revision: 0,
-      adminFingerprint: null,
-      startedBy: 'runtime',
-      witness: undefined,
-      confirmedAt: 2
-    }
-
-    const trueEmpty = runtimeResultForObservation({ ...base, outcome: { kind: 'true-empty' } })
-    expect(trueEmpty).toEqual({ ok: false, worktrees: [], trueEmpty: true })
-
-    const failed = runtimeResultForObservation({
-      ...base,
-      outcome: { kind: 'failed', error: new Error('Git command timed out') }
-    })
-    expect(failed).toEqual({ ok: false, worktrees: [] })
   })
 })

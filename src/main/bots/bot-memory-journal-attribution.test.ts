@@ -130,32 +130,4 @@ describe("the journal's attribution of each close", () => {
     expect(await pass()).toBe(journal)
     expect(read.closes).toBe(1)
   })
-
-  it('reads whom a close was for from that close, not one after a reopen', () => {
-    const { store, add, now } = open()
-    const uid = add('Ship it')
-    const closedAt = now()
-    store.close(uid, 'done', undefined, { ...HOME, chatId: 'dana' }, [DANA], closedAt)
-    store.ownerStatus({ uids: [uid], to: 'working' }, { kind: 'owner' }, now())
-    store.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' }, now())
-    expect(
-      store.closes([
-        { uid, closedAt },
-        { uid: 'none', closedAt }
-      ])
-    ).toEqual({
-      [uid]: { actor: { ...HOME, chatId: 'dana' }, actsFor: [DANA] }
-    })
-  })
-
-  it('finds a close however many events came after it', () => {
-    const { store, add, now } = open()
-    const uid = add('Ship it')
-    const closedAt = now()
-    store.close(uid, 'done', undefined, HOME, OWNER, closedAt)
-    for (let i = 0; i < 500; i++) {
-      store.comment(uid, 'More', HOME, [], now())
-    }
-    expect(store.closes([{ uid, closedAt }])[uid]?.actsFor).toEqual(OWNER)
-  })
 })

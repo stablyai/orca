@@ -172,18 +172,6 @@ export function getLargestWorkspaceSpaceItemSize(
   return maxSize
 }
 
-export function getLargestWorkspaceSpaceRowSize(
-  rows: readonly Pick<WorkspaceSpaceWorktree, 'sizeBytes'>[]
-): number {
-  let maxSize = 0
-  for (const row of rows) {
-    if (row.sizeBytes > maxSize) {
-      maxSize = row.sizeBytes
-    }
-  }
-  return maxSize
-}
-
 function compareRows(
   left: WorkspaceSpaceWorktree,
   right: WorkspaceSpaceWorktree,

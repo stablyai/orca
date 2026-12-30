@@ -1,4 +1,5 @@
 // A host's MCP server list (`mcpServers.*`), read and changed on the host Settings has picked.
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotToolDetails, BotToolInput, BotToolProblem } from '../../../../shared/bot-tools'
 import type { BotToolSignInAttemptView } from '../../../../shared/bot-tool-sign-in'
@@ -40,12 +41,18 @@ export function isMcpMethodMissing(error: unknown): boolean {
   )
 }
 
+type McpServersMethod = RpcMethodName extends infer Name
+  ? Name extends `mcpServers.${infer Method}`
+    ? Method
+    : never
+  : never
+
 /** A method's params, checked by the host against its contract. */
 type McpCallParams = Readonly<Record<string, unknown>>
 
 function call<T>(
   target: RuntimeClientTarget,
-  method: string,
+  method: McpServersMethod,
   params: McpCallParams = {}
 ): Promise<T> {
   return callRuntimeRpc<T>(target, `mcpServers.${method}`, params)
@@ -57,7 +64,7 @@ function call<T>(
  */
 async function change<T>(
   target: RuntimeClientTarget,
-  method: string,
+  method: McpServersMethod,
   params: McpCallParams = {}
 ): Promise<T> {
   const hostId = getRuntimeTargetHostId(target)

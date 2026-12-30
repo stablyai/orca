@@ -110,6 +110,56 @@ export function optionsModelOffers(
   )
 }
 
+/** Whether `modelId` may run an option picked for another model. A model the static catalog has no
+ *  options for may: its send skips an effort it lacks, except where the send would refuse it.
+ *  A row cannot refuse an option whose choices only the live catalog lists (Codex speed tiers). */
+function modelMayRunOption(
+  agent: AgentType,
+  modelId: string | undefined,
+  id: string,
+  value: string
+): boolean {
+  const catalog = getAgentSessionOptionLaunchCatalog(agent)
+  const row = catalog && modelId !== undefined ? findCatalogModel(catalog, modelId) : undefined
+  if (!(row?.options ?? catalog?.unknownModelOptions)?.length) {
+    return !(id === 'effort' && confirmsListedEffortAtSend(agent))
+  }
+  const unlisted = catalog?.unknownModelOptions?.find((option) => option.id === id)?.kind
+  if (
+    row &&
+    !row.options.some((option) => option.id === id) &&
+    unlisted?.type === 'select' &&
+    unlisted.choices.length === 0
+  ) {
+    return true
+  }
+  return id in optionsModelOffers(agent, modelId ?? '', { [id]: value })
+}
+
+/** A group seat's options after a save edited `keys` of its bot's launch. The bot's own values were
+ *  checked for the bot's model, so a seat on that model takes them as they are. */
+export function seatOptionsAfterLaunchEdit(
+  agent: AgentType,
+  seat: Readonly<Record<string, string>>,
+  bot: Readonly<Record<string, string>>,
+  keys: readonly string[]
+): Record<string, string> {
+  // A seat that takes the bot's model takes its whole launch, as Home Chats do.
+  if (keys.includes('model')) {
+    return { ...bot }
+  }
+  const next: Record<string, string> = { ...seat }
+  for (const key of keys) {
+    const value = bot[key]
+    if (value === undefined) {
+      delete next[key]
+    } else if (seat.model === bot.model || modelMayRunOption(agent, seat.model, key, value)) {
+      next[key] = value
+    }
+  }
+  return next
+}
+
 /** A model or option picked in one of the bot's own conversations, kept on the bot as the owner's
  *  chat picks are kept for chats: a pick for another model keeps only the options that model offers,
  *  and a guessed CLI default (`adoptModelAsLaunchDefault: false`) never becomes the bot's model. */

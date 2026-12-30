@@ -3,7 +3,9 @@ import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-ma
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
-function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
+export function ompHasUnknownBackgroundWork(
+  session: Pick<AcpStructuredChild, 'spec' | 'connection' | 'lane'>
+): boolean {
   const kept = session.connection.kept
   return (
     session.spec.agent === 'omp' &&

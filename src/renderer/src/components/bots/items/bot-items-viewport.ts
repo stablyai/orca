@@ -3,6 +3,7 @@
 // so groups add no scroll listeners or observers of their own, and with no group reading it nothing listens.
 import { useMemo } from 'react'
 import { flushSync } from 'react-dom'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import {
   isDocumentVisibilityProvenStale,
   registerStaleDocumentVisibilityRecovery
@@ -103,15 +104,13 @@ function listenTo(
   document.addEventListener('visibilitychange', shown)
   const stopStale = registerStaleDocumentVisibilityRecovery(notify)
   // The list's height moves a group below one that folds, grows or shrinks.
-  const resized = new ResizeObserver(notify)
-  resized.observe(scroller)
-  if (list) {
-    resized.observe(list)
-  }
+  const stopObserving = observeElementsResize(list ? [scroller, list] : [scroller], notify)
+  // Schedule an initial measure in case the shared observer already watches these elements.
+  notify()
   return () => {
     scroller.removeEventListener('scroll', scrolled)
     document.removeEventListener('visibilitychange', shown)
-    resized.disconnect()
+    stopObserving()
     stopStale()
     if (frame !== null) {
       cancelAnimationFrame(frame)

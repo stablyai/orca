@@ -261,6 +261,15 @@ export function assertTemplateBuildAllowed(argv = process.argv, env = process.en
   }
 }
 
+async function compilerBunVersion() {
+  const { stdout } = await runProcess({
+    program: process.env.ORCAD_BUN_EXECUTABLE ?? 'bun',
+    args: ['--version'],
+    env: process.env
+  })
+  return stdout.trim()
+}
+
 function sameBytes(left, right) {
   return sha256(left) === sha256(right)
 }
@@ -353,6 +362,8 @@ async function main() {
     ? {
         schemaVersion: 6,
         runtime: 'standalone-bun',
+        // Prebuilt slots do not say which Bun compiled them, and an unnamed Bun is never offered to a host.
+        ...(prebuiltSlotsDir() ? {} : { bunVersion: await compilerBunVersion() }),
         commonSha256,
         targets,
         ...(targetAliases ? { targetAliases } : {})

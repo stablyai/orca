@@ -81,7 +81,8 @@ export async function admittedSkill(
     name: oneLine(declared.name),
     description: oneLine(declared.description),
     skillFile: join(folder, 'SKILL.md'),
-    folder
+    folder,
+    ...(declared.manualOnly ? { manualOnly: true as const } : {})
   }
 }
 
