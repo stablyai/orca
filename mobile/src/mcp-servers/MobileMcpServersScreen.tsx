@@ -2,7 +2,7 @@
 // over that, and Add and Sign in as sheets. Shown only when the host lists mcp-servers.v1 (an older
 // host doesn't).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Server } from 'lucide-react-native'
@@ -28,6 +28,7 @@ import { firstParam } from '../navigation/route-param-reader'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { layout } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import {
   useHostScreenConnection,
@@ -66,7 +67,8 @@ export function MobileMcpServersScreen() {
   const botsCapable = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
   const showBotsHint = useMcpHostBotsEnabled(hostId, client, capable && botsCapable, executionHost)
   const data = useMcpServersData(hostId, client, capable, { executionHost, online })
-  const { message, action, showToast, showActionToast } = useTransientToast()
+  const { message, action, showToast, showActionToast, dismissToast } = useTransientToast()
+  const [footerHeight, setFooterHeight] = useState(0)
   const actions = useMcpServerActions({
     client,
     list: data.list,
@@ -148,8 +150,21 @@ export function MobileMcpServersScreen() {
   }, [capable, data.reread, online, refreshing])
 
   const open = (server: PhoneMcpServer) => {
+    // The new page may have a button where the last change's toast stands.
+    dismissToast()
     setOpenedId(server.id)
     pager.open('server')
+  }
+  const askDiscard = (discard: () => void) => {
+    Keyboard.dismiss()
+    actions.ask({
+      title: t('files.filePreviewScreen.discardTitle', 'Discard changes?'),
+      message: t('files.filePreviewScreen.discardMessage', 'Unsaved edits will be lost.'),
+      confirmLabel: t('files.filePreviewScreen.discard', 'Discard'),
+      cancelLabel: t('automations.mobile.keepEditing', 'Keep editing'),
+      destructive: true,
+      onConfirm: discard
+    })
   }
   useBackClaim(() => {
     if (workspacesPager.page) {
@@ -180,7 +195,8 @@ export function MobileMcpServersScreen() {
       subtitle={hostName}
       banner={banner}
       refreshing={refreshing}
-      onRefresh={showList && online ? onRefresh : undefined}
+      onRefresh={showList ? onRefresh : undefined}
+      canRefresh={online}
       onBack={() => router.back()}
       fill={!showList}
     >
@@ -236,7 +252,11 @@ export function MobileMcpServersScreen() {
             banner={banner}
             actions={actions}
             onBack={pager.close}
-            onWorkspaces={() => workspacesPager.open('workspaces')}
+            onWorkspaces={() => {
+              dismissToast()
+              workspacesPager.open('workspaces')
+            }}
+            onFooterHeight={setFooterHeight}
             onSignIn={() => setSigningIn(opened)}
           />
         }
@@ -262,7 +282,11 @@ export function MobileMcpServersScreen() {
     <>
       <View style={styles.page}>
         <OptionPager pager={pager} fill main={list} page={pager.page ? serverPage : null} />
-        <TransientToast message={message} action={action} bottomInset={insets.bottom} />
+        <TransientToast
+          message={message}
+          action={action}
+          bottomInset={Math.max(footerHeight, insets.bottom)}
+        />
       </View>
       <BottomDrawerModalHost>
         <BottomDrawer
@@ -278,9 +302,10 @@ export function MobileMcpServersScreen() {
           dragContentToDismiss={false}
         >
           <View style={styles.sheet}>
-            <SheetPageScroll style={styles.sheet}>
+            <SheetPageScroll style={styles.scroll} inset={layout.groupInset}>
               <MobileMcpAddSheet
                 onUnsavedChange={setUnsaved}
+                onAskDiscard={askDiscard}
                 client={client}
                 hostName={hostName}
                 servers={servers}
@@ -330,6 +355,7 @@ export function MobileMcpServersScreen() {
           title={actions.confirm?.title ?? ''}
           message={actions.confirm?.message}
           confirmLabel={actions.confirm?.confirmLabel}
+          cancelLabel={actions.confirm?.cancelLabel}
           destructive={actions.confirm?.destructive}
           onCancel={actions.closeConfirm}
           onConfirm={() => {
@@ -345,5 +371,7 @@ export function MobileMcpServersScreen() {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.sheetSurface },
-  sheet: { flex: 1 }
+  // Out to the sheet's edges, so its pages slide the full width.
+  sheet: { flex: 1, marginHorizontal: -layout.groupInset },
+  scroll: { flex: 1 }
 }))
