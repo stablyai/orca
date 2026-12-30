@@ -138,6 +138,7 @@ async function openStartingClaudeSession(
       turn: keptTurn?.kind === 'turn' ? keptTurn.turn : null,
       tools: keptClaudeToolCalls(items),
       backgroundTasks,
+      ...(kept.workCarried ? { openTaskIds: new Set(kept.taskIds) } : {}),
       subagentLaunches
     })
     if (keptTurn?.kind === 'command') {
@@ -147,7 +148,17 @@ async function openStartingClaudeSession(
     const taskIds = kept.workCarried
       ? kept.taskIds
       : [...new Set([...kept.taskIds, ...backgroundTasks.map((row) => row.block.taskId)])]
-    restateKeptClaudeBackgroundTasks(session, taskIds, keptTurn !== null, subagentLaunches)
+    const ended = new Set(kept.endedTaskIds)
+    const endedCommands = backgroundTasks.flatMap(({ block }) =>
+      block.kind === 'command' && ended.has(block.taskId) ? [block.taskId] : []
+    )
+    restateKeptClaudeBackgroundTasks(
+      session,
+      taskIds,
+      keptTurn !== null,
+      subagentLaunches,
+      new Set(endedCommands)
+    )
     // Claude's own last word on its mode (Plan included) outranks what its launch reported.
     if (kept.confirmedMode !== undefined) {
       session.reportedOptions.reportedPermissionMode = kept.confirmedMode

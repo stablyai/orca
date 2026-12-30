@@ -57,8 +57,7 @@ export type ClaudeBackgroundTaskRowsDeps = {
 }
 
 export class ClaudeBackgroundTaskRows {
-  /** Read and seeded only by a kept agent's reattach (its saved rows), besides this class. */
-  readonly rows = new Map<string, ClaudeBackgroundTaskRow>()
+  private readonly rows = new Map<string, ClaudeBackgroundTaskRow>()
   private readonly writer: ClaudeBackgroundTaskRowWriter
   private readonly openTurn: ReturnType<typeof createClaudeBackgroundTaskTurnOpener>
   private readonly overflowTerminalRows: ClaudeOverflowTerminalRows
@@ -146,6 +145,7 @@ export class ClaudeBackgroundTaskRows {
           }
         }
       })
+      this.loseContact(this.taskInvocations.unlistedBy(message))
       return true
     }
     if (
@@ -210,6 +210,28 @@ export class ClaudeBackgroundTaskRows {
       refresh: (id) => this.write(id),
       maxRows: MAX_TASK_ROWS
     })
+  }
+
+  /** Saved rows of a kept agent. `openIds` is every task still open or just ended, when known. */
+  adoptKept(saved: readonly ClaudeBackgroundTaskRow[], openIds?: ReadonlySet<string>): void {
+    for (const row of saved) {
+      if (!this.rows.has(row.block.taskId)) {
+        this.rows.set(row.block.taskId, row)
+      }
+    }
+    if (openIds) {
+      this.loseContact([...this.rows.keys()].filter((id) => !openIds.has(id)))
+    }
+  }
+
+  /** Commands that ended without saying how; a late terminal frame still supplies the outcome. */
+  private loseContact(ids: readonly string[]): void {
+    for (const id of ids) {
+      const block = this.rows.get(id)?.block
+      if (block?.kind === 'command' && !isSettledBackgroundTaskState(block.state)) {
+        this.revise(id, { state: 'unverifiable' })
+      }
+    }
   }
 
   settleSession(): void {
@@ -294,7 +316,11 @@ export class ClaudeBackgroundTaskRows {
       return false
     }
     const row = this.rows.get(id)
-    if (row && isSettledBackgroundTaskState(row.block.state)) {
+    if (
+      row &&
+      isSettledBackgroundTaskState(row.block.state) &&
+      row.block.state !== 'unverifiable'
+    ) {
       return true
     }
     const patch = record(message.patch)

@@ -1,4 +1,4 @@
-// Roster changes, turn endings and spawn results cannot settle a child.
+// Turn endings and spawn results cannot settle a child; a roster change settles only a command it dropped.
 
 import { ClaudeTaskInvocations } from '../background-tasks/claude-task-invocations'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
@@ -80,6 +80,11 @@ export class ClaudeChildWorkDecoder {
       const known = { live: this.live, ended: this.ended, parentOf: this.taskInvocations.parentOf }
       for (const [id, task] of tf.claudeRosterStarts(message, known)) {
         this.started(id, task, true)
+      }
+      for (const id of this.taskInvocations.unlistedBy(message)) {
+        if (this.live.get(id)?.kind === 'command') {
+          this.end(id, undefined, {}, ownerOf)
+        }
       }
       return
     }

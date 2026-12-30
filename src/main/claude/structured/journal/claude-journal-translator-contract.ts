@@ -121,6 +121,8 @@ export type ClaudeJournalTranslator = {
     turn: ClaudeCurrentTurn | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
+    /** Every task still open or just ended, when the last app said so: another saved command is over. */
+    openTaskIds?: ReadonlySet<string>
     /** Each saved subagent's launching call, by its task id. */
     subagentLaunches: ReadonlyMap<string, string>
   }) => void
