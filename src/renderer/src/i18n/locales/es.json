@@ -26948,6 +26948,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Tu respuesta no llegó. Inténtalo de nuevo o cancela y vuelve a empezar."
+    },
     "googleCookieClear": {
       "signInKeyword": "inicio de sesión",
       "unavailable": "No disponible para este perfil en el host seleccionado.",
