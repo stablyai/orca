@@ -60,11 +60,11 @@ export function MobileNativeChatDeliveryNotice({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [sending, setSending] = useState(false)
-  const { onSendAgain } = notice
+  const { onSendAgain, onEdit } = notice
   const type = chatMetaType(fontScale)
   return (
     <View style={styles.row}>
-      <View style={styles.pill}>
+      <View style={styles.pill} accessibilityRole={notice.waiting ? undefined : 'alert'}>
         {notice.waiting ? (
           <Clock size={type.fontSize} color={colors.textMuted} />
         ) : (
@@ -83,6 +83,11 @@ export function MobileNativeChatDeliveryNotice({
           style={({ pressed }) => [styles.target, pressed && pressedStyle]}
         >
           <Text style={[styles.action, type]}>{t('chat.sharedHeld.sendAgain', 'Send again')}</Text>
+        </Pressable>
+      ) : null}
+      {onEdit ? (
+        <Pressable accessibilityRole="button" disabled={sending} hitSlop={8} onPress={onEdit}>
+          <Text style={[styles.action, type]}>{t('common.edit', 'Edit')}</Text>
         </Pressable>
       ) : null}
     </View>
