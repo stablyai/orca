@@ -155,7 +155,7 @@ it.each<[string, Partial<Parameters<typeof botGroupTurnBody>[0]>]>([
   ])
 })
 
-it('gives a member the start and end of a post too long for the room history, and says what is left out', () => {
+it('gives a member the start and end of a post too long for the room history', () => {
   const owner = { kind: 'owner' as const }
   const log = `@Scout what failed?\n${'"batch" ok\n'.repeat(4_000)}disk full`
   const context = fitBotGroupContext([
@@ -164,11 +164,11 @@ it('gives a member the start and end of a post too long for the room history, an
     { author: { kind: 'bot', id: 'scout', name: 'Scout' }, text: 'The disk.' }
   ])
   expect(context.length).toBeLessThanOrEqual(BOT_GROUP_CONTEXT_MAX)
+  expect(context.length).toBeGreaterThan(BOT_GROUP_CONTEXT_MAX - 10)
   expect(JSON.parse(context)).toEqual([
-    '[Orca: earlier messages left out]',
     {
       author: owner,
-      text: expect.stringMatching(/^@Scout what failed\?[^]*\[Orca: middle [^]*disk full$/)
+      text: expect.stringMatching(/^@Scout what failed\?[^]*…[^]*disk full$/)
     },
     { author: { kind: 'bot', id: 'scout', name: 'Scout' }, text: 'The disk.' }
   ])

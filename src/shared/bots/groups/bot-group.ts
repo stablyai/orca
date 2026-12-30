@@ -239,22 +239,20 @@ export function botGroupContext(
 /** The serialized room history a member turn quotes, at most. */
 export const BOT_GROUP_CONTEXT_MAX = 24_000
 
-const EARLIER_LEFT_OUT = JSON.stringify('[Orca: earlier messages left out]')
-const MIDDLE_LEFT_OUT = '\n[Orca: middle of this message left out]\n'
 /** A line cut shorter than this says too little to keep. */
 const SHORTENED_LINE_MIN = 200
 
 /** Room history lines serialized under the context budget, newest first: the first line past it loses
- *  its middle, and a note stands for the ones before. Never the last `kept` (lines a turn must see,
- *  such as the reply that handed it the turn). */
+ *  its middle and the ones before go. Never the last `kept` (lines a turn must see, such as the reply
+ *  that handed it the turn). */
 export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string {
   const whole = JSON.stringify(lines)
   if (whole.length <= BOT_GROUP_CONTEXT_MAX) {
     return whole
   }
   const tail: string[] = []
-  // Leave room for the opening bracket and the note, then count each line and its comma or bracket.
-  let room = BOT_GROUP_CONTEXT_MAX - EARLIER_LEFT_OUT.length - 2
+  // Count the opening bracket, then each line and its comma or closing bracket.
+  let room = BOT_GROUP_CONTEXT_MAX - 1
   let index = lines.length - 1
   for (; index >= 0; index--) {
     const encoded = JSON.stringify(lines[index]) ?? 'null'
@@ -267,16 +265,11 @@ export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string 
   const shortened = index >= 0 ? shortenedLine(lines[index], room - 1) : null
   if (shortened) {
     tail.push(shortened)
-    index--
-  }
-  // Kept lines may have used the note's room.
-  if (index >= 0 && room >= 0) {
-    tail.push(EARLIER_LEFT_OUT)
   }
   return `[${tail.toReversed().join(',')}]`
 }
 
-/** `line` serialized within `room`, its text's start and end around a note; null when little fits. */
+/** `line` serialized within `room`, its text's start and end around an ellipsis; null when little fits. */
 function shortenedLine(line: unknown, room: number): string | null {
   if (typeof line !== 'object' || !line || !('text' in line) || typeof line.text !== 'string') {
     return null
@@ -285,7 +278,7 @@ function shortenedLine(line: unknown, room: number): string | null {
   const cut = (length: number): string =>
     JSON.stringify({
       ...line,
-      text: `${sliceAtCodeUnitLimit(text, Math.floor(length / 2))}${MIDDLE_LEFT_OUT}${sliceTailAtCodeUnitLimit(text, Math.floor(length / 2))}`
+      text: `${sliceAtCodeUnitLimit(text, Math.floor(length / 2))}…${sliceTailAtCodeUnitLimit(text, Math.floor(length / 2))}`
     })
   // Color codes and quotes take several characters each when encoded, so look for the longest cut that fits.
   let fits = 0
