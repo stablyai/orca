@@ -3947,6 +3947,7 @@
           "codebuddyCredentialsInvalid": "CodeBuddy の認証情報ファイルが無効です",
           "codebuddyCredentialsUnreadable": "CodeBuddy の認証情報を読み取れません",
           "codebuddySessionExpiredHost": "CodeBuddy のセッションが期限切れです — Orca が動作しているコンピューターで codebuddy を実行してから、使用量を再取得してください。",
+          "codebuddySignInExpiredHost": "CodeBuddy のサインインの有効期限が切れました — Orca が動作しているコンピューターで codebuddy を実行して再度サインインしてから、使用量を再取得してください。",
           "codebuddySiteUnknown": "認識できない CodeBuddy サイトです — 使用量を取得しませんでした",
           "codebuddyNoUsageData": "CodeBuddy は使用量データを返しませんでした",
           "codebuddyUsageInvalidJson": "CodeBuddy の使用量レスポンスが有効な JSON ではありません",

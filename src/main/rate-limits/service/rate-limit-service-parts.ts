@@ -155,7 +155,7 @@ export function createRateLimitServiceParts(host: {
     isSharedLaneFetching: () => queue.isFetching
   })
   const inactiveCodex = new InactiveCodexUsage(shared)
-  const plan = new UsageRefreshPlan({ ...shared, antigravity, queue })
+  const plan = new UsageRefreshPlan({ ...shared, antigravity, codebuddy, queue })
   const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, codebuddy, queue, plan })
   setStoppedWslUsageReread((distro) => polling.rereadAfterWslStart(distro))
   const cursorSignIn = new CursorSignInRefresh({

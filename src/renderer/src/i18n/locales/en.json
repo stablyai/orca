@@ -5137,6 +5137,7 @@
           "codebuddyCredentialsInvalid": "CodeBuddy credentials file is invalid",
           "codebuddyCredentialsUnreadable": "Unable to read CodeBuddy credentials",
           "codebuddySessionExpiredHost": "CodeBuddy session expired — run codebuddy on the computer running Orca, then retry usage.",
+          "codebuddySignInExpiredHost": "CodeBuddy sign-in expired — run codebuddy on the computer running Orca, sign in again, then retry usage.",
           "codebuddySiteUnknown": "Unrecognized CodeBuddy site — usage was not queried",
           "codebuddyNoUsageData": "CodeBuddy did not return usage data",
           "codebuddyUsageInvalidJson": "CodeBuddy usage response was not valid JSON",

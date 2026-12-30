@@ -5118,6 +5118,7 @@
           "codebuddyCredentialsInvalid": "CodeBuddy 憑證檔無效",
           "codebuddyCredentialsUnreadable": "無法讀取 CodeBuddy 憑證",
           "codebuddySessionExpiredHost": "CodeBuddy 登入已過期 — 請在執行 Orca 的電腦上執行 codebuddy，然後重試用量查詢。",
+          "codebuddySignInExpiredHost": "CodeBuddy 登入已過期 — 請在執行 Orca 的電腦上執行 codebuddy 並重新登入，然後重試用量查詢。",
           "codebuddySiteUnknown": "無法識別的 CodeBuddy 站點 — 未查詢用量",
           "codebuddyNoUsageData": "CodeBuddy 未回傳用量資料",
           "codebuddyUsageInvalidJson": "CodeBuddy 用量回應不是有效的 JSON",

@@ -3966,6 +3966,7 @@
           "codebuddyCredentialsInvalid": "CodeBuddy 자격 증명 파일이 잘못되었습니다",
           "codebuddyCredentialsUnreadable": "CodeBuddy 자격 증명을 읽을 수 없습니다",
           "codebuddySessionExpiredHost": "CodeBuddy 세션이 만료되었습니다 — Orca가 실행되는 컴퓨터에서 codebuddy를 실행한 후 사용량을 다시 시도하세요.",
+          "codebuddySignInExpiredHost": "CodeBuddy 로그인이 만료되었습니다 — Orca가 실행되는 컴퓨터에서 codebuddy를 실행해 다시 로그인한 후 사용량을 다시 시도하세요.",
           "codebuddySiteUnknown": "인식할 수 없는 CodeBuddy 사이트입니다 — 사용량을 조회하지 않았습니다",
           "codebuddyNoUsageData": "CodeBuddy가 사용량 데이터를 반환하지 않았습니다",
           "codebuddyUsageInvalidJson": "CodeBuddy 사용량 응답이 유효한 JSON이 아닙니다",

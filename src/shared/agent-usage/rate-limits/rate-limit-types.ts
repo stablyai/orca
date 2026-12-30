@@ -322,7 +322,8 @@ export type RateLimitState = {
   inactiveAntigravityReads?: InactiveAntigravityRead[]
 }
 
-export type RuntimeTargetUsageProvider = 'claude' | 'codex'
+/** Rows a displayed usage roster names; CodeBuddy rides the desktop refresh list, not the paired one. */
+export type RuntimeTargetUsageProvider = 'claude' | 'codex' | 'codebuddy'
 
 /** A reading and the account it was taken for; null is the target's System default. */
 export type AttributedProviderUsage = {

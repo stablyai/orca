@@ -38,6 +38,7 @@ export class UsageRefreshPlan {
       claude: ClaudeUsageAccount
       codex: CodexUsageAccount
       antigravity: AntigravityUsage
+      codebuddy: { readonly isBusy: () => boolean }
       queue: { readonly isFetching: boolean; readonly threwAt: number }
     }
   ) {}
@@ -65,7 +66,7 @@ export class UsageRefreshPlan {
   }
 
   nextFailureRetryAt(now: number): number | null {
-    const { backoff, queue, antigravity } = this.deps
+    const { backoff, queue, antigravity, codebuddy } = this.deps
     return computeNextFailureRetryAt({
       now,
       fetchThrewAt: queue.threwAt,
@@ -74,6 +75,7 @@ export class UsageRefreshPlan {
       isRetryAfterActive,
       shouldSkipAutomatedFetch,
       isAntigravityLaneBusy: antigravity.lane.isBusy(),
+      isCodebuddyLaneBusy: codebuddy.isBusy(),
       isFetching: queue.isFetching,
       streaks: backoff.streaks,
       lastRetryAt: backoff.lastRetryAt

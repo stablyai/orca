@@ -5211,6 +5211,7 @@
           "codebuddyCredentialsInvalid": "Файл учётных данных CodeBuddy недействителен",
           "codebuddyCredentialsUnreadable": "Не удалось прочитать учётные данные CodeBuddy",
           "codebuddySessionExpiredHost": "Сессия CodeBuddy истекла — запустите codebuddy на компьютере с Orca, затем повторите запрос использования.",
+          "codebuddySignInExpiredHost": "Срок действия входа в CodeBuddy истёк — запустите codebuddy на компьютере с Orca, войдите снова, затем повторите запрос использования.",
           "codebuddySiteUnknown": "Нераспознанный сайт CodeBuddy — использование не запрашивалось",
           "codebuddyNoUsageData": "CodeBuddy не вернул данные об использовании",
           "codebuddyUsageInvalidJson": "Ответ использования CodeBuddy не является корректным JSON",

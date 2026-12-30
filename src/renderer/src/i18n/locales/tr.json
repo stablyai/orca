@@ -5147,6 +5147,7 @@
           "codebuddyCredentialsInvalid": "CodeBuddy kimlik bilgileri dosyası geçersiz",
           "codebuddyCredentialsUnreadable": "CodeBuddy kimlik bilgileri okunamadı",
           "codebuddySessionExpiredHost": "CodeBuddy oturumu süresi doldu — Orca'nın çalıştığı bilgisayarda codebuddy'yi çalıştırın ve kullanımı yeniden deneyin.",
+          "codebuddySignInExpiredHost": "CodeBuddy oturumunun süresi doldu — Orca’nın çalıştığı bilgisayarda codebuddy’yi çalıştırın, yeniden oturum açın ve kullanımı yeniden deneyin.",
           "codebuddySiteUnknown": "Tanınmayan CodeBuddy sitesi — kullanım sorgulanmadı",
           "codebuddyNoUsageData": "CodeBuddy kullanım verisi döndürmedi",
           "codebuddyUsageInvalidJson": "CodeBuddy kullanım yanıtı geçerli bir JSON değil",

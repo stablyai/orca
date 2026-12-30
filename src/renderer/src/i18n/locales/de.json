@@ -5119,6 +5119,7 @@
           "codebuddyCredentialsInvalid": "Die CodeBuddy-Credentials-Datei ist ungültig",
           "codebuddyCredentialsUnreadable": "CodeBuddy-Credentials konnten nicht gelesen werden",
           "codebuddySessionExpiredHost": "CodeBuddy-Sitzung abgelaufen — führen Sie codebuddy auf dem Computer aus, auf dem Orca läuft, und versuchen Sie es dann erneut.",
+          "codebuddySignInExpiredHost": "CodeBuddy-Anmeldung abgelaufen — führen Sie codebuddy auf dem Computer aus, auf dem Orca läuft, melden Sie sich erneut an und versuchen Sie es dann erneut.",
           "codebuddySiteUnknown": "Unbekannte CodeBuddy-Site — Nutzung nicht abgefragt",
           "codebuddyNoUsageData": "CodeBuddy hat keine Nutzungsdaten zurückgegeben",
           "codebuddyUsageInvalidJson": "Die CodeBuddy-Nutzungsantwort war kein gültiges JSON",

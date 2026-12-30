@@ -24,6 +24,11 @@ function expiredSessionMessage(): string {
   return 'CodeBuddy session expired — run codebuddy on the computer running Orca, then retry usage.'
 }
 
+// The CLI cannot renew this login; only a fresh sign-in recovers it.
+function expiredSignInMessage(): string {
+  return 'CodeBuddy sign-in expired — run codebuddy on the computer running Orca, sign in again, then retry usage.'
+}
+
 function authHeaders(
   accessToken: string,
   uid: string,
@@ -120,7 +125,7 @@ export async function fetchCodebuddyWithCredentials(
   const { accessToken, uid, domain, expiresAt, refreshExpiresAt } = read.credentials
   if (refreshExpiresAt !== null && refreshExpiresAt <= Date.now()) {
     // The CLI cannot renew this login either; only a fresh `codebuddy` sign-in recovers it.
-    return codebuddyReading('error', expiredSessionMessage(), {
+    return codebuddyReading('error', expiredSignInMessage(), {
       failureKind: 'stale-token',
       source: 'oauth',
       authProvenance: 'host'
@@ -151,7 +156,7 @@ export async function fetchCodebuddyWithCredentials(
       signal
     )
     if (isUnauthorized(summary.status)) {
-      return codebuddyReading('error', expiredSessionMessage(), {
+      return codebuddyReading('error', expiredSignInMessage(), {
         failureKind: 'stale-token',
         source: 'oauth',
         authProvenance: 'host'
@@ -193,7 +198,7 @@ export async function fetchCodebuddyWithCredentials(
       signal
     )
     if (isUnauthorized(enterprise.status)) {
-      return codebuddyReading('error', expiredSessionMessage(), {
+      return codebuddyReading('error', expiredSignInMessage(), {
         failureKind: 'stale-token',
         source: 'oauth',
         authProvenance: 'host'

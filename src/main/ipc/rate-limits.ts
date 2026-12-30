@@ -18,7 +18,13 @@ export async function refreshDesktopUsage(
   rateLimits: RateLimitService,
   displayedAccounts: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
-  const state = await withCodexUsageRetry(() => rateLimits.refresh(displayedAccounts))
+  // Only a refresh whose displayed list names CodeBuddy may retry a rejected CodeBuddy login;
+  // unrelated provider rows must not spend it.
+  const state = await withCodexUsageRetry(() =>
+    rateLimits.refresh(displayedAccounts, {
+      codebuddyExplicit: displayedAccounts.includes('codebuddy')
+    })
+  )
   // Displayed provider rows can have closed submenus. Claude and Codex read saved accounts on open.
   if (
     state.inactiveAntigravityReads?.length ||
@@ -94,7 +100,8 @@ export function registerRateLimitHandlers(
           const settings = getSettings()
           return {
             claude: getSelectedClaudeAccountIdForTarget(settings, target),
-            codex: getSelectedCodexAccountIdForTarget(settings, target)
+            codex: getSelectedCodexAccountIdForTarget(settings, target),
+            codebuddy: null
           }
         },
         explicit === true,

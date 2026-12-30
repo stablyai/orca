@@ -145,6 +145,12 @@ export const KNOWN_RATE_LIMIT_ERRORS_A: RateLimitKnownError[] = [
       'CodeBuddy session expired — run codebuddy on the computer running Orca, then retry usage.'
   },
   {
+    test: 'CodeBuddy sign-in expired — run codebuddy on the computer running Orca, sign in again, then retry usage.',
+    key: 'auto.lib.rateLimits.errors.codebuddySignInExpiredHost',
+    fallback:
+      'CodeBuddy sign-in expired — run codebuddy on the computer running Orca, sign in again, then retry usage.'
+  },
+  {
     test: 'Unrecognized CodeBuddy site — usage was not queried',
     key: 'auto.lib.rateLimits.errors.codebuddySiteUnknown',
     fallback: 'Unrecognized CodeBuddy site — usage was not queried'

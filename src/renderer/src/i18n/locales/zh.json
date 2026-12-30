@@ -3720,6 +3720,7 @@
           "codebuddyCredentialsInvalid": "CodeBuddy 凭据文件无效",
           "codebuddyCredentialsUnreadable": "无法读取 CodeBuddy 凭据",
           "codebuddySessionExpiredHost": "CodeBuddy 登录已过期 — 请在运行 Orca 的电脑上运行 codebuddy，然后重试用量查询。",
+          "codebuddySignInExpiredHost": "CodeBuddy 登录已过期 — 请在运行 Orca 的电脑上运行 codebuddy 并重新登录，然后重试用量查询。",
           "codebuddySiteUnknown": "无法识别的 CodeBuddy 站点 — 未查询用量",
           "codebuddyNoUsageData": "CodeBuddy 未返回用量数据",
           "codebuddyUsageInvalidJson": "CodeBuddy 用量响应不是有效的 JSON",

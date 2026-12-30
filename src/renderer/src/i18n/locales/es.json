@@ -4036,6 +4036,7 @@
           "codebuddyCredentialsInvalid": "El archivo de credenciales de CodeBuddy no es válido",
           "codebuddyCredentialsUnreadable": "No se pudieron leer las credenciales de CodeBuddy",
           "codebuddySessionExpiredHost": "La sesión de CodeBuddy ha expirado: ejecuta codebuddy en el equipo donde se ejecuta Orca y reintenta el uso.",
+          "codebuddySignInExpiredHost": "El inicio de sesión de CodeBuddy ha expirado: ejecuta codebuddy en el equipo donde se ejecuta Orca, vuelve a iniciar sesión y reintenta el uso.",
           "codebuddySiteUnknown": "Sitio de CodeBuddy no reconocido: no se consultó el uso",
           "codebuddyNoUsageData": "CodeBuddy no devolvió datos de uso",
           "codebuddyUsageInvalidJson": "La respuesta de uso de CodeBuddy no es un JSON válido",

@@ -4651,6 +4651,7 @@
           "codebuddyCredentialsInvalid": "Le fichier d'identifiants CodeBuddy est invalide",
           "codebuddyCredentialsUnreadable": "Impossible de lire les identifiants CodeBuddy",
           "codebuddySessionExpiredHost": "Session CodeBuddy expirée — lancez codebuddy sur l'ordinateur exécutant Orca, puis réessayez.",
+          "codebuddySignInExpiredHost": "Connexion CodeBuddy expirée — lancez codebuddy sur l'ordinateur exécutant Orca, reconnectez-vous, puis réessayez.",
           "codebuddySiteUnknown": "Site CodeBuddy non reconnu — utilisation non consultée",
           "codebuddyNoUsageData": "CodeBuddy n'a renvoyé aucune donnée d'utilisation",
           "codebuddyUsageInvalidJson": "La réponse d'utilisation CodeBuddy n'est pas un JSON valide",

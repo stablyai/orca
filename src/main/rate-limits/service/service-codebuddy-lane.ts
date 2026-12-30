@@ -44,6 +44,10 @@ export class CodebuddyLane {
     }
   ) {}
 
+  isBusy(): boolean {
+    return this.running !== null
+  }
+
   fetch(request: Request = 'poll'): Promise<void> {
     if (this.deps.isStopped()) {
       return Promise.resolve()
