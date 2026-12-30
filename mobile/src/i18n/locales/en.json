@@ -6251,7 +6251,9 @@
       "projectUnavailableOnHost": "This item's project isn't available on this host.",
       "searchFailed": "Search failed",
       "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating.",
-      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again."
+      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again.",
+      "noBase": "Couldn’t find the branch to start from. Pick another one and try again.",
+      "noGitAccess": "Your computer couldn’t sign in to this project’s Git server."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configured"
@@ -6261,7 +6263,7 @@
       "taskUnconfirmed": "Orca couldn’t confirm the task was sent. Check the workspace before sending it again.",
       "draftSaveFailed": "Couldn’t save draft changes. Check the workspace before sending again.",
       "draftKept": "Reopen New workspace to find your draft.",
-      "promptNeedsUpdate": "Update Orca on that computer to send a task at launch.",
+      "promptNeedsNewerOrca": "Starting with a task needs a newer version.",
       "taskNotSent": "The task wasn’t sent. Reopen New workspace to find your draft.",
       "newWorkspace": "New workspace",
       "messageBot": "Message {{name}}",
@@ -6308,8 +6310,7 @@
       "noProject": "No project",
       "noProjectNeedsNewerOrca": "Starting without a project needs a newer version.",
       "noProjectNeedsUpdate": "Update Orca",
-      "startWithoutProject": "Start without a project",
-      "updateForNoProject": "Update Orca on that computer to start without a project."
+      "startWithoutProject": "Start without a project"
     }
   },
   "tasks": {

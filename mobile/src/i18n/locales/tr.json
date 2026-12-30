@@ -3747,7 +3747,9 @@
       "projectUnavailableOnHost": "Bu öğenin projesi bu ana makinede kullanılamıyor.",
       "searchFailed": "Arama başarısız oldu",
       "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin.",
-      "jiraLinkFailed": "Bu Jira bağlantısı yüklenemedi. Alanı temizleyip bağlantıyı yeniden yapıştırın."
+      "jiraLinkFailed": "Bu Jira bağlantısı yüklenemedi. Alanı temizleyip bağlantıyı yeniden yapıştırın.",
+      "noBase": "Başlangıç dalı bulunamadı. Başka bir dal seçip yeniden deneyin.",
+      "noGitAccess": "Bilgisayarınız bu projenin Git sunucusunda oturum açamadı."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} ana makine yapılandırıldı"
@@ -3757,7 +3759,7 @@
       "taskUnconfirmed": "Orca görevin gönderildiğini doğrulayamadı. Yeniden göndermeden önce çalışma alanını kontrol edin.",
       "draftSaveFailed": "Taslak değişiklikleri kaydedilemedi. Yeniden göndermeden önce çalışma alanını kontrol edin.",
       "draftKept": "Taslağınızı bulmak için “Yeni çalışma alanı”nı yeniden açın.",
-      "promptNeedsUpdate": "Başlatırken görev göndermek için o bilgisayardaki Orca’yı güncelleyin.",
+      "promptNeedsNewerOrca": "Bir görevle başlamak için daha yeni bir sürüm gerekir.",
       "taskNotSent": "Görev gönderilmedi. Taslağınızı bulmak için “Yeni çalışma alanı”nı yeniden açın.",
       "newWorkspace": "Yeni çalışma alanı",
       "messageBot": "{{name}} için mesaj yazın",
@@ -3804,8 +3806,7 @@
       "noProject": "Proje yok",
       "noProjectNeedsNewerOrca": "Projesiz başlamak için daha yeni bir sürüm gerekir.",
       "noProjectNeedsUpdate": "Orca’yı güncelle",
-      "startWithoutProject": "Projesiz başla",
-      "updateForNoProject": "Projesiz başlamak için o bilgisayardaki Orca’yı güncelleyin."
+      "startWithoutProject": "Projesiz başla"
     }
   },
   "notifications": {

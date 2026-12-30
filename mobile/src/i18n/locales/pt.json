@@ -3911,7 +3911,9 @@
       "projectUnavailableOnHost": "O projeto deste item não está disponível neste host.",
       "searchFailed": "Falha na busca",
       "selectedAgentDisabled": "O agente selecionado está desativado. Escolha um agente ativado antes de criar.",
-      "jiraLinkFailed": "Não foi possível carregar este link do Jira. Limpe o campo e cole o link novamente."
+      "jiraLinkFailed": "Não foi possível carregar este link do Jira. Limpe o campo e cole o link novamente.",
+      "noBase": "Não foi possível encontrar o branch de partida. Escolha outro e tente novamente.",
+      "noGitAccess": "Seu computador não conseguiu entrar no servidor Git deste projeto."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configurados"
@@ -3921,7 +3923,7 @@
       "taskUnconfirmed": "O Orca não conseguiu confirmar o envio da tarefa. Verifique o espaço de trabalho antes de enviá-la novamente.",
       "draftSaveFailed": "Não foi possível salvar as alterações no rascunho. Confira o espaço de trabalho antes de reenviar.",
       "draftKept": "Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
-      "promptNeedsUpdate": "Atualize o Orca nesse computador para enviar uma tarefa ao iniciar.",
+      "promptNeedsNewerOrca": "Para começar com uma tarefa, é necessária uma versão mais recente.",
       "taskNotSent": "A tarefa não foi enviada. Abra “Novo espaço de trabalho” novamente para encontrar seu rascunho.",
       "newWorkspace": "Novo espaço de trabalho",
       "messageBot": "Envie mensagem para {{name}}",
@@ -3968,8 +3970,7 @@
       "noProject": "Sem projeto",
       "noProjectNeedsNewerOrca": "Para começar sem projeto, é necessária uma versão mais recente.",
       "noProjectNeedsUpdate": "Atualize o Orca",
-      "startWithoutProject": "Começar sem projeto",
-      "updateForNoProject": "Atualize o Orca nesse computador para começar sem projeto."
+      "startWithoutProject": "Começar sem projeto"
     }
   },
   "notifications": {

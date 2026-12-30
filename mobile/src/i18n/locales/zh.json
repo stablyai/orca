@@ -3743,7 +3743,9 @@
       "projectUnavailableOnHost": "此条目的项目在该主机上不可用。",
       "searchFailed": "搜索失败",
       "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。",
-      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。"
+      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。",
+      "noBase": "找不到起始分支。请选择其他分支后重试。",
+      "noGitAccess": "电脑无法登录此项目的 Git 服务器。"
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
@@ -3753,7 +3755,7 @@
       "taskUnconfirmed": "Orca 无法确认任务是否已发送。请先检查工作区，再决定是否重新发送。",
       "draftSaveFailed": "无法保存草稿更改。再次发送前请先检查工作区。",
       "draftKept": "重新打开“新建工作区”即可查看草稿。",
-      "promptNeedsUpdate": "请更新那台电脑上的 Orca，以便在启动时发送任务。",
+      "promptNeedsNewerOrca": "带任务直接开始需要更新的版本。",
       "taskNotSent": "任务未发送。重新打开“新建工作区”即可查看草稿。",
       "newWorkspace": "新建工作区",
       "messageBot": "给 {{name}} 发消息",
@@ -3800,8 +3802,7 @@
       "noProject": "没有项目",
       "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
       "noProjectNeedsUpdate": "请更新 Orca",
-      "startWithoutProject": "不选项目直接开始",
-      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
+      "startWithoutProject": "不选项目直接开始"
     }
   },
   "notifications": {
