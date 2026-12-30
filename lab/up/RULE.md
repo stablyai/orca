@@ -226,3 +226,10 @@ Run once. A runner or script fault is named and that round run once more; an old
 There is no comparison with an old build: a failure is reported as it is and compared before #89158 is blamed.
 
 Counted rounds: fresh 6901 to 6905 (Linux), 6911 to 6915 (Windows), 6921 to 6923 (Mac); idle 6906 and 6916. Round 6900 is a trial of this new script, not counted.
+
+Trial (52641062243), not counted: no session got as far as a new service, because the script was wrong about when a service starts and ends. Orca starts it with the
+first terminal, not with the app; and a service without a terminal ends with its app, so an update never finds an idle one waiting. Changed before any counted session:
+
+- fresh: the service is checked once the first terminals are open.
+- idle326, idle327: the old service has one terminal, is kept by this build, and then that terminal is closed. By the code Orca looks again every 5 minutes, so
+  BLOCKING is: within 7 minutes, without a new terminal, the old service isn't gone and this build's running. The rest is unchanged. Round 6900 tries it again.

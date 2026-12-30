@@ -1,5 +1,5 @@
 {
-  "note": "trial of the own service sessions, not counted",
+  "note": "second trial of the own service sessions, not counted",
   "jobs": [
     {
       "os": "ubuntu-24.04",

@@ -69,36 +69,52 @@ export async function ownService(round, kind) {
   try {
     if (kind !== 'fresh') {
       const old = kind === 'idle326' ? OLD : PREV
-      await step(`${old} runs a service without a live terminal`, async () => {
+      const X = await step(`${old} runs a service with one terminal`, async () => {
         L.install(old)
         await o.open()
         await sleep(3000)
         await clear(o)
-        const X = await make(o, 'a')
+        const t = await make(o, 'a')
         n.old = o.daemons()
         need(n.old.length === 1 && n.old[0].kind === 'node' && n.old[0].app === old, j(n.old))
-        await o.rpc('terminal.closeAll', { worktree: `id:${o.wt}` })
-        await until('no terminal', async () => !(await terms(o)).length && !alive(X.pid), 30000)
         need(!(await o.quit()).forced, 'the app did not quit')
+        return t
+      })
+      await step(
+        'this build opens with the old service, then its last terminal closes',
+        async () => {
+          L.install(NEW)
+          await o.open()
+          await sleep(3000)
+          await clear(o)
+          need(
+            (await askPid(o, X)) === X.pid && alive(n.old[0].pid),
+            'the old service was not kept'
+          )
+          await o.rpc('terminal.closeAll', { worktree: `id:${o.wt}` })
+          await until('no terminal', async () => !(await terms(o)).length && !alive(X.pid), 30000)
+          const t = Date.now()
+          n.service1 = await until('its own service', () => service(), 420000, 2000)
+          n.replacedAfterMs = Date.now() - t
+          need(!alive(n.old[0].pid), 'the old service still runs')
+          need(!(await terms(o)).length, 'a terminal was opened, so it was not by itself')
+          return [n.replacedAfterMs, n.service1]
+        }
+      )
+    } else {
+      await step('this build opens', async () => {
+        L.install(NEW)
+        await o.open()
         await sleep(3000)
-        need(alive(n.old[0].pid), 'the old service ended with its app, so there is none to replace')
-        return n.old
+        await clear(o)
       })
     }
-    await step(`${NEW} opens with its own Node service`, async () => {
-      L.install(NEW)
-      await o.open()
-      need(o.version === NEW, `version ${o.version}`)
-      n.service1 = await until('its own service', () => service(), 120000, 1000)
-      need(!n.old || !alive(n.old[0].pid), 'the old service still runs')
-      await sleep(3000)
-      await clear(o)
-      return n.service1
-    })
     await step('five terminals and a chat', async () => {
       for (const k of ['a', 'b', 's', 'p', 'h']) {
         T[k] = await make(o, k)
       }
+      need(o.version === NEW, `version ${o.version}`)
+      n.service1 ??= service()
       await send(o, T.a, `clear; ${cmd(node, gen, 'fixed', o.x)}`)
       const target = { kind: 'existing', worktree: `id:${o.wt}` }
       const prompt = { text: `hello from round ${id}`, delivery: 'submit' }
