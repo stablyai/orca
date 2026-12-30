@@ -446,6 +446,16 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     }
   )
 
+  it('rejects a stale URL its own terminal printed before a partial scan of another server', async () => {
+    watcher.reconcileWorkspaces(new Map([[worktreeId, [{ port: 4000, pid: 4001 }]]]))
+    watcher.ingest('pty-a', 'Local: https://old.test:3000\n', t0 + 10_000)
+    watcher.ingest('pty-b', 'Local: http://stale.test:3000\n', t0 + 20_000)
+    watcher.lookup(worktreeId, 3000, 5001, { terminalPtyId: 'pty-a', creationTimeMs: t0 + 9_000 })
+
+    setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(30) }])
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual([null])
+  })
+
   it('follows a new server whose banner arrived before the scan saw the new PID', async () => {
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
     watcher.ingest('pty-a', 'Local: https://old.test:3000\n', t0 + 10_000)
@@ -588,13 +598,23 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
       expect(lookup(5002)).toBe('https://app.test:3000')
     })
 
-    it('ends every terminal mention when the server from a partial scan restarts', () => {
-      watcher.ingest('pty-b', 'API_URL=http://localhost:3000\n', t0 + 10_000)
-      watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
-      expect(lookup(5001)).toBe('https://localhost:3000')
-      reconcile(5002)
-      expect(lookup(5002)).toBeUndefined()
-    })
+    it.each(['before', 'after'])(
+      'ends a mention printed %s a partial scan when its server restarts',
+      (order) => {
+        const mention = () =>
+          watcher.ingest('pty-b', 'API_URL=http://localhost:3000\n', t0 + 10_000)
+        if (order === 'before') {
+          mention()
+        }
+        watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
+        expect(lookup(5001)).toBe('https://localhost:3000')
+        if (order === 'after') {
+          mention()
+        }
+        reconcile(5002)
+        expect(lookup(5002)).toBeUndefined()
+      }
+    )
   })
 
   it('re-pins an SSH reprint to the new listener after a scan without a PID', () => {

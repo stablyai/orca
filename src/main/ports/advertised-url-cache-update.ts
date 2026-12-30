@@ -112,8 +112,11 @@ export class AdvertisedUrlCache {
       port = { candidates: new Map() }
       this.ports.set(key, port)
     }
-    // Without a known terminal, the PID may belong to the server this banner replaces.
-    if (port.lastListener?.ptyId !== undefined) {
+    const best = this.get(key)
+    const losesToOtherTerminal =
+      best !== undefined && best.ptyId !== entry.ptyId && !shouldReplace(best, entry)
+    // Without a known terminal, a winning banner may come from the server that replaces this listener.
+    if (port.lastListener?.ptyId !== undefined || losesToOtherTerminal) {
       rememberFirstListener(entry, port.lastListener)
     }
     const { candidates } = port
