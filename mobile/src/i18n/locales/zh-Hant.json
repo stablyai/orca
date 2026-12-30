@@ -3267,6 +3267,12 @@
       "activity": "活動",
       "sessions": "討論串"
     },
+    "tabBar": {
+      "workspaces": "工作區",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成品"
+    },
     "usage": {
       "active": "使用中",
       "connectDesktop": "請連線 {{desktop}}，才能查看代理程式帳戶用量。",
