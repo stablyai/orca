@@ -6,6 +6,7 @@ import { describeLoadError } from '../components/feedback/load-error-description
 import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
+import { MobileSessionOpeningBody } from './MobileSessionOpening'
 import { useLastSessionTabsAt } from './tabs/mobile-session-last-tabs'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useDesktopLinkPairingCopy } from '../components/host-connection/desktop-link-pairing-copy'
@@ -77,8 +78,8 @@ export function MobileSessionContentState({
   }
   if (connState !== 'connected') {
     return (
-      <MobileStateView
-        loading
+      <MobileSessionOpeningBody
+        connecting
         title={
           hostName
             ? t('session.contentState.connectingTo', 'Connecting to {{host}}…', { host: hostName })
@@ -103,7 +104,9 @@ export function MobileSessionContentState({
     )
   }
   if (loading) {
-    return <MobileStateView loading title={t('session.presentation.loadingTabs', 'Loading tabs')} />
+    return (
+      <MobileSessionOpeningBody title={t('session.presentation.loadingTabs', 'Loading tabs')} />
+    )
   }
   if (creating) {
     return <MobileStateView loading title={t('session.activeContent.creatingTab', 'Creating...')} />
