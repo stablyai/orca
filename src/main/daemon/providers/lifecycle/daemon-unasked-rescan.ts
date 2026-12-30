@@ -54,6 +54,10 @@ async function rescanOlderDaemons(): Promise<boolean> {
   if (found.length === 0) {
     return false
   }
+  if (!canReplace()) {
+    found.forEach((adapter) => adapter.dispose())
+    return false
+  }
   const router = new DaemonPtyRouter({
     current: routing.getCurrentDaemonAdapter(installed),
     legacy: [...routing.getLegacyDaemonAdapters(installed), ...found],
