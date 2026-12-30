@@ -26139,7 +26139,7 @@
         "hidden": "Orca больше не будет показывать строки с результатами CI"
       },
       "openedPullRequests": {
-        "one": "Создан пул-реквест {{name}}",
+        "one": "Создан {{name}}",
         "hide": "Не показывать созданные пул-реквесты",
         "hidden": "Orca больше не будет показывать созданные пул-реквесты",
         "many_one": "Создан {{count}} пул-реквест",
@@ -27515,7 +27515,7 @@
         "openedPullRequestsTitle": "Созданные пул-реквесты",
         "openedPullRequestsCopy": "Показывать пул-реквесты, открытые за каждый ход, с названиями и количеством строк.",
         "openedPullRequestsSearchPr": "PR",
-        "openedPullRequestsSearchCard": "карточка запроса на слияние",
+        "openedPullRequestsSearchCard": "карточка пул-реквеста",
         "ciResultLinesTitle": "Результаты CI",
         "ciResultLinesCopy": "Показывать результаты CI для пул-реквестов, которые агент открыл или в которые отправил изменения.",
         "ciResultLinesSearchChecks": "проверки",
