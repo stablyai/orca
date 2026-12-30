@@ -43,8 +43,7 @@ export async function discardSpareDocument(): Promise<void> {
   await spareModule()?.discardSpareDocument?.()
 }
 
-// The app is ready to be seen. Only a launch that started a page natively has a cover to lift; it answers
-// with where the user tapped a picture of Home meanwhile, in points.
+// Lifts the launch cover. Only a picture of Home can return a tap.
 export async function liftLaunchCover(): Promise<{ x: number; y: number } | null> {
   return (await spareModule()?.liftLaunchCover?.()) ?? null
 }

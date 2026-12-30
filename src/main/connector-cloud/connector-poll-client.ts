@@ -134,6 +134,14 @@ export class ConnectorPollClient {
     this.pollBackoff.requestForegroundHello()
   }
 
+  /** Says hello again although nothing changed here: what the cloud offers did. */
+  sayAgain(): void {
+    // After a hello in flight, which would otherwise mark this one as already said.
+    const forget = () => ((this.helloSaid = ''), null)
+    this.saying = this.saying.then(forget, forget)
+    this.sayChanged()
+  }
+
   /** Posts an agent's reply to its conversation's thread while this client runs. `observe` sees
    *  its requests, telling a reply that never left from one that may have posted. */
   reply(
