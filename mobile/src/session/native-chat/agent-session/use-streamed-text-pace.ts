@@ -7,13 +7,17 @@ const SLOW_STREAMED_TEXT_COALESCE_MS = 120
 const FRAME_MS = 16
 
 /** How long streamed text waits to merge: longer once drawing the last update took over a frame. */
-export function useStreamedTextPace(drawn: unknown): { applied: () => void; ms: () => number } {
+export function useStreamedTextPace(drawn: unknown): {
+  applied: (live: boolean) => void
+  ms: () => number
+} {
   const [pace] = useState(() => {
     let appliedAt: number | null = null
     let slow = false
     return {
-      applied: () => {
-        appliedAt = performance.now()
+      // An event can leave the chat as it was; what is drawn next is not timed from it.
+      applied: (live: boolean) => {
+        appliedAt = live ? performance.now() : null
       },
       committed: () => {
         if (appliedAt !== null) {

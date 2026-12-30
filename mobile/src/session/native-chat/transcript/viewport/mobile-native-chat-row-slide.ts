@@ -274,7 +274,12 @@ function createMobileNativeChatRowSlide(deps: {
         stop()
       }
       const slid = box !== null && scroller !== null && !busy && play(scroller, box)
-      glide.layout(scroller, marks, !slid && deps.isFollowing())
+      const following = deps.isFollowing()
+      if (busy && !following) {
+        // A sent message took over.
+        glide.stop()
+      }
+      glide.layout(scroller, marks, !slid && following)
     },
     still,
     touch: (down) => (down ? glide.hold() : glide.release()),

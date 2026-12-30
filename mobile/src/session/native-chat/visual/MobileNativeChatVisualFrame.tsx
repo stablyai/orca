@@ -42,14 +42,18 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
   const allowExternalOrigins = hasLocalImages === false
   const [loaded, setLoaded] = useState(false)
   const onLoad = useCallback(() => setLoaded(true), [])
-  const arrival = useMotionState({ opacity: loaded ? 1 : 0 }, FADE)
-  const Frame = scripted ? ScriptedVisualFrame : SealedVisualFrame
+  // A sealed frame loads only once its remote images have, and its text must not wait for them.
+  const arrival = useMotionState({ opacity: loaded || !scripted ? 1 : 0 }, FADE)
   return (
     <MotionView
       ref={arrival.ref}
       style={[mode === 'inline' ? styles.inline : styles.fullscreen, arrival.style]}
     >
-      <Frame {...{ html, allowExternalOrigins, title, onLoad }} />
+      {scripted ? (
+        <ScriptedVisualFrame {...{ html, allowExternalOrigins, title, onLoad }} />
+      ) : (
+        <SealedVisualFrame {...{ html, allowExternalOrigins, title }} />
+      )}
     </MotionView>
   )
 })
@@ -58,11 +62,15 @@ type VisualFrameProps = {
   html: string
   allowExternalOrigins: boolean
   title: string
-  onLoad: () => void
 }
 
 // The shell's frame document has its own opaque origin and policy, so author scripts never run under the page's.
-function ScriptedVisualFrame({ html, allowExternalOrigins, title, onLoad }: VisualFrameProps) {
+function ScriptedVisualFrame({
+  html,
+  allowExternalOrigins,
+  title,
+  onLoad
+}: VisualFrameProps & { onLoad: () => void }) {
   const colorScheme = useMobileColorScheme()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const loadedRef = useRef(false)
@@ -110,7 +118,7 @@ function ScriptedVisualFrame({ html, allowExternalOrigins, title, onLoad }: Visu
 }
 
 // srcdoc inherits the shell CSP, so older shells keep visuals static and sandboxed with an opaque origin.
-function SealedVisualFrame({ html, allowExternalOrigins, title, onLoad }: VisualFrameProps) {
+function SealedVisualFrame({ html, allowExternalOrigins, title }: VisualFrameProps) {
   const colorScheme = useMobileColorScheme()
   const document = useMemo(
     () =>
@@ -130,7 +138,6 @@ function SealedVisualFrame({ html, allowExternalOrigins, title, onLoad }: Visual
       srcDoc={document}
       referrerPolicy="no-referrer"
       style={IFRAME_STYLE}
-      onLoad={onLoad}
     />
   )
 }

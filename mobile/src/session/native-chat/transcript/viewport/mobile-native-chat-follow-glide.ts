@@ -186,7 +186,11 @@ export function createMobileNativeChatFollowGlide(): MobileNativeChatFollowGlide
         stop()
         return
       }
-      if (!before || !eases || document.hidden || readReduceMotion()) {
+      if (document.hidden || readReduceMotion()) {
+        stop()
+        return
+      }
+      if (!before || !eases) {
         return
       }
       const { box } = marks

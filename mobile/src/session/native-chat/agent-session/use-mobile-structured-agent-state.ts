@@ -118,6 +118,7 @@ export function useMobileStructuredAgentState(
       if (!sessionKey) {
         return
       }
+      textPace.applied(action.type === 'event')
       setSessionStates((current) => {
         const previous =
           current.get(sessionKey) ??
@@ -140,7 +141,7 @@ export function useMobileStructuredAgentState(
         return updated
       })
     },
-    [sessionKey]
+    [sessionKey, textPace]
   )
   useEffect(() => {
     supersede()
@@ -177,7 +178,6 @@ export function useMobileStructuredAgentState(
         : {}),
       applyRequests: apply,
       applyEvent: (event, options) => {
-        textPace.applied()
         apply({ type: 'event', event, ...options })
         promptSuggestionGate.onEvent(event)
         if (event.type !== 'end' && event.commandsChanged) {
