@@ -245,14 +245,16 @@ export function useThreadHistory(
     }
     return undefined
   }
-  useAutoDoneClosedThreads(
-    autoDoneOnTabClose,
+  useAutoDoneClosedThreads({
+    enabled: autoDoneOnTabClose,
     opened,
-    closed.records,
+    closedRecords: closed.records,
+    store,
+    sentTabs,
     ready,
     saving,
-    async (record) => (await setDone(`history:${record.key}`, true)) !== undefined
-  )
+    moveToDone: async (record) => (await setDone(`history:${record.key}`, true)) !== undefined
+  })
   function currentChoice(choice: SavedThread, before: SavedThread) {
     // An in-memory write can resolve before React has published the new snapshot.
     const open = opened.records.get(choice.boundPane ?? choice.pane)

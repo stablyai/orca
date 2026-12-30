@@ -1,9 +1,51 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  isOwnWorkspaceKey,
+  ownWorkspaceEntries
+} from '@/lib/workspace/ownership/own-workspace-entries'
 import { choiceRevision } from './snooze/snooze-history'
 import type { SavedThread } from './thread-record'
 
 const MAX_ATTEMPTS = 3
 const RETRY_DELAY_MS = 2000
+
+type OpenThreads = {
+  visible: ReadonlySet<string>
+  records: ReadonlyMap<string, SavedThread>
+}
+
+type ClosedRecords = { values(): Iterable<SavedThread> }
+
+export type AutoDoneTabsStore = {
+  tabsByWorktree: Record<string, readonly { id: string }[]>
+  activityTabs: Record<string, readonly { contentType: string; entityId: string }[]>
+  structuredTabs: readonly { entityId: string; worktreeId: string }[]
+}
+
+type TargetState = {
+  records: Map<string, RecordState>
+}
+
+type RecordState = {
+  revision: number
+  attempts: number
+  nextAttemptAt?: number
+  inFlight: boolean
+  ignored: boolean
+}
+
+type ProcessContext = {
+  opened: OpenThreads
+  openPanes: ReadonlySet<string>
+  saving: ReadonlySet<string>
+  now: number
+  mounted: { current: boolean }
+  onRetry: () => void
+  moveToDone: (record: SavedThread) => Promise<boolean>
+}
+
+const terminalTarget = (tabId: string) => `terminal:${tabId}`
+const chatTarget = (sessionId: string) => `chat:${sessionId}`
 
 function openPaneIds(records: ReadonlyMap<string, SavedThread>): Set<string> {
   const panes = new Set<string>()
@@ -14,163 +56,304 @@ function openPaneIds(records: ReadonlyMap<string, SavedThread>): Set<string> {
   return panes
 }
 
-/** A launch placeholder retires when the pane reports its session and never has a closed record. */
-function isLaunchPlaceholder(key: string): boolean {
-  try {
-    const parts: unknown = JSON.parse(key)
-    return Array.isArray(parts) && typeof parts[4] === 'string' && parts[4].startsWith('launch-')
-  } catch {
-    return false
+function tabIdOfPane(pane: string): string | null {
+  if (pane.startsWith('shell-') || pane.startsWith('launch-')) {
+    return pane.slice(pane.indexOf('-') + 1)
+  }
+  const separator = pane.lastIndexOf(':')
+  return separator > 0 ? pane.slice(0, separator) : null
+}
+
+/** Stable while a record's key migrates from a provisional pane to its reported session. */
+function recordStateKey(record: SavedThread): string {
+  return record.chat ? `chat:${record.chat}` : `pane:${record.pane}`
+}
+
+function targetKeysOfRecord(record: SavedThread): string[] {
+  if (record.chat) {
+    return [chatTarget(record.chat)]
+  }
+  const keys = new Set<string>()
+  for (const pane of [record.pane, record.boundPane]) {
+    const tabId = pane ? tabIdOfPane(pane) : null
+    if (tabId) {
+      keys.add(terminalTarget(tabId))
+    }
+  }
+  return [...keys]
+}
+
+function openTargets(store: AutoDoneTabsStore): { terminal: Set<string>; chat: Set<string> } {
+  const terminal = new Set<string>()
+  const chat = new Set<string>()
+  for (const [, tabs] of ownWorkspaceEntries(store.tabsByWorktree)) {
+    for (const tab of tabs) {
+      terminal.add(tab.id)
+    }
+  }
+  for (const [, tabs] of ownWorkspaceEntries(store.activityTabs)) {
+    for (const tab of tabs) {
+      if (tab.contentType === 'terminal') {
+        terminal.add(tab.entityId)
+      } else if (tab.contentType === 'agent-session') {
+        chat.add(tab.entityId)
+      }
+    }
+  }
+  for (const tab of store.structuredTabs) {
+    if (isOwnWorkspaceKey(tab.worktreeId)) {
+      chat.add(tab.entityId)
+    }
+  }
+  return { terminal, chat }
+}
+
+function newlyClosedTargets(
+  current: { terminal: ReadonlySet<string>; chat: ReadonlySet<string> },
+  prior: { terminal: ReadonlySet<string>; chat: ReadonlySet<string> },
+  sentTabs: ReadonlyMap<string, string>
+): Set<string> {
+  const closed = new Set<string>()
+  for (const tabId of prior.terminal) {
+    if (!current.terminal.has(tabId) && !sentTabs.has(tabId)) {
+      closed.add(terminalTarget(tabId))
+    }
+  }
+  for (const sessionId of prior.chat) {
+    if (!current.chat.has(sessionId)) {
+      closed.add(chatTarget(sessionId))
+    }
+  }
+  return closed
+}
+
+function registerTargets(
+  targets: Map<string, TargetState>,
+  closedTargets: ReadonlySet<string>,
+  candidates: readonly SavedThread[]
+) {
+  for (const targetKey of closedTargets) {
+    if (targets.has(targetKey)) {
+      continue
+    }
+    if (candidates.some((record) => targetKeysOfRecord(record).includes(targetKey))) {
+      targets.set(targetKey, { records: new Map() })
+    }
   }
 }
 
-type OpenThreads = {
-  visible: ReadonlySet<string>
-  records: ReadonlyMap<string, SavedThread>
+function ignoreRecord(
+  target: TargetState,
+  stateKey: string,
+  state: RecordState | undefined,
+  record: SavedThread
+) {
+  target.records.set(stateKey, {
+    revision: state?.revision ?? choiceRevision(record),
+    attempts: state?.attempts ?? 0,
+    inFlight: false,
+    ignored: true
+  })
 }
 
-type ClosedRecords = { values(): Iterable<SavedThread> }
-
-type Attempt = {
-  count: number
-  revision: number
-  retryOnTick?: number
+function isThreadOpen(context: ProcessContext, record: SavedThread): boolean {
+  return (
+    context.opened.visible.has(record.key) ||
+    context.openPanes.has(record.pane) ||
+    (!!record.boundPane && context.openPanes.has(record.boundPane))
+  )
 }
 
-/** Move threads to Done when the tab that held them closes, while the setting is on. */
-export function useAutoDoneClosedThreads(
-  enabled: boolean,
-  opened: OpenThreads,
-  closedRecords: ClosedRecords,
-  ready: boolean,
-  saving: ReadonlySet<string>,
+function attemptMove(
+  context: ProcessContext,
+  target: TargetState,
+  stateKey: string,
+  state: RecordState | undefined,
+  record: SavedThread
+) {
+  if (state?.ignored || state?.inFlight) {
+    return
+  }
+  if (record.done || record.archived || record.pendingClose || isThreadOpen(context, record)) {
+    ignoreRecord(target, stateKey, state, record)
+    return
+  }
+  const revision = choiceRevision(record)
+  if (state && state.revision !== revision) {
+    state.ignored = true
+    return
+  }
+  if (context.saving.has(record.key)) {
+    return
+  }
+  if (state?.nextAttemptAt !== undefined && context.now < state.nextAttemptAt) {
+    return
+  }
+  if (state && state.attempts >= MAX_ATTEMPTS) {
+    state.ignored = true
+    return
+  }
+  const next: RecordState = {
+    revision,
+    attempts: (state?.attempts ?? 0) + 1,
+    inFlight: true,
+    ignored: false
+  }
+  target.records.set(stateKey, next)
+  const settle = (accepted: boolean) => {
+    next.inFlight = false
+    if (accepted || next.attempts >= MAX_ATTEMPTS) {
+      next.ignored = true
+      return
+    }
+    next.nextAttemptAt = Date.now() + RETRY_DELAY_MS
+    if (context.mounted.current) {
+      context.onRetry()
+    }
+  }
+  void context
+    .moveToDone(record)
+    .then(settle)
+    .catch((error) => {
+      console.warn('Could not move thread to Done', error)
+      settle(false)
+    })
+}
+
+function processClosedRecords(
+  context: ProcessContext,
+  targets: Map<string, TargetState>,
+  closed: readonly SavedThread[],
+  seen: Set<string>
+) {
+  for (const [targetKey, target] of targets) {
+    for (const record of closed) {
+      if (!targetKeysOfRecord(record).includes(targetKey)) {
+        continue
+      }
+      const stateKey = recordStateKey(record)
+      seen.add(`${targetKey}\0${stateKey}`)
+      attemptMove(context, target, stateKey, target.records.get(stateKey), record)
+    }
+  }
+}
+
+function nextRetryDeadline(
+  targets: Map<string, TargetState>,
+  seen: ReadonlySet<string>,
+  now: number
+): number | undefined {
+  let deadline: number | undefined
+  for (const [targetKey, target] of targets) {
+    for (const [stateKey, state] of target.records) {
+      if (
+        state.ignored ||
+        state.inFlight ||
+        state.nextAttemptAt === undefined ||
+        state.nextAttemptAt <= now ||
+        !seen.has(`${targetKey}\0${stateKey}`)
+      ) {
+        continue
+      }
+      deadline =
+        deadline === undefined ? state.nextAttemptAt : Math.min(deadline, state.nextAttemptAt)
+    }
+  }
+  return deadline
+}
+
+type AutoDoneClosedThreadsArgs = {
+  enabled: boolean
+  opened: OpenThreads
+  closedRecords: ClosedRecords
+  store: AutoDoneTabsStore
+  sentTabs: ReadonlyMap<string, string>
+  ready: boolean
+  saving: ReadonlySet<string>
   moveToDone: (record: SavedThread) => Promise<boolean>
-): void {
-  const previouslyVisible = useRef<ReadonlySet<string>>(new Set())
-  const waiting = useRef<Set<string>>(new Set())
-  const attempts = useRef<Map<string, Attempt>>(new Map())
-  const retryTimer = useRef<number | undefined>(undefined)
+}
+
+/** Move threads to Done when their terminal or chat tab actually closes, while the setting is on. */
+export function useAutoDoneClosedThreads({
+  enabled,
+  opened,
+  closedRecords,
+  store,
+  sentTabs,
+  ready,
+  saving,
+  moveToDone
+}: AutoDoneClosedThreadsArgs): void {
+  const previousTerminal = useRef<ReadonlySet<string> | null>(null)
+  const previousChat = useRef<ReadonlySet<string> | null>(null)
+  const previousRecords = useRef<ReadonlyMap<string, SavedThread>>(new Map())
+  const targets = useRef(new Map<string, TargetState>())
   const mounted = useRef(true)
   const moveToDoneRef = useRef(moveToDone)
   const [retryTick, setRetryTick] = useState(0)
   useEffect(() => {
     moveToDoneRef.current = moveToDone
-  })
+  }, [moveToDone])
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
     }
   }, [])
-  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- the cleanup below clears the one retry timer retryLater re-arms.
   useEffect(() => {
-    const visible = opened.visible
-    const previous = previouslyVisible.current
-    previouslyVisible.current = visible
+    const current = openTargets(store)
+    const priorTerminal = previousTerminal.current
+    const priorChat = previousChat.current
+    const priorRecords = previousRecords.current
+    previousTerminal.current = current.terminal
+    previousChat.current = current.chat
+    previousRecords.current = opened.records
     if (!enabled) {
-      waiting.current = new Set()
-      attempts.current = new Map()
+      targets.current = new Map()
       return
     }
-    const pending = waiting.current
-    const tracked = attempts.current
-    for (const key of visible) {
-      pending.delete(key)
-      tracked.delete(key)
-    }
-    for (const key of previous) {
-      if (!visible.has(key)) {
-        pending.add(key)
-      }
-    }
-    if (!ready || pending.size === 0) {
+    if (!priorTerminal || !priorChat) {
       return
     }
-    const openPanes = openPaneIds(opened.records)
-    const closed = new Map<string, SavedThread>()
-    for (const record of closedRecords.values()) {
-      if (pending.has(record.key)) {
-        closed.set(record.key, record)
-      }
+    const closedTargets = newlyClosedTargets(
+      current,
+      { terminal: priorTerminal, chat: priorChat },
+      sentTabs
+    )
+    if (closedTargets.size === 0 && targets.current.size === 0) {
+      return
     }
-    const retryLater = () => {
-      if (!mounted.current || retryTimer.current !== undefined) {
-        return
-      }
-      retryTimer.current = window.setTimeout(() => {
-        retryTimer.current = undefined
-        setRetryTick((tick) => tick + 1)
-      }, RETRY_DELAY_MS)
+    const closed = [...closedRecords.values()]
+    registerTargets(targets.current, closedTargets, [...priorRecords.values(), ...closed])
+    if (!ready || targets.current.size === 0) {
+      return
     }
-    const retryOrStop = (key: string, attempt: Attempt | undefined) => {
-      if (!attempt || attempt.count >= MAX_ATTEMPTS) {
-        pending.delete(key)
-        tracked.delete(key)
-        return
-      }
-      if (!visible.has(key)) {
-        pending.add(key)
-      }
-      attempt.retryOnTick = retryTick + 1
-      retryLater()
+    const now = Date.now()
+    const seen = new Set<string>()
+    processClosedRecords(
+      {
+        opened,
+        openPanes: openPaneIds(opened.records),
+        saving,
+        now,
+        mounted,
+        onRetry: () => setRetryTick((tick) => tick + 1),
+        moveToDone: moveToDoneRef.current
+      },
+      targets.current,
+      closed,
+      seen
+    )
+    const nextDeadline = nextRetryDeadline(targets.current, seen, now)
+    if (nextDeadline === undefined) {
+      return
     }
-    for (const key of pending) {
-      const record = closed.get(key)
-      if (!record) {
-        if (isLaunchPlaceholder(key)) {
-          pending.delete(key)
-          tracked.delete(key)
-        }
-        continue
-      }
-      // A live pane can report a new session while its old record looks closed.
-      if (record.done || record.archived || record.pendingClose || openPanes.has(record.pane)) {
-        pending.delete(key)
-        tracked.delete(key)
-        continue
-      }
-      if (saving.has(record.key)) {
-        continue
-      }
-      const revision = choiceRevision(record)
-      const prior = tracked.get(key)
-      if (prior && prior.revision !== revision) {
-        pending.delete(key)
-        tracked.delete(key)
-        continue
-      }
-      if (prior && prior.retryOnTick !== undefined && retryTick < prior.retryOnTick) {
-        retryLater()
-        continue
-      }
-      if (prior && prior.count >= MAX_ATTEMPTS) {
-        pending.delete(key)
-        tracked.delete(key)
-        continue
-      }
-      const attempt: Attempt = { count: (prior?.count ?? 0) + 1, revision }
-      tracked.set(key, attempt)
-      pending.delete(key)
-      void moveToDoneRef
-        .current(record)
-        .then((accepted) => {
-          if (accepted) {
-            pending.delete(key)
-            tracked.delete(key)
-            return
-          }
-          retryOrStop(key, tracked.get(key))
-        })
-        .catch((error) => {
-          console.warn('Could not move thread to Done', error)
-          retryOrStop(key, tracked.get(key))
-        })
-    }
+    const timer = window.setTimeout(
+      () => setRetryTick((tick) => tick + 1),
+      Math.max(0, nextDeadline - now)
+    )
     return () => {
-      if (retryTimer.current !== undefined) {
-        window.clearTimeout(retryTimer.current)
-        retryTimer.current = undefined
-      }
+      window.clearTimeout(timer)
     }
-  }, [opened, closedRecords, enabled, ready, saving, retryTick])
+  }, [enabled, opened, closedRecords, store, sentTabs, ready, saving, retryTick])
 }
