@@ -1,5 +1,5 @@
 import { ChatMoveStepReply } from '#shared/rpc-contract/chat-move/chat-move-start'
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { useTranslate } from '@/i18n/use-translate'
@@ -55,6 +55,18 @@ async function readComputerName(target: RuntimeClientTarget): Promise<string> {
   return saved?.trim() || 'Orca'
 }
 
+async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSessionId: string) {
+  const params = { action: 'copy', sessionId, targetSessionId }
+  const { promise, resolve, reject } = Promise.withResolvers<unknown>()
+  const stream = await subscribeRuntimeRpc(target, 'chatMove.step', params, {
+    onEvent: (frame) => (frame === 'checking' ? undefined : resolve(frame)),
+    onClose: reject,
+    onError: reject
+  })
+  const reply = ChatMoveStepReply.parse(await promise.finally(() => stream.unsubscribe()))
+  return 'copyId' in reply ? reply.copyId : undefined
+}
+
 /** For a chat that went to another computer: takes the person there, or says why it can't. */
 export function useNativeChatMovedPlace({
   sessionId,
@@ -90,6 +102,7 @@ export function useNativeChatMovedPlace({
   const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
   // One pane can show another chat later, so what was tried counts only for its own place.
   const place = movedTo ? `${sessionId}:${movedTo.sessionId}` : ''
+  const openingCopy = useRef(false)
   const [copying, setCopying] = useState(false)
   const [followed, setFollowed] = useState<{ place: string; failed: boolean }>()
   const followedHere = followed?.place === place ? followed : undefined
@@ -209,31 +222,20 @@ export function useNativeChatMovedPlace({
   const unsure = run?.result?.state === 'locked' || run?.result?.state === 'failed'
   if (!moving && (unreachable || unsure)) {
     const copy = async () => {
-      if (!movedTo || copying) {
+      if (!movedTo || openingCopy.current) {
         return
       }
+      openingCopy.current = true
       setCopying(true)
       try {
-        const params = { action: 'copy', sessionId, targetSessionId: movedTo.sessionId }
-        const { promise, resolve } = Promise.withResolvers<string | null>()
-        const failed = () => resolve(null)
-        const stream = await subscribeRuntimeRpc(target, 'chatMove.step', params, {
-          onEvent: (frame) => {
-            if (frame !== 'checking') {
-              const reply = ChatMoveStepReply.safeParse(frame).data
-              resolve(reply && 'copyId' in reply ? reply.copyId : null)
-            }
-          },
-          onClose: failed,
-          onError: failed
-        })
-        const id = await promise.finally(() => stream.unsubscribe())
-        if (!id || !(await followMovedChat({ sessionId, tabId }, { sessionId: id, target }))) {
+        const id = await copyChat(target, sessionId, movedTo.sessionId)
+        if (!id || !(await followMovedChat({ sessionId }, { sessionId: id, target }))) {
           showChatOpenUnavailable()
         }
       } catch {
         showChatOpenUnavailable()
       }
+      openingCopy.current = false
       setCopying(false)
     }
     return say(

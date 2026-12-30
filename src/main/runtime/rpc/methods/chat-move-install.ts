@@ -51,6 +51,7 @@ export async function copyLockedChat(
       await rename(chatMovePath(root, file, 'out'), chatMovePath(root, file, 'in'))
       signal.throwIfAborted()
       const mode = structuredAgentSessionImmediatePermission(host.deps, record)
+      const options = readAgentSessionExecutionOptions(record.options)
       const params = {
         ...move,
         targetSessionId: id,
@@ -59,10 +60,7 @@ export async function copyLockedChat(
         agent: record.provider,
         name: record.conversationName,
         worktree: `id:${record.location.workspaceId}`,
-        options: {
-          ...readAgentSessionExecutionOptions(record.options),
-          ...(mode && { permissionMode: mode })
-        }
+        options: mode ? { ...options, permissionMode: mode } : (options ?? undefined)
       }
       const result = await installChat(ctx, host, params, true)
       if (!result.ok) {
@@ -99,11 +97,8 @@ export async function installChat(
     atRest: true,
     userConversationName: name
   })
-  prepared.attachParams.move = {
-    file,
-    localCopy,
-    movedFrom: { installationId, sessionId, label, cut }
-  }
+  const movedFrom = { installationId, sessionId, label, cut }
+  prepared.attachParams.move = { file, localCopy, movedFrom }
   return commitStructuredAgentSessionCreate({
     runtime,
     caller,

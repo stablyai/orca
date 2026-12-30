@@ -13,7 +13,7 @@ const quiet = {
 /** Opens the chat where it goes on, with the unsent draft, and closes the copy's tab.
  *  False when it can't be opened; the copy then says so itself. */
 export async function followMovedChat(
-  from: { sessionId: string; tabId: string },
+  from: { sessionId: string; tabId?: string },
   to: { sessionId: string; target: RuntimeClientTarget }
 ): Promise<boolean> {
   const [{ openDesktopStructuredSession }, { moveChatDraft }] = await Promise.all([
@@ -43,6 +43,8 @@ export async function followMovedChat(
     },
     structuredAgentSessionDraftScopeKey(from.sessionId)
   )
-  useAppStore.getState().closeUnifiedTab(from.tabId, { recordInteraction: false })
+  if (from.tabId) {
+    useAppStore.getState().closeUnifiedTab(from.tabId, { recordInteraction: false })
+  }
   return true
 }
