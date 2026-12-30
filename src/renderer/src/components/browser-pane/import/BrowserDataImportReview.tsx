@@ -441,7 +441,9 @@ export function BrowserDataImportReview(props: ReviewProps) {
             })
           }}
         >
-          {preparing && <LoadingSpinner className="size-3.5" />}
+          {(preparing || (pending && selected.extensions)) && (
+            <LoadingSpinner className="size-3.5" />
+          )}
           {t('browser.import.submit', 'Import')}
         </Button>
       </DialogFooter>

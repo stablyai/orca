@@ -213,10 +213,10 @@ export function useBrowserImportPreview(
         setPreview({
           ...preview,
           needsExtensionNames: false,
-          extensions: preview.extensions?.map(({ id, name }) => ({
-            id,
-            name: names.get(id) ?? name
-          }))
+          extensions: preview.extensions?.map(({ id, name }) => {
+            const label = names.get(id) ?? name
+            return { id, name: /^__MSG_.+__$/.test(label) ? id : label }
+          })
         })
       })
   }, [api, browserFamily, profileDirectory, loadingNames, preview])

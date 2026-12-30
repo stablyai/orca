@@ -61,15 +61,21 @@ function settledStamp(path: string): string | null {
 }
 
 // Keep the three most recent folder snapshots in the worker until selected or idle teardown.
-const folderPreviews = new Map<string, Extract<BrowserHistorySqliteReadResult, { status: 'ok' }>>()
+const folderPreviews = new Map<
+  string,
+  { result: Extract<BrowserHistorySqliteReadResult, { status: 'ok' }>; startedAt: number }
+>()
 
-function readFolderHistory(request: BrowserHistoryRequest): BrowserHistorySqliteReadResult {
+function readFolderHistory(
+  request: BrowserHistoryRequest,
+  startedAt: number
+): BrowserHistorySqliteReadResult {
   const { dbPath, format, fileIdentity, scope } = request
   const key = JSON.stringify([scope?.rendererId, scope?.folderId, dbPath, format, fileIdentity])
   const cached = folderPreviews.get(key)
   folderPreviews.delete(key)
   if (scope?.purpose === 'import' && cached) {
-    return cached
+    return cached.result
   }
   const result = readBrowserHistorySqlite(dbPath, format, fileIdentity)
   if (scope?.purpose === 'preview' && result.status === 'ok' && result.entries.length) {
@@ -77,7 +83,7 @@ function readFolderHistory(request: BrowserHistoryRequest): BrowserHistorySqlite
     if (folderPreviews.size >= 3 && oldest) {
       folderPreviews.delete(oldest)
     }
-    folderPreviews.set(key, result)
+    folderPreviews.set(key, { result, startedAt })
   }
   return result
 }
@@ -88,15 +94,19 @@ export function readHistoryForImport(
   const prior = lastPreview
   lastPreview = undefined
   const { dbPath, format, fileIdentity, scope } = request
-  if (fileIdentity && scope?.folderId) {
-    return readFolderHistory(request)
+  const startedAt = Date.now()
+  for (const [key, preview] of folderPreviews) {
+    if (startedAt < preview.startedAt || startedAt - preview.startedAt >= 30_000) {
+      folderPreviews.delete(key)
+    }
   }
-  folderPreviews.clear()
+  if (fileIdentity && scope?.folderId) {
+    return readFolderHistory(request, startedAt)
+  }
   if (!scope || fileIdentity) {
     return readBrowserHistorySqlite(dbPath, format, fileIdentity)
   }
 
-  const startedAt = Date.now()
   const key = JSON.stringify([scope.rendererId, dbPath, format])
   if (scope.purpose === 'import') {
     if (

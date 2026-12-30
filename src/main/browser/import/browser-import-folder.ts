@@ -197,8 +197,8 @@ export async function previewImportFolder(
       return pending.task
     }
     const preview = await pending.task
-    if (preview.issue === 'expired') {
-      return expired
+    if (!preview.historyCount) {
+      return preview
     }
     return previewImportFolder(owner, id)
   }
