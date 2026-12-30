@@ -84,7 +84,7 @@ const dialogContentVariants = cva('', {
       default: '',
       compact: 'gap-3.5 p-4',
       // Each step supplies its own header, scrolling body and footer.
-      step: 'block gap-0 overflow-hidden bg-popover p-0 tracking-normal text-popover-foreground',
+      step: 'flex max-h-[calc(100dvh-3rem)] flex-col gap-0 overflow-hidden bg-popover p-0 tracking-normal text-popover-foreground',
       responsive: '[@media(max-height:460px)]:gap-2 [@media(max-height:460px)]:p-3'
     },
     surface: {

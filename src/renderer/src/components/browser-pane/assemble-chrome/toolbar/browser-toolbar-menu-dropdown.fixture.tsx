@@ -6,7 +6,11 @@ import { BrowserToolbarMenuDropdown } from './browser-toolbar-menu-dropdown'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type { DetectedImportBrowser } from '@/lib/browser/cookies/browser-data-import-model'
-import { chrome, SEEDED_BROWSERS, setupImportExample } from '../../import/browser-import-fixtures'
+import {
+  chrome,
+  SEEDED_BROWSERS,
+  setupImportExample
+} from '@/components/browser-pane/import/browser-import-fixtures'
 
 const noop = (): void => {}
 const LOCAL_PAGE_ROUTE = { kind: 'local' } satisfies BrowserPageCookieImportRoute
