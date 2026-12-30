@@ -12,6 +12,7 @@ import { prepareNodeStandbyCopy } from '../daemon/executable-host/macos/macos-da
 import { findReadyMacDaemonJitCopy } from '../daemon/executable-host/macos/macos-daemon-jit-copy'
 import {
   installMacDaemonJitCopy,
+  keptMacDaemonJitFolder,
   removeUnusedMacDaemonJitCopies
 } from '../daemon/executable-host/macos/macos-daemon-jit-install'
 import { releaseAssetPolicyChannelForAppVersion } from '../remote-policies/release-asset-policy-live-update'
@@ -23,6 +24,12 @@ import {
   removeDaemonJitRuntime,
   type DaemonJitInstallOptions
 } from './daemon-jit-download'
+import {
+  countUnfinishedCheck,
+  forgetKeptDownload,
+  keptDownloadIn,
+  type KeptDownload
+} from './daemon-jit-unfinished-check'
 
 type StoreOptions = { userDataPath: string; appVersion: string }
 
@@ -51,6 +58,22 @@ export function installDaemonJitVersion(
         installPath: daemonJitInstallPath(userDataPath, options.appVersion)
       })
 }
+
+const keptDaemonJit = (userDataPath: string, version: string): KeptDownload =>
+  keptDownloadIn(keptMacDaemonJitFolder(getMacDaemonBundleRoot(userDataPath)), version)
+
+export const countUnfinishedDaemonJitCheck = (
+  userDataPath: string,
+  version: string
+): Promise<number> => countUnfinishedCheck(keptDaemonJit(userDataPath, version))
+
+export const hasUnfinishedDaemonJitCheck = (
+  userDataPath: string,
+  version: string
+): Promise<boolean> => isPresent(keptDaemonJit(userDataPath, version).checksPath)
+
+export const forgetKeptDaemonJit = (userDataPath: string, version: string): Promise<void> =>
+  forgetKeptDownload(keptDaemonJit(userDataPath, version))
 
 /** Elsewhere the fallback runs from the app itself and needs no copy. */
 export async function prepareDaemonJitFallback(

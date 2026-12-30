@@ -25,6 +25,7 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
+import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
@@ -270,6 +271,11 @@ function FileExplorerRowActions({
               filePath: node.path,
               relativePath: fileExplorerNodeTabRelativePath(node),
               worktreeId: activeWorktreeId,
+              // Why never undefined: that would read the file from the default host.
+              runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
+                useAppStore.getState(),
+                activeWorktreeId
+              ),
               language: 'markdown'
             })
           }
