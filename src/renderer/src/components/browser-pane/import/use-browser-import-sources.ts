@@ -88,9 +88,23 @@ function useInstalledSources(
   }
 }
 
+function importRoute({ pageRoute, destinationRoute }: BrowserDataImportDialogProps) {
+  return pageRoute && pageRoute.kind !== 'local' ? pageRoute : destinationRoute
+}
+
+// Different hosts commonly share the same profile id. Changing a display label is harmless.
+export function browserImportTargetKey(props: BrowserDataImportDialogProps): string {
+  const route = importRoute(props)
+  if (!route || route.kind === 'local') {
+    return JSON.stringify([props.profileId, 'local'])
+  }
+  const host = route.kind === 'ssh' ? route.sshTargetId : route.environmentId
+  const page = route.kind === 'client-host' ? route.browserPageId : null
+  return JSON.stringify([props.profileId, route.kind, host, page])
+}
+
 export function useBrowserImportSources(props: BrowserDataImportDialogProps) {
-  const { pageRoute, destinationRoute } = props
-  const route = pageRoute && pageRoute.kind !== 'local' ? pageRoute : destinationRoute
+  const route = importRoute(props)
   const cookiesOnlyRemote = route?.kind === 'client-host' || route?.kind === 'remote-runtime'
   const sshTargetId = route?.kind === 'ssh' ? route.sshTargetId : undefined
   const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null

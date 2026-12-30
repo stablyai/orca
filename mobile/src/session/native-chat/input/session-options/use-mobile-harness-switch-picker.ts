@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { listedModelDescribing } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
@@ -7,6 +7,7 @@ import {
   agentPickerModels
 } from '../../../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
+  ModelListDemand,
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
@@ -40,6 +41,8 @@ export type MobileHarnessSwitchPickerData = {
   targetDescriptors: SessionOptionDescriptor[]
   targetModelLabel?: string
   setTargetOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+  /** Reads the picked agent's lists again. */
+  demandTargetCatalog: (demand?: ModelListDemand) => void
 }
 
 export function harnessSwitchTargetWorktree(worktreeId: string): string | undefined {
@@ -90,11 +93,21 @@ export function buildTargetSwitchPatch(args: {
     options[descriptorId] = typeof value === 'boolean' ? String(value) : value
   }
   const activeId = options.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
+  const listed = activeId ? listedModelDescribing(models, undefined, activeId) : undefined
+  // An omitted tier inherits the CLI's Fast default even when this model shows Standard.
+  if (
+    pending.agent === 'codex' &&
+    descriptorId === 'model' &&
+    !options.serviceTier &&
+    !options.fastMode &&
+    listed?.serviceTiers?.length &&
+    !listed.defaultFastMode &&
+    models.some((row) => row.defaultFastMode)
+  ) {
+    options.serviceTier = 'default'
+  }
   const keep = descriptorId === 'model' ? undefined : harnessSwitch
-  const modelLabel =
-    keep?.pickedModelLabel ??
-    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined) ??
-    keep?.targetModelLabel
+  const modelLabel = keep?.pickedModelLabel ?? listed?.label ?? keep?.targetModelLabel
   return { agent: pending.agent, options, ...(modelLabel && { modelLabel }) }
 }
 
@@ -173,11 +186,13 @@ export function useMobileHarnessSwitchPicker(args: {
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent
       ? pendingSwitch.agent
       : null
+  const [demand, demandTargetCatalog] = useState<ModelListDemand>()
   const host = useHostTargetModelChoices(client, connected, {
     agent: targetAgent,
     worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
     pickedModel: pendingSwitch?.model,
+    demand,
     // A model-less Codex switch uses the CLI default, not the new-chat seed.
     catalogOnly: targetAgent === 'codex',
     supportsEffortDiscovery:
@@ -213,7 +228,8 @@ export function useMobileHarnessSwitchPicker(args: {
       retryInventory,
       targetDescriptors,
       targetModelLabel,
-      setTargetOption
+      setTargetOption,
+      demandTargetCatalog
     }),
     [agents, inventoryFailed, retryInventory, setTargetOption, targetDescriptors, targetModelLabel]
   )

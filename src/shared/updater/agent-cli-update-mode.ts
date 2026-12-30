@@ -135,6 +135,7 @@ export function agentCliUpdateSettingsForMode(mode: AgentCliUpdateMode) {
 
 export type AgentCliAutoUpdateState = { agent: 'claude' | 'codex' | 'opencode2' } & (
   | { status: 'idle' }
-  | { status: 'running' | 'succeeded'; targetVersion: string }
+  /** `version` is the one read after it succeeded. */
+  | { status: 'running' | 'succeeded'; targetVersion: string; version?: string }
   | { status: 'failed'; targetVersion: string; detail: string }
 )
