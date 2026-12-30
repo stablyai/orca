@@ -6,18 +6,21 @@ type LoadErrorDescription = {
   details: string | null
 }
 
+const LONGEST = 160
 const TRANSPORT_FAILURE =
   /\bE(CONNRESET|CONNREFUSED|TIMEDOUT|PIPE|NOTFOUND|HOSTUNREACH)\b|socket|connection (closed|lost|reset)|timed out|^not connected\b/i
+// RPC codes and method names ("Unknown method: git.history").
+const PROTOCOL_TEXT =
+  /\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+ failed\b|\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/
+// An absolute path, but not one in a link; the last group is its own name.
+const ABSOLUTE_PATH = /(^|[\s'"(`])(?:(?:\/[^\s/'"]+)+\/|[A-Z]:\\(?:[^\s\\'"]+\\)*)([^\s/\\'"]*)/
 // Text for a log, not a sentence a person can act on.
 const RAW_TEXT = [
   // Stack frames, Node tags and system errors ("EACCES: …").
   /\n|\bat \S+ \(|\(node:|^E[A-Z]{3,}\b/,
   /^(fatal|error):/i,
-  // RPC codes and method names ("Unknown method: git.history").
-  /\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+ failed\b/,
-  /\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/,
-  // Absolute paths, but not the ones in a link.
-  /(^|[\s'"(`])(\/[^\s/'"]+){2,}|\b[A-Z]:\\/
+  PROTOCOL_TEXT,
+  ABSOLUTE_PATH
 ]
 
 function systemErrorMessage(code: string | undefined, t: Translate): string | null {
@@ -37,15 +40,39 @@ function systemErrorMessage(code: string | undefined, t: Translate): string | nu
   }
 }
 
+const rawText = (error: unknown): string =>
+  (error instanceof Error ? error.message : typeof error === 'string' ? error : '').trim()
+const isRaw = (raw: string, longest: number): boolean =>
+  raw.length > longest || RAW_TEXT.some((pattern) => pattern.test(raw))
+const systemErrorOf = (raw: string, t: Translate): string | null =>
+  systemErrorMessage(/^E[A-Z]+\b/.exec(raw)?.[0], t)
+
+/**
+ * One line for a toast or a row, which has no room for Details. An error without plain words keeps its own first
+ * line, less its code and full paths, so the reason isn't lost.
+ */
+export function loadErrorLine(error: unknown, t: Translate): string {
+  const raw = rawText(error)
+  const known = systemErrorOf(raw, t)
+  if (known || !isRaw(raw, LONGEST) || TRANSPORT_FAILURE.test(raw) || PROTOCOL_TEXT.test(raw)) {
+    return known ?? describeLoadError(error, t).message
+  }
+  const line = raw
+    .split('\n', 1)[0]!
+    .replace(/^(?:fatal|error|E[A-Z]+):\s*/i, '')
+    // Node's trailing system call: ", open '/a/b'".
+    .replace(/, [a-z]+ '.*$/, '')
+    .replace(new RegExp(ABSOLUTE_PATH, 'g'), '$1$2')
+  return `${line.charAt(0).toUpperCase()}${line.slice(1, LONGEST)}`
+}
+
 /** Turns a load failure into one translated sentence, keeping raw text for Details. */
 export function describeLoadError(
   error: unknown,
   t: Translate,
-  longest = 160
+  longest = LONGEST
 ): LoadErrorDescription {
-  const raw = (
-    error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-  ).trim()
+  const raw = rawText(error)
   const generic = t('common.loadError.generic', 'Something went wrong. Try again.')
   if (!raw) {
     return { message: generic, details: null }
@@ -56,9 +83,8 @@ export function describeLoadError(
       details: raw
     }
   }
-  if (raw.length > longest || RAW_TEXT.some((pattern) => pattern.test(raw))) {
-    const code = /^E[A-Z]+\b/.exec(raw)?.[0]
-    return { message: systemErrorMessage(code, t) ?? generic, details: raw }
+  if (isRaw(raw, longest)) {
+    return { message: systemErrorOf(raw, t) ?? generic, details: raw }
   }
   return { message: raw, details: null }
 }

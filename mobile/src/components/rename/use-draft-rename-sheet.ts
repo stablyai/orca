@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ClockFading, CloudOff } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { describeLoadError } from '../feedback/load-error-description'
+import { loadErrorLine } from '../feedback/load-error-description'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { isHostRouteUnreachableError, type HostMutationPhase } from '../../query/host-mutation'
 import { readHostMutationDraft, setHostMutationDraft } from '../../query/host-mutation-drafts'
@@ -145,7 +145,7 @@ export function useDraftRenameSheet({
         : failureMessage(
             isHostRouteUnreachableError(failure)
               ? t('hostMutation.serverUnreachable', "Its server can't be reached.")
-              : describeLoadError(failure, t).message
+              : loadErrorLine(failure, t)
           )
       if (failed) {
         triggerError()

@@ -381,6 +381,7 @@ export function MobileAccountsScreen() {
             connState={connState}
             hostName={hostName}
             error={error}
+            refreshing={refreshing}
             onRetry={() => void refresh()}
           />
         ) : (

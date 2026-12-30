@@ -12,6 +12,7 @@ import {
   RouteBackActiveContext,
   RouteShownContext
 } from '../../navigation/route-shown'
+import { redialClient } from './connection-retry-action'
 import type { ConnectionState } from './connection-state'
 import { PageClientContext } from './page-client-context.web'
 import type { HostProfile } from '../../host-catalog/host-profile'
@@ -48,7 +49,7 @@ export function RpcClientProvider({
       release: () => {},
       releaseAndCloseIfUnused: () => {},
       closeIfUnused: () => {},
-      forceReconnect: async () => client.notifyForeground('app-resume'),
+      forceReconnect: async () => redialClient(client),
       redialsRefused: false,
       refreshHostClient: () => {},
       forgetHostClient: () => {},
