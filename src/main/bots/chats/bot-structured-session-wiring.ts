@@ -8,6 +8,7 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from '../hosts/paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
+import { ensureBotTempFolder, tryBotTempRoot } from '../temp-files/bot-temp-folder'
 import { createBotContextClearedHook } from '../workspaces/bot-home-clear'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
 import type { NewChatPermissionSettings } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -121,6 +122,7 @@ export function botStructuredSessionWiring(
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
     | 'resolveSessionOwnSkills'
+    | 'resolveSessionBotTempFolder'
     | 'prepareSessionLinkedSkills'
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
@@ -325,6 +327,11 @@ export function botStructuredSessionWiring(
             return []
           })
         : []
+    },
+    resolveSessionBotTempFolder: async (record) => {
+      const bot = botOfRecord(record)
+      const tempRoot = bot ? tryBotTempRoot() : null
+      return bot && tempRoot ? ensureBotTempFolder(bot.id, tempRoot) : null
     },
     prepareSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)

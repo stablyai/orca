@@ -28601,6 +28601,16 @@
       "directory": "ディレクトリとその内容を完全に削除します。この操作は取り消せません。",
       "file": "ファイルを完全に削除します。この操作は取り消せません。",
       "items": "選択した項目と、選択したディレクトリの内容を完全に削除します。この操作は取り消せません。"
+    },
+    "botHome": {
+      "summaryWithPinned": "ホーム {{home}} · ピン留め {{pinned}} · その他 {{other}}",
+      "summary": "ホーム {{home}} · その他 {{other}}",
+      "cleanupAction": "クリーンアップ…",
+      "pinnedBadge": "ピン留め",
+      "homeBadge": "ホーム",
+      "otherBadge": "その他",
+      "pinAction": "ボットホームにピン留め",
+      "unpinAction": "ボットホームのピン留めを解除"
     }
   },
   "sparsePreset": {
@@ -35273,6 +35283,44 @@
       "tidyUpShort": {
         "day": "毎日",
         "sevenDays": "7 日ごと"
+      },
+      "tempFiles": {
+        "groupTitle": "ファイルとストレージ",
+        "title": "一時フォルダーとクリーンアップ",
+        "days_one": "{{count}} 日",
+        "days_other": "{{count}} 日",
+        "folderGroup": "一時フォルダー",
+        "folderFoot": "このボットのホームフォルダー外に配置され、セッションやワーカーに {{env}} として渡されます。",
+        "folderPath": "一時フォルダーのパス",
+        "loadingPath": "フォルダーパスを読み込み中…",
+        "retentionTitle": "一時フォルダーを自動クリーンアップ",
+        "retentionDetail": "この日数を超えた一時フォルダー内のファイルを自動削除します。ホーム内のファイルが自動で移動されることはありません。",
+        "pinnedGroup": "ピン留めしたホームファイル",
+        "pinnedFoot": "組み込みのボットファイル（SOUL.md、MEMORY.md、memory/、AGENTS.md、CLAUDE.md、bot.json）とピン留めした項目は整理時にホームへ残ります。ファイルタブで最上位ファイルを右クリックしてピン留めを切り替えられます。",
+        "noPinned": "ピン留めされたファイルはありません",
+        "unpin": "ピン留め解除",
+        "cleanupGroup": "プレビューとクリーンアップ",
+        "cleanupFoot": "まずドライランで移動・削除対象を確認できます。Git ワークツリー、シンボリックリンク、ピン留め項目、使用中のファイルは常にスキップされます。",
+        "previewing": "ファイルを確認中…",
+        "previewAction": "クリーンアップをプレビュー（ドライラン）",
+        "moveClutterAction": "不要ファイルを一時フォルダーへ移動",
+        "deleteExpiredAction": "期限切れの一時ファイルを削除",
+        "cleanUpAllAction": "クリーンアップ",
+        "cleanupDone": "{{moved}} 件を一時フォルダーへ移動し、期限切れの {{deleted}} 件を削除しました。",
+        "nothingPlanned": "ドライラン完了：移動または削除する項目はありません。",
+        "plannedMoves": "ホームから一時フォルダーへ移動予定（{{count}}）",
+        "plannedDeletes": "一時フォルダーから削除予定（{{count}}）",
+        "skippedHeading": "保護・スキップ（{{count}}）",
+        "homeKeepSummary_one": "組み込みのボットホームファイル {{count}} 件を保持します。",
+        "homeKeepSummary_other": "組み込みのボットホームファイル {{count}} 件を保持します。",
+        "skipReason": {
+          "homeKeep": "ボットホームファイル",
+          "pinned": "ピン留め済み",
+          "gitWorktree": "Git ワークツリー",
+          "symlink": "シンボリックリンク",
+          "inUse": "使用中",
+          "withinRetention": "保持期間内"
+        }
       }
     },
     "failures": {

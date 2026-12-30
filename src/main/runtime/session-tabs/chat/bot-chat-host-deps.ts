@@ -1,5 +1,7 @@
+import { BOT_TEMP_DIR_ENV } from '#shared/bots/temp-files/bot-temp-files'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
+import { ensureBotTempFolder, tryBotTempRoot } from '../../../bots/temp-files/bot-temp-folder'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
@@ -31,16 +33,41 @@ export function botChatHostDeps(
     ...wired,
     suggestFromLook: (sessionId: string, input: SuggestInput) =>
       suggestFromLook(bots.lookAround, sessionId, input),
+    resolveSessionBotTempFolder: async (record: AgentSessionRecord) => {
+      if (wired.readOnlySession(record.sessionId)) {
+        return null
+      }
+      if (wired.isBotHome(record.location.workspaceId)) {
+        return wired.resolveSessionBotTempFolder(record)
+      }
+      const ownerBotId =
+        bots.botOfWorkspace(record.location.workspaceId) ??
+        bots.botChatTreeIndex?.botOfSession(record.sessionId) ??
+        null
+      const tempRoot = ownerBotId ? tryBotTempRoot() : null
+      return ownerBotId && tempRoot ? ensureBotTempFolder(ownerBotId, tempRoot) : null
+    },
     resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
       if (wired.isBotHome(record.location.workspaceId) || wired.readOnlySession(record.sessionId)) {
         return wired.resolveSessionEnv(record, launch)
       }
       const { resolveChatProjectEnv } =
         await import('../../agent-session/environment/chat-project-env')
-      return resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
+      const projectEnv = await resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
         read: () => orchestration.getExistingOrchestrationDbForReceipts(),
         path: () => orchestration.orchestrationDbPath()
       })
+      // Expose the owning bot's dedicated temp folder to workers started by that bot outside its home.
+      const ownerBotId =
+        bots.botOfWorkspace(record.location.workspaceId) ??
+        bots.botChatTreeIndex?.botOfSession(record.sessionId) ??
+        null
+      const tempRoot = ownerBotId ? tryBotTempRoot() : null
+      if (ownerBotId && tempRoot) {
+        const tempDir = await ensureBotTempFolder(ownerBotId, tempRoot)
+        return { ...projectEnv, [BOT_TEMP_DIR_ENV]: tempDir }
+      }
+      return projectEnv
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),

@@ -57,6 +57,8 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   /** Command values that must survive the user's shell environment policy. */
   commandEnv?: Record<string, string>
   visuals?: NativeChatVisualsLaunch
+  /** Dedicated per-bot temporary directory granted write access in workspace-write mode. */
+  botTempFolder?: string
   /** What this launch's `codex --version` reported, when it could be read. */
   codexVersion?: string
   /** Launched through the user's Command setting rather than the stock CLI. */
@@ -187,6 +189,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
     launchSandboxIntact: boolean
     cwd: string
     visualsFolder?: string
+    botTempFolder?: string
     preparedMode?: AgentChatPermissionChoice
     preparedAuto?: CodexSandboxPolicy
   }

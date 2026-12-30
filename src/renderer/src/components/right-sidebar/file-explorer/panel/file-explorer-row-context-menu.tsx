@@ -14,6 +14,8 @@ import {
   Globe,
   ListCollapse,
   Pencil,
+  Pin,
+  PinOff,
   Search,
   SquareTerminal,
   Trash2
@@ -28,6 +30,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { isSafePinnedHomeEntryName } from '#shared/bots/temp-files/bot-temp-files'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useShallow } from '@/store/shallow'
 import {
@@ -83,6 +86,8 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onRequestDelete'
   | 'onCollapseFolderSubtree'
   | 'onFindInFolder'
+  | 'botHomeRole'
+  | 'onToggleBotHomePin'
 > & {
   /** The row that opened the menu; without one the caller moves the keyboard itself. */
   getRow?: () => HTMLElement | null
@@ -135,6 +140,8 @@ function FileExplorerRowActions({
   onRequestDelete,
   onCollapseFolderSubtree,
   onFindInFolder,
+  botHomeRole,
+  onToggleBotHomePin,
   onPaneOpening
 }: Omit<FileExplorerRowContextMenuProps, 'getRow'> & {
   onPaneOpening: () => void
@@ -323,6 +330,23 @@ function FileExplorerRowActions({
         {revealBlocked ? <LocalOnlyMenuHint /> : null}
       </ContextMenuItem>
       <ContextMenuSeparator />
+      {botHomeRole &&
+        botHomeRole !== 'home' &&
+        onToggleBotHomePin &&
+        isSafePinnedHomeEntryName(node.name) && (
+          <>
+            <ContextMenuItem
+              {...writes}
+              onSelect={() => onToggleBotHomePin(node.name, botHomeRole !== 'pinned')}
+            >
+              {botHomeRole === 'pinned' ? <PinOff /> : <Pin />}
+              {botHomeRole === 'pinned'
+                ? t('fileExplorer.botHome.unpinAction', 'Unpin from bot home')
+                : t('fileExplorer.botHome.pinAction', 'Pin to bot home')}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+          </>
+        )}
       <ContextMenuItem {...writes} onSelect={() => onStartRename(node)}>
         <Pencil />
         {t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')}

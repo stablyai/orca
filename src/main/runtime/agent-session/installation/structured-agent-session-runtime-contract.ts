@@ -127,6 +127,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** See `StructuredAgentLaunchSources.resolveOwnSkills`. */
   resolveSessionOwnSkills?: (record: AgentSessionRecord) => Promise<readonly string[]>
+  /** See `StructuredAgentLaunchSources.resolveBotTempFolder`. */
+  resolveSessionBotTempFolder?: (record: AgentSessionRecord) => Promise<string | null>
   /** The chat's bot folder brought up to date, as a launch would load it, with no launch
    *  bookkeeping; rejects when it can't be. A resting chat's `/` probe loads the same root. */
   prepareSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>

@@ -96,7 +96,7 @@ function writableRootsOf(response: unknown): string[] | null {
  *  `configRead` is the answer itself, for other setup that needs the same read. */
 async function writableRootsConfig(
   connection: CodexVisualsConnection,
-  input: { cwd: string; folder: string },
+  input: { cwd: string; folders: readonly string[] },
   report: (message: string, error: unknown) => void
 ): Promise<{
   threadConfig: Record<string, unknown> | null
@@ -120,7 +120,7 @@ async function writableRootsConfig(
     return { threadConfig: null, configRead }
   }
   return {
-    threadConfig: { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, input.folder])] },
+    threadConfig: { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, ...input.folders])] },
     configRead
   }
 }
@@ -128,6 +128,7 @@ async function writableRootsConfig(
 type CodexSkillRootsLaunch = {
   cwd: string
   visuals?: NativeChatVisualsLaunch | null
+  botTempFolder?: string | null
   linkedSkillsRoot?: string
   permissionPolicy?: CodexStructuredPermissionPolicy
 }
@@ -149,7 +150,15 @@ export async function prepareCodexThreadSkills(
     ...(visuals ? { visualsSkillsRoot: visuals.skill.skillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
-  if (roots.length === 0) {
+  const writableFolders =
+    launch.permissionPolicy?.sandbox === 'danger-full-access' ||
+    launch.permissionPolicy?.sandbox === 'read-only'
+      ? []
+      : [
+          ...(visuals ? [visuals.folder] : []),
+          ...(launch.botTempFolder ? [launch.botTempFolder] : [])
+        ]
+  if (roots.length === 0 && writableFolders.length === 0) {
     return { threadConfig: null, rootsTaken: false }
   }
   const report = (message: string, error: unknown): void =>
@@ -159,10 +168,10 @@ export async function prepareCodexThreadSkills(
       ...(error === null ? {} : { error })
     })
   const [rootsTaken, writable] = await Promise.all([
-    setSkillRoots(connection, roots, report),
-    !visuals || launch.permissionPolicy?.sandbox === 'danger-full-access'
+    roots.length > 0 ? setSkillRoots(connection, roots, report) : Promise.resolve(false),
+    writableFolders.length === 0
       ? { threadConfig: null }
-      : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
+      : writableRootsConfig(connection, { cwd: launch.cwd, folders: writableFolders }, report)
   ])
   return { ...writable, rootsTaken }
 }

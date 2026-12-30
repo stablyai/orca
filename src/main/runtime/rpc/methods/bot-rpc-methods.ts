@@ -16,6 +16,7 @@ import { BOT_LARK_METHODS } from './bots/connectors/bots-lark'
 import { BOT_CONNECT_METHODS } from './bots/connectors/bots-connect'
 import { BOT_LOOK_AROUND_METHODS } from './bots/work/look-around'
 import { BOT_TIDY_UP_METHODS } from './bots/soul-memory/tidy-up'
+import { BOT_TEMP_FILES_METHODS } from './bots/temp-files/bots-temp-files'
 import { BOT_WORK_METHODS } from './bots/work/bots-work'
 import { BOT_ITEMS_METHODS } from './bots/items/bots-items'
 import { BOT_CONNECTOR_OFFER_METHOD } from './bots/requests/connector-offer'
@@ -64,6 +65,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_CONNECT_METHODS,
   ...BOT_LOOK_AROUND_METHODS,
   ...BOT_TIDY_UP_METHODS,
+  ...BOT_TEMP_FILES_METHODS,
   ...BOT_WORK_METHODS,
   ...BOT_ITEMS_METHODS,
   BOT_CONNECTOR_OFFER_METHOD,

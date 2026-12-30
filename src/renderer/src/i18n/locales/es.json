@@ -28042,6 +28042,16 @@
       "directory": "Esto elimina permanentemente el directorio y su contenido. Esta acción no se puede deshacer.",
       "file": "Esto elimina permanentemente el archivo. Esta acción no se puede deshacer.",
       "items": "Esto elimina permanentemente los elementos seleccionados y el contenido de cualquier directorio. Esta acción no se puede deshacer."
+    },
+    "botHome": {
+      "summaryWithPinned": "Principal {{home}} · Fijados {{pinned}} · Otros {{other}}",
+      "summary": "Principal {{home}} · Otros {{other}}",
+      "cleanupAction": "Limpiar…",
+      "pinnedBadge": "Fijado",
+      "homeBadge": "Principal",
+      "otherBadge": "Otros",
+      "pinAction": "Fijar en carpeta del bot",
+      "unpinAction": "Desfijar de carpeta del bot"
     }
   },
   "sparsePreset": {
@@ -35876,6 +35886,46 @@
       "tidyUpShort": {
         "day": "Todos los días",
         "sevenDays": "Cada 7 días"
+      },
+      "tempFiles": {
+        "groupTitle": "Archivos y almacenamiento",
+        "title": "Carpeta temporal y limpieza",
+        "days_one": "{{count}} día",
+        "days_other": "{{count}} días",
+        "days_many": "{{count}} días",
+        "folderGroup": "Carpeta temporal",
+        "folderFoot": "Guardada fuera de la carpeta principal de este bot y expuesta a sus sesiones y workers como {{env}}.",
+        "folderPath": "Ruta de la carpeta temporal",
+        "loadingPath": "Cargando ruta de carpeta…",
+        "retentionTitle": "Limpiar automáticamente la carpeta temporal",
+        "retentionDetail": "Elimina automáticamente los archivos de la carpeta temporal más antiguos que estos días. Los archivos principales nunca se mueven automáticamente.",
+        "pinnedGroup": "Archivos principales fijados",
+        "pinnedFoot": "Los archivos integrados del bot (SOUL.md, MEMORY.md, memory/, AGENTS.md, CLAUDE.md, bot.json) y las entradas fijadas permanecen en la carpeta principal al ordenar. Haz clic derecho en un archivo de nivel superior en la pestaña Archivos para fijarlo o desfijarlo.",
+        "noPinned": "Sin archivos fijados",
+        "unpin": "Desfijar",
+        "cleanupGroup": "Vista previa y limpieza",
+        "cleanupFoot": "Ejecuta primero un simulacro para revisar cada archivo que se movería o eliminaría. Los worktrees de Git, enlaces simbólicos, entradas fijadas y archivos en uso siempre se omiten.",
+        "previewing": "Comprobando archivos…",
+        "previewAction": "Vista previa de limpieza (Simulacro)",
+        "moveClutterAction": "Mover sobrantes a temporal",
+        "deleteExpiredAction": "Eliminar temporales vencidos",
+        "cleanUpAllAction": "Limpiar",
+        "cleanupDone": "Se movieron {{moved}} elemento(s) a la carpeta temporal y se eliminaron {{deleted}} elemento(s) vencido(s).",
+        "nothingPlanned": "Simulacro completado: nada que mover ni eliminar.",
+        "plannedMoves": "Se movería de la carpeta principal a la temporal ({{count}})",
+        "plannedDeletes": "Se eliminaría de la carpeta temporal ({{count}})",
+        "skippedHeading": "Protegidos / omitidos ({{count}})",
+        "homeKeepSummary_one": "Se conservó {{count}} archivo integrado del bot.",
+        "homeKeepSummary_other": "Se conservaron {{count}} archivos integrados del bot.",
+        "homeKeepSummary_many": "Se conservaron {{count}} archivos integrados del bot.",
+        "skipReason": {
+          "homeKeep": "Archivo principal del bot",
+          "pinned": "Fijado",
+          "gitWorktree": "Worktree de Git",
+          "symlink": "Enlace simbólico",
+          "inUse": "En uso",
+          "withinRetention": "Dentro del período de retención"
+        }
       }
     },
     "failures": {

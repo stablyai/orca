@@ -180,6 +180,7 @@ export function claudeStructuredLaunchPart(
     // Refused, Orca's servers go nowhere this launch, so no list edit is this chat's.
     noteSessionIgnoresHostMcp(basis.record.sessionId, refused.mcpConfig)
     const linked = await basis.linkedSkills()
+    const botTempDirectory = (await basis.botTempFolder?.()) ?? null
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
       homePath: claudeChildHomePath(sources),
@@ -187,6 +188,7 @@ export function claudeStructuredLaunchPart(
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
       },
+      botTempDirectory,
       linkedRoot: linked.root
     })
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')

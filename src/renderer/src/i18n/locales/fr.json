@@ -29143,6 +29143,16 @@
       "directory": "Cela supprime définitivement le dossier et son contenu. Cette action est irréversible.",
       "file": "Cela supprime définitivement le fichier. Cette action est irréversible.",
       "items": "Cela supprime définitivement les éléments sélectionnés et le contenu de leurs dossiers. Cette action est irréversible."
+    },
+    "botHome": {
+      "summaryWithPinned": "Personnel {{home}} · Épinglés {{pinned}} · Autres {{other}}",
+      "summary": "Personnel {{home}} · Autres {{other}}",
+      "cleanupAction": "Nettoyer…",
+      "pinnedBadge": "Épinglé",
+      "homeBadge": "Personnel",
+      "otherBadge": "Autres",
+      "pinAction": "Épingler dans le dossier du bot",
+      "unpinAction": "Désépingler du dossier du bot"
     }
   },
   "sparsePreset": {
@@ -35260,6 +35270,46 @@
       "tidyUpShort": {
         "day": "Tous les jours",
         "sevenDays": "Tous les 7 jours"
+      },
+      "tempFiles": {
+        "groupTitle": "Fichiers et stockage",
+        "title": "Dossier temporaire et nettoyage",
+        "days_one": "{{count}} jour",
+        "days_other": "{{count}} jours",
+        "days_many": "{{count}} jours",
+        "folderGroup": "Dossier temporaire",
+        "folderFoot": "Stocké hors du dossier personnel de ce bot et exposé à ses sessions et workers via {{env}}.",
+        "folderPath": "Chemin du dossier temporaire",
+        "loadingPath": "Chargement du chemin du dossier…",
+        "retentionTitle": "Nettoyage automatique du dossier temporaire",
+        "retentionDetail": "Supprime automatiquement les fichiers du dossier temporaire plus anciens que ce nombre de jours. Les fichiers du dossier personnel ne sont jamais déplacés automatiquement.",
+        "pinnedGroup": "Fichiers épinglés du dossier personnel",
+        "pinnedFoot": "Les fichiers intégrés du bot (SOUL.md, MEMORY.md, memory/, AGENTS.md, CLAUDE.md, bot.json) et les entrées épinglées restent dans le dossier personnel lors du rangement. Faites un clic droit sur un fichier racine dans l’onglet Fichiers pour l’épingler ou le désépingler.",
+        "noPinned": "Aucun fichier épinglé",
+        "unpin": "Désépingler",
+        "cleanupGroup": "Aperçu et nettoyage",
+        "cleanupFoot": "Lancez d’abord une simulation pour vérifier chaque fichier qui serait déplacé ou supprimé. Les worktrees Git, liens symboliques, entrées épinglées et fichiers en cours d’utilisation sont toujours ignorés.",
+        "previewing": "Vérification des fichiers…",
+        "previewAction": "Aperçu du nettoyage (Simulation)",
+        "moveClutterAction": "Déplacer vers le dossier temporaire",
+        "deleteExpiredAction": "Supprimer les fichiers temporaires expirés",
+        "cleanUpAllAction": "Nettoyer",
+        "cleanupDone": "{{moved}} élément(s) déplacé(s) vers le dossier temporaire et {{deleted}} élément(s) expiré(s) supprimé(s).",
+        "nothingPlanned": "Simulation terminée : rien à déplacer ni à supprimer.",
+        "plannedMoves": "Seraient déplacés vers le dossier temporaire ({{count}})",
+        "plannedDeletes": "Seraient supprimés du dossier temporaire ({{count}})",
+        "skippedHeading": "Protégés / ignorés ({{count}})",
+        "homeKeepSummary_one": "{{count}} fichier intégré du bot conservé.",
+        "homeKeepSummary_other": "{{count}} fichiers intégrés du bot conservés.",
+        "homeKeepSummary_many": "{{count}} fichiers intégrés du bot conservés.",
+        "skipReason": {
+          "homeKeep": "Fichier du dossier personnel",
+          "pinned": "Épinglé",
+          "gitWorktree": "Worktree Git",
+          "symlink": "Lien symbolique",
+          "inUse": "En cours d’utilisation",
+          "withinRetention": "Dans la durée de conservation"
+        }
       }
     },
     "failures": {

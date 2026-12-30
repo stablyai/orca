@@ -28876,6 +28876,16 @@
       "directory": "這會永久刪除此目錄及其內容。此操作無法復原。",
       "file": "這會永久刪除此檔案。此操作無法復原。",
       "items": "這會永久刪除所選項目及其中所有目錄的內容。此操作無法復原。"
+    },
+    "botHome": {
+      "summaryWithPinned": "主目錄 {{home}} · 已釘選 {{pinned}} · 其他 {{other}}",
+      "summary": "主目錄 {{home}} · 其他 {{other}}",
+      "cleanupAction": "清理…",
+      "pinnedBadge": "已釘選",
+      "homeBadge": "主目錄",
+      "otherBadge": "其他",
+      "pinAction": "釘選至機器人主目錄",
+      "unpinAction": "從機器人主目錄取消釘選"
     }
   },
   "sparsePreset": {
@@ -35094,6 +35104,44 @@
       "tidyUpShort": {
         "day": "每天",
         "sevenDays": "每 7 天"
+      },
+      "tempFiles": {
+        "groupTitle": "檔案與儲存空間",
+        "title": "暫存資料夾與清理",
+        "days_one": "{{count}} 天",
+        "days_other": "{{count}} 天",
+        "folderGroup": "暫存資料夾",
+        "folderFoot": "儲存在此機器人主目錄之外，並透過環境變數 {{env}} 提供給其對話與工作程序。",
+        "folderPath": "暫存資料夾路徑",
+        "loadingPath": "正在載入資料夾路徑…",
+        "retentionTitle": "自動清理暫存資料夾",
+        "retentionDetail": "自動刪除暫存資料夾中超過此天數的檔案。主目錄中的檔案絕不會自動移出。",
+        "pinnedGroup": "已釘選的主目錄檔案",
+        "pinnedFoot": "內建機器人檔案（SOUL.md、MEMORY.md、memory/、AGENTS.md、CLAUDE.md、bot.json）與已釘選項目在整理時會保留於主目錄。在「檔案」分頁對頂層檔案按右鍵即可釘選或取消釘選。",
+        "noPinned": "尚無已釘選檔案",
+        "unpin": "取消釘選",
+        "cleanupGroup": "預覽與清理",
+        "cleanupFoot": "請先執行試執行以檢視將要移動或刪除的檔案。Git 工作樹、符號連結、已釘選項目及使用中的檔案一律會略過。",
+        "previewing": "正在檢查檔案…",
+        "previewAction": "預覽清理（試執行）",
+        "moveClutterAction": "移至暫存資料夾",
+        "deleteExpiredAction": "刪除過期暫存檔案",
+        "cleanUpAllAction": "清理",
+        "cleanupDone": "已將 {{moved}} 個項目移至暫存資料夾，並刪除 {{deleted}} 個過期項目。",
+        "nothingPlanned": "試執行完成：沒有需要移動或刪除的檔案。",
+        "plannedMoves": "將從主目錄移至暫存資料夾（{{count}}）",
+        "plannedDeletes": "將從暫存資料夾刪除（{{count}}）",
+        "skippedHeading": "已保護 / 已略過（{{count}}）",
+        "homeKeepSummary_one": "已保留 {{count}} 個內建機器人主目錄檔案。",
+        "homeKeepSummary_other": "已保留 {{count}} 個內建機器人主目錄檔案。",
+        "skipReason": {
+          "homeKeep": "機器人主目錄檔案",
+          "pinned": "已釘選",
+          "gitWorktree": "Git 工作樹",
+          "symlink": "符號連結",
+          "inUse": "使用中",
+          "withinRetention": "保留期間內"
+        }
       }
     },
     "failures": {

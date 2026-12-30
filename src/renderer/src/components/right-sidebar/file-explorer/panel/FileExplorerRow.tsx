@@ -1,6 +1,8 @@
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import React from 'react'
 import { ChevronRight, CircleAlert, CircleSlash, Link, Loader2 } from 'lucide-react'
+import type { BotHomeEntryRole } from '#shared/bots/temp-files/bot-temp-files'
+import { BotHomeRoleBadge } from './BotHomeFilesBar'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -69,6 +71,9 @@ export type FileExplorerRowProps = {
   onDragExpandDir: (dirPath: string) => void
   onNativeDragTargetChange: React.Dispatch<React.SetStateAction<string | null>>
   onNativeDragExpandDir: (dirPath: string) => void
+  botHomeRole?: BotHomeEntryRole | null
+  botHomeGroupDivider?: boolean
+  onToggleBotHomePin?: (entryName: string, nextPinned: boolean) => void
 }
 
 /** Offsets visual indentation for a scoped tree without changing the node paths passed to file actions. */
@@ -114,7 +119,10 @@ export function FileExplorerRow({
   onDragSourceChange,
   onDragExpandDir,
   onNativeDragTargetChange,
-  onNativeDragExpandDir
+  onNativeDragExpandDir,
+  botHomeRole = null,
+  botHomeGroupDivider = false,
+  onToggleBotHomePin
 }: FileExplorerRowProps): React.JSX.Element {
   const t = useTranslate()
   const [menuOpen, setMenuOpen] = React.useState(false)
@@ -167,7 +175,8 @@ export function FileExplorerRow({
             isSelected && 'text-accent-foreground',
             isDropTarget &&
               node.isDirectory &&
-              'before:outline-1 before:-outline-offset-1 before:outline-ring'
+              'before:outline-1 before:-outline-offset-1 before:outline-ring',
+            botHomeGroupDivider && 'border-t border-border/60'
           )}
           style={
             compactSegment
@@ -304,6 +313,8 @@ export function FileExplorerRow({
               className="ml-auto size-3 shrink-0"
               style={{ color: 'var(--git-decoration-ignored)' }}
             />
+          ) : botHomeRole ? (
+            <BotHomeRoleBadge role={botHomeRole} />
           ) : null}
         </button>
       </ContextMenuTrigger>
@@ -329,6 +340,8 @@ export function FileExplorerRow({
           onRequestDelete={onRequestDelete}
           onCollapseFolderSubtree={onCollapseFolderSubtree}
           onFindInFolder={onFindInFolder}
+          botHomeRole={botHomeRole}
+          onToggleBotHomePin={onToggleBotHomePin}
           getRow={() => menuRowRef.current}
         />
       ) : null}

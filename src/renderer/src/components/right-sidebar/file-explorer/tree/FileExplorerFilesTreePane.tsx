@@ -40,6 +40,8 @@ type FileExplorerFilesTreePaneProps = {
   handleExplorerBackgroundDoubleClick: (event: React.MouseEvent<HTMLDivElement>) => void
   wslHostUnavailable?: WslHostUnavailableReason | null
   stoppedWslHost?: WslHostReadOutage | null
+  botHomePinnedFiles?: readonly string[] | null
+  onToggleBotHomePin?: (entryName: string, nextPinned: boolean) => void
 }
 
 export function FileExplorerFilesTreePane({
@@ -58,7 +60,9 @@ export function FileExplorerFilesTreePane({
   handleExplorerBackgroundContextMenuCapture,
   handleExplorerBackgroundDoubleClick,
   wslHostUnavailable = null,
-  stoppedWslHost = null
+  stoppedWslHost = null,
+  botHomePinnedFiles = null,
+  onToggleBotHomePin
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
@@ -244,6 +248,8 @@ export function FileExplorerFilesTreePane({
           dropTargetDir={dropTargetDir}
           dragSourcePath={dragSourcePath}
           nativeDropTargetDir={nativeDropTargetDir}
+          botHomePinnedFiles={botHomePinnedFiles}
+          onToggleBotHomePin={onToggleBotHomePin}
         />
       )}
     </ScrollArea>

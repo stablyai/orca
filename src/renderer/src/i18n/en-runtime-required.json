@@ -2093,6 +2093,12 @@
     "settingsView": {
       "memoryFiles_one": "{{count}} file",
       "memoryFiles_other": "{{count}} files",
+      "tempFiles": {
+        "days_one": "{{count}} day",
+        "days_other": "{{count}} days",
+        "homeKeepSummary_one": "{{count}} built-in bot home file kept.",
+        "homeKeepSummary_other": "{{count}} built-in bot home files kept."
+      },
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others"
     },

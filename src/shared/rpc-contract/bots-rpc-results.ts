@@ -41,6 +41,7 @@ import type { BotRowLineChat } from '../bots/sidebar/bot-row-line'
 import type { BotOwnSkillsView, BotSkillProjectView } from '../bots/skills/bot-skill-projects'
 import type { BotMemoryHistoryView } from '../bots/soul-memory/bot-memory-history'
 import type { BotTidyUpView } from '../bots/soul-memory/bot-tidy-up'
+import type { BotTempCleanupResult, BotTempFolderInfo } from '../bots/temp-files/bot-temp-files'
 import type { ConnectorCloudStatus } from '../bots/connectors/connector-cloud-status'
 import type {
   ComposioApp,
@@ -184,6 +185,8 @@ export type BotRpcResults = {
   'bots.createOffer': { offered: boolean; message: string }
   'bots.delete': { deleted: boolean }
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
+  'bots.files.cleanup': BotTempCleanupResult
+  'bots.files.tempInfo': BotTempFolderInfo
   'bots.googleSetup.answer': BotGoogleSetupAnswer
   'bots.googleSetup.importHostKey': BotGoogleSetupAnswer &
     ({ found: true } | { found: false; candidates: GoogleSetupKeyCandidate[] })

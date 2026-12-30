@@ -1,4 +1,5 @@
 import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
+import { normalizePinnedHomeFiles } from '../bots/temp-files/bot-temp-files'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -264,6 +265,8 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     lookAtEpoch,
     codeWork,
     questions,
+    tempRetentionDays,
+    pinnedHomeFiles,
     ...rest
   } = updates
   const next: Bot = {
@@ -271,6 +274,19 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest,
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
     ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
+  if (tempRetentionDays === null) {
+    delete next.tempRetentionDays
+  } else if (tempRetentionDays !== undefined) {
+    next.tempRetentionDays = tempRetentionDays
+  }
+  if (pinnedHomeFiles !== undefined) {
+    const normalizedPinned = normalizePinnedHomeFiles(pinnedHomeFiles)
+    if (normalizedPinned.length > 0) {
+      next.pinnedHomeFiles = normalizedPinned
+    } else {
+      delete next.pinnedHomeFiles
+    }
   }
   if (projectId === null) {
     delete next.projectId

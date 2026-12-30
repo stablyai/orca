@@ -29426,6 +29426,16 @@
       "directory": "Isto exclui permanentemente o diretório e seu conteúdo. Esta ação não pode ser desfeita.",
       "file": "Isto exclui permanentemente o arquivo. Esta ação não pode ser desfeita.",
       "items": "Isto exclui permanentemente os itens selecionados e o conteúdo de qualquer diretório. Esta ação não pode ser desfeita."
+    },
+    "botHome": {
+      "summaryWithPinned": "Inicial {{home}} · Fixados {{pinned}} · Outros {{other}}",
+      "summary": "Inicial {{home}} · Outros {{other}}",
+      "cleanupAction": "Limpar…",
+      "pinnedBadge": "Fixado",
+      "homeBadge": "Inicial",
+      "otherBadge": "Outros",
+      "pinAction": "Fixar na pasta do bot",
+      "unpinAction": "Desafixar da pasta do bot"
     }
   },
   "sparsePreset": {
@@ -35058,6 +35068,46 @@
       "tidyUpShort": {
         "day": "Todos os dias",
         "sevenDays": "A cada 7 dias"
+      },
+      "tempFiles": {
+        "groupTitle": "Arquivos e armazenamento",
+        "title": "Pasta temporária e limpeza",
+        "days_one": "{{count}} dia",
+        "days_other": "{{count}} dias",
+        "days_many": "{{count}} dias",
+        "folderGroup": "Pasta temporária",
+        "folderFoot": "Armazenada fora da pasta inicial deste bot e exposta às suas sessões e workers como {{env}}.",
+        "folderPath": "Caminho da pasta temporária",
+        "loadingPath": "Carregando caminho da pasta…",
+        "retentionTitle": "Limpar pasta temporária automaticamente",
+        "retentionDetail": "Exclui automaticamente arquivos na pasta temporária mais antigos que este número de dias. Arquivos da pasta inicial nunca são movidos automaticamente.",
+        "pinnedGroup": "Arquivos iniciais fixados",
+        "pinnedFoot": "Arquivos integrados do bot (SOUL.md, MEMORY.md, memory/, AGENTS.md, CLAUDE.md, bot.json) e entradas fixadas permanecem na pasta inicial ao organizar. Clique com o botão direito em um arquivo de nível superior na aba Arquivos para fixar ou desafixar.",
+        "noPinned": "Nenhum arquivo fixado",
+        "unpin": "Desafixar",
+        "cleanupGroup": "Prévia e limpeza",
+        "cleanupFoot": "Execute primeiro uma simulação para inspecionar cada arquivo que seria movido ou excluído. Worktrees Git, links simbólicos, entradas fixadas e arquivos em uso são sempre ignorados.",
+        "previewing": "Verificando arquivos…",
+        "previewAction": "Prévia da limpeza (Simulação)",
+        "moveClutterAction": "Mover extras para temporária",
+        "deleteExpiredAction": "Excluir temporários expirados",
+        "cleanUpAllAction": "Limpar",
+        "cleanupDone": "{{moved}} item(ns) movido(s) para a pasta temporária e {{deleted}} item(ns) expirado(s) excluído(s).",
+        "nothingPlanned": "Simulação concluída: nada para mover ou excluir.",
+        "plannedMoves": "Seriam movidos da pasta inicial para a temporária ({{count}})",
+        "plannedDeletes": "Seriam excluídos da pasta temporária ({{count}})",
+        "skippedHeading": "Protegidos / ignorados ({{count}})",
+        "homeKeepSummary_one": "{{count}} arquivo integrado do bot mantido.",
+        "homeKeepSummary_other": "{{count}} arquivos integrados do bot mantidos.",
+        "homeKeepSummary_many": "{{count}} arquivos integrados do bot mantidos.",
+        "skipReason": {
+          "homeKeep": "Arquivo inicial do bot",
+          "pinned": "Fixado",
+          "gitWorktree": "Worktree Git",
+          "symlink": "Link simbólico",
+          "inUse": "Em uso",
+          "withinRetention": "Dentro do prazo de retenção"
+        }
       }
     },
     "share": {

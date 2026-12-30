@@ -2,6 +2,7 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { BOT_TEMP_DIR_ENV } from '#shared/bots/temp-files/bot-temp-files'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { BOT_MEMORY_SEED_INTRO } from '../../../shared/bot-memory-lines'
 import type { Bot } from '../../../shared/bot-types'
@@ -227,6 +228,7 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
         '- SOUL.md says who you are and how you work. When your owner changes how you work, update it to match.',
         '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
         `- Keep it current: date new lines, never store secrets. Remove or replace a line with \`orca bot memory forget --fact '<its words>'\` (single quotes, so the shell runs nothing in them; ${BOT_SHELL_QUOTING}); a line taken out any other way is put back.`,
+        `- Put temporary, scratch, or intermediate files in \`${BOT_TEMP_DIR_ENV}\` (outside your home) so your home stays tidy.`,
         '',
         'Orca writes this file, CLAUDE.md and bot.json; edits to them are replaced.',
         ''
@@ -249,7 +251,11 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
           // the two is still at least every revision a write acknowledged.
           ...(bot.avatarRevision ? { avatarRevision: bot.avatarRevision } : {}),
           members: bot.members,
-          ...(bot.skillProjects?.length ? { skillProjects: bot.skillProjects } : {})
+          ...(bot.skillProjects?.length ? { skillProjects: bot.skillProjects } : {}),
+          ...(bot.tempRetentionDays !== undefined
+            ? { tempRetentionDays: bot.tempRetentionDays }
+            : {}),
+          ...(bot.pinnedHomeFiles?.length ? { pinnedHomeFiles: bot.pinnedHomeFiles } : {})
         },
         null,
         2

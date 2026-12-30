@@ -53,7 +53,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'set'],
     summary: 'Set an existing bot’s default agent, model or reasoning effort, or how it works',
     usage:
-      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]',
+      'orca bot set --bot <name> [--agent <agent>] [--model <id|default>] [--effort <level|default>] [--json]\n  orca bot set [--bot <name>] [--code-work self|workers|default] [--questions chat|needs-you|default] [--json]\n  orca bot set --all-bots [--code-work self|workers] [--questions chat|needs-you] [--json]\n  orca bot set --bot <name> --temp-retention-days <1..365|off> [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
@@ -62,7 +62,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'effort',
       'code-work',
       'questions',
-      'all-bots'
+      'all-bots',
+      'temp-retention-days'
     ],
     booleanFlags: ['all-bots'],
     notes: [
@@ -71,6 +72,20 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Pass --model default to reset the saved model and options back to defaults (applying any --effort passed in the same call), or --effort default to clear only the saved effort.',
       'The bot’s host validates the target agent, model, and effort before saving. Use `orca agent models --agent <agent>` to list valid model IDs.',
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'
+    ]
+  },
+  {
+    path: ['bot', 'files', 'cleanup'],
+    summary:
+      'Preview or run safe home-file tidying and expired temporary folder clean-up for a bot',
+    usage:
+      'orca bot files cleanup --bot <name> [--dry-run] [--move-home] [--no-clean-temp] [--days <1..365>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'dry-run', 'move-home', 'no-clean-temp', 'days'],
+    booleanFlags: ['dry-run', 'move-home', 'no-clean-temp'],
+    notes: [
+      ...BOT_NOTES,
+      '--dry-run lists what would move to the bot temp folder or be deleted from it without modifying any files.',
+      '--move-home moves unpinned top-level clutter out of the bot home into its temp folder, skipping built-in home files, pinned entries, Git worktrees, symlinks, and in-use files.'
     ]
   },
   {

@@ -12,6 +12,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { BotLookAroundSchema } from '../look-around/bot-look-around'
 import { BotLaunchSchema } from '../chats/bot-launch'
 import { BotTidyUpSchema } from '../soul-memory/bot-tidy-up'
+import { BotPinnedHomeFileSchema, BotTempRetentionDaysSchema } from '../temp-files/bot-temp-files'
 import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from '../automations/bot-cancelled-waits'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
@@ -298,6 +299,10 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Days before entries in this bot's dedicated temp folder are auto-cleaned; absent disables automatic cleanup. Older hosts drop it. */
+    tempRetentionDays: BotTempRetentionDaysSchema.optional().catch(undefined),
+    /** Top-level entry names in this bot's home pinned by its owner so tidying never moves them out. Older hosts drop it. */
+    pinnedHomeFiles: z.array(BotPinnedHomeFileSchema).optional().catch(undefined),
     /** Its own answers to how it works; absent follows the host's default (`botWorkChoices`).
      *  Older hosts drop them. */
     codeWork: BotCodeWorkSchema.optional().catch(undefined),

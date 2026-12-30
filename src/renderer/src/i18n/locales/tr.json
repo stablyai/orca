@@ -28877,6 +28877,16 @@
       "directory": "Dizin ve içeriği kalıcı olarak silinecek. Bu işlem geri alınamaz.",
       "file": "Dosya kalıcı olarak silinecek. Bu işlem geri alınamaz.",
       "items": "Seçili öğeler ve seçili dizinlerin içeriği kalıcı olarak silinecek. Bu işlem geri alınamaz."
+    },
+    "botHome": {
+      "summaryWithPinned": "Ana {{home}} · Sabit {{pinned}} · Diğer {{other}}",
+      "summary": "Ana {{home}} · Diğer {{other}}",
+      "cleanupAction": "Temizle…",
+      "pinnedBadge": "Sabit",
+      "homeBadge": "Ana",
+      "otherBadge": "Diğer",
+      "pinAction": "Bot ana klasörüne sabitle",
+      "unpinAction": "Bot ana klasöründen sabitlemeyi kaldır"
     }
   },
   "sparsePreset": {
@@ -33734,6 +33744,44 @@
       "tidyUpShort": {
         "day": "Her gün",
         "sevenDays": "Her 7 günde bir"
+      },
+      "tempFiles": {
+        "groupTitle": "Dosyalar ve depolama",
+        "title": "Geçici klasör ve temizleme",
+        "days_one": "{{count}} gün",
+        "days_other": "{{count}} gün",
+        "folderGroup": "Geçici klasör",
+        "folderFoot": "Bu botun ana klasörü dışında saklanır ve oturumları ile çalışanlarına {{env}} olarak sunulur.",
+        "folderPath": "Geçici klasör yolu",
+        "loadingPath": "Klasör yolu yükleniyor…",
+        "retentionTitle": "Geçici klasörü otomatik temizle",
+        "retentionDetail": "Geçici klasörde bu günden eski dosyaları otomatik olarak siler. Ana klasör dosyaları hiçbir zaman otomatik taşınmaz.",
+        "pinnedGroup": "Sabitlenen ana dosyalar",
+        "pinnedFoot": "Yerleşik bot dosyaları (SOUL.md, MEMORY.md, memory/, AGENTS.md, CLAUDE.md, bot.json) ve sabitlenen öğeler düzenleme sırasında ana klasörde kalır. Sabitlemek veya kaldırmak için Dosyalar sekmesinde üst düzey bir dosyaya sağ tıklayın.",
+        "noPinned": "Sabitlenmiş dosya yok",
+        "unpin": "Sabitlemeyi kaldır",
+        "cleanupGroup": "Önizleme ve temizleme",
+        "cleanupFoot": "Taşınacak veya silinecek her dosyayı görmek için önce deneme çalıştırın. Git worktree dizinleri, sembolik bağlantılar, sabitlenen öğeler ve kullanımdaki dosyalar her zaman atlanır.",
+        "previewing": "Dosyalar kontrol ediliyor…",
+        "previewAction": "Temizlemeyi önizle (Deneme)",
+        "moveClutterAction": "Fazlalıkları geçiciye taşı",
+        "deleteExpiredAction": "Süresi dolan geçici dosyaları sil",
+        "cleanUpAllAction": "Temizle",
+        "cleanupDone": "{{moved}} öğe geçici klasöre taşındı ve süresi dolan {{deleted}} öğe silindi.",
+        "nothingPlanned": "Deneme tamamlandı: taşınacak veya silinecek öğe yok.",
+        "plannedMoves": "Ana klasörden geçici klasöre taşınacak ({{count}})",
+        "plannedDeletes": "Geçici klasörden silinecek ({{count}})",
+        "skippedHeading": "Korunan / atlanan ({{count}})",
+        "homeKeepSummary_one": "{{count}} yerleşik bot ana dosyası korundu.",
+        "homeKeepSummary_other": "{{count}} yerleşik bot ana dosyası korundu.",
+        "skipReason": {
+          "homeKeep": "Bot ana dosyası",
+          "pinned": "Sabitlendi",
+          "gitWorktree": "Git worktree",
+          "symlink": "Sembolik bağlantı",
+          "inUse": "Kullanımda",
+          "withinRetention": "Saklama süresi içinde"
+        }
       }
     },
     "share": {
