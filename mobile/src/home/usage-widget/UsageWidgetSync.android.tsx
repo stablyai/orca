@@ -1,9 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useRef, useState } from 'react'
 import { OrcaUsageWidget } from '../../../modules/orca-usage-widget/src'
-import { useUsagePercentageDisplay } from '../../accounts/usage/usage-percentage-display-preference'
+import { normalizeUsagePercentageDisplay } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
+import {
+  setUsagePercentageDisplay,
+  USAGE_PERCENTAGE_DISPLAY_KEY,
+  useUsagePercentageDisplay
+} from '../../accounts/usage/usage-percentage-display-preference'
 import { useAppActive } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
 import { buildAndroidUsageWidgetPayload } from './usage-widget-android-payload'
 import {
   buildUsageWidgetSummary,
@@ -19,6 +25,16 @@ export function UsageWidgetSync({ data }: UsageWidgetSyncProps) {
   const { sortedHostCatalog: hosts, hostCatalogAuthoritative: hostsLoaded, accountsByHost } = data
   const t = useMobileTranslation()
   const display = useUsagePercentageDisplay()
+  // Settings drawn by a page stores its choice without telling the app's own readers.
+  useEffect(
+    () =>
+      subscribeMirroredKey(USAGE_PERCENTAGE_DISPLAY_KEY, (raw, source) => {
+        if (source === 'page') {
+          setUsagePercentageDisplay(normalizeUsagePercentageDisplay(raw))
+        }
+      }),
+    []
+  )
   // In the background the app drops its desktop connections; that says nothing about the desktops.
   const appActive = useAppActive()
   const [restored, setRestored] = useState(false)
