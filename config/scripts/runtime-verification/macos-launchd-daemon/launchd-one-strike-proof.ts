@@ -1,5 +1,6 @@
-// A JIT binary that fails once must stay off for that app version, through the real switch, download and breaker.
-import { readdirSync, writeFileSync } from 'node:fs'
+// A JIT binary that fails once, or runs out of time at three app starts, must stay off for that app version,
+// through the real switch, download and breaker.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/bun-runtime/bun-aot-runtime-boot'
@@ -12,10 +13,15 @@ import {
   startDaemonJitDelivery
 } from '../../../../src/main/bun-runtime/daemon-jit-delivery'
 import {
+  keptDownloadIn,
+  MAX_UNFINISHED_CHECKS
+} from '../../../../src/main/bun-runtime/daemon-jit-unfinished-check'
+import {
   getMacDaemonBundleRoot,
   releaseMacDaemonCopy
 } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-retirement'
+import { keptMacDaemonJitFolder } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-install'
 import {
   DAEMON_JIT_HELPERS,
   resolveDaemonJitRuntimePath,
@@ -33,6 +39,7 @@ import {
   publishAsset,
   quitApp,
   report,
+  requests,
   resourcesPath,
   stop
 } from './launchd-proof-app'
@@ -61,6 +68,45 @@ export async function startApp(version: string): Promise<void> {
   startDaemonJitDelivery()
 }
 
+const isRefused = (): Promise<boolean> =>
+  hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, MAC_DAEMON_SWITCH)
+
+/** Each app start checks a slow helper once, without fetching it again; the last one gives it up. */
+async function proveThreeSlowChecks(): Promise<void> {
+  const kept = keptDownloadIn(
+    keptMacDaemonJitFolder(getMacDaemonBundleRoot(profile.userData)),
+    JIT_VERSION
+  )
+  const checks = (): number =>
+    existsSync(kept.checksPath) ? Number(readFileSync(kept.checksPath, 'utf8')) : 0
+  const realSetTimeout = globalThis.setTimeout
+  // A repeated check waits ten minutes; only that wait is skipped.
+  globalThis.setTimeout = Object.assign(
+    (run: () => void, ms?: number) => realSetTimeout(run, ms === 600_000 ? 0 : ms),
+    realSetTimeout
+  )
+  try {
+    await prestageDaemonJitRuntime(JIT_VERSION)
+    const asked = requests.length
+    for (let done = 1; done < MAX_UNFINISHED_CHECKS; done++) {
+      check(checks() === done && !(await isRefused()), `slow check ${done} does not refuse it`)
+      check(existsSync(kept.packedPath), 'its download is kept')
+      await startApp(INSTALLED_VERSION)
+      await prestageDaemonJitRuntime(JIT_VERSION)
+      for (let i = 0; i < 1_200 && checks() <= done && !(await isRefused()); i++) {
+        await delay(250)
+      }
+    }
+    check(requests.length === asked, 'it was fetched only once')
+    for (let i = 0; i < 40 && existsSync(kept.packedPath); i++) {
+      await delay(250)
+    }
+    check(!existsSync(kept.packedPath), 'the last slow check deletes the download')
+  } finally {
+    globalThis.setTimeout = realSetTimeout
+  }
+}
+
 /** `planted` broke after its self-check, so it hangs under launchd; the others fail that check. */
 export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promise<void> {
   freshProfile(`strike-${kind}`)
@@ -73,11 +119,8 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
     profile.version = JIT_VERSION
     await plantBrokenJitCopy('hangs')
   } else {
-    await prestageDaemonJitRuntime(JIT_VERSION)
-    check(
-      await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, MAC_DAEMON_SWITCH),
-      `a helper that ${kind} in its self-check is refused before the update`
-    )
+    await (kind === 'hangs' ? proveThreeSlowChecks() : prestageDaemonJitRuntime(JIT_VERSION))
+    check(await isRefused(), `a helper that ${kind} in its self-check is refused before the update`)
   }
   const refusedAfterMs = Math.round(performance.now() - askedAt)
   await stop(before.session)
