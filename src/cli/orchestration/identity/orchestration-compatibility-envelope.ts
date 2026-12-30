@@ -87,6 +87,7 @@ export class OrchestrationRequestEvidence {
   private readonly remoteRead: RuntimeOrchestrationEnvelope
   private readonly chatCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
   private readonly bridgeCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
+  private readonly agentLaunchCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
 
   constructor(env: NodeJS.ProcessEnv) {
     this.orchestration = createOrchestrationCompatibilityEnvelope(env)
@@ -102,6 +103,12 @@ export class OrchestrationRequestEvidence {
     this.bridgeCaller =
       this.chatCaller || terminalHandle
         ? { ...this.chatCaller, ...(terminalHandle ? { terminalHandle } : {}) }
+        : undefined
+    // Local and WSL terminals carry paneKey on agent launches so tabs open beside the launching agent.
+    const launchPaneKey = !shell.host || shell.host.kind === 'wsl' ? shell.paneKey : undefined
+    this.agentLaunchCaller =
+      this.bridgeCaller || launchPaneKey
+        ? { ...this.bridgeCaller, ...(launchPaneKey ? { paneKey: launchPaneKey } : {}) }
         : undefined
   }
 
@@ -136,6 +143,13 @@ export class OrchestrationRequestEvidence {
       return {
         orchestrationCompatibilityEvidence: this.remoteRead.orchestrationCompatibilityEvidence
       }
+    }
+    if (
+      (method === 'agent.launch' || method === 'agent.launchReplay') &&
+      !request.remote &&
+      this.agentLaunchCaller
+    ) {
+      return { orchestrationCompatibilityEvidence: this.agentLaunchCaller }
     }
     if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
       return { orchestrationCompatibilityEvidence: this.bridgeCaller }

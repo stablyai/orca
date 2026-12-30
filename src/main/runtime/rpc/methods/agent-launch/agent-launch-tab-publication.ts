@@ -26,6 +26,11 @@ import {
 } from '../../../../agent-launch/agent-launch-mode'
 import type { RpcContext } from '../../core'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import {
+  agentLaunchedTabTrackerFor,
+  agentLauncherFromRpcContext,
+  resolveAgentLauncherTabPlacement
+} from '../../../session-tabs/layout/agent-launched-tab-placement'
 import { agentLaunchOperationCallerKey } from './agent-launch-replay'
 
 /** Paired launches move only the caller's view; both early publication and spawn must obey this. */
@@ -81,6 +86,7 @@ export type EarlyAgentLaunchTab = {
 export type AgentLaunchView = {
   early: EarlyAgentLaunchTab | null
   presentation: AgentLaunchParams['presentation']
+  placement?: AgentLaunchParams['placement']
 }
 
 export function withPlacement(result: AgentLaunchResult, view: AgentLaunchView): AgentLaunchResult {
@@ -165,6 +171,24 @@ export async function publishAgentLaunchTabEarly(
     return null
   }
   const address = { worktreeId: workspace.id, tabId: pane.tabId, leafId: pane.leafId }
+  const tracker = agentLaunchedTabTrackerFor(runtime)
+  const hasExplicitPlacement = Boolean(params.placement?.groupId || params.placement?.afterTabId)
+  const inferredPlacement = hasExplicitPlacement
+    ? undefined
+    : resolveAgentLauncherTabPlacement(runtime, workspace.id, agentLauncherFromRpcContext(context))
+  const effectivePlacement = hasExplicitPlacement
+    ? params.placement
+    : inferredPlacement
+      ? { groupId: inferredPlacement.groupId, afterTabId: inferredPlacement.afterTabId }
+      : undefined
+  if (inferredPlacement) {
+    tracker.record(pane.tabId, inferredPlacement.launcherTabId)
+  }
+  const forgetInferred = (): void => {
+    if (inferredPlacement) {
+      tracker.forget(pane.tabId)
+    }
+  }
   // Before the window hears of the tab, so a pane that mounts at once already waits.
   const running = trackRunningAgentLaunchPane({ worktreeId: workspace.id, paneKey })
   let publishing: ReturnType<typeof runtime.parts.window.publishAgentLaunchTab>
@@ -175,7 +199,7 @@ export async function publishAgentLaunchTabEarly(
       leafId: pane.leafId,
       launchAgent: params.agent,
       viewMode: 'terminal' as const,
-      ...(params.placement ? { placement: params.placement } : {}),
+      ...(effectivePlacement ? { placement: effectivePlacement } : {}),
       viewer: agentLaunchTabViewerRule(context, params.presentation),
       ...(params.prompt?.text ? { prompt: params.prompt.text } : {}),
       ...(params.operationId ? { operationId: params.operationId } : {})
@@ -185,16 +209,19 @@ export async function publishAgentLaunchTabEarly(
       runtime.parts.tabEdits.mainLayoutLaunchTabs.publish(request) ??
       runtime.parts.window.publishAgentLaunchTab(request)
   } catch (error) {
+    forgetInferred()
     running.finish({ kind: 'proceed' })
     throw error
   }
   if (!publishing) {
+    forgetInferred()
     running.finish({ kind: 'proceed' })
     return null
   }
   return trackEarlyAgentLaunchTab({
     paneKey,
     publishing,
+    onPublishFailed: forgetInferred,
     finishRunning: (verdict) => running.finish(verdict),
     agentBound: () => {
       running.agentBound()
@@ -209,6 +236,7 @@ export async function publishAgentLaunchTabEarly(
     report: (verdict) => {
       // Main withdraws panes it owns; the window still receives the verdict to release retained launch state.
       if (verdict.kind === 'withdrawn') {
+        forgetInferred()
         runtime.parts.tabEdits.mainLayoutLaunchTabs.withdraw(address)
       }
       runtime.parts.window.reportAgentLaunchPaneVerdict(address, verdict)
@@ -219,6 +247,7 @@ export async function publishAgentLaunchTabEarly(
 function trackEarlyAgentLaunchTab(args: {
   paneKey: string
   publishing: Promise<AgentLaunchTabPublished>
+  onPublishFailed?: () => void
   finishRunning: (verdict: AgentLaunchPaneVerdict) => void
   agentBound: () => void
   paneIsLive: () => boolean
@@ -236,6 +265,7 @@ function trackEarlyAgentLaunchTab(args: {
     },
     (error: unknown) => {
       publicationFailed = true
+      args.onPublishFailed?.()
       // The tab did not appear; the launch still runs and its tab appears when it spawns.
       console.warn('[agent-launch] the window did not show the launch tab early', error)
       return null

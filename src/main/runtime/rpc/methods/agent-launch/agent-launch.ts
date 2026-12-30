@@ -82,7 +82,8 @@ async function runAgentLaunch(
       // Workspace creation keeps host-wide chat activation, so the host's other clients open the new workspace on the chat.
       callerNavigationId !== null && intent.target.kind === 'existing',
       replaySafe?.terminalSpawn,
-      view
+      view,
+      intent.target.kind === 'existing'
     ),
     workspaces: agentLaunchWorkspaceFactory(context, intent.agent, replaySafe?.worktreeCreate),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.
@@ -138,7 +139,8 @@ function runLegacyAgentLaunch(
     await refuseInStoppedDistro(params, context)
     return runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
       early: null,
-      presentation: params.presentation
+      presentation: params.presentation,
+      ...(params.placement ? { placement: params.placement } : {})
     })
   }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
@@ -187,7 +189,8 @@ async function executeReplaySafeAgentLaunch(
   return withEarlyTab(early, () =>
     executeAdmittedAgentLaunch(params, context, admission, {
       early,
-      presentation: params.presentation
+      presentation: params.presentation,
+      ...(params.placement ? { placement: params.placement } : {})
     })
   )
 }

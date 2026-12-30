@@ -24,7 +24,7 @@ import { resolveChatTabActivation } from './agent-session-tab-identity'
 export type { SavedPartitionCacheOwner }
 
 /** Placement in the creating client's host-owned group/tab ids. */
-export type ChatTabPlacement = { groupId?: string; afterTabId?: string }
+export type ChatTabPlacement = { groupId?: string; afterTabId?: string; bestEffort?: true }
 
 /** Saved layouts and window-owned publications resolve the same captured source placement. */
 export function resolveChatTabPlacement(

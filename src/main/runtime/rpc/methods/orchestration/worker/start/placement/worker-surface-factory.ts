@@ -5,6 +5,7 @@ import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-p
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { AgentTabLauncher } from '../../../../../../session-tabs/layout/agent-launched-tab-placement'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import {
   createExistingWorktreeWorkerTerminal,
@@ -22,6 +23,7 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
+  launcher?: AgentTabLauncher
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
 }
@@ -53,6 +55,7 @@ export function workerSurfaceFactory(
         agent,
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
+        ...(args.launcher ? { launcher: args.launcher } : {}),
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects,
         person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)
@@ -74,6 +77,7 @@ export function workerSurfaceFactory(
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
+        ...(args.launcher ? { launcher: args.launcher } : {}),
         title: args.terminalTitle,
         effects: args.effects,
         person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)

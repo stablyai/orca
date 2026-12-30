@@ -1,3 +1,4 @@
+import { agentLauncherFromRpcContext } from '../../../session-tabs/layout/agent-launched-tab-placement'
 import { TERMINAL_AGENT_TEAMS_METHODS } from './terminal-agent-teams-methods'
 import { splitFocuses } from '../../../../bots/team-share/teammate-rules'
 import {
@@ -104,6 +105,12 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         params.worktree,
         context.callerScope
       )
+      const launcher = agentLauncherFromRpcContext(context, params.callerPaneKey)
+      const callerPaneKey = launcher?.paneKey ?? params.callerPaneKey
+      const agentTerminalSurfacing: { surfaceOwner?: false } =
+        launcher !== undefined && !focus && !activate && presentation !== 'focused'
+          ? { surfaceOwner: false }
+          : {}
       const terminal = await runtime.parts.launches.dedupeTerminalCreate(
         pairedDeviceId ?? clientId ?? 'local',
         params.worktree,
@@ -146,7 +153,9 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...(focusedOnViewer ? { saveTitle: true as const } : {}),
             tabId: params.tabId,
             leafId: params.leafId,
-            ...(params.callerPaneKey ? { callerPaneKey: params.callerPaneKey } : {}),
+            ...(callerPaneKey ? { callerPaneKey } : {}),
+            ...(launcher?.agentSessionId ? { callerAgentSessionId: launcher.agentSessionId } : {}),
+            ...agentTerminalSurfacing,
             ...(params.spawnIntent ? { spawnIntent: params.spawnIntent } : {}),
             // A paired window starts its mounted panes here, activation spawns included, and can't tell them apart.
             ...(clientKind === 'runtime' ? { reopensPane: true as const } : {}),

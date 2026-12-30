@@ -1,3 +1,5 @@
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { AgentLaunchedTabTracker } from '../../session-tabs/layout/agent-launched-tab-placement'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolveTerminalLaunchScope } from './terminal-workspace-launch-target'
@@ -16,6 +18,7 @@ export type TerminalCreationHost = {
   getStore(): RuntimeStore | null
   resolveLaunchScope: ResolveTerminalLaunchScope
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
+  getSessionSnapshot?: (worktreeId: string) => RuntimeMobileSessionTabsSnapshot | undefined
   /** The tab group the workspace's window last showed active. */
   getShownGroupId(worktreeId: string): string | null | undefined
   handleForPaneSpawn(paneKey: string): string
@@ -32,4 +35,5 @@ export type TerminalCreationStarts = TerminalStarts & {
   agentTeams: ClaudeAgentTeamsService
   agentLaunches: AgentTerminalLaunches
   workspacesAwaitingAgentTab: Set<string>
+  launchedTabs?: AgentLaunchedTabTracker
 }

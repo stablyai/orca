@@ -83,8 +83,10 @@ export type TerminalCreateOptions = {
   targetGroupId?: string
   /** Main-internal placement anchor; removed before PTY dispatch. */
   afterTabId?: string
-  /** The pane a CLI create ran in; the new tab goes last in the group of the tab showing it. */
+  /** The pane a CLI create ran in; the new tab opens right after the tab showing it. */
   callerPaneKey?: string
+  /** The chat session a CLI/orchestration create ran in; the new tab opens right after that chat tab. */
+  callerAgentSessionId?: string
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   telemetry?: WorktreeStartupLaunch['telemetry']
   /** Attribute host-built startupAgent launches by surface; missing/unknown surface becomes unknown. Ignore without startupAgent. */

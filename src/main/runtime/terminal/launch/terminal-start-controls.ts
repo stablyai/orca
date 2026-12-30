@@ -1,3 +1,4 @@
+import { agentLaunchedTabTrackerFor } from '../../session-tabs/layout/agent-launched-tab-placement'
 import type { AgentLaunchControls } from './agent-launch-controls'
 import { FailedStartPanes } from './failed-start-panes'
 import { MainPaneSplits } from './main-pane-splits'
@@ -90,6 +91,7 @@ export function createTerminalStartControls(
       getStore: () => host.store,
       resolveLaunchScope,
       getWorkspaceSession,
+      getSessionSnapshot: (list) => tabs.mobileSessionTabsByWorktree.get(list),
       getShownGroupId: (list) =>
         tabs.editorOpenGroupFor(list) ?? tabs.mobileSessionTabsByWorktree.get(list)?.activeGroupId,
       handleForPaneSpawn: (paneKey) =>
@@ -113,7 +115,8 @@ export function createTerminalStartControls(
       launchRecords,
       agentTeams: orchestration.claudeAgentTeams,
       agentLaunches: agentLaunches.agentTerminalLaunches,
-      workspacesAwaitingAgentTab
+      workspacesAwaitingAgentTab,
+      launchedTabs: agentLaunchedTabTrackerFor(host.service)
     }
   )
 
