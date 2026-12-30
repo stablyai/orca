@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, type RefObject } from 'react'
+import { memo, useLayoutEffect, useState, type RefObject } from 'react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -39,12 +39,12 @@ function Rail({
   onClose
 }: AgentModelPickerRailProps): React.JSX.Element | null {
   const t = useTranslate()
-  const buttons = useRef<HTMLDivElement>(null)
+  // Its popover mounts it a commit late, so revealing the mark waits for the element itself.
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null)
   const side = cardSide === 'left' ? 'right' : 'left'
   const rail = useAgentModelRail({ list: listRef, root: rootRef, jumps, side })
   const { out, active } = rail
   useLayoutEffect(() => {
-    const strip = buttons.current
     if (!out || !strip) {
       return
     }
@@ -57,7 +57,7 @@ function Rail({
     })
     resized.observe(strip)
     return () => resized.disconnect()
-  }, [out, active])
+  }, [strip, out, active])
   if (!rail.used) {
     return null
   }
@@ -106,7 +106,7 @@ function Rail({
           onPointerLeave={rail.letGo}
         >
           <div
-            ref={buttons}
+            ref={setStrip}
             // oxlint-disable-next-line renderer-scrollbar-style/require-styled-vertical-scrollbar -- rail uses edge fades instead of visible scrollbars
             className="relative flex min-h-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto p-[5px] scrollbar-none data-[scroll-fade=both]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px,#000_calc(100%-20px),transparent)] data-[scroll-fade=bottom]:[mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)] data-[scroll-fade=top]:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]"
             onScroll={(event) => markScrollEdges(event.currentTarget)}
