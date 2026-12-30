@@ -152,6 +152,9 @@ export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
 export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined): boolean =>
   cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) === true
 
+/** Beside `teams`: a rule may be about a channel there. */
+export const CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE = 'triggers.teams'
+
 /** Beside `teams`: the cloud takes a setup that a teammate of a shared bot began. */
 export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
 

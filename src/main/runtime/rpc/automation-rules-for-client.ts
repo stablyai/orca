@@ -6,6 +6,7 @@ import type { Automation, AutomationUpdateInput } from '#shared/automations/auto
 import type { BotActivityRead } from '#shared/bots/work/bot-activity-schema'
 import {
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY
 } from '#shared/automations/automation-runtime-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
@@ -23,7 +24,8 @@ export function automationForClient<A extends { on?: readonly { source: string }
   const hidden = (rule: { source: string }): boolean =>
     (isGoogleTrigger(rule) && !reads(GOOGLE_TRIGGERS_RUNTIME_CAPABILITY)) ||
     (rule.source === 'lark' && !reads(AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY)) ||
-    (rule.source === 'telegram' && !reads(AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY))
+    (rule.source === 'telegram' && !reads(AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY)) ||
+    (rule.source === 'teams' && !reads(AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY))
   const on = automation.on.filter((rule) => !hidden(rule))
   return on.length === automation.on.length ? automation : { ...automation, on }
 }
