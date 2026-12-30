@@ -388,6 +388,12 @@ describe('backend core IPC forwarding and host', () => {
         senderFrame: companionSender.mainFrame
       })
     ).rejects.toThrow('full Orca window')
+    await expect(
+      ipcHandles.get('app:bunAotRuntime:remove')!({
+        sender: companionSender,
+        senderFrame: companionSender.mainFrame
+      })
+    ).rejects.toThrow('full Orca window')
     const keyHandler = ipcHandles.get('deepseekCredentials:saveApiKey')!
     await expect(
       accountHandler({ sender: companionSender, senderFrame: companionSender.mainFrame })
