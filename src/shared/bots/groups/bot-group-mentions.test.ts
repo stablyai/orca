@@ -250,6 +250,8 @@ describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => 
 it('keeps a picked reply on Alice when the draft quotes another recipient', () => {
   for (const text of [
     "Rewrite '@everyone please review' for me",
+    'Reformule « @everyone merci de vérifier »',
+    'Übersetze „@everyone bitte prüfen“',
     '请翻译「@Bob 看一下」',
     '引用『@everyone 明天开会』',
     '帮我润色‘@Bob 先别提交’',
@@ -265,6 +267,7 @@ it.each([
   "Don't copy '@Alice please review' when you're asking @Bob instead",
   'This ‘ is unmatched; ask @Bob if it’s ready',
   '‘Tis ready\n\n@Bob, check the users’ list',
+  'Ersetze »Hallo« @Bob durch »Tschüss«',
   "Зроби п'ять тестів, @Bob, і перевір об'єкт",
   "Fix `parse()`'s output, @Bob, so '--json' works",
   "**Alice**'s patch, @Bob, breaks the tests' output"
@@ -289,4 +292,91 @@ it('keeps a picked reply on its recipient after a longer paired name joins', () 
   expect(botGroupPostReach('@Alice Review this', 0, room, bots).audience).toEqual([
     'remote:host:review'
   ])
+})
+
+describe('mentions followed by closing punctuation or emphasis', () => {
+  it.each([
+    '**@Alice** please check',
+    '*@Alice* please check',
+    '***@Alice*** please check',
+    '__ask @Alice__ please check',
+    '**ask @Alice**',
+    '**ask @Alice.**',
+    '**ask @Alice...**',
+    '_**@Alice**_ please check',
+    '[@Alice] please check',
+    '[@Alice](https://example.com) please check',
+    "@Alice's turn",
+    '@Alice\u2019s turn',
+    'Ask @Alice...',
+    'Ask @Alice\u2026',
+    '@Alice\u2014please check',
+    '@Alice\u2013please check'
+  ])('addresses Alice in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({
+      ids: ['bot-alice'],
+      addressed: true
+    })
+  })
+
+  it('shows the default bot when an older host would not read the mention', () => {
+    const older = { ...group, legacyMentionEnds: true }
+    expect(botGroupDraftAudience('**@Alice** check', older, bots)).toEqual({
+      ids: ['bot-bob'],
+      addressed: false
+    })
+    expect(botGroupDraftAudience('@Alice. check', older, bots)).toEqual({
+      ids: ['bot-alice'],
+      addressed: true
+    })
+  })
+
+  it.each(['**@everyone** heads up', 'Ping @everyone...'])('addresses the room in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice', 'bot-bob'])
+  })
+
+  it('addresses both recipients in formatted mentions', () => {
+    expect(botGroupAudience('**@Alice** and **@Bob**', group, bots)).toEqual([
+      'bot-alice',
+      'bot-bob'
+    ])
+    expect(botGroupDraftAudience('**@Alice** and **@Bob**', group, bots)).toEqual({
+      ids: ['bot-alice', 'bot-bob'],
+      addressed: true
+    })
+  })
+
+  it.each([
+    'Ask @Alice**x',
+    'Ask @everyone**x',
+    'Ask @Alice...js',
+    'Ask @Alice\u2026js',
+    'Ask @everyone\u2026js',
+    '**@Alice**...js',
+    '**@Alice**.js',
+    'logs/**@everyone**',
+    'Ask @Alice.com',
+    "Ask @Alice'sfoo",
+    '~~@Alice~~ please check',
+    '~~**@Alice**~~ please check',
+    '~~@everyone~~ please check',
+    "I read @everyone's notes",
+    'foo[@everyone] = 1',
+    'arr[@Alice] = 1',
+    '[@Alice]: https://example.com',
+    '{@Alice}',
+    'Ask @everyone**',
+    '**ask @everyone** please',
+    '**@everyone**\u2014note',
+    'Ask @everyone\u2014note',
+    '[@everyone]',
+    "what do you think of @Alice's plan"
+  ])('ignores non-mention boundary in %j', (text) => {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-bob'])
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({
+      ids: ['bot-bob'],
+      addressed: false
+    })
+  })
 })

@@ -126,7 +126,7 @@ export class RuntimeWindowPart implements RuntimeWindow {
 
   /** The CLI hooks notice, for the window showing this terminal. */
   readonly sendAgentHookNotice = (ptyId: string, notice: AgentHookNotice): void => {
-    this.notifier?.agentHookNotice?.(ptyId, notice)
+    this.notifier?.agentHookNotice(ptyId, notice)
   }
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
@@ -134,14 +134,14 @@ export class RuntimeWindowPart implements RuntimeWindow {
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null =>
     this.hasAuthoritativeWindow()
-      ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab?.(request) ?? null)
+      ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab(request) ?? null)
       : null
 
   reportAgentLaunchPaneVerdict(
     pane: AgentLaunchPaneAddress,
     verdict: AgentLaunchPaneVerdict
   ): void {
-    this.notifier?.agentLaunchPaneVerdict?.({ ...pane, verdict })
+    this.notifier?.agentLaunchPaneVerdict({ ...pane, verdict })
   }
 
   private resumeAfterQuitAborted(): void {
