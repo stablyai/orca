@@ -37583,6 +37583,9 @@
     "undo": "Geri al"
   },
   "wslDriveWorktreeMove": {
+    "offlineCommit": {
+      "where": "Bu çalışma alanı çevrimdışı; commit veya stash işlemini bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde yapın. Orada klasöre şu komutla gidin:"
+    },
     "filesAndMore": "{{names}} ve {{more}} tane daha",
     "card": {
       "text": "Bu projenin {{count}} çalışma alanı, Git for Windows'un kullanamadığı {{distro}} içinde. Orca bunları Windows sürücünüzde yeniden oluşturup bu projeyi Git for Windows'a geçirebilir. Eski klasörler diskte kalır; Orca içlerinde hiçbir şey silmez.",

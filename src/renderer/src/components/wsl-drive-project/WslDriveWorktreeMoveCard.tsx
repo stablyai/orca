@@ -1,10 +1,12 @@
 import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   DistroWorktreeMovePlan,
   DistroWorktreeMoveResult
 } from '#shared/wsl-move/distro-worktree-move-types'
+import { WslDriveOfflineCommitHint } from './WslDriveOfflineCommitHint'
 import { WslDriveWorktreeMoveDialog } from './WslDriveWorktreeMoveDialog'
 import {
   closeChatsFirst,
@@ -40,12 +42,13 @@ export function WslDriveWorktreeMoveCard({
   onResultCleared: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const [isConfirming, setIsConfirming] = useState(false)
   const [problem, setProblem] = useState<string[] | null>(null)
   if (plan.outcome === 'not-applicable') {
     return null
   }
-  const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, t) : []
+  const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, bridgeOffline, t) : []
   const onDrive = plan.outcome === 'checked' ? plan.onDrive : undefined
   const canMove = plan.outcome === 'checked' && reasons.length === 0 && !onDrive?.blocked.length
   const check = (startDistro: boolean): void => {
@@ -148,16 +151,17 @@ export function WslDriveWorktreeMoveCard({
   )
 }
 
-type Reason = { path: string; text: string }
+type Reason = { path: string; text: string; hint?: React.ReactNode }
 
 function WorkspaceReasons({ reasons }: { reasons: readonly Reason[] }): React.JSX.Element {
   return (
     <ul className="list-disc space-y-1 pl-5">
-      {reasons.map(({ path, text }) => (
+      {reasons.map(({ path, text, hint }) => (
         <li key={path}>
           <span className="text-foreground">{path}</span>
           <br />
           {text}
+          {hint}
         </li>
       ))}
     </ul>
@@ -193,7 +197,8 @@ function moveOffer(
 }
 
 function reasonsToStay(
-  { worktrees, chats }: CheckedPlan,
+  { worktrees, chats, distro }: CheckedPlan,
+  bridgeOffline: boolean,
   t: ReturnType<typeof useTranslate>
 ): Reason[] {
   return worktrees.flatMap((worktree) => {
@@ -210,7 +215,11 @@ function reasonsToStay(
           ]
         : [])
     ]
-    return texts.length > 0 ? [{ path, text: texts.join(' ') }] : []
+    const hint =
+      bridgeOffline && !worktree.canMove && worktree.blocker.kind === 'uncommitted-changes' ? (
+        <WslDriveOfflineCommitHint distro={distro} path={path} />
+      ) : null
+    return texts.length > 0 ? [{ path, text: texts.join(' '), hint }] : []
   })
 }
 

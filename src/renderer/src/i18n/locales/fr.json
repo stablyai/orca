@@ -38257,6 +38257,9 @@
     "undo": "Annuler"
   },
   "wslDriveWorktreeMove": {
+    "offlineCommit": {
+      "where": "Cet espace de travail est hors ligne. Commitez ou stashez donc dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. Accédez-y au dossier avec :"
+    },
     "filesAndMore": "{{names}} et {{more}} de plus",
     "card": {
       "text": "{{count}} espaces de travail de ce projet se trouvent dans {{distro}}, où Git pour Windows ne peut pas les utiliser. Orca peut les recréer sur votre lecteur Windows et basculer ce projet vers Git pour Windows. Les anciens dossiers restent sur le disque ; Orca n’y supprime rien.",

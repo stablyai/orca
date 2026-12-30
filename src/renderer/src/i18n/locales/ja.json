@@ -37552,6 +37552,9 @@
     "undo": "元に戻す"
   },
   "wslDriveWorktreeMove": {
+    "offlineCommit": {
+      "where": "このワークスペースはオフラインのため、{{distro}} のターミナル（このプロジェクトのメインワークスペースのターミナルなど）でコミットまたはスタッシュしてください。フォルダーへは次のコマンドで移動します:"
+    },
     "filesAndMore": "{{names}} ほか {{more}} 件",
     "card": {
       "text": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成し、このプロジェクトを Git for Windows に切り替えられます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。",

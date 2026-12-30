@@ -37579,6 +37579,9 @@
     "undo": "復原"
   },
   "wslDriveWorktreeMove": {
+    "offlineCommit": {
+      "where": "此工作區已離線，請在 {{distro}} 終端機（例如此專案主工作區中的終端機）中提交或貯存。在其中用以下命令進入該資料夾："
+    },
     "filesAndMore": "{{names}} 以及另外 {{more}} 個",
     "card": {
       "text": "此專案有 {{count}} 個工作區位於 {{distro}} 中，Git for Windows 無法在那裡使用它們。Orca 可以在你的 Windows 磁碟機上重新建立它們，並將此專案切換到 Git for Windows。舊資料夾會留在磁碟上；Orca 不會刪除其中的任何內容。",

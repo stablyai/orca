@@ -38257,6 +38257,9 @@
     "undo": "Deshacer"
   },
   "wslDriveWorktreeMove": {
+    "offlineCommit": {
+      "where": "Este espacio de trabajo está sin conexión, así que haz commit o stash en una terminal de {{distro}}, por ejemplo una del espacio de trabajo principal de este proyecto. Ve allí a la carpeta con:"
+    },
     "filesAndMore": "{{names}} y {{more}} más",
     "card": {
       "text": "{{count}} espacios de trabajo de este proyecto están dentro de {{distro}}, donde Git para Windows no puede usarlos. Orca puede recrearlos en tu unidad de Windows y cambiar este proyecto a Git para Windows. Las carpetas anteriores permanecen en el disco; Orca no elimina nada de ellas.",

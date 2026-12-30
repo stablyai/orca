@@ -37579,6 +37579,9 @@
     "undo": "撤销"
   },
   "wslDriveWorktreeMove": {
+    "offlineCommit": {
+      "where": "此工作区已离线，请在 {{distro}} 终端（例如此项目主工作区中的终端）中提交或存入 stash。在其中用以下命令进入该文件夹："
+    },
     "filesAndMore": "{{names}} 及另外 {{more}} 个",
     "card": {
       "text": "此项目有 {{count}} 个工作区位于 {{distro}} 内，Git for Windows 无法使用它们。Orca 可以在 Windows 驱动器上重新创建这些工作区，并将此项目切换到 Git for Windows。旧文件夹会保留在磁盘上，Orca 不会删除其中的任何内容",

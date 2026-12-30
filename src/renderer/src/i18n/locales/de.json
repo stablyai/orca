@@ -37583,6 +37583,9 @@
     "undo": "Rückgängig"
   },
   "wslDriveWorktreeMove": {
+    "offlineCommit": {
+      "where": "Dieser Arbeitsbereich ist offline. Committe oder stashe deshalb in einem {{distro}}-Terminal, zum Beispiel im Hauptarbeitsbereich dieses Projekts. So wechselst du dort in den Ordner:"
+    },
     "filesAndMore": "{{names}} und {{more}} weitere",
     "card": {
       "text": "{{count}} Arbeitsbereiche dieses Projekts befinden sich in {{distro}}, wo Git for Windows sie nicht nutzen kann. Orca kann sie auf deinem Windows-Laufwerk neu erstellen und dieses Projekt auf Git for Windows umstellen. Die alten Ordner bleiben auf der Festplatte; Orca löscht nichts darin.",

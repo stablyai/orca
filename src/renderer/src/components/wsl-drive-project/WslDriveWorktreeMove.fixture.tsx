@@ -72,6 +72,24 @@ export const blocked = defineFixture({
     })
 })
 
+export const blockedOffline = defineFixture({
+  width: 640,
+  store: { ...settings, wslBridgeOffline: true },
+  render: () =>
+    card({
+      ...plan,
+      worktrees: [
+        { path: worktrees[0].path, canMove: false, blocker: { kind: 'uncommitted-changes' } },
+        {
+          path: "/home/alex/Kim's work/ledger fixes",
+          canMove: false,
+          blocker: { kind: 'uncommitted-changes' }
+        }
+      ],
+      chats: [{ path: worktrees[0].path, name: 'Fix CSV escaping', isOpen: true }]
+    })
+})
+
 export const distroStopped = defineFixture({
   width: 640,
   store: settings,
