@@ -102,7 +102,15 @@ const runtime = () =>
 async function turnText(
   sessionId: string,
   typedBy?: AgentJournalMessageItem['typedBy'],
-  { agent, recentTitle = 'Owner debugging chat' }: { agent?: BotAgent; recentTitle?: string } = {}
+  {
+    agent,
+    recentTitle = 'Owner debugging chat',
+    from
+  }: {
+    agent?: BotAgent
+    recentTitle?: string
+    from?: AgentJournalMessageItem['from']
+  } = {}
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
@@ -174,7 +182,8 @@ async function turnText(
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text: 'hi' }],
-    ...(typedBy ? { typedBy } : {})
+    ...(typedBy ? { typedBy } : {}),
+    ...(from ? { from } : {})
   }
   const plan = await context.plan(sessionId, hi, undefined)
   return plan?.text ?? ''
@@ -214,6 +223,24 @@ it('keeps a saved idle reminder through later comments, until the item goes In p
   const again = savedNow()
   items.comment(item.uid, 'Deployed', actor)
   expect(await reminded(again)).toBe(false)
+})
+
+it("lists the owner chat's open questions with a person's message, not with agent mail", async () => {
+  const [item] = items.list({
+    botId: BOT,
+    statuses: ['working'],
+    chatIds: [OWNER_CHAT],
+    limit: 1
+  }).items
+  items.set(
+    item.uid,
+    { status: 'needs_you', comment: 'Send the invites on Monday?' },
+    { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
+  )
+  const list = 'your items in Needs you from this chat'
+  const from = { kind: 'agent' as const, senders: [], orchestration: null }
+  expect(await turnText(OWNER_CHAT, undefined, { from })).not.toContain(list)
+  expect(await turnText(OWNER_CHAT)).toContain(list)
 })
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {

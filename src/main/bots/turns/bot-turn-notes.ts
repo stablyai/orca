@@ -127,7 +127,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         : null
       const work = await activeWorkSlot(botId, audience, { agent, cliCommand })
       const needsYou =
-        !automationRun && work?.needsYou && scope.ownerAsks
+        personTurn && work?.needsYou && scope.ownerAsks
           ? botNeedsYouInChatNote(
               needsYouSaid,
               sessionId,
