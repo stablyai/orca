@@ -53,7 +53,7 @@ function explainCloseRefusal(error: unknown): unknown {
   }
   if (
     error.message === 'structured_agent_session_unsupported' ||
-    isMethodMissing(error, HOSTS_BEFORE.v1_4_327)
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_328)
   ) {
     return new RuntimeClientError(
       'incompatible_runtime',
