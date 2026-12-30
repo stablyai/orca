@@ -24,10 +24,7 @@ const OPTIONAL_INPUT_KEYS = [
   'hostedReviewCache'
 ] as const satisfies readonly (keyof AppState)[]
 /** @internal Every store field getActiveChecksStatus may read; the cache invalidates on any of them. */
-export const ACTIVE_CHECKS_STATUS_INPUT_KEYS = [
-  ...REQUIRED_INPUT_KEYS,
-  ...OPTIONAL_INPUT_KEYS
-] as const
+const ACTIVE_CHECKS_STATUS_INPUT_KEYS = [...REQUIRED_INPUT_KEYS, ...OPTIONAL_INPUT_KEYS] as const
 
 type ActiveChecksStatusState = Pick<AppState, (typeof REQUIRED_INPUT_KEYS)[number]> &
   Partial<Pick<AppState, (typeof OPTIONAL_INPUT_KEYS)[number]>>

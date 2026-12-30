@@ -4,18 +4,18 @@ import type {
   WslMoveRefusal,
   WslMoveRequest,
   WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslHostFailedStep,
   WslHostHang,
   WslHostFailureReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
-import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveFinishedMove } from '../quiescence/wsl-move-moved-distro-check'
 import type { WslMovedDistroVerdict } from './wsl-move-orchestrator-external-transitions'
 

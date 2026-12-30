@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { assertNoPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'

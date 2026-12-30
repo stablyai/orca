@@ -1,6 +1,6 @@
 import { dirname } from 'node:path'
 import { physicalSessionCandidates } from '../../ai-vault/session-scanner-types'
-import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   cursorChatMetaRefusals,
   withCursorChatMetaScan

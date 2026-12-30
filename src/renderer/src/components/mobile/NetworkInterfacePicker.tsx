@@ -13,7 +13,7 @@ function formatCustomAddressLabel(address: string): string {
   )
 }
 
-export type NetworkInterfacePickerProps = {
+type NetworkInterfacePickerProps = {
   networkInterfaces: readonly PairingNetworkInterface[]
   customAddresses: readonly string[]
   selectedAddress: string | undefined
