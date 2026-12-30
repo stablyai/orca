@@ -130,30 +130,33 @@ export function TaskPageSourceBar({
           />
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-toolbar"
-                onClick={(event) => {
-                  if (!selectedLinearTeamForExternalLink?.url) {
-                    return
+              {/* A disabled button gets no pointer events, so the span carries the tooltip. */}
+              <span className="inline-flex">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-toolbar"
+                  onClick={(event) => {
+                    if (!selectedLinearTeamForExternalLink?.url) {
+                      return
+                    }
+                    openAppHttpLink(selectedLinearTeamForExternalLink.url, { event })
+                  }}
+                  disabled={!selectedLinearTeamForExternalLink}
+                  aria-label={
+                    selectedLinearTeamForExternalLink
+                      ? t('auto.components.TaskPage.246bd64aed', 'Open {{value0}} in Linear', {
+                          value0: selectedLinearTeamForExternalLink.name
+                        })
+                      : t(
+                          'auto.components.TaskPage.8029e2bd4d',
+                          'Select one Linear team to open in Linear'
+                        )
                   }
-                  openAppHttpLink(selectedLinearTeamForExternalLink.url, { event })
-                }}
-                disabled={!selectedLinearTeamForExternalLink}
-                aria-label={
-                  selectedLinearTeamForExternalLink
-                    ? t('auto.components.TaskPage.246bd64aed', 'Open {{value0}} in Linear', {
-                        value0: selectedLinearTeamForExternalLink.name
-                      })
-                    : t(
-                        'auto.components.TaskPage.8029e2bd4d',
-                        'Select one Linear team to open in Linear'
-                      )
-                }
-              >
-                <ExternalLink className="size-3.5" />
-              </Button>
+                >
+                  <ExternalLink className="size-3.5" />
+                </Button>
+              </span>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
               {selectedLinearTeamForExternalLink
