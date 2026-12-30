@@ -144,6 +144,7 @@ function InboxPreview({
         pickedCount={pickedEntries.length}
         pickableCount={pickable.length}
         readCount={pickable.filter((entry) => hasReadState(entry) && entry.read).length}
+        unreadCount={pickable.filter((entry) => hasReadState(entry) && !entry.read).length}
         pickedHasRead={pickedEntries.some((entry) => hasReadState(entry) && entry.read)}
         pickedHasUnread={pickedEntries.some((entry) => hasReadState(entry) && !entry.read)}
         pickedHasClearable={pickedEntries.length > 0}

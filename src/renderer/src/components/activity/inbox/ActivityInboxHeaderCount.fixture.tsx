@@ -133,6 +133,7 @@ function ActivityHeader({
         pickedCount={0}
         pickableCount={count}
         readCount={0}
+        unreadCount={count}
         pickedHasRead={false}
         pickedHasUnread={false}
         pickedHasClearable={false}

@@ -1,6 +1,9 @@
 import React from 'react'
 import { CircleHelp, StickyNote } from 'lucide-react'
-import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
+import {
+  getNotificationWorkspaceLabels,
+  workspaceNameOnHost
+} from '@/attention/notification-workspace-labels'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
@@ -66,6 +69,13 @@ export function ActivityInboxMessageRow({
   const place = useAppStoreFields(workspaceOwnerKeys, (state) => {
     if (!message.worktreeId) {
       return null
+    }
+    const onHost =
+      hostId === LOCAL_EXECUTION_HOST_ID
+        ? undefined
+        : workspaceNameOnHost(state, message.worktreeId, hostId)
+    if (onHost) {
+      return onHost
     }
     const { repoLabel, worktreeLabel } = getNotificationWorkspaceLabels(state, message.worktreeId)
     return repoLabel && repoLabel !== worktreeLabel

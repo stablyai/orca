@@ -37,7 +37,7 @@ export function folderRowToMark(
 
 /** The folder row on `host`, or the first same-id row when no host is named. */
 export function folderRowOnHost(
-  state: AppState,
+  state: Pick<AppState, 'folderWorkspaces' | 'projectGroups'>,
   folderWorkspaceId: string,
   host: ExecutionHostId | null
 ): FolderWorkspace | undefined {

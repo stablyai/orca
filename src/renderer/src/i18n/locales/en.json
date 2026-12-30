@@ -36856,7 +36856,8 @@
     "messagesReadFailed": "Couldn't read agent messages from {{computers}}.",
     "retryRead": "Retry",
     "messagesOmitted_one": "{{count}} more agent message appears as you clear these.",
-    "messagesOmitted_other": "{{count}} more agent messages appear as you clear these."
+    "messagesOmitted_other": "{{count}} more agent messages appear as you clear these.",
+    "messagesClearFailed": "Could not clear agent messages. They are back in Activity."
   },
   "orchestration": {
     "progressNote": {

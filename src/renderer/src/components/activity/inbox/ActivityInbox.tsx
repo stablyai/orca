@@ -57,7 +57,11 @@ import {
   type ItemEntry
 } from './activity-inbox-bot-item-reads'
 import { holdActivityInboxOpen } from './activity-inbox-open'
-import { hasReadState, isActivityInboxEntryNews } from './activity-inbox-entry-state'
+import {
+  hasReadState,
+  isActivityInboxEntryNews,
+  isActivityInboxEntryUnread
+} from './activity-inbox-entry-state'
 import {
   createActivityInboxSelection,
   useActivityInboxPickedKeys
@@ -391,6 +395,7 @@ export default function ActivityInbox({
   )
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => hasReadState(entry) && entry.read).length
+  const unreadCount = pickableEntries.filter(isActivityInboxEntryUnread).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
   const filtersApplied =
     effectiveStatusFilter(view, statusFilter) !== 'all' || searchQuery.trim().length > 0
@@ -416,6 +421,7 @@ export default function ActivityInbox({
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
           readCount={readCount}
+          unreadCount={unreadCount}
           pickedHasRead={pickedEntries.some((entry) => hasReadState(entry) && entry.read)}
           pickedHasUnread={pickedEntries.some((entry) => hasReadState(entry) && !entry.read)}
           pickedHasClearable={actions.hasClearable(pickedEntries)}

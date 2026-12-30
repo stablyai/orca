@@ -158,7 +158,9 @@ export function useActivityInboxActions(inputs: Inputs) {
     selection.set(
       pickable
         .filter(
-          (entry) => preset === 'all' || (preset === 'unread') === isActivityInboxEntryUnread(entry)
+          (entry) =>
+            preset === 'all' ||
+            (hasReadState(entry) && (preset === 'unread') === isActivityInboxEntryUnread(entry))
         )
         .map((entry) => entry.key)
     )

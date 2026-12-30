@@ -54,7 +54,7 @@ function findWorktreeRowOnItsOwnHost(
 
 /** The workspace's name in `hostId`'s own rows; undefined when that host lists none, since a colliding id may be another host's. */
 export function workspaceNameOnHost(
-  state: StoreSnapshot,
+  state: LabelState,
   workspaceId: string,
   hostId: ExecutionHostId
 ): string | undefined {

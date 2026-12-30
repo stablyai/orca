@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
@@ -287,6 +289,12 @@ export function clearOwnerMessages(refs: readonly { hostId: ExecutionHostId; id:
             error instanceof Error && 'code' in error && error.code === 'owner_message_not_found'
           if (!gone) {
             console.warn('Failed to clear agent messages:', error)
+            toast.error(
+              translate(
+                'activityInbox.messagesClearFailed',
+                'Could not clear agent messages. They are back in Activity.'
+              )
+            )
           }
           settle(gone)
         }
