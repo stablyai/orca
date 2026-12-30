@@ -6298,7 +6298,6 @@
       "gitlabTodoKind": "{{target}}待辦",
       "linearTicket": "Linear 工單",
       "openInGitLab": "在 GitLab 中開啟",
-      "openInGitea": "在 Gitea 中開啟",
       "openInJira": "在 Jira 中開啟",
       "openInLinear": "在 Linear 中開啟",
       "reopenPullRequest": "重新開啟 PR",
@@ -6311,7 +6310,8 @@
       "review": "審查",
       "resolvedReviewThread": "已解決的審查討論串",
       "reviewThread": "審查討論串",
-      "topLevelComment": "頂層留言"
+      "topLevelComment": "頂層留言",
+      "openInGitea": "在 Gitea 中開啟"
     },
     "listState": {
       "loading": "正在載入任務…"

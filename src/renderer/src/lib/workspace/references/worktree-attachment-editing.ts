@@ -110,6 +110,10 @@ export function parseWorkspaceAttachmentInput(
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)
   if (isLink) {
+    const gitea = kind === 'gitea-issue' || kind === 'gitea-pr' ? parseGiteaUrl(value) : null
+    if (gitea) {
+      return gitea
+    }
     if (github) {
       return { provider: 'github', type: github.type, number: github.number, url: value }
     }

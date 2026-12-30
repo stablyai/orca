@@ -6534,7 +6534,6 @@
       "gitlabTodoKind": "Pendiente de {{target}}",
       "linearTicket": "Ticket de Linear",
       "openInGitLab": "Abrir en GitLab",
-      "openInGitea": "Abrir en Gitea",
       "openInJira": "Abrir en Jira",
       "openInLinear": "Abrir en Linear",
       "reopenIssue": "Reabrir issue",
@@ -6544,7 +6543,8 @@
       "resolvedReviewThread": "Hilo de revisión resuelto",
       "review": "Revisión",
       "reviewThread": "Hilo de revisión",
-      "topLevelComment": "Comentario principal"
+      "topLevelComment": "Comentario principal",
+      "openInGitea": "Abrir en Gitea"
     },
     "listState": {
       "loading": "Cargando tareas…"

@@ -46,6 +46,7 @@ export function useTaskPageComposerActions(
   const { selectedLinearWorkspaceId, jiraSites } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
+  const { giteaSelection } = groups.giteaList
   const { dialogWorkItem } = groups.codeHostDetail
   const { selectedJiraIssue } = groups.jiraDetail
   const { selectedLinearIssue, clearSelectedLinearIssue } = groups.linearDetail

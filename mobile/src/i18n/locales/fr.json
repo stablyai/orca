@@ -6534,7 +6534,6 @@
       "gitlabTodoKind": "À faire {{target}}",
       "linearTicket": "Ticket Linear",
       "openInGitLab": "Ouvrir dans GitLab",
-      "openInGitea": "Ouvrir dans Gitea",
       "openInJira": "Ouvrir dans Jira",
       "openInLinear": "Ouvrir dans Linear",
       "reopenIssue": "Rouvrir le ticket",
@@ -6544,7 +6543,8 @@
       "resolvedReviewThread": "Fil de revue résolu",
       "review": "Revue",
       "reviewThread": "Fil de revue",
-      "topLevelComment": "Commentaire principal"
+      "topLevelComment": "Commentaire principal",
+      "openInGitea": "Ouvrir dans Gitea"
     },
     "listState": {
       "loading": "Chargement des tâches…"

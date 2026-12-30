@@ -6519,7 +6519,6 @@
       "gitlabTodoKind": "{{target}} の ToDo",
       "linearTicket": "Linear チケット",
       "openInGitLab": "GitLab で開く",
-      "openInGitea": "Gitea で開く",
       "openInJira": "Jira で開く",
       "openInLinear": "Linear で開く",
       "reopenIssue": "Issue を再オープン",
@@ -6529,7 +6528,8 @@
       "resolvedReviewThread": "解決済みのレビュースレッド",
       "review": "レビュー",
       "reviewThread": "レビュースレッド",
-      "topLevelComment": "トップレベルコメント"
+      "topLevelComment": "トップレベルコメント",
+      "openInGitea": "Gitea で開く"
     },
     "listState": {
       "loading": "タスクを読み込み中…"

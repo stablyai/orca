@@ -6376,7 +6376,6 @@
       "gitlabTodoKind": "{{target}} 할 일",
       "linearTicket": "Linear 티켓",
       "openInGitLab": "GitLab에서 열기",
-      "openInGitea": "Gitea에서 열기",
       "openInJira": "Jira에서 열기",
       "openInLinear": "Linear에서 열기",
       "reopenIssue": "이슈 다시 열기",
@@ -6386,7 +6385,8 @@
       "resolvedReviewThread": "해결된 리뷰 스레드",
       "review": "리뷰",
       "reviewThread": "리뷰 스레드",
-      "topLevelComment": "최상위 댓글"
+      "topLevelComment": "최상위 댓글",
+      "openInGitea": "Gitea에서 열기"
     },
     "listState": {
       "loading": "작업 로드 중…"

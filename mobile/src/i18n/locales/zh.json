@@ -6450,7 +6450,6 @@
       "gitlabTodoKind": "{{target}} 待办",
       "linearTicket": "Linear 工单",
       "openInGitLab": "在 GitLab 中打开",
-      "openInGitea": "在 Gitea 中打开",
       "openInJira": "在 Jira 中打开",
       "openInLinear": "在 Linear 中打开",
       "reopenIssue": "重新打开议题",
@@ -6460,7 +6459,8 @@
       "resolvedReviewThread": "已解决的评审主题",
       "review": "评审",
       "reviewThread": "评审主题",
-      "topLevelComment": "顶层评论"
+      "topLevelComment": "顶层评论",
+      "openInGitea": "在 Gitea 中打开"
     },
     "listState": {
       "loading": "正在加载任务…"

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { TASK_PROVIDERS } from '../../work-items/task-providers'
 import {
   ClientWriteId,
   OptionalBoolean,

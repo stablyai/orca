@@ -6377,7 +6377,6 @@
       "gitlabTodoKind": "{{target}}-Aufgabe",
       "linearTicket": "Linear-Ticket",
       "openInGitLab": "In GitLab öffnen",
-      "openInGitea": "In Gitea öffnen",
       "openInJira": "In Jira öffnen",
       "openInLinear": "In Linear öffnen",
       "reopenIssue": "Issue wieder öffnen",
@@ -6387,7 +6386,8 @@
       "resolvedReviewThread": "Erledigter Review-Thread",
       "review": "Review",
       "reviewThread": "Review-Thread",
-      "topLevelComment": "Hauptkommentar"
+      "topLevelComment": "Hauptkommentar",
+      "openInGitea": "In Gitea öffnen"
     },
     "listState": {
       "loading": "Aufgaben werden geladen…"

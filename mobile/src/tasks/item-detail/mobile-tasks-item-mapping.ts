@@ -178,6 +178,10 @@ export function withHostedItemState(
     const source = { ...item.source, state: state === 'open' ? ('opened' as const) : state }
     return { ...item, source, status: gitLabStatusLabel(source, englishStatusFallback) }
   }
+  if (item.provider === 'gitea') {
+    const source = { ...item.source, state }
+    return { ...item, source, status: giteaStatusLabel(source, englishStatusFallback) }
+  }
   return item
 }
 

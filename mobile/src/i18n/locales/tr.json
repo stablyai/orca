@@ -6619,7 +6619,6 @@
       "gitlabTodoKind": "{{target}} yapılacak",
       "linearTicket": "Linear bileti",
       "openInGitLab": "GitLab'de aç",
-      "openInGitea": "Gitea'da aç",
       "openInJira": "Jira'da aç",
       "openInLinear": "Linear'da aç",
       "reopenIssue": "Sorunu yeniden aç",
@@ -6629,7 +6628,8 @@
       "resolvedReviewThread": "Çözümlenmiş inceleme dizisi",
       "review": "İnceleme",
       "reviewThread": "İnceleme dizisi",
-      "topLevelComment": "Üst düzey yorum"
+      "topLevelComment": "Üst düzey yorum",
+      "openInGitea": "Gitea'da aç"
     },
     "listState": {
       "loading": "Görevler yükleniyor…"
