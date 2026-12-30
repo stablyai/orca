@@ -36,6 +36,7 @@ import { parentQueueSendsNext } from './conversation/slots/native-chat-transcrip
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { nativeChatCatchUp } from './viewport/history/native-chat-catch-up'
+import { useNativeChatKeptPage } from './viewport/history/use-native-chat-kept-page'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
 import {
@@ -279,6 +280,12 @@ export function NativeChatMessageList({
   })
   const { showJump, onScroll, scrollToBottom, readerAtEnd, scrollMessageToTop, readerLeavesEnd } =
     transcriptScroll
+  // A subagent's view and an older window are not the newest page of the chat.
+  useNativeChatKeptPage(
+    subagentId === null && !session.returnToLive ? session.keepPageFrom : undefined,
+    isVisible,
+    { slots, journalItems, committedRowSizes: transcriptWindow.committedRowSizes, readerAtEnd }
+  )
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
