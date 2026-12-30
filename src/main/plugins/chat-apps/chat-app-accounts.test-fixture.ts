@@ -3,7 +3,11 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type {
+  ChatOptionalCall,
+  ChatOutgoing,
+  ChatSendResult
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 import type {
@@ -13,9 +17,11 @@ import type {
 
 export const emptyInbox = {
   connected: () => undefined,
+  seen: async () => undefined,
   received: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
+  leave: async () => undefined,
   close: () => undefined
 }
 export const emptyOutbox = {
@@ -53,7 +59,14 @@ export class FakePlugin {
   onConnect: (input: PluginChatConnectInput) => void | Promise<void> = () => undefined
   onClose: () => void | Promise<void> = () => undefined
   posts: ChatOutgoing[] = []
-  onPost: (message: ChatOutgoing) => ChatSendResult = () => ({ kind: 'done' })
+  onPost: (message: ChatOutgoing) => ChatSendResult | Promise<ChatSendResult> = () => ({
+    kind: 'done'
+  })
+  /** The functions a plugin may leave out, and what was asked of them. */
+  can: ChatOptionalCall[] = []
+  changes: [ChatOptionalCall, string, string?][] = []
+  onChange: () => ChatSendResult = () => ({ kind: 'done' })
+  private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
 
@@ -65,7 +78,7 @@ export class FakePlugin {
     },
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
     getDiscovered: () => [INSTALLED],
-    findApprovedPlugin: () => INSTALLED,
+    findApprovedPlugin: () => ({ ...INSTALLED, consentFingerprint: this.version }),
     captureLog: () => () => undefined
   } as unknown as PluginService
 
@@ -83,6 +96,11 @@ export class FakePlugin {
   stop(): void {
     this.chat = null
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
+  }
+
+  update(): void {
+    this.version = 'version 2'
+    this.startAgain()
   }
 
   startAgain(): void {
@@ -108,10 +126,11 @@ export class FakePlugin {
       entry.closed = true
       throw error
     }
-    const { me } = this
+    const { me, can } = this
     return {
       me,
       server: 'chat.example.com',
+      can,
       limits: { text: { max: 4000, countIn: 'characters' } },
       start: () => {
         this.started += 1
@@ -120,6 +139,14 @@ export class FakePlugin {
       send: async (message) => {
         this.posts.push(message)
         return this.onPost(message)
+      },
+      edit: async ({ message }, { text }) => {
+        this.changes.push(['edit', message, text])
+        return this.onChange()
+      },
+      remove: async ({ message }) => {
+        this.changes.push(['remove', message])
+        return this.onChange()
       },
       close: async () => {
         await this.onClose()
