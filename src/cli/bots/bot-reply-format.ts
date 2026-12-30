@@ -63,11 +63,11 @@ export function formatReply(reply: ConnectorReplyAnswer, withNotes: boolean): st
       : reply.local
         ? `Queued for ${place}.`
         : `Sent; Orca Cloud will post it to ${place}.`,
-    // The final message posts there as well, except after line notes on a pull request.
+    // Not after line notes: on a pull request the final message isn't posted then.
     ...(withNotes
       ? []
       : [
-          `If that was your whole answer, make your final message only ${BOT_QUIET_MARKER}, so it isn't posted twice.`
+          `Your final message posts there too: if this was only a note, put the answer in it; if you already gave the whole answer here, make it only ${BOT_QUIET_MARKER}.`
         ]),
     ...(reply.notices ?? [])
   ].join('\n')
