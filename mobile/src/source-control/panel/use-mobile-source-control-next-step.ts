@@ -30,7 +30,7 @@ import {
 import { buildNextStepReviewInput, buildMobileNextStepBar } from './mobile-source-control-next-step'
 import { useMobileSourceControlAgentName } from './use-mobile-source-control-agent-name'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
-import { describeGitError } from '../changes/git-error-description'
+import { gitErrorNextStep } from '../changes/git-error-description'
 
 type Params = {
   hostId: string
@@ -290,7 +290,7 @@ export function useMobileSourceControlNextStep({
     : null
   const workflowError = showWorkflowErrors
     ? state.actionError
-      ? describeGitError(state.actionError, t, state.actionErrorLead).message
+      ? (gitErrorNextStep(state.actionError, t) ?? state.actionError)
       : (state.commitFailureRecovery?.error ?? null)
     : null
   const notice = actions.blocked ?? actions.error ?? workflowError

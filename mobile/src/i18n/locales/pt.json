@@ -6315,7 +6315,8 @@
     "gitErrors": {
       "busy": "O Git está ocupado no seu computador. Tente novamente em instantes.",
       "changesInTheWay": "Algumas das suas alterações estão impedindo isso. Faça commit ou descarte-as primeiro.",
-      "pullFirst": "O remoto tem commits mais recentes. Faça pull primeiro."
+      "pullFirst": "O remoto tem commits mais recentes. Faça pull primeiro.",
+      "remoteUnreachable": "Seu computador não conseguiu acessar o remoto do Git. Tente novamente."
     },
     "fileList": {
       "stageAll": "Adicionar tudo ao stage",

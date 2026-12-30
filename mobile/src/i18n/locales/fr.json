@@ -6315,7 +6315,8 @@
     "gitErrors": {
       "busy": "Git est occupé sur votre ordinateur. Réessayez dans un instant.",
       "changesInTheWay": "Certaines de vos modifications bloquent l’opération. Commitez-les ou abandonnez-les d’abord.",
-      "pullFirst": "Le dépôt distant a des commits plus récents. Faites d’abord un pull."
+      "pullFirst": "Le dépôt distant a des commits plus récents. Faites d’abord un pull.",
+      "remoteUnreachable": "Votre ordinateur n’a pas pu joindre le dépôt distant. Réessayez."
     },
     "fileList": {
       "stageAll": "Tout indexer",

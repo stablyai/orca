@@ -7,8 +7,12 @@ import type { Translate } from '../../i18n/mobile-i18n'
 // Git's own output, whose useful part is often its last lines ("hint: …").
 const GIT_OUTPUT = /^(fatal:|error:|hint:|remote:|To |! \[)/m
 
+// The computer's link to the remote, not the phone's to the computer.
+const REMOTE_UNREACHABLE =
+  /^(ssh: |kex_exchange_identification: |Network error\.)|Could not resolve host|Failed to connect to|closed by remote host/m
+
 /** What to do about a refusal Git often gives, from its own words or the computer's reading of them. */
-function nextStep(error: string, t: Translate): string | null {
+export function gitErrorNextStep(error: string, t: Translate): string | null {
   if (/\.lock': File exists/.test(error)) {
     return t('sourceControl.gitErrors.busy', 'Git is busy on your computer. Try again in a moment.')
   }
@@ -18,8 +22,15 @@ function nextStep(error: string, t: Translate): string | null {
       'Some of your changes are in the way. Commit or discard them first.'
     )
   }
-  if (/non-fast-forward|fetch first/.test(error)) {
+  // A fetch can be a refused non-fast-forward too, and a pull does not help there.
+  if (/non-fast-forward|fetch first/.test(error) && /^Push rejected|failed to push/m.test(error)) {
     return t('sourceControl.gitErrors.pullFirst', 'The remote has newer commits. Pull first.')
+  }
+  if (REMOTE_UNREACHABLE.test(error)) {
+    return t(
+      'sourceControl.gitErrors.remoteUnreachable',
+      'Your computer couldn’t reach the Git remote. Try again.'
+    )
   }
   return null
 }
@@ -37,7 +48,7 @@ export function describeGitError(
   if (lead !== null && said === '') {
     return { message: lead, details: null }
   }
-  const step = nextStep(said, t)
+  const step = gitErrorNextStep(said, t)
   if (step === null && GIT_OUTPUT.test(said)) {
     const failed = t('sourceControl.runners.actionFailed', 'Source control action failed')
     return { message: lead ?? failed, details: said }

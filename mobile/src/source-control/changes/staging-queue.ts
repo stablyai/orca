@@ -43,6 +43,7 @@ export class StagingQueue {
   private unsent: StagingMove[] = []
   private sending: Promise<void> | null = null
   private runs = 0
+  private refusals = 0
   private client: RpcClient | null = null
   private readonly listeners = new Set<() => void>()
 
@@ -67,11 +68,12 @@ export class StagingQueue {
 
   /** Resolves once Git has answered every tap; false when it refused one of them. */
   readonly settled = async (): Promise<boolean> => {
-    const { failure } = this.state
+    // Counted, because the person can close the error while others are still being sent.
+    const { refusals } = this
     while (this.sending !== null) {
       await this.sending
     }
-    return this.state.failure === failure
+    return this.refusals === refusals
   }
 
   add(client: RpcClient | null, moves: readonly StagingMove[]): void {
@@ -140,6 +142,7 @@ export class StagingQueue {
     } catch (error) {
       const failed = new Set(moves)
       const before = this.state.failure
+      this.refusals += 1
       this.update({
         moves: this.state.moves.filter((move) => !failed.has(move)),
         failure: {
