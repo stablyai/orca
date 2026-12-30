@@ -30,11 +30,14 @@ export function hasKnownProvenanceChange(
 ): boolean {
   const previousProvenance = previous?.usageMetadata?.authProvenance
   const freshProvenance = fresh.usageMetadata?.authProvenance
+  const previousLogin = previous?.usageMetadata?.loginIdentity
+  const freshLogin = fresh.usageMetadata?.loginIdentity
   const previousSlot =
     previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
   const freshSlot = fresh.usageMetadata?.attemptedAccount
   const refusedDistro = wslNotRunningRefusalDistro(fresh.error)
   return (
+    (previousLogin !== undefined && freshLogin !== undefined && previousLogin !== freshLogin) ||
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
       previousProvenance !== freshProvenance &&
@@ -120,10 +123,13 @@ function mergeWithPrevious(
   }
 
   const failureKind = fresh.usageMetadata?.failureKind
+  const freshLogin = fresh.usageMetadata?.loginIdentity
+  const isSameKnownLogin =
+    freshLogin !== undefined && freshLogin === previous.usageMetadata?.loginIdentity
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||
-    ((fresh.provider === 'kimi' || fresh.provider === 'mistral-vibe') &&
+    ((fresh.provider === 'kimi' || fresh.provider === 'mistral-vibe' || isSameKnownLogin) &&
       failureKind === 'delegated-refresh-required') ||
     isClaudeUsageWaitingForClaude(fresh) ||
     isCodexUsageWaitingForCodex(fresh)
@@ -147,6 +153,8 @@ function mergeWithPrevious(
     usageMetadata: {
       ...previous.usageMetadata,
       ...fresh.usageMetadata,
+      // The kept windows still belong to the login that was read, not to the one that failed.
+      loginIdentity: previous.usageMetadata?.loginIdentity,
       // Error kind and attempt belong to this failure, not an older snapshot.
       ...(stoppedDistro && previous.usageMetadata?.authProvenance
         ? { authProvenance: previous.usageMetadata.authProvenance }
