@@ -35819,11 +35819,11 @@
       "connection": {
         "installedBy": "{{name}} がインストール",
         "yourDefaultHere": "このサーバーでのデフォルトの応答先：{{name}}",
-        "removeSharedNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。アカウントと {{server}} の接続は維持されます。他のコンピュータで使用していなければ、「設定 › Bots › Discord」で切断できます。",
+        "removeSharedNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。アカウントと {{server}} の接続は維持されます。他のコンピュータで使用していなければ、「設定 › ボット › Discord」で切断できます。",
         "removeTeammateNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。",
         "removeLastNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。{{server}} とアカウントの接続を切断します。別の Orca アカウントが使用している場合、Orca はサーバーに残ります。",
         "removeConfirm": "削除",
-        "disconnectRetryHint": "{{error}} 「設定 › Bots › Discord」から {{server}} の切断を再試行できます。",
+        "disconnectRetryHint": "{{error}} 「設定 › ボット › Discord」から {{server}} の切断を再試行できます。",
         "finishSetup": "セットアップを完了",
         "unlinked": "{{server}} で応答できるようにするには、Discord アカウントを連携してください。",
         "notInstalled": "{{server}} に Orca がインストールされていません。",

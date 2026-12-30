@@ -35778,11 +35778,11 @@
       "connection": {
         "installedBy": "설치한 사람: {{name}}",
         "yourDefaultHere": "여기서 내 기본값: {{name}}",
-        "removeSharedNote": "{{server}}의 사용자는 더 이상 {{name}}에 질문할 수 없으며, 이 서버의 Discord 사용자 및 역할 설정이 지워집니다. 내 계정과 {{server}}의 연결은 유지됩니다. 다른 컴퓨터에서 사용하지 않는 경우 설정 › Bots › Discord에서 연결을 해제하세요.",
+        "removeSharedNote": "{{server}}의 사용자는 더 이상 {{name}}에 질문할 수 없으며, 이 서버의 Discord 사용자 및 역할 설정이 지워집니다. 내 계정과 {{server}}의 연결은 유지됩니다. 다른 컴퓨터에서 사용하지 않는 경우 설정 › 봇 › Discord에서 연결을 해제하세요.",
         "removeTeammateNote": "{{server}}의 사용자는 더 이상 {{name}}에 질문할 수 없으며, 이 서버의 Discord 사용자 및 역할 설정이 지워집니다.",
         "removeLastNote": "{{server}}의 사용자는 더 이상 {{name}}에 질문할 수 없으며, 이 서버의 Discord 사용자 및 역할 설정이 지워집니다. Orca는 내 계정에서 {{server}} 연결을 해제하며, 다른 Orca 계정이 계속 사용 중이면 Discord에 남습니다.",
         "removeConfirm": "제거",
-        "disconnectRetryHint": "{{error}} 설정 › Bots › Discord에서 {{server}} 연결 해제를 다시 시도할 수 있습니다.",
+        "disconnectRetryHint": "{{error}} 설정 › 봇 › Discord에서 {{server}} 연결 해제를 다시 시도할 수 있습니다.",
         "finishSetup": "설정 완료",
         "unlinked": "{{server}}에서 응답하려면 Discord 계정을 연결하세요.",
         "notInstalled": "{{server}}에 Orca가 설치되어 있지 않습니다.",
