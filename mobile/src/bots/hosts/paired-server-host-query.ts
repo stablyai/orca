@@ -271,6 +271,7 @@ export function resolveMobileCrossHostSources(p: {
   pairingTargets: readonly HostTarget[]
   snapshots: ReadonlyMap<string, PairedServerHostSnapshot>
   catalogById: ReadonlyMap<string, PublicHostCatalogEntry>
+  onClientSources?: (clients: readonly HostTarget[]) => void
 }): HostTarget[] {
   const byKey = new Map(p.pairingTargets.map((t) => [t.hostKey, t]))
   const reads = new Map<string, PairedServerHostRead>()
@@ -323,6 +324,7 @@ export function resolveMobileCrossHostSources(p: {
           : c.hostLabel
     })
   }
+  p.onClientSources?.(clientSources)
   return mergeCrossHostMentionSources({
     activeHostKey: p.hostKey,
     activeInstallationId: p.activeInstallId,

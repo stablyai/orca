@@ -43,10 +43,20 @@ export const EMPTY_CROSS_HOST: {
   slices: readonly Slice[]
   entries: readonly StagedHost[]
 } = { scopeKey: '', bots: [], slices: [], entries: [] }
-export const emptyScope = (scopeKey: string) => ({
+type ScopeState = {
+  scopeKey: string
+  staged: Staged
+  byKey: Map<string, Target>
+  clients: readonly Target[]
+  clientsFp: string | null
+  published: typeof EMPTY_CROSS_HOST
+}
+export const emptyScope = (scopeKey: string): ScopeState => ({
   scopeKey,
-  staged: new Map<string, StagedHost>(),
-  byKey: new Map<string, Target>(),
+  staged: new Map(),
+  byKey: new Map(),
+  clients: [],
+  clientsFp: null,
   published: EMPTY_CROSS_HOST
 })
 const dropHost = (s: Staged, k: string) => (s.delete(k), pCache.delete(k))
@@ -179,12 +189,17 @@ type TopoArgs = readonly [
 ]
 type TopoCtx = readonly [Feed, readonly string[], readonly Peer[], symbol | null]
 type OnE = (targets: readonly Target[]) => void
-export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: BoolFn, onE: OnE) {
+export async function resolveCrossHostTopology(
+  args: TopoArgs,
+  ctx: TopoCtx,
+  w: BoolFn,
+  onE: OnE
+): Promise<{ sources: Target[]; clients: readonly Target[] } | null> {
   const [client, dk, hostKey, id, env, inst, peerFp] = args
   const [feed, caps, others, rid] = ctx
   const localKey = hRead.hostBotsKey(id)
   if (!feed && !others.length) {
-    return (crossHostReader(rid, [hostKey, localKey], []), [])
+    return (crossHostReader(rid, [hostKey, localKey], []), { sources: [], clients: [] })
   }
   const dKeys = [hostKey, localKey, ...others.map((o) => hRead.hostBotsKey(o.hostId))]
   const isP = (k: string) => k !== hostKey && k !== localKey
@@ -231,7 +246,8 @@ export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: 
   crossHostReader(rid, dKeys, !feed || live || hosts !== null ? rKeys : undefined)
   const stInst = connectionHostStatus(client)?.status.hostDescriptor?.installationId
   const activeInstallId = inst ?? stInst ?? snaps.get(hostKey)?.read.installationId ?? null
-  return paired.resolveMobileCrossHostSources({
+  let clients: readonly Target[] = []
+  const sources = paired.resolveMobileCrossHostSources({
     hostKey,
     pairedHostId: id,
     activeEnvId: env,
@@ -240,6 +256,8 @@ export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: 
     serverTargets: srv,
     pairingTargets: pairs,
     snapshots: snaps,
-    catalogById: cat
+    catalogById: cat,
+    onClientSources: (c) => (clients = c)
   })
+  return { sources, clients }
 }
