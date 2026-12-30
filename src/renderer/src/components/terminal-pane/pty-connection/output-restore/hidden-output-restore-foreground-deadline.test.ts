@@ -322,6 +322,29 @@ it.each([
   }
 )
 
+it.each([
+  ['with output from before the request', true, 130],
+  ['with output from before the request and everything sent', true, 140],
+  ['in a pane that had received nothing', false, 140]
+])(
+  'keeps the output of a shell that restarted while the repaint was requested, %s',
+  async (_name, arrivedBefore, pendingDeliveryStartSeq) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRemotePane(getMainBufferSnapshot)
+    if (arrivedBefore) {
+      session.dataCallback('old', { seq: 140, rawLength: 3 })
+    }
+    session.markHiddenOutputRestoreNeeded()
+    session.dataCallback('new 1', { seq: 5, rawLength: 5 })
+    answer(0, { data: 'old screen', seq: 140, pendingDeliveryStartSeq })
+    await vi.advanceTimersByTimeAsync(100)
+    writes.length = 0
+    session.dataCallback('new 2', { seq: 10, rawLength: 5 })
+    session.dataCallback('new 3', { seq: 15, rawLength: 5 })
+    expect(writes).toEqual(['new 2', 'new 3'])
+  }
+)
+
 it('keeps output after a gap that may belong to a renumbered stream', async () => {
   const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)

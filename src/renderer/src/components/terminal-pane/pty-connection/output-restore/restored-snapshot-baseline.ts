@@ -21,6 +21,14 @@ type Baseline = {
 export class RestoredSnapshotBaseline {
   private baseline: Baseline | null = null
   private lastArrival: { ptyId: string; seq: number } | null = null
+  private wentBackSinceAsk = false
+  private arrivedBeforeAsk = true
+
+  /** Call before requesting a snapshot: a stream that restarts before the answer outdates its numbering. */
+  noteAsked(ptyId: string): void {
+    this.wentBackSinceAsk = false
+    this.arrivedBeforeAsk = this.lastArrival?.ptyId === ptyId
+  }
 
   set(
     ptyId: string,
@@ -28,7 +36,7 @@ export class RestoredSnapshotBaseline {
     paintsContent: boolean
   ): void {
     this.baseline = null
-    if (typeof snapshot.seq !== 'number') {
+    if (typeof snapshot.seq !== 'number' || this.wentBackSinceAsk) {
       return
     }
     // Only painted cell content can back a seq baseline that permanently suppresses redelivery; blank images cannot (STA-5179).
@@ -103,7 +111,8 @@ export class RestoredSnapshotBaseline {
     }
     if (sentThroughSeq !== null && (nothingPending || meta.seq <= sentThroughSeq)) {
       // The snapshot answer can overtake output sent before it; delivery is in order, so only a new stream goes back.
-      if (arrivedThroughSeq === null || startSeq < arrivedThroughSeq) {
+      // Without output from before the request, a restart since then can't be ruled out.
+      if (!this.arrivedBeforeAsk || arrivedThroughSeq === null || startSeq < arrivedThroughSeq) {
         this.clear()
         return { action: 'write', data, meta }
       }
@@ -144,6 +153,9 @@ export class RestoredSnapshotBaseline {
   private noteArrival(ptyId: string | null, meta: PtyDataMeta | undefined): number | null {
     const previous = this.lastArrival?.ptyId === ptyId ? this.lastArrival.seq : null
     if (ptyId !== null && typeof meta?.seq === 'number') {
+      if (previous !== null && meta.seq - (meta.rawLength ?? 0) < previous) {
+        this.wentBackSinceAsk = true
+      }
       this.lastArrival = { ptyId, seq: meta.seq }
     }
     return previous
