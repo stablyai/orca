@@ -1,5 +1,10 @@
+import { rmSync } from 'node:fs'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
@@ -18,6 +23,9 @@ import {
   type BotRunResult
 } from './bot-run-results'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
+import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
+import { CLAUDE_SESSION, NOW, openRunJournal } from './bot-run-background-work.test-fixture'
+import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const BOT = makeTestBot({ name: 'Ada', chatSessionId: 'owner-home' })
 
@@ -82,17 +90,61 @@ function makeResult(overrides?: {
   }
 }
 
+async function sharedTurn(text: string, turnId: 'initial' | 'follow-up' = 'initial') {
+  let clock = NOW
+  const journal = openRunJournal('orca_session_id:run-session-1', 'claude', () => clock++)
+  try {
+    const send = journal.admitPrompt('run', 'Check status.', 'u-run')
+    const initial = claudeTurnLifecycleIdentity(CLAUDE_SESSION, 'initial')
+    const opener = {
+      kind: 'turn' as const,
+      turnId: 'initial',
+      userItemId: agentJournalSubmissionKey('run')
+    }
+    if (turnId === 'follow-up') {
+      journal.writeItem(initial, { ...opener, state: 'completed', outcome: 'success' })
+    }
+    const turn = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnId)
+    const turnScope = { kind: 'turn' as const, turnItemId: agentJournalItemKey(turn) }
+    const row =
+      turnId === 'initial'
+        ? opener
+        : { kind: 'turn' as const, turnId, originTurnItemId: agentJournalItemKey(initial) }
+    journal.writeItem(turn, { ...row, state: 'running' })
+    journal.admitPrompt('other', 'Any news?', 'u-other', { turn, via: 'steer' }, turnScope)
+    journal.writeItem(
+      { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: 'answer' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+      { turnScope }
+    )
+    journal.writeItem(turn, { ...row, state: 'completed', outcome: 'success' })
+    const watch = watchBotTurnEnds(
+      {
+        subscribeTurnCompletions: () => () => {},
+        subscribe: async () => () => {},
+        currentWork: async () => null,
+        journalReads: async () => journal.reads
+      },
+      { waitForBackgroundWork: true }
+    )
+    return await watch.next(send)
+  } finally {
+    journal.db.close()
+    rmSync(journal.dir, { recursive: true, force: true })
+  }
+}
+
 describe('a run answered together with another message', () => {
   it('leaves a Chat note saying why nothing was posted, with no owner alert', async () => {
     const h = harness()
     const completion = await deliverBotRunResult(
       h.deps,
       makeResult({
-        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true },
-        ended: { unavailable: 'shared' }
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: false },
+        ended: await sharedTurn('A reply to both messages.')
       })
     )
-    expect(completion.status).toBe('completed')
+    expect(completion).toMatchObject({ status: 'completed', outputSnapshot: null })
     expect(h.notices).toHaveLength(0)
     expect(h.notes).toEqual([
       {
@@ -101,7 +153,7 @@ describe('a run answered together with another message', () => {
         botName: 'Ada',
         runId: 'run-1',
         sessionId: 'orca_session_id:run-session-1',
-        outcome: 'couldNotFinish',
+        outcome: 'finished',
         result: COPY.unavailable.shared,
         at: expect.any(Number),
         trigger: 'schedule'
@@ -109,19 +161,37 @@ describe('a run answered together with another message', () => {
     ])
   })
 
-  it('still stays silent for a run that chose NO_REPLY before its turn was shared', async () => {
+  it.each([
+    { resultsTo: 'none' },
+    { resultsTo: 'owner' },
+    { resultsTo: { channel: 'C123' } },
+    { resultsTo: 'chat', letBotReact: true }
+  ] as const)('leaves no Home note for %j', async (target) => {
     const h = harness()
     const completion = await deliverBotRunResult(
       h.deps,
-      makeResult({
-        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true },
-        ended: { outcome: 'success', message: 'NO_REPLY' }
-      })
+      makeResult({ target, ended: { unavailable: 'shared' } })
     )
-    expect(completion.status).toBe('completed')
+    expect(completion).toMatchObject({ status: 'completed', outputSnapshot: null })
     expect(h.notes).toHaveLength(0)
     expect(h.notices).toHaveLength(0)
   })
+
+  it.each(['initial', 'follow-up'] as const)(
+    'stays silent when another message joins the %s turn answered with NO_REPLY',
+    async (turnId) => {
+      const h = harness()
+      const ended = await sharedTurn('NO_REPLY', turnId)
+      expect(ended).toMatchObject({ unavailable: 'shared' })
+      const completion = await deliverBotRunResult(
+        h.deps,
+        makeResult({ target: { runsIn: 'new', resultsTo: 'chat', letBotReact: false }, ended })
+      )
+      expect(completion).toMatchObject({ status: 'completed', outputSnapshot: null })
+      expect(h.notes).toHaveLength(0)
+      expect(h.notices).toHaveLength(0)
+    }
+  )
 
   it('carries the other answer when a shared turn failed', async () => {
     const h = harness()

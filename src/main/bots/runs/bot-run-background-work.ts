@@ -13,6 +13,7 @@ import {
   structuredAgentSessionTurnFailureLine
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import {
   hasBackgroundWorkSince,
   type LiveBackgroundWorkListener,
@@ -71,6 +72,19 @@ export function createBackgroundWait(
 }
 
 type RunTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
+
+export type SharedTurnEnd = { unavailable: 'shared'; quiet?: true }
+
+/** Keep the bot's choice to stay quiet, never the shared answer itself. */
+export function sharedTurnEnd(
+  items: AgentJournalSnapshot['items'],
+  turnItemId: string
+): SharedTurnEnd {
+  const { botProse, prose } = structuredAgentSessionTurnReply(items, turnItemId)
+  return isQuietBotResult(botProse || prose)
+    ? { unavailable: 'shared', quiet: true }
+    : { unavailable: 'shared' }
+}
 
 /** The run's own turns, and the calls that belong to messages which joined them. */
 function traceRunTurns(
@@ -184,7 +198,8 @@ export function resolveRunBackgroundWork(
   }
   const success = () => {
     let joined:
-      | { unavailable: 'shared' | 'unattributed' }
+      | SharedTurnEnd
+      | { unavailable: 'unattributed' }
       | NonNullable<ReturnType<typeof failureOf>>
       | undefined
     let joinedSeen = false
@@ -193,14 +208,17 @@ export function resolveRunBackgroundWork(
         continue
       }
       const outcome = readAgentJournalTurnOutcome(entry.turn)
-      const end = { unavailable: outcome ? ('shared' as const) : ('unattributed' as const) }
+      const end = () =>
+        outcome === 'success'
+          ? sharedTurnEnd(items, entry.itemId)
+          : { unavailable: outcome ? ('shared' as const) : ('unattributed' as const) }
       if (isMixed(entry) && !isJoined(entry)) {
-        return joined ?? end
+        return joined ?? end()
       }
       if (isJoined(entry)) {
         // At the wait cap, unless it failed, the run still times out with its own latest text.
         if (!joinedSeen) {
-          joined = failureOf(entry) ?? (active ? undefined : end)
+          joined = failureOf(entry) ?? (active ? undefined : end())
         }
         joinedSeen = true
         continue

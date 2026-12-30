@@ -25,7 +25,9 @@ import type { BackgroundRunPower } from '../automations/bot-background-run'
 import {
   createBackgroundWait,
   resolveRunBackgroundWork,
-  type BackgroundWaitScope
+  sharedTurnEnd,
+  type BackgroundWaitScope,
+  type SharedTurnEnd
 } from './bot-run-background-work'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
@@ -61,7 +63,8 @@ export type BotTurnEnd =
       /** Its turn was cut before recording an outcome, as when its agent exits with Orca. */
       interrupted?: true
     }
-  | { unavailable: BotRunUnavailable }
+  | { unavailable: Exclude<BotRunUnavailable, 'shared'> }
+  | SharedTurnEnd
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
  *  queued card keeps until it is edited. */
@@ -171,7 +174,7 @@ async function readRunTurn(
   if (shared && outcome === 'success') {
     return waitForBackground && !capExpired && !cut && placed.undecided
       ? { waitingSince: undefined, undecidedIn: cursor.epoch }
-      : unavailable('shared')
+      : sharedTurnEnd(items, sent.itemId)
   }
   if (!outcome) {
     return sent.turn.state === 'interrupted'
