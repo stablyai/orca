@@ -47,6 +47,7 @@ function Preview(): React.JSX.Element {
         value="repo-0"
         onValueChange={() => {}}
         onAddProject={() => {}}
+        onManageProjects={() => {}}
       />
     </div>
   )

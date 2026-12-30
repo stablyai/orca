@@ -4,7 +4,7 @@ import {
 } from './remote-browser-page-navigation-command'
 import { clearRemoteBrowserPendingInitialOpen } from '@/lib/browser/navigation/remote-browser-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import { readRemoteBrowserPage } from './remote-browser-page-observation'
 import { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
@@ -15,8 +15,8 @@ import { resolveBrowserAddressBarSubmission } from '../navigate/browser-address-
 import { routeWorkspaceDocAddressSubmission } from '../navigate/workspace-doc-address-submission'
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type {
   BrowserPageUrlSetter,
   BrowserPageStateWriter
