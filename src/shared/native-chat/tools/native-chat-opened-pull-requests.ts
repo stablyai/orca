@@ -34,7 +34,6 @@ const CREATE_RUNS = CREATE_COMMANDS.map(({ provider, command }) => ({
 // Quoted strings, comments and escaped characters (`\;`) are text a command carries, not commands
 // it runs. Escapes count too: `printf x \; gh pr create` runs only printf.
 const QUOTED_OR_COMMENT = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|(?<=^|[\s;&|(])#[^\n]*|\\\n|\\[\s\S]/gmu
-const COMMAND_SEPARATOR = /[;&|\n]+/u
 // Commands that print other change requests' URLs, so output beside them proves nothing.
 const LISTS_CHANGE_REQUESTS = new RegExp(
   String.raw`${GH_PR}(?:list|status)\b|\b(?:gh\s+(?:search\s+prs|api)|glab\s+(?:mr\s+list|api))\b`,
@@ -109,14 +108,14 @@ function shellSegmentRanges(script: string): { start: number; end: number }[] {
       continue
     }
     const pair = script.slice(index, index + 2)
-    // `>|` is one redirection token, a clobbering write, not `>` before a pipe.
-    if (pair === '>|') {
+    // Keep redirects such as `2>&1` and `&>>log` with the command they belong to.
+    if (pair === '>|' || pair === '>&' || pair === '<&' || pair === '&>') {
       index++
       continue
     }
-    if (pair === '&&' || pair === '||' || char === ';' || char === '|' || char === '\n') {
+    if (char === '&' || char === ';' || char === '|' || char === '\n') {
       segments.push({ start, end: index })
-      if (pair === '&&' || pair === '||') {
+      if (pair === '&&' || pair === '||' || pair === '|&') {
         index++
       }
       start = index + 1
@@ -193,25 +192,26 @@ export function pullRequestsOpenedBy(
   if (creates === 0) {
     return []
   }
-  const otherCommands = code
-    .split(COMMAND_SEPARATOR)
-    .filter((part) => createCount(part) === 0)
-    .join('\n')
-  if (LISTS_CHANGE_REQUESTS.test(otherCommands)) {
-    return []
-  }
   const { code: bodyless, bodies } = shellHeredocs(script)
-  const otherScript = shellSegmentRanges(bodyless)
-    .flatMap(({ start, end }) => {
-      const segment = bodyless.slice(start, end)
-      if (createCount(shellCode(segment)) > 0) {
-        return []
+  const otherCommands: string[] = []
+  for (const { start, end } of shellSegmentRanges(bodyless)) {
+    const segment = bodyless.slice(start, end)
+    const command = shellCode(segment)
+    if (createCount(command) > 0) {
+      continue
+    }
+    if (LISTS_CHANGE_REQUESTS.test(command)) {
+      return []
+    }
+    otherCommands.push(segment)
+    // A body goes with the command that declared it: what `cat <<EOF` prints, unlike a create's.
+    for (const body of bodies) {
+      if (body.operatorAt >= start && body.operatorAt < end) {
+        otherCommands.push(body.text)
       }
-      // A body goes with the command that declared it: what `cat <<EOF` prints, unlike a create's.
-      const ownBodies = bodies.filter(({ operatorAt }) => operatorAt >= start && operatorAt < end)
-      return [segment, ...ownBodies.map(({ text }) => text)]
-    })
-    .join('\n')
+    }
+  }
+  const otherScript = otherCommands.join('\n')
   const creators = pullRequestCreateProviders(code)
   const opened = new Map<string, NativeChatOpenedPullRequest>()
   for (const parsed of changeRequestsInOutput(output)) {
