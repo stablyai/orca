@@ -24,6 +24,16 @@ export function promptCardEnd(why: PromptCardRetirement): string {
     : answerLine('Answered here')
 }
 
+/** How the button of an approval looks, by what pressing it does. */
+export function approvalLook({ id, label }: { id: string; label: string }) {
+  const key = `${id} ${label}`
+  return /deny|reject|decline|cancel/i.test(key)
+    ? ('bad' as const)
+    : /approve|allow|yes|accept/i.test(key)
+      ? ('good' as const)
+      : undefined
+}
+
 /** What a card says once `person` pressed `label`. */
 export const promptCardPressed = (label: string, person: string, isApproval: boolean): string =>
   `✓ ${isApproval ? label : `Selected: ${label}`} by ${person}`
