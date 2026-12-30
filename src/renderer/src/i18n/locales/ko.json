@@ -15826,7 +15826,8 @@
           "uncompared": "Orca가 이 버전을 승인한 버전과 비교하지 못했습니다. 업데이트하기 전에 접근 범위를 확인하세요.",
           "newInVersion": "이 버전의 새로운 점:",
           "titleMany": "업데이트 {{value0}}개 검토",
-          "history": "{{value0}}에서 변경 사항 보기"
+          "history": "{{value0}}에서 변경 사항 보기",
+          "chatApp": "새로 요청하는 권한이 없습니다. 채팅 앱을 연결하는 플러그인은 업데이트할 때마다 Orca가 먼저 확인합니다."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "게시자",
@@ -15862,7 +15863,8 @@
           "failed": "{{value0}}을(를) 업데이트할 수 없습니다",
           "morePlugins": "외 플러그인 {{value0}}개",
           "uncompared": "Orca가 승인한 버전과 비교하지 못했습니다.",
-          "held": "{{value0}}이(가) 검토 후 변경되어 설정 → 플러그인에서 검토를 기다리고 있습니다."
+          "held": "{{value0}}이(가) 검토 후 변경되어 설정 → 플러그인에서 검토를 기다리고 있습니다.",
+          "chatAppTitle": "{{value0}} {{value1}}에 승인이 필요합니다"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "이 폴더를 신뢰하는지 확인하세요",
@@ -20930,10 +20932,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "에이전트 관리",
           "986f946354": "빈 터미널",
           "579c768bde": "검색어와 일치하는 에이전트가 없습니다.",
-          "48c6a5a9b4": "에이전트 검색...",
           "9c6b59fe58": "기본값으로 설정",
           "1b0d6965fa": "현재 기본값"
         },
@@ -25044,7 +25044,6 @@
       "handOffToAnotherAgent": "에이전트에게 넘기기",
       "untitledSession": "현재 세션",
       "agent": "에이전트",
-      "selectAgent": "에이전트 선택",
       "detectingAgents": "이 워크스페이스 호스트에서 에이전트를 찾는 중…",
       "detectionFailed": "이 워크스페이스 호스트에서 에이전트를 찾을 수 없습니다.",
       "noAgents": "이 워크스페이스 호스트에서 사용할 수 있는 에이전트를 찾지 못했습니다.",
@@ -25974,10 +25973,6 @@
       "hostUpdateRequired": "Jira 제목을 생성하려면 더 새로운 Orca 서버가 필요합니다. Jira 연결의 호스트를 업데이트한 후 다시 시도하세요.",
       "generating": "제목 생성 중입니다. 중지하려면 클릭하세요.",
       "failed": "설명에서 요약을 생성하지 못했습니다."
-    },
-    "agentCombobox": {
-      "clearSelection": "에이전트 선택 지우기",
-      "startInTerminal": "터미널에서 {{value0}} 시작"
     },
     "newWorkspace": {
       "agentOptional": "에이전트 [선택 사항]",
@@ -27084,7 +27079,7 @@
       "cookiesPartitionSkipped_one": "쿠키 {{count}}개에 읽을 수 없는 사이트 파티션이 있어 건너뛰었습니다.",
       "cookiesUndecryptable_one": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
       "passwordsUndecryptableCsvHint_one": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
-      "detectFailed": "설치된 브라우저를 찾지 못했습니다.",
+      "detectFailed": "설치된 브라우저를 검색하지 못했습니다.",
       "unavailable": "이 프로필에서 가져올 수 있는 데이터가 없습니다.",
       "folder": {
         "copyAddress": "{{address}} 복사",
@@ -30946,7 +30941,11 @@
     "bots": "봇",
     "models": "모델",
     "searchBotsAndModels": "봇 및 모델 검색",
-    "countMore": "{{count}}개 더 보기"
+    "countMore": "{{count}}개 더 보기",
+    "showFewer": "간략히 표시",
+    "jumpTo": "이동",
+    "runsOn": "실행에 사용",
+    "botOwnSettings": "모델과 추론은 각 봇의 설정에서 정합니다."
   },
   "wslMove": {
     "entry": {
@@ -35577,6 +35576,12 @@
       "sessionRefused": "\"{{automation}}\"을(를) 시작하지 못했습니다.",
       "askedYou": "{{bot}}이(가) 질문했습니다",
       "accessAsked": "{{person}}님이 {{bot}} 사용을 요청했습니다",
+      "answerNotSent": "{{bot}}의 답변이 {{app}}에 전달되지 않았습니다",
+      "answerRefused": "{{app}}에서 거부했습니다. 답변은 Orca에 있습니다.",
+      "answerLate": "{{app}}에서 아직 받지 않습니다. Orca가 하루 동안 계속 시도합니다.",
+      "answerTooOld": "{{app}}에서 하루 안에 받지 않았습니다. 답변은 Orca에 있습니다.",
+      "answerMayMiss": "{{app}}에서 {{bot}} 답변의 일부가 빠졌을 수 있습니다",
+      "answerUnsure": "{{app}}에서 다음 부분을 확인하지 않았습니다:",
       "webhookNeedsLook": "{{bot}}의 웹훅을 확인해야 합니다",
       "webhookRefusals": "\"{{automation}}\"이(가) 최근 10분 동안 호출 {{refused}}건을 거부했습니다. 예상하지 못한 호출이라면 일시 중지하세요.",
       "webhookHourlyCap": "\"{{automation}}\"이(가) 시간당 실행 한도 {{limit}}회에 도달해 이후 호출은 대기합니다. 멈추려면 일시 중지하세요.",
@@ -35900,8 +35905,18 @@
       "removeNote": "로그인 정보가 삭제되고, 그곳에서는 아무도 {{name}}에게 요청할 수 없게 됩니다. 플러그인은 설치된 상태로 남습니다.",
       "removeConfirm": "제거",
       "removeFailed": "{{app}}을(를) 제거할 수 없습니다.",
+      "unreachable": "지금은 {{app}}에 연결할 수 없습니다. Orca가 계속 시도합니다.",
       "through": "{{plugin}} 플러그인을 통해 연결됨",
-      "removeAction": "{{app}} 제거…"
+      "removeAction": "{{app}} 제거…",
+      "notRunning": "{{plugin}} 플러그인이 실행 중이 아닙니다.",
+      "loginRejected": "{{service}}에서 해당 로그인 정보를 받아들이지 않았습니다.",
+      "otherAccount": "다른 계정의 로그인 정보입니다.",
+      "signedOut": "{{app}}에서 {{name}}을(를) 로그아웃했습니다. 계속하려면 다시 연결하세요.",
+      "blocked": "{{app}}에서 {{name}}의 접근을 허용하지 않습니다.",
+      "loginLost": "저장된 로그인 정보가 없습니다. 계속하려면 다시 연결하세요.",
+      "credentialsUnreadable": "{{host}}에 저장된 플러그인 채팅 앱의 로그인 정보를 읽을 수 없습니다. 다른 Orca에서 저장했을 수 있습니다. 다시 설정하면 이 컴퓨터의 모든 에이전트에 대해 로그인 정보를 전부 다시 입력해야 합니다.",
+      "howToAsk": "<code>{{handle}}</code>에 다이렉트 메시지를 보내거나 그룹에서 멘션하세요. 계속하려면 메시지에 답장하세요.",
+      "says": "{{app}} 메시지: {{text}}"
     },
     "lark": {
       "setup": {

@@ -27,6 +27,9 @@ export type PluginUpdateAccessGrowth = {
   execution: PluginExecutionProfile | null
   /** Authority-bearing points that gained entries, e.g. a new global shortcut or panel. */
   contributions: PluginContributionPoint[]
+  /** The installed version connects a chat app, so each update is asked about, also one that wants
+   *  nothing new. */
+  chatApp?: true
 }
 
 // Why data points are excluded: themes, syntaxes and translations act on nothing.
@@ -149,11 +152,17 @@ export function pluginUpdateAccessGrowth(
     }
     return (next.contributes[point] ?? []).some((entry) => !before.has(entryIdentity(point, entry)))
   })
-  return { capabilities, execution, contributions }
+  const chatApp = (installed.contributes.chatApps?.length ?? 0) > 0
+  return { capabilities, execution, contributions, ...(chatApp ? { chatApp } : {}) }
 }
 
 export function pluginUpdateGrowsAccess(growth: PluginUpdateAccessGrowth): boolean {
   return (
     growth.capabilities.length > 0 || growth.execution !== null || growth.contributions.length > 0
   )
+}
+
+/** Whether the update may only land with the user's yes. */
+export function pluginUpdateNeedsApproval(growth: PluginUpdateAccessGrowth): boolean {
+  return growth.chatApp === true || pluginUpdateGrowsAccess(growth)
 }
