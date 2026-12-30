@@ -207,7 +207,7 @@ export async function failedTurnContinuedFrom(
   const turn = judged.turn()
   const paneKey = judged.run.terminalPaneKey
   const switching =
-    paneKey && turn?.failure && !signal.aborted
+    paneKey && (turn?.failure || turn?.needsSignIn) && !signal.aborted
       ? judged.evidence.awaitLimitSwitch?.(paneKey, turn.doneAt)
       : null
   if (!turn || !switching) {

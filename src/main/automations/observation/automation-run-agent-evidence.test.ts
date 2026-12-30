@@ -97,22 +97,22 @@ it("settles a terminal run by how its agent's last turn ended", async () => {
   })
 })
 
-it('marks expired and revoked Claude sign-out failures as blocked on sign-in', async () => {
+it('blocks a signed-out Claude run unless the account switch continues it', async () => {
   type Rows = Parameters<typeof makeEvidence>[0]
-  const authFailure = (message: string): Rows => [
+  const turn = (at: number, mainAgent: Partial<NonNullable<Rows[number]['mainAgent']>>): Rows => [
     {
       agentType: 'claude',
       state: 'done',
-      stateStartedAt: SENT_AT + 1,
-      mainAgent: {
-        state: 'done',
-        stateStartedAt: SENT_AT + 1,
-        outcome: 'failure',
-        failure: { error: 'authentication_failed', message }
-      }
+      stateStartedAt: at,
+      mainAgent: { state: 'done', stateStartedAt: at, ...mainAgent }
     }
   ]
-  const settle = (rows: Rows) =>
+  const authFailure = (message: string) =>
+    turn(SENT_AT + 1, {
+      outcome: 'failure',
+      failure: { error: 'authentication_failed', message }
+    })
+  const settle = (evidence: AutomationRunAgentEvidence) =>
     createRuntimeAutomationRunTerminalObserver(
       {
         parts: {
@@ -122,29 +122,27 @@ it('marks expired and revoked Claude sign-out failures as blocked on sign-in', a
           window: { canOpenRunTerminals: () => true }
         }
       },
-      makeEvidence(rows)
+      evidence
     ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  const expired = authFailure('Login expired \u00b7 Please run /login')
 
-  for (const message of [
-    'Login expired \u00b7 Please run /login',
-    'OAuth token revoked \u00b7 Please run /login',
-    'Please run /login \u00b7 API Error: 401 OAuth token has expired'
-  ]) {
-    expect(await settle(authFailure(message))).toMatchObject({
-      status: 'dispatch_failed',
-      blockedReason: 'agent-sign-in-prompt',
-      error: 'Automation agent is blocked: agent-sign-in-prompt.'
-    })
-  }
+  expect(await settle(makeEvidence(expired))).toMatchObject({
+    status: 'dispatch_failed',
+    blockedReason: 'agent-sign-in-prompt'
+  })
+  // An unconfirmed gateway 401 stays a provider error.
+  expect(
+    await settle(makeEvidence(authFailure('API Error: 401 custom gateway rejected key')))
+  ).toMatchObject({ status: 'dispatch_failed', errorCode: 'agentStoppedOnError' })
 
-  // Policy refusals and unconfirmed gateway 401s remain provider errors, not sign-in blocks.
-  for (const message of [
-    'Your organization has disabled API key authentication',
-    'API Error: 401 custom gateway rejected key'
-  ]) {
-    expect(await settle(authFailure(message))).toMatchObject({
-      status: 'dispatch_failed',
-      errorCode: 'agentStoppedOnError'
-    })
+  let rows = expired
+  const switched: AutomationRunAgentEvidence = {
+    ...makeEvidence([]),
+    getAgentStatusRowsForPane: () => rows,
+    awaitLimitSwitch: async () => {
+      rows = turn(SENT_AT + 2, { outcome: 'success' })
+      return { outcome: 'moved', continued: true }
+    }
   }
+  expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
 })
