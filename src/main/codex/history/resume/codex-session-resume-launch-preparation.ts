@@ -132,8 +132,8 @@ async function probeWindowsCodexThreadWriter(
   }
 }
 
-// A stalled private disk must leave filesystem workers free for unrelated terminals and hooks.
-let accountFileCheck = Promise.resolve()
+// One stalled account may occupy one filesystem worker without blocking repairs for other accounts.
+const accountFileChecks = new Map<string, Promise<void>>()
 
 export function createCodexSessionResumeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<
@@ -220,13 +220,17 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         return path
       }
       const candidate = join(home, location.tail)
-      const repair = accountFileCheck.then(async () => {
+      const previous = accountFileChecks.get(id) ?? Promise.resolve()
+      const repair = previous.then(async () => {
         const account = await lstatIfPresent(candidate).catch(() => null)
         return account?.isFile() && sameFile(account, system) ? candidate : path
       })
-      accountFileCheck = repair.then(
-        () => undefined,
-        () => undefined
+      accountFileChecks.set(
+        id,
+        repair.then(
+          () => undefined,
+          () => undefined
+        )
       )
       return repair
     }
