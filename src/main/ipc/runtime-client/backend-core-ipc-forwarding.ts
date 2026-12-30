@@ -163,6 +163,11 @@ export function createBackendCoreIpcForwarder(
     const abortCall = (): void => controller.abort()
     lifetime?.signal.addEventListener('abort', abortCall, { once: true })
     try {
+      if (channel === 'runtimeEnvironments:retryConnectionsNow') {
+        const { reverifyStartedBrowserWebRtcPolicies } =
+          await import('../../browser/hub/browser-hub-loader')
+        reverifyStartedBrowserWebRtcPolicies()
+      }
       const result = await backend.callRuntimeControl(
         isBackendRuntimeControlInvokeChannel(channel)
           ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
