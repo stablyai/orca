@@ -144,17 +144,21 @@ function createHarness(
       vault = structuredClone(next)
     }
   }
+  const writes: string[] = []
+  const read = async () => (current ? parseAntigravityNativeCredential(current) : null)
   const backend: AntigravityCredentialBackend = {
-    read: async () => (current ? parseAntigravityNativeCredential(current) : null),
-    readWithoutPrompt: async () => ({
-      credential: current ? parseAntigravityNativeCredential(current) : null
-    }),
-    write: async (contents) => {
+    read,
+    readWithoutPrompt: async () => ({ credential: await read() }),
+    automaticSelection: async () => true,
+    write: async (contents, _expected, beforeWrite) => {
+      beforeWrite?.()
+      writes.push(contents)
       current = contents
     }
   }
   const rateLimits = new RateLimitService()
-  const service = new AntigravityAccountService(store, backend, () => Date.now())
+  const restore = { signInHoldsLogin: () => false, mayHaveDrifted: () => true }
+  const service = new AntigravityAccountService(store, backend, Date.now, restore, () => true)
   const recorder = createAntigravityAccountUsageRecorderForService(service)
   rateLimits.setAntigravityAccountUsageRecorder(recorder)
   return {
@@ -165,6 +169,7 @@ function createHarness(
       readError = error
     },
     getVault: () => vault,
+    writes,
     getWriteCount: () => writeCount,
     setActiveCredential: (n: string | null) => {
       current = n
@@ -202,6 +207,49 @@ const skipInactiveAccountPass = process.platform === 'win32' || process.platform
 describe.skipIf(skipInactiveAccountPass)(
   'RateLimitService.fetchInactiveAntigravityAccountsOnOpen',
   () => {
+    it.each(['manual', 'automatic', 'chat', 'B then C', 'switch first'])(
+      'keeps the valid login during selection (%s)',
+      async (mode) => {
+        const h = createHarness([makeAccount('a'), makeAccount('b')], fakeCred('a'))
+        const last = mode === 'B then C'
+        const guard =
+          mode === 'automatic' ? { source: 'a', prepare: async () => () => {} } : undefined
+        let valid = fakeCred('b')
+        let selection: Promise<unknown> | undefined
+        const select = () => h.service.selectAccount('b', undefined, guard)
+        if (mode === 'chat') {
+          h.getVault().selectedAccountId = 'b'
+        }
+        if (mode === 'switch first') {
+          vi.mocked(prepareHostAntigravityRunner).mockImplementationOnce(async () => {
+            selection = select()
+            return dummyRunner
+          })
+        }
+        const probe = vi.mocked(fetchInactiveAntigravityAccountUsage)
+        probe.mockImplementationOnce(async (account, _, opts) => {
+          valid = fakeCred('b', 'rotated')
+          selection ??=
+            mode === 'chat' ? h.service.prepareForLaunch({ mayPrompt: false }) : select()
+          if (last) {
+            h.getVault().accounts.push(makeAccount('c'))
+            selection = Promise.all([selection, h.service.selectAccount('c')])
+          }
+          await vi.advanceTimersByTimeAsync(0)
+          const { id: accountId, credentials: originalCredentials } = account
+          const renewal = { accountId, originalCredentials, refreshedCredentials: valid }
+          await opts?.saveRenewal?.(renewal)
+          return okRead(25)
+        })
+        await h.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+        await selection
+        expect(h.getVault().accounts[1].credentials === valid).toBe(true)
+        expect(h.getVault().selectedAccountId).toBe(last ? 'c' : 'b')
+        expect(h.writes[0] === valid).toBe(true)
+        expect(h.writes.at(-1) === (last ? fakeCred('c') : valid)).toBe(true)
+      }
+    )
+
     it.each([
       ['success', 'other active'],
       ['success', 'no login'],
@@ -661,6 +709,25 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     ).toEqual([])
   })
 
+  const wslContext = (
+    recorder: ReturnType<typeof createHarness>['recorder'],
+    providerSignal: AbortSignal
+  ) => ({
+    target: { runtime: 'wsl' as const, wslDistro: 'Ubuntu' },
+    targetKey: 'wsl:ubuntu',
+    explicit: true,
+    providerSignal,
+    isStoppedOrDisabled: () => false,
+    getLiveFetchTarget: () => target,
+    getLiveGeneration: () => 0,
+    isLiveLaneFetching: () => false,
+    waitForLiveLaneIdle: async () => {},
+    shouldRefreshLiveLaneNow: () => false,
+    fetchLiveLane: async () => {},
+    readLiveLaneSnapshot: () => ({ reading: null, accounts: [] }),
+    recorder
+  })
+
   it('returns ownerless usage on target and WSL lanes when accounts cannot be opened', async () => {
     vi.useRealTimers()
     const harness = locked()
@@ -682,21 +749,7 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     })
     const wslController = new AbortController()
     const wslResult = await executeAntigravityTargetUsageRead(
-      {
-        target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
-        targetKey: 'wsl:ubuntu',
-        explicit: true,
-        providerSignal: wslController.signal,
-        isStoppedOrDisabled: () => false,
-        getLiveFetchTarget: () => ({ runtime: 'host', wslDistro: null }),
-        getLiveGeneration: () => 0,
-        isLiveLaneFetching: () => false,
-        waitForLiveLaneIdle: async () => {},
-        shouldRefreshLiveLaneNow: () => false,
-        fetchLiveLane: async () => {},
-        readLiveLaneSnapshot: () => ({ reading: null, accounts: [] }),
-        recorder: harness.recorder
-      },
+      wslContext(harness.recorder, wslController.signal),
       wslController.signal
     )
     expect(wslResult.reading?.status).toBe('ok')
@@ -736,28 +789,19 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     // WSL/target lane loads [active] first, then vault becomes unreadable.
     const targetHarness = createHarness([active], active.credentials)
     const wslController = new AbortController()
-    const makeWslCtx = () => ({
-      target: { runtime: 'wsl' as const, wslDistro: 'Ubuntu' },
-      targetKey: 'wsl:ubuntu',
-      explicit: true,
-      providerSignal: wslController.signal,
-      isStoppedOrDisabled: () => false,
-      getLiveFetchTarget: () => ({ runtime: 'host' as const, wslDistro: null }),
-      getLiveGeneration: () => 0,
-      isLiveLaneFetching: () => false,
-      waitForLiveLaneIdle: async () => {},
-      shouldRefreshLiveLaneNow: () => false,
-      fetchLiveLane: async () => {},
-      readLiveLaneSnapshot: () => ({ reading: null, accounts: [] }),
-      recorder: targetHarness.recorder
-    })
-    const wslFirst = await executeAntigravityTargetUsageRead(makeWslCtx(), wslController.signal)
+    const wslFirst = await executeAntigravityTargetUsageRead(
+      wslContext(targetHarness.recorder, wslController.signal),
+      wslController.signal
+    )
     expect(wslFirst.reading?.status).toBe('ok')
     expect(wslFirst.accounts).toHaveLength(1)
 
     targetHarness.setReadError(new Error('keychain locked'))
     const callsBefore = vi.mocked(fetchAntigravityRateLimits).mock.calls.length
-    const wslSecond = await executeAntigravityTargetUsageRead(makeWslCtx(), wslController.signal)
+    const wslSecond = await executeAntigravityTargetUsageRead(
+      wslContext(targetHarness.recorder, wslController.signal),
+      wslController.signal
+    )
     expect(vi.mocked(fetchAntigravityRateLimits).mock.calls.length).toBe(callsBefore)
     expect(wslSecond.reading?.status).toBe('error')
     expect(wslSecond.reading?.error).toContain('could not confirm which account it belongs to')

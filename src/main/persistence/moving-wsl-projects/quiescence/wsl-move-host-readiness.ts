@@ -8,8 +8,14 @@ import {
   type WslRunningDistrosRead
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { errorMessage } from '#shared/errors/error-message'
-import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
-import { wslHostAddFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-note'
+import type {
+  WslHostFailedStep,
+  WslHostFailureReason
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import {
+  failedStepOf,
+  wslHostAddFailureReason
+} from '../../../wsl/host-lifecycle/wsl-host-failure-note'
 import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -81,7 +87,9 @@ export async function prepareWslMoveHost(
         const reason = wslHostAddFailureReason(added)
         // The other refusals stand until the user changes something.
         const tried = added.kind === 'failed' || added.kind === 'deferred'
-        return stillWanted() ? setupReadiness(reason, tried ? added.message : undefined) : 'failed'
+        return stillWanted()
+          ? setupReadiness(reason, tried ? added.message : undefined, added.failedStep)
+          : 'failed'
       }
     }
   } catch (error) {
@@ -90,7 +98,11 @@ export async function prepareWslMoveHost(
     }
     return (await deps.keptDisconnected(distro))
       ? 'kept-disconnected'
-      : setupReadiness(wslHostFailureReason(error), errorMessage(error))
+      : setupReadiness(
+          wslHostFailureReason(error),
+          errorMessage(error),
+          failedStepOf(error).failedStep
+        )
   }
   // Tried again and counted like a failed set-up: nothing else wakes the move.
   return deps.isHostReady(distro)
@@ -108,7 +120,8 @@ const NOT_TRIED_AGAIN: ReadonlySet<WslHostFailureReason> = new Set([
 
 function setupReadiness(
   reason: WslHostFailureReason,
-  setupError: string | undefined
+  setupError: string | undefined,
+  step: WslHostFailedStep | undefined
 ): WslMoveHostReadiness {
   if (reason === 'distro_stopped') {
     return 'not-running'
@@ -116,7 +129,8 @@ function setupReadiness(
   if (reason === 'wsl_not_ready') {
     return 'unverifiable'
   }
+  const failed = { failed: reason, ...(step ? { step } : {}) }
   return setupError === undefined || NOT_TRIED_AGAIN.has(reason)
-    ? { failed: reason }
-    : { failed: reason, setupError }
+    ? failed
+    : { ...failed, setupError }
 }

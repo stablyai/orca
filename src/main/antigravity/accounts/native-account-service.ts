@@ -15,6 +15,7 @@ import type {
 } from './native-account-store'
 import * as loginView from './native-account-login-view'
 import * as stateHelpers from './native-account-state'
+import { forgetStrandedAgyLogin } from '../login/agy-stranded-login'
 import { isRemovedLogin } from './native-account-removed-logins'
 import * as launch from './native-account-launch-restore'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
@@ -30,6 +31,9 @@ export class AntigravityAccountService {
   private pending = 0
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
+  // Usage reads of a saved login that agy may be renewing, and the account a switch is writing.
+  private readonly savedReads = new Map<string, Promise<unknown>>()
+  private readonly selecting = new Set<{ id: string | null }>()
   private readonly logins: loginView.AntigravityLoginReader
   // Private account operations always take the vault queue before the profile lock.
   private readonly withVaultWrite = createVaultMutationLock()
@@ -146,6 +150,35 @@ export class AntigravityAccountService {
     )
   }
 
+  /** Starts a read of a saved login agy may renew; null while a switch writes that login. */
+  readSavedLogin<T>(id: string, read: () => Promise<T>): Promise<T> | null {
+    // Launch follows the host selection, which can change while the restore is queued.
+    for (const selection of this.selecting) {
+      const target = selection.id ?? this.launchRestore?.current?.()
+      if (target == null || target === id) {
+        return null
+      }
+    }
+    if (this.savedReads.has(id)) {
+      return null
+    }
+    const run = Promise.resolve()
+      .then(read)
+      .finally(() => this.savedReads.delete(id))
+    this.savedReads.set(id, run)
+    return run
+  }
+
+  private async withSelection<T>(id: string | null, run: () => Promise<T>): Promise<T> {
+    const selection = { id }
+    this.selecting.add(selection)
+    try {
+      return await run()
+    } finally {
+      this.selecting.delete(selection)
+    }
+  }
+
   private usageReadDeps = () => ({
     privateUserData: this.privateUserData,
     savedAccounts: this.savedAccounts,
@@ -215,11 +248,10 @@ export class AntigravityAccountService {
     if (id === null) {
       return Promise.reject(new Error('Antigravity account was not found.'))
     }
-    const block = guard && this.automaticSelection.now()
-    if (block) {
-      return this.automaticSelection.rejection(block)
-    }
     const runCommit = async () => {
+      if (!guard && this.savedReads.has(id)) {
+        await this.savedReads.get(id)?.catch(() => undefined)
+      }
       const login = guard
         ? { vault: await this.store.read(), current: await this.backend.read() }
         : await this.reconcile(id)
@@ -234,10 +266,20 @@ export class AntigravityAccountService {
         })
       )
     }
-    return this.serialize(
-      () => (guard ? commit.runBriefKeychainSelection(this.logins, runCommit) : runCommit()),
-      !guard || process.platform === 'darwin'
-    )
+    return this.withSelection(id, async () => {
+      // Before the queue: a renewal's save needs that queue unless a person's operation is in it.
+      if (guard && this.savedReads.has(id)) {
+        await this.savedReads.get(id)?.catch(() => undefined)
+      }
+      const block = guard && this.automaticSelection.now()
+      if (block) {
+        return this.automaticSelection.rejection(block)
+      }
+      return this.serialize(
+        () => (guard ? commit.runBriefKeychainSelection(this.logins, runCommit) : runCommit()),
+        !guard || process.platform === 'darwin'
+      )
+    })
   }
 
   removeAccount(id: string): Promise<AntigravityAccountState> {
@@ -261,6 +303,15 @@ export class AntigravityAccountService {
       const vault = await this.withVaultWrite(() =>
         stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
       )
+      if (process.platform === 'darwin') {
+        try {
+          await forgetStrandedAgyLogin(
+            (this.backend.parse ?? parseAntigravityNativeCredential)(account.credentials)
+          )
+        } catch {
+          console.warn('[antigravity] could not clear login recovery markers for a removed account')
+        }
+      }
       return this.state({ vault, current })
     })
   }
@@ -277,6 +328,16 @@ export class AntigravityAccountService {
     return launch.prepareAntigravityLoginForLaunch(
       {
         store: this.store,
+        withLaunchSelection: (prepare) =>
+          this.withSelection(null, async () => {
+            if (this.savedReads.size > 0) {
+              const { selectedAccountId } = await this.store.read()
+              if (selectedAccountId) {
+                await this.savedReads.get(selectedAccountId)?.catch(() => undefined)
+              }
+            }
+            return prepare()
+          }),
         readWithoutPrompt: this.backend.readWithoutPrompt?.bind(this.backend),
         logins: this.logins,
         launchRestore: this.launchRestore,
@@ -320,15 +381,17 @@ export class AntigravityAccountService {
     }
     const pending = vault.pendingManualSelection
     const holder = pending && current ? this.resolveLogin(vault.accounts, current) : null
-    await this.logins.syncReconciled(
+    const reconciled = await this.logins.syncReconciled(
       vault,
-      Boolean(current && this.updateSnapshot(vault, current)),
+      current && this.updateSnapshot(vault, current)
+        ? (latest) => this.updateSnapshot(latest, current)
+        : null,
       verified,
       selectedId === undefined || Boolean(pending),
       rewritesBefore,
       holder?.status === 'match' && holder.account.id === pending ? pending : null
     )
-    return { vault, current, fingerprint: verified ? native.fingerprint : null }
+    return { vault: reconciled, current, fingerprint: verified ? native.fingerprint : null }
   }
 
   private readonly updateSnapshot = (

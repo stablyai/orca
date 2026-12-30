@@ -226,6 +226,7 @@ export function commitAgySwitchSelection(args: {
               if (
                 !personal ||
                 !stillEligible(deps.now()) ||
+                trigger.spentHost?.() === false ||
                 (!privateAntigravityAccountsEnabled() &&
                   !(releaseWrite = reserveAntigravityAutomaticLoginWrite()))
               ) {
