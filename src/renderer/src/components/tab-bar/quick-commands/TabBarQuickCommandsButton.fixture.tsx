@@ -206,6 +206,7 @@ export const overflowingLastUsedMenuOpen = defineFixture({
       }
       await new Promise((resolve) => setTimeout(resolve, 40))
     }
+    throw new Error('Quick Commands search input did not appear')
   }
 })
 
