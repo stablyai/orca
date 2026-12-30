@@ -7,6 +7,8 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
+import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import {
   createForkWorktree,
   forkCreationHostId,
@@ -248,8 +250,28 @@ export async function runNativeChatWorktreeFork(input: {
       description: `${createdWorktree.path}${createdWorktree.branch ? ` · ${shortBranch(createdWorktree.branch)}` : ''}`
     }
   )
+  const { setup } = created
   if (!subagent) {
-    activateAndRevealWorktree(createdWorktree.id, { sidebarRevealBehavior: 'auto' })
+    activateAndRevealWorktree(createdWorktree.id, {
+      sidebarRevealBehavior: 'auto',
+      ...(setup ? { setup } : {})
+    })
+  } else if (setup) {
+    // A background subagent leaves you here, so its setup runs in a tab that is never shown.
+    ensureWorktreeHasInitialTerminal(
+      useAppStore.getState(),
+      createdWorktree.id,
+      undefined,
+      setup,
+      undefined,
+      undefined,
+      {
+        activateCreatedTabs: false,
+        callerProvidesSurface: true,
+        ...(worktree.hostId ? { executionHostId: worktree.hostId } : {})
+      }
+    )
+    mountCreatedWorktreeStartupTabsInBackground(createdWorktree.id)
   }
   const draft = subagent ? undefined : input.draft
   const outcome = await input.request(

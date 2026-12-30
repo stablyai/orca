@@ -77,9 +77,9 @@ export function forkCreationHostId(
   return endpoint.kind === 'environment' ? toRuntimeExecutionHostId(endpoint.environmentId) : at
 }
 
-type CreatedForkWorktree = Awaited<
-  ReturnType<ReturnType<typeof useAppStore.getState>['createWorktree']>
->['worktree']
+type CreatedFork = Awaited<ReturnType<ReturnType<typeof useAppStore.getState>['createWorktree']>>
+type CreatedForkWorktree = CreatedFork['worktree']
+type CreatedWorktreeSetup = NonNullable<CreatedFork['setup']>
 
 /** Creates a sibling worktree for a fork on its source's host, once its setup hooks are confirmed;
  *  null when that is cancelled. Throws what creation threw. Without `baseBranch` the new branch
@@ -103,6 +103,8 @@ export async function createForkWorktree(input: {
 }): Promise<{
   worktree: CreatedForkWorktree
   otherOwner: CreatedWorkspaceOtherOwner | null
+  /** The approved setup the caller runs, as any new worktree's creator does. */
+  setup?: CreatedWorktreeSetup
 } | null> {
   const store = useAppStore.getState()
   const name = input.name || forkWorkspaceName(input.sourceName)
@@ -136,6 +138,7 @@ export async function createForkWorktree(input: {
   })
   return {
     worktree: created.worktree,
+    ...(created.setup ? { setup: created.setup } : {}),
     otherOwner: resolveCreatedWorkspaceOtherOwner(created, executionHostId, {
       repoId: input.repoId,
       hasParentWorktree: input.nestUnderSource
