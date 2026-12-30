@@ -388,6 +388,29 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     return attributed.map((p) => enrichPort(p, watcher, 'live'))
   }
 
+  it('ignores URLs in a terminal title spanning the buffer boundary', async () => {
+    watcher.ingest('pty-a', `${'x'.repeat(4090)}\x1b]0;`, t0 + 10_000)
+    watcher.ingest('pty-a', '\nhttps://localhost:3000\x07\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual([null])
+
+    // The first bell ends the title even though it falls outside the retained suffix.
+    watcher.ingest('pty-a', '\x1b]0;title', t0 + 11_000)
+    watcher.ingest(
+      'pty-a',
+      `\n\x07${'x'.repeat(4096)}\nhttps://localhost:3000\n\x07\n`,
+      t0 + 11_000
+    )
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://localhost:3000'])
+  })
+
+  it('keeps a split origin when a large PTY chunk finishes its line', async () => {
+    watcher.ingest('pty-a', 'Local: https://localhost:', t0 + 10_000)
+    watcher.ingest('pty-a', `3000\n${'x'.repeat(4096)}`, t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://localhost:3000'])
+  })
+
   it('keeps a reprinted HTTPS origin when the same PTY starts a new listener PID', async () => {
     watcher.ingest('pty-a', '- Local: https://localhost:3000\n', t0 + 10_000)
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])

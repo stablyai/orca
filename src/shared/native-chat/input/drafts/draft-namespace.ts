@@ -11,6 +11,7 @@ export const EDIT_DRAFT_SCOPE_PREFIX = 'queued-edit:'
 export const SETUP_DRAFT_SCOPE_PREFIX = 'agent-setup:'
 export const QUESTION_ANSWER_DRAFT_SCOPE_PREFIX = 'question-answer:'
 export const APPROVAL_WORDS_DRAFT_SCOPE_PREFIX = 'approval-words:'
+export const REPLY_TARGET_DRAFT_SCOPE_PREFIX = 'reply-target:'
 
 // These draft keys share the <tabId>:<UUID> shape of a terminal pane.
 const reservedTabIds = new Set(
@@ -25,7 +26,8 @@ const reservedTabIds = new Set(
     EDIT_DRAFT_SCOPE_PREFIX,
     SETUP_DRAFT_SCOPE_PREFIX,
     QUESTION_ANSWER_DRAFT_SCOPE_PREFIX,
-    APPROVAL_WORDS_DRAFT_SCOPE_PREFIX
+    APPROVAL_WORDS_DRAFT_SCOPE_PREFIX,
+    REPLY_TARGET_DRAFT_SCOPE_PREFIX
   ].map((prefix) => prefix.slice(0, -1))
 )
 

@@ -7,12 +7,27 @@ import { stat } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
-import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
+import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { WslProjectNeedsHostError } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
 import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
-import { bridgeDistroOf, wslBridgeRefusesNewProjects } from './wsl-bridge-offline'
+import {
+  getWorktreePathSettings,
+  hasRepoWorktreeBasePath
+} from '../../workspaces/paths/worktree-logic'
+import type { WorktreePathSettings } from '../../workspaces/paths/worktree-path-settings'
+import {
+  assertWslBridgePathOnline,
+  bridgeDistroOf,
+  wslBridgeRefusesNewProjects
+} from './wsl-bridge-offline'
 
 export type ProjectFolderAdmission = {
   /** The folder to add, clone into or create in; its drive path when it was picked through a distro. */
@@ -181,5 +196,36 @@ export function assertNewProjectNotInOfflineWsl(repo: Repo): void {
   const bridge = bridgeDistroOf(repo.path)
   if (bridge) {
     throw refusalOf(bridge.sharePath, bridge.distro, bridge.drive)
+  }
+}
+
+/** Why no folder workspace can be saved at `path`: inside an offline distro it couldn't open. */
+export function offlineWslFolderRefusal(path: string): string | null {
+  const bridge = wslBridgeRefusesNewProjects() ? bridgeDistroOf(path) : null
+  return bridge && wslBridgeOfflineMessage(bridge.distro, bridge.drive)
+}
+
+/** Before a create runs or writes anything: neither the project nor its new worktree may be offline. */
+export function assertWorkspaceCreateNotInOfflineWsl(
+  repo: Repo,
+  settings: WorktreePathSettings
+): void {
+  assertWslBridgePathOnline(repo.path)
+  if (
+    !wslBridgeRefusesNewProjects() ||
+    isFolderRepo(repo) ||
+    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return
+  }
+  const { workspaceDir } = getWorktreePathSettings(repo, settings)
+  const distro = bridgeDistroOf(workspaceDir)?.distro
+  if (distro) {
+    const setting = hasRepoWorktreeBasePath(repo)
+      ? "Worktree location in the project's settings"
+      : 'Workspace directory in General settings'
+    throw new Error(
+      `New worktrees go to ${workspaceDir}, which is inside ${distro} and offline. Change ${setting}.`
+    )
   }
 }
