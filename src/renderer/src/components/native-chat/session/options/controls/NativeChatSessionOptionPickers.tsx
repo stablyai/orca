@@ -216,6 +216,12 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
             { agent: structuredAgentLabel(queuedSwitch.agent) }
           )
         : null
+  const answeringModel = pendingSwitch ? undefined : model.answeringModel?.label
+  const answeringLabel = answeringModel
+    ? t('components.native-chat.composer.answeringModel', 'Answering model: {{model}}', {
+        model: answeringModel
+      })
+    : null
   const { accessibleName, tooltipLabel, ariaDescription } = sessionOptionTriggerCopy(
     Boolean(harnessSwitch),
     agentOnly ? modelTitle : modelLabel,
@@ -271,9 +277,15 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
         optionsLabel={optionsLabel}
         tooltipLabel={tooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
-        accessibleName={
-          agentOnly && !harnessSwitch ? `${accessibleName}, ${modelLabel}` : accessibleName
-        }
+        answeringModel={answeringModel}
+        answeringLabel={answeringLabel}
+        accessibleName={[
+          accessibleName,
+          agentOnly && !harnessSwitch ? modelLabel : null,
+          answeringLabel
+        ]
+          .filter(Boolean)
+          .join(', ')}
         ariaDescription={ariaDescription}
         disabled={!canOpen}
         disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}

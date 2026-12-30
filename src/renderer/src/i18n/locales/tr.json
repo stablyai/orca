@@ -23900,6 +23900,7 @@
         "noEffortLevels": "Kullanılabilir çaba düzeyi yok",
         "notSet": "Ayarlanmadı",
         "toggleOption": "{{value0}} aç/kapat",
+        "answeringModel": "Yanıt veren model: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Ajana gönderildi, doğrulanmadı",
         "setWhenSessionStarts": "Oturum başladığında ayarlanır.",

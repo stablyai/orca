@@ -101,6 +101,7 @@ function watchCommandSelection(
     model: options.appliedInput.get('model') ?? before.model,
     effort: options.appliedInput.get('effort') ?? before.effort
   }
+  const { selectedModel } = options
   let modelReported = false
   let effortReported = false
   return (config) => {
@@ -118,6 +119,10 @@ function watchCommandSelection(
     effortReported ||= effortChanged
     if (!modelReported && !effortReported) {
       return
+    }
+    if (modelReported) {
+      // A command that puts the model back leaves the selection as it was.
+      options.selectedModel = replace ? model : selectedModel
     }
     if (replace) {
       options.appliedInput.delete('model')

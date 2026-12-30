@@ -22494,6 +22494,7 @@
         "searchModels": "搜索模型…",
         "noModelsMatch": "没有符合搜索条件的模型",
         "toggleOption": "切换{{value0}}",
+        "answeringModel": "实际回答的模型：{{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "已发送给智能体 — 尚未确认",
         "setWhenSessionStarts": "请在会话开始时设置",

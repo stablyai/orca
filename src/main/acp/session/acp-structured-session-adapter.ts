@@ -26,10 +26,7 @@ import {
   adoptSentAcpMode,
   applyAcpSessionOption
 } from '../options/acp-session-option-write'
-import {
-  reportAcpModelOptionSwitch,
-  reportAcpModelPick
-} from '../timeline/acp-session-event-routing'
+import { reportAcpModelOptionSwitch } from '../timeline/acp-session-event-routing'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
 import * as childStop from '../turns/acp-structured-child-stop'
 import * as relayWork from './acp-child-relay-open-work'
@@ -272,10 +269,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private writeBound = (session: AcpStructuredSession, signal?: AbortSignal) =>
     acpOptionWriteBound(this.deps, session, signal, (e) => this.children.connectionLost(session, e))
 
-  noteModelPick = ({ sessionId, fence }: { sessionId: string; fence: number }): void => {
+  noteModelPick: SessionAdapter['noteModelPick'] = ({ sessionId, fence, model }) => {
     const s = this.session(sessionId)
-    if (childState.isAcpReadySession(s) && s.fence === fence) {
-      reportAcpModelPick(s, this.deps.onEvent)
+    if (s?.fence === fence) {
+      s.options.noteModelPick(model)
     }
   }
 

@@ -2456,6 +2456,7 @@
         "permissionFullAccessDescription": "從不詢問；在聊天中，即使 ask 規則或掛鉤要求確認也不詢問",
         "permissionFullAccessSharedDescription": "編輯或執行命令前從不詢問",
         "permissionAgentSettings": "{{agent}} 設定",
+        "answeringModel": "實際回答的模型：{{model}}",
         "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定",
         "clearDescription": "清除對話上下文",
         "mcpSkillConnecting": "連線中…就緒後將會顯示其技能。",

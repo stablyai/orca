@@ -23515,6 +23515,7 @@
         "noEffortLevels": "Aucun niveau d’effort disponible",
         "notSet": "Non défini",
         "toggleOption": "Basculer {{value0}}",
+        "answeringModel": "Modèle qui répond : {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Envoyé à l'agent — non confirmé",
         "setWhenSessionStarts": "Défini au démarrage de la session.",

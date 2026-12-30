@@ -177,7 +177,7 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // Retry fallbacks and their return reach ACP only as `config_option_update` (acp-agent.ts).
-  reportsModelFallback: true,
+  reportsModelChanges: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
   planEndsReply: true,

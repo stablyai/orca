@@ -23906,6 +23906,7 @@
         "noEffortLevels": "Keine Stufen für den Denkaufwand",
         "notSet": "Nicht festgelegt",
         "toggleOption": "{{value0}} umschalten",
+        "answeringModel": "Antwortendes Modell: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "An den Agenten gesendet — nicht bestätigt",
         "setWhenSessionStarts": "Wird beim Sitzungsstart festgelegt.",

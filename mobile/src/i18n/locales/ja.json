@@ -2544,6 +2544,7 @@
         "permissionFullAccessDescription": "確認しません。チャットでは ask ルールやフックが求めても確認しません",
         "permissionFullAccessSharedDescription": "編集やコマンドの前に確認しません",
         "permissionAgentSettings": "{{agent}} の設定",
+        "answeringModel": "応答中のモデル: {{model}}",
         "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）",
         "mcpSkillConnecting": "接続中… 準備ができるとスキルが表示されます。",
         "mcpSkillNeedsSignIn": "サインインが必要です。スキルを使用するには /mcp からサインインしてください。",

@@ -51,8 +51,10 @@ export class AcpStructuredOptions {
   commandReply: string | null = null
   // The model and effort a selector resolved to when the agent echoed only the concrete values.
   private selectorProof: Readonly<Record<string, string | undefined>> | null = null
-  /** The model the agent moved to on its own mid-turn, and the one it returns to. */
-  private modelFallback: { model: string; replaced: string } | null = null
+  /** What the agent runs for the chat's selection: undefined until it is known, null when it can't be. */
+  selectedModel: string | null | undefined
+  /** The next turn writes another pick, so what runs now says nothing about it. */
+  private modelPickPending = false
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
@@ -103,12 +105,19 @@ export class AcpStructuredOptions {
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
-    this.modelFallback = null
+    this.selectedModel = undefined
+    this.modelPickPending = false
+  }
+
+  /** A kept agent may already run another model, so only the saved one can be its selection. */
+  adoptKeptModel(saved: string | undefined): void {
+    this.selectedModel = this.read().models.find((model) => model.id === saved)?.id ?? null
   }
 
   /** The session runs a model the launch line applied, so sends need not write it again. */
   adoptLaunchModel(model: string): void {
     this.appliedInput.set('model', model)
+    this.selectedModel = this.currentModel()
     this.picked.add('model')
     this.selectorProof = this.currentValues()
   }
@@ -119,7 +128,8 @@ export class AcpStructuredOptions {
     if (resolvedModel !== undefined) {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
-      this.modelFallback = null
+      this.selectedModel = this.currentModel()
+      this.modelPickPending = false
       this.needsModelPin = false
       const current =
         this.dialect.chatModelSplitsVariant && value.includes('#') ? this.currentValues() : null
@@ -209,27 +219,29 @@ export class AcpStructuredOptions {
     return this.writing || this.unsettled.size ? null : (this.selectorProof ?? this.currentValues())
   }
 
-  /** The agent's own report. Mid-turn, a model change Orca did not write is the agent's fallback. */
+  /** The agent's own report. A session that opened on its selection needed no write to name it. */
   adoptReportedConfig(configOptions: SessionConfigOption[], turnRunning: boolean): void {
     const before = this.currentModel()
     this.adoptConfigOptions(configOptions)
-    const model = this.currentModel()
-    if (!this.dialect.reportsModelFallback || !before || !model || model === before) {
-      return
+    if (this.selectedModel === undefined && turnRunning && this.currentModel() !== before) {
+      this.selectedModel = before
     }
-    const replaced = this.modelFallback?.replaced ?? before
-    const ownMove = turnRunning && this.writing === 0 && this.unsettled.size === 0
-    this.modelFallback = ownMove && model !== replaced ? { model, replaced } : null
   }
 
-  /** A model pick, even of the unchanged selection, is written at the next turn to end the fallback. */
-  leaveModelFallback(): boolean {
-    if (!this.modelFallback) {
-      return false
-    }
-    this.modelFallback = null
-    this.appliedInput.delete('model')
-    return true
+  noteModelPick(model: string): void {
+    this.modelPickPending = this.appliedInput.get('model') !== model
+  }
+
+  /** The model answering in place of the selection. The agent gives no reason for the change. */
+  private replacingModel(): string | undefined {
+    const model = this.currentModel()
+    return this.dialect.reportsModelChanges &&
+      this.selectedModel &&
+      model !== this.selectedModel &&
+      !this.modelPickPending &&
+      this.writing === 0
+      ? model
+      : undefined
   }
 
   adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {
@@ -338,7 +350,7 @@ export class AcpStructuredOptions {
     const options = menu.buildAcpOptionsMenu(dialect, configOptions, models, forkSupport)
     return {
       ...options,
-      current: { ...options.current, fallbackModel: this.modelFallback?.model }
+      current: { ...options.current, fallbackModel: this.replacingModel() }
     }
   }
 

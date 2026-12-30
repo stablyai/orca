@@ -25,11 +25,30 @@ export function mobileModelPillName(
   if (model?.kind.type !== 'select') {
     return label
   }
-  const value = model.fallbackModel ?? model.kind.currentValue
+  return nameWithoutProvider(model.fallbackModel ?? model.kind.currentValue, label)
+}
+
+function nameWithoutProvider(value: string | undefined, label: string): string {
   const name = label.split(' · ').at(-1)
   return name && (value === name || value?.endsWith(`:${name}`) || value?.endsWith(`/${name}`))
     ? name
     : label
+}
+
+/** The model answering in place of the selected one: its pill name and its full wording. */
+export function mobileAnsweringModel(
+  model: SessionOptionDescriptor | undefined,
+  t: Translate
+): { name: string; wording: string } | undefined {
+  const answering = model?.answeringModel
+  return (
+    answering && {
+      name: nameWithoutProvider(answering.value, answering.label),
+      wording: t('components.native-chat.composer.answeringModel', 'Answering model: {{model}}', {
+        model: answering.label
+      })
+    }
+  )
 }
 
 /** The value a drill-in row shows beside its label; desktop lists the choices in place instead. */

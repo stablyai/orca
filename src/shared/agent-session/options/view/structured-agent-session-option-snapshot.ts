@@ -13,6 +13,7 @@ import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../native-chat/input/native-chat-session-options'
+import { selectedNativeChatChoice } from '../../../native-chat/input/session-options/native-chat-session-option-labels'
 import type { TrackedNativeChatSessionOption } from '../../../native-chat/input/session-options/native-chat-session-option-state'
 import {
   catalogEffortLevels,
@@ -279,6 +280,22 @@ function withFallbackModel(
   return { ...option, fallbackModel: model, kind: { ...kind, choices: [...kind.choices, choice] } }
 }
 
+/** OMP returns to the selection on its own, so the pill keeps naming it beside the model answering. */
+function withAnsweringModel(
+  option: SessionOptionDescriptor,
+  value: string,
+  agent: string
+): SessionOptionDescriptor {
+  const selected = selectedNativeChatChoice(option)
+  if (option.kind.type !== 'select' || !selected || selected.value === value) {
+    return option
+  }
+  const listed = option.kind.choices.find((choice) => choice.value === value)
+  const label = listed?.label ?? unlistedModelLabel(agent, value)
+  // Two providers can list one model under the same name.
+  return { ...option, answeringModel: { value, label: label === selected.label ? value : label } }
+}
+
 export function structuredAgentSessionOptionSnapshot(
   state: StructuredAgentSessionOptionState
 ): SessionOptionDescriptor[] {
@@ -287,7 +304,11 @@ export function structuredAgentSessionOptionSnapshot(
     state.fastModeRestricted && option.id === 'fastMode'
       ? { ...option, settable: false }
       : option.id === 'model' && state.fallbackModel
-        ? withFallbackModel(option, state.fallbackModel, state.record.agent)
+        ? (state.record.agent === 'omp' ? withAnsweringModel : withFallbackModel)(
+            option,
+            state.fallbackModel,
+            state.record.agent
+          )
         : option
   )
   const interaction = structuredAgentSessionInteractionDescriptor(state)

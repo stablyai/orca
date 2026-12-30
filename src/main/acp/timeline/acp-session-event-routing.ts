@@ -73,16 +73,6 @@ export function reportAcpReadySessionUpdate(
   }
 }
 
-/** Tells the chat a pick ended the fallback it was naming. */
-export function reportAcpModelPick(
-  session: Parameters<typeof emitOptionsReported>[0],
-  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
-): void {
-  if (session.options.leaveModelFallback()) {
-    emitOptionsReported(session, onEvent)
-  }
-}
-
 /** Tells the chat its agent steers, answered after the open. */
 export function reportAcpSteeringConfirmed(
   session: Parameters<typeof emitOptionsReported>[0],

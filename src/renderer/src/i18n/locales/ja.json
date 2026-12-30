@@ -22589,6 +22589,7 @@
         "noEffortLevels": "利用できる推論レベルがありません",
         "notSet": "未設定",
         "toggleOption": "{{value0}} を切り替え",
+        "answeringModel": "応答中のモデル: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Agent に送信済み — 未確認",
         "setWhenSessionStarts": "セッション開始時に設定されます。",

@@ -23925,6 +23925,7 @@
         "noEffortLevels": "No effort levels",
         "notSet": "Not set",
         "toggleOption": "Toggle {{value0}}",
+        "answeringModel": "Answering model: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Sent to the agent — not confirmed",
         "setWhenSessionStarts": "Set when the session starts.",

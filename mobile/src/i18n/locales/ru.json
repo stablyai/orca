@@ -2580,6 +2580,7 @@
         "noOtherChats": "Других чатов нет",
         "noMatchingChats": "Подходящих чатов нет",
         "permissionAgentSettings": "Настройки {{agent}}",
+        "answeringModel": "Отвечающая модель: {{model}}",
         "permissionFromAgentSettings": "{{mode}}, из настроек {{agent}}",
         "mcpSkillConnecting": "Подключение… Навыки появятся, когда сервер будет готов.",
         "mcpSkillNeedsSignIn": "Требуется вход. Войдите через /mcp, чтобы использовать навыки этого сервера.",

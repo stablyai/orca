@@ -88,6 +88,9 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
+  if (kept) {
+    options.adoptKeptModel(acquire.options?.model)
+  }
   assertAcpOpenModelList(spec, kept, options, child)
   const bound = {
     agent: spec.agent,
