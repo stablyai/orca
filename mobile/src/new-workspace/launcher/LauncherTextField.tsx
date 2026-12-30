@@ -23,6 +23,7 @@ export function LauncherTextField(props: {
   takesText: boolean
   lines: { min: number; max: number }
   locked: boolean
+  waitingForProjects: boolean
   dictation: LauncherDictation
   controls: ReactNode
   send: ReactNode
@@ -42,7 +43,10 @@ export function LauncherTextField(props: {
     insertDictation: dictation.insert,
     placeCaret
   })
-  const showsMic = dictation.busy || dictation.failed || (Boolean(mic.onMicPress) && takesText)
+  const showsMic =
+    dictation.busy ||
+    dictation.failed ||
+    (!props.waitingForProjects && Boolean(mic.onMicPress) && takesText)
   const { edges, onScroll } = useTextInputScrollEdges(props.inputRef, value)
   return (
     <MessageBox
