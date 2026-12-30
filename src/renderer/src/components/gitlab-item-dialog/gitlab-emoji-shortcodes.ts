@@ -1,6 +1,6 @@
 import type { Nodes, Root } from 'mdast'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { stripHtmlComments } from '../../../../shared/text/html-comments'
+import { stripHtmlComments } from '#shared/text/html-comments'
 import { remarkGitLabCalloutTitles } from './gitlab-callout-titles'
 import { decodeGitLabEmojiNames } from './gitlab-emoji-names'
 import emojiNameData from './gitlab-emoji-names.json'
