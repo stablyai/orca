@@ -2,11 +2,12 @@ import type { ProviderRelayChannel } from './provider-relay-channel'
 import {
   DaemonConnectionLostError,
   DaemonRequestNotWrittenError,
-  DaemonRequestTimeoutError,
-  PROVIDER_RELAY_SPAWN_UNPROVEN
+  DaemonRequestTimeoutError
 } from '../daemon/protocol/daemon-errors'
+import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { beginProviderRelaySpawn, retainProviderRelay } from './provider-relay-ownership'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
@@ -110,7 +111,7 @@ export async function settleUnansweredSpawn(
 function spawnMayHaveStarted(error: unknown): boolean {
   return (
     error instanceof DaemonRequestTimeoutError ||
-    (error instanceof Error && error.message === PROVIDER_RELAY_SPAWN_UNPROVEN) ||
+    readProviderRelayErrorCode(error) === 'relay_spawn_unproven' ||
     // `request` throws this before sending anything when there is no socket.
     (error instanceof DaemonConnectionLostError && !(error instanceof DaemonRequestNotWrittenError))
   )
@@ -146,7 +147,7 @@ export async function spawnSettlingUnanswered(
     if ('refused' in reply && reply.refused === 'unavailable') {
       return sameStart() && reply.noSpawn === 'daemon-pre-spawn-refusal'
         ? reply
-        : { refused: 'unavailable' }
+        : { refused: 'unavailable', message: reply.message }
     }
     return reply
   } catch (error) {
@@ -156,7 +157,7 @@ export async function spawnSettlingUnanswered(
     if (!unanswered) {
       return sameStart() && error instanceof DaemonRequestNotWrittenError
         ? { refused: 'unavailable', noSpawn: 'no-control-socket' }
-        : { refused: 'unavailable' }
+        : { refused: 'unavailable', message: errorMessage(error) }
     }
     if (!recordSpawn) {
       const now = Date.now()

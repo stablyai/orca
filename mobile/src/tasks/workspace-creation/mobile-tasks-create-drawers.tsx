@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { useRef, useState } from 'react'
 import { View, type TextInputInstance } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -35,12 +36,15 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const {
     client,
     createBody,
+    createNotice,
     createTask,
     createTitle,
     createSource,
     createSources,
+    createTargetOptions,
     creatingTask,
     githubRepoSources,
+    loadTasks,
     selectedCreateGitHubSources,
     selectedCreateIssuePreference,
     selectedCreateRepo,
@@ -48,6 +52,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     selectedCreateTargetLabel,
     selectedHostedRepos,
     setCreateBody,
+    setCreateNotice,
     setCreateSource,
     setCreateTitle,
     setGitHubIssueSourcePreference,
@@ -61,6 +66,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const [pickingSource, setPickingSource] = useState(false)
   const bodyRef = useRef<TextInputInstance>(null)
   const repoProvider = createSource === 'github' || createSource === 'gitlab'
+  const chosenRepoGone = repoProvider && !selectedCreateRepo && createTargetOptions.length > 0
   const visible = taskUiReady && showCreateTask
   const effectiveCreateGitHubSources = useCreateRepoGitHubSources({
     visible,
@@ -85,6 +91,11 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const close = () => {
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
+    // The issue may have been created since the list was read.
+    if (createNotice?.unconfirmed) {
+      void loadTasks({ silent: true, keepPages: true })
+    }
+    setCreateNotice(null)
   }
   // The picker only opens from the open sheet; a sheet that closed another way must not bring it back.
   if (!visible && (pickingFileIn || pickingSource)) {
@@ -106,10 +117,11 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
           trailing={{
             label: t('tasks.tasksCreateDrawers.create', 'Create'),
             onPress: () => void createTask(),
-            disabled: !taskUiReady || !createTitle.trim(),
+            disabled: !taskUiReady || !createTitle.trim() || chosenRepoGone,
             busy: creatingTask
           }}
         />
+        {createNotice ? <SettingsNote error>{createNotice.text}</SettingsNote> : null}
         <ListGroup style={groupFieldStyles.underHeader}>
           <MessageBox
             key="title"
@@ -214,6 +226,8 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
   const {
     createSource,
     createTargetOptions,
+    createTeamsRead,
+    retryCreateTeams,
     selectedCreateTarget,
     setCreateRepoId,
     setCreateTeamId,
@@ -223,6 +237,7 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
     t,
     taskUiReady
   } = model
+  const missingTeams = createSource === 'linear' && createTargetOptions.length === 0
   return (
     <PickerModal
       visible={taskUiReady && showCreateTask && showCreateTargetPicker}
@@ -232,6 +247,18 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
           : t('tasks.tasksCreateDrawers.repository', 'Repository')
       }
       options={createTargetOptions}
+      loading={missingTeams && createTeamsRead === 'loading'}
+      error={
+        !missingTeams
+          ? null
+          : createTeamsRead === 'failed'
+            ? t('tasks.tasksCreateDrawers.linearTeamsFailed', "Couldn't load Linear teams.")
+            : t(
+                'tasks.tasksCreateDrawers.linearTeamsEmpty',
+                'No Linear teams found. Check the Linear connection on your computer.'
+              )
+      }
+      onRetry={retryCreateTeams}
       selected={
         createSource === 'github' || createSource === 'gitlab'
           ? ((selectedCreateTarget as RepoSummary | null)?.id ?? '')
@@ -318,8 +345,8 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
       ) : (
         <SettingsNote>
           {t(
-            'tasks.tasksCreateDrawers.keySecurityHint',
-            'Your key is encrypted via the host OS keychain and stored locally.'
+            'tasks.tasksCreateDrawers.tasksComputerKeyHint',
+            'Your key is stored on the computer Orca uses for Tasks.'
           )}
         </SettingsNote>
       )}
@@ -335,7 +362,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
   )
 }
 
-export function renderMobileTasksWorkspaceCreateTargetPicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceCreateTargetPicker(model: WorkspaceCreationSheetsModel) {
   const {
     openWorkspaceCreate,
     repoPickerHandoff,

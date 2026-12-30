@@ -8,14 +8,19 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../src/shared/execution-host/execution-host'
 import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
+import { isCrossStoreWorkspaceLineage } from '../../../../src/shared/worktree/lineage/cross-store-lineage-records'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useHomeProjectOrder } from './use-home-project-order'
 import { homeRepoKey, catalogRepos, useHomeRepoCatalogs } from './use-home-repo-catalogs'
 import { classifyLegacyHostName } from '../../host-catalog/host-name-identity'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { getMobileWorkspaceLineageGroupKey } from '../../worktree/agent-lineage/mobile-workspace-lineage'
+import {
+  getMobileWorkspaceLineageGroupKey,
+  type MobileLineageScope
+} from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { listedWorkspaces, type HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
 import { buildFilterRepos } from '../../worktree/repositories/workspace-filter-repos'
@@ -27,6 +32,24 @@ import { rowFiltersForView } from '../../worktree/workspace-list/workspace-view-
 import type { HomeWorkspaceView } from './home-workspace-view'
 
 const NO_PINS = new Set<string>()
+
+/** A folder workspace's id is its lineage instance, so scoping the row's id scopes the instance too. */
+function scopeCrossStoreParent(
+  record: Worktree['crossStoreParent'],
+  scope: (id: string) => string
+): Worktree['crossStoreParent'] {
+  if (!isCrossStoreWorkspaceLineage(record)) {
+    return undefined
+  }
+  const scopeInstance = (key: string, id: string) => (key.startsWith('folder:') ? scope(id) : id)
+  const { childWorkspaceKey, childInstanceId, parent } = record
+  return {
+    ...record,
+    childWorkspaceKey: workspaceKeyOfRow(scope(childWorkspaceKey)),
+    childInstanceId: scopeInstance(childWorkspaceKey, childInstanceId),
+    parent: { ...parent, instanceId: scopeInstance(parent.workspaceKey, parent.instanceId) }
+  }
+}
 
 export function homeComputerTitle(host: HostProfile): string {
   const identity = classifyLegacyHostName(host)
@@ -75,6 +98,12 @@ export function useHomeWorkspaceSections(args: {
     [clients, worktreeInfo, shown]
   )
   const catalogs = useHomeRepoCatalogs(targets, active)
+  const repoOrder = useHomeProjectOrder({
+    targets,
+    catalogs,
+    active,
+    manual: view.groupBy === 'repo' && !groupByComputer && view.projectOrderBy !== 'recent'
+  })
   const titles = useMemo(
     () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
     [hosts]
@@ -100,6 +129,7 @@ export function useHomeWorkspaceSections(args: {
           ...row,
           worktreeId: scope(row.worktreeId),
           repoId: homeRepoKey(host.id, row.repoId),
+          crossStoreParent: scopeCrossStoreParent(row.crossStoreParent, scope),
           ...(row.parentWorktreeId ? { parentWorktreeId: scope(row.parentWorktreeId) } : {}),
           ...(typeof edge?.parentWorkspaceKey === 'string' &&
           edge.parentWorkspaceKey.startsWith('folder:')
@@ -131,6 +161,17 @@ export function useHomeWorkspaceSections(args: {
     }
   }, [shown, worktreeInfo, catalogs])
 
+  const lineageScopeOf = useMemo(() => {
+    const scopes = new Map<string | undefined, MobileLineageScope>()
+    for (const { id } of shown) {
+      scopes.set(id, {
+        key: id,
+        stores: worktreeInfo[id]?.lineageStores ?? { ownInstallationId: undefined, servers: [] }
+      })
+    }
+    return (row: Worktree) => scopes.get(computerOf.get(row))
+  }, [shown, worktreeInfo, computerOf])
+
   const allRepos = useMemo(
     () => Object.entries(catalogs).flatMap(([id, data]) => catalogRepos(id, data.catalog)),
     [catalogs]
@@ -140,8 +181,11 @@ export function useHomeWorkspaceSections(args: {
     [allRepos]
   )
   const projectCatalog = useMemo(
-    () => buildProjectSectionCatalog(null, allRepos, [], null, view.projectOrderBy),
-    [allRepos, view.projectOrderBy]
+    () => ({
+      ...buildProjectSectionCatalog(null, allRepos, [], null, view.projectOrderBy),
+      repoOrder
+    }),
+    [allRepos, view.projectOrderBy, repoOrder]
   )
   const hiddenProjects = useMemo(
     () => indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID),
@@ -151,10 +195,17 @@ export function useHomeWorkspaceSections(args: {
     () => buildSectionRepoMap(projectCatalog.repos, rows, t),
     [projectCatalog.repos, rows, t]
   )
-  const uniqueRepos = useMemo(
-    () => buildFilterRepos([...repoById.values()], rows, t),
-    [repoById, rows, t]
-  )
+  // Every computer calls its own repos local, so same names are told apart one computer at a time.
+  const uniqueRepos = useMemo(() => {
+    const inCatalog = new Set(allRepos.map((repo) => repo.id))
+    const standIns = [...repoById.values()].filter((repo) => !inCatalog.has(repo.id))
+    return [
+      ...Object.entries(catalogs).map(([id, data]) => [
+        ...buildSectionRepoMap(catalogRepos(id, data.catalog), [], t).values()
+      ]),
+      standIns
+    ].flatMap((repos) => buildFilterRepos(repos, [], t))
+  }, [allRepos, catalogs, repoById, t])
   // Rows name their computer once more than one is listed, unless their section already does.
   const nameComputers = shown.length > 1 && !groupByComputer
   const hostContextOf = useMemo<WorktreeHostContextOf>(
@@ -179,7 +230,8 @@ export function useHomeWorkspaceSections(args: {
         pinnedIds: NO_PINS,
         projectCatalog,
         workspaceStatuses: view.workspaceStatuses,
-        repoHostIdByRepoId
+        repoHostIdByRepoId,
+        lineageScopeOf
       })
         .render(collapsedGroups, hostContextOf)
         .map((section) => ({
@@ -219,6 +271,7 @@ export function useHomeWorkspaceSections(args: {
     search,
     projectCatalog,
     repoHostIdByRepoId,
+    lineageScopeOf,
     collapsedGroups,
     hostContextOf,
     groupByComputer
@@ -251,6 +304,7 @@ export function useHomeWorkspaceSections(args: {
     rawSections,
     rows,
     computerOf,
+    lineageScopeOf,
     collapsedGroups,
     uniqueRepos,
     repoById,

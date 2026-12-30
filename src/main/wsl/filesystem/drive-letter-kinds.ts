@@ -94,7 +94,13 @@ const defaultDeps: DriveKindDeps = {
  * Settled answers last the session unless a caller asks for fresher (a remap shows after restart or
  * that age); a failed run backs off before it is tried again.
  */
-const answers = new Map<string, { kind: DriveLetterKind | null; at: number }>()
+const answers = new Map<
+  string,
+  // `connected`: this logon has it at the letter, not only a mapping saved in the registry.
+  { kind: DriveLetterKind | null; at: number; connected: boolean }
+>()
+// Letters the last lookup settled nothing for: an older answer may no longer hold.
+const unsettledLetters = new Set<string>()
 // When Windows last gave no answer in time for a letter; cleared by its next answer.
 const unansweredAt = new Map<string, number>()
 let failure: { at: number; backoffMs: number } | null = null
@@ -117,13 +123,18 @@ async function settle(letters: readonly string[], deps: DriveKindDeps): Promise<
       unsettled.push(letter)
     }
   }
-  if (unsettled.length === 0 || isBackingOff(deps)) {
+  if (unsettled.length === 0) {
+    return
+  }
+  if (isBackingOff(deps)) {
+    unsettled.forEach((letter) => unsettledLetters.add(letter))
     return
   }
   const output = await deps.run(driveKindsScript(unsettled)).catch(() => null)
   if (output === null) {
     const backoffMs = Math.min((failure?.backoffMs ?? FIRST_BACKOFF_MS / 2) * 2, MAX_BACKOFF_MS)
     failure = { at: deps.now(), backoffMs }
+    unsettled.forEach((letter) => unsettledLetters.add(letter))
     return
   }
   failure = null
@@ -154,12 +165,13 @@ export function settleDriveConnection(
   const share =
     typeof connection === 'object' ? connection.share : connection === 'absent' ? saved : null
   const kind = share !== null || connection === 'local' ? { letter, share } : null
+  unsettledLetters.delete(letter)
   if (connection === 'unanswered') {
     unansweredAt.set(letter, at)
     answers.delete(letter)
   } else {
     unansweredAt.delete(letter)
-    answers.set(letter, { kind, at })
+    answers.set(letter, { kind, at, connected: typeof connection === 'object' })
   }
   if (kind) {
     rememberWslMappedDriveRead(letter, share ?? `${letter}:\\`, at)
@@ -229,6 +241,13 @@ export function driveLetterAskedAt(letter: string): number | undefined {
   return unansweredAt.get(key) ?? answers.get(key)?.at
 }
 
+/** The share the last lookup found connected at `letter`; null for none, or when it settled nothing. */
+export function driveLetterShareThisSession(letter: string): string | null {
+  const key = letter.toUpperCase()
+  const answer = answers.get(key)
+  return answer?.connected && !unsettledLetters.has(key) ? (answer.kind?.share ?? null) : null
+}
+
 /** This session's classified letters; a letter the classifier couldn't name is left out. */
 export function settledDriveLetterKinds(): DriveLetterKind[] {
   return [...answers.values()].flatMap(({ kind }) => (kind ? [kind] : []))
@@ -237,6 +256,7 @@ export function settledDriveLetterKinds(): DriveLetterKind[] {
 export function clearDriveLetterKindsForTest(): void {
   answers.clear()
   unansweredAt.clear()
+  unsettledLetters.clear()
   unnamedWarned.clear()
   failure = null
   inFlight = null

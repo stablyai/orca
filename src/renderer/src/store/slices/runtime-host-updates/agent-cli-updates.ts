@@ -1,3 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { StateCreator } from 'zustand'
 import { selectAgentCliMode } from './select-agent-cli-mode'
 import { createAgentCliAutoUpdateFollower } from './follow-agent-cli-auto-update'
@@ -7,7 +9,6 @@ import {
   AGENT_CLI_UPDATE_AGENTS,
   AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,
   type AgentCliUpdateAgent,
-  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
@@ -22,10 +23,12 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import {
   agentCliUpdateHostKey,
+  agentCliUpdateHostTarget,
   agentCliCheckScopeKey,
   agentCliCheckScopeAskedWithin,
   applyAgentCliCheckAnswer,
@@ -121,9 +124,20 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     result: AgentCliUpdateRunResult | null
   ): AgentCliUpdateRun | null => {
     const failed = result && agentCliUpdateRunAfter(result, Date.now())
+    if (result?.ok) {
+      // A check sent before this may have read the version it replaced.
+      setScopedEntry(appliedSeq, key, agent, ++checkSeq)
+    }
     writeHost(
       key,
-      (host) => applyAgentCliRunAnswer(host, agent, failed, result?.ok === true),
+      (host) =>
+        applyAgentCliRunAnswer(
+          host,
+          agent,
+          failed,
+          result?.ok === true,
+          result?.ok ? result.version : undefined
+        ),
       agent
     )
     return failed
@@ -205,13 +219,17 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       const requestedAgents = scopedAgents ?? AGENT_CLI_UPDATE_AGENTS
       // A host forgotten meanwhile (removed or re-paired) must not get this answer or its failure.
       const current = (): boolean => checks.get(key)?.get(scope) === check
-      check = callRuntimeRpc<AgentCliUpdateCheckResult>(
+      check = callRuntimeRpc<RpcResultByMethod['agentCliUpdate.check']>(
         target,
         'agentCliUpdate.check',
-        { agents: requestedAgents, ...(refreshModelList ? { refreshModelList: true } : {}) },
+        {
+          agents: requestedAgents,
+          ...(refreshModelList ? { refreshModelList: true } : {})
+        } satisfies RpcSendParamsExcept<'agentCliUpdate.check', 'agents'>,
         { timeoutMs: AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS }
       )
-        .then(({ updates, current: atLatest, channelLags }) => {
+        .then((answer) => {
+          const { updates, channelLags } = answer
           if (!current()) {
             return
           }
@@ -228,9 +246,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           eligible.forEach((agent) => setScopedEntry(appliedSeq, key, agent, seq))
           const lags = channelLags ?? []
           const host = get().agentCliUpdates.get(key) ?? EMPTY_HOST
-          if (applyAgentCliCheckAnswer(host, updates, lags, atLatest, eligible, sentAt) !== host) {
+          if (applyAgentCliCheckAnswer(host, updates, lags, answer, eligible, sentAt) !== host) {
             writeHost(key, (fresh) =>
-              applyAgentCliCheckAnswer(fresh, updates, lags, atLatest, eligible, sentAt)
+              applyAgentCliCheckAnswer(fresh, updates, lags, answer, eligible, sentAt)
             )
           }
           onFresh?.()
@@ -264,15 +282,16 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       checkPastInterval(target, OPEN_CHECK_INTERVAL_MS, options),
 
     forgetAgentCliUpdateHosts: (environmentIds) => {
-      environmentIds.forEach((id) => {
-        checkedAt.delete(id)
-        checks.delete(id)
-        appliedSeq.delete(id)
-        rechecking.delete(id)
+      const keys = environmentIds.map((id) => agentCliUpdateHostKey(agentCliUpdateHostTarget(id)))
+      keys.forEach((key) => {
+        checkedAt.delete(key)
+        checks.delete(key)
+        appliedSeq.delete(key)
+        rechecking.delete(key)
       })
       set((state) => {
         const next = new Map(state.agentCliUpdates)
-        environmentIds.forEach((id) => next.delete(id))
+        keys.forEach((key) => next.delete(key))
         return next.size === state.agentCliUpdates.size ? state : { agentCliUpdates: next }
       })
     },
@@ -307,9 +326,11 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       writeRun(key, agent, { phase: 'queued' })
       const release = await updateSlots(key).acquire(0)
       writeRun(key, agent, { phase: 'running' })
+      // A browser's local call gives up after 30 seconds; a call to its server waits for the update.
+      const environmentId = getPairedWebClientEnvironmentId(get())
       const { result, late } = await callAgentCliUpdateRun(() =>
-        callRuntimeRpc<AgentCliUpdateRunResult>(
-          target,
+        callRuntimeRpc(
+          environmentId ? { kind: 'environment', environmentId } : target,
           'agentCliUpdate.run',
           { agent },
           { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }

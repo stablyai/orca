@@ -26,18 +26,13 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { emulatorRuntimeTarget } from '../runtime/emulator-runtime-target'
 import { attachEmulatorOnRuntime } from '../runtime/emulator-runtime-attach'
-import type { EmulatorStreamInfo } from '@/components/emulator-pane/session/emulator-pane-types'
+import type { EmulatorStreamInfo } from '@/lib/simulator/runtime/emulator-pane-types'
 
 type OpenMobileEmulatorTabOptions = {
   targetGroupId?: string
   placement?: 'activeGroup' | 'rightSplit'
   /** Ask which device to start; nothing boots until one is picked. */
   chooseDevice?: boolean
-}
-
-type EmulatorAttachResult = {
-  attached?: boolean
-  info?: EmulatorStreamInfo
 }
 
 function dispatchPrelaunchedSession(worktreeId: string, info: EmulatorStreamInfo): void {
@@ -146,11 +141,7 @@ export async function openMobileEmulatorTab(
     dispatchManualSimulatorLaunchStarted(worktreeId)
     try {
       // Keep the pane inert during serve-sim startup; expose its stream only after attach confirms readiness.
-      const result = await attachEmulatorOnRuntime<EmulatorAttachResult>(
-        worktreeId,
-        { focus: false },
-        target
-      )
+      const result = await attachEmulatorOnRuntime(worktreeId, { focus: false }, target)
       if (!result.attached || !result.info) {
         throw new Error(
           translate(

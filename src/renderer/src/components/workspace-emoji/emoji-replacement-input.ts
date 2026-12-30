@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import {
-  completeWorkspaceEmojiShortcodesTypedBeforeLoad,
-  type WorkspaceEmojiReplacement
-} from '@/lib/workspace/display/workspace-emoji-shortcodes'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
+import type { WorkspaceEmojiReplacement } from '@/lib/workspace/display/workspace-emoji-shortcodes'
 
 /** Sets text and caret at once: a key pressed before React renders would otherwise land elsewhere. */
 export function writeReplacementToFocusedInput(
@@ -31,20 +29,24 @@ export function scheduleReplacementFocus(
   })
 }
 
-/** Completes shortcodes typed before the dataset loaded, once it lands. Set the returned ref on such an edit. */
+/** Completes shortcodes typed before the dataset loaded, once it lands. */
 export function useCompleteShortcodesOnLoad({
   applyReplacement,
   datasetReady,
   inputRef,
+  pendingShortcodes,
   value
 }: {
   applyReplacement: (replacement: WorkspaceEmojiReplacement, refocus: boolean) => unknown
   datasetReady: boolean
   inputRef: RefObject<HTMLInputElement | null>
+  pendingShortcodes: PendingWorkspaceEmojiShortcodes
   value: string
-}): RefObject<boolean> {
-  const skippedCompletionRef = useRef(false)
+}): void {
+  const attemptedRef = useRef(false)
   const [composing, setComposing] = useState(false)
+
+  useLayoutEffect(() => pendingShortcodes.follow(value), [pendingShortcodes, value])
 
   useEffect(() => {
     if (datasetReady && !composing) {
@@ -62,18 +64,13 @@ export function useCompleteShortcodesOnLoad({
 
   useEffect(() => {
     // Rewriting the field during an IME composition would break the text being composed.
-    if (!datasetReady || composing || !skippedCompletionRef.current) {
+    if (!datasetReady || composing || attemptedRef.current) {
       return
     }
-    skippedCompletionRef.current = false
-    const completed = completeWorkspaceEmojiShortcodesTypedBeforeLoad(
-      value,
-      inputRef.current?.selectionStart
-    )
+    attemptedRef.current = true
+    const completed = pendingShortcodes.complete(value, inputRef.current?.selectionStart)
     if (completed) {
       applyReplacement(completed, false)
     }
-  }, [applyReplacement, composing, datasetReady, inputRef, value])
-
-  return skippedCompletionRef
+  }, [applyReplacement, composing, datasetReady, inputRef, pendingShortcodes, value])
 }

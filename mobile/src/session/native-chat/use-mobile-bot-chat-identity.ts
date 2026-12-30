@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { botOwnsChatSession } from '../../../../src/shared/bots/bot-chat-identity'
+import { botOwnsChatSession } from '../../../../src/shared/bots/chats/bot-chat-identity'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { RouteBot } from '../../bots/panel/use-route-bot'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

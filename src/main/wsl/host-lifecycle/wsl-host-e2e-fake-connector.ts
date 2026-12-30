@@ -1,16 +1,16 @@
 /** ORCA_E2E_FAKE_WSL_HOSTS maps fake distros directly to a headless server pairing so any CI OS can test WSL host UI without wsl.exe. */
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
-} from '../orcad/wsl-orcad-connection-types'
+} from '../orcad/connection/wsl-orcad-connection-types'
 import type {
   WslOrcadConnectIntent,
   WslOrcadConnectionStatus
-} from '../orcad/wsl-orcad-connection-status'
+} from '../orcad/connection/wsl-orcad-connection-status'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-environment-id'
 import {
   stopWslHostServer,
@@ -158,7 +158,7 @@ export function createFakeWslHostConnector(
     // Use real terminal RPCs against the headless fixture server for removal proof; fake only decommission.
     stopServer: async (distro, environmentId) => {
       // As the real connector: the fake distro always runs, so an unbridged server is reconnected
-      // to stop it, rather than read as stopped (a re-enable connects nothing since E9).
+      // to stop it, rather than read as stopped (a re-enable connects nothing).
       if (!active.get(key(distro))) {
         await connect(distro)
       }

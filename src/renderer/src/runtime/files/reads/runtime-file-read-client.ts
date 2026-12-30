@@ -27,6 +27,7 @@ import {
   type RendererRuntimeFilePreviewResult
 } from './runtime-paged-file-read'
 import { readRuntimeAttachmentPreview } from './runtime-attachment-preview-read'
+import { readRemoteChatImage, type ChatImageRead } from './runtime-chat-image-pieces'
 import { downloadRemoteRuntimeFile } from './runtime-remote-file-download'
 
 /** SVG opens as editable markup; hosts send it as image bytes, or as a URL if a viewer asks. */
@@ -46,6 +47,14 @@ export async function readRuntimeFileContent(
     isBinary: false,
     ...(result.fileIdentity ? { fileIdentity: result.fileIdentity } : {})
   }
+}
+
+/** Text-editor reads decode BOM-marked UTF-16 text; every other reader keeps the stored bytes, so
+ *  it can never write a UTF-16 file back as UTF-8. Remote reads stay binary for now. */
+export function readEditorRuntimeFileContent(
+  args: RuntimeFileReadArgs
+): Promise<RuntimeReadableFileContent> {
+  return readRuntimeFileContent({ ...args, decodeUtf16Bom: true })
 }
 
 /** Reads a file of the worktree behind a file-operation context. */
@@ -76,6 +85,7 @@ async function readRuntimeFileContentAsStored({
   expectedEnvironmentPairingRevision,
   pageOversizedBinary,
   wakeWslDistro,
+  decodeUtf16Bom,
   notebookLimit
 }: RuntimeFileReadArgs): Promise<RuntimeReadableFileContent> {
   assertExternalSshReadOwnership(target, connectionId, expectedExternalSshTargetId)
@@ -88,6 +98,7 @@ async function readRuntimeFileContentAsStored({
         notebookLimit,
         ...localAccess(connectionId, access),
         ...(wakeWslDistro && !connectionId ? { wakeWslDistro } : {}),
+        ...(decodeUtf16Bom ? { decodeUtf16Bom: true } : {}),
         // A viewer reads images and PDFs by URL; baseline checks keep base64.
         ...(pageOversizedBinary && !connectionId ? { rangePreview: true } : {})
       })
@@ -122,7 +133,7 @@ export async function readRuntimeFilePreview(
   context: RuntimeFileOperationArgs,
   filePath: string,
   access?: LocalFileAccess,
-  options?: { preferBinaryBytes?: boolean }
+  options?: { preferBinaryBytes?: boolean } & ChatImageRead
 ): Promise<RendererRuntimeFilePreviewResult> {
   assertExternalSshReadOwnership(
     context.target,
@@ -131,6 +142,7 @@ export async function readRuntimeFilePreview(
   )
   const remoteArgs = getRemoteFileArgs(context, filePath)
   const { target: runtimeTarget, worktreeId } = context
+  const chatImage = access?.kind === 'chat-image' ? { isWanted: options?.isWanted } : undefined
   // Paired-server chat attachments live outside worktrees; the owning server reads them.
   if (
     !remoteArgs &&
@@ -140,17 +152,21 @@ export async function readRuntimeFilePreview(
     return readRuntimeAttachmentPreview(
       runtimeTarget,
       filePath,
-      context.expectedEnvironmentPairingRevision
+      context.expectedEnvironmentPairingRevision,
+      chatImage
     )
   }
   if (!remoteArgs) {
-    if (access?.kind === 'chat-image' && runtimeTarget.kind === 'environment' && worktreeId) {
-      return readHostFilePreview({
-        target: runtimeTarget,
-        worktreeId,
-        absolutePath: filePath,
-        expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
-      })
+    if (chatImage && runtimeTarget.kind === 'environment' && worktreeId) {
+      return readHostFilePreview(
+        {
+          target: runtimeTarget,
+          worktreeId,
+          absolutePath: filePath,
+          expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
+        },
+        chatImage
+      )
     }
     if (hasRemoteRuntimeOwner(context)) {
       throw new Error('Remote file is outside the owning runtime worktree')
@@ -161,15 +177,17 @@ export async function readRuntimeFilePreview(
       ...localAccess(context.connectionId, access)
     })
   }
-  return readRemoteFilePreview(
-    {
-      target: remoteArgs.target,
-      worktree: remoteArgs.worktreeSelector,
-      relativePath: remoteArgs.relativePath,
-      expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
-    },
-    { pageOversized: true, preferBinaryBytes: options?.preferBinaryBytes }
-  )
+  const address = {
+    target: remoteArgs.target,
+    worktree: remoteArgs.worktreeSelector,
+    relativePath: remoteArgs.relativePath,
+    expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
+  }
+  if (chatImage) {
+    return readRemoteChatImage(address, chatImage)
+  }
+  const { preferBinaryBytes } = options ?? {}
+  return readRemoteFilePreview(address, { pageOversized: true, preferBinaryBytes })
 }
 
 export async function downloadRuntimeFile(

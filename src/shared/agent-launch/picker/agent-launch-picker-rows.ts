@@ -1,4 +1,4 @@
-import type { AgentPickerEntry, AgentPickerSurface } from './agent-launch-picker'
+import type { AgentPickerSurface } from './agent-launch-picker'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   nativeChatPreferenceFor,
@@ -22,7 +22,7 @@ export type HostChatAnswer =
   /** The installed CLI on the host is older than chat requires. */
   | 'too-old'
   | 'no-chats'
-export type ChatProgramObservation = AgentSessionChatProgram | 'unlearned'
+type ChatProgramObservation = AgentSessionChatProgram | 'unlearned'
 const chatProgramOffered = (program: ChatProgramObservation) =>
   program === 'available' || program === 'installable'
 
@@ -52,13 +52,29 @@ export type ChatUnavailableReason =
   | 'windows'
   | 'too-old'
 
+export type CustomChatAgentRowInput = {
+  agent: string
+  displayName?: string
+}
+
+export type CustomCliAgentRowInput = {
+  agent: string
+  displayName?: string
+}
+
 export type NewTabAgentMenuRow =
   /** `setup`: the agent isn't installed there, so its chat opens with an offer to install it. */
   (
-    | { kind: 'chat'; agent: TuiAgent; setup?: true }
-    | { kind: 'chat-unavailable'; agent: TuiAgent; reason: ChatUnavailableReason }
+    | { kind: 'chat'; agent: string; setup?: true; custom?: true; displayName?: string }
+    | {
+        kind: 'chat-unavailable'
+        agent: string
+        reason: ChatUnavailableReason
+        custom?: true
+        displayName?: string
+      }
     | { kind: 'cli'; agent: TuiAgent; chat?: true }
-    | { kind: 'terminal'; agent: TuiAgent }
+    | { kind: 'terminal'; agent: string; custom?: true; displayName?: string }
   ) & { executionHostId?: ExecutionHostId }
 
 export function agentMenuRowSupportsChat(row: NewTabAgentMenuRow): boolean {
@@ -90,9 +106,11 @@ export function buildNewTabAgentMenuRows(args: {
   settings: NewTabAgentMenuSettings | null | undefined
   detectedOnHost: readonly TuiAgent[] | null
   chatAgents: readonly TuiAgent[]
-  hostChatAnswer: (agent: TuiAgent) => HostChatAnswer
+  customChatAgents?: readonly CustomChatAgentRowInput[]
+  customCliAgents?: readonly CustomCliAgentRowInput[]
+  hostChatAnswer: (agent: string) => HostChatAnswer
   /** Whether the chat's own program runs there, which for some agents is not their CLI. */
-  chatProgram: (agent: TuiAgent) => ChatProgramObservation
+  chatProgram: (agent: string) => ChatProgramObservation
   /** Offer chats for agents the host lacks: the chat walks through installing and signing in. */
   offerAgentSetup?: boolean
   /** Even when the default surface is terminal, include installed chat-only agents (no CLI) and say
@@ -103,11 +121,20 @@ export function buildNewTabAgentMenuRows(args: {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
   const installed = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
+  const customTerminals: NewTabAgentMenuRow[] = (args.customCliAgents ?? []).map((custom) => ({
+    kind: 'terminal',
+    agent: custom.agent,
+    custom: true,
+    ...(custom.displayName ? { displayName: custom.displayName } : {})
+  }))
   if (args.hostChatAnswer('claude') === 'no-chats') {
-    return orderAgentLaunchPickerAgents(defaultAgent, installed).map((agent) => ({
-      kind: 'terminal',
-      agent
-    }))
+    return [
+      ...orderAgentLaunchPickerAgents(defaultAgent, installed).map((agent) => ({
+        kind: 'terminal' as const,
+        agent
+      })),
+      ...customTerminals
+    ]
   }
   const runnable: TuiAgent[] = []
   const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
@@ -176,15 +203,49 @@ export function buildNewTabAgentMenuRows(args: {
       ? { setup: true as const }
       : {})
   }))
+  const customChats: NewTabAgentMenuRow[] = []
+  const customUnavailable: NewTabAgentMenuRow[] = []
+  for (const custom of args.customChatAgents ?? []) {
+    const answer = args.hostChatAnswer(custom.agent)
+    const program = args.chatProgram(custom.agent)
+    if (answer === 'yes' && (chatProgramOffered(program) || program === 'unknown')) {
+      customChats.push({
+        kind: 'chat',
+        agent: custom.agent,
+        custom: true,
+        ...(custom.displayName ? { displayName: custom.displayName } : {})
+      })
+    } else {
+      const reason: ChatUnavailableReason =
+        answer === 'yes'
+          ? program === 'missing'
+            ? 'not-installed'
+            : 'check-failed'
+          : answer === 'not-yet-known'
+            ? 'check-failed'
+            : answer === 'no-chats'
+              ? 'not-on-host'
+              : answer
+      customUnavailable.push({
+        kind: 'chat-unavailable',
+        agent: custom.agent,
+        custom: true,
+        ...(custom.displayName ? { displayName: custom.displayName } : {}),
+        reason
+      })
+    }
+  }
   return [
     // Chats the host runs now lead the ones that install their agent first.
     ...chats.filter(agentMenuRowReady),
+    ...customChats,
     ...chats.filter((row) => !agentMenuRowReady(row)),
     ...orderAgentLaunchPickerAgents(defaultAgent, [...unavailable.keys()]).map((agent) => ({
       kind: 'chat-unavailable' as const,
       agent,
       reason: unavailable.get(agent) ?? 'not-on-host'
     })),
+    ...customUnavailable,
     ...orderAgentLaunchPickerAgents(
       defaultAgent,
       installed.filter((agent) => !runnable.includes(agent))
@@ -192,21 +253,7 @@ export function buildNewTabAgentMenuRows(args: {
       kind: 'cli' as const,
       agent,
       ...(chatToo.has(agent) ? { chat: true as const } : {})
-    }))
+    })),
+    ...customTerminals
   ]
-}
-
-export function agentPickerHydrationQueue(
-  entries: readonly AgentPickerEntry[],
-  selected: () => TuiAgent | undefined
-): () => number | undefined {
-  const pending = new Set(entries.flatMap((entry, index) => (entry.surfaces.length ? [index] : [])))
-  return () => {
-    const preferred = entries.findIndex((entry) => entry.agent === selected())
-    const index = pending.has(preferred) ? preferred : pending.values().next().value
-    if (index !== undefined) {
-      pending.delete(index)
-    }
-    return index
-  }
 }

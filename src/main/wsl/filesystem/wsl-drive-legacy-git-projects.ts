@@ -4,10 +4,10 @@
  * commands in WSL, every other Git call on Windows — to WSL Git for everything. Once per profile,
  * at load, their drive repos are recorded so the router leaves them as they were.
  */
-import { resolveProjectExecutionRuntime } from '../../../shared/execution-host/project-execution-runtime'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { isWindowsDriveLocalGitRepo } from './wsl-drive-project-new-default'
 
 type LegacyGitSettings = Pick<

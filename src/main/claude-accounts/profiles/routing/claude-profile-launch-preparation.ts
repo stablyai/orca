@@ -6,6 +6,8 @@ import {
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { hostSkipsClaudePermissionGuard } from '../../../claude/hooks/claude-permission-hook-placement'
+import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
@@ -52,6 +54,7 @@ function createAccountRemovalLock() {
     async remove(
       dataRoot: string,
       accountId: string,
+      keepHistory: boolean,
       pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void }
     ): Promise<void> {
@@ -60,7 +63,7 @@ function createAccountRemovalLock() {
         await previous?.catch(() => {})
         await pendingSetup?.catch(() => {})
         try {
-          await removeClaudeAccountFolder(dataRoot, accountId)
+          await removeClaudeAccountFolder(dataRoot, accountId, keepHistory)
         } finally {
           homesCache.invalidateAccountHomes()
         }
@@ -102,6 +105,7 @@ export class ClaudeProfileSetup {
     return this.removalLock.remove(
       this.args.dataRoot,
       accountId,
+      Boolean(this.router.savedAccount(accountId)),
       Promise.allSettled([pending, check && withTimeout(check, 60_000, undefined)]),
       this.homesCache
     )
@@ -179,6 +183,7 @@ export class ClaudeProfileSetup {
     const claudeVersion = hooks
       ? await probeRecentClaudeCliVersion(await resolveClaudeCommandAsync())
       : null
+    const skipsPermissionGuard = hooks && (await hostSkipsClaudePermissionGuard(settings))
     if (
       resumeHooksOnly &&
       (!hooks ||
@@ -198,7 +203,9 @@ export class ClaudeProfileSetup {
         hooks,
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),
-        claudeVersion: claudeVersion ?? undefined
+        claudeVersion: claudeVersion ?? undefined,
+        ...(skipsPermissionGuard && { skipsPermissionGuard }),
+        ...(isWindowsClaudeHookHelperBlocked() ? { windowsHookHelperBlocked: true } : {})
       })
       if (report.outcome === 'prepared') {
         if (!skipManagedHooks) {

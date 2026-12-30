@@ -12,6 +12,7 @@ import type {
   GitLabMergeMRResult,
   GitLabMRInlineCommentInput,
   GitLabMRReviewersUpdateResult,
+  GitLabMRUpdateResult,
   GitLabMRUpdate,
   GitLabMRInvolvement,
   GitLabProjectRef,
@@ -52,7 +53,7 @@ export type GitLabApi = {
       perPage?: number
       query?: string
       involvement?: GitLabMRInvolvement
-      /** A user act (Refresh, a picker click) may start the repo's stopped WSL distro (E9). */
+      /** A user act (Refresh, a picker click) may start the repo's stopped WSL distro. */
       wakeWslDistro?: boolean
     }
   ) => Promise<ListMergeRequestsResult>
@@ -134,6 +135,8 @@ export type GitLabApi = {
       iid: number
       projectRef?: GitLabProjectRef | null
       method?: 'merge' | 'squash' | 'rebase'
+      /** The MR head the user reviewed; GitLab refuses a merge or squash past it. */
+      expectedHeadSha?: string | null
     }
   ) => Promise<GitLabMergeMRResult>
   updateMR: (
@@ -142,7 +145,7 @@ export type GitLabApi = {
       projectRef?: GitLabProjectRef | null
       updates: GitLabMRUpdate
     }
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<GitLabMRUpdateResult>
   updateMRReviewers: (
     args: GitLabRepoSelectorArgs & {
       iid: number

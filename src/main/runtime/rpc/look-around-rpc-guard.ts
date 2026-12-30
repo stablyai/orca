@@ -3,7 +3,7 @@ import {
   lookAroundOrchestrationAllowed,
   REPLY_ONLY_REFUSAL
 } from '../../bots/bot-look-around-policy'
-import type { BotLookAroundStore } from '../../bots/bot-look-around-store'
+import type { BotLookAroundStore } from '../../bots/look-around/bot-look-around-store'
 import { InvalidArgumentError } from './core'
 
 /** Posts whose own handlers don't refuse a look-around run. */
@@ -16,7 +16,9 @@ const CONNECTOR_POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
  *  nothing: its inputs are all in its prompt. */
 export function assertLookAroundMayCall(
   // Runtime test fakes may omit the store.
-  runtime: { lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'> },
+  runtime: {
+    parts?: { bots?: { lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'> } }
+  },
   request: { method: string; orchestrationCompatibilityEvidence?: { agentSessionId?: string } },
   pairedDeviceId: string | undefined,
   params?: unknown
@@ -33,10 +35,10 @@ export function assertLookAroundMayCall(
     if (typeof id !== 'string' || !id) {
       continue
     }
-    if (runtime.lookAround?.botOfTidyUp(id)) {
+    if (runtime.parts?.bots?.lookAround?.botOfTidyUp(id)) {
       throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)
     }
-    if (writes(request.method) && runtime.lookAround?.botOfLook(id)) {
+    if (writes(request.method) && runtime.parts?.bots?.lookAround?.botOfLook(id)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
   }

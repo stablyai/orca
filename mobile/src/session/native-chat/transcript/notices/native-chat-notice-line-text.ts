@@ -6,8 +6,8 @@ import {
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
-import { botCodedText } from '../../../../../../src/shared/bots/bot-failure-copy'
-import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/bot-look-around-off-note'
+import { botCodedText } from '../../../../../../src/shared/bots/core/bot-failure-copy'
+import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/look-around/bot-look-around-off-note'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'
 import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
@@ -15,7 +15,7 @@ import { hostCopyStatusRowText } from '../../host-copy-text'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { BotContextChange } from '../../../../../../src/shared/bots/bot-context-note'
+import type { BotContextChange } from '../../../../../../src/shared/bots/turns/bot-context-note'
 import type { NativeChatNoticeLook } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import {
   harnessSwitchModelLabel,
@@ -93,29 +93,40 @@ export function noticeLineText(
   const context = { agentName: names.agentName }
   const surface =
     failure &&
-    [
-      'antigravityAuthUnreachable',
-      'savedConversationMissing',
-      'autoPermissionUnavailable',
-      'claudeBackgroundSessionOwned',
-      'pluginInputRequired',
-      'modelUnavailable',
-      'providerUnavailable',
-      'providerSafetyStopped',
-      'providerResponseFailed',
-      'permissionCheckUnavailable',
-      'hostDiskFull',
-      'compactionFailed',
-      'compactionUnconfirmed',
-      'sessionRestoredWithHistory',
-      'sessionReplacedForMcpServers'
-    ].includes(failure.kind)
-      ? (['row', 'rejection'] as const).find(
-          (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
+    (failure.wslOffline !== undefined ||
+      failure.startProblem !== undefined ||
+      [
+        'antigravityAuthUnreachable',
+        'savedConversationMissing',
+        'autoPermissionUnavailable',
+        'claudeBackgroundSessionOwned',
+        'pluginInputRequired',
+        'modelUnavailable',
+        'providerUnavailable',
+        'providerSafetyStopped',
+        'providerResponseFailed',
+        'permissionCheckUnavailable',
+        'hostDiskFull',
+        'contextFull',
+        'compactionFailed',
+        'compactionUnconfirmed',
+        'sessionRestoredWithHistory',
+        'sessionReplacedForMcpServers'
+      ].includes(failure.kind))
+      ? (['row', 'rejection'] as const).find((candidate) =>
+          // Some hosts record these words without the agent's name.
+          [context, {}].some(
+            (named) => notice.text === agentSessionFailureSentence(failure, candidate, named)
+          )
         )
       : undefined
   return failure && surface
-    ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
+    ? agentSessionFailureSentence(
+        failure,
+        surface,
+        { ...context, view: names.view },
+        mobileAgentSessionFailureSay(t)
+      )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
 }
 

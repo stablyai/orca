@@ -1,22 +1,24 @@
-import { Users } from 'lucide-react-native'
+import { Pin, Users } from 'lucide-react-native'
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { markdownPreviewLine } from '../../components/markdown/parsing/markdown-preview-line'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-rows'
+import { homeBotPreview } from './home-bot-row-views'
 import { MobileHomeBotFace } from './MobileHomeBotFace'
 import { BOT_LANE, type BotFaceState } from '../../bots/avatars/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
+import { pinPlaceLabel, pinRowProps, type PinnableProps } from './use-home-bot-pins'
 import { LineageRail } from '../list-style/LineageRail'
 
 /** Where a folder's line runs down its tile's middle. */
 export const BOT_RAIL_CENTER = spacing.lg + BOT_LANE / 2
 // A folder's bot starts where the folder's name does.
-const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
+export const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
 
 /** What a bot asks, as Feed's Needs you says it, and how many more asks it has. */
 export type HomeBotAskLine = {
@@ -39,20 +41,19 @@ function HomeBotListRowComponent(props: {
   nameComputer?: boolean
   /** Inside an open folder: indented under its line, which fades out after the last bot. */
   nested?: 'middle' | 'last'
+  place?: PinnableProps['place']
+  marksPin?: boolean
+  onPin: PinnableProps['onPin']
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { row, state, ask } = props
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
-  const said =
-    ask?.text ??
-    limitText ??
-    markdownPreviewLine(
-      row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview
-    )
+  const said = ask?.text ?? limitText ?? homeBotPreview(row, t, intlLocale)
   // A shared agent runs on its owner's computer, so its line names none.
   const line =
     (props.nameComputer || row.offline) && row.kind !== 'shared'
@@ -61,19 +62,22 @@ function HomeBotListRowComponent(props: {
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
   const asleep = state === 'asleep'
+  const pending = row.pending === true && line === ''
   return (
     <View style={styles.cell}>
       {props.nested ? (
         <LineageRail depth={1} fades={props.nested === 'last'} center={BOT_RAIL_CENTER} />
       ) : null}
       <Pressable
+        {...pinRowProps(row.key, props, t)}
         accessibilityRole="button"
         accessibilityLabel={[
           row.title,
-          line,
+          pending ? t('common.loading', 'Loading…') : line,
           more,
           age,
-          state === 'new' ? t('bots.chats.unread', 'Unread') : null
+          state === 'new' ? t('bots.chats.unread', 'Unread') : null,
+          pinPlaceLabel(props.place, t)
         ]
           .filter(Boolean)
           .join(', ')}
@@ -100,11 +104,13 @@ function HomeBotListRowComponent(props: {
             {row.kind === 'shared' ? (
               <Users size={14} color={colors.textMuted} accessibilityLabel={row.preview} />
             ) : null}
+            {props.marksPin && props.place ? <Pin size={14} color={colors.textMuted} /> : null}
           </View>
           <View style={styles.subLine}>
             <Text numberOfLines={1} style={styles.sub}>
               {line}
             </Text>
+            {pending ? <View style={styles.pendingLine} /> : null}
             {more ? <Text style={styles.more}>{more}</Text> : null}
             <View style={styles.fill} />
             {age ? <Text style={styles.age}>{age}</Text> : null}
@@ -143,6 +149,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.xxs
   },
   sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  // The skeleton's line, over the empty text that keeps the row's height at any text size.
+  pendingLine: {
+    position: 'absolute',
+    top: '50%',
+    left: 0,
+    width: '40%',
+    height: 10,
+    marginTop: -5,
+    borderRadius: 6,
+    backgroundColor: colors.translucentFill
+  },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   fill: { flex: 1 },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }

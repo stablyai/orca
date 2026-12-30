@@ -56,7 +56,10 @@ export function AgentLaunchPickerPane(
     props.variant === 'switcher' &&
     current &&
     !props.disabled &&
-    selected?.choices.model === setup.draft.choices.model
+    (selected?.choices.model === setup.draft.choices.model ||
+      (props.keptAgent === 'antigravity' &&
+        entry.agent === props.keptAgent &&
+        selected?.choices.model))
       ? selected
       : undefined
   const getEditDraft = () => {
@@ -151,6 +154,7 @@ export function AgentLaunchPickerPane(
   return (
     <AgentLaunchSetupPanel
       {...{ entry, browseOnTab: props.browseOnTab, browsing }}
+      flatModelList={props.flatModelList}
       draft={settled ?? setup.draft}
       getDraft={getEditDraft}
       disabled={props.disabled}

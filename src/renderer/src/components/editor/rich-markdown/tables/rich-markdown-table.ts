@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core'
-import { renderTableToMarkdown, Table } from '@tiptap/extension-table'
+import { renderTableToMarkdown, Table, TableCell, TableHeader } from '@tiptap/extension-table'
 import { createRawMarkdownAtomScan, matchRawMarkdownAtomAt } from '../raw-source/raw-markdown-html'
 import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
 import {
@@ -7,10 +7,20 @@ import {
   skipMarkdownBacktickRun
 } from '../../../../../../shared/markdown/markdown-code-span-scanner'
 
+import {
+  ensureSpaceAfterLeadingCellCheckbox,
+  parseTableCellInline
+} from './rich-markdown-cell-checkbox'
+
 const tokenizer = Table.config.markdownTokenizer
+const baseParseMarkdown = Table.config.parseMarkdown
+
+// Tiptap's own check of the delimiter row.
+const TABLE_START = /^[^\n]*\n(?=[^\n]*\|)[ \t|:]*-[ \t|:-]*(?:\n|$)/
 
 // NUL is the placeholder itself; Tiptap would collapse the non-ASCII spaces.
 const SAVED_IN_CELL = /\0|[^\S\t\n\v\f\r ]/g
+const SAVED_IN_ATOM = /[|\0]|[^\S\t\n\v\f\r ]/g
 const CELL_PIPE = /(?<!\\)((?:\\\\)*)\|/g
 
 function escapePlainCellPipes(markdown: string): string {
@@ -18,7 +28,7 @@ function escapePlainCellPipes(markdown: string): string {
 }
 
 // Why: the reader hides raw-source atoms in envelopes before rows split, so their pipes must not get a backslash.
-// Upstream tiptap main escapes every cell pipe, atoms included; recheck when upgrading @tiptap/extension-table.
+// Tiptap escapes every bare pipe left in a cell, so save an atom's pipes from it.
 function renderCell(
   markdown: string,
   htmlSuperscriptLinks: boolean,
@@ -44,9 +54,8 @@ function renderCell(
     }
     const atom = matchRawMarkdownAtomAt(markdown, i, atomScan)
     if (atom) {
-      result += (
-        escapePlainCellPipes(markdown.slice(plainStart, i)) + markdown.slice(i, atom.end)
-      ).replace(SAVED_IN_CELL, save)
+      result += escapePlainCellPipes(markdown.slice(plainStart, i)).replace(SAVED_IN_CELL, save)
+      result += markdown.slice(i, atom.end).replace(SAVED_IN_ATOM, save)
       plainStart = atom.end
       i = atom.end - 1
     }
@@ -86,11 +95,75 @@ function splitMergedCells(table: JSONContent): JSONContent {
   return { ...table, content }
 }
 
+function readSpan(cell: HTMLElement, name: 'colspan' | 'rowspan', max: number): number {
+  const span = Math.trunc(Number(cell.getAttribute(name)))
+  return span >= 1 ? Math.min(span, Math.max(1, max)) : 1
+}
+
+function widestRow(cell: HTMLElement): number {
+  const rows = cell.closest('table')?.rows ?? []
+  return Array.from(rows).reduce((widest, row) => Math.max(widest, row.cells.length), 0)
+}
+
+// Pasted spans can be any text or size, and the editor adds a real cell for every place they cover.
+const spanAttributes = {
+  colspan: {
+    default: 1,
+    parseHTML: (cell: HTMLElement) => {
+      const span = readSpan(cell, 'colspan', 1000)
+      return span > 100 ? Math.min(span, Math.max(100, widestRow(cell))) : span
+    }
+  },
+  rowspan: {
+    default: 1,
+    parseHTML: (cell: HTMLElement) =>
+      readSpan(cell, 'rowspan', cell.closest('table')?.rows.length ?? 1)
+  }
+}
+
+export const richMarkdownTableCells = [TableHeader, TableCell].map((cell) =>
+  cell.extend({
+    addAttributes() {
+      return { ...this.parent?.(), ...spanAttributes }
+    }
+  })
+)
+
 const RichMarkdownTable = Table.extend({
+  parseMarkdown(token, helpers) {
+    if (!baseParseMarkdown) {
+      return helpers.createNode('table')
+    }
+    return baseParseMarkdown.call(this, token, {
+      ...helpers,
+      parseInline: (tokens) => parseTableCellInline(tokens, helpers)
+    })
+  },
   markdownTokenizer:
     tokenizer && typeof tokenizer !== 'function'
       ? {
           ...tokenizer,
+          // Tiptap splits the rest of the document into lines here, so rule out a table first.
+          tokenize(source, tokens, lexer) {
+            if (!TABLE_START.test(source)) {
+              return undefined
+            }
+            const token = tokenizer.tokenize(source, tokens, lexer)
+            if (!token || token.type !== 'table' || !token.raw || !Array.isArray(token.rows)) {
+              return token
+            }
+
+            // Tiptap can count the trailing newline as an extra row and swallow the next block.
+            let end = 0
+            for (let line = 0; line < token.rows.length + 2; line++) {
+              const newline = token.raw.indexOf('\n', end)
+              if (newline === -1) {
+                return token
+              }
+              end = newline + 1
+            }
+            return end < token.raw.length ? { ...token, raw: token.raw.slice(0, end) } : token
+          },
           start(source) {
             const firstEnd = source.indexOf('\n')
             if (firstEnd === -1) {
@@ -118,7 +191,10 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
       const table = renderTableToMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
-          const markdown = h.renderChildren(nodes, separator)
+          const markdown = ensureSpaceAfterLeadingCellCheckbox(
+            nodes,
+            h.renderChildren(nodes, separator)
+          )
           return markdown.includes('|') ||
             (markdown.includes('`') && /  |[^\S \r\n]/.test(markdown))
             ? renderCell(markdown, htmlSuperscriptLinks, save)

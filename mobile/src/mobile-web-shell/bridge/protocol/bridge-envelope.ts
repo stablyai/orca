@@ -9,6 +9,7 @@ import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fie
 import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeConnectionSnapshotSchema } from './bridge-connection-snapshot'
+import { BridgeAppFactsSchema } from '../app-page/bridge-app-page'
 import { BridgeErrorCaptureSchema } from './bridge-error-capture'
 import { BridgeInitRouteSchema } from './bridge-init-route'
 import { BridgePageRouteGrantsSchema } from './bridge-page-route-grants'
@@ -23,6 +24,7 @@ import {
   BridgeTerminalKeyIdSchema,
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
+import { BRIDGE_BACK_SWIPE_FRAME_FIELDS } from '../native-capabilities/bridge-back-swipe'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
 import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 
@@ -41,11 +43,11 @@ import {
   type BridgeRead
 } from './bridge-caps'
 
-export { BridgeInitHostSchema, type BridgeInitHost } from './bridge-init-host'
+export type { BridgeInitHost } from './bridge-init-host'
 
-export const BRIDGE_BINARY_FORMATS = ['jpeg', 'png'] as const
+const BRIDGE_BINARY_FORMATS = ['jpeg', 'png'] as const
 
-export const BridgeGrantsSchema = z.object({
+const BridgeGrantsSchema = z.object({
   rpc: z.object({
     maxPendingRequests: z.number().int().positive(),
     maxSubscriptions: z.number().int().positive()
@@ -56,30 +58,30 @@ export const BridgeGrantsSchema = z.object({
 export type BridgeGrants = z.infer<typeof BridgeGrantsSchema>
 
 // The app's resolved light/dark scheme, so the page paints the same palette as the native chrome around it.
-export const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
+const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
 
 export type BridgeColorScheme = z.infer<typeof BridgeColorSchemeSchema>
 
 // The app's resolved UI language, so page chrome matches the native chrome and the in-app override.
-export const BridgeUiLocaleSchema = z.enum(SUPPORTED_UI_LOCALES)
+const BridgeUiLocaleSchema = z.enum(SUPPORTED_UI_LOCALES)
 
 export type BridgeUiLocale = z.infer<typeof BridgeUiLocaleSchema>
 
-export const BridgeInitStorageSchema = z
+const BridgeInitStorageSchema = z
   .record(
     z.string().min(1).max(PAGE_STORAGE_MAX_KEY_CHARS).refine(isPageStorageKey),
     z.string().max(PAGE_STORAGE_MAX_VALUE_CHARS)
   )
   .refine((entries) => Object.keys(entries).length <= PAGE_STORAGE_MAX_ENTRIES)
 
-export const BridgeSendRequestOptionsSchema = z.object({
+const BridgeSendRequestOptionsSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
   responseTimeoutMs: z.number().int().positive().optional(),
   budgetSpansConnect: z.boolean().optional(),
   failWhenDisconnected: z.boolean().optional()
 })
 
-// Reuse native isRpcResponse and preserve failures as data, including _meta/error.data and new fields; a narrower bridge reader would reject replies native clients and golden recorders accept.
+// Reuse native isRpcResponse and preserve failures as data, including _meta/error.data and new fields; a narrower bridge reader would reject replies native clients accept.
 export const BridgeReplyPayloadSchema = z.custom<RpcResponse>(isRpcResponse)
 
 // Keep screencast metadata loose for newer host fields; z.number accepts the same finite-number values as the host type.
@@ -213,7 +215,12 @@ const BridgeHostMessageSchema = z.union([
   // Back names no destination; only the native stack knows what screen lies beneath.
   z.object({ v: versionSchema, type: z.literal(BRIDGE_BACK_FRAME) }),
   // Native booted this page ahead of its screen and keeps its ready for the screen that adopts it.
-  z.object({ v: versionSchema, type: z.literal('parked') }),
+  // `pathname` is the screen it waits for, when only one can open it.
+  z.object({
+    v: versionSchema,
+    type: z.literal('parked'),
+    pathname: z.string().optional().catch(undefined)
+  }),
   // The app is leaving the foreground: save what a hide would save (bridge-app-inactive.ts).
   z.object({ v: versionSchema, type: z.literal(BRIDGE_APP_INACTIVE_FRAME) }),
   // The app came back from the background: answer whether a reload now is safe (bridge-app-resumed.ts).
@@ -226,6 +233,8 @@ const BridgeHostMessageSchema = z.union([
   }),
   // One "Open Orca" connector return link forwarded from the native app to the claiming document.
   z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS }),
+  // A step of the left-edge swipe. Sent only to a page granted it, which follows it and goes Back itself.
+  z.object({ v: versionSchema, ...BRIDGE_BACK_SWIPE_FRAME_FIELDS }),
   // One press on the shell's key rail. Sent only to a page granted the rail, which knows the frame.
   z.object({
     v: versionSchema,
@@ -267,6 +276,8 @@ const BridgeHostMessageSchema = z.union([
     // Older pages strip this key; a locale this page does not ship is salvaged rather than refusing init.
     uiLocale: salvagedOptional('uiLocale', BridgeUiLocaleSchema).optional(),
     host: BridgeInitHostSchema.optional(),
+    /** Only an app page gets these; it has no `host`. */
+    app: salvagedOptional('app', BridgeAppFactsSchema).optional(),
     // The status the shell's compatibility gate already read; older shells omit it and the page asks.
     // Opaque here: the page's status gate validates it with the reader it already loads.
     hostStatus: salvagedOptional('hostStatus', z.looseObject({})).optional(),

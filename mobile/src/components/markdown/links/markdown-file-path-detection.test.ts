@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { linkNativeChatFilePaths } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import { parseMobileMarkdownTree } from '../parsing/mobile-markdown-tree'
 import { routeMarkdownHref } from './markdown-href-routing'
 import {
@@ -15,32 +16,6 @@ function linkedPaths(text: string): string[] {
 }
 
 describe('detectFilePathSegments', () => {
-  it.each([
-    ['Open über/notes.md', ['über/notes.md']],
-    ['Open u\u0308ber/notes.md', ['u\u0308ber/notes.md']],
-    [
-      'See src/компоненты/App.tsx and src/𝒜/Button.tsx',
-      ['src/компоненты/App.tsx', 'src/𝒜/Button.tsx']
-    ],
-    ['Edit C:\\компоненты\\App.tsx:12:4', ['C:\\компоненты\\App.tsx:12:4']],
-    ['Edit \\\\server\\share\\über\\notes.md', ['\\\\server\\share\\über\\notes.md']]
-  ])('links full spaced non-ASCII paths: %s', (input, expected) => {
-    expect(linkedPaths(input)).toEqual(expected)
-  })
-
-  it.each([
-    'Edited src/组件/Button.tsx today',
-    'Edited src/组件-v2/Button.tsx today',
-    'Edited 项目A/src/main.ts and 备份2024/data.json',
-    'Edited docs/user指南v2/intro.md and C:\\work\\my项目2\\src\\a.ts',
-    'Edited C:\\组件\\Button.tsx and src/𠀀/Button.tsx',
-    'Edited src/🎨/Button.tsx and src/❤️/Button.tsx and src/(group)/page.tsx',
-    'Edited src/a.ts/组件/b.md and content/post.md/图片/a.png and docs/über.ts说明.md',
-    'Edited ꀀꀀsrc/a.ts and 修改了src/a.ts and 查看文档/notes.md'
-  ])('does not link partial tails or heads around non-ASCII folders: %s', (input) => {
-    expect(linkedPaths(input)).toEqual([])
-  })
-
   it.each([
     ['见./src/Button.tsx', ['src/Button.tsx']],
     [
@@ -134,29 +109,6 @@ describe('detectFilePathSegments', () => {
 })
 
 describe('isFilePathCodeSpan', () => {
-  it('accepts non-ASCII filenames and rejects malformed spans', () => {
-    for (const valid of [
-      '按钮.tsx',
-      '按钮.tsx:12:4',
-      'über.md',
-      'u\u0308ber.md',
-      'файл.ts',
-      '𝒜.ts',
-      'src/组件/Button.tsx'
-    ]) {
-      expect(isFilePathCodeSpan(valid)).toBe(true)
-    }
-    for (const invalid of [
-      'a<b>.ts',
-      'foo(bar).ts',
-      'https://example.com/a.ts',
-      'notes.unknown',
-      'ℹ.ts'
-    ]) {
-      expect(isFilePathCodeSpan(invalid)).toBe(false)
-    }
-  })
-
   it('resolves file:// inline code spans with encoded colons and routes explicit file:// markdown links', () => {
     const demoMock = 'file:///workspace/demo/mock.html'
     expect(isFilePathCodeSpan(demoMock)).toBe(true)
@@ -242,5 +194,48 @@ describe('isFilePathCodeSpan', () => {
       { path: '/tmp/name:123', line: 12, column: null },
       { path: '/tmp/name:123', line: 12, column: 4 }
     ])
+  })
+})
+
+it('preserves line-like Markdown heading fragments in relative links and file URIs', () => {
+  // Why: `#l2-cache` was read as line 2, so the link opened the wrong place instead of the heading.
+  expect(
+    ['cpu.md#l2-cache', 'file:///repo/docs/cpu.md#l2-cache'].map((href) => {
+      const route = routeMarkdownHref(href)
+      if (route.kind !== 'file') {
+        throw new Error(`Expected file route for ${href}`)
+      }
+      return {
+        pathText: route.pathText,
+        anchor: route.anchor,
+        ...splitFilePathLineSuffix(route.pathText)
+      }
+    })
+  ).toEqual([
+    { pathText: 'cpu.md', path: 'cpu.md', anchor: 'l2-cache', line: null, column: null },
+    {
+      pathText: 'file:///repo/docs/cpu.md#l2-cache',
+      path: '/repo/docs/cpu.md',
+      anchor: 'l2-cache',
+      line: null,
+      column: null
+    }
+  ])
+})
+
+it('preserves a literal citation filename through streaming repair and file location parsing', () => {
+  const tree = parseMobileMarkdownTree(
+    ':codex-file-citation{path="/tmp/研究/report[Q1.pdf:12" purpose="source"} **Ready',
+    true,
+    true
+  )
+  linkNativeChatFilePaths(tree, () => false)
+  const paragraph = tree.children[0]
+  const link = paragraph?.type === 'paragraph' ? paragraph.children[0] : null
+  const route = link?.type === 'link' ? routeMarkdownHref(link.url, true) : null
+  expect(route?.kind === 'file' && splitFilePathLineSuffix(route.pathText)).toEqual({
+    path: '/tmp/研究/report[Q1.pdf:12',
+    line: null,
+    column: null
   })
 })

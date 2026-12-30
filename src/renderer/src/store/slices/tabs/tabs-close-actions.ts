@@ -7,9 +7,9 @@ import {
   emptiedWorktreeLandingPatch,
   landOnEmptiedWorktree
 } from './tabs-empty-workspace'
-import { retireNativeChatTab } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
-import { releaseRemovedChatTabsLater } from '@/components/native-chat/session/native-chat-removed-tab-releaser'
-import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { retireNativeChatTab } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-retirement'
+import { releaseRemovedChatTabsLater } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-releaser'
+import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { anotherChatTabInWorktree, closedChatPaneTabIds } from './closed-chat-pane-ownership'
 import { closedChatRecording } from './recently-closed-chat-tabs'
 import type { TabsSlice } from './tabs-slice-contract'
@@ -33,6 +33,7 @@ import {
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { removeTabsAttention } from '../workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../workspace-attention/attention-removal-follow-up'
+import { isWslMovedFolderChat } from '../../repos/wsl-moved-folder-chats'
 import { closeContentTabThroughLayoutOwner } from './content-tab-close-through-layout-owner'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -60,7 +61,8 @@ export function createTabsCloseActions(
       const retireEditor = opts?.editorRetirementHandled
         ? () => {}
         : editorTabRetirement(set, get, state, tab, {
-            discardUnsavedDraft: opts?.discardUnsavedDraft
+            discardUnsavedDraft: opts?.discardUnsavedDraft,
+            pinConfirmed: opts?.pinConfirmed
           })
       forgetDesktopCreatedServerTab(tab.id)
       forgetDesktopCreatedServerTab(tab.entityId)
@@ -116,10 +118,12 @@ export function createTabsCloseActions(
             worktreeId,
             sessionId: tab.entityId,
             tabId: tab.id,
+            pinConfirmed: opts?.pinConfirmed,
             provisional,
             layoutOwner: state,
-            // Main's frames draw this machine's chats, so main opens it again.
+            // Main's frames draw this machine's chats, so main opens it again; not a moved folder's.
             ...(target.kind === 'local' &&
+            !isWslMovedFolderChat(state.wslMovedProjects, worktreeId, tab) &&
             tab.agentSessionAgent &&
             isTuiAgent(tab.agentSessionAgent)
               ? { reopen: reopenChatTab(worktreeId, tab.entityId, tab.agentSessionAgent) }

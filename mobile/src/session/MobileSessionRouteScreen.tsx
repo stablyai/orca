@@ -22,7 +22,7 @@ import { MobileSessionSurface } from './MobileSessionSurface'
 import { useMobileSessionController } from './use-mobile-session-controller'
 import { Alert, StyleSheet, View } from 'react-native'
 import { useAppActive } from '../hooks/use-now'
-import { useRouteShown } from '../navigation/route-shown'
+import { ScreenCoveredContext, useRouteShown } from '../navigation/route-shown'
 import { botLinkUnreachableLine } from '../bots/links/bot-link-copy'
 import { translate } from '../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
@@ -237,17 +237,19 @@ function MobileSessionRouteContent() {
   const controller = useMobileSessionController()
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
-    !controller.terminalPreferencesReady ||
-    !controller.accessoryPreferencesReady ||
-    !controller.nativeChatController.sessionViewReady
+    !controller.preferenceFocus.terminalPreferencesReady ||
+    !controller.lifecycle.accessoryPreferencesReady ||
+    !controller.nativeChat.nativeChatController.sessionViewReady
   ) {
-    return <OpeningSession itemOnly={controller.itemOnly} />
+    return <OpeningSession itemOnly={controller.route.itemOnly} />
   }
   return (
     <>
-      <MobileSessionSurface controller={controller} />
+      <ScreenCoveredContext value={controller.bot.coverBot}>
+        <MobileSessionSurface controller={controller} />
+      </ScreenCoveredContext>
       {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
-      {controller.coverBot ? (
+      {controller.bot.coverBot ? (
         <View style={[styles.container, StyleSheet.absoluteFill]}>
           <MobileStateView loading title={t('session.routeScreen.openingItem', 'Opening item')} />
         </View>

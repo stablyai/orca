@@ -1,10 +1,10 @@
-import { projectGroupIdFromRepoId } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
-import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folder-workspace-hooks'
-import { getSetupRunnerCommandPlatformForPath } from '../../../../shared/agent-launch/startup/setup-runner-command'
-import type { RunApprovedWorktreeSetupResult } from '../../../../shared/worktree/create-types'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { scopeHooksToRepoKind } from '#shared/folder-workspaces/folder-workspace-hooks'
+import { getSetupRunnerCommandPlatformForPath } from '#shared/agent-launch/startup/setup-runner-command'
+import type { RunApprovedWorktreeSetupResult } from '#shared/worktree/create-types'
 import {
   getDefaultTabsLaunch,
   getEffectiveHooksFromConfig
@@ -20,20 +20,17 @@ import {
   resolveSetupRunnerShellAsync
 } from '../../../workspace-hooks/worktree-runner-script'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import type { Worktree } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { WorktreeTerminalProvisioningArgs } from '../startup/runtime-worktree-terminal-provisioning'
+import type { WorkspaceLookups } from '../catalog/workspace-lookups-contract'
+import type { WorkspaceCreationsPart } from './workspace-creations-part'
 
 type ApprovedSetupRuntime = {
-  showManagedWorktree: (
-    selector: string,
-    requiredHostId?: undefined,
-    options?: { matchFolders?: boolean }
-  ) => Promise<Pick<Worktree, 'id' | 'repoId' | 'path' | 'displayName'>>
-  requireStore: () => Pick<RuntimeStore, 'getRepo' | 'getSettings' | 'getProjectGroups'>
-  provisionManagedWorktreeTerminals: (
-    args: WorktreeTerminalProvisioningArgs
-  ) => Promise<{ failed?: true }>
+  parts: {
+    host: {
+      requireStore: () => Pick<RuntimeStore, 'getRepo' | 'getSettings' | 'getProjectGroups'>
+    }
+    catalog: Pick<WorkspaceLookups, 'showManagedWorktree'>
+  }
 }
 
 /**
@@ -42,14 +39,15 @@ type ApprovedSetupRuntime = {
  */
 export async function runApprovedCreatedWorktreeSetup(
   runtime: ApprovedSetupRuntime,
+  workspaceCreation: Pick<WorkspaceCreationsPart, 'provisionManagedWorktreeTerminals'>,
   worktreeSelector: string,
   approvedSetupHash: string,
   options: { wslUserAct?: true } = {}
 ): Promise<RunApprovedWorktreeSetupResult> {
-  const worktree = await runtime.showManagedWorktree(worktreeSelector, undefined, {
+  const worktree = await runtime.parts.catalog.showManagedWorktree(worktreeSelector, undefined, {
     matchFolders: true
   })
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const groupId = projectGroupIdFromRepoId(worktree.repoId)
   const group = groupId ? store.getProjectGroups().find((entry) => entry.id === groupId) : undefined
   const storedRepo = groupId ? undefined : store.getRepo(worktree.repoId)
@@ -65,14 +63,14 @@ export async function runApprovedCreatedWorktreeSetup(
   }
   const setupScript = getEffectiveHooksFromConfig(repo, yamlHooks)?.scripts.setup
   const settings = store.getSettings()
-  await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)
+  const gitBashProbe = await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)
   const setup = setupScript
     ? await createSetupRunnerScript(
         repo,
         hooksRoot,
         setupScript,
         storedRepo ? getLocalProjectWorktreeGitOptions(store, storedRepo) : undefined,
-        await resolveSetupRunnerShellAsync(settings),
+        await resolveSetupRunnerShellAsync(settings, process.platform, { gitBashProbe }),
         yamlHooks?.setupAgentStartupPolicy,
         { worktreeId: worktree.id, displayName: worktree.displayName, workspacePath: worktree.path }
       )
@@ -82,7 +80,7 @@ export async function runApprovedCreatedWorktreeSetup(
   if (!setup && !defaultTabs) {
     return { status: 'not_configured' }
   }
-  const provisioned = await runtime.provisionManagedWorktreeTerminals({
+  const provisioned = await workspaceCreation.provisionManagedWorktreeTerminals({
     worktreeSelector: `id:${worktree.id}`,
     worktreeId: worktree.id,
     worktreePath: worktree.path,

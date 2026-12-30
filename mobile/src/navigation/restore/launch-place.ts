@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import * as z from 'zod'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
@@ -12,10 +12,10 @@ import {
   ITEM_ONLY_PARAM,
   type HostStackRouteTarget
 } from '../host-stack-navigation'
-import { hostParamMatches } from '../host-stack-route-match'
+import { hostParamMatches, isSameScreen } from '../host-stack-route-match'
 import { stringifyRouteHref } from '../route-href'
 
-const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
+export const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
 // Two launches in a row that never settled: the restored screen is what closes the app.
 const MAX_UNSETTLED_LAUNCHES = 2
 
@@ -29,6 +29,7 @@ const SPENT_PARAMS: ReadonlySet<string> = new Set([
   'setup',
   'hostWarning',
   'linkNotice',
+  'notice',
   'new',
   'automation',
   'update',
@@ -139,13 +140,18 @@ function hostParam(screen: PlaceRoute): unknown {
   return screen.params && Reflect.get(screen.params, 'hostId')
 }
 
-function nativeScreenHref(screen: PlaceRoute): string {
+/** A host screen as an href that reopens it, without the one-shot params it was opened with. */
+export function screenHref(screen: PlaceRoute): string {
   const params: Record<string, string | string[]> = {}
   for (const [key, value] of Object.entries(screen.params ?? {})) {
     const list = Array.isArray(value) && value.every((one) => typeof one === 'string')
     if (!SPENT_PARAMS.has(key) && value !== '' && (typeof value === 'string' || list)) {
       params[key] = value
     }
+  }
+  // Its first read must not start a server that was stopped meanwhile.
+  if (screen.name === '[hostId]/automations' && params.server) {
+    params.reopened = '1'
   }
   const pathname: `/h/${string}` = `/h/${screen.name.replace(/\/index$/, '')}`
   return stringifyRouteHref({ pathname, params })
@@ -180,17 +186,28 @@ export function placeHrefOf(
     pendingOpenHref(screen.params) ?? (screen.key ? pageSessions.get(screen.key) : undefined)
   // A computer's page may only name a session of its own computer.
   const own = shown !== undefined && hostParamMatches(hostParam(screen), placeHostId(shown) ?? '')
-  return readPlaceHref(own ? withoutSpentParams(shown) : nativeScreenHref(screen))
+  return readPlaceHref(own ? withoutSpentParams(shown) : screenHref(screen))
+}
+
+function trailHolds(held: string, trail: readonly string[] | undefined): boolean {
+  const heldTarget = placeSessionTarget(held)
+  const top = trail?.findLast((href) => placeSessionTarget(href) !== null)
+  const topTarget = top === undefined ? null : placeSessionTarget(top)
+  return heldTarget !== null && topTarget !== null && isSameScreen(topTarget, heldTarget)
 }
 
 /** The session a page still counts as showing after it reports `href`, or null for its host's list. */
-export function pageSessionAfter(held: string | null, href: string): string | null {
+export function pageSessionAfter(
+  held: string | null,
+  href: string,
+  trail?: readonly string[]
+): string | null {
   if (placeSessionTarget(href) !== null) {
     return href
   }
-  // A page names only sessions. One opened without its host's list beneath can't have gone back to
-  // that list, so another of its screens (Source Control, Files) is over the session.
-  return held !== null && isStandaloneSessionHref(held) ? held : null
+  // A page names only sessions, so another of its screens (Source Control, Files) may be over one.
+  // A standalone one has no list beneath to go back to; the page's stack tells a listed one apart.
+  return held !== null && (isStandaloneSessionHref(held) || trailHolds(held, trail)) ? held : null
 }
 
 /** What a launch reopens, or null to start on Feed. */

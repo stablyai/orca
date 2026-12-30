@@ -11,8 +11,8 @@ import {
   beginBrowserClientPageDiscard,
   noteBrowserClientPageMounted
 } from './browser-client-page-freed-pages'
-import { preserveBrowserGuestRequestedDocument } from '../metadata/browser-guest-metadata-cache'
-import { requestBrowserGuestDiscard } from '../browser-guest-page-retention'
+import { preserveBrowserGuestRequestedDocument } from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { requestBrowserGuestDiscard } from '@/lib/browser/guest/browser-guest-page-retention'
 
 type PageKey = Pick<
   BrowserClientPageRendererRequest['page'],
@@ -31,7 +31,6 @@ type RendererPageRegistry = {
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
   mountPage(
     page: BrowserClientPageRendererRequest['page'],
-    metadataRevision?: number,
     restoresHistory?: boolean
   ): Promise<{ webContentsId: number }>
   rekeyPage(
@@ -219,11 +218,7 @@ async function handleRequest(
 ): Promise<BrowserClientPageRendererOutcome> {
   try {
     if (request.type === 'mountPage') {
-      const mounted = await registry.mountPage(
-        request.page,
-        request.metadataRevision,
-        request.restoresHistory
-      )
+      const mounted = await registry.mountPage(request.page, request.restoresHistory)
       return { type: 'mounted', webContentsId: mounted.webContentsId }
     }
     if (request.type === 'rekeyPage') {

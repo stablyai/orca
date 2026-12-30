@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { validRange } from 'semver'
+import validRange from 'semver/ranges/valid'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { pluginMarketplaceGitSourceSchema } from '../plugins/catalog/plugin-marketplace'
 import { isQualifiedPluginKey } from '../plugins/manifest/plugin-manifest'

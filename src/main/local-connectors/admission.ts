@@ -1,12 +1,13 @@
 // Shared desktop connector admission: authorization, paused/not-allowed cooldowns, teammate buffer, and mention/thread rules.
 import type { Bot } from '../../shared/bot-types'
+import type { LocalChatAppSource } from '#shared/connectors/chat-app-registry'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves'
 import { LocalBotAsks } from './bot-asks'
-import { localGroupAllowed, localSenderRole, type SenderRole } from './sender-role'
+import { localGroupAllowed, localSenderRole, refusedText, type SenderRole } from './sender-role'
 
-export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
+export type LocalConnectorSource = LocalChatAppSource
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
 export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
 export type ChatPlace = {
@@ -33,7 +34,7 @@ export type InboundMessage = {
   readonly addressedToOther?: boolean
   readonly bufferTeammate?: boolean
   readonly botSenderId?: string | null
-  /** The same for every message of one conversation, from its first; bots are capped by it. */
+  /** What requests from bots are capped in: one conversation, from its first message, or a group. */
   readonly conversationId?: string
   /** The person our own assistant wrote it for: it asks as them, with no more rights than theirs. */
   readonly writtenFor?: string
@@ -60,13 +61,13 @@ export type AdmissionDecision =
       kind: 'admit'
       role: SenderRole
       reopenedLeftThread?: true
-      teammateContext: LocalConnectorContextLine[]
+      /** Empties the buffer: called once the message is sure to carry the lines. */
+      takeTeammateContext: () => LocalConnectorContextLine[]
       restoreTeammateContext: () => void
     }
 
 const IGNORED: AdmissionDecision = { kind: 'ignore' }
 const MUTED_IGNORED: AdmissionDecision = { kind: 'ignore', muted: true }
-const SENDER_PROBE_BOT: ChatBot = { name: '', paused: false, members: [] }
 
 export const localConnectorContextItem = (
   line: LocalConnectorContextLine,
@@ -84,7 +85,7 @@ export const localTurnAwayNotice = (
 ): string | null =>
   bot.paused
     ? role && botPausedSentence(bot.name, role === 'owner')
-    : `Only the owner or invited people can ask ${bot.name}.`
+    : refusedText(`ask ${bot.name}`)
 
 function deletePrefixed(map: Map<string, unknown>, prefix: string): void {
   for (const key of map.keys()) {
@@ -120,18 +121,13 @@ export class LocalConnectorAdmission {
     return decision
   }
 
+  /** Whether a message goes no further: our own, or another bot's that doesn't name this one in a group. */
   isIgnoredSender(
     author: Pick<ChatAuthor, 'id' | 'fromBot'>,
-    botSenderId?: string | null
+    msg: { botSenderId?: string | null; namedInGroup: boolean }
   ): boolean {
     return (
-      this.evaluate(SENDER_PROBE_BOT, author.id, {
-        accountId: '',
-        botSenderId,
-        place: { kind: 'dm', chatId: '' },
-        author,
-        text: null
-      }).kind === 'ignore'
+      !author.id || author.id === msg.botSenderId || Boolean(author.fromBot && !msg.namedInGroup)
     )
   }
 
@@ -163,13 +159,14 @@ export class LocalConnectorAdmission {
     const muteId = place.externalId ?? place.threadId
     const threadLeft =
       isGroup && Boolean(muteId && installedThreadMutes.get(this.source)?.isMuted(muteId))
-    if (threadLeft && !mentioned) {
+    // Only a person brings the bot back into a thread it left.
+    if (threadLeft && (!mentioned || author.fromBot)) {
       return MUTED_IGNORED
     }
     const reopening = (decision: AdmissionDecision): AdmissionDecision =>
       threadLeft && decision.kind === 'admit' ? { ...decision, reopenedLeftThread: true } : decision
     if (author.fromBot) {
-      return reopening(this.evaluateBot(bot, ownerId, msg, now))
+      return this.evaluateBot(bot, ownerId, msg, now)
     }
     const personalRole = localSenderRole(bot, this.source, accountId, ownerId, author.id)
     const rawRole =
@@ -278,18 +275,17 @@ export class LocalConnectorAdmission {
     threadId: string | undefined,
     role: SenderRole
   ): Extract<AdmissionDecision, { kind: 'admit' }> {
-    if (!threadId) {
-      return { kind: 'admit', role, teammateContext: [], restoreTeammateContext: () => {} }
-    }
     const key = `${accountId}:${threadId}`
-    // Ordering invariant: read and delete buffered teammate lines synchronously before any await.
-    const taken = this.teammateLines.get(key) ?? []
-    this.teammateLines.delete(key)
+    let taken: LocalConnectorContextLine[] = []
     let restored = false
     return {
       kind: 'admit',
       role,
-      teammateContext: taken,
+      takeTeammateContext: () => {
+        taken = this.teammateLines.get(key) ?? []
+        this.teammateLines.delete(key)
+        return taken
+      },
       restoreTeammateContext: () => {
         if (restored || taken.length === 0) {
           return

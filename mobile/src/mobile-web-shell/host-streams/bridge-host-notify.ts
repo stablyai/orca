@@ -59,7 +59,7 @@ export function createBridgeNotifyForwarder(args: {
       return
     }
     if (message.name === BRIDGE_PAGE_LOCATION) {
-      options.onPageLocation(message.href)
+      options.onPageLocation(message.href, message.trail)
       return
     }
     if (message.name === BRIDGE_SWAP_SAFE_NOTIFY) {
@@ -120,7 +120,7 @@ export function createBridgeNotifyForwarder(args: {
       if (
         !pageMayWriteStorageKey(
           message.key,
-          host.id,
+          host?.id ?? '',
           args.route(),
           held,
           options.ownsHostArea === true

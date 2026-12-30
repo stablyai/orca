@@ -34,7 +34,6 @@ import {
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchRoutingInput } from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import type { NativeChatLaunchPromptDelivery } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt-delivery'
 
@@ -77,6 +76,7 @@ const AGENT_LAUNCH_ROUTE_STATE_KEYS = [
   'runtimeEnvironments',
   'runtimeEnvironmentCatalogHydrated',
   'removedRuntimeEnvironmentIds',
+  'wslMovedProjects',
   'activeRepoId',
   'projects'
 ] as const satisfies readonly (keyof AgentLaunchRouteStore & keyof AppState)[]
@@ -125,6 +125,7 @@ export function buildAgentLaunchRouteView(
     runtimeEnvironments: state.runtimeEnvironments,
     runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    wslMovedProjects: state.wslMovedProjects,
     activeRepoId: state.activeRepoId,
     projects: state.projects
   }
@@ -143,7 +144,7 @@ export function selectAgentLaunchRouteView(
 }
 
 export type AgentLaunchRouteArgs = {
-  agent: TuiAgent
+  agent: string
   /** Invocation preference; host admission can still fall back to Terminal. */
   preferredSurface?: 'chat'
   workspace: ProspectiveWorkspace

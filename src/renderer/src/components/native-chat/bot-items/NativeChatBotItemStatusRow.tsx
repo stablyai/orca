@@ -1,10 +1,10 @@
 // Quiet unified status row for the agent's own item creation or status moves inside an update fold.
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
-import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
-import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
-import { botItemNoteStatusItems, type BotItemNoteView } from '#shared/bots/bot-item-note'
+import { BotItemStatusIcon } from '@/components/bots/items/status/BotItemStatusIcon'
+import { botItemStatusName } from '@/components/bots/items/status/bot-item-status-name'
+import { openBotItemInHome } from '@/components/bots/items/opening/bot-item-open'
+import { botItemNoteStatusItems, type BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
   NATIVE_CHAT_TIMELINE_ROW_CLASS,

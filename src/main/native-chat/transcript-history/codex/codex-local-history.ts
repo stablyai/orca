@@ -157,8 +157,23 @@ function lines(path: string, end?: HistoryPosition) {
   return splitTranscriptStreamLines(
     readCodexRolloutBytes(path, end?.end_byte_offset),
     16 * 1024 * 1024,
-    (head) => COMPACTED_RECORD_HEAD.exec(head)?.[0].concat('}}')
+    (head) => COMPACTED_RECORD_HEAD.exec(head)?.[0].concat('}}'),
+    dropInlineImageBytes
   )
+}
+
+/** Empties inline image values (never prose that mentions one); base64 needs no escapes, so a quote ends it. */
+function dropInlineImageBytes(text: string): string {
+  const kept: string[] = []
+  let from = 0
+  for (const match of text.matchAll(/(?:url":|[[,])"data:image\/[\w.+-]{1,64};base64,/g)) {
+    const bodyStart = match.index + match[0].length
+    kept.push(text.slice(from, bodyStart))
+    const bodyEnd = text.indexOf('"', bodyStart)
+    from = bodyEnd === -1 ? text.length : bodyEnd
+  }
+  kept.push(text.slice(from))
+  return kept.join('')
 }
 
 function digestHeader(line: string): string {

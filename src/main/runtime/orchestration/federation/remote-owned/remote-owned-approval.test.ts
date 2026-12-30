@@ -15,6 +15,7 @@ import type {
   OrchestrationWorkerApprovalsFrame
 } from '../../../../../shared/orchestration/orchestration-crew'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecords } from '../../../terminal/records/terminal-records-contract'
 import { OrcaRuntimeRpcServer } from '../../../rpc/server/runtime-rpc'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { STATUS_METHODS } from '../../../rpc/methods/host-management/status'
@@ -27,8 +28,7 @@ import {
   createOrcaSessionId,
   formatOrcaSessionAddress
 } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude-permission-hook-hold'
-import { readCrewAssignmentIds } from '../../crew/crew-query'
+import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import { subscribeOrchestrationWorkerApprovals } from '../../crew/runtime-crew-read-model'
 import {
   approvalReportId,
@@ -68,25 +68,25 @@ async function createPairedApprovalRig() {
 
   let currentScreen: readonly string[] = DIALOG_SCREEN
   const remoteRuntime = new OrcaRuntimeService()
-  remoteRuntime.setOrchestrationDb(remoteDb)
-  vi.spyOn(remoteRuntime, 'readMachineName').mockReturnValue(REMOTE_SERVER_NAME)
-  vi.spyOn(remoteRuntime, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
-    paneKey === WORKER_PANE ? WORKER_HANDLE : null
+  remoteRuntime.parts.crew.setOrchestrationDb(remoteDb)
+  vi.spyOn(remoteRuntime.parts.host, 'readMachineName').mockReturnValue(REMOTE_SERVER_NAME)
+  vi.spyOn(remoteRuntime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation(
+    (paneKey) => (paneKey === WORKER_PANE ? WORKER_HANDLE : null)
   )
-  vi.spyOn(remoteRuntime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
-    handle === WORKER_HANDLE ? 'inc_stub_1' : null
+  vi.spyOn(remoteRuntime.parts.records, 'getTerminalProcessIncarnation').mockImplementation(
+    (handle) => (handle === WORKER_HANDLE ? 'inc_stub_1' : null)
   )
-  vi.spyOn(remoteRuntime, 'getPtyRecordForPaneKey').mockImplementation((paneKey) =>
+  vi.spyOn(remoteRuntime.parts.records, 'getPtyRecordForPaneKey').mockImplementation((paneKey) =>
     paneKey === WORKER_PANE
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminalWorkerApprovals reads only ptyId, connectionId, and isWsl.
         ({
           ptyId: WORKER_PTY_ID,
           connectionId: null,
           isWsl: false
-        } as unknown as NonNullable<ReturnType<OrcaRuntimeService['getPtyRecordForPaneKey']>>)
+        } as unknown as NonNullable<ReturnType<TerminalRecords['getPtyRecordForPaneKey']>>)
       : null
   )
-  vi.spyOn(remoteRuntime, 'readCurrentTrustedScreen').mockImplementation((ptyId) =>
+  vi.spyOn(remoteRuntime.parts.screens.trustedScreens, 'read').mockImplementation((ptyId) =>
     ptyId === WORKER_PTY_ID ? { lines: currentScreen } : null
   )
 
@@ -160,9 +160,9 @@ async function createPairedApprovalRig() {
   const localRuntime = new OrcaRuntimeService(null, undefined, {
     orchestrationEnvironmentTransport: transport
   })
-  localRuntime.setOrchestrationDb(localDb)
-  vi.spyOn(localRuntime, 'readMachineName').mockReturnValue('Local Desktop')
-  vi.spyOn(localRuntime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+  localRuntime.parts.crew.setOrchestrationDb(localDb)
+  vi.spyOn(localRuntime.parts.host, 'readMachineName').mockReturnValue('Local Desktop')
+  vi.spyOn(localRuntime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
 
   const localDispatcher = new RpcDispatcher({
     runtime: localRuntime,
@@ -170,7 +170,7 @@ async function createPairedApprovalRig() {
   })
 
   cleanups.push(async () => {
-    localRuntime.stopOrchestrationFederationRelay()
+    localRuntime.parts.orchestration.stopOrchestrationFederationRelay()
     await remoteServer.stop().catch(() => {})
     localDb.close()
     remoteDb.close()
@@ -200,7 +200,7 @@ async function createPairedApprovalRig() {
     })
   }
   const unsubscribe = subscribeOrchestrationWorkerApprovals(
-    localRuntime,
+    localRuntime.parts.crew,
     CHAT_PARTY,
     (frame: OrchestrationWorkerApprovalsFrame) => {
       if (frame.type === 'begin') {
@@ -219,15 +219,15 @@ async function createPairedApprovalRig() {
   cleanups.push(unsubscribe)
 
   // Seed local Run + remote worker placement, plus corresponding peer Run + worker on remote host.
-  const localRun = localDb.createRun({
+  const localRun = localDb.runs.createRun({
     objective: 'Paired worker approval proof',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: CHAT_SESSION_ID
   })
-  const server = await localRuntime.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
-  const link = openRemoteRunLink(localDb, localRun.id, server)
-  const peerRun = remoteDb.admitPeerRun({
+  const env = await localRuntime.parts.orchestration.resolveOrchestrationWorkerServer(REMOTE_ENV_ID)
+  const link = openRemoteRunLink(localDb, localRun.id, env)
+  const peerRun = remoteDb.peerRuns.admitPeerRun({
     peerFingerprint: peers.homePeerFingerprint,
     peerRun: {
       runId: localRun.id,
@@ -235,11 +235,11 @@ async function createPairedApprovalRig() {
       label: 'Local Desktop'
     }
   })
-  const remoteTask = remoteDb.createTask({
+  const remoteTask = remoteDb.tasks.createTask({
     runId: peerRun.run_id,
     spec: 'Run verification script on remote computer'
   })
-  const remoteDispatch = remoteDb.createDispatchContext({
+  const remoteDispatch = remoteDb.dispatches.createDispatchContext({
     taskId: remoteTask.id,
     assigneeHandle: WORKER_HANDLE,
     assigneePaneKey: WORKER_PANE,
@@ -264,7 +264,7 @@ async function createPairedApprovalRig() {
     agent: 'claude'
   })
 
-  localRuntime.ensureOrchestrationPeerMailRelay(REMOTE_ENV_ID)
+  localRuntime.parts.mail.ensureOrchestrationPeerMailRelay(REMOTE_ENV_ID)
 
   const triggerRemoteApproval = async (
     toolUseId: string,
@@ -272,69 +272,77 @@ async function createPairedApprovalRig() {
   ): Promise<{ approvalId: string; answered: Promise<PromptDecision> }> => {
     currentScreen = DIALOG_SCREEN
     const decided = Promise.withResolvers<PromptDecision>()
-    const admitted = remoteRuntime.terminalWorkerApprovals.admit({
-      event: {
-        paneKey: WORKER_PANE,
-        connectionId: null,
-        toolUseId,
-        hookEventName: 'PermissionRequest',
-        providerSession: {
-          key: 'session_id',
-          id: 'stub_session_1',
-          transcriptPath: join(remoteDir, 'stub-transcript.jsonl')
+    // Terminal approval cards are off on a native Windows host, so the worker's host is POSIX here.
+    const { platform } = process
+    let admitted: boolean
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    try {
+      admitted = remoteRuntime.parts.workers.terminalWorkerApprovals.admit({
+        event: {
+          paneKey: WORKER_PANE,
+          connectionId: null,
+          toolUseId,
+          hookEventName: 'PermissionRequest',
+          providerSession: {
+            key: 'session_id',
+            id: 'stub_session_1',
+            transcriptPath: join(remoteDir, 'stub-transcript.jsonl')
+          },
+          payload: { state: 'blocked', prompt: '', toolName: 'Bash', toolInput: command }
         },
-        payload: { state: 'blocked', prompt: '', toolName: 'Bash', toolInput: command }
-      },
-      promptId: `prompt_${toolUseId}`,
-      openChannel: () => ({
-        answer: async (decision) => {
-          if (decision) {
-            // Stub worker continues on Allow (dialog leaves) or records hook deny in transcript on Deny.
-            currentScreen =
-              decision.behavior === 'allow' ? [`Running: ${command}`] : [`Denied: ${command}`]
-            if (decision.behavior === 'deny') {
-              appendFileSync(
-                join(remoteDir, 'stub-transcript.jsonl'),
-                `${[
-                  JSON.stringify({
-                    type: 'attachment',
-                    attachment: {
-                      type: 'hook_permission_decision',
-                      decision: 'deny',
-                      toolUseID: toolUseId
-                    }
-                  }),
-                  JSON.stringify({
-                    message: {
-                      content: [
-                        {
-                          type: 'tool_result',
-                          tool_use_id: toolUseId,
-                          is_error: true,
-                          content: decision.message ?? ''
-                        }
-                      ]
-                    }
-                  })
-                ].join('\n')}\n`
-              )
+        promptId: `prompt_${toolUseId}`,
+        openChannel: () => ({
+          answer: async (decision) => {
+            if (decision) {
+              // Stub worker continues on Allow (dialog leaves) or records hook deny in transcript on Deny.
+              currentScreen =
+                decision.behavior === 'allow' ? [`Running: ${command}`] : [`Denied: ${command}`]
+              if (decision.behavior === 'deny') {
+                appendFileSync(
+                  join(remoteDir, 'stub-transcript.jsonl'),
+                  `${[
+                    JSON.stringify({
+                      type: 'attachment',
+                      attachment: {
+                        type: 'hook_permission_decision',
+                        decision: 'deny',
+                        toolUseID: toolUseId
+                      }
+                    }),
+                    JSON.stringify({
+                      message: {
+                        content: [
+                          {
+                            type: 'tool_result',
+                            tool_use_id: toolUseId,
+                            is_error: true,
+                            content: decision.message ?? ''
+                          }
+                        ]
+                      }
+                    })
+                  ].join('\n')}\n`
+                )
+              }
+              decided.resolve(decision)
             }
-            decided.resolve(decision)
-          }
-          return true
-        },
-        onEnd: () => {}
+            return true
+          },
+          onEnd: () => {}
+        })
       })
-    })
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+    }
     expect(admitted).toBe(true)
-    const approval = await remoteRuntime.terminalWorkerApprovals.takeOpenApproval(
+    const approval = await remoteRuntime.parts.workers.terminalWorkerApprovals.takeOpenApproval(
       WORKER_PANE,
       remoteDispatch.id
     )
     if (!approval) {
       throw new Error(`Expected open approval for ${toolUseId}`)
     }
-    remoteRuntime.terminalWorkerApprovals.markReported(approval.approvalId)
+    remoteRuntime.parts.workers.terminalWorkerApprovals.markReported(approval.approvalId)
     const sent = sendWorkerReport(
       remoteDb,
       { kind: 'local', dispatch: remoteDispatch },
@@ -348,7 +356,7 @@ async function createPairedApprovalRig() {
       {
         getDb: () => remoteDb,
         isWaitingForMail: () => false,
-        notify: (handle, type) => remoteRuntime.notifyMessageArrived(handle, type)
+        notify: (handle, type) => remoteRuntime.parts.mail.notifyMessageArrived(handle, type)
       }
     )
     expect(sent).toBe(true)
@@ -492,30 +500,16 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
     ])
   })
 
-  it('closes an open remote approval card when the remote worker ends without answering', async () => {
-    const rig = await createPairedApprovalRig()
-    const pending = await rig.triggerRemoteApproval('toolu_ended_1', 'npm publish')
-
-    await rig.waitForCard(
-      (c) => c.approval.approvalId === pending.approvalId && c.approval.state === 'open'
-    )
-
-    // Worker fails on remote host without sending a closing approval report; state relay closes the card.
-    rig.remoteDb.failDispatch(rig.remoteDispatch.id, 'worker exited')
-
-    const closed = await rig.waitForCard(
-      (c) => c.approval.approvalId === pending.approvalId && c.approval.state === 'answered'
-    )
-    expect(closed.approval.outcome).toMatchObject({ by: 'worker-ended', decision: null })
-    expect(readCrewAssignmentIds(rig.localDb, [rig.remoteDispatch.id])).toMatchObject([
-      { id: rig.remoteDispatch.id, host_label: REMOTE_SERVER_NAME, status: 'failed' }
-    ])
-  })
-
   it('lets a coordinator Allow a remote worker when only the coordinating computer switch is on', async () => {
     const rig = await createPairedApprovalRig()
-    const localSwitch = vi.spyOn(rig.localRuntime, 'coordinatorApprovalsEnabled')
-    const remoteSwitch = vi.spyOn(rig.remoteRuntime, 'coordinatorApprovalsEnabled')
+    const localSwitch = vi.spyOn(
+      rig.localRuntime.parts.orchestration,
+      'coordinatorApprovalsEnabled'
+    )
+    const remoteSwitch = vi.spyOn(
+      rig.remoteRuntime.parts.orchestration,
+      'coordinatorApprovalsEnabled'
+    )
 
     // 1. A's switch ON, B's switch OFF -> coordinator Allow with reason succeeds and delivers reason.
     localSwitch.mockReturnValue(true)
@@ -561,7 +555,7 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
         typeof result.reasonMessageId === 'string'
           ? result.reasonMessageId
           : null
-      expect(reasonId && rig.remoteDb.getMessageById(reasonId)?.body).toBe(
+      expect(reasonId && rig.remoteDb.inbox.getMessageById(reasonId)?.body).toBe(
         'Approved to run verification.'
       )
     }

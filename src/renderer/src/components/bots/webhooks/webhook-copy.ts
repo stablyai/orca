@@ -17,7 +17,7 @@ import {
   webhookHostReady,
   webhookStatusFact,
   type WebhookStatusFact
-} from '../../../../../shared/bots/webhook-card-view'
+} from '../../../../../shared/bots/connectors/webhook-card-view'
 
 /** "results to Chat": where the automation sends its results, never assumed. */
 export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {
@@ -162,6 +162,11 @@ export function webhookErrorMessage(
   switch (code) {
     case 'webhook_not_found':
       return translate('bots.webhooks.errors.notFound', 'This webhook was deleted.')
+    case 'webhook_gone_or_not_shared':
+      return translate(
+        'bots.webhooks.errors.goneOrNotShared',
+        'This webhook was deleted or isn’t shared with you.'
+      )
     case 'webhooks_unavailable':
       // Signed out, the cloud that takes the calls can't be reached; that is the reason, not support.
       return readOrcaCloudSignedOut(getRuntimeTargetHostId(target))

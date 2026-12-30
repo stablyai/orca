@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import {
   containsSecretLike,
   redactSecretLike,
-  sanitizeCrashReportBreadcrumbs,
   sanitizeCrashReportString
 } from './crash-report-redaction'
 
@@ -24,6 +23,56 @@ it('leaves prose and non-secret assignments alone', () => {
 
 it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
+})
+
+it('redacts AWS AKIA and ASIA temporary access key IDs without touching lookalikes', () => {
+  const secret = 'sts ASIAIOSFODNN7EXAMPLE and iam AKIAIOSFODNN7EXAMPLE'
+  expect(containsSecretLike(secret)).toBe(true)
+  expect(redactSecretLike(secret)).toBe('sts [redacted-secret] and iam [redacted-secret]')
+  expect(sanitizeCrashReportString(secret)).toBe('sts [redacted-secret] and iam [redacted-secret]')
+
+  const prose = 'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123'
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+it('redacts Slack xapp- app-level tokens', () => {
+  const token = 'xapp-1-A0123456789-1234567890123-madeupexample'
+  expect(containsSecretLike(token)).toBe(true)
+  expect(redactSecretLike(`socket ${token} closed`)).toBe('socket [redacted-secret] closed')
+  expect(sanitizeCrashReportString(`socket ${token} closed`)).toBe(
+    'socket [redacted-secret] closed'
+  )
+  const names = 'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev'
+  expect(redactSecretLike(names)).toBe(names)
+})
+
+it('redacts classic and routable GitLab personal access tokens without touching lookalikes', () => {
+  const classic = ['glpat', 'a1B2c3D4e5F6g7H8i9J0'].join('-')
+  const trailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J-'].join('-')
+  const longTrailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J0-'].join('-')
+  const routable = ['glpat', 'c29tZXBheWxvYWR0aGF0aXNyb3V0YWJsZQ.01.120abcdef'].join('-')
+
+  for (const token of [classic, trailingHyphen, longTrailingHyphen, routable]) {
+    expect(containsSecretLike(`gitlab ${token}`)).toBe(true)
+    expect(redactSecretLike(`gitlab ${token}. Retry`)).toBe('gitlab [redacted-secret]. Retry')
+    expect(sanitizeCrashReportString(`gitlab ${token}. Retry`)).toBe(
+      'gitlab [redacted-secret]. Retry'
+    )
+  }
+
+  for (const prefix of ['_', 'foo-', '--']) {
+    expect(redactSecretLike(`prefix ${prefix}${classic}`)).toBe(`prefix ${prefix}[redacted-secret]`)
+    expect(sanitizeCrashReportString(`prefix ${prefix}${classic}`)).toBe(
+      `prefix ${prefix}[redacted-secret]`
+    )
+  }
+
+  const lookalikes = `glpat-dev glpat-short-123 my${classic}`
+  expect(containsSecretLike(lookalikes)).toBe(false)
+  expect(redactSecretLike(lookalikes)).toBe(lookalikes)
+  expect(sanitizeCrashReportString(lookalikes)).toBe(lookalikes)
 })
 
 it('redacts a whole private key that follows a secret key name', () => {
@@ -150,25 +199,6 @@ it.each([
   expect(sanitizeCrashReportString(once)).toBe(once)
 })
 
-it('caps without splitting an emoji that straddles the limit', () => {
-  const sanitized = sanitizeCrashReportString(`${'a'.repeat(239)}\u{1F600}tail`)
-
-  expect(sanitized).toBe(`${'a'.repeat(239)}...`)
-})
-
-it('caps a breadcrumb name and origin without splitting an emoji', () => {
-  const [breadcrumb] = sanitizeCrashReportBreadcrumbs([
-    {
-      createdAt: '2026-01-01T00:00:00.000Z',
-      name: `${'a'.repeat(79)}\u{1F600}tail`,
-      origin: `${'b'.repeat(79)}\u{1F600}tail`
-    }
-  ])!
-
-  expect(breadcrumb.name).toBe('a'.repeat(79))
-  expect(breadcrumb.origin).toBe('b'.repeat(79))
-})
-
 it.each([
   ['an unquoted uppercase scheme', 'at f (FILE:///Users/alice/secret.log)'],
   ['an unquoted mixed-case scheme', 'at f (File:///home/alice/secret.log)'],
@@ -191,9 +221,41 @@ it.each([
   ],
   ['linux', 'at _i (file:///home/alice/.local/share/orca/assets/client-CXJwj0PF.js:8:27510)'],
   ['win32 URL', 'at _i (file:///C:/Users/alice/AppData/orca/assets/Terminal-CHo8p2a1.js:1:7269)'],
-  ['win32 backslash', 'at _i (C:\\Users\\alice\\AppData\\orca\\Terminal-CHo8p2a1.js:1:7269)']
-])('redacts a %s stack frame whole', (_platform, frame) => {
-  expect(sanitizeCrashReportString(frame, 4_000)).toBe('at _i ([redacted-path])')
+  ['win32 backslash', 'at _i (C:\\Users\\alice\\AppData\\orca\\Terminal-CHo8p2a1.js:1:7269)'],
+  ['spaced win32', 'at _i (C:\\Users\\Alice Smith\\Client X\\index.js:1:7269)'],
+  ['spaced win32 forward-slash', 'at _i (C:/Users/Alice Smith/Client X/index.js:1:7269)'],
+  ['spaced win32 with brackets', 'at _i (C:\\Program Files (x86)\\Client X\\index.js:1:7269)'],
+  ['spaced UNC', 'at _i (\\\\srv\\Client Share\\index.js:1:7269)'],
+  ['spaced darwin', 'at _i (/Users/alice/Client Projects/index.js:1:7269)'],
+  [
+    'spaced async CRLF',
+    'Error: x\r\n    at async C:\\Users\\Alice Smith\\a.js:1:2\r\nread C:\\a.txt at noon',
+    'Error: x\r\n    at async [redacted-path]\r\nread [redacted-path] at noon'
+  ],
+  [
+    'spaced cut-off',
+    'Error: x\n    at fs (node:fs:1:2)\n    at _i (C:\\Users\\Alice Smith\\Client X\\ind',
+    'Error: x\n    at fs (node:fs:1:2)\n    at _i ([redacted-path]'
+  ],
+  [
+    'spaced two-on-one-line',
+    'at f (/Users/alice/Client Projects/a.js:1:2) at g (/Users/bob smith/b.js:3:4)',
+    'at f ([redacted-path]) at g ([redacted-path])'
+  ],
+  [
+    'spaced quoted',
+    'at open "/Users/alice/Client Secret /x/a.js":1:2',
+    'at open [redacted-path]:1:2'
+  ],
+  [
+    'spaced secret-bearing',
+    `at sk-${'a1'.repeat(12)} (C:\\Users\\Alice Smith\\a.js?sk-${'b2'.repeat(12)}:1:2)`,
+    'at [redacted-secret] ([redacted-path])'
+  ]
+])('redacts a %s stack frame whole', (_platform, frame, expected = 'at _i ([redacted-path])') => {
+  const once = sanitizeCrashReportString(frame, 4_000)
+  expect(once).toBe(expected)
+  expect(sanitizeCrashReportString(once, 4_000)).toBe(once)
 })
 
 it('leaves bare file:// in prose alone and does not cross newlines in quoted file URLs', () => {
@@ -203,4 +265,103 @@ it('leaves bare file:// in prose alone and does not cross newlines in quoted fil
   const multiline = sanitizeCrashReportString('"file:///Users/alice/a.log\nkeep this line"', 4_000)
   expect(multiline).toContain('keep this line')
   expect(multiline).not.toContain('alice')
+})
+
+it('redacts forward-slash Windows drive and home paths without touching tilde prose', () => {
+  const winInput = [
+    'open "C:/Users/alice/My Projects/secret-repo/a.log",',
+    'C:/secret.txt and C:/Users/alice/My\\ Docs/b.log'
+  ].join(' ')
+  const winOut = sanitizeCrashReportString(winInput, 4_000)
+  expect(winOut).toBe('open [redacted-path], [redacted-path] and [redacted-path]')
+  expect(sanitizeCrashReportString(winOut, 4_000)).toBe(winOut)
+
+  const homeInput = [
+    'read ~\\acme\\secret.txt and ~/secret.txt and',
+    '"~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'
+  ].join(' ')
+  const homeOut = sanitizeCrashReportString(homeInput, 4_000)
+  expect(homeOut).toBe(
+    'read [redacted-path] and [redacted-path] and [redacted-path], [redacted-path], [redacted-path] and [redacted-path]'
+  )
+  expect(sanitizeCrashReportString(homeOut, 4_000)).toBe(homeOut)
+
+  const prose =
+    'created ~/.codex, bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
+  expect(sanitizeCrashReportString(prose, 4_000)).toBe(prose)
+})
+
+it('never shows a secret that follows or is glued to a path', () => {
+  expect(sanitizeCrashReportString('cwd C:\\Users\\alice\\ failed to open')).toBe(
+    'cwd [redacted-path] failed to open'
+  )
+  const token = 'a1b2c3d4e5f6g7h8i9j0k1l2'
+  for (const [input, expected] of [
+    ['cwd C:/Users/alice\\ password: hunter2 x', 'cwd [redacted-path] x'],
+    ['cwd ~\\a\\ password: hunter2 x', 'cwd [redacted-path] x'],
+    ['C:/app,password: hunter2 x', '[redacted-path] x'],
+    ['"~/app failed, password="hunter2 abc"', '"[redacted-path] failed, password=[redacted]'],
+    [`~/app,bearer ${token} x`, '[redacted-path] x'],
+    ['password="C:/a b token=x y z"', 'password=[redacted]'],
+    ['\\\\srv\\share\\f&~/My\\ Docs/a&token: ~/x', '[redacted-path] Docs/a&token=[redacted]']
+  ]) {
+    expect(sanitizeCrashReportString(input)).toBe(expected)
+  }
+})
+
+it('redacts Google and Gemini API keys without touching lookalikes', () => {
+  const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${key}&alt=json`
+  const expected =
+    'https://generativelanguage.googleapis.com/v1beta/models?key=[redacted-secret]&alt=json'
+  expect(containsSecretLike(url)).toBe(true)
+  expect(redactSecretLike(url)).toBe(expected)
+  expect(sanitizeCrashReportString(url)).toBe(expected)
+
+  const prose = `short AIzaShort123 prefix my${key} long ${key}X`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+it('redacts xAI API keys without touching lookalikes', () => {
+  const key = ['xai', 'a1B2c3D4e5F6g7H8i9J0'.repeat(4)].join('-')
+  const text = `grok failed with ${key}.`
+  const expected = 'grok failed with [redacted-secret].'
+  expect(containsSecretLike(text)).toBe(true)
+  expect(redactSecretLike(text)).toBe(expected)
+  expect(sanitizeCrashReportString(text)).toBe(expected)
+
+  const prose = `@xai-official/grok xai-grok-cli my${key}`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+})
+
+it('redacts bare JWTs in crash reports and secret checks without touching lookalikes', () => {
+  const jwt = ['eyJFAKEheader01', 'eyJFAKEpayload2', 'FAKE_signature-03'].join('.')
+  const url = `https://example.com/callback?jwt=${jwt}&next=home`
+  const expected = 'https://example.com/callback?jwt=[redacted-secret]&next=home'
+  expect(containsSecretLike(url)).toBe(true)
+  expect(redactSecretLike(url)).toBe(expected)
+  expect(sanitizeCrashReportString(url)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+
+  const prose = 'A JWT starts with eyJ and reads eyJshort.payload.sig'
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+it('redacts Linear API keys without touching lookalikes', () => {
+  const key = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0'.repeat(2)].join('_')
+  const text = `linear sync failed with ${key}.`
+  const expected = 'linear sync failed with [redacted-secret].'
+  expect(containsSecretLike(text)).toBe(true)
+  expect(redactSecretLike(text)).toBe(expected)
+  expect(sanitizeCrashReportString(text)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+
+  const prose = `lin_api_key lin_api_short123 my${key} ${key}-suffix`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
 })

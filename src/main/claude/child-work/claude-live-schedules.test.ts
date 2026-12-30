@@ -86,68 +86,111 @@ describe('a turn Stop and Claude schedules', () => {
     result('toolu_3', 'Cancelled job f197da52.', { tool_use_result: { id: 'f197da52' } })
     expect(stopSparesTasks()).toBe(true)
   })
+})
 
-  it('counts a pending /loop wakeup until the loop is stopped', () => {
-    call('toolu_1', 'ScheduleWakeup', {
-      delaySeconds: 60,
-      reason: 'r',
-      prompt: '/loop',
-      noop: false
-    })
-    result('toolu_1', 'Next wakeup scheduled for 00:31:00 (in 105s).', {
-      tool_use_result: { scheduledFor: 1798101060000, clampedDelaySeconds: 60, wasClamped: false }
-    })
-    expect(stopSparesTasks()).toBe(false)
-    call('toolu_2', 'ScheduleWakeup', { stop: true })
-    result('toolu_2', 'Loop stopped', { tool_use_result: { scheduledFor: 0, stopped: true } })
-    expect(stopSparesTasks()).toBe(true)
+describe('a schedule due soon, which holds off the idle stop', () => {
+  const NOW = 1_798_100_000_000
+  const MINUTE = 60_000
+
+  function wake(scheduledFor: unknown): void {
+    call('toolu_w', 'ScheduleWakeup', { delaySeconds: 3600, reason: 'r', prompt: '/loop' })
+    result('toolu_w', 'Next wakeup scheduled.', { tool_use_result: { scheduledFor } })
+  }
+
+  it('holds a /loop wakeup for at most an hour before it is due and lapses after it', () => {
+    wake(NOW)
+    expect(schedules.dueSoon(NOW - 61 * MINUTE)).toBe(false)
+    expect(schedules.dueSoon(NOW - 60 * MINUTE)).toBe(true)
+    expect(schedules.dueSoon(NOW + 4 * MINUTE)).toBe(true)
+    tick('loop_wakeup')
+    expect(schedules.any).toBe(true)
+    expect(schedules.dueSoon(NOW + 5 * MINUTE)).toBe(false)
   })
 
-  it("counts a subagent's cron, whose result has no structured part, until a list is empty", () => {
-    call('toolu_2', 'CronCreate', { cron: '0 5 1 1 *', prompt: 'p' }, 'toolu_1')
-    result('toolu_2', 'Scheduled one-shot task 41a34743 (0 5 1 1 *).', {
-      parent_tool_use_id: 'toolu_1'
-    })
-    expect(stopSparesTasks()).toBe(false)
-    call('toolu_3', 'CronList', {})
-    result('toolu_3', 'No scheduled jobs.', { tool_use_result: { jobs: [] } })
-    expect(stopSparesTasks()).toBe(true)
-  })
-
-  it.each(['schedule_wakeup', 'loop_wakeup'])(
-    'learns of an earlier process schedule from its %s tick',
-    (source) => {
-      tick(source)
-      expect(stopSparesTasks()).toBe(false)
-      schedules.clear()
-      expect(stopSparesTasks()).toBe(true)
+  it('lets go when the loop is stopped, the agent ends, or the time is unusable', () => {
+    wake(NOW)
+    call('toolu_s', 'ScheduleWakeup', { stop: true })
+    result('toolu_s', 'Loop stopped', { tool_use_result: { scheduledFor: 0, stopped: true } })
+    expect(schedules.dueSoon(NOW)).toBe(false)
+    wake(NOW)
+    call('toolu_0', 'ScheduleWakeup', { delaySeconds: 0, reason: 'done', prompt: '/loop' })
+    result('toolu_0', 'Loop stopped', { tool_use_result: { scheduledFor: 0, stopped: true } })
+    expect(schedules.any).toBe(false)
+    expect(schedules.dueSoon(NOW)).toBe(false)
+    wake(NOW)
+    schedules.clear()
+    expect(schedules.dueSoon(NOW)).toBe(false)
+    for (const time of [undefined, null, String(NOW), 0, -1, Number.NaN, Infinity]) {
+      wake(time)
+      expect(schedules.dueSoon(NOW)).toBe(false)
     }
-  )
-
-  it('never spares tasks on a Claude that does not name scheduled turns', () => {
-    expect(stopSparesTasks(['interrupt_cancel_queued_v1'])).toBe(false)
   })
 
-  it('ignores a refused CronCreate', () => {
-    call('toolu_1', 'CronCreate', { cron: '* * * * *', prompt: 'p' })
-    schedules.observe({
-      type: 'user',
-      message: {
-        role: 'user',
-        content: [
-          {
-            type: 'tool_result',
-            content: '<tool_use_error>Error: No such tool available: CronCreate.</tool_use_error>',
-            is_error: true,
-            tool_use_id: 'toolu_1'
-          }
-        ]
-      },
-      parent_tool_use_id: null,
-      session_id: SESSION_ID,
-      uuid: 'refused',
-      tool_use_result: 'Error: No such tool available: CronCreate.'
+  it('holds a one-shot cron until it is deleted, and never a recurring one', () => {
+    createCron()
+    expect(schedules.dueSoon(1798101028311)).toBe(false)
+    call('toolu_one', 'CronCreate', { cron: '50 10 * * *', prompt: 'once', recurring: false })
+    result('toolu_one', 'Scheduled one-shot task 82b5b9a0.', {
+      tool_use_result: { id: '82b5b9a0', recurring: false, nextFireAt: NOW }
     })
-    expect(stopSparesTasks()).toBe(true)
+    expect(schedules.dueSoon(NOW)).toBe(true)
+    call('toolu_list_old', 'CronList', {})
+    result('toolu_list_old', 'f197da52, 82b5b9a0', {
+      tool_use_result: {
+        jobs: [
+          { id: 'f197da52', recurring: true },
+          { id: '82b5b9a0', recurring: false }
+        ]
+      }
+    })
+    expect(schedules.dueSoon(NOW)).toBe(true)
+    call('toolu_2', 'CronList', {})
+    result('toolu_2', 'f197da52, 82b5b9a0', {
+      tool_use_result: {
+        jobs: [
+          { id: 'f197da52', recurring: true, nextFireAt: NOW },
+          { id: '82b5b9a0', nextFireAt: NOW }
+        ]
+      }
+    })
+    expect(schedules.dueSoon(NOW)).toBe(true)
+    call('toolu_3', 'CronDelete', { id: '82b5b9a0' })
+    result('toolu_3', 'Cancelled job 82b5b9a0.', { tool_use_result: { id: '82b5b9a0' } })
+    expect(schedules.dueSoon(NOW)).toBe(false)
+  })
+
+  it('may still fire at any distance until a one-shot or wakeup is overdue, deleted or ended', () => {
+    createCron()
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    call('toolu_2', 'CronDelete', { id: 'f197da52' })
+    result('toolu_2', 'Cancelled job f197da52.', { tool_use_result: { id: 'f197da52' } })
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+
+    wake(NOW)
+    expect(schedules.mayStillFire(NOW + 4 * MINUTE)).toBe(true)
+    expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(false)
+
+    call('toolu_one', 'CronCreate', { cron: '50 10 * * *', prompt: 'once', recurring: false })
+    result('toolu_one', 'Scheduled one-shot task 82b5b9a0.', {
+      tool_use_result: { id: '82b5b9a0', recurring: false, nextFireAt: NOW + 180 * MINUTE }
+    })
+    expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(true)
+    expect(schedules.mayStillFire(NOW + 185 * MINUTE)).toBe(false)
+    expect(schedules.any).toBe(true)
+    schedules.clear()
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+  })
+
+  it('may still fire in a resumed agent until it lists its schedules', () => {
+    schedules = new ClaudeLiveSchedules(true)
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    expect(schedules.any).toBe(false)
+    expect(schedules.dueSoon(NOW)).toBe(false)
+    wake(NOW)
+    expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(true)
+    call('toolu_list', 'CronList', {})
+    result('toolu_list', 'No scheduled jobs.', { tool_use_result: { jobs: [] } })
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(false)
   })
 })

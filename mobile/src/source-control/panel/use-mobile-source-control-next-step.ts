@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { projectPRCheckOwner } from '../../../../src/shared/github/checks/complete-pr-check-owner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { presentPrMerge } from '../review/pull-request/actions/pr-actions-state'
@@ -71,6 +72,7 @@ export function useMobileSourceControlNextStep({
 }: Params) {
   const t = useMobileTranslation()
   const { client, connState, status, createPrAction, primaryActionArgs, busyAction } = state
+  const { heldUpstreamStatus } = state
   const readyPr = prState.kind === 'ready' ? prState.data : null
   const provider = readyPr?.provider ?? 'github'
   const prNumber = readyPr?.pr.number ?? 0
@@ -114,11 +116,11 @@ export function useMobileSourceControlNextStep({
   const pr = useMemo(
     () =>
       readyPr
-        ? {
+        ? projectPRCheckOwner(readyPr.pr, {
             ...readyPr.pr,
             state: actions.resolveState(readyPr.pr.state),
             autoMergeEnabled: actions.resolveAutoMerge(readyPr.pr.autoMergeEnabled ?? false)
-          }
+          })
         : null,
     [actions, readyPr]
   )
@@ -133,7 +135,7 @@ export function useMobileSourceControlNextStep({
     })
     const next = resolveSourceControlNextStep({
       local: resolveSourceControlCommitAreaPrimaryActionDecision(
-        buildMobileSourceControlDecisionInputs({ ...primaryActionArgs, review })
+        buildMobileSourceControlDecisionInputs({ ...primaryActionArgs, heldUpstreamStatus, review })
       ),
       conflictOperation: status?.conflictOperation,
       hasUnresolvedConflicts: primaryActionArgs.hasUnresolvedConflicts,
@@ -150,6 +152,7 @@ export function useMobileSourceControlNextStep({
   }, [
     createPrAction.eligible,
     createPrAction.pushFirst,
+    heldUpstreamStatus,
     pr,
     prState.kind,
     primaryActionArgs,
@@ -182,6 +185,7 @@ export function useMobileSourceControlNextStep({
             prNumber: readyPr.pr.number,
             provider,
             baseRef: readyPr.pr.conflictSummary?.baseRef ?? readyPr.pr.baseRefName ?? null,
+            baseRemote: readyPr.pr.conflictSummary?.baseRemote,
             files: readyPr.pr.conflictSummary?.files ?? [],
             worktreeId
           })
@@ -205,7 +209,12 @@ export function useMobileSourceControlNextStep({
         provider,
         pr,
         prDetails: readyPr?.details ?? null,
-        createBlocked: reviewAbsent && createPrAction.visible && Boolean(createPrAction.hint),
+        checks: readyPr?.checks ?? null,
+        createBlocked:
+          status?.head !== '(initial)' &&
+          reviewAbsent &&
+          createPrAction.visible &&
+          Boolean(createPrAction.hint),
         agentName,
         t,
         busy: {

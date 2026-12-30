@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { claimItemIdentity } from '../../../shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { claimItemIdentity } from '#shared/window-ownership/window-claims'
 import {
   reconcileNewProjectWorkspacesSync,
   runMembershipReconcile

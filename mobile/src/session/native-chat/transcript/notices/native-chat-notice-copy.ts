@@ -7,22 +7,26 @@ export function nativeChatNoticeCopy(t: Translate) {
     compaction: t('chat.notice.compaction', 'Context compacted'),
     contextCleared: t('chat.notice.contextCleared', 'Context cleared'),
     forkedFrom: t('chat.notice.forkedFrom', 'Forked from'),
+    forkedFromSchedules: t(
+      'chat.notice.forkedFromSchedules',
+      'Scheduled tasks stayed with the original chat.'
+    ),
     plan: t('chat.notice.plan', 'Plan'),
     botCreated: t('chat.notice.botCreated', 'Bot created')
   }
 }
 
-/** "Context compacted", with the sizes the provider reported when it reported any. */
-export function nativeChatCompactionLabel(
+/** "Context compacted", and the sizes the provider reported when it reported any. */
+export function nativeChatCompactionWords(
   tokens: AgentSessionCompactionTokens,
   t: Translate
-): string {
+): { label: string; sizes?: string } {
   const label = tokens.idle
     ? t('chat.notice.idleCompaction', 'Context compacted while idle')
     : t('chat.notice.compaction', 'Context compacted')
   const sizes = nativeChatCompactionSizes(tokens)
   if (!sizes) {
-    return label
+    return { label }
   }
   const { values } = sizes
   const text =
@@ -31,7 +35,7 @@ export function nativeChatCompactionLabel(
       : sizes.copy === 'tokensBefore'
         ? t('chat.notice.compactionTokensBefore', 'from {{before}} tokens', values)
         : t('chat.notice.compactionTokensAfter', 'now {{after}} tokens', values)
-  return `${label} · ${text}`
+  return { label, sizes: text }
 }
 
 export function nativeChatHostStatusCopy(t: Translate) {
@@ -59,7 +63,7 @@ export function nativeChatHostStatusCopy(t: Translate) {
     ),
     'dsh-sandbox-kept': t(
       'chat.hostStatus.dshSandboxKept',
-      'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'
+      'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.'
     )
   }
 }

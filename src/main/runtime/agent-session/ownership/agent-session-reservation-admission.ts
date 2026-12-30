@@ -19,15 +19,16 @@ import {
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
   agentSessionExecutionLocationsEqual,
-  isAgentSessionLaunchEnv,
   isAgentSessionOptions,
   type AgentSessionExecutionLocation,
   type AgentSessionLaunchArgs,
-  type AgentSessionLaunchEnv,
   type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionLaunchArgs } from '../../../../shared/agent-session/lifecycle/records/agent-session-launch-args'
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  agentSessionProviderHandleRoot,
+  isCompatibleProviderHandleTransportMigration
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type {
   StructuredAgentId,
   AgentSessionProviderHandleLink
@@ -50,6 +51,7 @@ import {
 import { assertReservedTabUnheld } from '../records/agent-session-tab-table'
 
 export type AgentSessionReserveRequest = {
+  movedFrom?: AgentSessionRecord['movedFrom']
   forkedFrom?: AgentSessionRecord['forkedFrom']
   /** Host-resolved floating directory committed with the first owner reservation. */
   launchDirectory?: string
@@ -59,8 +61,6 @@ export type AgentSessionReserveRequest = {
   accountHome: AgentSessionAccountHome
   /** Arguments pinned on first reservation so owner replacement repeats the same launch. */
   launchArgs?: AgentSessionLaunchArgs
-  /** Current launch input validated here but never written to the durable record. */
-  launchEnv?: AgentSessionLaunchEnv
   /** Initial provider options persisted before the first process is acquired. */
   options?: Readonly<Record<string, string>>
   /** Saved catalog rows those options are admitted against; transient, never written. */
@@ -148,9 +148,6 @@ export function admitPendingAgentSessionReservationReplay(
 }
 
 export function validateAgentSessionReservationInput(request: AgentSessionReserveRequest): void {
-  if (request.launchEnv && !isAgentSessionLaunchEnv(request.launchEnv)) {
-    throw new Error('agent_session_launch_env_invalid')
-  }
   if (request.launchArgs && !isAgentSessionLaunchArgs(request.launchArgs)) {
     throw new Error('agent_session_launch_args_invalid')
   }
@@ -242,6 +239,8 @@ export function assertAdoptedConversationUnowned(
     const holdsSameConversation =
       !!head &&
       (agentSessionProviderHandleRoot(head.handle) === root ||
+        (isCompatibleProviderHandleTransportMigration(head.handle, adopted.handle) &&
+          head.handle.nativeId === adopted.handle.nativeId) ||
         // One id from two chat agents that open the same conversations (`opencode`, `opencode2`).
         (head.handle.transport === adopted.handle.transport &&
           head.handle.nativeId === adopted.handle.nativeId &&

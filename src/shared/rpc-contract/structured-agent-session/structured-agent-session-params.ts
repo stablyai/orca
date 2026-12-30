@@ -1,7 +1,12 @@
 import * as z from 'zod'
-import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
+import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
 import { CompactInstructions } from './structured-agent-session-message-params'
-import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
+import {
+  Identifier,
+  JournalCursor,
+  SessionId,
+  WorktreeIdentifier
+} from './structured-agent-session-identifiers'
 import {
   AGENT_SESSION_HISTORY_DIRECTIONS,
   AGENT_SESSION_HISTORY_MAX_LIMIT
@@ -42,6 +47,12 @@ export const CommandsParams = lazyZodSchema(() =>
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
+    tabPlacement: z
+      .strictObject({
+        groupId: Identifier('Invalid group id'),
+        bestEffort: z.literal(true).optional()
+      })
+      .optional(),
     navigation: z.literal('caller').optional()
   }).strict()
 )
@@ -60,6 +71,14 @@ export const BackgroundCommandParams = lazyZodSchema(() =>
         generation: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
       })
       .strict()
+  }).strict()
+)
+
+/** One workflow agent's own transcript; `revision` is the last read's, to skip an unchanged one. */
+export const WorkflowAgentTranscriptParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    agentId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    revision: z.string().max(64).optional()
   }).strict()
 )
 
@@ -86,7 +105,7 @@ export const ModelCatalogParams = lazyZodSchema(() =>
   z.strictObject({
     agent: StructuredAgent,
     sessionId: SessionId.optional(),
-    worktree: Identifier('Invalid worktree selector').optional(),
+    worktree: WorktreeIdentifier.optional(),
     waitForListing: z.boolean().optional(),
     // Read saved data without starting a listing; gate on saved-only capability because older hosts refuse unknown keys.
     savedOnly: z.boolean().optional(),
@@ -190,7 +209,7 @@ export const FindParams = lazyZodSchema(() =>
       anchor: z.number().int().nonnegative().optional(),
       index: z.number().int().nonnegative().optional(),
       firstOnly: z.literal(true).optional(),
-      foldSearchVariants: z.literal(true).optional()
+      foldSearchVariants: z.union([z.literal(true), z.literal('turkish-i')]).optional()
     })
     .strict()
 )

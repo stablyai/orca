@@ -1,5 +1,5 @@
-import type { BotChangeKind } from '../../../../src/shared/bots/bot-change-scope'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
+import type { BotChangeKind } from '../../../../src/shared/bots/core/bot-change-scope'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
   readBotComputerAnswers,
@@ -83,6 +83,10 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
     // A read that spans a reconnect mixes two connections' counts; it reads again on the newest one.
     if (hostConnectionEpoch(client) !== epoch) {
       throw new ReadCrossedReconnectError()
+    }
+    // Refused while the connection is down: not an answer. The last good read stands until the next connect.
+    if (client.getState() !== 'connected') {
+      throw new Error('Not connected: bots.home')
     }
     const groupsByKey = Object.fromEntries(rooms.filter((read) => read !== null))
     const accessRequests = Object.fromEntries(

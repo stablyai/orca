@@ -19,6 +19,7 @@ import {
   readAgentBrowserScreenshot
 } from '../observation/agent-browser-screenshot-arguments'
 import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
+import { browserCallLifetime } from '../../../runtime/rpc/callers/active-call'
 import { captureRemoteCliBrowserWorkBound } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
   throwIfSignalAborted,
@@ -77,7 +78,7 @@ export class AgentBrowserCaptureCommands {
         const wc = this.executor.requireTargetWebContents(target)
         try {
           return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
-            this.executor.browserManager.holdPaintForScreenshot(target.webContentsId)
+            this.executor.browserManager.paintHolds.holdPaintForScreenshot(target.webContentsId)
           )
         } catch (error) {
           throw new BrowserError('browser_error', (error as Error).message)
@@ -94,15 +95,20 @@ export class AgentBrowserCaptureCommands {
   ): Promise<BrowserEvalResult> {
     // Capture the host's scope before the queue can run this command elsewhere.
     const bound = captureRemoteCliBrowserWorkBound()
-    return this.executor.enqueueTargetedCommand(
+    const connection = browserCallLifetime()
+    return this.executor.enqueueTargetedCommand<BrowserEvalResult>(
       worktreeId,
       browserPageId,
       async (_sessionName, target) => {
         throwIfSignalAborted(signal)
         const wc = this.executor.requireTargetWebContents(target)
+        const terminate = (): void => {
+          void wc.debugger.sendCommand('Runtime.terminateExecution').catch(() => {})
+        }
         let releaseDebugger = (): void => {}
         try {
           releaseDebugger = acquireElectronDebugger(wc).release
+          connection?.addEventListener('abort', terminate, { once: true })
           // A caller leaving frees the page queue but does not terminate its script.
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Runtime.evaluate with returnByValue always answers this CDP shape; unchanged from before the bound.
           const { result, exceptionDetails } = (await waitForPromiseWithSignal(
@@ -112,7 +118,7 @@ export class AgentBrowserCaptureCommands {
                 returnByValue: true,
                 awaitPromise: true
               }),
-              () => void wc.debugger.sendCommand('Runtime.terminateExecution').catch(() => {})
+              terminate
             ),
             signal
           )) as {
@@ -133,14 +139,17 @@ export class AgentBrowserCaptureCommands {
               `Browser page ${target.browserPageId} changed while evaluating; retry the command`
             )
           }
+          const origin = redactKagiSessionToken(wc.getURL())
+          const { value } = result
+          if (value === undefined) {
+            return { result: result.description ?? '', origin }
+          }
+          // Keep the desktop text contract and send even large results only once.
           return {
             result:
-              result.value !== undefined
-                ? typeof result.value === 'object' && result.value !== null
-                  ? JSON.stringify(result.value)
-                  : String(result.value)
-                : (result.description ?? ''),
-            origin: redactKagiSessionToken(wc.getURL())
+              typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value),
+            origin,
+            resultEncoding: typeof value === 'string' ? 'string' : 'json'
           }
         } catch (error) {
           if (error instanceof BrowserError) {
@@ -156,10 +165,11 @@ export class AgentBrowserCaptureCommands {
             `Failed to evaluate in browser page ${target.browserPageId}: ${errorMessage(error)}`
           )
         } finally {
+          connection?.removeEventListener('abort', terminate)
           releaseDebugger()
         }
       },
-      { ensureSession: false }
+      { ensureSession: false, pageAction: true, signal }
     )
   }
 

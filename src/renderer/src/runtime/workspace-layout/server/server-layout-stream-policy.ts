@@ -11,11 +11,17 @@ import {
   LAYOUT_AUTOMATIC_RESTORE_CAPABILITY,
   LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY,
   LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY,
+  LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY,
   LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import {
+  runtimeStatusSubscriptionsFor,
+  type RuntimeStatuses,
+  type RuntimeStatusStore
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { getPairedDeviceIdsByEnvironment } from '../../../../../shared/workspace-view/workspace-creator-visibility'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
@@ -35,6 +41,16 @@ import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 
 export type WantedServerStream = {
   readonly identity: string
+}
+
+/** This desktop's own device id on a paired server, when known. */
+export function pairedDeviceIdOf(store: RuntimeStatusStore, environmentId: string): string | null {
+  return (
+    getPairedDeviceIdsByEnvironment(
+      store.getState().runtimeEnvironments ?? [],
+      runtimeStatusSubscriptionsFor(store).readStatuses()
+    ).get(environmentId) ?? null
+  )
 }
 
 /** Determine which paired servers want a layout stream (desktop main's pure-client fanout). */
@@ -154,6 +170,7 @@ export function createServerLayoutApplyRoute(options: {
     holdsEmptyGroups: capabilities.includes(LAYOUT_EMPTY_GROUPS_CAPABILITY),
     guardsDrawnGroupRatios: capabilities.includes(LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY),
     movesPanesToTabs: capabilities.includes(LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY),
+    movesTabsToWorkspaces: capabilities.includes(LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY),
     serverLayout: () => translator.serverLayout(worktreeId)
   }
 }

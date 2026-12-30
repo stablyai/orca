@@ -9,16 +9,22 @@ import {
   nativeChatKickoffEnded,
   nativeChatKickoffRefusal,
   type NativeChatFirstScreen
-} from '../../../../src/shared/bots/bot-first-screen'
-import { botSetupSteps, type BotSetupStepState } from '../../../../src/shared/bots/bot-setup-steps'
-import { firstLookRows, type FirstLookRow } from '../../../../src/shared/bots/bot-first-look'
-import { firstLookRowText } from '../../../../src/shared/bots/bot-first-look-words'
+} from '../../../../src/shared/bots/create/bot-first-screen'
+import {
+  botSetupSteps,
+  type BotSetupStepState
+} from '../../../../src/shared/bots/create/bot-setup-steps'
+import {
+  firstLookRows,
+  type FirstLookRow
+} from '../../../../src/shared/bots/look-around/bot-first-look'
+import { firstLookRowText } from '../../../../src/shared/bots/look-around/bot-first-look-words'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
 import { botAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
+import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import {
   LIST_LEADING_INSET,
@@ -81,7 +87,7 @@ function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Elemen
     case 'done':
       return <Check size={15} color={colors.textMuted} strokeWidth={2.2} />
     case 'running':
-      return <LoadingSpinner size={15} color={colors.textMuted} />
+      return <AgentWorkingSpinner size={15} />
     case 'stopped':
       return <X size={15} color={colors.textMuted} strokeWidth={2.2} />
   }

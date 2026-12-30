@@ -1,13 +1,13 @@
 /** A person's own request reconnects a host whose distro runs but whose server or bridge is down. */
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectCount
-} from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
-import { WslOrcadNotInstalledError } from '../orcad/wsl-orcad-connection-errors'
+import { WslOrcadNotInstalledError } from '../orcad/connection/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 
@@ -129,7 +129,8 @@ export class WslHostRequestedReconnects {
     }
     // The server is gone whatever the status shows, so time shown ready proves no stable run.
     this.readySince.delete(environmentId)
-    if (!(await this.isSameDistro(record))) {
+    // Checked before the distro id, whose read can run reg.exe.
+    if (!this.hasAttemptLeft(environmentId) || !(await this.isSameDistro(record))) {
       return false
     }
     // Read again: a Remove, Disconnect, switch-off or the user's own Connect may have landed meanwhile.
@@ -245,12 +246,15 @@ export class WslHostRequestedReconnects {
     this.refusedAt.set(environmentId, performance.now())
   }
 
+  private hasAttemptLeft(environmentId: string): boolean {
+    return (this.attempts.get(environmentId) ?? 0) < REQUESTED_RECONNECT_ATTEMPTS
+  }
+
   private takeAttempt(environmentId: string): boolean {
-    const used = this.attempts.get(environmentId) ?? 0
-    if (used >= REQUESTED_RECONNECT_ATTEMPTS) {
+    if (!this.hasAttemptLeft(environmentId)) {
       return false
     }
-    this.attempts.set(environmentId, used + 1)
+    this.attempts.set(environmentId, (this.attempts.get(environmentId) ?? 0) + 1)
     return true
   }
 

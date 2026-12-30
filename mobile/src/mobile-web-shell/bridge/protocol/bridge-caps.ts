@@ -37,6 +37,8 @@ export const BRIDGE_ROUTE_HREF_PATTERN = new RegExp(
   String.raw`^${ROUTE_PATH_SOURCE}(?:\?[^#\s]*)?$`
 )
 export const BRIDGE_MAX_ROUTE_HREF_CHARS = 2048
+// A deeper page stack is not reported, so it is not restored.
+export const BRIDGE_MAX_ROUTE_TRAIL_ENTRIES = 12
 
 // Allow only http/https provider links and mailto review links; arbitrary hosts remain valid, but other schemes exceed the external-link grant.
 export const BRIDGE_EXTERNAL_LINK_SCHEMES: readonly string[] = ['https:', 'http:', 'mailto:']
@@ -158,14 +160,15 @@ function inspectDocument(root: unknown): DocumentRefusal | null {
 }
 
 // Code-unit length bounds UTF-8 length in [raw.length, raw.length * 3], so short strings skip scanning entirely.
-export function isBridgeFrameWithinCap(raw: string): boolean {
-  if (raw.length > BRIDGE_MAX_MESSAGE_BYTES) {
+export function isBridgeFrameWithinCap(raw: string, overheadBytes = 0): boolean {
+  const maxBytes = BRIDGE_MAX_MESSAGE_BYTES - overheadBytes
+  if (raw.length > maxBytes) {
     return false
   }
-  if (raw.length * 3 <= BRIDGE_MAX_MESSAGE_BYTES) {
+  if (raw.length * 3 <= maxBytes) {
     return true
   }
-  return utf8ByteLength(raw) <= BRIDGE_MAX_MESSAGE_BYTES
+  return utf8ByteLength(raw) <= maxBytes
 }
 
 // Require an explicit direction because only page-to-shell frames receive document limits.

@@ -1,7 +1,7 @@
 // Files in a bot's home folder (SOUL.md, MEMORY.md, memory/), read on the bot's host as the desktop's
 // Settings reads them, and again with the route's reads; a failed re-read keeps what was showing.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BOT_MEMORY_ARCHIVE } from '../../../../src/shared/bots/bot-memory-archive'
+import { BOT_MEMORY_ARCHIVE } from '../../../../src/shared/bots/soul-memory/bot-memory-archive'
 import { isConfirmedFileNotFoundError } from '../../../../src/shared/file-write/file-write-disk-precondition'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { fileDirectoryRead } from '../../files/explorer/mobile-file-explorer-operations'
@@ -80,7 +80,14 @@ export function useBotHomeFile(
       }
     )
   }, [client, folderWorkspaceId, relativePath, key, routeReads, again])
-  const refresh = useCallback(() => setAgain((value) => value + 1), [])
+  const refresh = useCallback(() => {
+    if (client) {
+      setRead((current) =>
+        current.value.status === 'failed' ? { ...current, value: { status: 'loading' } } : current
+      )
+    }
+    setAgain((value) => value + 1)
+  }, [client])
   return { read: read.key === key ? read.value : { status: 'loading' }, refresh }
 }
 

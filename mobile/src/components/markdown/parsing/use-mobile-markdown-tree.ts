@@ -1,4 +1,4 @@
-import type { Root } from 'mdast'
+import type { EmphasisData, Root } from 'mdast'
 import { useMemo, useRef } from 'react'
 import { linkGitHubReferences } from '../../../../../src/shared/github/markdown/github-reference-links'
 import type { MobileMarkdownLinks } from '../links/mobile-markdown-links-context'
@@ -18,8 +18,15 @@ import {
   drawMobileMarkdownBotMentions,
   drawMobileMarkdownSlackMentions
 } from './mobile-markdown-mentions'
-import type { SlackPeople } from '../../../../../src/shared/connectors/slack-message-markup'
-import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
+import {
+  showSlackBold,
+  showSlackCodeEscapes
+} from '../../../../../src/shared/connectors/slack-message-markup'
+import {
+  showSlackMentionTokens,
+  type ChatPeople
+} from '../../../../../src/shared/connectors/slack-mention-tokens'
+import { replaceMdastEmojiShortcodes } from '../../../../../src/shared/markdown/chat-emoji-shortcodes'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -83,14 +90,20 @@ function writeSettledTree(key: string, root: Root, chars: number): void {
 }
 
 /** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; with
- *  `slackMentions`, a Slack message's drawn mentions; with `slackPeople`, Slack's mention tokens. */
+ *  `slackMentions`, a Slack message's mentions, code and bold; with `slackPeople`, Slack's mention
+ *  tokens. */
 export type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   /** The folder name relative paths resolve from. */
   fileLinkRootName?: string
   githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
-  slackPeople?: SlackPeople | null
+  slackPeople?: ChatPeople | null
+  emojiShortcodes?: boolean
+}
+
+function isStarredEmphasis(node: { type: string; data?: EmphasisData }): boolean {
+  return node.data?.starred === true
 }
 
 function mentionNode(value: string): { type: string; value: string } {
@@ -109,7 +122,8 @@ export function useMobileMarkdownTree(
     fileLinkRootName,
     githubRepo,
     slackMentions = false,
-    slackPeople = null
+    slackPeople = null,
+    emojiShortcodes = false
   }: MobileMarkdownTreeLinks,
   documentImages = false
 ): {
@@ -127,6 +141,8 @@ export function useMobileMarkdownTree(
       drawMobileMarkdownBotMentions(tree)
       if (slackMentions) {
         drawMobileMarkdownSlackMentions(tree)
+        showSlackCodeEscapes(tree)
+        showSlackBold(tree, isStarredEmphasis)
       } else if (slackPeople) {
         showSlackMentionTokens(tree, slackPeople, mentionNode)
       }
@@ -137,8 +153,11 @@ export function useMobileMarkdownTree(
       if (githubRepo) {
         linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
       }
+      if (emojiShortcodes) {
+        replaceMdastEmojiShortcodes(tree)
+      }
     },
-    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
+    [emojiShortcodes, fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

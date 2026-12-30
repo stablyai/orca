@@ -1,11 +1,6 @@
-import type {
-  RpcMethodName,
-  RpcParams
-} from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName, RpcParams } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcAnyMethodDeclaration } from '../core'
-import type { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
-
-type RegisteredMethod = (typeof ALL_RPC_METHODS)[number]
+import type { RegisteredRpcMethod } from '../methods/rpc-method-registry'
 
 // These schemas reach into src/main and have no shared catalog entry.
 type UncataloguedMethod = 'emulator.install' | 'orchestration.send' | 'orchestration.taskUpdate'
@@ -36,7 +31,7 @@ type MismatchedMethod<Method extends RpcAnyMethodDeclaration> =
 type AssertNever<T extends never> = T
 
 // Type-only gates belong in the node typecheck; runtime parsing is a separate contract.
-export type RpcParamsTypeParity = AssertNever<MismatchedMethod<RegisteredMethod>>
+export type RpcParamsTypeParity = AssertNever<MismatchedMethod<RegisteredRpcMethod>>
 export type RpcParamsUncataloguedMethods = AssertNever<
-  Exclude<UncataloguedMethod, Exclude<RegisteredMethod['name'], RpcMethodName>>
+  Exclude<UncataloguedMethod, Exclude<RegisteredRpcMethod['name'], RpcMethodName>>
 >

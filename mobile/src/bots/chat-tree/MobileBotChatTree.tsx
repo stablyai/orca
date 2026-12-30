@@ -16,7 +16,7 @@ import {
   chatFoldSummary,
   type BotChatTreeChat,
   type BotChatTreeWorker
-} from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   BOT_CHAT_TREE_FIRST_SHOWN,
   botChatIsOpen,
@@ -28,12 +28,12 @@ import {
   nextFinishedStep,
   type BotChatSearchHit,
   type BotChatTreeShown
-} from '../../../../src/shared/bots/bot-chat-tree-view'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-view'
 import { setBotChatFold, useBotChatFold } from './bot-chat-fold-store'
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
-} from '../../../../src/shared/bots/use-bot-chat-search'
+} from '../../../../src/shared/bots/chats/use-bot-chat-search'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from '../items/MobileBotItemRow'
@@ -60,7 +60,9 @@ export type BotChatTreeActions = {
 function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): string {
   const t = useMobileTranslation()
   if (chat.live === 'replying') {
-    return t('bots.chats.replying', 'Replying…')
+    return chat.waitsOnBackground
+      ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+      : t('bots.chats.replying', 'Replying…')
   }
   const place = botChatPlace(chat)
   if (chat.live === 'needs-you') {
@@ -165,7 +167,14 @@ const ChatGroup = memo(function ChatGroup({
             titleLines={2}
             subtitle={note?.line ?? (line || undefined)}
             leading={
-              underNewerRun ? null : <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+              underNewerRun ? null : (
+                <ChatBadgedIcon
+                  origin={chat.origin}
+                  live={chat.live}
+                  homeOf={chat.homeOf}
+                  waitsOnBackground={chat.waitsOnBackground}
+                />
+              )
             }
             emphasis="content"
             strong={chat.unread}

@@ -1,9 +1,11 @@
-import { getSshConnectionStore } from '../ipc/ssh/ssh'
-import { connectRegisteredSshTarget } from '../ssh/targets/ssh-target-registry'
+import {
+  connectRegisteredSshTarget,
+  getSshTargetRegistryStore
+} from '../ssh/targets/ssh-target-registry'
 import {
   disconnectRegisteredSshTarget,
   removeRegisteredSshTarget
-} from '../ipc/ssh/ssh-session-teardown'
+} from '../ssh/application/ssh-session-teardown'
 import type { EphemeralVmRecipeConnection } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
@@ -20,7 +22,7 @@ export function refreshRuntimeOwnedSshTarget(args: {
   runtimeId: string
   connection: Extract<EphemeralVmRecipeConnection, { type: 'ssh' }>
 }): SshTarget {
-  const store = getSshConnectionStore()
+  const store = getSshTargetRegistryStore()
   if (!store) {
     throw new Error('SSH handlers are not registered.')
   }
@@ -31,7 +33,7 @@ export async function connectRuntimeOwnedSshTarget(args: {
   runtimeId: string
   connection: Extract<EphemeralVmRecipeConnection, { type: 'ssh' }>
 }): Promise<RuntimeOwnedSshConnectionResult> {
-  const store = getSshConnectionStore()
+  const store = getSshTargetRegistryStore()
   if (!store) {
     throw new Error('SSH handlers are not registered.')
   }

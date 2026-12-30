@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { dispatchedBody } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
 import { acpDispatchPrompt } from './acp-prompt-content'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
@@ -68,11 +68,22 @@ it('links @file mentions in the person words only, not in prepended context bloc
   ).toEqual([])
 })
 
-it('trims prepended context merged ahead of the person words before linking mentions', async () => {
-  const { dir, recap, own } = await files()
-  const prefix = `[user] @"${recap}" why?\n\n`
-  const text = `hello @"${own}"`
-  expect(await linkedFiles(user(text), user(`${prefix}${text}`), dir)).toEqual([own])
+it('links adjacent file mentions in order and keeps a real comma-delimited name intact', async () => {
+  const { dir } = await files()
+  await writeFile(join(dir, 'notes.txt'), 'decoy')
+  await writeFile(join(dir, 'my @notes.txt here'), 'notes')
+  const list = user('Compare @recap.txt,@own.txt、@"my @notes.txt here"')
+  expect(await linkedFiles(list, list, dir)).toEqual(['recap.txt', 'own.txt', 'my @notes.txt here'])
+
+  await writeFile(join(dir, 'recap.txt,@own.txt'), 'one file')
+  await writeFile(join(dir, 'own.txt!'), 'punctuated')
+  const mixed = user('@own.txt!,@notes.txt,@recap.txt,@own.txt,@recap.txt')
+  expect(await linkedFiles(mixed, mixed, dir)).toEqual([
+    'own.txt!',
+    'notes.txt',
+    'recap.txt,@own.txt',
+    'recap.txt'
+  ])
 })
 
 it.each([

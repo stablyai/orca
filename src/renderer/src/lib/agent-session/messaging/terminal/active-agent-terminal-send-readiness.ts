@@ -1,8 +1,7 @@
-import type { RuntimeTerminalAgentStatus } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { ActiveAgentNotesSendFailureCode } from './active-agent-note-send-result'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import {
@@ -31,7 +30,7 @@ export async function getTerminalAgentSendReadiness(
   options: { allowLegacyFallback: boolean }
 ): Promise<TerminalAgentSendReadinessResult> {
   try {
-    const { agentStatus } = await callRuntimeRpc<{ agentStatus: RuntimeTerminalAgentStatus }>(
+    const { agentStatus } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.agentStatus',
       { terminal: terminalHandle },
@@ -45,7 +44,7 @@ export async function getTerminalAgentSendReadiness(
     }
     return { status: 'sendable', supportsGuardedSend: true }
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_84)) {
       if (!options.allowLegacyFallback) {
         // Immediate selected-target sends require agentStatus to rule out permission/action prompts on older hosts.
         return { status: 'status-unavailable', supportsGuardedSend: false }
@@ -69,7 +68,7 @@ async function getLegacyTerminalAgentSendStatus(
   terminalHandle: string
 ): Promise<TerminalAgentSendReadinessResult> {
   try {
-    const { isRunningAgent } = await callRuntimeRpc<{ isRunningAgent: boolean }>(
+    const { isRunningAgent } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.isRunningAgent',
       { terminal: terminalHandle },
