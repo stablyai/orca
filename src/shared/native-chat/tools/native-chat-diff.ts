@@ -206,7 +206,7 @@ function patchTextFromToolInput(
     const showsHeader = sectionStartLine < maxLines
     if (showsHeader) {
       const type = kind?.type ?? change.kind
-      const body = type === 'add' || type === 'delete' ? 'raw' : 'patch'
+      const body = change.diff.length > 0 && (type === 'add' || type === 'delete') ? 'raw' : 'patch'
       headerLineIndices.set(sectionStartLine, body).set(sectionStartLine + 1, body)
     }
     length += section.length + (sections.length > 0 ? 1 : 0)
@@ -300,19 +300,20 @@ export function diffFromText(
   )
   let markers = 0
   let raw = false
+  let hasRawContent = false
   const lines = bounded.lines.map((line, index): NativeChatDiffLine => {
     const section = headerLineIndices.get(index)
     if (section) {
       raw = section === 'raw'
       return { kind: 'meta', text: line }
     }
+    if (raw) {
+      hasRawContent = true
+      return { kind: 'context', text: line }
+    }
     const meta = metaIndices.has(index)
-    // Preserve preview availability while treating whole-file contents literally.
     if (!meta && (line.startsWith('+') || line.startsWith('-'))) {
       markers += 1
-    }
-    if (raw) {
-      return { kind: 'context', text: line }
     }
     if (meta || line.startsWith('@@') || line.startsWith('diff ') || line.startsWith('index ')) {
       return { kind: 'meta', text: line }
@@ -330,7 +331,7 @@ export function diffFromText(
     }
   })
   // Structured diffs can contain one change; otherwise require two markers to avoid coloring ordinary dash-led prose.
-  if (markers < (isStructuredDiff ? 1 : 2)) {
+  if (!hasRawContent && markers < (isStructuredDiff ? 1 : 2)) {
     return null
   }
   return bounded.truncated ? [...lines.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE] : lines
