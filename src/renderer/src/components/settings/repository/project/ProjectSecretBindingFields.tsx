@@ -37,6 +37,18 @@ type ProjectSecretBindingFieldsProps = {
   onRequestProviderSetup: (provider: 'aws' | 'onepassword') => void
 }
 
+type BitwardenFieldsProps = Pick<
+  ProjectSecretBindingFieldsProps,
+  | 'isCreate'
+  | 'primaryInput'
+  | 'primaryInputRef'
+  | 'onPrimaryInputChange'
+  | 'sessionKey'
+  | 'onSessionKeyChange'
+  | 'attempted'
+  | 'saving'
+>
+
 function BitwardenFields({
   isCreate,
   primaryInput,
@@ -46,7 +58,7 @@ function BitwardenFields({
   onSessionKeyChange,
   attempted,
   saving
-}: ProjectSecretBindingFieldsProps): React.JSX.Element {
+}: BitwardenFieldsProps): React.JSX.Element {
   const t = useTranslate()
   const itemError = useFieldError(
     attempted && !BITWARDEN_ITEM_ID_RE.test(primaryInput.trim())
@@ -100,29 +112,27 @@ function BitwardenFields({
   )
 }
 
-export function ProjectSecretBindingFields(
-  props: ProjectSecretBindingFieldsProps
-): React.JSX.Element {
-  const {
-    isCreate,
-    providerKind,
-    normalizedName,
-    connectors,
-    primaryInput,
-    primaryInputRef,
-    revealValue,
-    awsJsonKey,
-    awsRegion,
-    saving,
-    missing,
-    isWhitespaceOnly,
-    opReferenceValid,
-    onPrimaryInputChange,
-    onToggleReveal,
-    onAwsJsonKeyChange,
-    onAwsRegionChange,
-    onRequestProviderSetup
-  } = props
+export function ProjectSecretBindingFields({
+  isCreate,
+  providerKind,
+  normalizedName,
+  connectors,
+  primaryInput,
+  primaryInputRef,
+  revealValue,
+  awsJsonKey,
+  awsRegion,
+  saving,
+  missing,
+  isWhitespaceOnly,
+  opReferenceValid,
+  onPrimaryInputChange,
+  onToggleReveal,
+  onAwsJsonKeyChange,
+  onAwsRegionChange,
+  onRequestProviderSetup,
+  ...bitwarden
+}: ProjectSecretBindingFieldsProps): React.JSX.Element {
   const t = useTranslate()
   const awsConnected = connectors?.awsSecretsManager?.enabled === true
   const opConnected = connectors?.onepassword?.enabled === true
@@ -130,7 +140,16 @@ export function ProjectSecretBindingFields(
   const trimmedPrimary = primaryInput.trim()
 
   if (providerKind === 'bitwarden') {
-    return <BitwardenFields {...props} />
+    return (
+      <BitwardenFields
+        {...bitwarden}
+        isCreate={isCreate}
+        primaryInput={primaryInput}
+        primaryInputRef={primaryInputRef}
+        onPrimaryInputChange={onPrimaryInputChange}
+        saving={saving}
+      />
+    )
   }
 
   if (providerKind === 'host-vault') {
