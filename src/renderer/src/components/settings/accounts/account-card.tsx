@@ -1,4 +1,3 @@
-import { AccountRowMoreMenu } from './account-row-more-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
@@ -7,6 +6,7 @@ import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { returnFocusToCard } from './account-card-focus'
 import { PausedAccountBadge } from './paused-account-badge'
+import { joinAccountDetails } from './scope/accounts-pane-runtime'
 
 const TAG_VARIANTS = {
   runtime: 'accountRuntimeTag',
@@ -62,6 +62,7 @@ export function AccountCard({
   label,
   orderHandle,
   tags,
+  stateLabel,
   active = false,
   paused = false,
   editing = false,
@@ -81,6 +82,8 @@ export function AccountCard({
   label?: string
   orderHandle?: React.ReactNode
   tags?: React.ReactNode
+  /** The state shown in `tags`, for the details button's accessible name. */
+  stateLabel?: string
   active?: boolean
   paused?: boolean
   editing?: boolean
@@ -99,11 +102,6 @@ export function AccountCard({
   const identity = label ?? (typeof title === 'string' ? title : '')
   const currentText = t('accounts.directory.active', 'Active')
   const switchText = t('accounts.directory.switch', 'Switch')
-  const rowActions =
-    actions ??
-    (active && onSelect && !selectDisabled ? (
-      <AccountRowMoreMenu accountLabel={identity} reapply={{ disabled: !!selecting, onSelect }} />
-    ) : null)
   const name = (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <span
@@ -152,7 +150,19 @@ export function AccountCard({
                     size="inlineInherit"
                     data-account-card-primary=""
                     className="h-auto min-w-0 max-w-full justify-start justify-self-start align-top whitespace-normal text-left"
-                    aria-label={`${t('accounts.directory.details', 'Details')} · ${identity}`}
+                    aria-label={joinAccountDetails([
+                      t('accounts.directory.details', 'Details'),
+                      identity,
+                      active ? currentText : null,
+                      stateLabel,
+                      typeof attention === 'string' ? attention : null
+                    ])}
+                    // Enter that saved a rename can still be held when focus lands here.
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && event.repeat) {
+                        event.preventDefault()
+                      }
+                    }}
                   >
                     {name}
                   </Button>
@@ -235,10 +245,8 @@ export function AccountCard({
                 )}
               </Button>
             ) : null}
-            {rowActions}
-            {onSelect && !rowActions ? (
-              <span className="size-7 shrink-0" aria-hidden="true" />
-            ) : null}
+            {actions}
+            {onSelect && !actions ? <span className="size-7 shrink-0" aria-hidden="true" /> : null}
           </div>
         </div>
       </div>

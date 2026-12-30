@@ -1,7 +1,7 @@
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { LayoutRefusalCode } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutRefusalCode } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 
 type View = { layout: WorkspaceLayout; shown: LayoutClientVisibility }
 
@@ -34,13 +34,13 @@ export function hiddenRemoteLayoutReference(
   }
   const visit = (node: object, key: string): LayoutRefusalCode | undefined => {
     key = 'workspace' in node && typeof node.workspace === 'string' ? node.workspace : key
-    const groupKey =
+    const destination =
       'toWorkspace' in node && typeof node.toWorkspace === 'string' ? node.toWorkspace : key
     for (const [field, item] of Object.entries(node)) {
       if (
         ['groupId', 'toGroupId', 'besideGroupId', 'besideLastGroupId'].includes(field) &&
         typeof item === 'string' &&
-        viewOf(groupKey)?.shown.group?.(item) === false
+        viewOf(destination)?.shown.group?.(item) === false
       ) {
         return 'group_not_found'
       }
@@ -54,7 +54,8 @@ export function hiddenRemoteLayoutReference(
                   typeof pane === 'string' ? parsePaneKey(pane)?.tabId : undefined
                 )
               : []
-      if (ids.some((id) => typeof id === 'string' && hiddenTab(key, id))) {
+      const tabKey = field === 'afterTabId' ? destination : key
+      if (ids.some((id) => typeof id === 'string' && hiddenTab(tabKey, id))) {
         return 'tab_not_found'
       }
       if (

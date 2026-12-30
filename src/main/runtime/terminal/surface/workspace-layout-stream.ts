@@ -38,7 +38,6 @@ import type {
 import { OpenFilesDraftChangeTracker } from './open-files-draft-change-tracker'
 
 export type { WindowLayoutSubscriptionOptions } from './window-layout-subscription-pool'
-export { remoteSources } from './workspace-layout-stream-reconcile'
 
 /** Partitions written by an operation or task; null when unscoped. */
 export type LayoutOperationCommit = { hostIds: readonly WorkspaceSessionPartitionId[] | null }
@@ -93,13 +92,27 @@ export class WorkspaceLayoutStream {
     options?: { remote?: boolean; onInvalidated?: () => void }
   ): LayoutStreamSubscription {
     this.startAndFlush()
+    // A failed flush can invalidate the last peer and clear the projection.
+    if (!this.projecting || this.recheckAll) {
+      this.startAndFlush()
+    }
     if (options?.remote && this.remotePool.active) {
-      const sub = this.remotePool.subscribe(
-        listener,
-        () => this.seq,
-        () => this.stopIfEmpty(),
-        options.onInvalidated
-      )
+      let sub: LayoutStreamSubscription
+      try {
+        if (!this.projecting || this.recheckAll) {
+          throw new Error('Workspace layout is unavailable')
+        }
+        sub = this.remotePool.subscribe(
+          listener,
+          () => this.seq,
+          () => this.stopIfEmpty(),
+          options.onInvalidated
+        )
+      } catch (error) {
+        // A failed first projection leaves no watcher to keep the shown layouts current.
+        this.stopIfEmpty()
+        throw error
+      }
       this.watch()
       return sub
     }
@@ -119,11 +132,13 @@ export class WorkspaceLayoutStream {
 
   private startAndFlush(): void {
     if (!this.projecting) {
-      this.projecting = true
       this.projection.clear()
       this.shown.clear()
       this.remotePool.clear()
       this.openFilesTracker.seed(this.deps.store())
+      this.projecting = true
+      this.dirty = true
+    } else if (this.recheckAll) {
       this.dirty = true
     }
     this.flush()
@@ -160,8 +175,10 @@ export class WorkspaceLayoutStream {
   }
 
   invalidateRoutes = (keys?: Iterable<string>): void => this.projection.invalidateRoutes(keys)
-  invalidatePartitionExclusion = (hostId: WorkspaceSessionPartitionId): void =>
+  invalidatePartitionExclusion = (hostId: WorkspaceSessionPartitionId): void => {
+    this.projection.invalidateRoutes()
     this.markDirty(hostId)
+  }
   markLiveTitlesDirty(ref: string): void {
     if (this.projecting) {
       this.liveRefs.add(ref)

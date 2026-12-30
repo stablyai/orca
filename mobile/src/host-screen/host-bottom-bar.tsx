@@ -1,4 +1,4 @@
-import { Plus, SlidersHorizontal } from 'lucide-react-native'
+import { Plus, ListFilter } from 'lucide-react-native'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -41,7 +41,7 @@ export function HostBottomBar({
       bottomInset={insets.bottom}
       hidden={hidden}
       leading={{
-        icon: SlidersHorizontal,
+        icon: ListFilter,
         accessibilityLabel: workspaceOptionsAccessibilityLabel(t, activeFilterCount),
         onPress: () => state.setShowWorkspaceOptions(true),
         badge: activeFilterCount
@@ -51,7 +51,7 @@ export function HostBottomBar({
         connState === 'connected'
           ? {
               icon: Plus,
-              accessibilityLabel: t('hostScreen.hostBottomBar.newWorkspace', 'New workspace'),
+              accessibilityLabel: t('hostScreen.hostBottomBar.new', 'New'),
               onPress: actions.openNewWorktreeModal
             }
           : undefined

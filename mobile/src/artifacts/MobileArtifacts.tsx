@@ -1,6 +1,7 @@
 import { PanelsTopLeft, Files, FileText, RefreshCw, SearchX, X } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { SectionList, Keyboard, Modal, StyleSheet, View } from 'react-native'
+import { RefreshControl } from '../components/list/RefreshControl'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import {
@@ -13,6 +14,10 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useNow } from '../hooks/use-now'
 import type { HostProfile } from '../host-catalog/host-profile'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../src/shared/quick-open/quick-open-path-search'
 import { formatEventTime } from '../i18n/event-time-format'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -22,7 +27,7 @@ import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import type { MobileArtifact } from './artifact-list'
+import { foldArtifactSearchText, type MobileArtifact } from './artifact-list'
 import { ArtifactAvailabilityError, useArtifactLibrary } from './use-artifact-library'
 import type { ArtifactOffer } from './use-artifact-hosts'
 import { ArtifactViewer } from './ArtifactViewer'
@@ -97,6 +102,16 @@ export function MobileArtifacts({
   )
 }
 
+// Only mounted rows need to check expirations between day boundaries.
+const ArtifactClock = createContext(0)
+
+function artifactDayBoundaries(now: number) {
+  const day = new Date(now)
+  const today = day.setHours(0, 0, 0, 0)
+  const weekStart = day.setDate(day.getDate() - 7)
+  return { today, weekStart }
+}
+
 function ArtifactLibrary({
   visible,
   host,
@@ -116,6 +131,7 @@ function ArtifactLibrary({
   const { contentMaxWidth } = useResponsiveLayout()
   const [search, setSearch] = useState('')
   const { query, pages, refresh } = useArtifactLibrary(host.id, visible, isCurrent)
+  const { fetchNextPage } = query
   const unavailable = pages?.find((page) => page.status !== 'ok')?.status
   const items = useMemo(() => {
     const bySlug = new Map<string, MobileArtifact>()
@@ -131,32 +147,31 @@ function ArtifactLibrary({
     }
     return [...bySlug.values()].sort((a, b) => b.updated - a.updated)
   }, [pages])
-  const needle = search.trim().toLowerCase()
-  const today = new Date(now).setHours(0, 0, 0, 0)
+  const needle = search.trim()
+  const { today, weekStart } = artifactDayBoundaries(now)
   const groups = useMemo(() => {
     if (needle) {
-      const matches = items.filter((item) => item.searchText.includes(needle))
+      const composed = toComposedSearchQuery(foldArtifactSearchText(needle))
+      const matches = items.filter((item) => includesComposedSearchText(item.searchText, composed))
       return matches.length
         ? [{ key: 'results', title: t('artifacts.results', 'Search results'), data: matches }]
         : []
     }
-    const week = new Date(today)
-    week.setDate(week.getDate() - 7)
     const sections: { key: string; title: string; data: MobileArtifact[] }[] = [
       { key: 'today', title: t('artifacts.today', 'Today'), data: [] },
       { key: 'week', title: t('artifacts.week', 'Previous 7 days'), data: [] },
       { key: 'older', title: t('artifacts.older', 'Older'), data: [] }
     ]
     for (const item of items) {
-      const section = item.updated >= today ? 0 : item.updated >= week.getTime() ? 1 : 2
+      const section = item.updated >= today ? 0 : item.updated >= weekStart ? 1 : 2
       sections[section].data.push(item)
     }
     return sections.filter((section) => section.data.length > 0)
-  }, [items, needle, t, today])
+  }, [items, needle, t, today, weekStart])
   const retry = t('artifacts.retry', 'Try again')
   const failed = query.isError && !query.isFetchNextPageError
   return (
-    <>
+    <ArtifactClock.Provider value={now}>
       <NavBar
         grouped
         style={styles.header}
@@ -235,8 +250,7 @@ function ArtifactLibrary({
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
-          onRefresh={refresh}
-          refreshing={query.isRefetching}
+          refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={refresh} />}
           ListEmptyComponent={
             needle ? (
               <MobileStateView
@@ -270,7 +284,7 @@ function ArtifactLibrary({
                       ? t('artifacts.retryMore', 'Try loading more again')
                       : t('artifacts.more', 'Load more artifacts')
                 }
-                onPress={() => void query.fetchNextPage({ cancelRefetch: false })}
+                onPress={() => void fetchNextPage({ cancelRefetch: false })}
               />
             ) : undefined
           }
@@ -283,32 +297,31 @@ function ArtifactLibrary({
               ]}
             >
               {index > 0 && <View style={styles.separator} />}
-              <ArtifactRow item={item} now={now} onSelect={onSelect} />
+              <ArtifactRow item={item} onSelect={onSelect} />
             </View>
           )}
         />
       )}
-    </>
+    </ArtifactClock.Provider>
   )
 }
 
 function ArtifactRow({
   item,
-  now,
   onSelect
 }: {
   item: MobileArtifact
-  now: number
   onSelect: (item: MobileArtifact) => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const styles = useThemedStyles(libraryStyles)
   const locale = intlLocaleFor(useMobileUiLocale())
+  const now = useContext(ArtifactClock)
   const expired = Date.parse(item.artifact.expiresAt) <= now
   const markdown = item.artifact.sourceContentType === 'text/markdown'
   const Icon = markdown ? FileText : PanelsTopLeft
-  const date = formatEventTime(item.updated || Number.NaN, locale, now)
+  const date = expired ? '' : formatEventTime(item.updated || Number.NaN, locale, now)
   const title = item.title
   const subtitle = [
     markdown ? 'Markdown' : 'HTML',

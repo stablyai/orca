@@ -1,16 +1,16 @@
 import { hiddenRemoteLayoutReference } from './remote-layout-command-references'
-import { fileTabElsewhere } from '../../../shared/window-ownership/window-group-layout-moves'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import { openedTabElsewhere } from '#shared/window-ownership/window-group-layout-moves'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
-} from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+} from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { SplitWorkspaceLayoutDeps } from './runtime-split-workspace-layout'
 import type {
   WorkspaceLayout,
   WorkspaceLayoutModel
-} from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/workspace-layout-model'
 import type { WindowOwnershipState } from './window-ownership-state'
 
 /** Only synthetic groups that still return into the owner's strip are local to the host. */
@@ -57,11 +57,11 @@ export function remoteLayoutVisibility(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand,
   base: LayoutClientVisibility | undefined
-): LayoutClientVisibility | undefined {
-  if (!('workspace' in command) && command.type !== 'renameTabs') {
-    return base
-  }
+): LayoutClientVisibility {
   const resolve = (model?: WorkspaceLayoutModel): LayoutClientVisibility => {
+    if (!deps.ownership.groups.hasTabWindows()) {
+      return base ?? { tab: () => true }
+    }
     type View = { layout: WorkspaceLayout; shown: LayoutClientVisibility } | undefined
     const views = new Map<string, View>()
     const hiddenTabs = new Map<string, Set<string>>()
@@ -70,7 +70,8 @@ export function remoteLayoutVisibility(
         return views.get(key)
       }
       const view = deps.ownership.groups.remoteView(
-        deps.resolveWorkspace(key),
+        key,
+        deps.resolveWorkspace,
         model?.workspaces[key]
       )
       const result = view && {
@@ -90,12 +91,14 @@ export function remoteLayoutVisibility(
     return {
       ...base,
       tab: (tab) => (!destination || destination.shown.tab(tab)) && (base?.tab(tab) ?? true),
-      group: (id) => (!destination || destination.shown.group!(id)) && (base?.group?.(id) ?? true),
+      group: destination
+        ? (id) => destination.shown.group!(id) && (base?.group?.(id) ?? true)
+        : base?.group,
       validate: (current, result) => {
-        if (!result && current.type === 'openEditorTab') {
+        if (!result && (current.type === 'openEditorTab' || current.type === 'openRoomTab')) {
           const view = viewOf(current.workspace)
-          // A hidden existing editor must not be duplicated in its return strip.
-          if (view && fileTabElsewhere(view.layout, current, view.shown.tab)) {
+          // A hidden file or room must not be opened again in its return strip.
+          if (view && openedTabElsewhere(view.layout, current, view.shown.tab)) {
             return 'tab_not_found'
           }
         }

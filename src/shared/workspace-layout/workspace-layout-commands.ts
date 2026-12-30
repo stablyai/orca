@@ -45,6 +45,7 @@ import {
   setPaneRatios,
   splitPane
 } from './commands/workspace-layout-pane-commands'
+import { movePaneToTab } from './commands/workspace-layout-move-pane-to-tab'
 import { restartPane, sleep, startPane, wake } from './commands/workspace-layout-process-commands'
 import {
   closeTabs,
@@ -57,7 +58,7 @@ import { renameTab } from './commands/workspace-layout-tab-rename'
 import { moveTabToWorkspace } from './editor-tabs/workspace-layout-workspace-move'
 import { applyDefaultTabs } from './commands/workspace-layout-default-tabs'
 
-export const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
+const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
   'createTerminalTab',
   'openEditorTab',
   'openBrowserTab',
@@ -156,6 +157,8 @@ function applyCommand(
       return setPaneRatios(model, command)
     case 'movePane':
       return movePane(model, command)
+    case 'movePaneToTab':
+      return movePaneToTab(model, command, context)
     case 'equalizePanes':
       return equalizePanes(model, command)
     case 'movePaneToNewTab':
@@ -203,7 +206,7 @@ function applyCommand(
     case 'restartPane':
       return restartPane(model, command)
     case 'sleep':
-      return sleep(model, command)
+      return sleep(model, command, context)
     case 'wake':
       return wake(model, command)
   }

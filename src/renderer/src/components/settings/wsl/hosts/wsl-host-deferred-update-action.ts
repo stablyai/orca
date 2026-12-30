@@ -1,5 +1,8 @@
 import {
   isOrcadUncountedTerminalsDeferral,
+  orcadUpdateAnywayConfirmation,
+  orcadUpdateConsent,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
   ORCAD_UPDATE_TERMINALS_RUNNING_CODE
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
@@ -10,18 +13,14 @@ import {
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
-  managedServerOutcomeLabel,
-  uncountedForceUpdateMessage
-} from '../../runtime-environments/managed-servers/managed-server-copy'
+  forceUpdateMessage,
+  managedServerOutcomeLabel
+} from '@/runtime/hosts/updates/managed-server-copy'
 
-/**
- * The row's primary button for a deferred update. Counted terminals keep running across the
- * restart (the old server's stop leaves their daemon alone), and plain Update would defer again
- * while agents work, so that deferral offers an Update that passes them. Running chats defer
- * under another code, so they never get this button.
- */
+/** Only counted terminals can proceed directly. A legacy chat handoff needs confirmation. */
 export type WslHostDeferredUpdateAction =
   | 'update-keeping-terminals'
+  | 'confirm-legacy-chats'
   /** The server stopped and could not restart; plain Update defers again, so it opens the Update anyway confirm (#52171). */
   | 'repair-stopped-server'
   | 'update'
@@ -34,20 +33,16 @@ export function wslHostDeferredUpdateAction(
   if (!deferred || deferred.code === ORCAD_HOST_NEWER_DEFERRAL_CODE) {
     return null
   }
-  if (
-    deferred.incumbentStopped &&
-    deferred.forceable &&
-    deferred.incumbentVersion !== undefined &&
-    isOrcadUncountedTerminalsDeferral(deferred.code)
-  ) {
+  if (!deferred.forceable || deferred.incumbentVersion === undefined) {
+    return 'update'
+  }
+  if (deferred.code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
+    return 'confirm-legacy-chats'
+  }
+  if (deferred.incumbentStopped && isOrcadUncountedTerminalsDeferral(deferred.code)) {
     return 'repair-stopped-server'
   }
-  // Older mains omit the incumbent, and passing terminals is pinned to it. An uncounted chat
-  // census would only defer again, so it keeps plain Update.
-  return deferred.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE &&
-    deferred.forceable &&
-    deferred.incumbentVersion !== undefined &&
-    deferred.countedNoChats === true
+  return deferred.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE && deferred.countedNoChats === true
     ? 'update-keeping-terminals'
     : 'update'
 }
@@ -62,32 +57,27 @@ export function wslHostDeferredUpdateRequest(
   deferred: WslHostDeferredUpdate | null | undefined
 ): WslHostDeferredUpdateRequest | null {
   const action = wslHostDeferredUpdateAction(deferred)
-  // The stopped-server repair is confirmed first, so it has no direct request.
-  if (!action || !deferred || action === 'repair-stopped-server') {
+  if (!deferred || (action !== 'update' && action !== 'update-keeping-terminals')) {
     return null
   }
   return action === 'update-keeping-terminals'
     ? {
         intent: 'update',
-        pastLiveTerminals: { incumbentVersion: deferred.incumbentVersion ?? null }
+        pastLiveTerminals: orcadUpdateConsent(deferred.incumbentVersion ?? null, 'counted')
       }
     : { intent: 'update' }
 }
 
-/**
- * Update anyway's request, pinned to the deferred build. Over a stopped server it passes only
- * live terminals: the fresh census passes that only while the server is still stopped, and a
- * server alive again keeps its chat and in-process holds. Elsewhere it passes the uncounted census.
- */
+/** A stopped server may have started again since the prompt. Keep the counted checks in place. */
 export function wslHostUpdateAnywayRequest(
   deferred: WslHostDeferredUpdate
 ): Required<WslHostDeferredUpdateRequest> {
-  const incumbentVersion = deferred.incumbentVersion ?? null
+  const confirmation = deferred.incumbentStopped
+    ? 'counted'
+    : (orcadUpdateAnywayConfirmation({ ...deferred, outcome: 'deferred' }) ?? 'counted')
   return {
     intent: 'update',
-    pastLiveTerminals: deferred.incumbentStopped
-      ? { incumbentVersion }
-      : { incumbentVersion, uncounted: true }
+    pastLiveTerminals: orcadUpdateConsent(deferred.incumbentVersion ?? null, confirmation)
   }
 }
 
@@ -97,16 +87,21 @@ const ORCAD_UPDATE_STRANDS_LIVE_TERMINALS_CODE = 'orcad_update_strands_live_term
 /** The row's line for a deferred update; a stopped server is not an unreachable host (#52171). */
 export function wslHostDeferredUpdateLine(
   deferred: WslHostDeferredUpdate,
-  t: Translate = translate
+  t: Translate = translate,
+  confirming = false
 ): string {
   const version = t(
     'auto.components.settings.managedServers.row.deferredVersion',
     'Update to {{version}} deferred.',
     { version: deferred.candidateVersion }
   )
+  // The confirmation already shows the full warning.
+  if (confirming && deferred.code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
+    return version
+  }
   const why = deferred.incumbentStopped
     ? stoppedServerLine(deferred, t)
-    : managedServerOutcomeLabel({ outcome: 'deferred', code: deferred.code }, t)
+    : managedServerOutcomeLabel({ ...deferred, outcome: 'deferred' }, t)
   return `${version} ${why}`
 }
 
@@ -140,5 +135,5 @@ export function wslHostUpdateAnywayMessage(
         'auto.components.settings.wslHosts.stoppedServerConfirm',
         'Orca’s server on this host isn’t running, so nothing runs inside it. Updating starts the new server, and terminals in the kept terminal daemon keep running.'
       )
-    : uncountedForceUpdateMessage(t)
+    : forceUpdateMessage(t, wslHostUpdateAnywayRequest(deferred).pastLiveTerminals)
 }

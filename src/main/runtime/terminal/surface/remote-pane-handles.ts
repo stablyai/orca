@@ -5,7 +5,7 @@ import {
   formatOracleMismatch,
   LayoutCacheOracleError
 } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { projectLayoutGroups } from '../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
+import { projectLayoutGroups } from '#shared/workspace-layout/client-views/workspace-layout-group-projection'
 import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
   PublishedPane,

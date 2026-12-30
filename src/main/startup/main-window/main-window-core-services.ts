@@ -116,12 +116,14 @@ async function installMainWindowCoreServices(
           await import('../../providers/accounts/agent-auth-restart-preservation')
         await Promise.all([
           preserveAgentAuthBeforeRestart({ codexRuntimeHome, store }),
-          state.core.runtime?.bots.slackIcons.shownRecords.finalSave()
+          state.core.runtime?.parts.bots.records.slackIcons.shownRecords.finalSave()
         ])
       },
       onQuit: quitFromUserCommand,
       orcaAccount,
       rendererCheckpoint: state.core.rendererCheckpoint ?? undefined,
+      getPairedDevices: () => state.core.runtimeRpc?.getDeviceRegistry() ?? null,
+      pairedDevicesSettled: () => state.core.runtimeRpc?.pairedDevicesSettled() ?? false,
       getPluginService: () => state.core.pluginService,
       isPluginInitializationInFlight: () => Boolean(state.core.pendingPluginInitialization),
       ensurePluginsInitialized: state.core.ensurePluginsInitialized ?? undefined,

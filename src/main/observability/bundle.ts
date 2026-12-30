@@ -23,6 +23,7 @@ export type CollectBundleOptions = {
   readonly osRelease: string
   readonly orcaChannel: 'stable' | 'rc' | 'dev'
   readonly nativeHangRecord?: Record<string, unknown>
+  readonly relayHistoryRecord?: Record<string, unknown>
 }
 
 export type CollectedBundle = {
@@ -173,11 +174,11 @@ export function collectBundle(opts: CollectBundleOptions): CollectedBundle {
 
   const headerLine = JSON.stringify({ type: 'bundle-header', ...header })
   const headerBytes = Buffer.byteLength(`${headerLine}\n`)
-  const nativeLine = opts.nativeHangRecord
-    ? JSON.stringify(redactValue(opts.nativeHangRecord, 'server'))
-    : null
-  const nativeBytes = nativeLine ? Buffer.byteLength(nativeLine) + 1 : 0
-  if (headerBytes + nativeBytes > MAX_BUNDLE_BYTES) {
+  const fixedLines = [opts.nativeHangRecord, opts.relayHistoryRecord]
+    .filter((record) => record !== undefined)
+    .map((record) => JSON.stringify(redactValue(record, 'server')))
+  const fixedBytes = fixedLines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0)
+  if (headerBytes + fixedBytes > MAX_BUNDLE_BYTES) {
     throw new Error('Saved freeze report exceeds the diagnostic attachment size limit.')
   }
   const recordWindow = {
@@ -187,8 +188,10 @@ export function collectBundle(opts: CollectBundleOptions): CollectedBundle {
   }
 
   // Reserve daemon space so busy traces cannot crowd out OOM diagnostics.
-  const available = MAX_BUNDLE_BYTES - headerBytes - nativeBytes
-  const traceReservation = nativeLine ? Math.min(256 * 1024, Math.floor(available / 2)) : 0
+  const available = MAX_BUNDLE_BYTES - headerBytes - fixedBytes
+  const traceReservation = opts.nativeHangRecord
+    ? Math.min(256 * 1024, Math.floor(available / 2))
+    : 0
   // Collect up to the full cap, reserve the daemon floor, then return unused trace space.
   const daemonAll = opts.daemonLogFilePath
     ? collectNewestRecords(
@@ -207,9 +210,9 @@ export function collectBundle(opts: CollectBundleOptions): CollectedBundle {
     recordWindow
   )
   const daemon = takeNewestLines(daemonAll.lines, available - traces.bytes)
-  const lines = [headerLine, ...(nativeLine ? [nativeLine] : []), ...traces.lines, ...daemon.lines]
+  const lines = [headerLine, ...fixedLines, ...traces.lines, ...daemon.lines]
   const spanCount = traces.lines.length + daemon.lines.length
-  const currentBytes = headerBytes + nativeBytes + traces.bytes + daemon.bytes
+  const currentBytes = headerBytes + fixedBytes + traces.bytes + daemon.bytes
 
   const payload = `${lines.join('\n')}\n`
   return {

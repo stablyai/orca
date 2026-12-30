@@ -9,7 +9,7 @@ import { applyRenamesToSession } from '../pane-admission/pane-admission-renames'
 import { traced, type TerminalTopologyCommitContext } from '../terminal-topology-commit'
 import { keepFrozen } from './layout-command-commit'
 import { assignWorkspaceSessionPartition } from '../pane-ownership/terminal-topology-membership'
-import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 
 /** Publish routed tab renames in one frame and return per-tab refusals. */
 export function applyLayoutRenames(

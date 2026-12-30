@@ -17,6 +17,15 @@ async function linkRegularFile(source: string, target: string): Promise<void> {
   await linkLooseFile(source, target)
 }
 
+export function excludesLooseFiles(entries: readonly { name: string }[]): boolean {
+  const names = new Set(entries.map((entry) => entry.name.toLowerCase()))
+  return (
+    names.has('.git') ||
+    names.has('.orca-task-folder.json') ||
+    (names.has('head') && names.has('refs') && names.has('objects'))
+  )
+}
+
 // Collect before linking so a large dependency tree is skipped as a unit.
 async function looseFiles(root: string, taskRoot: string): Promise<string[]> {
   if (isCanonicalPathContained(taskRoot, root) || isCanonicalPathContained(root, taskRoot)) {
@@ -34,12 +43,7 @@ async function looseFiles(root: string, taskRoot: string): Promise<string[]> {
     if (remaining < 0) {
       return []
     }
-    const names = new Set(entries.map((entry) => entry.name.toLowerCase()))
-    if (
-      names.has('.git') ||
-      names.has('.orca-task-folder.json') ||
-      (names.has('head') && names.has('refs') && names.has('objects'))
-    ) {
+    if (excludesLooseFiles(entries)) {
       continue
     }
     for (const entry of entries) {
@@ -58,7 +62,7 @@ export async function linkLooseFiles(
   sourceRoot: string,
   taskRoot: string,
   memberPaths: Set<string>
-): Promise<string[]> {
+): Promise<{ linkedRootEntries: string[]; failure?: 'cross-device' | 'other' }> {
   const taskPath = await fs.realpath(taskRoot)
   const sourcePath = await fs.realpath(sourceRoot)
   const parents = new Set<string>()
@@ -69,7 +73,78 @@ export async function linkLooseFiles(
       parent = path.posix.dirname(parent)
     }
   }
-  const linked: string[] = []
+  const linkedRootEntries: string[] = []
+  const crossDriveDirs = new Set<string>()
+  let failure: 'cross-device' | 'other' | undefined
+  function recordFailure(error: unknown, sourceDir: string): void {
+    if (
+      process.platform === 'win32' &&
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'EXDEV'
+    ) {
+      // Hardlinks cannot cross volumes. Retry only in a different directory.
+      crossDriveDirs.add(sourceDir)
+      failure = 'cross-device'
+    } else {
+      failure ??= 'other'
+    }
+  }
+
+  async function linkDirectory(source: string, target: string): Promise<void> {
+    const files = await looseFiles(source, taskPath)
+    if (!files.length) {
+      return
+    }
+    // Real directories keep deletes and new files local to the task.
+    const created = new Map<string, { dev: bigint; ino: bigint }>()
+    async function create(dir: string): Promise<void> {
+      await fs.mkdir(dir)
+      const { dev, ino } = await fs.lstat(dir, { bigint: true })
+      created.set(dir, { dev, ino })
+    }
+    await create(target)
+    let incomplete = false
+    for (const file of files) {
+      const sourceDir = path.dirname(file)
+      if (crossDriveDirs.has(sourceDir)) {
+        continue
+      }
+      const relative = path.relative(sourcePath, file)
+      const dest = path.join(taskPath, relative)
+      try {
+        const dirs: string[] = []
+        for (let dir = path.dirname(dest); !created.has(dir); dir = path.dirname(dir)) {
+          dirs.push(dir)
+        }
+        for (const dir of dirs.toReversed()) {
+          await create(dir)
+        }
+        await linkRegularFile(file, dest)
+        linkedRootEntries.push(relative.split(path.sep).join('/'))
+      } catch (error) {
+        incomplete = true
+        recordFailure(error, sourceDir)
+      }
+    }
+    if (!incomplete) {
+      return
+    }
+    // Keep replacements and any concurrent writes when pruning empty directories.
+    for (const [dir, identity] of [...created].toReversed()) {
+      const stat = await fs.lstat(dir, { bigint: true }).catch(() => null)
+      if (
+        stat?.isDirectory() &&
+        stat.ino !== 0n &&
+        stat.ino === identity.ino &&
+        stat.dev === identity.dev &&
+        (await fs.realpath(dir).catch(() => null)) === dir
+      ) {
+        await fs.rmdir(dir).catch(() => undefined)
+      }
+    }
+  }
+
   async function visit(relativeDir: string): Promise<void> {
     const sourceDir = path.join(sourcePath, relativeDir)
     if (!(await realDirectory(sourceDir).catch(() => false))) {
@@ -97,37 +172,17 @@ export async function linkLooseFiles(
         continue
       }
       try {
-        if (entry.isFile()) {
+        if (entry.isFile() && !crossDriveDirs.has(sourceDir)) {
           await linkRegularFile(source, target)
-          linked.push(relativePath)
+          linkedRootEntries.push(relativePath)
         } else if (entry.isDirectory() && !(await fs.lstat(target).catch(() => null))) {
-          const files = await looseFiles(source, taskPath)
-          if (!files.length) {
-            continue
-          }
-          // Real directories keep deletes and new files local to the task.
-          await fs.mkdir(target)
-          const created = new Set([target])
-          for (const file of files) {
-            const relative = path.relative(sourcePath, file)
-            const dest = path.join(taskPath, relative)
-            const dirs: string[] = []
-            for (let dir = path.dirname(dest); !created.has(dir); dir = path.dirname(dir)) {
-              dirs.push(dir)
-            }
-            for (const dir of dirs.toReversed()) {
-              await fs.mkdir(dir)
-              created.add(dir)
-            }
-            await linkRegularFile(file, dest)
-            linked.push(relative.split(path.sep).join('/'))
-          }
+          await linkDirectory(source, target)
         }
-      } catch {
-        // Loose files are optional and must never replace a checkout.
+      } catch (error) {
+        recordFailure(error, sourceDir)
       }
     }
   }
   await visit('')
-  return linked
+  return { linkedRootEntries, failure }
 }

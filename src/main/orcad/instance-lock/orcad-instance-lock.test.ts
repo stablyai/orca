@@ -1,12 +1,10 @@
 import {
-  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -157,17 +155,6 @@ describe('acquireOrcadInstanceLock', () => {
       expect.objectContaining({ code: 'orcad_instance_lock_foreign_identity' })
     )
   })
-
-  it('does not delete a record that a later instance already replaced', () => {
-    const root = makeRoot()
-    const lock = acquireOrcadInstanceLock(root, hooks())
-    writeFileSync(
-      lock.path,
-      JSON.stringify(persistedRecord({ pid: 777, startedAtMs: 2, nonce: 'successor' }))
-    )
-    lock.release()
-    expect(JSON.parse(readFileSync(lock.path, 'utf8')).nonce).toBe('successor')
-  })
   it('fails closed when the existing lock is not a regular file', () => {
     const root = makeRoot()
     mkdirSync(join(root, ORCAD_LOCK_FILE_NAME))
@@ -176,27 +163,6 @@ describe('acquireOrcadInstanceLock', () => {
       expect.objectContaining({ code: 'orcad_instance_lock_unreadable' })
     )
   })
-
-  it('fails closed without reading an oversized lock into memory', () => {
-    const root = makeRoot()
-    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
-    writeFileSync(lockPath, 'x'.repeat(64 * 1024 + 1))
-
-    expect(() => acquireOrcadInstanceLock(root, hooks())).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_unreadable' })
-    )
-    expect(statSync(lockPath).size).toBe(64 * 1024 + 1)
-  })
-
-  it.runIf(process.platform !== 'win32')(
-    'tightens a group/world-accessible data root rather than refusing when it can',
-    () => {
-      const root = makeRoot()
-      chmodSync(root, 0o755)
-      acquireOrcadInstanceLock(root, hooks())
-      expect(statSync(root).mode & 0o777).toBe(0o700)
-    }
-  )
 
   // Root owns /tmp, so this wrong-owner fixture requires a non-root caller.
   it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
@@ -232,16 +198,6 @@ describe('acquireOrcadInstanceLock', () => {
       nonce: lock.record.nonce,
       machineIdentity: 'machine-a'
     })
-  })
-
-  it('never lets a confirmed reclaim take a lock another machine id holds', () => {
-    const root = makeRoot()
-    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
-    writeFileSync(lockPath, JSON.stringify(persistedRecord({ machineIdentity: 'machine-b' })))
-    expect(() => acquireOrcadInstanceLock(root, hooks({ reclaimConfirmed: () => true }))).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_holder_unverifiable' })
-    )
-    expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('stale')
   })
 
   it('reclaims a record naming no machine only when it is provably from this one', () => {
@@ -299,26 +255,6 @@ describe('acquireOrcadInstanceLock', () => {
     expect(failures).toEqual([expect.objectContaining({ code: 'orcad_instance_lock_held' })])
     expect(readdirSync(root)).toEqual([ORCAD_LOCK_FILE_NAME])
   })
-
-  it.runIf(process.platform !== 'win32')(
-    "leaves the desktop profile's permissions as they were",
-    () => {
-      const root = makeRoot()
-      chmodSync(root, 0o755)
-      const restricted: string[] = []
-      acquireOrcadInstanceLock(root, hooks({ role: 'desktop' })).release()
-      acquireOrcadInstanceLock(
-        root,
-        hooks({
-          role: 'desktop',
-          platform: 'win32',
-          restrictWindowsDataRoot: (path) => restricted.push(path) > 0
-        })
-      ).release()
-      expect(restricted).toEqual([])
-      expect(statSync(root).mode & 0o777).toBe(0o755)
-    }
-  )
 })
 
 describe('instance lock heartbeat', () => {

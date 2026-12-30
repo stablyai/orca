@@ -15,7 +15,7 @@ import { loadSlicedLayout, slicedRecords } from './layout-command-slice'
 import { replacedWorkspaces, touchedRecords } from './pane-admission-change'
 import { runWithSlicedOracle, shouldStartSlicedOracle } from './sliced-command-load-oracle'
 import type { PaneLayoutChange } from './terminal-pane-admission'
-import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 
 const RENAME_CONTEXT = { mintId: randomUUID, mintLeafId: randomUUID, now: Date.now }
 

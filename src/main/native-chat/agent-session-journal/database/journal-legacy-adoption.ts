@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   insertJournalLegacyClaims,
   journalLegacyClaimsFingerprint,

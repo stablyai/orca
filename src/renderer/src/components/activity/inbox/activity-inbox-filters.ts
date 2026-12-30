@@ -1,15 +1,19 @@
 // Pure status and search filters for the Activity inbox toolbar.
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
-import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
+import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
-import { activityThreadStatusId } from '../threads/activity-thread-presentation'
+import {
+  activityThreadPlainMessagePreview,
+  activityThreadStatusId
+} from '../threads/activity-thread-presentation'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 
 export type { ActivityInboxStatusFilter }
 
@@ -17,18 +21,18 @@ export function filterActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],
   {
     unreadsOnly,
-    keptWhileUnreadsOnly,
+    openedKey,
     statusFilter,
     searchQuery
   }: {
     unreadsOnly: boolean
-    keptWhileUnreadsOnly: ReadonlySet<string>
+    openedKey: string | null
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
   }
 ): ActivityInboxEntry[] {
   return entries.filter((entry) => {
-    if (unreadsOnly && !isListedUnderUnreads(entry, keptWhileUnreadsOnly)) {
+    if (unreadsOnly && !isListedUnderUnreads(entry, openedKey)) {
       return false
     }
     return (
@@ -38,11 +42,9 @@ export function filterActivityInboxEntries(
   })
 }
 
-export function isListedUnderUnreads(
-  entry: ActivityInboxEntry,
-  keptWhileUnreadsOnly: ReadonlySet<string>
-): boolean {
-  return (!entry.gone && needsActivityInboxAttention(entry)) || keptWhileUnreadsOnly.has(entry.key)
+/** The opened row stays, read or not, until another opens. */
+export function isListedUnderUnreads(entry: ActivityInboxEntry, openedKey: string | null): boolean {
+  return (!entry.gone && needsActivityInboxAttention(entry)) || entry.key === openedKey
 }
 
 export function matchesActivityInboxStatusFilter(
@@ -74,18 +76,25 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
   switch (entry.kind) {
     case 'agent': {
       const { thread, bot } = entry
-      return includesQuery(searchQuery, [
-        bot?.name,
-        thread.paneTitle,
-        thread.tab.title,
-        thread.responsePreview,
-        thread.currentAgentEntry?.prompt,
-        thread.currentAgentEntry?.lastAssistantMessage,
-        thread.latestEvent?.entry.prompt,
-        thread.latestEvent?.entry.lastAssistantMessage,
-        thread.worktree.displayName,
-        thread.worktree.branch
-      ])
+      return (
+        includesQuery(searchQuery, [
+          bot?.name,
+          thread.paneTitle,
+          thread.tab.title,
+          thread.responsePreview,
+          thread.currentAgentEntry?.prompt,
+          agentShownMessage(thread.currentAgentEntry?.lastAssistantMessage),
+          thread.latestEvent?.entry.prompt,
+          agentShownMessage(thread.latestEvent?.entry.lastAssistantMessage),
+          thread.repo?.displayName,
+          thread.worktree.displayName,
+          thread.worktree.branch
+        ]) ||
+        includesComposedSearchText(
+          activityThreadPlainMessagePreview(thread).toLowerCase(),
+          searchQuery
+        )
+      )
     }
     case 'item': {
       const { bot, item } = entry

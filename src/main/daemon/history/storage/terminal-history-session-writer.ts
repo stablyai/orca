@@ -9,11 +9,18 @@ import {
 } from './terminal-history-log'
 import {
   readTerminalHistoryMetaFromDirAsync,
-  updateTerminalHistoryProbedCwd
+  updateTerminalHistoryProbedCwd,
+  replaceTerminalHistoryMetaAsync,
+  type SessionMeta
 } from './terminal-history-metadata'
 import { clearTerminalHistoryRecoveryProtectionAsync } from './terminal-history-recovery-quarantine'
+import {
+  copyDamagedTerminalHistoryAside,
+  type DamagedTerminalHistory
+} from './terminal-history-damaged-files'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
+import { readTerminalHistoryJsonAsync } from './terminal-history-file-reader'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-limits'
 import { serializeTerminalCheckpointWithinLimit } from '../restoration/terminal-checkpoint-serializer'
 import {
@@ -24,6 +31,8 @@ import { tightenTerminalHistorySessionDirMode } from './terminal-history-session
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
+// Leaves room for later batches, so compaction can fold the log while it still holds every drained record.
+const LOG_CHECKPOINT_DUE_BYTES = LOG_MAX_BYTES / 2
 
 export class TerminalHistorySessionWriter {
   readonly checkpointPath: string
@@ -36,7 +45,8 @@ export class TerminalHistorySessionWriter {
   constructor(
     readonly dir: string,
     fresh: boolean,
-    private readonly checkpointMaxBytes = TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES
+    private readonly checkpointMaxBytes = TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES,
+    private damaged: DamagedTerminalHistory | null = null
   ) {
     this.checkpointPath = join(dir, 'checkpoint.json')
     this.logPath = join(dir, 'output.log')
@@ -46,10 +56,18 @@ export class TerminalHistorySessionWriter {
     tightenTerminalHistorySessionDirMode(dir)
   }
 
+  /** The old files are still the tab's history, so an exit must not mark them ended. */
+  get keepsDamagedFiles(): boolean {
+    return this.damaged !== null
+  }
+
   async appendIncrements(
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'needs-checkpoint'> {
+  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
+    if (this.damaged) {
+      return 'needs-checkpoint'
+    }
     await this.resolveLogState()
     const batch = encodeLogBatch(seq, records)
     const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
@@ -64,16 +82,17 @@ export class TerminalHistorySessionWriter {
     }
     await fsPromises.appendFile(this.logPath, batch, { mode: PRIVATE_FILE_MODE })
     this.logBytes = (this.logBytes ?? LOG_HEADER_BYTES) + batch.length
-    return 'ok'
+    return this.logBytes > LOG_CHECKPOINT_DUE_BYTES ? 'checkpoint-due' : 'ok'
   }
 
   async checkpoint(
     snapshot: TerminalSnapshot,
     opts?: { pendingOutputSeq?: number }
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
-    const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
-    // Preserve probed or metadata cwd until the shell sends OSC 7.
-    const effectiveCwd = snapshot.cwd ?? meta?.lastProbedCwd ?? meta?.cwd ?? null
+    // Damaged metadata can be any size, and this save replaces it.
+    const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
+    // Keep the last known cwd until the shell sends OSC 7.
+    const effectiveCwd = snapshot.cwd ?? (await this.lastKnownCwd(meta))
     await this.resolveLogState()
     const generation = (this.logGeneration ?? 0) + 1
     let data: string
@@ -96,31 +115,59 @@ export class TerminalHistorySessionWriter {
         error: error instanceof Error ? error : new Error(String(error))
       }
     }
-    const tmpPath = `${this.checkpointPath}.tmp`
-    // Create temporary files privately before publishing the checkpoint.
-    await fsPromises.writeFile(tmpPath, data, { mode: PRIVATE_FILE_MODE })
-    // Creation mode does not tighten a temporary file left by an earlier crash.
-    await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
-    // A transient AV lock here would otherwise disable the session's history until it exits.
-    await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath)
+    await this.publishCheckpoint(data)
     await fsPromises.writeFile(this.logPath, encodeLogHeader(generation), {
       mode: PRIVATE_FILE_MODE
     })
     this.logGeneration = generation
     this.logBytes = LOG_HEADER_BYTES
     this.lastRecordedCwd = effectiveCwd
-    if (meta?.lastProbedCwd !== undefined) {
+    if (meta?.lastProbedCwd !== undefined || meta?.movedFolders !== undefined) {
       await updateTerminalHistoryProbedCwd(this.dir, null)
+    }
+    if (this.damaged) {
+      await replaceTerminalHistoryMetaAsync(this.dir, this.damaged.meta)
+      await fsPromises.rm(join(this.dir, 'scrollback.bin'), { force: true })
+      this.damaged = null
     }
     await clearTerminalHistoryRecoveryProtectionAsync(this.dir)
     return { result: 'committed' }
   }
 
+  /** The rename is the one step that replaces the old text; anything failing before it changes nothing. */
+  private async publishCheckpoint(data: string): Promise<void> {
+    const tmpPath = `${this.checkpointPath}.tmp`
+    let copiesDir: string | null = null
+    try {
+      // Create temporary files privately before publishing the checkpoint.
+      await fsPromises.writeFile(tmpPath, data, { mode: PRIVATE_FILE_MODE })
+      // Creation mode does not tighten a temporary file left by an earlier crash.
+      await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
+      if (this.damaged) {
+        copiesDir = await copyDamagedTerminalHistoryAside(this.damaged, this.dir)
+      }
+      // A transient AV lock here would otherwise disable the session's history until it exits.
+      await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath)
+    } catch (error) {
+      if (this.damaged) {
+        // A partial file or unneeded copies would keep a full disk full.
+        await fsPromises.rm(tmpPath, { force: true }).catch(() => {})
+        if (copiesDir) {
+          await fsPromises.rm(copiesDir, { recursive: true, force: true }).catch(() => {})
+        }
+      }
+      throw error
+    }
+  }
+
   async recordProbedCwd(cwd: string): Promise<void> {
+    if (this.damaged) {
+      return
+    }
     if (this.lastRecordedCwd === null) {
       const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
       if (this.lastRecordedCwd === null) {
-        this.lastRecordedCwd = meta?.lastProbedCwd ?? meta?.cwd ?? null
+        this.lastRecordedCwd = await this.lastKnownCwd(meta)
       }
     }
     if (cwd === this.lastRecordedCwd) {
@@ -128,6 +175,16 @@ export class TerminalHistorySessionWriter {
     }
     await updateTerminalHistoryProbedCwd(this.dir, cwd)
     this.lastRecordedCwd = cwd
+  }
+
+  private async lastKnownCwd(meta: SessionMeta | null): Promise<string | null> {
+    return (
+      meta?.lastProbedCwd ??
+      this.lastRecordedCwd ??
+      (await this.readCheckpointFields()).cwd ??
+      meta?.cwd ??
+      null
+    )
   }
 
   // Warm writers must extend the existing generation without clobbering its log.
@@ -171,15 +228,20 @@ export class TerminalHistorySessionWriter {
       return
     }
     this.logBytes = 0
-    this.logGeneration = (await this.readCheckpointGenerationAsync()) ?? 0
+    this.logGeneration = (await this.readCheckpointFields()).generation ?? 0
   }
 
-  private async readCheckpointGenerationAsync(): Promise<number | null> {
+  private async readCheckpointFields(): Promise<{ generation?: number; cwd?: string }> {
     try {
-      const checkpoint = JSON.parse(await fsPromises.readFile(this.checkpointPath, 'utf-8'))
-      return typeof checkpoint.generation === 'number' ? checkpoint.generation : null
+      const { generation, cwd } = await readTerminalHistoryJsonAsync<
+        Partial<Record<'generation' | 'cwd', unknown>>
+      >(this.checkpointPath, TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES)
+      return {
+        ...(typeof generation === 'number' ? { generation } : {}),
+        ...(typeof cwd === 'string' ? { cwd } : {})
+      }
     } catch {
-      return null
+      return {}
     }
   }
 }

@@ -1,5 +1,9 @@
-import { orchestrationProjectionFacts } from '../crew/orchestration-projection-facts'
-import type { OrchestrationDb } from '../db/orchestration-db'
+import {
+  orchestrationProjectionFacts,
+  type OrchestrationProjectionSource
+} from '../crew/orchestration-projection-facts'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
+import type { TerminalRecordsPart } from '../../terminal/records/terminal-records-part'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { conversationRecordReader } from './session-lineage/structured-session-lineage'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -9,23 +13,27 @@ import {
   type RuntimeAgentOrchestrationDependencies
 } from '../crew/runtime-agent-orchestration-projection'
 import { createOrchestrationProjectionScope } from '../crew/runtime-agent-orchestration-scope'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import {
   mintAgentStatusFleetEvidence,
   type AgentStatusRuntimeEnrichment,
   type ObservedAgentStatusPaneIdentity
-} from '../../../ipc/agent-hooks/agent-status-ipc-boundary'
+} from '../../../agent-hooks/observations/agent-status-ipc-boundary'
 
-/** Hook rows plus registry identity lookups and the identity observed when each row arrived. */
-export type FleetAgentStatusSnapshotSource = AgentStatusRuntimeEnrichment & {
+/** Which terminal a pane's row belongs to, and which process runs in it. */
+export type TerminalStatusReads = Pick<PaneAgentsPart, 'getAgentStatusTerminalHandleForPaneKey'> &
+  Pick<TerminalRecordsPart, 'getTerminalProcessIncarnation'>
+
+/** Hook rows and the identity observed when each row arrived. */
+type FleetAgentStatusRows = {
   getAgentStatusSnapshotFn: (() => AgentStatusIpcPayload[]) | null
   readObservedAgentStatusPaneIdentityFn: (paneKey: string) => ObservedAgentStatusPaneIdentity
 }
 
 /** Convert pane-keyed hooks to terminal evidence; callers must redact payload text. */
 export function readOrchestrationFleetAgentStatusSnapshot(
-  runtime: FleetAgentStatusSnapshotSource
+  runtime: FleetAgentStatusRows & AgentStatusRuntimeEnrichment
 ): readonly FleetAgentStatusEvidence[] {
   return (runtime.getAgentStatusSnapshotFn?.() ?? []).map((entry) =>
     mintAgentStatusFleetEvidence(
@@ -37,13 +45,16 @@ export function readOrchestrationFleetAgentStatusSnapshot(
 }
 
 export function readCapturedOrchestrationFleetAgentStatusSnapshot(
-  source: Omit<FleetAgentStatusSnapshotSource, 'getAgentStatusOrchestrationContextForPaneKey'>,
+  source: FleetAgentStatusRows & TerminalStatusReads,
   dependencies: RuntimeAgentOrchestrationDependencies
 ): readonly FleetAgentStatusEvidence[] {
   const projection = new RuntimeAgentOrchestrationProjection(dependencies)
   // Captured on the first bound pane so reads with no bound panes stay off the DB.
   let captured:
-    | { db: OrchestrationDb | null; scope: ReturnType<typeof createOrchestrationProjectionScope> }
+    | {
+        db: OrchestrationProjectionSource | null
+        scope: ReturnType<typeof createOrchestrationProjectionScope>
+      }
     | null
     | undefined
   const capture = () => {
@@ -57,22 +68,28 @@ export function readCapturedOrchestrationFleetAgentStatusSnapshot(
   }
   return readOrchestrationFleetAgentStatusSnapshot({
     ...source,
-    getAgentStatusOrchestrationContextForPaneKey: (paneKey) => {
-      const handle = source.getAgentStatusTerminalHandleForPaneKey?.(paneKey)
-      if (!handle) {
-        return undefined
+    parts: {
+      records: { getTerminalProcessIncarnation: source.getTerminalProcessIncarnation },
+      agents: {
+        getAgentStatusTerminalHandleForPaneKey: source.getAgentStatusTerminalHandleForPaneKey,
+        getAgentStatusOrchestrationContextForPaneKey: (paneKey) => {
+          const handle = source.getAgentStatusTerminalHandleForPaneKey(paneKey)
+          if (!handle) {
+            return undefined
+          }
+          if (captured === undefined) {
+            captured = capture()
+          }
+          return captured
+            ? projection.getForHandle(
+                handle,
+                captured.db,
+                { paneKey, deferAttention: true },
+                captured.scope
+              )
+            : undefined
+        }
       }
-      if (captured === undefined) {
-        captured = capture()
-      }
-      return captured
-        ? projection.getForHandle(
-            handle,
-            captured.db,
-            { paneKey, deferAttention: true },
-            captured.scope
-          )
-        : undefined
     }
   })
 }
