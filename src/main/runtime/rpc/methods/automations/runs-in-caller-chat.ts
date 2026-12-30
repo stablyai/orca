@@ -2,14 +2,11 @@ import type {
   Automation,
   AutomationBotTarget,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { botGroupRoomChat } from '../../../../bots/groups/bot-group-automation-run'
 import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
-import {
-  botGroupRoomSeatOfTarget,
-  isBotGroupMemberSession
-} from '../../../../../shared/bots/groups/bot-group'
+import { botGroupRoomSeatOfTarget, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'

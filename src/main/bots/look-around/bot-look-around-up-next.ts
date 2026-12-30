@@ -1,12 +1,12 @@
 // Up next projection for clients: visible open suggestions and the look-around status summary.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botLookAround,
   lookAroundSupported,
   type BotUpNext,
   type Suggestion,
   type UpNextState
-} from '../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 import { botRunFailure } from '../runs/bot-run-failure-code'
 import { expired, type BotLookState, type StoredSuggestion } from './bot-look-around-state'
 

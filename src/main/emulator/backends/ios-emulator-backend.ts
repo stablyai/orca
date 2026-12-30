@@ -1,10 +1,10 @@
 import { platform } from 'node:os'
 import { EmulatorError } from '../emulator-errors'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import { runDeviceAdd } from '../emulator-dropped-file'
-import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
+import type { EmulatorKeyName } from '#shared/emulator/emulator-key-name'
 import type { EmulatorSessionInfo } from '../emulator-types'
-import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
+import type { EmulatorAddedFile } from '#shared/emulator/emulator-added-file'
 import { addFileToSimulator } from '../simulator-file-add'
 import {
   listSimulatorDevices,
