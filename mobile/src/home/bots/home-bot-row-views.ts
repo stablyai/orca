@@ -39,6 +39,7 @@ import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/work/host-bo
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import type { HomeComputerEntry } from './home-computer-record'
 import type { HomeSharedAgentRow } from './use-home-shared-agent-rows'
 
 export type HomeRowBase = {
@@ -60,8 +61,11 @@ export type HomeRowBase = {
    *  sort it first. */
   needsYou: number
   activityAt: number
-  /** Kept from before its computer went offline: dimmed, and tapping it says so. */
+  /** Kept from before its computer went offline: dimmed, and tapping it opens the chat the phone
+   *  stored, or says so. */
   offline?: true
+  /** Kept while its computer may still answer: its line isn't known yet. */
+  pending?: true
 }
 
 /** A bot, or a group room as the computer's Bots list shows it among its bots. */
@@ -90,6 +94,17 @@ export type HomeBotRow =
       faces: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
       dot: ReturnType<typeof botGroupStatusOf>
     })
+
+// Only visible rows parse Markdown. Names, tool output and already-plain asks are literal.
+export function homeBotPreview(row: HomeBotRow, t: Translate, intlLocale: string): string {
+  if (row.kind === 'bot' && row.line?.kind === 'activity' && row.line.isMessage) {
+    return mobileBotRowLineText(row.line, row.activityAt, t, intlLocale)
+  }
+  if (row.kind === 'group' && row.group.latest && row.preview && !row.offline) {
+    return mobileBotGroupLine(row.group, row.faces.length, t).text
+  }
+  return row.kind === 'bot' ? (row.lineText ?? row.preview) : row.preview
+}
 
 export const NO_AGENTS: readonly HomeAgentEntry[] = []
 export const NO_ACCESS_REQUESTS: readonly ConnectorAccessRequest[] = []
@@ -195,7 +210,7 @@ export function botRow(
     access: readonly ConnectorAccessRequest[]
     own?: { chats?: readonly BotRowLineChat[]; others?: BotOthersWork }
   },
-  t: Translate
+  { t, intlLocale }: { t: Translate; intlLocale: string }
 ): HomeBotRow {
   const accessRequests =
     asks.access.length === 0
@@ -222,7 +237,7 @@ export function botRow(
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
   // One question says itself; a count of several, or one the line can't name, says what makes it up.
   const asking = line?.kind !== 'paused' && (needsYou > 1 || line?.kind === 'needYouElsewhere')
-  const lineText = line ? mobileBotRowLineText(line, now, t) : ''
+  const lineText = line ? mobileBotRowLineText(line, now, t, intlLocale, false) : ''
   return {
     kind: 'bot',
     key: `${place.placeKey}\nbot:${bot.id}`,
@@ -268,7 +283,7 @@ export function groupRow(
   t: Translate
 ): HomeBotRow {
   const faces = mobileBotGroupFaces(group, bots, place.computerKey)
-  const line = mobileBotGroupLine(group, faces.length, t)
+  const line = mobileBotGroupLine(group, faces.length, t, false)
   return {
     kind: 'group',
     key: `${place.placeKey}\ngroup:${group.id}`,
@@ -294,13 +309,13 @@ export function groupRow(
 export function keptRows(
   place: Place,
   answer: Extract<BotComputerAnswer['answer'], { kind: 'bots' }>,
-  mode: 'pending' | 'offline',
+  held: Pick<HomeComputerEntry, 'mode' | 'readFailed'>,
   groups: readonly BotGroup[],
   lastActivity: Readonly<Record<string, number>>,
   now: number,
   t: Translate
 ): HomeBotRow[] {
-  const offline = mode === 'offline'
+  const offline = held.mode === 'offline'
   const kept = (key: string, title: string) => {
     const at = lastActivity[key] ?? 0
     return {
@@ -317,7 +332,7 @@ export function keptRows(
       unread: false,
       needsYou: 0,
       activityAt: at,
-      ...(offline ? { offline: true as const } : {})
+      ...(offline ? { offline: true as const } : held.readFailed ? {} : { pending: true as const })
     }
   }
   const bots = answer.bots

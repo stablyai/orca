@@ -5,22 +5,22 @@ import { expect, it } from 'vitest'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { messageWords } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import { createReplacementCatchUpFailureTracker } from './structured-agent-session-replacement-catch-up'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
 
 it('carries the earlier journal once for a replacement, including after it has been resumed', async () => {
@@ -161,8 +161,9 @@ it('carries the earlier journal once for a replacement, including after it has b
       const appRunTracker = createReplacementCatchUpFailureTracker()
       let transientReads = 0
       const realContinuationContext = journal.reads.continuationContext.bind(journal.reads)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses only reads, stateDirectory, and appendItem.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses just the supplied journal members.
       const transientJournal = {
+        retainedHandoffs: journal.retainedHandoffs,
         stateDirectory: journal.stateDirectory,
         appendItem: journal.appendItem.bind(journal),
         reads: {
@@ -206,6 +207,10 @@ it('carries the earlier journal once for a replacement, including after it has b
           agentJournalSubmissionKey('history-catch-up-skipped:replacement-transient')
         )
       ).toBeNull()
+      await journal.appendItem({ provider: 'orca', clientMessageId: 'fail-2' }, later, {
+        fence: 4,
+        turnScope: scope
+      })
       const recoveredTry = structuredAgentSessionRideAlong(
         {
           sessionId,
@@ -255,8 +260,9 @@ it('carries the earlier journal once for a replacement, including after it has b
       record.providerHandleChain = [...record.providerHandleChain, brokenLink]
       let brokenReads = 0
       let readerRecovered = false
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses only reads, stateDirectory, and appendItem.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses just the supplied journal members.
       const brokenJournal = {
+        retainedHandoffs: journal.retainedHandoffs,
         stateDirectory: journal.stateDirectory,
         appendItem: journal.appendItem.bind(journal),
         reads: {
@@ -375,6 +381,11 @@ it('carries the earlier journal once for a replacement, including after it has b
         fence: 5,
         source: { kind: 'agent' }
       }
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'agent-from-1' },
+        agentFromBody,
+        { fence: 5, turnScope: scope }
+      )
       const agentRide = structuredAgentSessionRideAlong(
         { sessionId, journal, record: () => record },
         agentSub,
@@ -404,7 +415,7 @@ it('carries the earlier journal once for a replacement, including after it has b
   }
 })
 
-it('hands a portable rewind its kept history once, and nothing when none was kept', async () => {
+it('carries kept history once per portable context while its prompt remains', async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-portable-catch-up-'))
   const record = agentSessionRecordFixture()
   const { sessionId } = record
@@ -486,6 +497,21 @@ it('hands a portable rewind its kept history once, and nothing when none was kep
         text: 'Pi got the earlier conversation as context.',
         readWith: 'third'
       })
+
+      delete record.providerContextBoundary
+      record.forkedFrom = {
+        sessionId: 'parent',
+        itemId: 'reply',
+        childBoundary: { kind: 'item', itemId: agentJournalSubmissionKey('fourth') },
+        portable: true
+      }
+      expect(await send('carrier', 'Fork prompt')).toContain('Second message')
+      expect(await send('later', 'Next')).toBe('Next')
+      await journal.appendTombstone({ provider: 'orca', clientMessageId: 'later' }, { fence: 2 })
+      expect(await send('replacement', 'Keep first')).toBe('Keep first')
+      await journal.appendTombstone({ provider: 'orca', clientMessageId: 'carrier' }, { fence: 2 })
+      expect(await send('edited', 'Edit first')).toContain('Second message')
+      expect(await send('next', 'Continue')).toBe('Continue')
     } finally {
       await journal.close()
     }

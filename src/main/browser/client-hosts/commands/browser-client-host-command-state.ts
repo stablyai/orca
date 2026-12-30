@@ -1,8 +1,8 @@
 import type {
   BrowserClientHostCommandEvent,
   BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 
 import {
   BROWSER_COMMAND_CACHE_MAX_BYTES,

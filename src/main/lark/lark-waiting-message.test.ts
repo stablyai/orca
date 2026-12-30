@@ -1,7 +1,7 @@
 // A message still waiting to start: a Stop, a removal or a disconnect keeps it from its chat.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConversationBots } from '../external-conversations/external-conversation-bots'
 import type {
   ConversationChat,
@@ -10,6 +10,7 @@ import type {
 import { DeliveryReceipts } from '../external-conversations/external-conversation-delivery-receipts'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 import { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { quietSeamDeps } from '../external-conversations/external-conversation-seam-deps.test-fixture'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   APP_SCOUT,
@@ -63,14 +64,13 @@ function realSeam() {
     workLinks: async () => []
   }
   const db = new OrchestrationDb(':memory:')
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    chatHost: () => chat
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      chatHost: () => chat
+    })
+  )
   const host = { chat: chatHost, bots }
   const dispose = () => {
     seam.dispose('connectors_disabled')
@@ -115,7 +115,8 @@ describe('a Lark message that waits to start', () => {
       start: (_: unknown, ...args: never[]) => Reflect.apply(seam.start, seam, [host, ...args]),
       send: (_: unknown, ...args: never[]) => Reflect.apply(seam.send, seam, [host, ...args]),
       cancel: (_: unknown, ...args: never[]) => Reflect.apply(seam.cancel, seam, [host, ...args]),
-      linkedChat: seam.linkedChat
+      linkedChat: seam.linkedChat,
+      receipts: seam.receipts
     })
     const ask = (id: string, senderOpenId = 'ou_owner_ada') =>
       h.push(APP_SCOUT, {

@@ -31,7 +31,6 @@ function PendingRenameHover(): React.JSX.Element {
               comment={null}
               workspaceTitle={title}
               hoverControl={control}
-              openDelay={0}
               onRenameWorkspaceTitle={(nextTitle) =>
                 new Promise<void>((resolve) => {
                   completeSave.current = () => {
@@ -110,7 +109,6 @@ function OpenHover(
         comment={null}
         {...props}
         hoverControl={{ ...control, hoverOpen: true }}
-        openDelay={0}
       >
         <span style={{ display: 'inline-block', width: 1, height: 1 }} />
       </WorktreeCardDetailsHover>
@@ -158,6 +156,27 @@ export const jiraIssueOnly = defineFixture({
       jiraIssue={jiraIssue}
       review={null}
       onManageLinks={noop}
+    />
+  )
+})
+
+export const closedIssueManyLabels = defineFixture({
+  width: 400,
+  render: () => (
+    <OpenHover
+      issue={{
+        ...issue,
+        number: 9021,
+        state: 'closed',
+        title: 'Terminal paste drops trailing newline',
+        labels: ['bug', 'terminal', 'good first issue', 'needs-repro', 'os:Linux', 'priority:high']
+      }}
+      linearIssue={null}
+      review={null}
+      onManageLinks={noop}
+      onEditIssue={noop}
+      onOpenGitHubIssueInOrca={noop}
+      onOpenIssueInBrowser={noop}
     />
   )
 })
@@ -249,5 +268,22 @@ export const narrowLongMetadata = defineFixture({
         onOpenReviewInOrca={noop}
       />
     </>
+  )
+})
+
+export const longLabels = defineFixture({
+  width: 400,
+  render: () => (
+    <OpenHover
+      issue={{
+        ...issue,
+        url: 'https://github.com/some-very-long-organization-name/an-equally-long-repository/issues/14882',
+        labels: ['needs-investigation-from-platform', 'regression', 'p1']
+      }}
+      linearIssue={null}
+      review={null}
+      onManageLinks={noop}
+      onEditIssue={noop}
+    />
   )
 })

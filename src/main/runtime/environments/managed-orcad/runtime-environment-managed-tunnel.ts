@@ -130,6 +130,23 @@ export async function wakeIdleStoppedWslHost(environmentId: string): Promise<voi
   }
 }
 
+/** A status read without a wake dials on its own: join a running wake (a poll never), or refuse. */
+export async function holdStatusReadToIdleStop(
+  environmentId: string,
+  background: boolean
+): Promise<void> {
+  if (isWslHostIdleStopped(environmentId)) {
+    await getWslHostService()?.ensureForRuntimeCall(environmentId, undefined, false, background)
+  }
+}
+
+/** Like the wake, for a caller that must not boot the distro: does nothing once that has stopped too. */
+export async function reconnectIdleStoppedWslHost(environmentId: string): Promise<void> {
+  if (isWslHostIdleStopped(environmentId)) {
+    await getWslHostService()?.reconnectRequested(environmentId, true)
+  }
+}
+
 async function prepareWslHostForCall(
   environment: KnownRuntimeEnvironment,
   preparation: ManagedRuntimeCallPreparation | undefined,
@@ -168,7 +185,7 @@ function loadManagedServerStack() {
     import('../../../managed-server/lifecycle/orcad-managed-serving-verify'),
     import('../../../managed-server/lifecycle/orcad-managed-crash-loop'),
     import('../../../managed-server/lifecycle/orcad-managed-serving'),
-    import('../../../managed-server/lifecycle/orcad-managed-update-on-restore'),
+    import('../../../managed-server/lifecycle/updates/orcad-managed-update-on-restore'),
     import('../../../ssh/host-server/managed-server-update-deps')
   ])
 }
@@ -198,6 +215,15 @@ async function prepareNetworkServerForCall(
   }
   const createDeps: Parameters<typeof redeployStoppedManagedOrcad>[1] = () => ({
     ...managedServerUpdateDeps(userDataPath),
+    ensureServing: (environmentId) => verifyOrcadManagedServing(userDataPath, environmentId),
+    stillConnected: (target, environmentId) => {
+      const status = getSshHostServerStatus(target.id)
+      return (
+        connectionManager?.getState(target.id)?.status === 'connected' &&
+        status?.kind === 'managed' &&
+        status.environmentId === environmentId
+      )
+    },
     target: () => {
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId
       return targetId ? (getSshTargetRegistryStore()?.getTarget(targetId) ?? null) : null

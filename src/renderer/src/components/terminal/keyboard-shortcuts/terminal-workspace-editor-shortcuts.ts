@@ -6,7 +6,10 @@ import {
 } from '@/lib/editor/autosave/editor-autosave'
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'
+import {
+  canToggleChangesModeForFile,
+  canUseChangesModeForFile
+} from '../../editor/view-mode/editor-panel-file-mode'
 import { retirePendingEditorFocusRequest } from '../../editor/commands/pending-editor-focus-request'
 import { fileHasGitBaseline } from '../../editor/view-mode/changes-mode-git-baseline'
 
@@ -29,7 +32,10 @@ export function handleTerminalWorkspaceEditorShortcut({
     const target = event.target as HTMLElement | null
     const inEditor =
       target?.closest('.monaco-editor, [contenteditable]') !== null ||
-      target?.closest('textarea:not(.xterm-helper-textarea), input') !== null
+      // Find and filter fields of an editor have no save of their own.
+      target?.closest(
+        'textarea:not(.xterm-helper-textarea), input:not(.rich-markdown-search-input, .markdown-preview-search-input, [data-csv-editor] input)'
+      ) !== null
     if (!inEditor) {
       const state = useAppStore.getState()
       const requestedFileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
@@ -48,12 +54,19 @@ export function handleTerminalWorkspaceEditorShortcut({
   // Why: long/structured files need a discoverable unwrap path without Settings (#9974).
   if (!event.repeat && matchShortcut('editor.toggleWordWrap')) {
     const state = useAppStore.getState()
-    if (state.activeTabType === 'editor' && state.activeFileId) {
+    const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
+    if (fileId) {
       event.preventDefault()
       notifyTerminalCapture('editor.toggleWordWrap')
       // Why: diff surfaces use diffWordWrap; plain editors use editorWordWrap (#10086).
-      const activeFile = state.openFiles.find((file) => file.id === state.activeFileId)
-      if (activeFile?.mode === 'diff') {
+      const activeFile = state.openFiles.find((file) => file.id === fileId)
+      // Why: Changes view keeps the file in edit mode but draws a DiffViewer, which reads diffWordWrap.
+      const showsChanges =
+        activeFile?.mode === 'edit' &&
+        state.editorViewMode[activeFile.id] === 'changes' &&
+        canUseChangesModeForFile(activeFile) &&
+        fileHasGitBaseline(state, activeFile)
+      if (activeFile?.mode === 'diff' || showsChanges) {
         const wrapOn = state.settings?.diffWordWrap === true
         void state.updateSettings({ diffWordWrap: !wrapOn })
       } else {

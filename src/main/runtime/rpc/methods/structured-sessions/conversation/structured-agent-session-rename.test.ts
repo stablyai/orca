@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { BotGroupStore } from '../../../../../bots/groups/bot-group-store'
 import { BotGroupDb } from '../../../../orchestration/db/bot-groups/bot-group-store-db'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
@@ -10,7 +10,7 @@ import {
   setStructuredAgentSessionHost
 } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { setAgentSessionRecordUserName } from '../../../../agent-session/records/agent-session-record-conversation-name'
-import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { STRUCTURED_AGENT_SESSION_RENAME_METHODS } from './structured-agent-session-rename'
 import {
   call,
@@ -57,8 +57,10 @@ function rename(sessionId: string, client?: Parameters<typeof call>[2], name = '
     { sessionId, name },
     client,
     {
-      getOrchestrationDb: () => ({ db, botGroups: new BotGroupDb(db) }),
-      ensureStructuredAgentSessionHost: install
+      parts: {
+        orchestration: { getOrchestrationDb: () => ({ db, botGroups: new BotGroupDb(db) }) },
+        chatHost: { ensureStructuredAgentSessionHost: install }
+      }
     },
     STRUCTURED_AGENT_SESSION_RENAME_METHODS
   )
@@ -230,8 +232,10 @@ describe('agentSession.rename access and capability gates', () => {
       },
       STRUCTURED_MOBILE_CLIENT,
       {
-        getOrchestrationDb: () => ({ db, botGroups: new BotGroupDb(db) }),
-        ensureStructuredAgentSessionHost: install
+        parts: {
+          orchestration: { getOrchestrationDb: () => ({ db, botGroups: new BotGroupDb(db) }) },
+          chatHost: { ensureStructuredAgentSessionHost: install }
+        }
       },
       STRUCTURED_AGENT_SESSION_RENAME_METHODS
     )

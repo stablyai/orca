@@ -9,11 +9,14 @@ import {
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { isJournalSqlSkippedRequestRow } from './request-failures/journal-request-boundary-row'
+import { journalDomainSendingInputs } from './input-order/journal-domain-input-populations'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './status/journal-status-items'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
+  hostUsageLimitContinueTag,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
@@ -30,11 +33,13 @@ import {
 
 export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
-/** Merge only the two request-boundary families; command exclusions use current point lookups. */
+/** Merge only the two request-boundary families; command exclusions use current point lookups.
+ *  `switchingFrom`, the chat's agent, looks past sends that wait for the chat to switch to another. */
 export function latestRequestBoundary(
   state: JournalSqlStatusContext,
   floor: number,
-  budget?: JournalCutRowBudget
+  budget?: JournalCutRowBudget,
+  switchingFrom?: string
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -49,8 +54,23 @@ export function latestRequestBoundary(
   if (isJournalCutBudgetExhausted(budget)) {
     return { kind: 'bounded' }
   }
-  if (hasPendingJournalSubmission(state, floor)) {
-    return { kind: 'none' }
+  let switching: Set<string> | undefined
+  if (switchingFrom === undefined) {
+    if (hasPendingJournalSubmission(state, floor)) {
+      return { kind: 'none' }
+    }
+  } else {
+    for (const send of journalDomainSendingInputs(state.scope)) {
+      if (
+        !isQueuedAgentJournalSubmission(send) ||
+        send.targetSelection === undefined ||
+        send.targetSelection.agent === switchingFrom
+      ) {
+        return { kind: 'none' }
+      }
+      switching ??= new Set()
+      switching.add(agentJournalSubmissionKey(send.clientMessageId))
+    }
   }
   const commands = commandTurnsByBody((id) => {
     const item = state.displayed(id)
@@ -66,6 +86,7 @@ export function latestRequestBoundary(
       [Symbol.iterator](),
     budget,
     ({ item }) =>
+      switching?.has(item.itemId) ||
       isJournalSqlSkippedRequestRow(state, item, commands) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
@@ -152,9 +173,11 @@ export function usageLimitCutForBoundary(
 
 export function readJournalSqlUsageLimitCut(
   state: JournalSqlStatusContext,
-  floor = 0
+  floor = 0,
+  switchingFrom?: string
 ): HostUsageLimitCut | null {
-  return usageLimitCutForBoundary(state, latestRequestBoundary(state, floor), floor)
+  const latest = latestRequestBoundary(state, floor, undefined, switchingFrom)
+  return usageLimitCutForBoundary(state, latest, floor)
 }
 
 /** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */
@@ -209,10 +232,7 @@ export function readUsageLimitChain(
       alias ? String(state.scope.examined(alias).item_id) : userItemId
     )
     const ordinal = input ? state.inputOrdinal(input.clientMessageId) : Infinity
-    const tag =
-      input?.origin === 'host'
-        ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
-        : undefined
+    const tag = hostUsageLimitContinueTag(input)
     if (!input || !tag || ordinal >= inputBound) {
       break
     }

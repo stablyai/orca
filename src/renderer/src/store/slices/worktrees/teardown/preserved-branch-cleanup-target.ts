@@ -121,6 +121,7 @@ export function rememberPreservedBranchCleanup(
         worktreeId,
         branchName: preservedBranch.branchName,
         expectedHead: preservedBranch.head,
+        reason: preservedBranch.reason,
         ...(hostId ? { hostId } : {}),
         ...(removalRoute?.runtimeEnvironmentId
           ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }

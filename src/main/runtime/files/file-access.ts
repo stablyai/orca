@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
@@ -105,7 +107,7 @@ export class RuntimeFileAccess {
   ): Promise<void> {
     let stats: FileStat
     try {
-      stats = await requireRuntimeFileProvider(target, this.host).stat(filePath)
+      stats = await requireRuntimeReadFileProvider(target, this.host).stat(filePath)
     } catch (error) {
       if (isENOENT(error)) {
         throw new Error(`ENOENT: no such file or directory, open '${filePath}'`)
@@ -171,7 +173,7 @@ export class RuntimeFileAccess {
     target: { executionHostId: ExecutionHostId }
   ): Promise<void> {
     try {
-      await requireRuntimeFileProvider(target, this.host).stat(filePath)
+      await requireRuntimeReadFileProvider(target, this.host).stat(filePath)
     } catch (error) {
       if (
         isPathAbsentError(error) &&
@@ -244,7 +246,12 @@ export class RuntimeFileAccess {
       isDirectory: fileStat.type === 'directory',
       mtime: fileStat.mtime,
       mode: fileStat.mode,
-      ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs })
+      ...(fileStat.ctimeMs === undefined
+        ? {}
+        : ({ ctime: fileStat.ctimeMs } satisfies AddedReplyField<
+            RpcResultByMethod['files.stat'],
+            'ctime'
+          >))
     }
   }
 }

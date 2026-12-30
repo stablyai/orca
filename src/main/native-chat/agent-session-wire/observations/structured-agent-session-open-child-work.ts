@@ -1,11 +1,11 @@
 // Track provider-reported work even when display admission rejects its records.
 
-import type { AgentChildWorkKind } from '../../../../shared/agent-status/child-work/agent-status-child-work'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import {
   isAgentChildWorkKind,
   isLiveChildWork
-} from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+} from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 
 const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
 const MAX_PREVIOUS_RUNS_PER_CHILD = 256
@@ -25,6 +25,13 @@ type SessionWork = {
   open: Map<string, ChildLifetime>
   closed: Map<string, ChildLifetime>
 }
+
+export type ChildWorkFilter =
+  | 'non-agent'
+  | 'non-agent-or-owed'
+  | 'blocks-limit-switch'
+  | 'commands'
+  | 'non-command'
 
 export class StructuredAgentSessionOpenChildWork {
   private readonly sessions = new Map<string, SessionWork>()
@@ -92,16 +99,24 @@ export class StructuredAgentSessionOpenChildWork {
     this.sessions.delete(sessionId)
   }
 
-  hasOpen(sessionId: string, filter?: 'non-agent'): boolean {
+  hasOpen(sessionId: string, filter?: ChildWorkFilter): boolean {
     const open = this.sessions.get(sessionId)?.open
     if (!open || open.size === 0) {
       return false
     }
-    if (filter !== 'non-agent') {
+    if (!filter) {
       return true
     }
     for (const child of open.values()) {
-      if (!isAgentChildWorkKind(child.kind)) {
+      const command = child.kind === 'command' || child.kind === 'monitor'
+      if (filter !== 'non-command' && isAgentChildWorkKind(child.kind)) {
+        continue
+      }
+      if (
+        filter === 'non-agent' ||
+        filter === 'non-agent-or-owed' ||
+        (filter === 'commands') === command
+      ) {
         return true
       }
     }

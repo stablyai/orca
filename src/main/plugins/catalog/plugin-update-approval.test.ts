@@ -62,6 +62,7 @@ async function runUpdate(options: {
   repositoryMoved?: boolean
   dev?: boolean
   disabledDuringInstall?: boolean
+  disabledDuringWait?: boolean
   enableIfData?: boolean
 }) {
   const previous = discovered(options.before, 'sha-old', options.dev)
@@ -69,6 +70,7 @@ async function runUpdate(options: {
   let current = previous
   const consents: Record<string, string> = {}
   const disabled: string[] = []
+  const steps: string[] = []
   if (options.approved !== false) {
     consents[KEY] = previous.consentFingerprint
   }
@@ -85,10 +87,21 @@ async function runUpdate(options: {
       },
       findValidPlugin: () => current,
       refresh: async () => {
+        steps.push('new version runs')
         current = next
+      },
+      replaceVersion: async (_key, replace) => {
+        steps.push('no post under way')
+        if (options.disabledDuringWait) {
+          disabled.push(KEY)
+        }
+        const result = await replace()
+        steps.push('posts may go')
+        return result
       }
     },
     install: async () => {
+      steps.push('installed')
       if (options.disabledDuringInstall) {
         disabled.push(KEY)
       }
@@ -97,7 +110,7 @@ async function runUpdate(options: {
     approve,
     ...(options.enableIfData ? { enableIfData: {} } : {})
   })
-  return { outcome, approve, consents, next }
+  return { outcome, approve, consents, next, steps }
 
   function installed() {
     return {
@@ -119,6 +132,29 @@ describe('catalog update approval', () => {
     const { outcome, approve } = await runUpdate({ before, after, disabledDuringInstall: true })
     expect(outcome).toMatchObject({ ok: true, needsReview: true })
     expect(approve).not.toHaveBeenCalled()
+  })
+
+  // Any refresh starts what is installed, so a chat post has to be over before that.
+  it('installs and starts the new version only while no chat post is under way', async () => {
+    const before = SAMPLES['trusted-worker']()
+    const { steps } = await runUpdate({ before, after: { ...before, version: '1.1.0' } })
+    expect(steps).toEqual([
+      'no post under way',
+      'installed',
+      'no post under way',
+      'new version runs',
+      'posts may go',
+      'posts may go'
+    ])
+  })
+
+  // The wait for a post can take 30 seconds, and approving the update would turn it on again.
+  it('installs nothing when the plugin was turned off while an update waited', async () => {
+    const before = SAMPLES['trusted-worker']()
+    const after = { ...before, version: '1.1.0' }
+    const { outcome, steps } = await runUpdate({ before, after, disabledDuringWait: true })
+    expect(outcome.ok).toBe(false)
+    expect(steps).not.toContain('installed')
   })
 
   for (const [type, sample] of Object.entries(SAMPLES)) {

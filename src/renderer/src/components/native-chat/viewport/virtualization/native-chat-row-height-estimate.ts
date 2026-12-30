@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
 // Keep estimates arithmetic over cached metrics; per-measurement block scans would traverse the whole transcript.
 
@@ -5,6 +6,7 @@ import { agentMessageIsCompact } from '../../../../../../shared/agent-session/vi
 import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { isNativeChatNarration } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
@@ -20,6 +22,7 @@ export type NativeChatRowContentMetrics = {
   /** A user prompt long enough to mount folded behind "Show full message". */
   userFolds: boolean
   imageCount: number
+  viewedImages?: boolean
   toolCount: number
   /** One closed summary row per subagent group; its rows exist only once opened. */
   subagentGroupCount: number
@@ -36,17 +39,46 @@ export type NativeChatRowChromeMetrics = {
   folded?: boolean
   /** Clamped single-line Needs you cards drawn in place of the message body. */
   needsYouCount?: number
+  webhookSetupCard?: boolean
 }
+
+/** How many pictures share a row, by where they are drawn. */
+export type NativeChatImagesPerRow = { viewed: number; thumbnail: number; sent: number }
 
 export type NativeChatRowTypography = {
   lineHeightPx: number
   charsPerLine: number
+  imagesPerRow: NativeChatImagesPerRow
   /** Spacing and controls relative to the default; bounded separately from message text. */
   spacingScale: number
 }
+/** `size-20` thumbnails, `gap-1.5` apart, over the strip's `mb-2`. */
+const THUMBNAIL_STRIP = { basis: 80, row: 80, gap: 6, end: 8 }
+/** Viewed images: `basis-40`, `h-40` with `mb-5` for the caption, `gap-3` apart. The estimated line of
+ *  operation text already covers one caption. */
+const VIEWED_IMAGE_STRIP = { basis: 160, row: 180, gap: 12, end: 8 - 20 }
+
+/** From the transcript column's exact width: a rounded one is off by a row near each wrap. */
+export function nativeChatImagesPerRow(
+  columnWidthPx: number,
+  spacingScale: number
+): NativeChatImagesPerRow {
+  // The column's own `px-[5px]`.
+  const width = columnWidthPx - 10
+  const fit = (widthPx: number, { basis, gap }: typeof THUMBNAIL_STRIP): number =>
+    Math.max(1, Math.floor((widthPx / spacingScale + gap) / (basis + gap)))
+  return {
+    viewed: fit(width, VIEWED_IMAGE_STRIP),
+    thumbnail: fit(width, THUMBNAIL_STRIP),
+    // The person's bubble: `max-w-[80%]`, a 1px border and `px-3.5`.
+    sent: fit(width * 0.8 - 2 - 28 * spacingScale, THUMBNAIL_STRIP)
+  }
+}
+
 export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   lineHeightPx: 22,
   charsPerLine: 96,
+  imagesPerRow: nativeChatImagesPerRow(736, 1),
   spacingScale: 1
 }
 const PROSE_MIN_LINES = 1
@@ -55,7 +87,6 @@ const USER_BUBBLE_CHROME_PX = 20
 /** In-flow user footer: `gap-0.5` + `mt-0.5` (4px) above `h-6` (24px). */
 const USER_META_ROW_PX = 28
 const USER_FOLD_TOGGLE_PX = 24
-const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
 const TOOL_RUN_CHROME_PX = 16
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
@@ -65,17 +96,22 @@ export const NATIVE_CHAT_ONE_LINE_ROW_PX = 28
 /** One clamped `Needs you` row (`min-h-7`, matching other timeline rows) and the `gap-1.5` between items. */
 const NEEDS_YOU_ROW_PX = NATIVE_CHAT_ONE_LINE_ROW_PX
 const NEEDS_YOU_GAP_PX = 6
+/** Closed setup card with a one-line name, hint and Copy URL. */
+const WEBHOOK_SETUP_CARD_PX = 114
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
 /** A turn's "Worked for" bar (`min-h-6`). */
 const TURN_BAR_PX = 24
-const TURN_DIFF_PX = 28
+const TURN_DIFF_PX = 30
+/** The changed-files card's border and padding, and what its header adds beyond one row. */
+const TURN_DIFF_CHROME_PX = 8
+const TURN_DIFF_HEADER_EXTRA_PX = 10
 /** Desktop rows a changed-files card shows before "Show N more"; mobile keeps the shared limit. */
 export const NATIVE_CHAT_TURN_DIFF_SHOWN_FILES = 5
 const RECEIPT_PX = 56
-/** In-flow response action row: `mt-2` (8px) + `h-5` (20px). */
-const AGENT_CONTROLS_PX = 28
+/** In-flow response action row: `mt-3.5` (14px) + `h-5` (20px). */
+const AGENT_CONTROLS_PX = 34
 const ROW_MIN_PX = 24
 /** The gap between blocks (`gap-4`). Charge it inside a row only; the virtualizer owns inter-row
  *  gaps, which would otherwise compound drift. */
@@ -139,11 +175,14 @@ export function nativeChatRowContentMetrics(
   const truncated =
     textLines >= maxLines || markdown.length >= scanLimit || markdown.length >= charBudget - 1
   const metrics: NativeChatRowContentMetrics = {
-    role: message.role,
+    role: isNativeChatNarration(message) ? 'assistant' : message.role,
     compactAgentMessage:
       agentMessageIsCompact(message) || nativeChatMessageDrawsOneLineRow(message),
     textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
+    viewedImages:
+      content.prose[0]?.type === 'text' &&
+      content.prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION,
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
     subagentGroupCount: content.subagentGroups.length,
@@ -167,6 +206,7 @@ export function nativeChatWorkRunContentMetrics(
     role: 'assistant',
     textLines: headIsLead ? head.textLines : 0,
     userFolds: false,
+    viewedImages: head.viewedImages,
     imageCount: headIsLead ? head.imageCount : 0,
     toolCount: 1,
     subagentGroupCount: 0,
@@ -206,6 +246,16 @@ function drawsWork(metrics: NativeChatRowContentMetrics): boolean {
   return metrics.toolCount + metrics.subagentGroupCount + metrics.backgroundTaskCount > 0
 }
 
+/** A picture strip's rows, once `perRow` of them share one. */
+function imageStripHeight(
+  imageCount: number,
+  perRow: number,
+  { row, gap, end }: typeof THUMBNAIL_STRIP
+): number {
+  const rows = Math.ceil(imageCount / perRow)
+  return rows * row + (rows - 1) * gap + end
+}
+
 export function estimateNativeChatRowHeight(
   content: NativeChatRowContentMetrics,
   chrome: NativeChatRowChromeMetrics,
@@ -225,6 +275,9 @@ export function estimateNativeChatRowHeight(
     const count = chrome.needsYouCount!
     height = (count * NEEDS_YOU_ROW_PX + (count - 1) * NEEDS_YOU_GAP_PX) * scale
     partCount = 1
+  } else if (chrome.webhookSetupCard) {
+    height = WEBHOOK_SETUP_CARD_PX * scale
+    partCount = 1
   } else if (content.compactAgentMessage) {
     height = NATIVE_CHAT_ONE_LINE_ROW_PX * scale
     partCount = 1
@@ -241,7 +294,15 @@ export function estimateNativeChatRowHeight(
       height += (USER_BUBBLE_CHROME_PX + USER_META_ROW_PX) * scale
     }
     if (content.imageCount > 0) {
-      height += IMAGE_STRIP_PX * scale
+      const { viewed, thumbnail, sent } = typography.imagesPerRow
+      height +=
+        (content.viewedImages
+          ? imageStripHeight(content.imageCount, viewed, VIEWED_IMAGE_STRIP)
+          : imageStripHeight(
+              content.imageCount,
+              content.role === 'user' ? sent : thumbnail,
+              THUMBNAIL_STRIP
+            )) * scale
     }
     if (content.toolCount > 0) {
       // A run is one collapsed header by default; its members only exist while open.
@@ -259,7 +320,9 @@ export function estimateNativeChatRowHeight(
     const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_SHOWN_FILES)
     // A one-file card has no header row.
     const headerRows = files === 1 ? 0 : 1
-    height += TURN_DIFF_PX * scale * (headerRows + shownFiles + (shownFiles < files ? 1 : 0))
+    const rows = headerRows + shownFiles + (shownFiles < files ? 1 : 0)
+    height +=
+      (TURN_DIFF_CHROME_PX + headerRows * TURN_DIFF_HEADER_EXTRA_PX + TURN_DIFF_PX * rows) * scale
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

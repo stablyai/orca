@@ -1,0 +1,418 @@
+import { randomUUID } from 'node:crypto'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import type { Bot } from '#shared/bot-types'
+import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
+import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
+import {
+  leaveLineOutdated,
+  notifyLocalLeaveLineTaken
+} from '../../external-conversations/external-conversation-leave-lines'
+import {
+  drainLocalReplies,
+  isLocalDirectDeliveryId,
+  localReplyText
+} from '../../external-conversations/local-connector-replies'
+import {
+  createLocalReplyBinding,
+  dropStaleBindingReplies,
+  type DiscardableReplyJournal
+} from '../../local-connectors/disconnect-replies'
+import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
+import type { ChatAppInboxAccount } from './chat-app-inbox'
+import { cutPosts, halvePost, toPostMarkdown } from './chat-app-post-text'
+import type { ChatAppPlan, ChatAppStateStore } from './chat-app-state-store'
+
+const PAGE_ROWS = 50
+const HOUR_MS = 60 * 60_000
+const DAY_MS = 24 * HOUR_MS
+/** When the app does not say how long to wait. */
+const LATER_MS = 15_000
+const DETAIL_MAX_CHARS = 120
+
+export type ChatAppOwnerNotice = {
+  botId: string
+  /** Of several notices about the same within seconds, only the first is shown. */
+  about: string
+  code: Extract<BotOwnerNoticeCode, `answer${string}`>
+  appName: string
+  /** What the plugin said, or the post that may be missing. */
+  detail?: string
+  sessionId: string
+}
+
+export type ChatAppOutboxDeps = {
+  state: ChatAppStateStore
+  bot: (botId: string) => Bot | undefined
+  /** Null while the chats of this computer are not open. */
+  journal: () => Promise<DiscardableReplyJournal | null>
+  tellOwner: (notice: ChatAppOwnerNotice) => void
+  now?: () => number
+}
+
+type Open = { account: ChatAppInboxAccount; connection: PluginChatConnection }
+type Row = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
+/** `wait`: also what comes after it in the conversation. */
+type Outcome = 'over' | 'wait'
+
+/** Sends the answers of the shared outbox to the chat apps of plugins: each one as saved posts, so
+ *  that nothing is sent twice and nothing is lost without a word. */
+export class ChatAppOutbox {
+  private readonly open = new Map<string, Open>()
+  private readonly running = new Set<string>()
+  private readonly again = new Set<string>()
+  private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
+  /** One post at a time in each chat, also of two conversations. */
+  private readonly chats = new Map<string, Promise<void>>()
+  private journal: DiscardableReplyJournal | null = null
+  private readonly bindings = createLocalReplyBinding('plugin', () => () => this.journal)
+
+  constructor(private readonly deps: ChatAppOutboxDeps) {}
+
+  connected(account: ChatAppInboxAccount, connection: PluginChatConnection): void {
+    this.open.set(account.id, { account, connection })
+    this.bindings.bind(account.id, account.binding)
+    this.drain(account.id)
+  }
+
+  disconnected(account: string): void {
+    this.open.delete(account)
+  }
+
+  repliesFilled(): void {
+    this.open.forEach((_open, account) => this.drain(account))
+  }
+
+  async forget(account: string): Promise<void> {
+    this.open.delete(account)
+    this.stopPauses(`${account}:`)
+    // Opened first: what stays in it would go to whoever connects this account next.
+    this.journal = await this.deps.journal()
+    await this.bindings.discard(account)
+  }
+
+  close(): void {
+    this.open.clear()
+    this.stopPauses('')
+    this.bindings.clear()
+  }
+
+  /** Something short beside the answers: a refusal or a question. Not repeated and not kept.
+   *  `asksIn`: the chat with the question; the owner hears if it may not have arrived. */
+  async say(
+    account: string,
+    externalId: string,
+    text: string,
+    { asksIn, ...options }: { replyTo?: string; joins?: true; asksIn?: string } = {}
+  ): Promise<ChatSendResult> {
+    const open = this.open.get(account)
+    let result: ChatSendResult = { kind: 'later' }
+    let thread: string | undefined
+    for (const post of open ? cutPosts(text, open.connection.limits.text) : []) {
+      const next = newPost(post)
+      result = (await this.send(open!, externalId, next, { ...options, thread })) ?? result
+      if (result.kind === 'unknown' && asksIn) {
+        this.notify(open!, 'answerUnsure', next.id, asksIn, post)
+      }
+      if (result.kind !== 'done') {
+        break
+      }
+      thread ??= result.thread
+    }
+    return result
+  }
+
+  /** One pass at a time, so that none sends from what it read before another one was done. */
+  private drain(account: string): void {
+    this.again.add(account)
+    if (!this.running.has(account)) {
+      this.running.add(account)
+      void this.passes(account)
+    }
+  }
+
+  private async passes(account: string): Promise<void> {
+    while (this.again.delete(account)) {
+      try {
+        await this.pass(account)
+      } catch (error) {
+        console.warn('[chat-apps] could not read what is to be sent', error)
+        this.pause(account, `${account}:`, LATER_MS)
+      }
+    }
+    this.running.delete(account)
+  }
+
+  private async pass(account: string): Promise<void> {
+    const open = this.open.get(account)
+    const journal = open && (await this.deps.journal())
+    if (!open || !journal) {
+      return
+    }
+    await this.deps.state.ready()
+    const conversations = new Map<string, Row[]>()
+    let after: string | null = null
+    for (;;) {
+      const page: JournalConnectorReplyRow[] = await journal.readOwed(
+        `plugin:${account}`,
+        after,
+        PAGE_ROWS
+      )
+      after = page.at(-1)?.deliveryId ?? null
+      const rows = await dropStaleBindingReplies(
+        journal,
+        page,
+        open.account.binding,
+        () => this.open.get(account) === open
+      )
+      if (!rows) {
+        return
+      }
+      for (const row of rows) {
+        const { externalId } = row.conversation
+        if (row.fill) {
+          const rest = conversations.get(externalId) ?? []
+          conversations.set(externalId, [...rest, { ...row, fill: row.fill }])
+        }
+      }
+      if (page.length < PAGE_ROWS) {
+        break
+      }
+    }
+    await Promise.all(
+      [...conversations].map(async ([externalId, rows]) => {
+        if (!this.pauses.has(externalId)) {
+          await this.answerAll(open, journal, rows).catch((error: unknown) => {
+            console.warn('[chat-apps] could not send an answer', error)
+            this.pause(account, externalId, LATER_MS)
+          })
+        }
+      })
+    )
+  }
+
+  private async answerAll(
+    open: Open,
+    journal: DiscardableReplyJournal,
+    rows: Row[]
+  ): Promise<void> {
+    let waits = false
+    await drainLocalReplies(
+      journal,
+      `plugin:${open.account.id}`,
+      'plugin',
+      rows.toSorted((a, b) => a.fill.filledAt - b.fill.filledAt),
+      async (first) => {
+        const outcome = waits ? 'wait' : await this.answer(open, first)
+        waits = outcome === 'wait'
+        return outcome === 'over'
+      },
+      undefined,
+      ({ conversation: { externalId }, fill }) => {
+        this.deps.state.setPlan(open.account.id, answerKey(externalId, fill.answerDeliveryId), null)
+        notifyLocalLeaveLineTaken('plugin', externalId, fill.turnStartedAt)
+      }
+    )
+  }
+
+  private async answer(open: Open, row: Row): Promise<Outcome> {
+    const { state, now = Date.now } = this.deps
+    const { conversation, fill } = row
+    const { externalId } = conversation
+    const key = answerKey(externalId, fill.answerDeliveryId)
+    const plan = state.plan(open.account.id, key) ?? (await this.newPlan(open, row))
+    if (plan.posts.length === 0) {
+      return 'over'
+    }
+    if (plan.posts[0]!.tried) {
+      await this.unsure(open, row, plan)
+    }
+    for (let post = plan.posts[0]; post; post = plan.posts[0]) {
+      const result = await this.send(open, externalId, post, {
+        replyTo: questionOf(row),
+        joins: true,
+        thread: plan.thread,
+        before: async () => {
+          if (now() - fill.filledAt > DAY_MS) {
+            return false
+          }
+          // If Orca quits now, nobody knows whether it arrived.
+          post.tried = true
+          state.setPlan(open.account.id, key, plan)
+          try {
+            await state.saved()
+          } catch (error) {
+            post.tried = undefined
+            throw error
+          }
+          return true
+        }
+      })
+      if (!result) {
+        if (this.open.get(open.account.id) !== open) {
+          return 'wait'
+        }
+        this.tell(open, row, 'answerTooOld')
+        return 'over'
+      }
+      if (result.kind === 'unknown') {
+        await this.unsure(open, row, plan)
+        continue
+      }
+      if (result.kind === 'later') {
+        post.tried = undefined
+        const age = now() - fill.filledAt
+        const wait = Math.max(Math.min(result.afterMs ?? LATER_MS, DAY_MS - age), 1_000)
+        if (!plan.lateTold && age + wait > HOUR_MS) {
+          plan.lateTold = true
+          this.tell(open, row, 'answerLate')
+        }
+        state.setPlan(open.account.id, key, plan)
+        this.pause(open.account.id, externalId, wait)
+        await state.saved()
+        return 'wait'
+      }
+      const halves =
+        result.kind === 'never' && result.why === 'too-long' ? halvePost(post.text) : null
+      if (result.kind === 'never' && !halves) {
+        this.tell(open, row, 'answerRefused', result.text)
+        plan.posts = []
+      } else {
+        plan.posts.splice(0, 1, ...(halves ?? []).map(newPost))
+        plan.thread ??= result.kind === 'done' ? result.thread : undefined
+      }
+      state.setPlan(open.account.id, key, plan)
+      await state.saved()
+    }
+    return 'over'
+  }
+
+  private async newPlan(open: Open, row: Row): Promise<ChatAppPlan> {
+    const { externalId } = row.conversation
+    const text = leaveLineOutdated({ source: 'plugin', externalId }, row)
+      ? null
+      : localReplyText(row.fill, this.deps.bot(open.account.botId)?.name)
+    return {
+      posts:
+        text === null
+          ? []
+          : cutPosts(await toPostMarkdown(text), open.connection.limits.text).map(newPost)
+    }
+  }
+
+  /** Counts as sent: it could appear twice, and the rest must not wait for it. */
+  private async unsure(open: Open, row: Row, plan: ChatAppPlan): Promise<void> {
+    // First, as a save that fails must not swallow it.
+    this.tell(open, row, 'answerUnsure', plan.posts[0]!.text)
+    plan.posts.shift()
+    const key = answerKey(row.conversation.externalId, row.fill.answerDeliveryId)
+    this.deps.state.setPlan(open.account.id, key, plan)
+    await this.deps.state.saved()
+  }
+
+  private tell(
+    open: Open,
+    { conversation, fill, sessionId }: Row,
+    code: ChatAppOwnerNotice['code'],
+    detail?: string
+  ): void {
+    const answer = answerKey(conversation.externalId, fill.answerDeliveryId)
+    // Many of them can be too old at once, after the computer was off.
+    this.notify(open, code, code === 'answerTooOld' ? open.account.id : answer, sessionId, detail)
+  }
+
+  private notify(
+    { account }: Open,
+    code: ChatAppOwnerNotice['code'],
+    about: string,
+    sessionId: string,
+    detail?: string
+  ): void {
+    this.deps.tellOwner({
+      botId: account.botId,
+      about: `${code}:${about}`,
+      code,
+      appName: account.appName,
+      ...(detail
+        ? { detail: sliceAtCodeUnitLimit(toSafeDisplayLine(detail), DETAIL_MAX_CHARS) }
+        : {}),
+      sessionId
+    })
+  }
+
+  /** `before`: right before it goes, when no other post of the chat is under way; false keeps it.
+   *  Null when it did not go, also because the connection is over. */
+  private async send(
+    open: Open,
+    externalId: string,
+    post: Pick<ChatOutgoing, 'id' | 'text'>,
+    options: { replyTo?: string; joins?: true; thread?: string; before?: () => Promise<boolean> }
+  ): Promise<ChatSendResult | null> {
+    const { account, connection } = open
+    const { replyTo, joins, before } = options
+    const { state, now = Date.now } = this.deps
+    const { chat, kind, id } = parsePluginConversation(externalId)
+    const root = kind === 'reply' ? id : undefined
+    return runKeyedSerializedOperation(this.chats, `${account.id}:${chat}`, async () => {
+      const isOver = () => this.open.get(account.id) !== open
+      if (isOver() || (before && !(await before()))) {
+        return null
+      }
+      // Asked only now: the post before may have opened it. In a chat of two it is that answer's own.
+      const thread =
+        root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
+      const question = kind === 'direct' ? undefined : (replyTo ?? root)
+      const result = await connection.send({
+        id: post.id,
+        chat,
+        text: post.text,
+        ...(thread ? { thread } : {}),
+        ...(question ? { replyTo: question } : {})
+      })
+      if (result.kind === 'done' && joins && root !== undefined) {
+        if (result.id) {
+          state.take(account.id, chat, result.id, externalId, now())
+        }
+        if (result.thread && result.thread !== thread) {
+          state.threadOpened(account.id, chat, result.thread, externalId)
+        }
+      }
+      return result
+    })
+  }
+
+  private pause(account: string, conversation: string, ms: number): void {
+    clearTimeout(this.pauses.get(conversation))
+    const timer = setTimeout(() => {
+      this.pauses.delete(conversation)
+      this.drain(account)
+    }, ms)
+    timer.unref?.()
+    this.pauses.set(conversation, timer)
+  }
+
+  private stopPauses(prefix: string): void {
+    for (const [conversation, timer] of this.pauses) {
+      if (conversation.startsWith(prefix)) {
+        clearTimeout(timer)
+        this.pauses.delete(conversation)
+      }
+    }
+  }
+}
+
+const answerKey = (externalId: string, answerDeliveryId: string): string =>
+  `${externalId}\0${answerDeliveryId}`
+
+const newPost = (text: string): ChatAppPlan['posts'][number] => ({ id: randomUUID(), text })
+
+/** The message that an answer is for; a report has none. */
+function questionOf({ fill }: Row): string | undefined {
+  const [, message] = fill.answerDeliveryId.split('/')
+  return message && !isLocalDirectDeliveryId(fill.answerDeliveryId)
+    ? decodeURIComponent(message)
+    : undefined
+}

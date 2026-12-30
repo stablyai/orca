@@ -3,7 +3,7 @@
 
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
-import { withoutWslMovedChatCopies } from '@/store/repos/wsl-moved-host-chat-copies'
+import { withoutWslMovedChatCopies } from './wsl-moved-host-chat-copies'
 import { createServerHandleWaits } from './server-handle-wait'
 import {
   filterUnknownServerTabKinds,
@@ -119,12 +119,20 @@ export function createServerLayoutFrameTranslator(
     const prev = server.get(change.key)
     const isHydrated = hydrated.has(change.key)
     const hasHydration = Boolean(
-      prev?.browserTabStates || prev?.browserPagesByWorkspace || prev?.editorDrafts
+      prev?.browserTabStates ||
+      prev?.browserPagesByWorkspace ||
+      prev?.browserAnnotationsByPageId ||
+      prev?.editorDrafts
     )
     const base =
       prev && isHydrated && hasHydration
-        ? (({ browserTabStates: _s, browserPagesByWorkspace: _p, editorDrafts: _d, ...rest }) =>
-            rest)(prev)
+        ? (({
+            browserTabStates: _s,
+            browserPagesByWorkspace: _p,
+            browserAnnotationsByPageId: _a,
+            editorDrafts: _d,
+            ...rest
+          }) => rest)(prev)
         : prev
     // Throws for a change that does not fit: the stream then resubscribes for a snapshot.
     const applied = applyWorkspaceLayoutRecordChange(base, change)!
@@ -137,6 +145,9 @@ export function createServerLayoutFrameTranslator(
               : {}),
             ...(!applied.browserPagesByWorkspace && prev?.browserPagesByWorkspace
               ? { browserPagesByWorkspace: prev.browserPagesByWorkspace }
+              : {}),
+            ...(!applied.browserAnnotationsByPageId && prev?.browserAnnotationsByPageId
+              ? { browserAnnotationsByPageId: prev.browserAnnotationsByPageId }
               : {})
           }
         : applied

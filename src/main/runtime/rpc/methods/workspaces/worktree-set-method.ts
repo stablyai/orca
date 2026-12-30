@@ -15,7 +15,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
   handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
     const acknowledgement =
       params.acknowledgeAttention === true && params.isUnread === false
-        ? await runtime.workspaceChatRecords
+        ? await runtime.parts.chats.workspaceChatRecords
             .attentionAcknowledgement(params.worktree)
             .catch((error: unknown) => {
               console.warn('[notifications] Could not capture workspace read boundary', error)
@@ -27,12 +27,12 @@ export const WORKTREE_SET_METHOD = defineMethod({
       callerScope?.kind !== 'bot-share' &&
       params.botOwner?.how === 'handed-over' &&
       params.botOwner.installationId !==
-        (await runtime.readStoreInstallationId().catch(() => undefined))
+        (await runtime.parts.host.readStoreInstallationId().catch(() => undefined))
         ? params.botOwner
         : undefined
-    const readStatuses = (): unknown => runtime.getUIState().workspaceStatuses
+    const readStatuses = (): unknown => runtime.parts.commands.getUIState().workspaceStatuses
     const workspaceStatus = resolveWorkspaceStatusInput(params.workspaceStatus, readStatuses)
-    const worktree = await runtime
+    const worktree = await runtime.parts.workspaces
       .updateManagedWorktreeMeta(
         params.worktree,
         {
@@ -109,14 +109,16 @@ export const WORKTREE_SET_METHOD = defineMethod({
         // A moved chat's workspace has no row to write once its retained row is gone; the read still counts.
         if (
           acknowledgement &&
-          runtime.structuredSessionLocations.isRowlessWslMovedWorkspace(params.worktree)
+          runtime.parts.chatHost.structuredSessionLocations.isRowlessWslMovedWorkspace(
+            params.worktree
+          )
         ) {
-          runtime.acknowledgeNotificationAttention(acknowledgement, callerScope)
+          runtime.parts.events.acknowledgeOwnerAttention(acknowledgement, callerScope)
         }
         throw error
       })
     if (acknowledgement) {
-      runtime.acknowledgeNotificationAttention(acknowledgement, callerScope)
+      runtime.parts.events.acknowledgeOwnerAttention(acknowledgement, callerScope)
     }
     const warning = getWorkspaceStatusWarning(workspaceStatus, readStatuses)
     return { worktree, ...(warning ? { warnings: [warning] } : {}) }

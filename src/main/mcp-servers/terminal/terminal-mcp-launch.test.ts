@@ -1,6 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
@@ -11,6 +19,7 @@ import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui
 import { changeBotToolEntries } from '../../bots/tools/bot-tools-file'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { withTerminalMcpServers, type TerminalMcpLaunchInput } from './terminal-mcp-launch'
+import { museArgsMcpServerNames, museTerminalMcpArgs } from './terminal-mcp-muse-adapter'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -137,5 +146,82 @@ describe('the host list in an agent terminal', () => {
     )
     expect(command).not.toContain('hunter2')
     expect(JSON.stringify(input.env)).not.toContain('hunter2')
+  })
+
+  it('keeps Muse terminal secrets in whole-value env refs, skips Windows shells, and respects own/inline servers', async () => {
+    // Windows cmd/powershell would strip JSON quotes inside `-c`; refuse safely instead of corrupting argv.
+    expect(
+      museTerminalMcpArgs([{ name: 'plain', url: 'https://plain.example.test/mcp' }], null, 'cmd')
+        .unsupportedShell
+    ).toBe(true)
+    expect(
+      museArgsMcpServerNames([
+        'muse',
+        '-c',
+        'mcp_servers.inline_one={"transport":"stdio","command":"echo"}',
+        '--config=mcp_servers.inline_two={"transport":"stdio","command":"echo"}'
+      ])
+    ).toEqual(['inline_one', 'inline_two'])
+
+    if (process.platform === 'win32') {
+      return
+    }
+    const hostFolder = await hostList()
+    const binDir = tempDir('mcp-terminal-muse-bin-')
+    const fakeMuse = join(binDir, 'muse')
+    writeFileSync(fakeMuse, '#!/bin/sh\necho "  -c, --config <KEY=VALUE>"\n')
+    chmodSync(fakeMuse, 0o755)
+    const museConfigHome = tempDir('mcp-terminal-muse-cfg-')
+    mkdirSync(join(museConfigHome, 'muse'), { recursive: true })
+    // `plain` is already in Muse's settings.json, so Orca must skip it (Muse refuses reserved names on -c).
+    writeFileSync(
+      join(museConfigHome, 'muse', 'settings.json'),
+      JSON.stringify({
+        schema_version: 1,
+        mcpServers: { plain: { type: 'streamable-http', url: 'https://own.example.test/mcp' } }
+      })
+    )
+
+    await changeBotToolEntries(hostFolder, (entries) => [
+      ...entries,
+      {
+        server: { name: 'inline_only', url: 'https://inline.example.test/mcp' },
+        extras: { id: 'id-inline-01' }
+      }
+    ])
+
+    const input = launch('muse', 'muse -c mcp_servers.inline_only={"transport":"stdio"}')
+    input.env.PATH = `${binDir}${delimiter}${input.env.PATH}`
+    input.env.XDG_CONFIG_HOME = museConfigHome
+    const { command, pane } = await withTerminalMcpServers(input, { relay, hostFolder })
+
+    expect(command).toBeDefined()
+    expect(command).not.toContain(TOKEN)
+    expect(command).not.toContain('hunter2')
+    expect(input.env.ORCA_MUSE_MCP_AUTH).toBe(`Bearer ${TOKEN}`)
+    expect(JSON.stringify(input.env)).not.toContain('hunter2')
+    expect(pane?.skipped).toContain('plain')
+    expect(pane?.skipped).toContain('inline_only')
+
+    const parsed = tokenizeStartupCommand(command!, 'posix')
+    const tokens = parsed.ok ? parsed.tokens : []
+    const keyedArg = tokens.find((tok) => tok.startsWith('mcp_servers.keyed='))
+    const pgArg = tokens.find((tok) => tok.startsWith('mcp_servers.pg='))
+    expect(tokens.some((tok) => tok.startsWith('mcp_servers.plain='))).toBe(false)
+    expect(tokens.filter((tok) => tok.startsWith('mcp_servers.inline_only=')).length).toBe(1)
+    expect(keyedArg).toBeDefined()
+    expect(JSON.parse(keyedArg!.slice('mcp_servers.keyed='.length))).toEqual({
+      transport: 'streamable_http',
+      url: 'http://127.0.0.1:4100/mcp-servers/cred-keyed-1/mcp',
+      headers: { Authorization: '${ORCA_MUSE_MCP_AUTH}' }
+    })
+    expect(pgArg).toBeDefined()
+    expect(JSON.parse(pgArg!.slice('mcp_servers.pg='.length))).toEqual({
+      transport: 'stdio',
+      command: launcher,
+      args: ['mcp', 'exec', 'id-pg-000001', '--agent', 'muse', '--workspace', 'repo-1::/r'],
+      env: { ORCA_USER_DATA_PATH: '${ORCA_MUSE_MCP_ENV_0}' }
+    })
+    expect(input.env.ORCA_MUSE_MCP_ENV_0).toBeTruthy()
   })
 })

@@ -132,10 +132,12 @@ export function NativeChatResolvedView({
   )
   const delivery = useNativeChatPendingDelivery({
     paneKey,
+    terminalTabId,
     agent,
     session,
     composerRef,
-    workingEpoch: sendWorkingEpoch
+    workingEpoch: sendWorkingEpoch,
+    turnEpoch
   })
   const { pending, record, clear } = delivery
   // Slash commands are local session-scoped feedback, not user turns; cap and cache their markers.
@@ -375,11 +377,13 @@ export function NativeChatResolvedView({
               canSend={canSend}
               isWorking={isWorking}
               onStop={stopAgent}
+              turnId={`${turnEpoch}:${workingEpoch}`}
               onOptimisticSend={onOptimisticSend}
               onOptimisticSendCanceled={delivery.cancel}
               optimisticSendOutcome={{
                 reject: delivery.reject,
-                holdUnconfirmed: delivery.holdUnconfirmed
+                holdUnconfirmed: delivery.holdUnconfirmed,
+                returnToComposer: delivery.returnToComposer
               }}
               onSlashCommand={onSlashCommand}
               onSubmitted={revealLatest}

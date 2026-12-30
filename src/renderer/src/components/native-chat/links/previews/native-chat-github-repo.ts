@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -80,8 +81,8 @@ function resolveReferenceSource(repo: Repo, originKey: string): Promise<string |
     .catch((error: unknown) => {
       // Older mobile peers may deny an unknown method at their allowlist.
       if (
-        error instanceof RuntimeRpcCallError &&
-        (error.code === 'method_not_found' || error.code === 'forbidden')
+        isMethodMissing(error, HOSTS_BEFORE.v1_4_288) ||
+        (error instanceof RuntimeRpcCallError && error.code === 'forbidden')
       ) {
         return repoUpstreamIdentityKey(repo, originKey) ?? originKey
       }

@@ -5,7 +5,9 @@ import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
+import { isBotGroupMemberSession } from './bot-group-member-session'
 
+export { isBotGroupMemberSession } from './bot-group-member-session'
 export {
   botGroupOperationAdmitted,
   botGroupSendOperation,
@@ -128,11 +130,6 @@ export function botGroupRoomMembers(
   return [group.members, ...(group.threads ?? []).map((thread) => thread.members)]
 }
 
-/** A group member's own native session, as opposed to Home or any other chat. */
-export function isBotGroupMemberSession(sessionId: string | null | undefined): sessionId is string {
-  return sessionId?.startsWith('bot-group-member-') === true
-}
-
 /** A group thread room's id, as opposed to the group's original room id. */
 export function isBotGroupThreadId(roomId: string | null | undefined): roomId is string {
   return roomId?.startsWith('bot-group-thread-') === true
@@ -143,6 +140,9 @@ const WOKEN_OPERATION_PREFIX = 'woken:'
 /** The room's operation id for a turn a member opened on its own, which no send in its chat has. */
 export const botGroupWokenOperation = (sessionId: string, turnItemId: string): string =>
   `${WOKEN_OPERATION_PREFIX}${sessionId}:${turnItemId}`
+
+/** What a turn leaves on its post once its answer is a line of its own; clients read both as one. */
+export const MOVED_GROUP_TURN = ':moved'
 
 export const isBotGroupWokenOperation = (operationId: string): boolean =>
   operationId.startsWith(WOKEN_OPERATION_PREFIX)
@@ -191,19 +191,27 @@ export function botGroupContext(
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
   const messages = posts.filter((message) => !message.command)
+  // A mark of a turn that never ran marks nothing its member had read.
+  const unread = new Set(neverReached)
+  messages.forEach(({ turns }) =>
+    turns.forEach((turn) => turn.error && unread.add(turn.operationId))
+  )
   const seen = messages.findLastIndex((message) =>
     local
       ? message.turns.some(
           (turn) =>
             turn.sessionId === local.sessionId &&
             !turn.mailbox &&
-            !turn.error &&
-            !neverReached?.has(turn.operationId)
+            !unread.has(turn.operationId) &&
+            !(
+              turn.operationId.endsWith(MOVED_GROUP_TURN) &&
+              unread.has(turn.operationId.slice(0, -MOVED_GROUP_TURN.length))
+            )
         )
       : remoteMemberAsked(message, remoteKey)
   )
   const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
-    ...(seen !== -1 && index === 0
+    ...((seen !== -1 && index === 0) || !(message.text || message.images?.length)
       ? []
       : [
           {

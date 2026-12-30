@@ -7,7 +7,7 @@ import * as gitRunner from '../../command-runner/git-exec-file'
 import { gitFetch, gitPull, gitPush } from '../../remotes/remote'
 import { addWorktree } from '../../worktrees/creation/worktree-add'
 import { getStatus } from '../status/status-read'
-import { hasUsableHostedReviewPushTarget } from '../../../../shared/source-control/hosted-review/hosted-review-push-target'
+import { hasUsableHostedReviewPushTarget } from '#shared/source-control/hosted-review/hosted-review-push-target'
 import { getUpstreamStatus } from './upstream'
 import { clearEffectiveUpstreamStatusCaches } from './effective-upstream-status-cache'
 

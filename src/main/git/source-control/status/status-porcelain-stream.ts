@@ -1,4 +1,7 @@
+import { stat } from 'node:fs/promises'
+import * as path from 'node:path'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { LEGACY_GIT_STATUS_LIMIT } from '#shared/git/status/git-status-limit'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
 import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -10,6 +13,7 @@ import {
 } from '../../command-runner/git-exec-options'
 import type { GetStatusOptions } from './get-status-options'
 import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
+import { resolveGitDir } from '../resolve-git-dir'
 import {
   isGitConfigTrue,
   listUntrackedDirectoryFiles,
@@ -44,8 +48,22 @@ function isUntrackedExpansionEnabled(): boolean {
 
 async function hasRunningFsmonitor(
   worktreePath: string,
-  options: GetStatusOptions
+  options: GetStatusOptions,
+  config: StampedGitConfig
 ): Promise<boolean> {
+  // Git keeps the daemon's socket in the gitdir, except on Windows and network checkouts (which need allowRemote).
+  if (
+    process.platform !== 'win32' &&
+    !isGitConfigTrue(config.values.get('fsmonitor.allowremote'))
+  ) {
+    const socketPath = path.join(
+      await resolveGitDir(worktreePath, options),
+      'fsmonitor--daemon.ipc'
+    )
+    if (!(await stat(socketPath).catch(() => null))) {
+      return false
+    }
+  }
   try {
     await gitExecFileAsync(['fsmonitor--daemon', 'status'], {
       ...gitReadOptionsForWorktree(worktreePath, options),
@@ -83,10 +101,11 @@ export async function readStatusPorcelain(
   // Probe on every refresh: status restarts a stopped daemon, so a remembered answer could revive one.
   const reuseFsmonitor =
     periodicRefresh &&
-    isGitConfigTrue(stampedConfig?.values.get('core.fsmonitor')) &&
+    stampedConfig &&
+    isGitConfigTrue(stampedConfig.values.get('core.fsmonitor')) &&
     // Status also runs inside each submodule, where it could start another daemon.
-    !stampedConfig?.hasSubmodules &&
-    (await hasRunningFsmonitor(worktreePath, options))
+    !stampedConfig.hasSubmodules &&
+    (await hasRunningFsmonitor(worktreePath, options, stampedConfig))
   const scanOptions: PorcelainScanOptions = reuseFsmonitor
     ? { ...options, useConfiguredFsmonitor: true }
     : options
@@ -198,6 +217,10 @@ async function collectStatusPorcelain(
         receivedBytes += Buffer.byteLength(chunk)
         const stop = parser.update(chunk, limit)
         if (!stop && receivedBytes - parser.skippedBytes > DEFAULT_GIT_MAX_BUFFER) {
+          // Long escaped paths can fill the byte budget before the new row cap.
+          if (limit > 0 && parser.statusLength > LEGACY_GIT_STATUS_LIMIT) {
+            return true
+          }
           throw new Error('git stdout exceeded maxBuffer.')
         }
         return stop
