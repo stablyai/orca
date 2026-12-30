@@ -129,7 +129,7 @@ async function chatForItem(
     )
   }
   const bot = addressedBot(runtime, to, '--item', item)
-  const record = await resolveItem(runtime.botItems.store(), item)
+  const record = await resolveItem(runtime.parts.bots.botItems.store(), item)
   if (record.ownerBotId === statusSender?.id) {
     return undefined
   }
@@ -154,7 +154,7 @@ async function chatForItem(
 
 function namesItemChat(runtime: OrcaRuntimeService, chat: string, itemChatId: string): boolean {
   const sessionId = chatSessionId(chat)
-  const { chatRootOf } = runtime.botItems
+  const { chatRootOf } = runtime.parts.bots.botItems
   // A /clear gives the chat a new session id; the item keeps the chat's first one.
   return sessionId !== null && chatRootOf(sessionId) === chatRootOf(itemChatId)
 }

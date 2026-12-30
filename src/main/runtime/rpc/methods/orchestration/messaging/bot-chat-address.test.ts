@@ -48,8 +48,8 @@ describe('orchestration.send --item with --chat', () => {
     withChat.mockImplementation((_botId, _of, work) => work(RANGER_CHAT))
     serveLiveChats()
     items = BotItemsStore.open(':memory:')
-    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
-    vi.spyOn(mail.runtime.botItems, 'chatRootOf').mockImplementation((id) =>
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'chatRootOf').mockImplementation((id) =>
       id === RANGER_THREAD_CLEARED ? RANGER_THREAD : id
     )
     items.add(

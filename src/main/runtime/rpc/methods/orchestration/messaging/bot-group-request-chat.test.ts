@@ -202,7 +202,7 @@ describe("a group member's request names a chat", () => {
       originalHumanInstruction: 'ship it'
     }))
     items = BotItemsStore.open(':memory:')
-    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
+    vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
   })
   afterEach(() => {
     Object.assign(sessionsOf, fixtureSessions)

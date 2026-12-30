@@ -30,6 +30,7 @@ export type NativeChatComposerPickedSwitch = {
   agent: StructuredAgentId
   model?: string
   effort?: string
+  ultracode?: string
   fastMode?: string
   serviceTier?: string
 }
@@ -57,7 +58,7 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-export const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set(['model', 'effort', 'ultracode', 'fastMode', 'serviceTier'])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -183,6 +184,9 @@ function mergeLiveActiveCatalog(
       efforts: isCurrent ? liveEfforts : [],
       ...(!isCurrent && usesModelSpecificAcpEfforts(entry.agent)
         ? { effortsKnown: false as const }
+        : {}),
+      ...(isCurrent && liveOptions?.some((row) => row.id === 'ultracode')
+        ? { ultracodeAtAnyLevel: true as const }
         : {}),
       ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
       ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),

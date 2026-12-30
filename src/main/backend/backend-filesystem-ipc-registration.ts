@@ -19,7 +19,7 @@ import {
 import { closeAllWatchers } from '../ipc/filesystem/watchers/filesystem-watcher-shutdown'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeAccountController } from '../runtime/agent-session/environment/runtime-account-controller'
 import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { RuntimeWorkspacesPart } from '../runtime/workspaces/runtime-workspaces-part'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
@@ -28,8 +28,12 @@ import { registerLazyBackendIpcGroup, resolveBackendSenderWindow } from './backe
 export type RegisterBackendFilesystemIpcOptions = {
   registrar: FilesystemIpcRegistrar
   store: Store
-  runtime?: Partial<Pick<OrcaRuntimeService, 'getCommitMessageAgentEnvironmentResolvers'>> &
-    ChatHostRuntime & { parts: { workspaces: Pick<RuntimeWorkspacesPart, 'beforeEditorSave'> } }
+  runtime?: ChatHostRuntime & {
+    parts: {
+      host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
+      workspaces: Pick<RuntimeWorkspacesPart, 'beforeEditorSave'>
+    }
+  }
   callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }
 
@@ -58,7 +62,7 @@ export function registerBackendFilesystemIpcHandlers(
   const context = {
     ...createFilesystemHandlerContext(
       store,
-      runtime?.getCommitMessageAgentEnvironmentResolvers?.(),
+      runtime?.parts.host.accounts.getCommitMessageAgentEnvironment(),
       createSenderScopedRequestCancellations(),
       createSenderScopedRequestCancellations()
     ),

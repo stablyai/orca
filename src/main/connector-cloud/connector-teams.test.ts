@@ -11,7 +11,6 @@ import {
   CONNECTOR_CONNECT_SOURCES,
   CONNECTOR_PATHS
 } from '#shared/connectors/connector-cloud-contract'
-import { CONNECTOR_LINK_SOURCES } from '#shared/connectors/connector-links-contract'
 import { availableChatAppCommands, refSourceOf } from '#shared/connectors/chat-app-registry'
 import { stampBotLinkOwners } from '#shared/bot-link-owners'
 import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
@@ -99,11 +98,13 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
       bot = updates ? stampBotLinkOwners(bot, applyBotUpdates(bot, updates), () => account) : bot
     }
   }
-  const runtime = {
-    notifyConnectorStatusChanged: () => void told++,
+  const countNotice = () => void told++
+  const bots = {
+    notifyConnectorStatusChanged: countNotice,
     getConnectorCloud: () => cloud,
-    parts: { bots: { records } }
+    records
   }
+  const runtime = { parts: { bots } }
   const method = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS].find((m) => m.name === name)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params!.parse(params) as never
@@ -129,10 +130,9 @@ describe('Teams on this computer', () => {
     expect(teamsRequests()).toBe(0)
     expect(JSON.stringify(fake.hellos)).not.toMatch(/"teams"/i)
     expect(JSON.stringify(bot)).toBe(before)
-    // What setup menus, linked accounts, agent commands and the agent list are made from.
+    // What setup menus, agent commands and the agent list are made from.
     const offered = [
       ...CONNECTOR_CONNECT_SOURCES,
-      ...CONNECTOR_LINK_SOURCES,
       ...availableChatAppCommands().map(({ source }) => source),
       ...botLinkedPlaces(bot)
     ]

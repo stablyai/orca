@@ -111,6 +111,12 @@ function returnedExpressions(fn) {
   return found
 }
 
+const importedName = (element) => element && (element.propertyName ?? element.name).text
+
+/** `return null` skips the usual `value && value !== last` guard, so it cannot settle the other returns. */
+const isNullish = (node) =>
+  node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === 'undefined')
+
 export function createFreshValueCheck(readSource) {
   const modules = new Map()
   function moduleOf(file) {
@@ -121,23 +127,49 @@ export function createFreshValueCheck(readSource) {
     }
     return modules.get(file)
   }
+  // A parameter or local of the same name hides the import.
+  function isLocallyBound(identifier) {
+    const binds = (name) =>
+      ts.isIdentifier(name)
+        ? name.text === identifier.text
+        : name.elements.some((element) => element.name && binds(element.name))
+    for (let node = identifier.parent; node && !ts.isSourceFile(node); node = node.parent) {
+      const names = [
+        ...(node.parameters ?? []),
+        ...(ts.isBlock(node) ? node.statements : [])
+          .filter(ts.isVariableStatement)
+          .flatMap((statement) => [...statement.declarationList.declarations])
+      ]
+      if (names.some((declaration) => binds(declaration.name))) {
+        return true
+      }
+    }
+    return false
+  }
   function calledFunction(call, file) {
-    if (!ts.isIdentifier(call.expression)) {
+    const callee = call.expression
+    const namespace =
+      ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)
+        ? callee.expression.text
+        : null
+    if (namespace ? isLocallyBound(callee.expression) : !ts.isIdentifier(callee)) {
       return null
     }
-    const name = call.expression.text
+    const name = namespace ? callee.name.text : callee.text
     const module = moduleOf(file)
-    const local = module?.functions.get(name)
+    const local = namespace ? null : module?.functions.get(name)
     if (local) {
       return { fn: local, file }
     }
     for (const item of module?.sf.statements ?? []) {
       const bindings = ts.isImportDeclaration(item) && item.importClause?.namedBindings
-      const match =
-        bindings &&
-        ts.isNamedImports(bindings) &&
-        bindings.elements.find((element) => element.name.text === name)
-      if (!match) {
+      const imported = !bindings
+        ? null
+        : namespace
+          ? ts.isNamespaceImport(bindings) && bindings.name.text === namespace && name
+          : ts.isNamedImports(bindings) &&
+            importedName(bindings.elements.find((element) => element.name.text === name))
+      if (!imported) {
         continue
       }
       const specifier = item.moduleSpecifier.text
@@ -150,7 +182,7 @@ export function createFreshValueCheck(readSource) {
           ? path.posix.join(path.posix.dirname(file), specifier)
           : null
       const target = base && EXTENSIONS.map((ext) => base + ext).find((rel) => moduleOf(rel))
-      const fn = target && moduleOf(target).functions.get((match.propertyName ?? match.name).text)
+      const fn = target && moduleOf(target).functions.get(imported)
       return fn ? { fn, file: target } : null
     }
     return null
@@ -181,7 +213,9 @@ export function createFreshValueCheck(readSource) {
       return true
     }
     const target = depth < MAX_CALL_DEPTH ? calledFunction(node, file) : null
-    const results = target ? returnedExpressions(target.fn) : []
+    const results = target
+      ? returnedExpressions(target.fn).filter((result) => !isNullish(unwrap(result)))
+      : []
     return (
       results.length > 0 &&
       results.every((result) => isFresh(result, target.fn, target.file, key, depth + 1))

@@ -20,9 +20,10 @@ import {
 } from '../../shared/file-search/text-search'
 import {
   fileExtensionIncludes,
+  normalizeRootSearchInclude,
   singleIncludeFolderSegments,
   withUnicodeSpellings
-} from '../../shared/file-search/text-search-glob-patterns'
+} from '#shared/file-search/text-search-glob-patterns'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
@@ -81,7 +82,14 @@ function isFinal(result: SearchResult, { deadline }: TimedTextSearch): boolean {
 export async function runBundledRipgrepTextSearch(
   request: BundledTextSearch
 ): Promise<SearchResult> {
-  const search = { ...request, deadline: performance.now() + SEARCH_TIMEOUT_MS }
+  const search = {
+    ...request,
+    deadline: performance.now() + SEARCH_TIMEOUT_MS,
+    options: {
+      ...request.options,
+      includePattern: normalizeRootSearchInclude(request.options.includePattern)
+    }
+  }
   throwIfSignalAborted(search.signal)
   const excludePathPrefixes = await waitForPromiseWithSignal(
     nestedWorktreesToSkip(search),
