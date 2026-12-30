@@ -8,7 +8,7 @@ export type CookieSiteSource = Pick<DetectedBrowser, 'family' | 'cookiesPath'>
 export type CookieSourceSitesWorkerRequest =
   | ({ id: number; kind: 'site-count' } & CookieSiteSource)
   | { id: number; kind: 'profile-count'; directory: string }
-  | { id: number; kind: 'firefox' }
+  | { id: number; kind: 'firefox'; directory?: string }
   | { id: number; kind: 'list'; browserFamily: string; browserProfile?: string }
   | { id: number; kind: 'replay'; replay: StagedCookieReplay }
 
