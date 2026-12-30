@@ -10,6 +10,7 @@ import {
   type BotGroupTurn
 } from '../../../src/shared/bots/groups/bot-group'
 import type { Translate } from '../i18n/mobile-i18n'
+import { isHostNotConnectedError } from '../query/host-query-errors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupTurnRows } from './bot-group-operations'
 
@@ -110,7 +111,12 @@ export function useMobileBotGroupTurnRows({
           setFetched({ key: fetchKey, items })
         }
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        // Collapsed, so the next tap asks again.
+        if (isHostNotConnectedError(error) && !controller.signal.aborted) {
+          setExpandedKey((current) => (current === fetchKey ? null : current))
+        }
+      })
       .finally(() => {
         if (abortRef.current === controller) {
           abortRef.current = null

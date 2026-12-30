@@ -150,29 +150,38 @@ export function botMemoryTopicCount(names: readonly string[]): number {
   return names.filter((name) => name !== BOT_MEMORY_ARCHIVE).length
 }
 
-/** The Memory page's topic files and archive, each with its line count once read (once per listing). */
+/** The Memory page's topic files and archive, each with its line count once read. The route's next
+ *  read (reconnect, foreground) reads only the files still without one. */
 export function useBotMemoryTopics(
   client: RpcClient | null,
   folderWorkspaceId: string,
-  names: readonly string[] | null
+  names: readonly string[] | null,
+  routeReads: number
 ): BotMemoryTopics | null {
   const [lines, setLines] = useState<ReadonlyMap<string, number>>(new Map())
   const key = names?.join('\n') ?? null
+  const unread = useRef(new Set<string>())
   useEffect(() => {
-    if (!client || !key) {
+    unread.current = new Set(key ? key.split('\n') : [])
+  }, [client, folderWorkspaceId, key])
+  useEffect(() => {
+    if (!client) {
       return
     }
-    let live = true
-    for (const name of key.split('\n')) {
+    // Another listing replaces the set; a route read alone keeps answers still on their way.
+    const listed = unread.current
+    for (const name of listed) {
       void readText(client, folderWorkspaceId, `memory/${name}`).then(
-        (text) => live && setLines((current) => new Map(current).set(name, lineCount(text))),
+        (text) => {
+          if (listed === unread.current) {
+            listed.delete(name)
+            setLines((current) => new Map(current).set(name, lineCount(text)))
+          }
+        },
         () => undefined
       )
     }
-    return () => {
-      live = false
-    }
-  }, [client, folderWorkspaceId, key])
+  }, [client, folderWorkspaceId, key, routeReads])
   if (!names) {
     return null
   }
