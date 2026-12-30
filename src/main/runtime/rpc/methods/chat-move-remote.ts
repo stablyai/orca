@@ -1,5 +1,9 @@
 import type { ZodType } from 'zod'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
+import {
+  getPreferredPairedRuntimeConnection,
+  type KnownRuntimeEnvironment
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   ChatMoveCheckReply,
@@ -8,22 +12,59 @@ import {
 import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../../environments/connections/runtime-environment-transport-generation'
+import { ensureRemoteRuntimeSharedControlConnection } from '../../environments/connections/runtime-environment-request-connections'
 import { getRuntimeEnvironmentStatus } from '../../environments/status/runtime-environment-status-probe'
 import { subscribeRuntimeEnvironment } from '../../environments/requests/runtime-environment-subscription-routing'
 
 const offline = { reason: 'offline' } as const
 const missing = { reason: 'needs-update' } as const
 
-export async function remoteCheck(id: string, local: string, signal: AbortSignal) {
-  const root = getRuntimeEnvironmentRegistryRoot()
-  try {
-    const env = await resolveEnvironment(root, id)
-    if (env.id !== id || classifyRuntimeEnvironmentHost(env).kind !== 'network') {
-      return { reason: 'unsupported' } as const
+/** One scope from before the first question to the last answer: a lost or changed connection ends it. */
+export async function withRemoteHost<T>(
+  id: string,
+  local: string,
+  signal: AbortSignal,
+  run: (installationId: string, signal: AbortSignal) => Promise<T>
+) {
+  const env = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), id).catch(() => null)
+  if (!env) {
+    return offline
+  }
+  if (env.id !== id || classifyRuntimeEnvironmentHost(env).kind !== 'network') {
+    return { reason: 'unsupported' } as const
+  }
+  // Opening the first connection would itself count as a change.
+  ensureRemoteRuntimeSharedControlConnection(id, getPreferredPairedRuntimeConnection(env))
+  const lost = new AbortController()
+  const stop = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
+    if (retired === id) {
+      lost.abort()
     }
+  })
+  try {
+    const active = AbortSignal.any([signal, lost.signal])
+    const remote = await remoteInstallation(env, local, active)
+    const result = typeof remote === 'string' ? await run(remote, active) : remote
+    return lost.signal.aborted ? offline : result
+  } catch (error) {
+    if (lost.signal.aborted) {
+      return offline
+    }
+    throw error
+  } finally {
+    stop()
+  }
+}
+
+async function remoteInstallation(
+  env: KnownRuntimeEnvironment,
+  local: string,
+  signal: AbortSignal
+) {
+  try {
     const status = await getRuntimeEnvironmentStatus(
-      root,
-      id,
+      getRuntimeEnvironmentRegistryRoot(),
+      env.id,
       undefined,
       {
         signal,
@@ -66,16 +107,9 @@ export async function readMove<T>(
   schema: ZodType<T>,
   signal: AbortSignal
 ): Promise<T | Extract<ChatMoveCheckReply, { reason: string }>> {
-  const controller = new AbortController()
-  const stop = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-    if (retired === id) {
-      controller.abort()
-    }
-  })
-  const active = AbortSignal.any([signal, controller.signal])
   const result = Promise.withResolvers<T | Extract<ChatMoveCheckReply, { reason: string }>>()
   const close = () => result.resolve(offline)
-  active.addEventListener('abort', close, { once: true })
+  signal.addEventListener('abort', close, { once: true })
   try {
     const stream = await subscribeRuntimeEnvironment(
       getRuntimeEnvironmentRegistryRoot(),
@@ -107,8 +141,8 @@ export async function readMove<T>(
           result.resolve(parsed.data)
         }
       },
-      () => !active.aborted,
-      active
+      () => !signal.aborted,
+      signal
     )
     try {
       return await result.promise
@@ -118,7 +152,6 @@ export async function readMove<T>(
   } catch (error) {
     return isRefusedByHost(error) ? missing : offline
   } finally {
-    active.removeEventListener('abort', close)
-    stop()
+    signal.removeEventListener('abort', close)
   }
 }
