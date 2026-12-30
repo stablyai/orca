@@ -67,7 +67,6 @@ export async function writeHandoverBundle(
   }
   const attempt = async (maxKeptBytes: number, maxMs: number): Promise<string | null> => {
     const path = newHandoverBundlePath(dir)
-    const remove = () => rm(path, { force: true }).catch(() => {})
     let late = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const limit = new Promise<never>((_resolve, reject) => {
@@ -76,20 +75,20 @@ export async function writeHandoverBundle(
         reject(new Error(`Writing the handover bundle took over ${maxMs} ms`))
       }, maxMs)
     })
-    const writing = write(path, maxKeptBytes, () => late)
+    // Closing or deleting a file on storage that hangs can hang too, so the limit covers both.
+    const writeOrRemove = async (): Promise<string | null> => {
+      let written = false
+      try {
+        written = await write(path, maxKeptBytes, () => late)
+      } finally {
+        if (!written || late) {
+          await rm(path, { force: true }).catch(() => {})
+        }
+      }
+      return written ? path : null
+    }
     try {
-      if (await Promise.race([writing, limit])) {
-        return path
-      }
-      await remove()
-      return null
-    } catch (error) {
-      // Closing or deleting a file whose write hangs would hang too.
-      const removed = writing.then(remove, remove)
-      if (!late) {
-        await removed
-      }
-      throw error
+      return await Promise.race([writeOrRemove(), limit])
     } finally {
       clearTimeout(timer)
     }
