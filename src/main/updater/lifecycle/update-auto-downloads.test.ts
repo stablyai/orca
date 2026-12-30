@@ -20,7 +20,7 @@ const { dl, chkFn, bus, metered, m, N } = await vi.hoisted(async () => {
   const m = [
     { app, autoUpdater: new E(), powerMonitor: { on: fn() } },
     { prestageBunAotRuntimeForUpdate: P },
-    { isExternallyManagedLinuxInstall: async () => false },
+    { isExternallyManagedLinuxInstall: async () => false, getLinuxPackageType: () => 'non-root' },
     { ...m1, ...m2, resetMacInstallState: fn() }
   ]
   return { dl, chkFn, bus, metered, m, N }
@@ -79,8 +79,8 @@ const step = async (v = '1.6.0') => (offer(v), await flush())
 const prog = (d: number, t: number, p: number) =>
   bus.emit('download-progress', { delta: d, transferred: t, percent: p })
 const originalPlatform = process.platform
-function make(impl: Impl, opts?: Opts) {
-  Object.defineProperty(process, 'platform', { value: 'darwin' })
+function make(impl: Impl, opts?: Opts, platform: NodeJS.Platform = 'darwin') {
+  Object.defineProperty(process, 'platform', { value: platform })
   run(vi.useFakeTimers(), u?.downloads.dispose(), bus.removeAllListeners())
   run((bus.autoInstallOnAppQuit = false), (tokens = []), (outcomes = []))
   dl.mockReset().mockImplementation((t) => (tokens.push(t), impl(t)))
@@ -424,4 +424,22 @@ it('transfers an in-flight metered probe to a same-version background reoffer', 
   await flush()
   eq([n(metered), n(dl), outcomes.length], [1, 1, 0])
   match(st(), { state: 'downloading', version: '1.6.0', automaticDownload: true })
+})
+it('keeps silent background download ready for restart on Windows without arming quit-time install', async () => {
+  make(ok, undefined, 'win32')
+  bus.autoInstallOnAppQuit = true
+  await step()
+  bus.emit('update-downloaded', { version: '1.6.0' })
+  u!.quitTimeInstall.applyTeamPolicy()
+  eq(
+    [
+      n(dl),
+      u!.quitTimeInstall.isSupported,
+      u!.quitTimeInstall.isInstallDirWritable,
+      bus.autoInstallOnAppQuit,
+      st(),
+      outcomes
+    ],
+    [1, true, true, false, { ...done, automaticDownload: true }, [bgOut('succeeded', 'none')]]
+  )
 })

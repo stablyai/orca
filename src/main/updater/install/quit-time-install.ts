@@ -72,15 +72,24 @@ export class QuitTimeInstall {
     this.installDirWritable = this.computeInstallDirWritable()
   }
 
+  private get platform(): NodeJS.Platform {
+    return this.updater.platform ?? process.platform
+  }
+
   private computeInstallDirWritable(): boolean {
     return (
-      (this.updater.platform ?? process.platform) !== 'win32' ||
+      this.platform !== 'win32' ||
       !isWindowsProtectedInstallDirectory(
         this.updater.execPath ?? process.execPath,
         this.updater.env ?? process.env,
         this.installDirectory
       )
     )
+  }
+
+  private allowsPlatformQuitInstall(): boolean {
+    // Windows NSIS silent quit install empties the install dir for 10-30s with no UI.
+    return this.platform !== 'win32'
   }
 
   get isSupported(): boolean {
@@ -103,7 +112,7 @@ export class QuitTimeInstall {
   // These downloads reach Squirrel inside quitAndInstall, after the final policy check.
   isMacStagingDeferred(): boolean {
     return (
-      process.platform === 'darwin' &&
+      this.platform === 'darwin' &&
       (this.isMacStagingHeldForTeam ||
         this.updater.settings.installMode === 'supervised-headless-serve')
     )
@@ -111,7 +120,14 @@ export class QuitTimeInstall {
 
   applyToOffer(required: boolean): void {
     const { feed, teamRules } = this.updater
-    if (feed.loadedUpdater && this.supported) {
+    if (!feed.loadedUpdater) {
+      return
+    }
+    if (!this.allowsPlatformQuitInstall()) {
+      feed.loadedUpdater.autoInstallOnAppQuit = false
+      return
+    }
+    if (this.supported) {
       this.isMacStagingHeldForTeam = teamRules.defersMacStaging()
       feed.loadedUpdater.autoInstallOnAppQuit =
         this.installDirWritable && !required && !this.isMacStagingHeldForTeam
@@ -122,6 +138,9 @@ export class QuitTimeInstall {
     const { feed, teamRules } = this.updater
     // electron-updater installs its last finished download on quit, even one Orca turns down here.
     this.hasFinishedDownload = true
+    if (feed.loadedUpdater && !this.allowsPlatformQuitInstall()) {
+      feed.loadedUpdater.autoInstallOnAppQuit = false
+    }
     // MacUpdater reads this flag after it emits update-downloaded, before handing the ZIP to Squirrel.
     if (feed.loadedUpdater && teamRules.defersMacStaging()) {
       this.isMacStagingHeldForTeam = true
@@ -137,7 +156,14 @@ export class QuitTimeInstall {
 
   applyTeamPolicy(): void {
     const { feed, status, teamRules } = this.updater
-    if (feed.loadedUpdater && this.supported) {
+    if (!feed.loadedUpdater) {
+      return
+    }
+    if (!this.allowsPlatformQuitInstall()) {
+      feed.loadedUpdater.autoInstallOnAppQuit = false
+      return
+    }
+    if (this.supported) {
       const version = status.pendingInstallVersion()
       feed.loadedUpdater.autoInstallOnAppQuit =
         this.installDirWritable &&
@@ -151,6 +177,9 @@ export class QuitTimeInstall {
 
   /** Tells `orca open` not to start Orca again under the installer that runs once this process exits. */
   async recordInstallOnQuit(): Promise<void> {
+    if (!this.allowsPlatformQuitInstall()) {
+      return
+    }
     if (this.supported && this.hasFinishedDownload && !this.installDirWritable) {
       recordUpdaterOutcome({
         stage: 'install',
@@ -165,7 +194,7 @@ export class QuitTimeInstall {
       this.hasFinishedDownload &&
       this.updater.feed.loadedUpdater?.autoInstallOnAppQuit === true
     // Squirrel installs what it staged, whatever electron-updater's flag says by now.
-    if (!installsOnQuit && !isMacInstallerReady()) {
+    if (!installsOnQuit && !(this.platform === 'darwin' && isMacInstallerReady())) {
       return
     }
     recordUpdaterOutcome({ stage: 'install', trigger: 'quit', result: 'handoff', reason: 'none' })
