@@ -197,7 +197,9 @@ export class TelegramRouter {
     if (!isGroup) {
       return IGNORE
     }
-    await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
+    if (!author.fromBot || author.asks) {
+      await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
+    }
     if (tooOld) {
       return IGNORE
     }
@@ -244,8 +246,11 @@ export class TelegramRouter {
       )
     if (decision.kind !== 'admit') {
       // A paused bot keeps nothing, so no paused message reaches a later request's context.
-      // Nor another assistant's status line, which is gone once it has answered.
-      if (!bot.paused && !(author.fromBot && rawText === WORKING_TEXT)) {
+      // Nor another assistant's status line, which is gone once it has answered; a caption, a forward
+      // or a link (`text` has its address) says more.
+      const isStatus =
+        author.fromBot && Boolean(msg.text) && !msg.forward_origin && text === WORKING_TEXT
+      if (!bot.paused && !isStatus) {
         hear(author.fromBot)
       }
       // Another bot's is only context for a person's request: it starts and answers nothing.

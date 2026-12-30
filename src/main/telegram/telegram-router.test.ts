@@ -514,7 +514,7 @@ describe('TelegramRouter', () => {
     ])
   })
 
-  it('keeps nothing of its own, an anonymous admin, a DM, a paused bot, a status line or an old message', async () => {
+  it('keeps nothing of its own, an anonymous admin, a DM, a paused bot, a bare status line or an old message', async () => {
     const { bot, chat, date, rex, say, scoutId, seen } = withOtherBots()
     bot.telegramBots = [scoutId, '100003003'].map((telegramBotId) => ({
       telegramBotId,
@@ -529,9 +529,48 @@ describe('TelegramRouter', () => {
     await say(rex, 'paused')
     bot.paused = false
     await say(rex, 'just now')
-    await say(rex, 'Working on it…')
-    expect(await seen()).toEqual(['no_access Rex (bot): just now'])
+    const status = 'Working on it…'
+    await say(rex, status)
+    const document = { file_id: 'f', file_unique_id: 'u', file_name: 'report.txt' }
+    await say(rex, '', { text: undefined, caption: status, document })
+    await say(rex, status, {
+      forward_origin: { type: 'hidden_user', sender_user_name: 'Kim', date }
+    })
+    const link = { type: 'text_link', offset: 0, length: 7, url: 'https://ci.test/7' }
+    await say(rex, status, { entities: [link] })
+    expect(await seen()).toEqual([
+      'no_access Rex (bot): just now',
+      expect.stringContaining('report.txt'),
+      `no_access Rex (bot): Forwarded message from Kim:\n${status}`,
+      'no_access Rex (bot): Working (https://ci.test/7) on it…'
+    ])
     expect(await seen({ chat: { id: rex.id, type: 'group' } })).toEqual([])
+  })
+
+  it('takes no group and no other topic’s place for what another bot writes unasked', async () => {
+    const { chat, maya, name, rex, say, scoutId, seen, stateStore } = withOtherBots()
+    await say(rex, 'Report: 3 failed')
+    expect(stateStore.listGroupChats(scoutId)).toEqual([])
+    await say(rex, `${name} status?`)
+    expect(stateStore.listGroupChats(scoutId)).toEqual([chat.id])
+
+    const topic = (id: number) => ({
+      chat: { ...chat, id: -1002, is_forum: true },
+      is_topic_message: true,
+      message_thread_id: id
+    })
+    // With the group above, as many places as are remembered.
+    for (let id = 2; id <= 256; id += 1) {
+      await say(maya, `plan ${id}`, topic(id))
+    }
+    // Known, so it is kept, but doesn't make the place a newer one.
+    await say(rex, 'log', { chat })
+    await say(rex, 'log', topic(2))
+    await say(rex, 'log', topic(900))
+    expect(await seen()).toContain('no_access Rex (bot): Report: 3 failed')
+    await say(maya, 'plan 901', topic(901))
+    expect(await seen(topic(3))).toEqual(['earlier Maya: plan 3'])
+    expect(await seen(topic(900))).toEqual([])
   })
 
   it('keeps every message of people it kept before when another bot posts a lot', async () => {

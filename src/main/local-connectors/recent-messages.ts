@@ -15,14 +15,20 @@ export class RecentMessages<Message extends { text: string }> {
     private readonly newest = (list: Message[], max: number): Message[] => list.slice(-max)
   ) {}
 
-  /** `kept`: what stays of the messages before it. */
-  push(place: string, kept: readonly Message[], message: Message): void {
+  /** `kept`: what stays of the messages before it. `aside`: takes no other place's room, nor makes
+   *  this one count as written in. */
+  push(place: string, kept: readonly Message[], message: Message, aside = false): void {
+    if (aside && !this.places.has(place) && this.places.size >= this.maxPlaces) {
+      return
+    }
     const { text } = message
     const clipped =
       text.length > RECENT_MAX_CHARS
         ? { ...message, text: `${sliceAtCodeUnitLimit(text, RECENT_MAX_CHARS - 1)}…` }
         : message
-    this.places.delete(place)
+    if (!aside) {
+      this.places.delete(place)
+    }
     this.places.set(place, this.newest([...kept, clipped], this.maxMessages))
     while (this.places.size > this.maxPlaces) {
       this.places.delete(this.places.keys().next().value!)

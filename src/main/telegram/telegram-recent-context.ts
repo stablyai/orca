@@ -91,12 +91,8 @@ export class TelegramRecentContext {
     }
     const key = ringKey(chatId, topicId)
     const kept = (rings.places.get(key) ?? []).filter((m) => m.messageId !== entry.messageId)
-    rings.push(key, kept, {
-      ...entry,
-      previousIds: kept.slice(-2).map((m) => m.messageId),
-      attachments,
-      text
-    })
+    const previousIds = kept.slice(-2).map((m) => m.messageId)
+    rings.push(key, kept, { ...entry, previousIds, attachments, text }, entry.overheard)
   }
 
   readExcluding(
