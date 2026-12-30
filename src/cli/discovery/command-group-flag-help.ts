@@ -1,4 +1,5 @@
-// The first group whose table has the flag wins, so a subgroup comes before its parent.
+// The first group whose table has the flag wins, so a subgroup comes before its parent; a group's
+// own command (`review findings`) matches it too.
 const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, string> }[] = [
   {
     group: 'linear view',
@@ -60,6 +61,7 @@ const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, s
 
 export function formatCommandGroupFlagHelp(command: string, flag: string): string | undefined {
   return COMMAND_GROUP_FLAG_HELP.find(
-    ({ group, flags }) => command.startsWith(`${group} `) && flags[flag] !== undefined
+    ({ group, flags }) =>
+      (command === group || command.startsWith(`${group} `)) && flags[flag] !== undefined
   )?.flags[flag]
 }
