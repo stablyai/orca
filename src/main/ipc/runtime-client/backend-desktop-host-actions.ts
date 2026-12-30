@@ -1,3 +1,4 @@
+import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
 import {
@@ -221,6 +222,10 @@ export async function handleDesktopHostAction(
     }
     throw new Error('orca_cloud_auth_browser_open_failed')
   }
+  if (parsed.op === 'sshHolds') {
+    retainBackendSshHolds(parsed.value)
+    return null
+  }
   if (parsed.op === 'clearSshBrowserStorage') {
     const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
     await clearTargetBrowserStorage(parsed.targetId)
@@ -291,8 +296,7 @@ export async function handleDesktopHostAction(
     reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
-  await applySavedProxySettings(parsed)
-  return null
+  return applySavedProxySettings(parsed)
 }
 
 /** Routes backend `runtime-ipc.host` `op: 'send'` pushes to main-owned windows. */
