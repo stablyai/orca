@@ -216,7 +216,9 @@
         "setAsideContainer": "Orca 無法檢查 {{distro}}：Orca 也在其中的容器裡執行。未變更任何內容。請在容器中將其關閉，然後再試一次。",
         "setAsideUnanswered": "Orca 無法檢查 {{distro}}：先前的伺服器沒有給出明確的回應。未變更任何內容。請在其他所有連線到 {{distro}} 的位置關閉 Orca，然後再試一次。如果問題仍然存在，請在 Windows 中執行 `wsl --shutdown`，然後重新連線。這也會停止所有其他發行版和 Docker Desktop。",
         "setAsideMoveFailed": "Orca 無法檢查 {{distro}}：無法移動舊檔案。未變更任何內容。請確認其磁碟未滿且不是唯讀，然後再試一次。",
-        "setAsideUnfinished": "Orca 無法檢查 {{distro}}：檢查期間發生了變化。未變更任何內容。請再試一次。"
+        "setAsideUnfinished": "Orca 無法檢查 {{distro}}：檢查期間發生了變化。未變更任何內容。請再試一次。",
+        "unrecordedServer": "{{distro}} 中正在執行另一個 Orca 伺服器，Orca 無法確認使用它是否安全。如果 Orca 在其他位置連線到了 {{distro}}，請在那裡關閉 Orca，然後再試一次。如果問題仍然存在，請儲存你在 {{distro}} 中的工作，在 PowerShell 中執行 `{{command}}`，然後再試一次。這會結束 {{distro}} 中正在執行的所有內容。",
+        "unrecordedServerBusy": "Orca 嘗試連線時，{{distro}} 中的 Orca 伺服器正在發生變化。請稍候片刻，然後再試一次。"
       },
       "setAside": {
         "button": "將舊伺服器檔案移到一旁…",
@@ -20971,6 +20973,7 @@
           "stagedDiff": "{{name}}（已暫存的差異）",
           "branchDiff": "{{name}}（分支差異）",
           "commitDiff": "{{name}}（提交差異）",
+          "pullRequestDiff": "{{name}}（PR #{{number}}）",
           "diff": "{{name}}（差異）",
           "preview": "{{name}}（預覽）",
           "allChanges": "所有變更",

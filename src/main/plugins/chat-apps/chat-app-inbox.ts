@@ -71,7 +71,14 @@ function aboutWhat({ replyTo, threadStart, forwarded = [] }: ChatIncoming, isLin
   const start = isLinked ? undefined : threadStart
   const isSame = replyTo?.id === start?.id
   const quoted =
-    isSame && start ? { ...start, files: start.files ?? replyTo?.files } : (replyTo ?? start)
+    isSame && start
+      ? {
+          ...start,
+          sender: start.sender ?? replyTo?.sender,
+          text: start.text ?? replyTo?.text,
+          files: start.files ?? replyTo?.files
+        }
+      : (replyTo ?? start)
   const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
     quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
   return {
