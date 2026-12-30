@@ -15,7 +15,7 @@ import { RepoIconGlyph } from '../../repo/repo-icon'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { HighlightedText } from '../../worktree-jump/rows/worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
 import {
   getSettingsSearchTitleMatchRanges,
   type SettingsSearchResult

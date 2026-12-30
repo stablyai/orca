@@ -1,0 +1,184 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { ChangelogData, UpdateStatus } from '#shared/updater/update-status-types'
+import type { AppUpdateOutcome as O } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+const { dl, bus, m, N } = await vi.hoisted(async () => {
+  const { EventEmitter: E } = await import('node:events')
+  const [fn, F, N, P] = [vi.fn, () => false, () => null, () => Promise.resolve()]
+  const dl = fn<(t?: { cancelled?: boolean }) => Promise<string[]>>()
+  const bus = Object.assign(new E(), { autoInstallOnAppQuit: false, downloadUpdate: dl })
+  const app = { isPackaged: true, getVersion: () => '1.5.0', on: fn(), prependListener: fn() }
+  const m1 = { beginMacUpdateDownload: fn(), isMacInstallerReady: F, isMacInstallRequested: F }
+  const m2 = { abandonDeferredMacInstall: fn(), registerMacUpdaterEvents: fn() }
+  const m = [
+    { app, autoUpdater: new E(), powerMonitor: { on: fn() } },
+    { prestageBunAotRuntimeForUpdate: P },
+    { isExternallyManagedLinuxInstall: F },
+    { ...m1, ...m2, resetMacInstallState: fn() }
+  ]
+  return { dl, bus, m, N }
+})
+vi.mock('electron', () => m[0])
+vi.mock('../../bun-runtime/bun-aot-runtime-lifecycle', () => m[1])
+vi.mock('../linux-package/linux-update-package-type', () => m[2])
+vi.mock('../mac-install/shipit-leftover-recovery', () => ({ prepareThisProcessShipItStaging: N }))
+vi.mock('../mac-install/updater-mac-install', () => m[3])
+vi.mock('./electron-updater-proxy-session', () => ({ prepareElectronUpdaterProxySession: vi.fn() }))
+vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => bus }))
+import { createUpdaterCollaborators } from '../updater-collaborators'
+import { registerAutoUpdaterHandlers } from '../updater-events'
+import { createUpdaterHandlerContext } from '../updater-handler-context'
+import { AUTO_DOWNLOAD_STALL_TIMEOUT_MS as STALL, setUpdaterOutcomeSink } from './updater-state'
+type Token = { cancelled?: boolean } | undefined
+type Impl = (t?: Token) => Promise<string[]>
+type Opts = Parameters<ReturnType<typeof createUpdaterCollaborators>['settings']['connect']>[0]
+type Out = (t: O['trigger'], r: O['result'], w: O['reason']) => O
+const u0 = 'https://github.com/stablyai/orca/releases/tag/v1.6.0'
+const rel = { title: 'Orca 1.6.0', description: 'Improvements', releaseNotesUrl: u0 }
+const CL: ChangelogData = { release: rel, releasesBehind: 1 }
+const [MIB, bg] = [1024 * 1024, { eligible: true, backgroundCheck: true }]
+const done = { state: 'downloaded' as const, version: '1.6.0' }
+const d0 = { state: 'downloading' as const, percent: 0, version: '1.6.0' }
+const avail = (v = '1.6.0') => ({ state: 'available' as const, version: v, changelog: CL })
+const autoAvail = (v = '1.6.0') => ({ ...avail(v), automaticDownload: true })
+const dlOut: Out = (trigger, result, reason) => ({ stage: 'download', trigger, result, reason })
+const bgOut = (r: O['result'], w: O['reason']) => dlOut('background', r, w)
+const [ok, fail] = [() => Promise.resolve<string[]>([]), () => Promise.reject(new Error('reset'))]
+const [flush, run] = [() => Promise.resolve().then(() => {}), (...a: unknown[]) => a.length]
+const [never, st] = [() => new Promise<string[]>(() => {}), () => u!.status.current]
+const [adv, man] = [(ms: number) => vi.advanceTimersByTime(ms), () => u!.downloads.download(false)]
+const [rev, tc] = [() => u!.downloads.revealSuppressedOffer(), () => vi.getTimerCount()]
+const pub = (s: UpdateStatus) => u!.downloads.publishProgress(s)
+const n = (f: { mock: { calls: unknown[] } }) => f.mock.calls.length
+const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
+const match = (a: unknown, b: object) => expect(a).toMatchObject(b)
+let u: ReturnType<typeof createUpdaterCollaborators> | null = null
+let [tokens, outcomes]: [Token[], O[]] = [[], []]
+let [installSpy, errSpy]: ReturnType<typeof vi.spyOn>[] = []
+let drop!: (msg?: string) => Promise<void>
+const offer = (v = '1.6.0') => run(u!.available.offer(v), u!.downloads.publishOffer(avail(v), bg))
+const step = async (v = '1.6.0') => (offer(v), await flush())
+const prog = (d: number, t: number, p: number) =>
+  bus.emit('download-progress', { delta: d, transferred: t, percent: p })
+function make(impl: Impl, opts?: Opts) {
+  run(vi.useFakeTimers(), u?.downloads.dispose(), bus.removeAllListeners())
+  run((bus.autoInstallOnAppQuit = false), (tokens = []), (outcomes = []))
+  dl.mockReset().mockImplementation((t) => (tokens.push(t), impl(t)))
+  setUpdaterOutcomeSink((o) => outcomes.push(o))
+  u = createUpdaterCollaborators()
+  u.settings.connect({ getAutomaticUpdateMode: () => 'auto', ...opts })
+  u.quitTimeInstall.setSupported(true)
+  registerAutoUpdaterHandlers(createUpdaterHandlerContext(u.feed.autoUpdater(), u))
+  ;[installSpy, errSpy] = [vi.spyOn(u.installs, 'request'), vi.spyOn(u.status, 'sendError')]
+}
+function makeDefer(next: Impl, opts?: Opts) {
+  let [rej, calls] = [(_e: Error) => {}, 0]
+  const p = new Promise<string[]>((_, r) => (rej = r))
+  drop = (msg = 'cancelled') => (rej(new Error(msg)), flush())
+  make((t) => (++calls === 1 ? p : next(t)), opts)
+  return p
+}
+afterEach(() => {
+  run(u?.downloads.dispose(), (u = null), bus.removeAllListeners())
+  run(setUpdaterOutcomeSink(null), vi.useRealTimers(), vi.restoreAllMocks())
+})
+it('handles background completion, macOS Squirrel errors, retries, and manual/notify reveal', async () => {
+  await (make(ok), step())
+  const dlSt = { ...done, automaticDownload: true }
+  run(pub(done), eq([n(installSpy), st(), outcomes], [0, dlSt, [bgOut('succeeded', 'none')]]))
+  await (make(ok), step())
+  const p100 = { ...d0, percent: 100 }
+  run(u!.macStaging.start('1.6.0'), pub(p100), match(st(), p100), u!.macStaging.finish())
+  bus.emit('error', new Error('Code signature validation failed'))
+  eq([n(errSpy), st(), outcomes], [0, autoAvail(), [bgOut('failed', 'download_error')]])
+  let bad = true
+  make(() => (bad ? fail() : ok()))
+  const chk = async (c: number, s: object) => (
+    await step(),
+    eq([n(dl), n(errSpy), st()], [c, 0, s])
+  )
+  await chk(1, autoAvail())
+  await chk(2, avail())
+  await chk(2, avail())
+  eq(outcomes.filter((o) => o.result === 'failed' && o.reason === 'download_error').length, 2)
+  await step('1.7.0')
+  const after17 = (eq([st(), (rev(), st())], [autoAvail('1.7.0'), avail('1.7.0')]), n(dl))
+  await ((bad = false), step('1.6.0'))
+  eq([after17, (pub(done), n(dl)), st().state], [3, 4, 'downloaded'])
+  await (make(fail), step())
+  const manOpt = { eligible: true, backgroundCheck: false }
+  eq([st(), (u!.downloads.publishOffer(avail(), manOpt), st())], [autoAvail(), avail()])
+  let mode: 'auto' | 'notify' = 'auto'
+  const mOpt = { getAutomaticUpdateMode: () => mode }
+  makeDefer(never, mOpt)
+  const [before, mid] = [(offer(), st().state), ((mode = 'notify'), rev(), st().state)]
+  await drop('network reset')
+  eq([before, mid, st()], ['downloading', 'downloading', avail()])
+  await ((mode = 'auto'), make(fail, mOpt), step())
+  eq([st(), ((mode = 'notify'), rev(), st())], [autoAvail(), avail()])
+})
+it('enforces stall watchdog on duplicate/late progress and resets on differential-to-full fallback', async () => {
+  const [stalled, m4] = [bgOut('failed', 'download_stalled'), STALL - 60_000]
+  makeDefer(never)
+  const mid = (run(offer(), adv(m4), prog(1024, 1024, 25), adv(m4)), st().state)
+  run(prog(0, 1024, 25), adv(60_000))
+  eq([mid, tokens[0]?.cancelled, st(), outcomes], ['downloading', true, autoAvail(), [stalled]])
+  const late = (prog(512, 1536, 40), st())
+  await drop()
+  run(offer(), adv(STALL), eq([late, st()], [autoAvail(), avail()]))
+  run(make(never), offer(), prog(80 * MIB, 80 * MIB, 80), adv(m4), prog(0, 2 * MIB, 2))
+  const kept = st()
+  run(prog(0, 0, 0), adv(60_000))
+  eq(
+    [kept, tokens[0]?.cancelled, st(), outcomes],
+    [{ ...d0, percent: 80, automaticDownload: true }, true, autoAvail(), [stalled]]
+  )
+  run(make(never), offer(), prog(80 * MIB, 80 * MIB, 80), adv(60_000), prog(0, 0, 0))
+  ;[1, 2, 3, 4, 5, 6].map((i) => run(adv(60_000), prog(2 * MIB, i * 2 * MIB, i * 2)))
+  eq([tokens[0]?.cancelled, st()], [false, { ...d0, percent: 12, automaticDownload: true }])
+  run(adv(m4), prog(0, 12 * MIB, 12), adv(60_000))
+  eq([tokens[0]?.cancelled, st(), outcomes], [true, autoAvail(), [stalled]])
+})
+it.each(['after-retry', 'before-retry'] as const)('manual Retry watchdog (%s)', async (order) => {
+  makeDefer(never)
+  run(offer(), adv(STALL), eq([tokens[0]?.cancelled, st().state], [true, 'available']))
+  const after = () => run(man(), eq([st().state, n(dl)], ['downloading', 1]), prog(512, 512, 50))
+  run(order === 'after-retry' && run(after(), match(st(), d0)))
+  await drop()
+  run(order === 'before-retry' && run(man(), eq(tc(), 1)))
+  run(eq(n(dl), 2), match(st(), d0), adv(STALL))
+  const got = [tokens[1]?.cancelled, st().state, tc(), outcomes.at(-1)]
+  eq(got, [true, 'error', 0, dlOut('manual', 'failed', 'download_stalled')])
+})
+it('keeps zero waiters across 10 expired retries, policy withdrawal, and Linux manual-install finish', async () => {
+  const p = makeDefer(ok)
+  const [thenSpy, catchSpy] = [vi.spyOn(p, 'then'), vi.spyOn(p, 'catch')]
+  run(offer(), adv(STALL), eq([n(thenSpy), n(catchSpy), st().state], [1, 0, 'available']))
+  const ok0 = ['downloading', 'error', 0]
+  Array.from({ length: 10 }, () => eq([(man(), st().state), (adv(STALL), st().state), tc()], ok0))
+  await (eq([n(dl), n(thenSpy), n(catchSpy)], [1, 1, 0]), drop('late cancel'))
+  eq([n(dl), (man(), n(dl))], [1, 2])
+  let disabled = false
+  const pol = { disableUpdates: true, orgIds: ['org-1'] }
+  const polErr = { state: 'error', messageCode: 'teamUpdatePolicy' }
+  makeDefer(never, { getTeamUpdatePolicy: () => (disabled ? pol : undefined) })
+  const start = (offer(), st().state)
+  run((disabled = true), u!.monitors.applyTeamPolicyChange(pol), match(st(), polErr))
+  await (adv(STALL + 1000), drop('aborted'))
+  run(prog(512, 512, 50), match(st(), polErr), eq([start, outcomes.length], ['downloading', 0]))
+  run((disabled = false), dl.mockResolvedValueOnce([]), offer('1.7.0'))
+  match(st(), { state: 'downloading', version: '1.7.0' })
+  await (make(ok), u!.available.offer('1.6.0'), u!.status.send(avail()), man(), Promise.resolve())
+  const active = () => u!.downloads.hasActiveDownloadAttempt()
+  eq([active(), tc()], [true, 1])
+  const r1 = { kind: 'linux-package-install', packageType: 'deb' } as const
+  const r2 = { reason: 'manual-install-required', version: '1.6.0' } as const
+  const m1 = { state: 'error', message: 'Install the downloaded package manually.' } as const
+  const mSt = { ...m1, messageCode: 'linuxPackageManualInstall', recovery: { ...r1, ...r2 } }
+  let during: boolean | undefined
+  const sendSpy = vi.spyOn(u!.status, 'send').mockImplementationOnce((s, o) => {
+    return ((during = active()), Object.getPrototypeOf(u!.status).send.call(u!.status, s, o))
+  })
+  run(pub(mSt), eq([sendSpy.mock.calls[0]?.[0], st()], [mSt, mSt]))
+  eq([during, active(), tokens[0]?.cancelled, tc()], [false, false, false, 0])
+  run(adv(STALL + 60_000), eq([st(), n(errSpy), outcomes.length], [mSt, 0, 0]))
+})

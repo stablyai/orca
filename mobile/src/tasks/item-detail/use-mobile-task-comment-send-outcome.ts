@@ -6,9 +6,6 @@ import type { DetailComment, DetailPayload } from '../mobile-tasks-provider-deta
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 
-// Which draft a send came from: the item's comment box, or a reply box keyed by comment id.
-export type CommentDraftSlot = 'comment' | `reply:${string}`
-
 type CommentSend = { item: string; priorIds: ReadonlySet<string>; startedAt: number }
 
 // A long thread's refresh can show older comments the send never saw; allow for the phone's clock running ahead.
@@ -16,7 +13,6 @@ const SEND_CLOCK_SKEW_MS = 5 * 60_000
 
 type CommentSendOutcome = {
   item: string
-  slot: CommentDraftSlot
   notice: string
   // Only an unconfirmed send can still turn out posted; a later thread read settles it.
   unconfirmed: { send: CommentSend; postedBody: string; clearDraft: () => void } | null
@@ -63,8 +59,7 @@ export function useMobileTaskCommentSendOutcome(model: {
   const [outcome, setOutcome] = useState<CommentSendOutcome | null>(null)
   const openItem = itemIdentity(actionItem)
   const conversationType =
-    outcome?.slot === 'comment' &&
-    (actionItem?.provider === 'github' || actionItem?.provider === 'gitlab')
+    outcome !== null && (actionItem?.provider === 'github' || actionItem?.provider === 'gitlab')
       ? actionItem.source.type
       : undefined
 
@@ -109,10 +104,9 @@ export function useMobileTaskCommentSendOutcome(model: {
 
   // The reconnect reload may come from gh's read cache; ask for a fresh thread so a posted comment shows.
   const holdUnconfirmedCommentSend = useCallback(
-    (send: CommentSend, slot: CommentDraftSlot, postedBody: string, clearDraft: () => void) => {
+    (send: CommentSend, postedBody: string, clearDraft: () => void) => {
       setOutcome({
         item: send.item,
-        slot,
         notice: translate(
           'tasks.commentSend.unconfirmed',
           'Not confirmed. Check the thread before sending again.'
@@ -135,10 +129,9 @@ export function useMobileTaskCommentSendOutcome(model: {
   )
 
   const noteCommentNotSent = useCallback(
-    (send: CommentSend, slot: CommentDraftSlot) =>
+    (send: CommentSend) =>
       setOutcome({
         item: send.item,
-        slot,
         notice: translate('tasks.commentSend.failed', 'Not sent. Try sending it again.'),
         unconfirmed: null
       }),
@@ -146,8 +139,7 @@ export function useMobileTaskCommentSendOutcome(model: {
   )
 
   return {
-    commentSendNotice:
-      outcome && outcome.item === openItem ? { slot: outcome.slot, text: outcome.notice } : null,
+    commentSendNotice: outcome && outcome.item === openItem ? outcome.notice : null,
     beginCommentSend,
     holdUnconfirmedCommentSend,
     refreshIfReopened,

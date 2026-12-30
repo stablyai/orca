@@ -150,9 +150,7 @@ export const NOTIFICATION_METHODS = [
       if (context.plugin || !isPersonCaller(context)) {
         throw new InvalidArgumentError('Only a person can snooze thread notifications.')
       }
-      return {
-        applied: setThreadNotificationSnooze(context.runtime.parts.host.requireStore(), params)
-      }
+      return setThreadNotificationSnooze(context.runtime.parts.host.requireStore(), params)
     }
   }),
   defineMethod({

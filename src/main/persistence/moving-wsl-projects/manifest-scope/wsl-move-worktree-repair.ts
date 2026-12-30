@@ -26,7 +26,7 @@ import {
 export type WslMoveWorktreeRepairDeps = {
   /** A fresh running check; a stopped distro is never booted by a read or by Git. */
   isDistroRunning: (distro: string) => Promise<boolean>
-  /** Runs Git inside the distro (its own Linux Git); `ok` false on a non-zero exit. */
+  /** Runs the distro's own Git, never starting the distro; `ok` false unless it exits with 0. */
   runHostGit: (
     distro: string,
     linuxCwd: string,
@@ -125,7 +125,12 @@ export async function repairWslMoveWindowsGitWorktrees(
   }
   // Explicit paths: Git only touches these worktrees' links (plus already-valid ones it leaves).
   const args = ['worktree', 'repair', '--', ...plan.paths]
-  if (!(await deps.runHostGit(distro, linuxRepo, args)).ok) {
+  const { ok } = await deps.runHostGit(distro, linuxRepo, args)
+  // It may have stopped before or while Git ran; the read below would start it.
+  if (!(await deps.isDistroRunning(distro))) {
+    return { outcome: 'distro-stopped', distro }
+  }
+  if (!ok) {
     return { outcome: 'failed', detail: 'git-worktree-repair-failed' }
   }
   // Trust the records, not the exit code: an older Git may exit 0 without fixing a link.
