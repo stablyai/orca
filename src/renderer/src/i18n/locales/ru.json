@@ -1258,7 +1258,7 @@
       "toolbar": {
         "insert": "Вставить",
         "codeBlock": "Блок кода",
-        "math": "Математика"
+        "math": "Формула"
       }
     },
     "markdownPreview": {
