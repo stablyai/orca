@@ -21,7 +21,10 @@ export async function handleDaemonTerminalKill(
   deps.attachments.clearInput(sessionId)
   const attribution = { sessionId, immediate: immediate === true, clientId }
   try {
-    await deps.host.kill(sessionId, { immediate })
+    await deps.host.kill(sessionId, {
+      immediate,
+      ...(payload.codexExitWait ? { codexExitWait: payload.codexExitWait } : {})
+    })
   } catch (error) {
     if (!(canceledPendingSpawn && error instanceof SessionNotFoundError)) {
       deps.log.log('session-kill-failed', {

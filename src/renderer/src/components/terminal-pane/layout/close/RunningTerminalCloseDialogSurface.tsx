@@ -104,6 +104,7 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
       // Pass the queued subject so checkbox reset runs even while the dialog stays open.
       {...(request ? { subjectKey: request.paneSubject ?? request.terminalTabId } : {})}
       workspaceName={workspace ? resolveWorktreeDisplayName(workspace) : undefined}
+      codexExitHint={request?.codexExitHint}
       agentName={formatAgentTypeLabel(request?.agent, '')}
       pendingTabs={pendingTabs.map((target) => (
         <CloseTarget

@@ -24,6 +24,7 @@ export default function CloseTerminalDialog({
   subjectKey,
   workspaceName,
   agentName,
+  codexExitHint,
   pendingTabs = NO_PENDING_TABS,
   targetInFront = true,
   onCancel,
@@ -34,6 +35,7 @@ export default function CloseTerminalDialog({
   /** Names the workspace in a terminal agent's title. */
   workspaceName?: string
   agentName?: string
+  codexExitHint?: boolean
   pendingTabs?: readonly React.ReactElement[]
   /** The closing tab is the one the user is looking at, so the title alone identifies it. */
   targetInFront?: boolean
@@ -106,6 +108,7 @@ export default function CloseTerminalDialog({
           copyKind={copyKind}
           workspaceName={workspaceName}
           agentName={agentName}
+          codexExitHint={codexExitHint}
           pendingTabs={pendingTabs}
           showList={showList}
           checkboxId={checkboxId}
@@ -128,6 +131,7 @@ function CloseTerminalDialogBody({
   copyKind,
   workspaceName,
   agentName,
+  codexExitHint,
   pendingTabs = NO_PENDING_TABS,
   showList,
   checkboxId,
@@ -140,6 +144,7 @@ function CloseTerminalDialogBody({
   copyKind: CloseTerminalDialogCopyKind
   workspaceName?: string
   agentName?: string
+  codexExitHint?: boolean
   pendingTabs?: readonly React.ReactElement[]
   showList: boolean
   checkboxId: string
@@ -221,6 +226,14 @@ function CloseTerminalDialogBody({
         <DialogTitle className="[overflow-wrap:anywhere]">
           {stableLabel(title, t('terminal.close.queuedTitle', 'Stop work in these tabs?'))}
         </DialogTitle>
+        {codexExitHint && !queued && copyKind === 'agent' && (
+          <p className="text-sm text-muted-foreground">
+            {t(
+              'components.terminal.pane.CloseTerminalDialog.codexExitHint',
+              'To let plugins save, cancel, type /exit in Codex, and wait for Codex to exit.'
+            )}
+          </p>
+        )}
       </DialogHeader>
       {showList ? (
         <ul key={subjectKey} className="min-h-0 max-h-40 overflow-y-auto scrollbar-sleek">

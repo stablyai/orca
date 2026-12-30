@@ -6,7 +6,10 @@ import {
   buildPosixAgentHookPostCommand,
   buildPosixHookMetadataCacheLines
 } from '../../../agent-hooks/installation/scripts/hook-post-command'
-import { buildHookTmuxPaneCapture } from '../../../agent-hooks/installation/scripts/hook-process-capture'
+import {
+  buildHookProcessCapture,
+  buildHookTmuxPaneCapture
+} from '../../../agent-hooks/installation/scripts/hook-process-capture'
 import {
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
@@ -42,6 +45,9 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     ...buildPosixHookSpoolLines('codex'),
     ...buildPosixClaudeBackgroundJobGuardLines(),
     POSIX_NESTED_CODEX_GUARD,
+    ...(target === 'local' && process.platform === 'darwin'
+      ? ['if [ -n "${ORCA_HOOK_AGENT_PID:-}" ]; then', ...buildHookProcessCapture(), 'fi']
+      : []),
     ...buildPosixHookMetadataCacheLines(),
     // Reload endpoint state so surviving PTYs keep reporting after restart.
     'load_hook_endpoint() {',
