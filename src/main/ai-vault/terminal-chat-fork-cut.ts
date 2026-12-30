@@ -16,13 +16,26 @@ import {
 import { wslAutomountRootFor } from '../wsl/filesystem/wsl-automount-roots'
 
 /** A chat saved inside WSL resumes under its distro's Linux path, so its bucket is named from that path. */
-function claudeCwdForSource(filePath: string, cwd: string | undefined): string | undefined {
+async function claudeCwdForSource(
+  filePath: string,
+  cwd: string | undefined
+): Promise<string | undefined> {
   const distro = parseWslUncPath(filePath)?.distro
-  return distro && cwd !== undefined
-    ? (wslUncPathToLinux(cwd, distro) ??
-        windowsDrivePathToLinux(cwd, wslAutomountRootFor(distro)) ??
-        cwd)
-    : cwd
+  if (!distro || cwd === undefined) {
+    return cwd
+  }
+  const inDistro = wslUncPathToLinux(cwd, distro)
+  if (inDistro) {
+    return inDistro
+  }
+  if (process.platform === 'win32' && /^[a-z]:[/\\]/i.test(cwd)) {
+    // The terminal's cd uses the distro's own drive root, which may not have been read yet.
+    const { settleWslAutomountRoot } = await import('../wsl/filesystem/wsl-automount-root')
+    await settleWslAutomountRoot(distro)?.catch((error: unknown) => {
+      console.warn(`[ai-vault] ${String(error)}; the fork copy uses ${wslAutomountRootFor(distro)}`)
+    })
+  }
+  return windowsDrivePathToLinux(cwd, wslAutomountRootFor(distro)) ?? cwd
 }
 
 /** A terminal Claude chat's fork: a new conversation ending at one transcript entry, placed in the
@@ -34,7 +47,9 @@ export async function copyTerminalChatForkCut(
   if (!args.fork || args.agent !== 'claude' || !args.forkThroughEntryId || !args.sessionId) {
     return null
   }
-  const bucket = claudeDestinationBucket(claudeCwdForSource(args.filePath, args.destinationCwd))
+  const bucket = claudeDestinationBucket(
+    await claudeCwdForSource(args.filePath, args.destinationCwd)
+  )
   // Sessions sit in <home>/projects/<bucket>/<id>.jsonl, so the destination is a sibling bucket.
   const destinationDirectory = bucket ? join(dirname(dirname(args.filePath)), bucket) : undefined
   if (destinationDirectory) {
