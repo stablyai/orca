@@ -1,9 +1,5 @@
-import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
-import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
-import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
-import type * as desktopPairing from './backend-desktop-pairing'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
@@ -13,8 +9,6 @@ import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { CodexRuntimeAuthSync } from '../providers/accounts/agent-auth-restart-preservation'
-import type { ProviderAccountStatusBarVisibilitySource } from '../providers/accounts/status-bar-usage-policy-sync'
-import type { RuntimeAccountServices } from '../runtime/agent-session/environment/runtime-account-services'
 import type { StatsCollector } from '../stats/collector'
 import type { UsageTelemetryHost } from '../usage/usage-store-host'
 import type { OrcadProfileStateAuthoritySelection } from '../orcad/profile-state/orcad-profile-state-telemetry'
@@ -22,14 +16,12 @@ import { activateBackendServices, type BackendServiceCleanup } from './service-c
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
-  rpc: OrcaRuntimeRpcServer
   orcaAccount: OrcaAccountService
   fenceCloudForRelaunch: () => void
   stats: StatsCollector
   automations: AutomationService
   getAdditionalCodexHomePaths: () => readonly string[]
   codexRuntimeHome?: CodexRuntimeAuthSync | null
-  accountServices?: RuntimeAccountServices | null
 }
 
 export type BackendCoreHost = {
@@ -38,25 +30,19 @@ export type BackendCoreHost = {
   supervised: boolean
   /** Only a real `orca serve`: this core also runs as the desktop app's backend. */
   startedByOrcaServe?: boolean
-  /** Desktop only: a server's new profile must not gain a project folder. */
-  initializeHomeWorkspace?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
   windowRestoresTerminals?: boolean
-  installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
-  publishRelayStatus?: MobileRelayStatusPublisher
-  relayNetwork?: () => RelayNetwork | undefined
   openBrowser?: OpenAccountBrowser
+  hasSavedTabWindows?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
-  statusBarVisibility?: ProviderAccountStatusBarVisibilitySource
   installDesktopAgentStatusPublisher?(
     runtime: OrcaRuntimeService,
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): void
-  desktopPairing?: typeof desktopPairing
   startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>

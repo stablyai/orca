@@ -76,9 +76,11 @@ function listRunGroupCandidates(args: {
     }
     const paneKey =
       row.paneKey ??
-      (row.agentTerminalHandle ? runtime.getLiveTerminalPaneKey(row.agentTerminalHandle) : null)
+      (row.agentTerminalHandle
+        ? runtime.parts.records.getLiveTerminalPaneKey(row.agentTerminalHandle)
+        : null)
     const handle =
-      (paneKey ? runtime.getTerminalHandleForPaneKey(paneKey) : null) ??
+      (paneKey ? runtime.parts.records.getTerminalHandleForPaneKey(paneKey) : null) ??
       row.agentTerminalHandle ??
       to
     // Nested coordinators consume their child Run mailbox, not their parent Dispatch mailbox.
@@ -123,6 +125,8 @@ export async function sendGroupMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
+  /** `joinsWorkersItMails` */
+  joinWorker?: (mail: { to: string; redirectedDispatchId?: string }) => void
 }): Promise<OrchestrationSendResult> {
   const {
     params,
@@ -314,6 +318,7 @@ export async function sendGroupMessage(args: {
       delegation: false
     }))
   )
+  uniqueRecipients.forEach((recipient) => args.joinWorker?.(recipient))
   groupWarnings.push(
     ...resolvedRecipients.flatMap((resolution) =>
       resolution.ok ? (resolution.warning ? [resolution.warning] : []) : [resolution.warning]

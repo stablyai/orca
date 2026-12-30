@@ -59,6 +59,17 @@ export function agentPickerEffectiveChoices(
   return resolved
 }
 
+/** Whether Arguments may set this choice: a launch runs what the draft names over a flag copied into it. */
+export function agentPickerArgumentsMaySet(draft: AgentPickerDraft, key: string): boolean {
+  const named =
+    key === 'model'
+      ? draft.choices.model
+      : key === 'permissionMode'
+        ? draft.choices.permissionMode
+        : draft.choices.options?.[key]
+  return named === undefined || draft.literalKeys?.includes(key) === true
+}
+
 export function agentPickerLaunchChoices(draft: AgentPickerDraft) {
   if (draft.surface !== 'terminal' || draft.arguments === undefined) {
     return { choices: draft.choices, userArgs: draft.arguments }
@@ -68,12 +79,16 @@ export function agentPickerLaunchChoices(draft: AgentPickerDraft) {
     userArgs: draft.arguments ?? '',
     choices: draft.choices,
     mode: 'arguments-edit',
-    keys: new Set([
-      'model',
-      'permissionMode',
-      ...Object.keys(draft.choices.options ?? {}),
-      ...agentPickerOptions(draft.agent, draft.choices.model, 'terminal').map((option) => option.id)
-    ])
+    keys: new Set(
+      [
+        'model',
+        'permissionMode',
+        ...Object.keys(draft.choices.options ?? {}),
+        ...agentPickerOptions(draft.agent, draft.choices.model, 'terminal').map(
+          (option) => option.id
+        )
+      ].filter((key) => agentPickerArgumentsMaySet(draft, key))
+    )
   })
   const literal = new Set(draft.literalKeys)
   // Inline boolean Settings keep their existing typed domain projection and JSON siblings.

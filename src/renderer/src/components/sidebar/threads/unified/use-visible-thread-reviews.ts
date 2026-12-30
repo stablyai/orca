@@ -8,6 +8,7 @@ import {
 /** Keeps pull requests of the threads on screen fresh, as the workspace cards do for theirs. */
 export function useVisibleThreadReviews(
   scroller: HTMLElement | null,
+  snoozedScroller: HTMLElement | null,
   doneScroller: HTMLElement | null,
   rows: unknown
 ): void {
@@ -15,7 +16,7 @@ export function useVisibleThreadReviews(
     if (!scroller || rows === null) {
       return
     }
-    const scrollers = doneScroller ? [scroller, doneScroller] : [scroller]
+    const scrollers = [scroller, snoozedScroller, doneScroller].filter((area) => area !== null)
     const publish = appStoreActions.setVisibleReviewCardWorktreeIds
     const update = (): void => {
       if (document.visibilityState !== 'visible') {
@@ -34,16 +35,19 @@ export function useVisibleThreadReviews(
       }
       publish([...ids])
     }
+    const observer = new ResizeObserver(update)
+    scrollers.forEach((area) => observer.observe(area))
     update()
     const stopVisibility = installWorktreeVisibleRefreshVisibilityListener(update)
     const stopScrolls = scrollers.map((area) =>
       installVisibleReviewCardScrollListener(area, update)
     )
     return () => {
+      observer.disconnect()
       stopVisibility()
       stopScrolls.forEach((stop) => stop())
     }
-  }, [scroller, doneScroller, rows])
+  }, [scroller, snoozedScroller, doneScroller, rows])
   const enabled = rows !== null && scroller !== null
   useEffect(() => {
     if (enabled) {

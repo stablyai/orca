@@ -1,32 +1,33 @@
 import {
   getRepoDialableSshTargetId,
   isRepoOnCatalogHost
-} from '../../../shared/execution-host/execution-host'
-import { scopeHooksToRepoKind } from '../../../shared/folder-workspaces/folder-workspace-hooks'
-import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
+} from '#shared/execution-host/execution-host'
+import { scopeHooksToRepoKind } from '#shared/folder-workspaces/folder-workspace-hooks'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { readFile, stat } from 'node:fs/promises'
-import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { Repo } from '#shared/repository/repo-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { CreateSourceHooks } from '../../workspace-hooks/create-source-setup-hooks'
 import { readHooksFileAsync } from '../../workspace-hooks/hooks'
 import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
 import {
   getEffectiveHooksFromConfig,
   getEffectiveSetupRunPolicy
 } from '../../workspace-hooks/effective-hook-config'
-import { resolveHookCommandSourcePolicy } from '../../../shared/workspace-setup/hooks/hook-command-source-policy'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   getSetupConfig,
   getSetupTrustContent
-} from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+} from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { inspectSetupScriptImportCandidates } from '../../../shared/workspace-setup/setup-script-imports'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { inspectSetupScriptImportCandidates } from '#shared/workspace-setup/setup-script-imports'
 import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
-import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 
 type RuntimeRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
@@ -35,7 +36,7 @@ type RuntimeRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
   readCreateSourceHooks: (
     repo: TRepo,
     source: SetupHooksCreateSource
-  ) => Promise<{ hooks: OrcaHooks | null } | undefined>
+  ) => Promise<CreateSourceHooks | undefined>
 }
 
 export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = Repo> {
@@ -130,7 +131,8 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
           status: 'ok' as const,
           hasHooks: created.hooks !== null,
           hooks: created.hooks,
-          mayNeedUpdate: false
+          mayNeedUpdate: false,
+          ...(created.unreadable ? { unreadable: true as const } : {})
         }
       }
     }

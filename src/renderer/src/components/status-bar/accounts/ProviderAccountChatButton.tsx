@@ -4,7 +4,7 @@ import { ArrowLeftRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 
 export type ChatAccountAction = { target: RuntimeClientTarget; canSwitch: () => Promise<boolean> }

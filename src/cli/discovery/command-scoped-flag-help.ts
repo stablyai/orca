@@ -240,7 +240,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'account add': {
     agent:
-      '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
+      '--agent <id>           Account provider: claude, codex, opencode, devin, or muse (default claude)'
   },
   'agent models': {
     agent:
@@ -255,6 +255,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'computer press-key': {
     key: '--key <key>            Single key: Return, Escape, Tab, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Left, Right, Up, Down, or one letter, digit or unshifted punctuation character'
+  },
+  'tab move': {
+    focus: '--focus                Bring the destination window forward'
   },
   ...ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP,
   ...LINEAR_COMMAND_SCOPED_FLAG_HELP,

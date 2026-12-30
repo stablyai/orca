@@ -10,11 +10,10 @@
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
 // The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { selectPairedTeammateView } from '../rpc/subscriptions/paired-teammate-view-holds'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import {
   homeOfPersonWorkspace,
@@ -195,18 +194,7 @@ export function viewTeammateWorkspace(
     .then(() => ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)))
     .catch(() => null)
   viewMoves += 1
-  const release = pairedHost && selectPairedTeammateView(view)
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
-  if (release) {
-    const leave = (): void => {
-      if (useAppStore.getState().activeWorktreeId !== view) {
-        stop()
-        release()
-      }
-    }
-    const stop = subscribeAppStoreKeys(['activeWorktreeId'], leave)
-    leave()
-  }
   noteTeammateWorkspaceShown(view)
 }
 
@@ -240,20 +228,24 @@ export function endTeammateView(
   if (!worktreeId) {
     return
   }
+  const goBack = () =>
+    state.setActiveWorktree(worktreeId, executionHostId, {
+      skipActivationSpawn: true,
+      ...(matchedTarget
+        ? {
+            stateTransition: () => ({
+              activate: true,
+              patch: { activeRepoId: matchedTarget.activeRepoId }
+            })
+          }
+        : {})
+    })
   // A list that went away takes the person back without their asking.
-  if (exit !== 'list-gone') {
+  if (exit === 'list-gone') {
+    runAsAutomaticWorkspaceOpen(goBack)
+  } else {
     viewMoves += 1
+    goBack()
   }
-  state.setActiveWorktree(worktreeId, executionHostId, {
-    skipActivationSpawn: true,
-    ...(matchedTarget
-      ? {
-          stateTransition: () => ({
-            activate: true,
-            patch: { activeRepoId: matchedTarget.activeRepoId }
-          })
-        }
-      : {})
-  })
   onLeft?.()
 }

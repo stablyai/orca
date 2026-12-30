@@ -1,4 +1,3 @@
-import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import {
   DesktopNoticeSchema,
@@ -7,7 +6,6 @@ import {
 } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
-import { RELEASE_CHANNELS } from '../updater/release-channel'
 import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
@@ -45,10 +43,7 @@ export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
-export const BACKEND_BROWSER_STREAM = 'runtime-browser-stream.start'
-export const BACKEND_BROWSER_VIEWER = 'runtime-browser-viewer.message'
 export const BACKEND_BROWSER_HOST = 'runtime-browser.host'
-export const BACKEND_BROWSER_ROWS = 'runtime-browser.rows'
 export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'
 export const BACKEND_BROWSER_ANSWER = 'runtime-browser-answer.command'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
@@ -56,6 +51,7 @@ export const BACKEND_HEAVY_WORKER_METHOD = 'runtime-worker.control'
 export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z.object({ op: z.literal('retry') }),
+    z.object({ op: z.literal('status') }),
     z.object({
       op: z.literal('spawn'),
       id: z.number().int().positive(),
@@ -63,9 +59,21 @@ export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
       workerData: z.unknown().optional()
     }),
     z.object({
+      op: z.literal('terminating'),
+      id: z.number().int().positive(),
+      unanswered: z.boolean()
+    }),
+    z.object({
       op: z.literal('ended'),
       id: z.number().int().positive(),
-      reason: z.enum(['exit', 'lost', 'oom', 'start-failed'])
+      reason: z.enum([
+        'exit',
+        'lost',
+        'oom',
+        'start-failed',
+        'ERR_WORKER_INIT_FAILED',
+        'ERR_WORKER_OUT_OF_MEMORY'
+      ])
     })
   ])
 )
@@ -114,6 +122,7 @@ export function isCatalogBroadcast(
 }
 
 export {
+  BACKEND_BROWSER_ROWS,
   BACKEND_DOCUMENT_RPC_LIMITS,
   BACKEND_RUNTIME_RPC_LIMITS
 } from './backend-service-constants'
@@ -268,70 +277,18 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
     }),
     z.object({
-      op: z.literal('resolveProxy'),
-      url: z
-        .string()
-        .max(8192)
-        .url()
-        .regex(/^https?:\/\//i)
-    }),
-    z.object({
       op: z.literal('proxySettings'),
       httpProxyUrl: z.string().max(2048).nullable().optional(),
       httpProxyBypassRules: z.string().max(16_384).nullable().optional()
     }),
     z.object({
       op: z.literal('settingsSnapshot'),
-      updateUi: z
-        .object({
-          releaseChannelOverride: z.enum(RELEASE_CHANNELS).nullish(),
-          lastUpdateCheckAt: z.number().nullable(),
-          pendingUpdateNudgeId: z.string().nullish(),
-          dismissedUpdateNudgeId: z.string().nullish()
-        })
-        .optional(),
       settings: z.record(z.string(), z.unknown())
     }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
+    z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
     z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
-    z.object({
-      op: z.literal('mobile'),
-      action: z.discriminatedUnion('kind', [
-        z.object({
-          kind: z.literal('status'),
-          status: z.enum(MOBILE_RELAY_STATUSES),
-          cellUrl: z.string().optional(),
-          clockOffsetMs: z.number().optional()
-        }),
-        z.object({
-          kind: z.literal('pairing'),
-          notification: z.discriminatedUnion('kind', [
-            z.object({
-              kind: z.literal('cli-offer-created'),
-              deviceId: z.string(),
-              scope: z.enum(['mobile', 'runtime']),
-              createdAt: z.number()
-            }),
-            z.object({
-              kind: z.literal('device-paired'),
-              deviceId: z.string(),
-              scope: z.enum(['mobile', 'runtime']),
-              deviceName: z.string(),
-              source: z.enum(['loopback', 'private', 'tailnet', 'public', 'relay']),
-              pairedAt: z.number(),
-              viaAccount: z.literal(true).optional()
-            })
-          ])
-        }),
-        z.object({ kind: z.literal('refused') }),
-        z.object({
-          kind: z.literal('open'),
-          target: z.enum(['background', 'pairing']),
-          environmentId: z.string().min(1).max(256).optional()
-        })
-      ])
-    }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),
@@ -340,14 +297,17 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
     z.object({
+      op: z.literal('wslDistroMayHaveStopped'),
+      distro: z.string().min(1).max(256),
+      shellExit: z.boolean().optional(),
+      seen: z.boolean().optional(),
+      disappeared: z.boolean().optional(),
+      observedMonotonicMs: z.number().finite().nonnegative().optional()
+    }),
+    z.object({
       op: z.literal('resetMacFolderAccess'),
       cwdClass: z.enum(['documents', 'desktop', 'downloads']),
       canonicalPath: z.string().min(1)
-    }),
-    z.object({
-      op: z.literal('openAccountSignInLink'),
-      provider: z.enum(['claude', 'codex']),
-      signInLink: z.string().min(1).max(16_384)
     })
   ])
 )

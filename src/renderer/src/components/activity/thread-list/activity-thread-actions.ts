@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import {
   selectWorktreesByRepo,
   selectDetectedWorktreesByRepo,
@@ -10,7 +12,7 @@ import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structure
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -21,6 +23,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import type { AppState } from '@/store/types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
@@ -62,6 +65,21 @@ export function hasActivityThreadWorkspace(
       thread.worktree.id,
       getActivityThreadExecutionHostId(thread, catalog.defaultHostId)
     )
+  )
+}
+
+/** Nothing can be drawn without the workspace, even when the thread's tab outlived it. */
+function reportMissingThreadWorkspace(worktreeId: string, executionHostId: ExecutionHostId): void {
+  toast.error(
+    worktreeCatalogConfirmsAbsence(useAppStore.getState(), worktreeId, executionHostId)
+      ? translate(
+          'auto.lib.activateAiVaultStructuredSession.worktreeDeleted',
+          'The worktree was deleted.'
+        )
+      : translate(
+          'auto.components.automations.AutomationsPage.e1bf9b1512',
+          'Workspace is not available.'
+        )
   )
 }
 
@@ -113,17 +131,20 @@ export function createActivityThreadActions({
     )
     const chatSessionId = chatPaneKeySessionId(thread.paneKey)
     // Activate before probing residency: cold SSH tabs are revived/seeded here; probing first made remote row clicks no-ops (#16731).
-    if (
-      !isFloatingTerminal &&
-      activateAndRevealWorkspace(thread.worktree.id, {
+    if (!isFloatingTerminal) {
+      const outcome = activateAndRevealWorkspaceWithOutcome(thread.worktree.id, {
         executionHostId,
         revealInSidebar: false,
         clearSidebarFilters: false,
         // A chat row's surface is its chat: a terminal seeded into an empty workspace would supersede its open.
         ...(chatSessionId ? { providesInitialSurface: true } : {})
-      }) === false
-    ) {
-      return
+      })
+      if ('refused' in outcome) {
+        if (outcome.refused.reason === 'workspace-missing') {
+          reportMissingThreadWorkspace(thread.worktree.id, executionHostId)
+        }
+        return
+      }
     }
     if (
       activateStructuredAgentSessionTab({

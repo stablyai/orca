@@ -126,7 +126,7 @@ export function createNetworkPortForwardMethods(
             }
           })
           unregisterBinary = registerBinaryMessageHandler((bytes) => session?.handleBinary(bytes))
-          runtime.registerSubscriptionCleanup(
+          runtime.parts.events.subscriptions.register(
             JSON.stringify(['network-port-forward', connectionId, tunnelGeneration]),
             cleanup,
             connectionId

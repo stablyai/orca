@@ -1,7 +1,7 @@
 import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import type { BrowserRowBridge } from '../../browser/runtime-browser-contract'
+import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../../browser/browser-backend'
 import { runtimeBrowserEngineSessionTabs } from '../../browser/installation/runtime-browser-commands-factory'
 import {
@@ -13,7 +13,7 @@ import { selectServerBrowserTabs } from './server-popup-browser-tabs'
 
 export type HeadlessBrowserTabRowsHost = {
   getOffscreenBackend(): BrowserBackend | null
-  getAgentBridge(): BrowserRowBridge | null
+  getAgentBridge(): AgentBrowserBridge | null
   hasAuthoritativeWindow(): boolean
   getRendererOwnedPageIds(worktreeId: string): Set<string>
   listUnstartedServeTabs: Parameters<typeof selectServerBrowserTabs>[3]

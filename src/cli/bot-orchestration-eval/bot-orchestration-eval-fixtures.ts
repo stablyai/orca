@@ -75,7 +75,7 @@ export function workspace(input: {
   }
 }
 
-export const FLAKY_WORKSPACE = workspace({
+const FLAKY_WORKSPACE = workspace({
   repoId: ORCA_REPO,
   repo: 'orca',
   name: 'fix-flaky-scrollback-test',
@@ -184,7 +184,7 @@ export const REPORT_WORKSPACE: Record<string, unknown> = {
   status: 'idle'
 }
 
-export const FINISHED_REPORT_WORKER: StandInWorker = {
+const FINISHED_REPORT_WORKER: StandInWorker = {
   ...runningWorker(
     REPORT_WORKSPACE.worktreeId,
     'Build the monthly usage report from the usage events.'

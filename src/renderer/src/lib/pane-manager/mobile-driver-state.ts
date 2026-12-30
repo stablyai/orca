@@ -1,7 +1,7 @@
 // Mirror runtime PTY driver presence from IPC: mobile ownership locks xterm input/resize and shows Take back.
 
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 const driverByPtyId = new Map<string, RuntimeTerminalDriverState>()
 
@@ -56,15 +56,15 @@ export function isPtyLocked(ptyId: string): boolean {
   return driverByPtyId.get(ptyId)?.kind === 'mobile'
 }
 
+/** Replaces this device's drivers; `remote:` terminals get theirs from their own transport. */
 export function hydrateDrivers(
   drivers: { ptyId: string; driver: RuntimeTerminalDriverState }[]
 ): void {
-  const affectedPtyIds = new Set<string>()
-  for (const ptyId of driverByPtyId.keys()) {
-    if (!isRemoteRuntimePtyId(ptyId)) {
-      affectedPtyIds.add(ptyId)
-      driverByPtyId.delete(ptyId)
-    }
+  const affectedPtyIds = new Set(
+    [...driverByPtyId.keys()].filter((ptyId) => !isRemoteRuntimePtyId(ptyId))
+  )
+  for (const ptyId of affectedPtyIds) {
+    driverByPtyId.delete(ptyId)
   }
 
   for (const { ptyId, driver } of drivers) {

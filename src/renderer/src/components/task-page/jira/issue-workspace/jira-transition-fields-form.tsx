@@ -12,30 +12,37 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import {
   buildResolutionFieldValue,
   classifyTransitionRequirements,
   transitionAllowedValueKey,
   transitionAllowedValueLabel
-} from '../../../../../../shared/jira/jira-transition-fields'
-import type { JiraIssueUpdate, JiraTransition } from '../../../../../../shared/jira/jira-types'
+} from '#shared/jira/jira-transition-fields'
+import type { JiraIssueUpdate, JiraTransition } from '#shared/jira/jira-types'
 
 type Props = {
   transition: JiraTransition
+  issueScope: string | null
   pending: boolean
   onBack: () => void
-  onSubmit: (updates: JiraIssueUpdate) => Promise<void>
+  onSubmit: (updates: JiraIssueUpdate) => Promise<boolean>
 }
 
 export function JiraTransitionFieldsForm({
   transition,
+  issueScope,
   pending,
   onBack,
   onSubmit
 }: Props): React.JSX.Element | null {
   const t = useTranslate()
   const [resolution, setResolution] = useState('')
-  const [comment, setComment] = useState('')
+  const {
+    body: comment,
+    setBody: setComment,
+    send
+  } = useUnsentReviewText(`jira\0${issueScope}\0transition\0${transition.id}`)
   const requirement = classifyTransitionRequirements(transition)
   const [attempted, setAttempted] = useState(false)
   const commentState = getCommentBodySubmitState(comment)
@@ -69,7 +76,7 @@ export function JiraTransitionFieldsForm({
     if (requirement.commentRequired && commentState.status === 'ready') {
       updates.transitionComment = commentState.body
     }
-    await onSubmit(updates)
+    await send(() => onSubmit(updates))
   }
 
   return (

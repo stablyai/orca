@@ -7,9 +7,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   isRenderableProjectViewLayout,
   type GitHubProjectViewSummary
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 
-import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 
 export function ProjectPickerSection({
   label,
@@ -68,7 +68,7 @@ export function ProjectPickerRow({
         <button
           type="button"
           title={t('auto.components.github.project.ProjectPicker.8ab5447c64', 'Pin')}
-          className="can-hover:opacity-0 group-hover:opacity-100"
+          className="can-hover:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
           onClick={onPin}
         >
           <Pin className="size-3.5" />

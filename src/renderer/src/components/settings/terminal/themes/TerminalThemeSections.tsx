@@ -4,18 +4,18 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { parseCustomTerminalThemeSelection } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
+import { parseCustomTerminalThemeSelection } from '#shared/terminal-themes/terminal-custom-themes'
 import {
   terminalCustomThemeRemoval,
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
-} from '../../../../../../shared/terminal-themes/terminal-theme-selection'
-import type { TerminalCustomThemeRemoval } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
+} from '#shared/terminal-themes/terminal-theme-selection'
+import type { TerminalCustomThemeRemoval } from '#shared/terminal-themes/terminal-theme-selection'
 import {
   hasTerminalColorOverrides,
   TERMINAL_COLOR_OVERRIDES_SETTING
-} from '../../../../../../shared/terminal-themes/terminal-color-overrides'
-import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
+} from '#shared/terminal-themes/terminal-color-overrides'
+import type { TerminalThemeSlot } from '#shared/terminal-themes/terminal-color-overrides'
 import {
   ColorField,
   SettingsSegmentedControl,
@@ -36,7 +36,7 @@ import {
 import type { TerminalThemeOption } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { UseWarpThemeImportReturn } from './useWarpThemeImport'
 
 let lastEditedTerminalThemeTarget: TerminalThemeSlot | null = null

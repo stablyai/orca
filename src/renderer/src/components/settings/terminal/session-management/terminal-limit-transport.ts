@@ -14,7 +14,7 @@ export async function readTerminalLimit(
   if (!host.capabilities?.includes(TERMINAL_LIMIT_RUNTIME_CAPABILITY)) {
     return null
   }
-  return callHostRoute<TerminalLimitStatus | null>(route, 'terminalDaemon.limit', undefined, {
+  return callHostRoute(route, 'terminalDaemon.limit', undefined, {
     signal
   })
 }
@@ -24,7 +24,7 @@ export function saveTerminalLimit(
   update: TerminalLimitUpdate,
   signal: AbortSignal
 ): Promise<TerminalLimitStatus | null> {
-  return callHostRoute<TerminalLimitStatus | null>(route, 'terminalDaemon.setLimit', update, {
+  return callHostRoute(route, 'terminalDaemon.setLimit', update, {
     signal
   })
 }

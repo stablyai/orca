@@ -54,33 +54,33 @@ function handleMiniMaxHttpError(fetchResult: MiniMaxFetchResponse): ProviderRate
 
 function handleMiniMaxPayloadError(
   fetchResult: MiniMaxFetchResponse,
-  payload: MiniMaxUsageResponse,
-  cookie?: string
+  payload: MiniMaxUsageResponse
 ): ProviderRateLimits | null {
   const statusCode = payload.base_resp?.status_code
   if (statusCode === undefined || statusCode === 0) {
     return null
   }
-  const statusMsg = payload.base_resp?.status_msg
-  const message = typeof statusMsg === 'string' ? redactMiniMaxSecret(statusMsg, cookie) : undefined
   logMiniMaxFetchFailure({
     transport: fetchResult.transport,
     responseStatus: fetchResult.response.status,
-    statusCode: !cookie || typeof statusCode === 'number' ? statusCode : undefined,
-    redactedStatusMsg: message ?? (cookie ? undefined : statusMsg),
+    statusCode,
+    statusMsg: payload.base_resp?.status_msg,
     cookieNames: fetchResult.cookieNames,
     requestHeaderNames: fetchResult.requestHeaderNames
   })
   if (MINIMAX_UNAUTHENTICATED_STATUS_CODES.has(statusCode)) {
     return makeMiniMaxExpiredCredentialError(fetchResult)
   }
-  return makeMiniMaxError(message ?? 'MiniMax returned an error', 'usage-unavailable')
+  const message =
+    typeof payload.base_resp?.status_msg === 'string'
+      ? payload.base_resp.status_msg
+      : 'MiniMax returned an error'
+  return makeMiniMaxError(redactMiniMaxSecret(message), 'usage-unavailable')
 }
 
 export async function parseMiniMaxUsageResponse(
   fetchResult: MiniMaxFetchResponse,
-  models: MiniMaxModelList,
-  cookie?: string
+  models: MiniMaxModelList
 ): Promise<ProviderRateLimits> {
   const httpError = handleMiniMaxHttpError(fetchResult)
   if (httpError) {
@@ -95,9 +95,9 @@ export async function parseMiniMaxUsageResponse(
     payload = value
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Invalid MiniMax usage response'
-    return makeMiniMaxError(redactMiniMaxSecret(message, cookie), 'parse')
+    return makeMiniMaxError(redactMiniMaxSecret(message), 'parse')
   }
-  const payloadError = handleMiniMaxPayloadError(fetchResult, payload, cookie)
+  const payloadError = handleMiniMaxPayloadError(fetchResult, payload)
   if (payloadError) {
     return payloadError
   }

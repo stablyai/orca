@@ -88,11 +88,14 @@ export function registerBotSettingsPanelLeave(ask: () => Promise<boolean>): () =
   }
 }
 
-/** Runs `leave` once the panel's open page may go, such as Soul with an edit it would lose. */
-export async function leaveBotSettingsPanelThen(leave: () => void): Promise<void> {
-  if (!askPanel || (await askPanel())) {
-    leave()
+/** Runs `leave` once the panel's open page may go, such as Soul with an edit it would lose; false
+ *  when the person stays. */
+export async function leaveBotSettingsPanelThen(leave: () => void): Promise<boolean> {
+  if (askPanel && !(await askPanel())) {
+    return false
   }
+  leave()
+  return true
 }
 
 export function botSettingsPageTitle(page: BotSettingsPage): string {

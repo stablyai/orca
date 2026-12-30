@@ -28,6 +28,7 @@ import type { GitLabPipelineActions } from './use-gitlab-pipeline-actions'
 import type { GitLabPrimaryActions } from './use-gitlab-primary-actions'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type Props = {
   item: GitLabWorkItem | null
@@ -78,6 +79,7 @@ export function GitLabItemDialogView({
         side="right"
         showCloseButton={false}
         className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        onInteractOutside={preventOutsideDismissWhenDirty(detailsEditing.hasUnsavedChanges)}
       >
         <VisuallyHidden.Root>
           <SheetTitle>

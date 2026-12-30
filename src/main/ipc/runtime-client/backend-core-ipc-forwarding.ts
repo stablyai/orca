@@ -11,8 +11,6 @@ import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
-import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
-import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
@@ -32,7 +30,6 @@ import {
 } from '../../window/app-window-registry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
-import { isFullTrustRendererSender } from '../renderer-requests/main-renderer-sender-trust'
 import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 import { worktreeSenderWindow } from './backend-worktree-visibility'
@@ -53,11 +50,6 @@ export type BackendCoreIpcForwarder = {
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
-const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
-  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
-  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
-  'slackHandOff:redeem'
-])
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
@@ -85,6 +77,7 @@ export function createBackendCoreIpcForwarder(
     noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
   }
 ): BackendCoreIpcForwarder {
+  const threadViews = new WeakMap<WebContents, Promise<unknown>>()
   const activeControllers = new Set<AbortController>()
 
   const isCurrentRenderer = ({
@@ -110,14 +103,16 @@ export function createBackendCoreIpcForwarder(
     ) {
       return { status: 'not_ready' }
     }
-    if (channel === 'telemetry:track' && args[0] === 'agent_dashboard_active') {
+    const threadsViewed =
+      channel === 'telemetry:track' && args[0] === 'unified_sidebar_threads_viewed'
+    if (threadsViewed || (channel === 'telemetry:track' && args[0] === 'agent_dashboard_active')) {
+      if (threadsViewed && !isTrustedBrowserRenderer(event.sender)) {
+        return false
+      }
       const window = BrowserWindow.fromWebContents(event.sender)
       if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
         return false
       }
-    }
-    if (FULL_TRUST_ACCOUNT_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
-      throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
     }
     if (channel === 'workspacePorts:kill') {
       const request = args[0]
@@ -149,13 +144,40 @@ export function createBackendCoreIpcForwarder(
         return false
       }
     }
-    const senderWindow = resolveCoreSenderWindow(event.sender, channel)
-    if (
-      channel === 'mobile:repairWindowsFirewall' &&
-      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
-    ) {
-      return { ok: false, reason: 'unsupported' }
+    if (!threadsViewed) {
+      return sendInvoke(channel, event, args, UNINTERRUPTED_WRITE_CHANNELS.has(channel))
     }
+    // A view belongs to the WebContents across navigations, including an outstanding reply.
+    let previous = threadViews.get(event.sender)
+    while (previous) {
+      if ((await previous.catch(() => false)) === true) {
+        return true
+      }
+      if (!isCurrentRenderer(event)) {
+        return false
+      }
+      previous = threadViews.get(event.sender)
+    }
+    const pending = sendInvoke(channel, event, args, true)
+    threadViews.set(event.sender, pending)
+    let recorded = false
+    try {
+      recorded = (await pending) === true
+      return recorded
+    } finally {
+      if (!recorded) {
+        threadViews.delete(event.sender)
+      }
+    }
+  }
+
+  const sendInvoke = async (
+    channel: BackendCoreIpcInvokeChannel,
+    event: IpcMainInvokeEvent,
+    args: unknown[],
+    surviveReload: boolean
+  ): Promise<unknown> => {
+    const senderWindow = resolveCoreSenderWindow(event.sender, channel)
     // A sender can outlive its window registration. Never reuse earlier trust for deletion.
     if (
       (channel === 'orcaProfiles:accountDeletionPreview' ||
@@ -171,10 +193,7 @@ export function createBackendCoreIpcForwarder(
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)
-    // User file mutations must finish once accepted even if the issuing window closes or reloads.
-    const lifetime = UNINTERRUPTED_WRITE_CHANNELS.has(channel)
-      ? null
-      : abortWhenRendererGone(event.sender)
+    const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
     const abortCall = (): void => controller.abort()
     lifetime?.signal.addEventListener('abort', abortCall, { once: true })
     try {

@@ -14,6 +14,8 @@ export type StructuredAgentSessionOptionProjection = {
 export type StructuredAgentSessionLiveOptions = AgentSessionOptionsResult & {
   /** Child/request-scoped actual or raw future intent; never serialized as a callback. */
   projectCurrent?: (saved: Readonly<Record<string, string>>) => AgentSessionOptionsResult['current']
+  /** The saved input for which this child reported a different live model. */
+  answeringFor?: string
   catalogListing?: AgentModelCatalogLiveListing
   /** The running CLI cannot change effort mid-chat, whatever its catalog lists. */
   effortFixed?: true
@@ -84,7 +86,11 @@ export function confirmedCurrentOptions(
   confirmed = reported.confirmed
 ): AgentSessionOptionsResult['current']['confirmed'] {
   return confirmed?.filter((key) =>
-    key === 'model' || key === 'effort' || key === 'fastMode' || key === 'serviceTier'
+    key === 'model' ||
+    key === 'effort' ||
+    key === 'ultracode' ||
+    key === 'fastMode' ||
+    key === 'serviceTier'
       ? current[key] === reported[key]
       : false
   )

@@ -1,5 +1,3 @@
-import { cookieLimitReader } from '../../cookie-limit-reader'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type { Session } from 'electron'
 import type { MiniMaxEndpoint } from '#shared/settings/global-settings-types'
 import { getMainHttpClient, requirePartitionSession } from '../../../network/http-client'
@@ -42,7 +40,7 @@ function getMiniMaxReferer(endpointUrl: string): string {
   return `${MINIMAX_CONSOLE_ORIGIN_BY_API_ORIGIN.get(origin) ?? origin}/console/usage`
 }
 
-export const MINIMAX_SESSION_PARTITION = 'orca-minimax-rate-limit-fetch'
+const MINIMAX_SESSION_PARTITION = 'orca-minimax-rate-limit-fetch'
 const SENSITIVE_COOKIE_NAMES = new Set([
   '_token',
   '_twpid',
@@ -120,18 +118,8 @@ export function getUniqueMiniMaxCookieNames(cookie: string): string[] {
   return [...new Set(parseCookiePairs(cookie).map((pair) => pair.name))]
 }
 
-export function redactMiniMaxSecret(value: string, cookie?: string): string {
+export function redactMiniMaxSecret(value: string): string {
   let redacted = value.replace(/Cookie:\s*[^\n\r]+/gi, 'Cookie: [REDACTED]')
-  if (cookie) {
-    // Short preferences like locale and consent also occur in ordinary error messages.
-    const secrets = parseCookiePairs(cookie)
-      .map((pair) => pair.value)
-      .filter((secret) => secret.length >= 8)
-      .sort((a, b) => b.length - a.length)
-    for (const secret of secrets) {
-      redacted = redacted.replaceAll(secret, '[REDACTED]')
-    }
-  }
   for (const name of SENSITIVE_COOKIE_NAMES) {
     redacted = redacted
       .replace(new RegExp(`${name}=([^;\\s]+)`, 'g'), `${name}=[REDACTED]`)
@@ -157,18 +145,6 @@ export function makeMiniMaxRequestHeaders(
   return headers
 }
 
-// A rejected write must not release a partition while sibling writes can still land.
-async function settleCookieOperations(work: Promise<void>[], partition?: string): Promise<void> {
-  if (!partition) {
-    await Promise.all(work)
-    return
-  }
-  const failed = (await Promise.allSettled(work)).find((result) => result.status === 'rejected')
-  if (failed) {
-    throw failed.reason
-  }
-}
-
 async function clearMiniMaxSessionCookieJarForSession(
   miniMaxSession: Session,
   origin: string
@@ -176,55 +152,72 @@ async function clearMiniMaxSessionCookieJarForSession(
   await miniMaxSession.clearStorageData({ origin, storages: ['cookies'] })
 }
 
-export async function clearMiniMaxSessionCookieJar(partition?: string): Promise<void> {
-  if (cookieLimitReader) {
-    return cookieLimitReader({ provider: 'minimax-clear' })
-  }
+export async function clearMiniMaxSessionCookieJar(): Promise<void> {
   // Clear all known hosts so endpoint switches cannot reuse stale cookies.
-  const miniMaxSession = getMainHttpClient().partitionSession?.(
-    partition ?? MINIMAX_SESSION_PARTITION
-  )
+  const miniMaxSession = getMainHttpClient().partitionSession?.(MINIMAX_SESSION_PARTITION)
   if (!miniMaxSession) {
     return
   }
-  await settleCookieOperations(
-    [
-      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_OVERSEAS_BASE),
-      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_BASE),
-      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_LEGACY_BASE)
-    ],
-    partition
-  )
+  await Promise.all([
+    clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_OVERSEAS_BASE),
+    clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_BASE),
+    clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_LEGACY_BASE)
+  ])
 }
 
-export async function fetchMiniMaxWithCookie(
-  args: {
-    cookie: string
-    endpoint: string
-    groupId: string | null
-    signal: AbortSignal
-    partition?: string
-  },
-  transport: 'session-cookie-jar' | 'manual-cookie-header'
-): Promise<MiniMaxFetchResponse> {
-  const miniMaxSession = requirePartitionSession(
-    args.partition ?? MINIMAX_SESSION_PARTITION,
-    'MiniMax'
-  )
+export async function fetchMiniMaxWithSessionCookieJar(args: {
+  cookie: string
+  endpoint: string
+  groupId: string | null
+  signal: AbortSignal
+}): Promise<MiniMaxFetchResponse> {
+  const miniMaxSession = requirePartitionSession(MINIMAX_SESSION_PARTITION, 'MiniMax')
+  const cookiePairs = parseCookiePairs(args.cookie)
   const origin = getMiniMaxOrigin(args.endpoint)
   try {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin)
-    if (args.partition) {
-      args.signal.throwIfAborted()
-    }
-    const headers = makeMiniMaxRequestHeaders(args.groupId, args.endpoint)
-    if (transport === 'manual-cookie-header') {
-      headers.Cookie = normalizeMiniMaxCookieHeader(args.cookie)
-    } else {
-      const writes = parseCookiePairs(args.cookie).map(({ name, value }) =>
-        miniMaxSession.cookies.set({ url: origin, name, value, secure: true, path: '/' })
+    await Promise.all(
+      cookiePairs.map((pair) =>
+        miniMaxSession.cookies.set({
+          url: origin,
+          name: pair.name,
+          value: pair.value,
+          secure: true,
+          path: '/'
+        })
       )
-      await settleCookieOperations(writes, args.partition)
+    )
+    const headers = makeMiniMaxRequestHeaders(args.groupId, args.endpoint)
+    return {
+      response: await miniMaxSession.fetch(args.endpoint, {
+        method: 'GET',
+        headers,
+        signal: args.signal
+      }),
+      requestHeaderNames: Object.keys(headers),
+      cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
+      transport: 'session-cookie-jar'
+    }
+  } finally {
+    await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin).catch((error: unknown) => {
+      console.warn('[minimax] failed to clear session cookie jar after fetch', error)
+    })
+  }
+}
+
+export async function fetchMiniMaxWithManualCookieHeader(args: {
+  cookie: string
+  endpoint: string
+  groupId: string | null
+  signal: AbortSignal
+}): Promise<MiniMaxFetchResponse> {
+  const miniMaxSession = requirePartitionSession(MINIMAX_SESSION_PARTITION, 'MiniMax')
+  const origin = getMiniMaxOrigin(args.endpoint)
+  try {
+    await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin)
+    const headers = {
+      ...makeMiniMaxRequestHeaders(args.groupId, args.endpoint),
+      Cookie: normalizeMiniMaxCookieHeader(args.cookie)
     }
     return {
       response: await miniMaxSession.fetch(args.endpoint, {
@@ -234,14 +227,11 @@ export async function fetchMiniMaxWithCookie(
       }),
       requestHeaderNames: Object.keys(headers),
       cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
-      transport
+      transport: 'manual-cookie-header'
     }
   } finally {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin).catch((error: unknown) => {
-      console.warn(
-        '[minimax] failed to clear session cookie jar after fetch',
-        args.partition ? undefined : error
-      )
+      console.warn('[minimax] failed to clear session cookie jar after fetch', error)
     })
   }
 }
@@ -256,7 +246,7 @@ export async function fetchMiniMaxWithApiKey(args: {
     Authorization: `Bearer ${args.apiKey}`,
     Accept: 'application/json'
   }
-  const response = await getRateLimitHttpClient().fetch(args.endpoint, {
+  const response = await getMainHttpClient().fetch(args.endpoint, {
     method: 'GET',
     headers,
     signal: args.signal
@@ -275,7 +265,7 @@ export function logMiniMaxFetchFailure(details: {
   transport: MiniMaxFetchTransport
   responseStatus?: number
   statusCode?: unknown
-  redactedStatusMsg?: unknown
+  statusMsg?: unknown
   cookieNames: string[]
   requestHeaderNames: string[]
 }): void {
@@ -283,7 +273,10 @@ export function logMiniMaxFetchFailure(details: {
     transport: details.transport,
     responseStatus: details.responseStatus,
     baseRespStatusCode: details.statusCode,
-    baseRespStatusMsg: details.redactedStatusMsg,
+    baseRespStatusMsg:
+      typeof details.statusMsg === 'string'
+        ? redactMiniMaxSecret(details.statusMsg)
+        : details.statusMsg,
     cookieNames: details.cookieNames,
     requestHeaderNames: details.requestHeaderNames
   })

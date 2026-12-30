@@ -1,6 +1,6 @@
-import { validatedGuestFaviconDataUrl } from '../../../../../../shared/browser/browser-favicon-url'
-import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
-import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { validatedGuestFaviconDataUrl } from '#shared/browser/browser-favicon-url'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 const MAX_UNANSWERED_GUEST_FAVICON_READS = 5
 const MAX_CACHED_GUEST_FAVICONS = 32
