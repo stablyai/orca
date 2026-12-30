@@ -61,6 +61,9 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const project = useLauncherFrame()?.project
   const [pickedGroup, setPickedGroup] = useState<DraftGroup | null | undefined>()
   const restoredSource = useRestoredSource(saved.task.key)
+  const waitingForCheckout = useRef(false)
+  const unassignedPrompt =
+    saved.status === 'loaded' && !saved.project && !!saved.prompt.trim() && !restoredSource
   const unused = saved.knownEmpty && !restoredSource
   const draftProject = saved.status === 'loaded' && !unused ? saved.project : null
   const takesNoProject = props.hostCapabilities?.includes(
@@ -84,7 +87,7 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
     serverClients,
     hostId,
     visible,
-    preferLast: startsThreads && preferLast && unused,
+    preferLast: startsThreads && preferLast && (unused || unassignedPrompt),
     defaultWorktreeHostId: runHost,
     movedProject: project?.carried,
     draftProject: group ? null : draftProject,
@@ -114,9 +117,17 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   const checkout = group ? draftGroup(group) : selectedRepo && draftCheckout(selectedRepo)
   // An upload or dictation can finish after the user picks another project.
   const currentCheckout = useRef(checkout)
+  const { lockAutoSelection } = repoCatalog
   useLayoutEffect(() => {
     currentCheckout.current = checkout
-  }, [checkout])
+    if (checkout && waitingForCheckout.current) {
+      waitingForCheckout.current = false
+      if (!saved.knownEmpty) {
+        setProject(checkout)
+        lockAutoSelection()
+      }
+    }
+  }, [checkout, saved.knownEmpty, setProject, lockAutoSelection])
   const groupChoice = {
     picked: group,
     setPicked: (next: DraftGroup | null) => {
@@ -153,6 +164,18 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
   }
   return {
     draft,
+    editPrompt: (text: string) => {
+      if (checkout) {
+        lockAutoSelection()
+      } else if (unused && text.trim()) {
+        // Keep the normal default selection without reviving a previous empty draft's project.
+        if (saved.project) {
+          setProject('')
+        }
+        waitingForCheckout.current = true
+      }
+      edits.setPrompt(text)
+    },
     groupChoice,
     restoredSource,
     startsThreads,

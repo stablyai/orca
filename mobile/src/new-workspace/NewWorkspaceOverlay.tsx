@@ -160,9 +160,11 @@ export function NewWorkspaceOverlay({
     () => ({ position, machine, project, source }),
     [machine, position, project, source]
   )
-  if (!hostId) {
-    return null
-  }
+  const pending = (
+    <LauncherHold onClose={() => router.back()}>
+      <MobileStateView loading title={t('common.loading', 'Loading…')} />
+    </LauncherHold>
+  )
 
   const close = () => {
     Keyboard.dismiss()
@@ -187,59 +189,59 @@ export function NewWorkspaceOverlay({
       <MobileDictationHostProvider>
         {/* One Modal for every computer: the sheet stays up as the launcher moves between them. */}
         <BottomDrawerModalHost visible>
-          <HostProtocolGate
-            hostId={hostId}
-            pendingView={
-              <LauncherHold onClose={() => router.back()}>
-                <MobileStateView loading title={t('common.loading', 'Loading…')} />
-              </LauncherHold>
-            }
-            blocked={
-              several ? (
-                <LauncherHold onClose={() => router.back()}>
-                  <MobileStateView
-                    title={t(
-                      'webShell.pageRouteUnavailable.updateMessage',
-                      'This screen needs a newer Orca on your phone or on {{host}}.',
-                      { host: label }
-                    )}
-                    action={{
-                      label: t('common.open', 'Open'),
-                      onPress: () => router.replace(`/h/${encodeURIComponent(hostId)}`)
-                    }}
-                  />
-                </LauncherHold>
-              ) : (
-                <OpenHostListInstead hostId={hostId} />
-              )
-            }
-          >
-            <RememberHost hostId={hostId} />
-            <NewWorkspaceLauncher
-              key={hostId}
+          {!hostId ? (
+            pending
+          ) : (
+            <HostProtocolGate
               hostId={hostId}
-              closesOnSend
-              onClose={close}
-              onOpenSession={
-                overHost
-                  ? (href) => {
-                      // Expo queues Back. Wait for the list to be focused before targeting its document.
-                      const currentRoute = (): { key: string } | undefined =>
-                        container.getCurrentRoute()
-                      const overlayKey = currentRoute()?.key
-                      const unsubscribe = container.addListener('state', () => {
-                        const current = currentRoute()
-                        if (current && current.key !== overlayKey) {
-                          unsubscribe()
-                          openSession(href)
-                        }
-                      })
-                      router.back()
-                    }
-                  : undefined
+              pendingView={pending}
+              blocked={
+                several ? (
+                  <LauncherHold onClose={() => router.back()}>
+                    <MobileStateView
+                      title={t(
+                        'webShell.pageRouteUnavailable.updateMessage',
+                        'This screen needs a newer Orca on your phone or on {{host}}.',
+                        { host: label }
+                      )}
+                      action={{
+                        label: t('common.open', 'Open'),
+                        onPress: () => router.replace(`/h/${encodeURIComponent(hostId)}`)
+                      }}
+                    />
+                  </LauncherHold>
+                ) : (
+                  <OpenHostListInstead hostId={hostId} />
+                )
               }
-            />
-          </HostProtocolGate>
+            >
+              <RememberHost hostId={hostId} />
+              <NewWorkspaceLauncher
+                key={hostId}
+                hostId={hostId}
+                closesOnSend
+                onClose={close}
+                onOpenSession={
+                  overHost
+                    ? (href) => {
+                        // Expo queues Back. Wait for the list to be focused before targeting its document.
+                        const currentRoute = (): { key: string } | undefined =>
+                          container.getCurrentRoute()
+                        const overlayKey = currentRoute()?.key
+                        const unsubscribe = container.addListener('state', () => {
+                          const current = currentRoute()
+                          if (current && current.key !== overlayKey) {
+                            unsubscribe()
+                            openSession(href)
+                          }
+                        })
+                        router.back()
+                      }
+                    : undefined
+                }
+              />
+            </HostProtocolGate>
+          )}
         </BottomDrawerModalHost>
         <MobileDictationPillLayer />
       </MobileDictationHostProvider>

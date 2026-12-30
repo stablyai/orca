@@ -54,7 +54,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const machine = useLauncherFrame()?.machine
   const repositories = useLauncherRepositories(props)
   const { draft, repoCatalog } = repositories
-  const { note, setNote, prompt, setPrompt, settleDraft } = draft
+  const { note, setNote, prompt, settleDraft } = draft
   const { cancel, send, onClose, onCreated, onStarted } = useModalLifecycle(props, draft)
   const { repos, selectedRepo, lockAutoSelection, lockWith } = repoCatalog
   const navigation = useNewWorktreeDrawerNavigation(visible)
@@ -85,6 +85,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const { models, placement, bots, threadStart, agentBack, attachments } = launcher
   const hasOtherTarget =
     groupPick.options.length > 0 || groupPick.pickedName !== null || bots.pickedKey !== null
+  const waitingForProjects = !hasOtherTarget && repos.length === 0
   const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
     client,
     selectedRepo?.id,
@@ -202,7 +203,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const { box, submit, startsNew, agentNotice, shownError } = launcherBoxState({
     t,
     prompt,
-    setPrompt: lockWith(setPrompt),
+    setPrompt: repositories.editPrompt,
     note,
     setNote,
     menu,
@@ -317,6 +318,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           {(below) => (
             <LauncherBox
               model={box}
+              waitingForProjects={waitingForProjects}
+              loadingProjects={repoCatalog.loading}
               anchors={menuAnchors}
               active={formInteractive}
               typing={typing}
