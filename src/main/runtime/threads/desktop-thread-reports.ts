@@ -89,11 +89,10 @@ function merged(
   // The end of the agent it was deleted with must not pass for a return; the end of one opened since is.
   const isReturn =
     row && isDeleted && held && thread.pane !== row.paneKey && row.stateStartedAt > held.at
-  const runningPane = isReturn ? undefined : row?.paneKey
   return {
     ...record,
     ...thread,
-    pane: runningPane ?? record?.pane ?? thread.pane,
+    pane: isReturn ? thread.pane : (row?.paneKey ?? record?.pane ?? thread.pane),
     choice: taken
       ? { state: taken.state, at: taken.at, turn: newestTurn(turn, taken.turn, deletedTurn) }
       : prior,
@@ -167,7 +166,7 @@ export function acceptDesktopReport(
     if (next) {
       store.put(next)
       if (next.choice !== record?.choice && next.choice?.state !== 'open') {
-        endSnooze(store, next, row, {})
+        endSnooze(store, next, row, {}, next.choice?.at)
       }
       if (row && !next.last) {
         keepLook(row.paneKey)
