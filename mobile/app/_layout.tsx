@@ -17,6 +17,7 @@ import {
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
+import { liftLaunchCover } from '../modules/orca-mobile-web-shell/src/spare-document'
 import { APPEARANCE_STORAGE_KEY, startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
@@ -51,6 +52,7 @@ import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { NavigatorSideArea, screenSideAreaLayout } from '../src/layout/screen-side-area'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
+import { SentWorkspaceVisit } from '../src/new-workspace/sent/SentWorkspaceVisit'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
@@ -67,6 +69,11 @@ import {
 } from '../src/components/feedback/NativeScreenRecovery'
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 35) {
+      void liftLaunchCover().catch(() => {})
+    }
+  }, [])
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
   return <NativeScreenRecovery {...props} onHome={() => void props.retry()} />
 }
@@ -306,6 +313,8 @@ export default function RootLayout() {
                       headerTitleStyle: { fontSize: 16, fontWeight: '600' },
                       contentStyle: { backgroundColor: colors.bgBase },
                       headerShadowVisible: false,
+                      // iOS 26 also goes back from a swipe mid-screen, which fights whatever is dragged sideways there.
+                      fullScreenGestureEnabled: false,
                       // iOS takes the style from the top native screen, not from <StatusBar>.
                       statusBarStyle: Platform.OS === 'ios' ? statusBarStyle : undefined
                       // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
@@ -343,11 +352,7 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
                     <Stack.Screen name="open-computer" options={{ headerShown: false }} />
-                    {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
-                    <Stack.Screen
-                      name="h"
-                      options={{ headerShown: false, fullScreenGestureEnabled: false }}
-                    />
+                    <Stack.Screen name="h" options={{ headerShown: false }} />
                     <Stack.Screen
                       name="new-workspace"
                       options={{
@@ -362,6 +367,7 @@ export default function RootLayout() {
                 </NavigatorSideArea>
                 {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
                 <BotLinkRouter />
+                <SentWorkspaceVisit />
               </SideRailProvider>
             </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}

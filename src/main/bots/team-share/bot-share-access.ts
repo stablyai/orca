@@ -223,6 +223,12 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     teamsCompanies: bot.teamsCompanies?.map(teamsLink),
     telegramBots: bot.telegramBots?.map(telegramLink),
     larkApps: bot.larkApps?.map(larkLink),
+    pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
+      id,
+      pluginKey,
+      appName,
+      ...(name !== undefined ? { name } : {})
+    })),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }

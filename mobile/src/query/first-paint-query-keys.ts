@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { accountsSnapshotFamily, accountsSnapshotKey } from '../accounts/accounts-snapshot-stream'
+import { keptBotListsFamily, keptBotRowsFamily, keptBotsKey } from '../bots/hosts/kept-bot-lists'
 import {
   HOST_LIST_TARGET,
   hostRepoCatalogQuery,
@@ -18,6 +19,7 @@ import type { MobileSessionTab } from '../session/tabs/mobile-session-tabs'
 import { storedSessionTabForPane } from '../session/tabs/notification-pane-tab'
 import { storedTabChatTranscriptIdentity } from '../session/native-chat/transcript/persistence/mobile-native-chat-transcript-store'
 import { gitStatusQuery } from '../source-control/changes/mobile-git-status-query'
+import { lastBranchCommitsFamily } from '../source-control/changes/last-branch-commits'
 import { firstPaintTaskKeys } from '../tasks/screen-state/task-query-storage'
 import { hostQueryKey } from './host-query-key'
 import { persistedHostQueryKey, type PersistedHostQueryKey } from './host-query-persistence'
@@ -65,6 +67,8 @@ export function firstPaintQueryKeys(hostId: string, route: URL): PersistedHostQu
       ? [
           persistedHostQueryKey(hostWorktreeCatalogQuery, hostWorktreeCatalogKey(hostId)),
           persistedHostQueryKey(hostViewFamily, hostViewKey(hostId)),
+          persistedHostQueryKey(keptBotListsFamily, keptBotsKey(keptBotListsFamily, hostId)),
+          persistedHostQueryKey(keptBotRowsFamily, keptBotsKey(keptBotRowsFamily, hostId)),
           persistedHostQueryKey(
             hostServerWorkspacesQuery,
             hostQueryKey(
@@ -111,10 +115,15 @@ function workspaceScreenKeys(
     return [persistedHostQueryKey(sessionTabsFamily, sessionTabsKey(hostId, exec, worktreeId))]
   }
   if (screen === 'source-control') {
+    const target = { exec, worktree: worktreeId }
     return [
       persistedHostQueryKey(
         gitStatusQuery,
-        hostQueryKey(hostId, gitStatusQuery.family, { exec, worktree: worktreeId }, {})
+        hostQueryKey(hostId, gitStatusQuery.family, target, {})
+      ),
+      persistedHostQueryKey(
+        lastBranchCommitsFamily,
+        hostQueryKey(hostId, lastBranchCommitsFamily.family, target, {})
       )
     ]
   }

@@ -4,7 +4,7 @@ export type TerminalLiveMirrorSender = (
   payload: string,
   enqueue?: TerminalInputEnqueueOptions
 ) => Promise<boolean>
-export type TerminalLiveInputFailure = 'input-too-large' | 'delivery-unconfirmed'
+export type TerminalLiveInputFailure = 'input-too-large' | 'delivery-unconfirmed' | 'not-connected'
 
 type TerminalLivePendingRequest = {
   readonly resolve: (sent: boolean) => void
@@ -19,7 +19,7 @@ type TerminalLivePendingBatch = {
   readonly control: boolean
 }
 
-export type TerminalLivePendingFlushState = {
+type TerminalLivePendingFlushState = {
   onFailure: ((handle: string, failure: TerminalLiveInputFailure) => void) | null
   current: Promise<boolean> | null
   cancelCurrent: (() => void) | null

@@ -1,16 +1,18 @@
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
-import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { afterAgentHookDecision } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { watchClaudePermissionHookSettings } from '../../agent-hooks/installation/claude-permission-hook-reconcile'
-import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
+import {
+  reconcileStartupManagedAgentHooks,
+  startDesktopAgentHooks
+} from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
-import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
+import type { Store } from '../../persistence/loading-store/store'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
@@ -40,9 +42,10 @@ export function stopOrcadAgentListeners(server: AgentHookServer): void {
  * Call `readinessPublished` once readiness is out; work held off the ready path starts then.
  */
 export function startOrcadManagedAgentHooks(
-  store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'>,
-  setStatusHooksEnabled: (enabled: boolean) => void,
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
+  store: Store,
+  onHookSettingsChanged: (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void,
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  options: { desktopProfile?: boolean } = {}
 ): { readinessPublished: () => void } {
   const published = Promise.withResolvers<void>()
   let stopping = false
@@ -52,38 +55,56 @@ export function startOrcadManagedAgentHooks(
   registerCleanup(bindCustomCliAgentsStore(store))
   const removeSettingsListener = store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
-    if ('agentStatusHooksEnabled' in updates) {
-      setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
-    }
-  })
-  const stopPermissionHookWatch = watchClaudePermissionHookSettings(store, () => stopping)
-  registerCleanup(() => {
-    stopping = true
-    removeSettingsListener()
-    stopPermissionHookWatch()
+    onHookSettingsChanged(updates, settings)
   })
   const getSettings = () => store.getSettings()
   const shouldHydrateShellPath = getAppEnvironment().isPackaged()
-  startCodexHooks({
-    pathReady: shouldHydrateShellPath ? hydrateAgentCliShellPath() : Promise.resolve(),
-    // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
-    startAfter: published.promise,
-    isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
-    resolveLaunchHome: () => null
+  const refreshOpenCode = (settings: GlobalSettings): void => {
+    if (stopping) {
+      return
+    }
+    try {
+      refreshInstalledOpenCodeStatusPlugins(settings)
+    } catch (error) {
+      console.warn('[orcad] could not refresh OpenCode status plugins:', error)
+    }
+  }
+  const stopManagedHooks = options.desktopProfile
+    ? startDesktopAgentHooks({
+        store,
+        providerMaintenanceReady: published.promise,
+        isPackaged: shouldHydrateShellPath,
+        installManagedHooks: true,
+        isQuitting: () => stopping,
+        resolveCodexAccountHomes: () => [],
+        resolveCodexLaunchHome: () => null
+      })
+    : watchClaudePermissionHookSettings(store, () => stopping)
+  registerCleanup(() => {
+    stopping = true
+    removeSettingsListener()
+    stopManagedHooks()
   })
-  void adoptLoginShellAgentHomes().then(() =>
-    reconcileStartupManagedAgentHooks({
-      getSettings,
-      isQuitting: () => stopping,
-      shouldHydrateShellPath
+  if (options.desktopProfile) {
+    void afterAgentHookDecision(store, refreshOpenCode)
+  } else {
+    startCodexHooks({
+      pathReady: shouldHydrateShellPath ? hydrateAgentCliShellPath() : Promise.resolve(),
+      // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
+      startAfter: published.promise,
+      isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
+      resolveLaunchHome: () => null
     })
-  )
+    void adoptLoginShellAgentHomes().then(() =>
+      reconcileStartupManagedAgentHooks({
+        getSettings,
+        isQuitting: () => stopping,
+        shouldHydrateShellPath
+      })
+    )
+    refreshOpenCode(getSettings())
+  }
   // Grok's, Cursor's and Droid's own MCP files follow this host's list.
   void published.promise.then(() => registerCleanup(startMcpAgentFileSync()))
-  try {
-    refreshInstalledOpenCodeStatusPlugins(getSettings())
-  } catch (error) {
-    console.warn('[orcad] could not refresh OpenCode status plugins:', error)
-  }
   return { readinessPublished: () => published.resolve() }
 }

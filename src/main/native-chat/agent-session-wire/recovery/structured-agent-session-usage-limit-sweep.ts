@@ -1,5 +1,5 @@
 import type { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import * as disp from './structured-agent-session-usage-limit-disposition'
 import type { NativeChatResetContinueTracker } from '../../../telemetry/native-chat-reset-continue-telemetry'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
@@ -145,7 +145,8 @@ export async function runUsageLimitContinueSweep(args: {
   const automatic = deps.accountSwitch?.begin(
     (id, cut) => continuable(id, cut) && holds.movedAndDue(id, cut, deps.now()),
     attributionCurrent,
-    scopedIds
+    scopedIds,
+    (id, cut) => continuable(id, cut) && holds.spentHost(id, cut, deps.now())
   )
   const due: send.UsageLimitDueEntry[] = []
   for (const id of candidates) {
@@ -162,10 +163,11 @@ export async function runUsageLimitContinueSweep(args: {
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
       args.noteLimitReached?.(id, read)
-      if (!deps.accountSwitch?.wasSwitched(id, read) && !automatic?.collect(id, read)) {
-        deps.accountSwitch?.limits.attempt(id, read, deps.now(), 'not_eligible')
+      const candidate = !deps.accountSwitch?.wasSwitched(id, read) && automatic?.collect(id, read)
+      const childWorkActive = await holds.attribute(id, deps.host, read, deps.now())
+      if (candidate) {
+        candidate.childWorkActive = childWorkActive
       }
-      await holds.attribute(id, deps.host, read, deps.now())
       if (deps.accountSwitch?.isSwitchedPending(id, read) && !attributionCurrent(id)) {
         resetContinue?.report(id, 'switch_pending')
         continue

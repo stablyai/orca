@@ -12,6 +12,11 @@ import { attachEditorBufferIdentityEvents } from './slices/editor/buffers/editor
 import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { registerRuntimeServerLabel } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { registerHostStatusSource } from '@/runtime/rpc/compatibility/too-old-servers'
+import {
+  runtimeHostStatusEntry,
+  runtimeStatusSubscriptionsFor
+} from './slices/runtime-status/views/runtime-status-subscriptions'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { StoreObserverHost } from './store-observer-installers'
 
@@ -32,5 +37,10 @@ export function registerStoreReaders(store: StoreObserverHost): void {
   registerRuntimeServerLabel((environmentId) =>
     selectExecutionHostDisplayLabel(store.getState(), toRuntimeExecutionHostId(environmentId))
   )
+  const hostStatuses = runtimeStatusSubscriptionsFor(store)
+  registerHostStatusSource({
+    read: (environmentId) => runtimeHostStatusEntry(hostStatuses.readStatuses(), environmentId),
+    subscribeChanges: (listener) => void hostStatuses.subscribeStatusChanges(listener)
+  })
   registerWorkspaceHttpLinkBrowserOpener(openWorkspaceHttpLink)
 }

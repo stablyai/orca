@@ -2,8 +2,8 @@
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
 // card in the box's place. Up and down under the box step through the list it opened from, "4 of 6".
-import { useCallback, useRef } from 'react'
-import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { ScrollView, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { Bot } from '../../../../src/shared/bot-types'
@@ -50,6 +50,7 @@ import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { useNow } from '../../hooks/use-now'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
+import { useMobileSessionKeyboardLift } from '../../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import {
   useBotItemActivityFollow,
   useBotItemAnsweredThisVisit
@@ -62,11 +63,12 @@ import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
-import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
+import { useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
-import { MobileNativeChatComposerMenuHost } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
+import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
+import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
 
 export function MobileBotItemPage({
   client,
@@ -85,6 +87,7 @@ export function MobileBotItemPage({
   onOpenWorker,
   onOpenFile,
   onCommentBoxHeight,
+  roomBelow,
   stepper,
   showToast
 }: {
@@ -115,6 +118,8 @@ export function MobileBotItemPage({
   onOpenFile: (path: string, options?: OpenBotItemFileOptions) => void
   /** The docked box's height, so a toast sits just above it. */
   onCommentBoxHeight: (height: number) => void
+  /** What its parent keeps clear under the page; left out in a sheet, which lifts the page for the keyboard. */
+  roomBelow?: number
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileBotItemPageStyles)
@@ -123,6 +128,8 @@ export function MobileBotItemPage({
   // One item on one host: its view, its pending comments and its asks' held answers.
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
   const view = usePhoneBotItemView({ client, itemKey, uid, reads })
+  const closes = useHeldItemCloses(hostKey)
+  const item = useMemo(() => view.item && withHeldClose(view.item, closes), [view.item, closes])
   const now = useNow(60_000)
   const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
@@ -134,7 +141,7 @@ export function MobileBotItemPage({
     events: view.events,
     hostName,
     showToast,
-    draftKey: botItemCommentDraftKey(hostId, uid),
+    draftKey: itemKey,
     shareViewer: bot.shareViewer
   })
   // From the comment box or the answer card: shown at once, then sent to the host.
@@ -152,7 +159,7 @@ export function MobileBotItemPage({
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
-  const noWords = useBotItemCommentDraftEmpty(botItemCommentDraftKey(hostId, uid))
+  const noWords = useBotItemCommentDraftEmpty(itemKey)
   const photos = useMobileNativeChatDraftInputs(uid, 'images')
   const boxEmpty = noWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
@@ -163,9 +170,15 @@ export function MobileBotItemPage({
     pending.shown,
     boxEmpty
   )
-  const openAsk = view.item ? botItemOpenAsk(view.item, view.events) : null
-  // A reply already on its way answers its question, before the host's read says so.
-  const replying = pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
+  const openAsk = useMemo(
+    () => (view.item ? botItemOpenAsk(view.item, view.events) : null),
+    [view.item, view.events]
+  )
+  // A reply already on its way answers its question, and a close held here ends it, before the host's
+  // read says so.
+  const replying =
+    item !== view.item ||
+    pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
@@ -173,7 +186,7 @@ export function MobileBotItemPage({
     replying,
     host: view.item ? { item: view.item, events: view.events } : null,
     send: quick,
-    commentScope: `bot-item-comment:${uid}`,
+    commentScope: `bot-item-comment:${itemKey}`,
     hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)
@@ -194,16 +207,24 @@ export function MobileBotItemPage({
     onOpenWorker,
     onOpenFile: openLinkFile
   })
-  const item = view.item
   const titleScroll = useBotItemPageTitleScroll(jump)
-  // The row under the box hides while the keyboard is up; the header then names the place itself.
+  const rides = roomBelow !== undefined
+  const columnRef = useRef<HostInstance>(null)
+  const keyboardLift = useMobileSessionKeyboardLift(roomBelow ?? 0, columnRef, rides)
+  // The keyboard covers the row under the box, or in a sheet hides it; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
+  const [stepRowHeight, setStepRowHeight] = useState(0)
+  const covered = stepper ? stepRowHeight : 0
   const stepRow =
-    stepper && !keyboardUp ? <MobileBotItemStepRow stepper={stepper} online={online} /> : null
+    stepper && (rides || !keyboardUp) ? (
+      <View onLayout={(event) => setStepRowHeight(event.nativeEvent.layout.height)}>
+        <MobileBotItemStepRow stepper={stepper} online={online} />
+      </View>
+    ) : null
   const back = (
     <MobileBotItemPageHeader
       item={item}
-      stepper={stepRow ? null : stepper}
+      stepper={keyboardUp ? stepper : null}
       titleScrolledAway={titleScroll.away}
       direct={direct}
       onBack={onBack}
@@ -244,7 +265,11 @@ export function MobileBotItemPage({
     <MobileNativeChatOpenFileContext value={openCommentFile}>
       <View style={styles.page}>
         {back}
-        <MobileNativeChatComposerMenuHost style={styles.scroll}>
+        <MobileNativeChatRidingColumn
+          columnRef={columnRef}
+          keyboardLift={rides ? Math.max(0, keyboardLift - covered) : undefined}
+          below={(roomBelow ?? 0) + covered}
+        >
           <View style={styles.scroll}>
             <ScrollView
               ref={titleScroll.ref}
@@ -260,7 +285,8 @@ export function MobileBotItemPage({
               onScrollEndDrag={jump.tail.endUserDrag}
               onMomentumScrollBegin={jump.tail.beginMomentum}
               onMomentumScrollEnd={jump.tail.endMomentum}
-              scrollEventThrottle={32}
+              // Every frame: earlier activity moves the view from the last offset reported.
+              scrollEventThrottle={1}
             >
               <View style={[styles.head, !item.description && styles.titleOnly]}>
                 <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
@@ -350,6 +376,7 @@ export function MobileBotItemPage({
                   earlierFailed={view.earlierFailed}
                   onLoadEarlier={view.loadEarlier}
                   onExpandEarlier={jump.tail.releaseFollow}
+                  onEarlierShown={jump.onEarlierShown}
                 />
               </ItemWaitChatOpener>
             </ScrollView>
@@ -391,7 +418,7 @@ export function MobileBotItemPage({
             </View>
             {stepRow}
           </View>
-        </MobileNativeChatComposerMenuHost>
+        </MobileNativeChatRidingColumn>
       </View>
     </MobileNativeChatOpenFileContext>
   )

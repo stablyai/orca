@@ -20,6 +20,7 @@ import {
 import { TEAMS_ID_PATTERN } from './connector-bot-teams-contract'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
+import { pluginTagsPlainText } from './connectors/plugin-chat-tags'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
 import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
@@ -131,7 +132,8 @@ export function connectorAskerHeader(source: ConnectorSource, asker: ConnectorAs
   const via = asker.via
     ? ` · written for them by their Orca bot ${personText(source, asker.via)}, so the words are that bot's`
     : ''
-  return `[Orca: ${CONNECTOR_SOURCE_NAMES[source]} · ${placeText(source, asker)} · from ${personText(source, asker)}${role}${via}]`
+  const app = (source === 'plugin' && shownName(asker.appName)) || CONNECTOR_SOURCE_NAMES[source]
+  return `[Orca: ${app} · ${placeText(source, asker)} · from ${personText(source, asker)}${role}${via}]`
 }
 
 function contextPart(
@@ -157,10 +159,10 @@ function contextPart(
     case 'bot':
       return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
-      if (source === 'telegram' || source === 'teams') {
+      const read = threadReadCommand(source, asker)
+      if (source === 'telegram' || (source === 'teams' && !read)) {
         return '[Orca: more was posted in this thread than fits here; older messages are not available]'
       }
-      const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`
     }
   }
@@ -231,10 +233,10 @@ export function connectorThreadNote(source: ConnectorSource, asker: ConnectorAsk
 export type ConnectorMessageTiming = { askedAt: number; waitedMs: number }
 
 /** A later message from the same person, queued behind the first while the machine was away. */
-export type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
+type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
 
 // Shorter waits than this read as live, and say nothing of when.
-export const CONNECTOR_LATE_MS = 60_000
+const CONNECTOR_LATE_MS = 60_000
 
 function waitedText(ms: number): string {
   const minutes = Math.round(ms / 60_000)
@@ -375,7 +377,8 @@ export function connectorMessageShown(message: ShownMessage): {
   }
   // Slack's markup stays in what the agent reads; the chat shows it as Slack does.
   const slack = message.asker?.source === 'slack' ? slackMarkupShownText(shown) : null
-  const updated = blocks.map((b) => (b === only ? { ...b, text: slack ? slack.text : shown } : b))
+  const plain = message.asker?.source === 'plugin' ? pluginTagsPlainText(shown) : shown
+  const updated = blocks.map((b) => (b === only ? { ...b, text: slack ? slack.text : plain } : b))
   return slack ? { blocks: updated, drawnMarkdown: slack.markdown } : { blocks: updated }
 }
 

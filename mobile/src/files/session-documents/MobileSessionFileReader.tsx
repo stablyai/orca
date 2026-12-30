@@ -250,6 +250,7 @@ function FileReaderDocument({
                 ]}
                 disabled={!canCopyNotes}
                 onPress={() => void runCopy(relativePath, diffCommentActions.onCopyAll)}
+                accessibilityRole="button"
                 accessibilityLabel={t('session.fileReader.copyReviewNotes', 'Copy review notes')}
               >
                 {copied ? (
@@ -269,6 +270,7 @@ function FileReaderDocument({
                 ]}
                 disabled={!canSendNotes}
                 onPress={diffCommentActions.onSendAll}
+                accessibilityRole="button"
                 accessibilityLabel={t(
                   'session.fileReader.sendReviewNotes',
                   'Send review notes to AI'

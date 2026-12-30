@@ -1,21 +1,15 @@
 import type { ChildProcess, Serializable, SpawnOptions } from 'node:child_process'
 import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
-import {
-  decodeStructuredValue,
-  encodeStructuredValue
-} from '../../../../shared/runtime/structured-json-codec'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable
-} from '../../../../shared/runtime/bun-compiled-executable'
+} from '#shared/runtime/bun-compiled-executable'
 import {
   desktopAppResourcesPathEnv,
   resolveDesktopBunAotRuntimePath
-} from '../../../../shared/runtime/desktop-bun-aot-runtime'
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import {
   firstNonEmptyEnv,
   normalizeProxyUrl,
@@ -24,13 +18,14 @@ import {
   SYSTEM_PROXY_LOOPBACK_BYPASS,
   withDefaultHttpProxyScheme,
   withExplicitProxyPort
-} from '../../../../shared/network/network-proxy'
-import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+} from '#shared/network/network-proxy'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
-import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '../../../../shared/plugins/workers/plugin-host-protocol'
+import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '#shared/plugins/workers/plugin-host-protocol'
 import {
+  PLUGIN_WORKER_ENDS_GROUP,
   PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
   PLUGIN_WORKER_PARENT_WATCHDOG_FD
 } from '../child-runtime/plugin-worker-parent-watchdog'
@@ -39,18 +34,25 @@ const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptio
 
 export function pluginWorkerLaunchOptions(
   env: NodeJS.ProcessEnv,
-  electronFork = process.versions.electron !== undefined,
-  backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
+  {
+    holdsConnection = false,
+    electronFork = process.versions.electron !== undefined,
+    backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
+  }: { holdsConnection?: boolean; electronFork?: boolean; backend?: boolean } = {}
 ): Pick<SpawnOptions, 'env' | 'stdio' | 'detached'> {
   const windows = process.platform === 'win32'
   // Electron workers can leave libuv's job without detaching a hidden Windows console.
-  if (windows ? !electronFork : !backend) {
+  if (windows ? !electronFork : !backend && !holdsConnection) {
     return { env, stdio: pluginWorkerStdio }
   }
   return {
-    detached: windows,
+    // Its own process group lets Orca end what a connection holder started, even once it is gone.
+    detached: windows || holdsConnection,
     stdio: [...pluginWorkerStdio, windows ? 'overlapped' : 'pipe'],
-    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: backend ? 'backend' : '1' }
+    env: {
+      ...env,
+      [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: `${backend ? 'backend' : '1'}${holdsConnection ? PLUGIN_WORKER_ENDS_GROUP : ''}`
+    }
   }
 }
 

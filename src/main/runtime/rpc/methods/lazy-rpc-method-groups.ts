@@ -1,8 +1,7 @@
-import { ORCAD_TERMINAL_CENSUS_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { AUTO_NAME_RPC_METHODS } from '../../../../shared/worktree/branch-auto-rename-attempt'
-import { AGENT_SESSION_AGENTS_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
-import { AGENT_SESSION_AVAILABILITY_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
-import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '../../../../shared/agent-session/agent-session-attachment-upload-stream'
+import { ORCAD_TERMINAL_CENSUS_METHOD } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { AUTO_NAME_RPC_METHODS } from '#shared/worktree/branch-auto-rename-attempt'
+import { AGENT_SESSION_AGENTS_METHOD } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
+import { AGENT_SESSION_AVAILABILITY_METHOD } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import { LAZY_BROWSER_RPC_METHOD_GROUPS } from './lazy-browser-rpc-method-groups'
@@ -14,6 +13,7 @@ import {
 import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
 
 const SERVICE_GROUPS = [
+  group(['chatMove.'], async () => (await import('./chat-move')).CHAT_MOVE_METHODS),
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
     exactNames: ['plugins.list']
@@ -49,7 +49,7 @@ const SERVICE_GROUPS = [
     [],
     async () =>
       (await import('./workspace-ports/network-port-forward')).NETWORK_PORT_FORWARD_METHODS,
-    { exactNames: ['network.portForward'], streamingNames: ['network.portForward'] }
+    { exactNames: ['network.portForward'] }
   ),
   group([], async () => (await import('./host-management/recipe-vm-wake')).RECIPE_VM_WAKE_METHODS, {
     exactNames: ['runtimeEnvironment.wakeRecipeVm']
@@ -73,8 +73,7 @@ const SERVICE_GROUPS = [
   group(
     ['managedRuntime.'],
     async () =>
-      (await import('./host-management/managed-runtime-install')).MANAGED_RUNTIME_INSTALL_METHODS,
-    { streamingNames: ['managedRuntime.subscribe'] }
+      (await import('./host-management/managed-runtime-install')).MANAGED_RUNTIME_INSTALL_METHODS
   ),
   group(
     ['acpRegistry.'],
@@ -82,8 +81,7 @@ const SERVICE_GROUPS = [
   ),
   group(
     ['agentCliUpdate.'],
-    async () => (await import('./host-management/agent-cli-update')).AGENT_CLI_UPDATE_METHODS,
-    { streamingNames: ['agentCliUpdate.subscribe'] }
+    async () => (await import('./host-management/agent-cli-update')).AGENT_CLI_UPDATE_METHODS
   ),
   group(['pairing.'], async () => (await import('./pairing/pairing')).PAIRING_METHODS, {
     exactNames: ['host.peerDesktops', 'host.declareClient', 'host.declareAccount']
@@ -104,29 +102,19 @@ const SERVICE_GROUPS = [
       ...MOBILE_WEB_BUNDLE_METHODS
     ]
   }),
-  group(
-    ['orchestration.'],
-    async () => {
-      const [{ ORCHESTRATION_METHODS }] = await Promise.all([
-        import('./orchestration/orchestration'),
-        loadOrchestrationDbClass()
-      ])
-      return ORCHESTRATION_METHODS
-    },
-    {
-      streamingNames: [
-        'orchestration.workerApprovalsSubscribe',
-        'orchestration.workerDockSubscribe'
-      ]
-    }
-  )
+  group(['orchestration.'], async () => {
+    const [{ ORCHESTRATION_METHODS }] = await Promise.all([
+      import('./orchestration/orchestration'),
+      loadOrchestrationDbClass()
+    ])
+    return ORCHESTRATION_METHODS
+  })
 ] as const satisfies readonly LazyRpcMethodGroup[]
 
 const SESSION_GROUPS = [
   group(
     ['notifications.'],
-    async () => (await import('./notifications/notifications')).NOTIFICATION_METHODS,
-    { streamingNames: ['notifications.subscribe'] }
+    async () => (await import('./notifications/notifications')).NOTIFICATION_METHODS
   ),
   group([], async () => (await import('./agent-launch/agent-launch')).AGENT_LAUNCH_METHODS, {
     exactNames: ['agent.launch', 'agent.launchReplay']
@@ -138,8 +126,7 @@ const SESSION_GROUPS = [
   ),
   group(
     ['nativeChat.'],
-    async () => (await import('./native-chat/native-chat')).NATIVE_CHAT_METHODS,
-    { streamingNames: ['nativeChat.subscribe'] }
+    async () => (await import('./native-chat/native-chat')).NATIVE_CHAT_METHODS
   ),
   group(
     [],
@@ -147,8 +134,7 @@ const SESSION_GROUPS = [
       (await import('./structured-sessions/catalog/structured-agent-session-agents'))
         .STRUCTURED_AGENT_SESSION_AGENTS_METHODS,
     {
-      exactNames: [AGENT_SESSION_AGENTS_METHOD, AGENT_SESSION_AVAILABILITY_METHOD],
-      streamingNames: [AGENT_SESSION_AVAILABILITY_METHOD]
+      exactNames: [AGENT_SESSION_AGENTS_METHOD, AGENT_SESSION_AVAILABILITY_METHOD]
     }
   ),
   group(
@@ -179,17 +165,13 @@ const SESSION_GROUPS = [
     ['repo.', 'project.', 'projectGroup.', 'projectHostSetup.', 'folderWorkspace.'],
     async () => (await import('./projects/repo')).REPO_METHODS
   ),
-  group(
-    ['session.tabs.', 'markdown.'],
-    async () => {
-      const [{ SESSION_TAB_METHODS }, { SESSION_TAB_OPEN_FILE_METHOD }] = await Promise.all([
-        import('./session-tabs/session-tabs'),
-        import('./session-tabs/session-tab-open-file-method')
-      ])
-      return [...SESSION_TAB_METHODS, SESSION_TAB_OPEN_FILE_METHOD]
-    },
-    { streamingNames: ['session.tabs.subscribe', 'session.tabs.subscribeAll'] }
-  ),
+  group(['session.tabs.', 'markdown.'], async () => {
+    const [{ SESSION_TAB_METHODS }, { SESSION_TAB_OPEN_FILE_METHOD }] = await Promise.all([
+      import('./session-tabs/session-tabs'),
+      import('./session-tabs/session-tab-open-file-method')
+    ])
+    return [...SESSION_TAB_METHODS, SESSION_TAB_OPEN_FILE_METHOD]
+  }),
   group([], async () => (await import('./terminal/terminal-orphan')).TERMINAL_ORPHAN_METHODS, {
     exactNames: ['terminal.adoptOrphans']
   }),
@@ -198,21 +180,13 @@ const SESSION_GROUPS = [
   }),
   group(
     ['terminal.', 'agentTeams.'],
-    async () => (await import('./terminal/terminal')).TERMINAL_METHODS,
-    {
-      streamingNames: [
-        'terminal.subscribe',
-        'terminal.multiplex',
-        'terminal.subscribeClaudeAgentViews'
-      ]
-    }
+    async () => (await import('./terminal/terminal')).TERMINAL_METHODS
   ),
   group(
     ['agentSessionAttachment.'],
     async () =>
       (await import('./structured-sessions/attachments/structured-agent-session-attachments'))
-        .STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS,
-    { streamingNames: [AGENT_SESSION_ATTACHMENT_STREAM_METHOD] }
+        .STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS
   ),
   group(
     [],
@@ -225,14 +199,7 @@ const SESSION_GROUPS = [
     ['agentSession.'],
     async () =>
       (await import('./structured-sessions/structured-agent-session'))
-        .STRUCTURED_AGENT_SESSION_METHODS,
-    {
-      streamingNames: [
-        'agentSession.subscribe',
-        'agentSession.subscribeStatus',
-        'agentSession.subscribeTurnCompletions'
-      ]
-    }
+        .STRUCTURED_AGENT_SESSION_METHODS
   ),
   group(
     ['terminalDaemon.'],
@@ -241,6 +208,11 @@ const SESSION_GROUPS = [
   group(
     ['agentActivity.'],
     async () => (await import('./workspaces/agent-activity-methods')).AGENT_ACTIVITY_METHODS
+  ),
+  group(['threads.'], async () => (await import('./threads/threads')).THREAD_METHODS),
+  group(
+    ['mobileAnnouncements.'],
+    async () => (await import('./client-state/mobile-announcements')).MOBILE_ANNOUNCEMENT_METHODS
   ),
   group(
     ['window.'],

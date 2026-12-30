@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import type { BrowserWebAuthnAccountRequest } from '../../../../../shared/browser/prompts/browser-webauthn-account'
+import type { BrowserWebAuthnAccountRequest } from '#shared/browser/prompts/browser-webauthn-account'
 import { appStoreActions } from '@/store/actions'
 
 const BrowserWebAuthnAccountDialogSurface = lazy(() =>
@@ -12,6 +12,7 @@ const BrowserWebAuthnAccountDialogSurface = lazy(() =>
 export function BrowserWebAuthnAccountDialog(): React.JSX.Element | null {
   const [requests, setRequests] = useState<BrowserWebAuthnAccountRequest[]>([])
   const [respondingRequestId, setRespondingRequestId] = useState<string | null>(null)
+  const [failedRequestId, setFailedRequestId] = useState<string | null>(null)
   const [hasOpened, setHasOpened] = useState(false)
   const requestsRef = useRef(requests)
   const setContextualToursBlockingSurfaceVisible =
@@ -61,16 +62,19 @@ export function BrowserWebAuthnAccountDialog(): React.JSX.Element | null {
         return
       }
       setRespondingRequestId(request.requestId)
+      setFailedRequestId(null)
       void window.api.browser
         .respondWebAuthnAccount({ requestId: request.requestId, credentialId })
+        .catch(() => false)
         .then((accepted) => {
-          if (accepted) {
+          // An unanswered request ends as a refusal in main, so backing out never keeps the dialog.
+          if (accepted || credentialId === null) {
             removeRequest(request.requestId)
           } else {
             setRespondingRequestId(null)
+            setFailedRequestId(request.requestId)
           }
         })
-        .catch(() => setRespondingRequestId(null))
     },
     [removeRequest, respondingRequestId]
   )
@@ -84,6 +88,7 @@ export function BrowserWebAuthnAccountDialog(): React.JSX.Element | null {
       <BrowserWebAuthnAccountDialogSurface
         activeRequest={activeRequest}
         respondingRequestId={respondingRequestId}
+        failed={activeRequest !== null && failedRequestId === activeRequest.requestId}
         respond={respond}
       />
     </Suspense>

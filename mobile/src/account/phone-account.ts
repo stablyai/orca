@@ -1,3 +1,4 @@
+import type { ComputerKeys } from './computers/computer-keys'
 import { useSyncExternalStore } from 'react'
 import type {
   AccountDeletionPreviewResult,
@@ -64,7 +65,12 @@ export type PhoneAccount = {
   /** The one way to a token. Pass the token that was just refused to get a newer one. */
   freshToken: (refusedToken?: string) => Promise<PhoneToken>
   /** The sign-in as it is stored, without asking the service. Its pass outlives its token by an hour. */
-  heldSession: () => Pick<PhoneSession, 'accessToken' | 'phoneKey' | 'phonePass'> | null
+  heldSession: () => Pick<
+    PhoneSession,
+    'accessToken' | 'phoneKey' | 'phonePass' | 'computerKeys'
+  > | null
+  /** Which computers are the account's, asked now. Null when that can't be told. */
+  computerKeys: () => Promise<ComputerKeys | null>
   /**
    * Finishes a sign-in whose page came back through a link; any other link is ignored. Gives the problem
    * to show, once, when no open sheet is waiting to show it.
@@ -89,6 +95,7 @@ const OFF: PhoneAccount = {
   ...noAccountDeletion,
   freshToken: async () => ({ status: 'unavailable' }),
   heldSession: () => null,
+  computerKeys: async () => null,
   takeReturn: async () => null,
   signInKey: () => undefined,
   load: async () => false,

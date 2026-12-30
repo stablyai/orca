@@ -13,7 +13,7 @@ import { removeBotTeamShare } from './bot-team-share-rpc'
 
 export type RemovableTeammate = { shareId: string; name: string }
 
-export type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
+type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
 
 export type TeammateAccessRemoval = {
   copy: (person: RemovableTeammate) => RemoveAccessCopy

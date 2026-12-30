@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { WebContents } from 'electron'
+import { isHostWindowDocument } from '../host-window-document'
+import { ipcMain, type WebContents } from 'electron'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import {
@@ -140,13 +141,17 @@ function window(
 function openView(r: Rig, teammate: { botId: string; accountId: string } = TEAMMATE) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'teammate-view-'))
   const invalidated: string[] = []
-  registerRuntimeEnvironmentConnectivityHandlers({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: view and paired tests here do not invoke store-backed list/remove handlers.
-    store: {} as never,
-    getUserDataPath: () => userDataPath,
-    invalidateTransport: (environmentId) => void invalidated.push(environmentId)
-  })
-  registerRuntimeEnvironmentPassiveHandlers(() => userDataPath)
+  const host = { ipc: ipcMain, isHostWindowDocument }
+  registerRuntimeEnvironmentConnectivityHandlers(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: view and paired tests here do not invoke store-backed list/remove handlers.
+      store: {} as never,
+      getUserDataPath: () => userDataPath,
+      invalidateTransport: (environmentId) => void invalidated.push(environmentId)
+    },
+    host
+  )
+  registerRuntimeEnvironmentPassiveHandlers(host, () => userDataPath)
   const remoteRuntimeSubscriptions = new Map()
   registerRuntimeEnvironmentSubscriptionHandlers({
     getUserDataPath: () => userDataPath,

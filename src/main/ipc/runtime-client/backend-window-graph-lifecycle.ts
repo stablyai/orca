@@ -1,14 +1,18 @@
+import type { BrowserWindow } from 'electron'
 import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '../../../shared/backend/backend-control-lane'
 import {
   BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL,
   type BackendWindowGraphLifecycleEvent
 } from '../../../shared/backend/backend-window-graph-ipc-channels'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { mainProcessState } from '../../startup/main-process-state'
+import { closingWindowQuitsApp } from '../../startup/quit/window-all-closed-quit-policy'
 import {
   fullAppWindows,
   onAppWindowsChanged,
   type AppWindowEntry
 } from '../../window/app-window-registry'
+import { freezeWindowOwnershipForQuit } from '../../window/ownership/window-ownership-quit'
 import { registerRendererDocumentNavigation } from '../../window/security/renderer-document-navigation'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
@@ -94,13 +98,26 @@ export function installBackendWindowGraphLifecycle(
     send({ op: 'windowAttached', windowId, isMain })
   }
 
-  const unwatch = (windowId: number): void => {
+  const unwatch = (windowId: number, closingWindow: BrowserWindow): void => {
     const watched = watchedByWindowId.get(windowId)
     if (!watched) {
       return
     }
     watchedByWindowId.delete(windowId)
     watched.dispose()
+    if (
+      watchedByWindowId.size === 0 &&
+      !mainProcessState.isQuitting &&
+      closingWindowQuitsApp({
+        platform: process.platform,
+        closingWindow,
+        isServeMode: mainProcessState.isServeMode,
+        hasOpenedMainWindow: mainProcessState.hasOpenedMainWindow
+      })
+    ) {
+      // Freeze the backend before windowClosed so a last-window quit keeps watched runs open.
+      freezeWindowOwnershipForQuit()
+    }
     send({ op: 'windowClosed', windowId, isMain: watched.isMain })
   }
 
@@ -128,7 +145,7 @@ export function installBackendWindowGraphLifecycle(
     const windowId = windowIdByWebContentsId.get(entry.webContentsId)
     if (windowId !== undefined) {
       windowIdByWebContentsId.delete(entry.webContentsId)
-      unwatch(windowId)
+      unwatch(windowId, entry.window)
     }
   })
 

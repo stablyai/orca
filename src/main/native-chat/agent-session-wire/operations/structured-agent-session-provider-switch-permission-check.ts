@@ -22,7 +22,10 @@ class SupersededProviderSwitch extends Error {}
 
 /** The store runs this check after its queue waits, immediately before admitting the write. */
 export function providerSwitchPermissionCheck(
-  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'configuredPermissionMode'>,
+  deps: Pick<
+    StructuredAgentSessionHostDeps,
+    'store' | 'configuredPermissionMode' | 'openCodeProfileStatus'
+  >,
   sessionId: string,
   record: AgentSessionRecord,
   target: ProviderSwitchCommitTarget
@@ -32,6 +35,12 @@ export function providerSwitchPermissionCheck(
     if (
       !latest ||
       latest.provider !== record.provider ||
+      (target.provider === latest.provider &&
+        (deps.openCodeProfileStatus?.(latest) !== 'removed' ||
+          ('locator' in target.accountHome &&
+            target.accountHome.locator.kind === 'managed' &&
+            deps.openCodeProfileStatus?.({ ...latest, accountHome: target.accountHome }) !==
+              'present'))) ||
       latest.lease.runtimeFence !== record.lease.runtimeFence ||
       queuedPickPermissionMode(
         target.provider,
