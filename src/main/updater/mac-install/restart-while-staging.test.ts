@@ -9,6 +9,7 @@ vi.mock('electron', async () => {
   return {
     app: Object.assign(new EventEmitter(), {
       isPackaged: true,
+      commandLine: { getSwitchValue: () => '' },
       getVersion: () => '1.0.0',
       quit: vi.fn()
     }),
