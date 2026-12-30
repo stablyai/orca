@@ -324,7 +324,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   /** A Slack conversation link was dropped or reassigned: retire open Slack cards by original cycle. */
   onConversationUnlinked(dropped: { source: string; externalId: string; botId?: string }): void {
-    void this.botItems.slackDrain?.onUnlinked(dropped)
+    this.botItems.eachCardDrain((drain) => void drain.onUnlinked(dropped))
   }
 
   /** Null in `orca serve` and in builds without cloud auth. */
@@ -338,7 +338,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   serveOrcaProfile(profileId: string): void {
     if (this.servedOrcaProfileId && this.servedOrcaProfileId !== profileId) {
-      this.botItems.slackDrain?.resetForSwitch()
+      this.botItems.eachCardDrain((drain) => drain.resetForSwitch())
     }
     this.servedOrcaProfileId = profileId
   }
