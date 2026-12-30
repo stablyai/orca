@@ -22,6 +22,8 @@ export class RestoredSnapshotBaseline {
   private baseline: Baseline | null = null
   // The end of an image the host pushed, until the next output comes.
   private pushedImage: { ptyId: string; seq: number } | null = null
+  // Output from before this has arrived, so output that starts there belongs to a restarted stream.
+  private pushedImageFollowsSeq = 0
   // The unfinished escape that image ends in; older hosts push it without one.
   private pushedImageEscape: { seq: number; tail: string; isRestored: boolean } | null = null
   private lastArrival: { ptyId: string; seq: number } | null = null
@@ -72,6 +74,7 @@ export class RestoredSnapshotBaseline {
     this.baseline = null
     this.pushedImage = null
     this.pushedImageEscape = null
+    this.pushedImageFollowsSeq = 0
   }
 
   belongsTo(ptyId: string): boolean {
@@ -103,6 +106,12 @@ export class RestoredSnapshotBaseline {
       tail: escapeTail,
       isRestored: escapeTail !== ''
     }
+    const { lastArrival } = this
+    // Output past the image can only be from before a restart, or still waits for the image.
+    this.pushedImageFollowsSeq =
+      seq !== undefined && lastArrival?.ptyId === ptyId && lastArrival.seq <= seq
+        ? lastArrival.seq
+        : 0
     if (seq !== undefined && this.baseline?.ptyId === ptyId) {
       this.advanceTo(seq)
     }
@@ -135,12 +144,15 @@ export class RestoredSnapshotBaseline {
     meta: PtyDataMeta | undefined
   ): number | undefined {
     const image = this.pushedImage
-    if (image === null || typeof meta?.seq !== 'number') {
+    if (image === null || typeof meta?.seq !== 'number' || meta.coveredThroughSeq !== undefined) {
       return undefined
     }
     this.pushedImage = null
     const startSeq = meta.seq - (meta.rawLength ?? data.length)
-    return image.ptyId === ptyId && startSeq < image.seq && image.seq < meta.seq
+    return image.ptyId === ptyId &&
+      this.pushedImageFollowsSeq <= startSeq &&
+      startSeq < image.seq &&
+      image.seq < meta.seq
       ? image.seq
       : undefined
   }
@@ -217,6 +229,13 @@ export class RestoredSnapshotBaseline {
   private noteArrival(ptyId: string | null, meta: PtyDataMeta | undefined): number | null {
     const previous = this.lastArrival?.ptyId === ptyId ? this.lastArrival.seq : null
     if (ptyId !== null && typeof meta?.seq === 'number') {
+      if (meta.seq - (meta.rawLength ?? 0) < this.pushedImageFollowsSeq) {
+        this.pushedImage = null
+        this.pushedImageEscape = null
+        this.pushedImageFollowsSeq = 0
+      } else if (this.pushedImageEscape !== null) {
+        this.pushedImageFollowsSeq = meta.seq
+      }
       if (previous !== null && meta.seq - (meta.rawLength ?? 0) < previous) {
         this.wentBackSinceAsk = true
       }

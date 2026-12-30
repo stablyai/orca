@@ -83,18 +83,20 @@ function newerImageShowsAll(meta: PtyDataMeta): boolean {
 function cutToOutputAfterNewerImage(
   session: LiveDataCallbackSession,
   data: string,
-  meta: PtyDataMeta | undefined
+  meta: PtyDataMeta | undefined,
+  pushedImageEnd: number | undefined
 ): { data: string; meta: PtyDataMeta } | null {
-  if (meta?.coveredThroughSeq === undefined) {
+  const coveredThroughSeq = meta?.coveredThroughSeq ?? pushedImageEnd
+  if (meta === undefined || coveredThroughSeq === undefined) {
     return null
   }
-  const held = { data, ...meta }
+  const held = { data, ...meta, coveredThroughSeq }
   const { data: newer, delivered } = session.getLastCopyAfterSnapshot(held, undefined)
   if (newer === data && delivered === held) {
     return null
   }
-  session.answerSnapshotCoveredQueries(held, meta.coveredThroughSeq)
-  session.restoredSnapshot.advanceTo(meta.coveredThroughSeq)
+  session.answerSnapshotCoveredQueries(held, coveredThroughSeq)
+  session.restoredSnapshot.advanceTo(coveredThroughSeq)
   // The rest continues the image exactly, so it is a whole delivery and not a cut one.
   return {
     data: newer,
@@ -218,15 +220,8 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     if (!foreground) {
       session.syncHiddenRendererPtyDelivery()
     }
-    const pushedImageEnd =
-      meta?.coveredThroughSeq === undefined
-        ? session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
-        : undefined
-    const uncovered = cutToOutputAfterNewerImage(
-      session,
-      data,
-      pushedImageEnd === undefined ? meta : { ...meta, coveredThroughSeq: pushedImageEnd }
-    )
+    const pushedImageEnd = session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
+    const uncovered = cutToOutputAfterNewerImage(session, data, meta, pushedImageEnd)
     if (uncovered) {
       if (!uncovered.data) {
         return

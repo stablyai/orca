@@ -362,3 +362,23 @@ it('asks again when the answer to lost output holds no image', async () => {
   await vi.advanceTimersByTimeAsync(100)
   expect(writes.at(-1)).toBe('frame')
 })
+
+it.each([
+  ['before anything follows the image', [], 'new output from 0'],
+  ['after more output', [['more', 14]], 'new output from 0']
+] as const)(
+  'writes output whole when a stream restarts its numbers %s',
+  async (_when, before, output) => {
+    const { session, writes } = createRemotePane(async () => null)
+    session.dataCallback('0123456789', { seq: 10, rawLength: 10 })
+    session.replayDataCallback('image at 10', { snapshotSeq: 10 })
+    await vi.advanceTimersByTimeAsync(100)
+    for (const [data, seq] of before) {
+      session.dataCallback(data, { seq, rawLength: data.length })
+    }
+    expect(session.restoredSnapshot.pushedImageReaches(0)).toBe(true)
+    session.dataCallback(output, { seq: output.length, rawLength: output.length })
+    expect(writes.at(-1)).toBe(output)
+    expect(session.restoredSnapshot.pushedImageReaches(0)).toBe(false)
+  }
+)
