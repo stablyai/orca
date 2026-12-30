@@ -169,5 +169,5 @@ it('retries within 15 s of a timeout that ends after a long backoff was set, als
 
 it('goes back to the five-minute cadence when a start stops answering after a timeout', async () => {
   const { asks } = await timedOutChat((second) => (second < 60 ? 'kept' : 'unknown'), 31 * 60)
-  expect(asks.filter((second) => second >= 60).length).toBeLessThanOrEqual(8)
+  expect(asks).toEqual([2, 14, 29, 44, 59, 74, 330, 600, 900, 1200, 1500, 1800])
 })
