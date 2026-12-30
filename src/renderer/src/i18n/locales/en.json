@@ -1158,6 +1158,9 @@
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway",
+      "tableCellCheckbox": {
+        "label": "Toggle checkbox"
+      },
       "toolbar": {
         "insert": "Insert",
         "codeBlock": "Code block",
@@ -37248,7 +37251,8 @@
     "workspacePortStopFailed": "Failed to stop the process.",
     "workspacePortHostMismatch": "This port was found on a different host than the workspace runs on. Rescan first.",
     "workspacePortSshStopUnsupported": "Stopping processes on an SSH host is not supported yet.",
-    "workspacePortNotOnServer": "This workspace does not run on this server."
+    "workspacePortNotOnServer": "This workspace does not run on this server.",
+    "gitLabJobTraceHeadOmitted": "[Earlier log output omitted: this job log is too large to load in full.]"
   },
   "ports": {
     "relayedForwards": {

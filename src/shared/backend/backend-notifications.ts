@@ -22,6 +22,7 @@ export const NotificationFactsSchema = lazyZodSchema(() =>
   z.object({
     owner: z.boolean(),
     bot: z.boolean(),
+    phoneSnoozed: z.boolean(),
     slack: z.boolean(),
     workspace: z
       .custom<WorkspaceIdentity>(
