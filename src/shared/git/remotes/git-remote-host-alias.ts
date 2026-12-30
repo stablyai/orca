@@ -1,7 +1,7 @@
 // Fold SSH-over-443/www aliases when comparing probed remotes with pasted URLs.
 
 function normalizeRemoteHost(host: string): string {
-  return host.trim().toLowerCase()
+  return host.trim().toLowerCase().replace(/\.$/, '')
 }
 
 /** Fold www only for URL/remote comparison; forge identity normalizers feed persisted project keys and would re-key them on upgrade. */
