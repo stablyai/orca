@@ -299,9 +299,6 @@
       "offlineNamed": "{{device}} 已離線",
       "offline": "顯示此頁面的電腦已離線"
     },
-    "addressField": {
-      "urlPlaceholder": "網址"
-    },
     "bottomBar": {
       "typeOnPage": "在網頁上輸入",
       "more": "更多",
