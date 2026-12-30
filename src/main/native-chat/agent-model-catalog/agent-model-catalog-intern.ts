@@ -1,5 +1,5 @@
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 
 /** Transient hydration pool that shares identical immutable catalog rows across fingerprints. */
 export class AgentModelCatalogInternPool {

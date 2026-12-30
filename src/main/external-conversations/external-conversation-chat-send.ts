@@ -2,14 +2,14 @@
 // failed to start carried ahead of it (external-conversation-returned-carry).
 import { randomUUID } from 'node:crypto'
 import { leaveEligibleBatch } from './external-conversation-leave-eligibility'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
-import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
-import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { connectorAskerPrompt, connectorPlainMessages } from '#shared/connector-asker-prompt'
+import { CHAT_GONE_REFUSAL } from '#shared/connectors/connector-cloud-contract'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import type { BotThreadSwitch } from './external-conversation-chat-delivery'
 import { refusalOf } from './external-conversation-chain'
-import { storedConnectorAsker } from '../../shared/connector-message-asker'
+import { storedConnectorAsker } from '#shared/connector-message-asker'
 import { rejectedSendRefusal } from './external-conversation-failure'
 import {
   carriedFields,
@@ -18,7 +18,7 @@ import {
   type CarriedMessages
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
-import { messageWords } from '../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is

@@ -5,13 +5,13 @@ import { randomUUID } from 'node:crypto'
 import { createReadStream, openAsBlob } from 'node:fs'
 import { lstat, open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
-import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
 import {
   downloadFilenameLimit,
   normalizeIncomingDownloadFilename
-} from '../../shared/browser/downloads/browser-download-filename'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
+} from '#shared/browser/downloads/browser-download-filename'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { slackHtmlUploadBytes } from '#shared/connectors/slack-html-upload'
 import { insertBoundedFilenameSuffix } from '#shared/file-names/bounded-filename-suffix'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'

@@ -4,17 +4,17 @@ import {
   googleSetupCardBody,
   googleSetupCardKey,
   type GoogleSetupCardRef
-} from '../../shared/google/google-setup-card'
+} from '#shared/google/google-setup-card'
 import {
   GOOGLE_SETUP_STEPS,
   googleSetupStepIsPersonsTurn,
   type GoogleSetupRun,
   type GoogleSetupStep
-} from '../../shared/google/google-setup-run'
+} from '#shared/google/google-setup-run'
 import {
   googleSetupAnswered as answered,
   googleSetupWaitingCard
-} from '../../shared/google/google-setup-waiting-card'
+} from '#shared/google/google-setup-waiting-card'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeInChatThrough } from '../bots/chats/bot-chat-status-line'
 import { writeReservedSetupCards } from './google-setup-card-delivery'

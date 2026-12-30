@@ -1,11 +1,11 @@
 // Live turn-activity state and turn-end status/reply resolution for Lark.
-import type { JournalConnectorReplyOutcome } from '../../shared/agent-session/journal/journal-connector-reply'
-import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
+import type { JournalConnectorReplyOutcome } from '#shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
 import type {
   ConnectorTurnActivity,
   ConnectorTurnActivityStep
-} from '../../shared/connectors/connector-turn-activity-contract'
+} from '#shared/connectors/connector-turn-activity-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   localReplyText,
