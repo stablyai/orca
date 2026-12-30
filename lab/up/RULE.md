@@ -475,7 +475,31 @@ the lead's word. The Mac's plan and the two limits still missing below are added
 - Memory before the update on Windows, 20 terminals with loss, is compared by state too, split at 150 MiB, on the same terms as Linux. Reason: in trial 52738515849 the 18 sessions held 98 to 104 or 192 to 220 MiB, in
   every build. None of them counts. On Linux the two states are now 175 to 177 and 262 to 287 MiB; the split stays 200.
 - Output that fits: 300 ms, counted from the start of the app, as before. The time from the first terminal asked for to the last fed is printed as information only. If 65 pairs end undecided, that is the result.
-- Memory of the open app, 20 terminals: the fix with loss against main without loss, which restore the same rows. Two values, each by the 95% interval: settled, and after a forced collection. Limits: SET BEFORE THE
-  RUN from run 52759699126. The peak and how long it lasts are recorded.
+- Memory of the open app, 20 terminals: the fix with loss against main without loss, which restore the same rows. Two values, each by the 95% interval: settled, and after a forced collection. Limits: 40 and
+  10 MiB. The peak and how long it lasts are recorded.
 - Recorded, no limit: slowest key and longest block of the app's and the window's thread, the fix with loss next to main without loss. A single key over 500 ms with the fix and none with main is looked into before
   anything merges.
+
+Added before the counted run, with trial data seen (52759969634 and 52759699126); the limits follow from what a user has of them:
+
+- Settled, 40 MiB: 2 MiB for each of 20 terminals, about 4% of the 1 GB the app and its service use together there. Less than that nobody can tell on a machine that runs 20 terminals; it is the limit the closed
+  service already has.
+- After a forced collection, 10 MiB: this is what never comes back, and an update repeats it. It is a quarter of what the service could keep by mistake (2 MiB for each of 20), so one that holds the
+  output of six terminals or more fails.
+
+macOS, 3 jobs, at most 2 at once, in a run of its own:
+
+| case                                                          | macOS                           |
+| ------------------------------------------------------------- | ------------------------------- |
+| 20 terminals, with loss                                       | 15 pairs                        |
+| 1 terminal, with loss                                         | 12 pairs                        |
+| 20 terminals, output that fits                                | 15 pairs                        |
+| before the update only, 20 terminals with loss, split 165 MiB | 36 rounds of main, copy and fix |
+| memory of the open app                                        | 9 pairs                         |
+
+- Trial: history parts vary little enough (an identical copy passes 96 times in 100 with 12 pairs for 1 terminal and with 15 for 20). The whole time from the start doesn't: a second main was up to 6.3 s
+  off the first in the same round. For the 300 ms limit on output that fits an identical copy needs about 400 pairs to pass 9 times in 10. What the Mac does with that case is the lead's decision and is
+  written here before the run; without one, 15 pairs under the same limit, which will most likely end undecided.
+- main and its copy are the baseline together in the memory by state, now on the Mac too, from the sessions that end before the update.
+
+The measured head must be the one that merges: main and the fix are named in takeover.json when the run starts, and the seven rows run again on it on Linux and Windows.

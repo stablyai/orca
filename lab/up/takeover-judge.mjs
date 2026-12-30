@@ -357,23 +357,14 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
     }
     const byState = !fit && size === 20 && /^(darwin|linux|win32)/.test(os)
     if (byState) {
-      const mac = os.startsWith('darwin'),
-        before = (sides) =>
-          (mac
-            ? sides.flatMap((side) => whole(side, plain))
-            : short.filter((r) => r.os === os && r.done && sides.includes(r.side))
-          ).map((r) => r.closedBefore)
-      // On Linux and Windows main and its copy, the same build, are the baseline together.
-      for (const [other, base] of mac
-        ? [
-            ['fix', ['main']],
-            ['copy', ['main']]
-          ]
-        : [['fix', ['main', 'copy']]]) {
-        console.log(
-          `MEMORY before the update, by state, ${other}: ${judgeStates(before([other]), before(base), LIMIT.closedBefore[size], ABOVE[os.split('-')[0]]).join(', ')}`
-        )
-      }
+      const before = (sides) =>
+        short
+          .filter((r) => r.os === os && r.done && sides.includes(r.side))
+          .map((r) => r.closedBefore)
+      // main and its copy, the same build, are the baseline together.
+      console.log(
+        `MEMORY before the update, by state, fix: ${judgeStates(before(['fix']), before(['main', 'copy']), LIMIT.closedBefore[size], ABOVE[os.split('-')[0]]).join(', ')}`
+      )
     }
     for (const k of byState
       ? ['drawnMs', 'closedAfter']
@@ -408,7 +399,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
   }
 }
 /** Limits in MiB for the service of the fix with loss against main without: both hold the same rows. Set in RULE.md. */
-const OPEN = { settled: null, held: null }
+const OPEN = { settled: 40, held: 10 }
 const opened = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
   fs
     .readdirSync(d, { recursive: true })
