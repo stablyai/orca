@@ -1,7 +1,7 @@
-import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeTerminalFocus } from '../../shared/terminal/runtime/runtime-terminal-contracts'
-import { isUnobservedTerminalExit } from '../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeTerminalFocus } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { isUnobservedTerminalExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { RuntimeClient } from '../runtime/client'
 import { resolveEnvironment } from '../runtime/pairing/environments'
 
