@@ -1,8 +1,24 @@
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copyPath } from './copy-path'
+
+const raceDestinations = vi.hoisted(() => new Set<string>())
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    copyFile: async (source: string, destination: string, mode?: number) => {
+      // Exactly after destination preflight, another writer creates the new file.
+      if (raceDestinations.delete(destination)) {
+        await fs.writeFile(destination, 'workspace edit', { flag: 'wx' })
+      }
+      return fs.copyFile(source, destination, mode)
+    }
+  }
+})
 
 const originalPlatform = process.platform
 let root = ''
@@ -33,6 +49,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   setPlatform(originalPlatform)
+  raceDestinations.clear()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -70,6 +87,25 @@ describe('copyPath on Windows', () => {
     await expect(
       copyPath(source, path.join(root, 'alias', 'out'), { recursive: true })
     ).rejects.toMatchObject({ code: 'ERR_FS_CP_EINVAL' })
+  })
+
+  it('never replaces a workspace file created after copy destination preflight', async () => {
+    setPlatform('win32')
+    const source = path.join(root, 'src')
+    for (const errorOnExist of [false, true]) {
+      const destination = path.join(root, errorOnExist ? 'refuse' : 'skip')
+      const editedPath = path.join(destination, 'top.txt')
+      raceDestinations.add(editedPath)
+      const copying = copyPath(source, destination, {
+        recursive: true,
+        force: false,
+        errorOnExist
+      })
+      await (errorOnExist
+        ? expect(copying).rejects.toMatchObject({ code: 'ERR_FS_CP_EEXIST' })
+        : copying)
+      expect(await readFile(editedPath, 'utf8')).toBe('workspace edit')
+    }
   })
 
   it('refuses a junction source whose copy would land inside it below missing folders', async () => {
