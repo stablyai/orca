@@ -73,18 +73,21 @@ export function readWorkerAutoClose(
   options: { background?: boolean } = {}
 ): Promise<WorkerAutoCloseState | null> {
   return hostKeepsWorkersOpen(target)
-    .then((supported) =>
-      supported
-        ? callRuntimeRpc<unknown>(
-            target,
-            'orchestration.workerAutoClose',
-            hostWorkerSubject(target, subject),
-            { ...RPC_OPTIONS, background: options.background }
-          )
-        : null
-    )
-    .then(readWorkerAutoCloseReply)
+    .then((supported) => (supported ? askWorkerAutoClose(target, subject, options) : null))
     .catch(() => null)
+}
+
+function askWorkerAutoClose(
+  target: RuntimeClientTarget,
+  subject: WorkerAutoCloseSubject,
+  options: { background?: boolean } = {}
+): Promise<WorkerAutoCloseState | null> {
+  return callRuntimeRpc<unknown>(
+    target,
+    'orchestration.workerAutoClose',
+    hostWorkerSubject(target, subject),
+    { ...RPC_OPTIONS, background: options.background }
+  ).then(readWorkerAutoCloseReply)
 }
 
 function setWorkerKeptOpen(
@@ -104,7 +107,7 @@ function setWorkerKeptOpen(
         { ...hostWorkerSubject(target, subject), keep },
         RPC_OPTIONS
       ).then(readWorkerAutoCloseReply),
-    read: () => readWorkerAutoClose(target, subject)
+    read: () => askWorkerAutoClose(target, subject)
   })
 }
 

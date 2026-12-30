@@ -44,7 +44,7 @@ const workerAutoCloseRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.worker-auto-close',
     method: 'orchestration.workerAutoClose',
-    acceptance: 'object-result-or-null',
+    acceptance: 'require-result-or-throw',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('worker-auto-close', workerReplySchema)
   })
@@ -62,14 +62,19 @@ const workerKeepOpenSet = bindDeferredRpcOperation(
 
 const REQUEST_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 
+async function askMobileWorkerAutoClose(
+  client: RpcClient,
+  subject: MobileWorkerSubject
+): Promise<{ state: WorkerAutoCloseState | null; worker?: boolean }> {
+  const reply = await workerAutoCloseRead.request(client, subject, REQUEST_OPTIONS)
+  return workerAutoCloseRead.interpret(reply)
+}
+
 export function readMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
 ): Promise<{ state: WorkerAutoCloseState | null; worker?: boolean }> {
-  return workerAutoCloseRead
-    .request(client, subject, REQUEST_OPTIONS)
-    .then((reply) => workerAutoCloseRead.interpret(reply) ?? { state: null })
-    .catch(() => ({ state: null }))
+  return askMobileWorkerAutoClose(client, subject).catch(() => ({ state: null }))
 }
 
 export function setMobileWorkerKeptOpen(
@@ -86,7 +91,7 @@ export function setMobileWorkerKeptOpen(
       workerKeepOpenSet
         .request(client, { ...subject, keep }, REQUEST_OPTIONS)
         .then((reply) => workerKeepOpenSet.interpret(reply)),
-    read: () => readMobileWorkerAutoClose(client, subject).then(({ state }) => state)
+    read: () => askMobileWorkerAutoClose(client, subject).then(({ state }) => state)
   })
 }
 
@@ -111,7 +116,7 @@ export function useMobileWorkerAutoClose(
   client: RpcClient | null,
   connState: ConnectionState,
   subject: MobileWorkerSubject | null,
-  showToast: (message: string) => void
+  showToast: (message: string, durationMs?: number) => void
 ): { state: WorkerAutoCloseState | null; nowMs: number; keepOpen: () => void } {
   const t = useMobileTranslation()
   const supported = useHostKeepsWorkersOpen()
@@ -183,7 +188,7 @@ export function useMobileWorkerAutoClose(
       const before = readPublishedWorkerAutoClose(key)
       publishWorkerAutoClose(key, readPublishedIsWorker(key) ? { kept: true } : null)
       void setMobileWorkerKeptOpen(client, subject, true, before).then(
-        (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t))
+        (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t), 2400)
       )
     }
   }, [client, key, showToast, t])
@@ -219,7 +224,7 @@ export function useMobileWorkerLabelPlace(
 export function useMobileWorkerKeepOpenActions(
   client: RpcClient | null,
   subject: MobileWorkerSubject | null,
-  showToast: (message: string) => void
+  showToast: (message: string, durationMs?: number) => void
 ): ActionSheetAction[] {
   const t = useMobileTranslation()
   const supported = useHostKeepsWorkersOpen()
@@ -245,7 +250,7 @@ export function useMobileWorkerKeepOpenActions(
   }
   const change = (keep: boolean) =>
     void setMobileWorkerKeptOpen(client, read.subject, keep).then(
-      (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t))
+      (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t), 2400)
     )
   // The strip offers Keep open only once the countdown runs; this reaches a worker that still works.
   return [

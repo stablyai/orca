@@ -114,23 +114,33 @@ export function publishWorkerAutoClose(
   }
 }
 
-/** Publishes what the host keeps after a change; false when neither its reply nor a new read shows it. */
+/** Publishes what the host keeps after a change; false when neither its reply nor a new read confirms it. */
 export async function settleWorkerKeepOpen(args: {
   key: string
   keep: boolean
-  /** Shown again when the host answers neither. */
+  /** Shown again when the host answers neither, unless a newer answer is already shown. */
   before: WorkerAutoCloseState | null
   write: () => Promise<WorkerAutoCloseState | null>
+  /** Rejects when the host can't be asked; null is its answer for a pane that won't close by itself. */
   read: () => Promise<WorkerAutoCloseState | null>
 }): Promise<boolean> {
   const { key, keep, before, write, read } = args
+  const shown = published.get(key)
   try {
     publishWorkerAutoClose(key, await write())
     return true
   } catch {
-    const state = await read()
-    publishWorkerAutoClose(key, state ?? before)
-    return state?.kept === keep
+    try {
+      const state = await read()
+      publishWorkerAutoClose(key, state)
+      return state === null || state.kept === keep
+    } catch {
+      if (published.get(key) !== shown) {
+        return readPublishedWorkerAutoClose(key)?.kept === keep
+      }
+      publishWorkerAutoClose(key, before)
+      return false
+    }
   }
 }
 
