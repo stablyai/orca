@@ -272,6 +272,7 @@ export function EditorContent({
             showTableOfContents={showMarkdownTableOfContents}
             onCloseTableOfContents={onCloseMarkdownTableOfContents}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+            focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
             {...markdownDocuments.previewProps}
           />
         </MarkdownPreviewSizeGate>
@@ -284,6 +285,7 @@ export function EditorContent({
       <EditorEditFileSurface
         activeFile={activeFile}
         viewStateScopeId={viewStateScopeId}
+        isVisible={isVisible}
         editorViewStateKey={editorViewStateKey}
         diffViewStateKey={diffViewStateKey}
         pdfViewStateKey={pdfViewStateKey}

@@ -213,7 +213,9 @@ describe('backend-native-ui-writes', () => {
       registrar: coreIpc.registrar,
       store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture never requests terminal restoration.
-      runtime: { ensureStructuredAgentSessionHost: async () => undefined } as OrcaRuntimeService,
+      runtime: {
+        parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } }
+      } as OrcaRuntimeService,
       services: {
         codexRuntimeHome: {
           syncForCurrentSelection: () => {
