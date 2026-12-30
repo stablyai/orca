@@ -166,3 +166,19 @@ export function withoutBackgroundTaskRows(blocks: readonly NativeChatBlock[]): N
     (block, index) => !isBackgroundTaskBlock(block) && !twinTextIndexes.has(index)
   )
 }
+
+/** The row says nothing but that these tasks run, and `shown` already lists every one of them. */
+export function onlyRunningTasksShownElsewhere(
+  blocks: readonly NativeChatBlock[],
+  shown: ReadonlySet<string>
+): boolean {
+  if (shown.size === 0) {
+    return false
+  }
+  const tasks = backgroundTaskBlocks(blocks)
+  return (
+    tasks.length > 0 &&
+    tasks.every((task) => !isSettledBackgroundTaskState(task.state) && shown.has(task.taskId)) &&
+    withoutBackgroundTaskRows(blocks).length === 0
+  )
+}
