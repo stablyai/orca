@@ -34,7 +34,6 @@ export function useGitLabReviewActions(
     inlineCommentBody,
     inlineCommentFilePath,
     inlineCommentLine,
-    inlineCommentTargetStale,
     mountedRef,
     reviewerOptions,
     reviewerOptionsLoading,
@@ -174,7 +173,7 @@ export function useGitLabReviewActions(
     const file = (details.files ?? []).find((row) => row.path === inlineCommentFilePath)
     const line = inlineCommentLineNumber(inlineCommentLine)
     const bodyState = getCommentBodySubmitState(inlineCommentBody)
-    if (!file || line === null || inlineCommentTargetStale || bodyState.status !== 'ready') {
+    if (!file || line === null || bodyState.status !== 'ready') {
       return
     }
     const { baseSha, startSha, headSha } = details
@@ -238,7 +237,6 @@ export function useGitLabReviewActions(
     inlineCommentBody,
     inlineCommentFilePath,
     inlineCommentLine,
-    inlineCommentTargetStale,
     item,
     mountedRef,
     repoSelector,

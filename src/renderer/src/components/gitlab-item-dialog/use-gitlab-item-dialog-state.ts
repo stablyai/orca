@@ -30,6 +30,7 @@ type InlineCommentDraft = {
   diffRefKey: string
   baseSha?: string
   basePath?: string
+  diff?: string
   anchor?: GitLabCommentAnchor
 }
 
@@ -86,24 +87,26 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
   const inlineCommentFilePath = inlineFile?.path ?? ''
   const { baseSha, startSha, headSha } = details ?? {}
   const diffRefKey = `${baseSha ?? ''}/${startSha ?? ''}/${headSha ?? ''}`
-  const { line: inlineCommentLine, stale: inlineCommentTargetStale } = useMemo(() => {
+  const inlineCommentLine = useMemo(() => {
     const draft = inlineCommentDraft
     if (!draft || draft.diffRefKey === diffRefKey) {
-      return { line: draft?.line ?? '', stale: false }
+      return draft?.line ?? ''
     }
     // Old coordinates only identify the same code when the base file is unchanged.
-    const sameBaseFile =
-      inlineFile &&
-      baseSha &&
-      draft.baseSha === baseSha &&
-      draft.basePath === (inlineFile.oldPath ?? inlineFile.path)
-    const moved =
-      sameBaseFile && draft.anchor
-        ? movedGitLabCommentLine(inlineFile.diff, draft.anchor)
-        : undefined
-    return moved === undefined
-      ? { line: draft.line, stale: inlineCommentLineNumber(draft.line) !== null }
-      : { line: String(moved), stale: false }
+    if (
+      !inlineFile ||
+      !baseSha ||
+      draft.baseSha !== baseSha ||
+      draft.basePath !== (inlineFile.oldPath ?? inlineFile.path)
+    ) {
+      return ''
+    }
+    // GitLab omits the diff of a large file, so a missing one proves nothing.
+    if (inlineFile.diff && inlineFile.diff === draft.diff) {
+      return draft.line
+    }
+    const moved = draft.anchor && movedGitLabCommentLine(inlineFile.diff, draft.anchor)
+    return moved === undefined ? '' : String(moved)
   }, [baseSha, diffRefKey, inlineCommentDraft, inlineFile])
   const setInlineTarget = (filePath: string, line: string) => {
     if (!detailsOwner) {
@@ -118,6 +121,7 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
       diffRefKey,
       baseSha,
       basePath: file?.oldPath ?? file?.path,
+      diff: file?.diff,
       anchor
     })
   }
@@ -162,7 +166,6 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     inlineCommentFilePath,
     inlineCommentLine,
     inlineCommentSubmitting: inlineComment.sending,
-    inlineCommentTargetStale,
     jobTraceById,
     labelDraft,
     labelOptions,
@@ -186,8 +189,7 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     setError,
     setExpandedJobId,
     setInlineCommentBody: inlineComment.setBody,
-    setInlineCommentFilePath: (path: string) =>
-      setInlineTarget(path, inlineCommentTargetStale ? '' : inlineCommentLine),
+    setInlineCommentFilePath: (path: string) => setInlineTarget(path, inlineCommentLine),
     setInlineCommentLine: (line: string) =>
       setInlineTarget(inlineCommentDraft?.filePath ?? '', line),
     setJobTraceById,
