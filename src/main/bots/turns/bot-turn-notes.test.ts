@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '#shared/bot-types'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
@@ -225,7 +226,7 @@ it('keeps a saved idle reminder through later comments, until the item goes In p
   expect(await reminded(again)).toBe(false)
 })
 
-it("lists the owner chat's open questions with a person's message, not with agent mail", async () => {
+it("lists the owner chat's open questions with the owner's words, not with agent mail", async () => {
   const [item] = items.list({
     botId: BOT,
     statuses: ['working'],
@@ -238,8 +239,27 @@ it("lists the owner chat's open questions with a person's message, not with agen
     { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
   )
   const list = 'your items in Needs you from this chat'
-  const from = { kind: 'agent' as const, senders: [], orchestration: null }
-  expect(await turnText(OWNER_CHAT, undefined, { from })).not.toContain(list)
+  const mail = (sender: string, ownerSourced?: true) => ({
+    kind: 'agent' as const,
+    senders: [],
+    orchestration: {
+      message: 'mail-notice' as const,
+      mailbox: 'run:run-1',
+      dispatchId: null,
+      messages: [
+        {
+          messageId: 'msg-1',
+          runId: 'run-1',
+          from: sender,
+          ...(ownerSourced ? { ownerSourced } : {})
+        }
+      ]
+    }
+  })
+  const withMail = (from: ReturnType<typeof mail>) => turnText(OWNER_CHAT, undefined, { from })
+  expect(await withMail(mail('dispatch:ctx-1'))).not.toContain(list)
+  expect(await withMail(mail(BOT_ITEM_MAIL_SENDER))).not.toContain(list)
+  expect(await withMail(mail(BOT_ITEM_MAIL_SENDER, true))).toContain(list)
   expect(await turnText(OWNER_CHAT)).toContain(list)
 })
 

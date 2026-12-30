@@ -18,6 +18,7 @@ import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
+import { isOwnerSourcedBotItemMail } from '#shared/bots/items/bot-item-owner'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from '../work/bot-work-record'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
@@ -126,8 +127,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           )
         : null
       const work = await activeWorkSlot(botId, audience, { agent, cliCommand })
+      // The owner's answer or comment on an item is their message too, written in another place.
       const needsYou =
-        personTurn && work?.needsYou && scope.ownerAsks
+        (personTurn || isOwnerSourcedBotItemMail(message?.from)) &&
+        work?.needsYou &&
+        scope.ownerAsks
           ? botNeedsYouInChatNote(
               needsYouSaid,
               sessionId,
