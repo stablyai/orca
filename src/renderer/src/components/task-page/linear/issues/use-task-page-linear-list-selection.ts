@@ -188,7 +188,6 @@ export function useTaskPageLinearListSelection(
       activeLinearIssueHasCollectionError,
       activeLinearIssueContextLabel,
       activeLinearIssueHasMore,
-      activeLinearIssueCanLoadMore,
       activeLinearIssueCanRequestMore,
       displayedLinearIssues
     }

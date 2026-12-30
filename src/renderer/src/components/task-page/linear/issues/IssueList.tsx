@@ -18,8 +18,9 @@ export function TaskPageLinearIssueList({
   const {
     activeLinearIssues,
     activeLinearIssueLoading,
+    activeLinearIssueError,
     activeLinearIssueHasMore,
-    activeLinearIssueCanLoadMore
+    activeLinearIssueCanRequestMore
   } = groups.activeLinearList
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
@@ -27,9 +28,11 @@ export function TaskPageLinearIssueList({
 
       <TaskPageLinearIssueBoard groups={groups} />
       <LinearCollectionNotice
-        // Why: past the list cap nothing more loads, so the cut is stated instead of silent.
+        // Why: past the list cap or after an error nothing more loads, so the cut is stated instead of silent.
         hasMore={
-          activeLinearIssueHasMore && !activeLinearIssueCanLoadMore && !activeLinearIssueLoading
+          activeLinearIssueHasMore &&
+          !activeLinearIssueLoading &&
+          (!activeLinearIssueCanRequestMore || Boolean(activeLinearIssueError))
         }
         count={activeLinearIssues.length}
         kind={
