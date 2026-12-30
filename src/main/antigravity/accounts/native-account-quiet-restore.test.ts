@@ -133,7 +133,7 @@ privateTest(
       refreshedWithoutIdToken(11).replace('consumer', 'gcp')
     ]) {
       await writeFile(file(a), other)
-      await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/select it again/i)
+      await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/Sign in again/i)
       expect(row().profileOwnerMismatch).toBe(true)
       expect(row().signedOutAt).toBeUndefined()
       expect(row().credentials).toBe(credential('a'))
@@ -269,11 +269,67 @@ privateTest('unattended starts defer a changed Keychain login until a single cli
   const denied = reopen(async () => {
     throw new AntigravityKeychainAccessError('antigravityKeychainDenied')
   })
-  await expect(denied.prepareProfile(a)).rejects.toBeInstanceOf(AntigravityKeychainAccessError)
+  await denied.prepareProfile(a)
   await denied.prepareProfile(a, 'chat')
   await denied.prepareProfile(a)
   expect(await readFile(file(a), 'utf8')).toBe(credential('a', 8))
 })
+
+privateTest.each(['select', 'show', 'save'])(
+  'an open %s question never holds the launch queue',
+  async (action) => {
+    const { a, b, h, reopen, file } = await privateAccounts()
+    h.backend.readWithoutPrompt = async () => ({
+      fingerprint: 'changed',
+      stableFrom: 0,
+      settled: true
+    })
+    const service = reopen(async () => {
+      await service.prepareProfile(b, 'chat')
+      await service.selectAccount(b)
+      return h.backend.read()
+    })
+    if (action === 'select') {
+      await service.prepareProfile(a)
+    } else if (action === 'show') {
+      await service.readCurrentAccount()
+    } else {
+      await service.addCurrentAccount()
+    }
+    expect(await readFile(file(b), 'utf8')).toBe(credential('b', 2))
+    expect(h.getVault().selectedAccountId).toBe(b)
+  }
+)
+
+privateTest(
+  'a signed-out choice can retry a refused import without crediting a late answer',
+  async () => {
+    const { a, h, reopen, row, file } = await privateAccounts()
+    let fingerprint = 'changed'
+    h.backend.readWithoutPrompt = async () => ({ fingerprint, stableFrom: 0, settled: true })
+    h.setNative(credential('a', 8))
+    let attempts = 0
+    const service = reopen(async () => {
+      if (++attempts === 1) {
+        throw new AntigravityKeychainAccessError('antigravityKeychainDenied')
+      }
+      if (attempts === 2) {
+        fingerprint = 'superseded'
+      }
+      return h.backend.read()
+    })
+    await service.prepareProfile(a)
+    expect(h.getVault().verifiedLogin).toBeUndefined()
+    const vault = h.getVault()
+    vault.accounts.find((item) => item.id === a)!.signedOutAt = row().updatedAt
+    await h.store.write(vault)
+    await service.prepareProfile(a)
+    expect(attempts).toBe(2)
+    expect(row().credentials).toBe(credential('a'))
+    await service.prepareProfile(a)
+    expect(await readFile(file(a), 'utf8')).toBe(credential('a', 8))
+  }
+)
 
 privateTest('only an explicit reselect restores a saved login replaced in a terminal', async () => {
   const { a, reopen, file, row } = await privateAccounts()
@@ -282,7 +338,7 @@ privateTest('only an explicit reselect restores a saved login replaced in a term
   await service.prepareProfile(a, 'chat')
   const other = credential('other', 7)
   await writeFile(file(a), other)
-  await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/select it again in AI Accounts/i)
+  await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/Sign in again/i)
   expect(await readFile(file(a), 'utf8')).toBe(other)
   expect(row().credentials).toBe(credential('a'))
   expect((await service.listAccounts()).signedOutAccountIds).toContain(a)
@@ -371,7 +427,7 @@ privateTest('restores the original owner without clearing a usage sign-out', asy
   await service.selectAccount(a)
   await service.prepareProfile(a)
   await writeFile(file(a), credential('other'))
-  await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/select it again/i)
+  await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/Sign in again/i)
   expect((await reopen().listAccounts()).activeAccountId).toBeNull()
   await writeFile(file(a), credential('a'))
   await reopen().prepareProfile(a)
@@ -382,7 +438,7 @@ privateTest('restores the original owner without clearing a usage sign-out', asy
   saved.signedOutAt = saved.updatedAt
   await h.store.write(vault)
   await writeFile(file(a), credential('other'))
-  await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/select it again/i)
+  await expect(service.prepareProfile(a, 'chat')).rejects.toThrow(/Sign in again/i)
   await writeFile(file(a), credential('a'))
   await service.prepareProfile(a)
   expect((await service.listAccounts()).activeAccountId).toBeNull()
@@ -577,7 +633,7 @@ privateTest(
     expect(backups()).toEqual([b])
     await service.prepareProfile(b)
     await writeFile(file(b), credential('other'))
-    await expect(service.prepareProfile(b, 'chat')).rejects.toThrow(/select it again/i)
+    await expect(service.prepareProfile(b, 'chat')).rejects.toThrow(/Sign in again/i)
     expect.soft(backups()).toEqual([])
     await expect(
       service.selectAccount(b, undefined, { source: a, prepare: async () => () => {} })

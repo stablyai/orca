@@ -71,6 +71,39 @@ export class AntigravityLoginReader {
     ) => boolean
   ) {}
 
+  private questions = 0
+
+  get asking() {
+    return this.questions > 0
+  }
+
+  async readOnClick(quiet?: AntigravityQuietRead) {
+    this.questions++
+    try {
+      const before = quiet ?? (await this.backend.readWithoutPrompt?.())
+      const revision = this.rewrites
+      const read = await this.read(before)
+      return { ...read, revision, keychain: !!before && 'fingerprint' in before }
+    } finally {
+      this.questions--
+    }
+  }
+
+  async checkClick(read: Awaited<ReturnType<AntigravityLoginReader['readOnClick']>>) {
+    if (!read.keychain) {
+      return
+    }
+    const latest = await this.backend.readWithoutPrompt?.()
+    if (
+      !latest ||
+      !('fingerprint' in latest) ||
+      read.fingerprint !== latest.fingerprint ||
+      read.revision !== this.rewrites
+    ) {
+      throw new Error('The Antigravity login changed. Try again.')
+    }
+  }
+
   refusedRead(fingerprint: string): boolean {
     return this.refused?.fingerprint === fingerprint
   }

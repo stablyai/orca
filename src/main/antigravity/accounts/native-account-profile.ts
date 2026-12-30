@@ -13,7 +13,7 @@ import type {
 } from './native-account-store'
 import type { AntigravityNativeCredential } from '../credentials/native-credential-codec'
 import { antigravityEmailLoginMatches, resolveAntigravityLogin } from './native-account-match'
-import type { AntigravityLoginReader } from './native-account-login-view'
+import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
 import { antigravityAccountState, removeAntigravityVaultAccount } from './native-account-state'
 
 export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['read'] }
@@ -37,20 +37,25 @@ export function computerLoginOwner(
   return owner.account
 }
 
+type ClickRead = Awaited<ReturnType<AntigravityLoginReader['readOnClick']>>
+
 export async function systemLogin(
   store: AntigravityAccountStore,
   backend: ProfileBackend,
   logins: AntigravityLoginReader,
   now: () => number,
-  explicit: boolean
+  explicit?: ClickRead
 ) {
-  const quiet = await backend.readWithoutPrompt?.()
+  const quiet = explicit ? undefined : await backend.readWithoutPrompt?.()
   const vault = await store.read()
   const read = async () => {
     if (!explicit && quiet && 'fingerprint' in quiet) {
       return logins.listed(vault, quiet.fingerprint, false, quiet.createdAt)
     }
-    const { current, fingerprint, createdAt } = await logins.read(quiet)
+    if (explicit) {
+      await logins.checkClick(explicit)
+    }
+    const { current, fingerprint, createdAt } = explicit ?? (await logins.read(quiet))
     if (explicit && current) {
       logins.note(fingerprint, current, createdAt)
       const applied = logins.applyVerified(vault, current)
@@ -116,12 +121,18 @@ export async function selectPrivateAccount(
 }
 
 const PROFILE_MISMATCH =
-  'This account was signed in as someone else in a terminal — select it again in AI Accounts.'
+  'This account was signed in as someone else in a terminal — choose Sign in again in AI Accounts.'
 
 type ProfileAccess = {
   store: AntigravityAccountStore
   backend: ProfileBackend
   logins: AntigravityLoginReader
+}
+
+class ImportQuestion extends Error {
+  constructor(readonly entry: AntigravityQuietRead) {
+    super()
+  }
 }
 
 export async function prepareAccountProfile(
@@ -133,7 +144,16 @@ export async function prepareAccountProfile(
   locked: <T>(operation: () => Promise<T>) => Promise<T>
 ) {
   try {
-    const dir = await locked(() => syncAccountProfile(userData, id, access, now, purpose))
+    const prepare = (answer?: ClickRead | null) =>
+      locked(() => syncAccountProfile(userData, id, access, now, purpose, answer))
+    const dir = await prepare().catch(async (error: unknown) => {
+      if (!(error instanceof ImportQuestion)) {
+        throw error
+      }
+      // Release both locks before macOS asks, then validate the row, folder and entry again.
+      const answer = await access.logins.readOnClick(error.entry).catch(() => null)
+      return prepare(answer)
+    })
     countAgy('prepared')
     return dir
   } catch (error) {
@@ -147,7 +167,8 @@ async function syncAccountProfile(
   id: string,
   { store, backend, logins }: ProfileAccess,
   now: () => number,
-  purpose: 'chat' | 'terminal' | undefined
+  purpose: 'chat' | 'terminal' | undefined,
+  answer?: ClickRead | null
 ) {
   const { syncProfileCredential } = await import('../profiles/antigravity-profile-credential')
   const { ensureAntigravityProfileDir, withAntigravityProfileLock } =
@@ -171,17 +192,26 @@ async function syncAccountProfile(
           if (!selecting) {
             return null
           }
-          const quiet = await backend.readWithoutPrompt()
+          const quiet = await backend.readWithoutPrompt().catch(() => null)
+          if (!quiet || answer === null || (answer && !('fingerprint' in quiet))) {
+            return null
+          }
           if ('fingerprint' in quiet) {
-            if (
-              vault.verifiedLogin?.fingerprint === quiet.fingerprint ||
-              logins.refusedRead(quiet.fingerprint)
-            ) {
+            if (vault.verifiedLogin?.fingerprint === quiet.fingerprint) {
               return null
             }
-            const read = await logins.read(quiet)
-            current = read.current
-            logins.note(read.fingerprint, current, read.createdAt)
+            if (!answer) {
+              const signedOut = (row.signedOutAt ?? -1) >= row.updatedAt
+              if (logins.asking || (!signedOut && logins.refusedRead(quiet.fingerprint))) {
+                return null
+              }
+              throw new ImportQuestion(quiet)
+            }
+            if (answer.fingerprint !== quiet.fingerprint || answer.revision !== logins.rewrites) {
+              return null
+            }
+            current = answer.current
+            logins.note(answer.fingerprint, current, answer.createdAt)
             verified = logins.applyVerified(vault, current ?? undefined)
           } else {
             current = quiet.credential
