@@ -173,7 +173,7 @@ export function slackBotPostBody<T extends { text: string; channelId?: string; r
   return slack ? { ...body, text: redactLocalPaths(body.text) } : body
 }
 
-// Verbs only Slack has; any other verb is Slack's only when its place is a Slack place by its form.
+// Verbs the cloud takes for Slack only; any other verb is Slack's only when its place is a Slack place by its form.
 const SLACK_ONLY_VERBS: ReadonlySet<string> = new Set(['canvas', 'list', 'pin', 'scheduled'])
 
 /** Whether an action's words go to Slack, from what the host knows: the woken conversation for a
