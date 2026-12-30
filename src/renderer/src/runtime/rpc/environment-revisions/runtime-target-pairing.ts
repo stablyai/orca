@@ -9,7 +9,7 @@ import {
 // The guard stays in the renderer, even if the target is serialized.
 export const runtimeRequestGuard = Symbol('runtimeRequestGuard')
 
-export type RuntimeRequestGuard = { revision: number | undefined; assertCurrent: () => void }
+type RuntimeRequestGuard = { revision: number | undefined; assertCurrent: () => void }
 
 /** Scoped to one operation so nested requests, including fallback and paged reads, share its guard. */
 export type RuntimeRpcTarget = RuntimeClientTarget & {

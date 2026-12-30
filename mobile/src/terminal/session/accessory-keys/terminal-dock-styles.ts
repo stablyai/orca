@@ -7,6 +7,7 @@ import {
   composerInputStylesSheet
 } from '../../../components/composer-input/composer-input-styles'
 
+export const DOCK_TOP_GAP = spacing.xsm
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
 const KEY_GAP = spacing.sm
@@ -46,7 +47,20 @@ const key = {
 export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
   dock: {
     zIndex: 20,
-    paddingTop: spacing.xsm,
+    paddingTop: DOCK_TOP_GAP,
+    backgroundColor: colors.chatCanvas
+  },
+  // Over the terminal, down to the toolbar's top edge. The dock keeps its size, and so does the terminal.
+  panelWindow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: '100%',
+    marginBottom: -DOCK_TOP_GAP,
+    overflow: 'hidden'
+  },
+  panelGround: {
+    paddingTop: DOCK_TOP_GAP,
     backgroundColor: colors.chatCanvas
   },
   inputBar: {

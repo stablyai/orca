@@ -29,9 +29,9 @@ export const REACT_COMMIT_CASCADE_NOTICE_LIMIT =
  */
 export const REACT_COMMIT_CASCADE_ARM_COMMITS = 20
 /** Matches RENDERER_BREADCRUMB_COALESCE_MS; main drops anything faster anyway. */
-export const REACT_COMMIT_CASCADE_MIN_REPORT_INTERVAL_MS = 30_000
+const REACT_COMMIT_CASCADE_MIN_REPORT_INTERVAL_MS = 30_000
 
-export type ReactCommitCascadeState = {
+type ReactCommitCascadeState = {
   // Retain only the current root until the next noncascading commit; an unmounted mid-cascade decoration root can persist in this slot.
   cascadeRoot: unknown
   commits: number
