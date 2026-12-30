@@ -9,6 +9,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
+import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { repoMatchesHostIdentity } from '../../repos/repo-host-identity'
 import {
   evictRepoCacheEntries,
@@ -18,6 +19,7 @@ import {
 import { ERROR_TOAST_DURATION } from '../cache/cache-policy'
 import { clearInflightWorkItemsForRepo } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
+import { applyTaskChange } from '../task-records/task-change'
 
 // Why: the row's own host is the bucket to drop; a same-id twin on another host keeps its own.
 function repoCacheEvictionForRow(
@@ -34,7 +36,13 @@ function repoCacheEvictionForRow(
 export const createWorkItemMutationActions = (
   set: AppStoreSet,
   get: AppStoreGet
-): Pick<GitHubSlice, 'patchWorkItem' | 'setIssueSourcePreference' | 'evictGitHubRepoCaches'> => ({
+): Pick<
+  GitHubSlice,
+  | 'patchWorkItem'
+  | 'applyConfirmedIssueChange'
+  | 'setIssueSourcePreference'
+  | 'evictGitHubRepoCaches'
+> => ({
   patchWorkItem: (itemId, patch, repoId, options) => {
     set((s) => {
       const nextCache = { ...s.workItemsCache }
@@ -76,6 +84,22 @@ export const createWorkItemMutationActions = (
         changed = true
       }
       return changed ? { workItemsCache: nextCache } : s
+    })
+  },
+
+  applyConfirmedIssueChange: (item, change) => {
+    const identity = githubTaskIdentity(item)
+    set((s) => {
+      const entries = Object.entries(s.issueCache)
+      const next = entries.map(([key, entry]): (typeof entries)[number] => [
+        key,
+        entry.data && githubTaskIdentity(entry.data) === identity
+          ? { ...entry, data: applyTaskChange(entry.data, change) }
+          : entry
+      ])
+      return next.some(([, entry], index) => entry !== entries[index][1])
+        ? { issueCache: Object.fromEntries(next) }
+        : s
     })
   },
 

@@ -47,6 +47,7 @@ export const createIssueActions = (
       hasRepoOwner: repo !== undefined
     })
     const cached = get().issueCache[cacheKey]
+    const shownBeforeRead = cached?.data
     if (isFresh(cached)) {
       return cached.data
     }
@@ -85,6 +86,11 @@ export const createIssueActions = (
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })
+        // An edit confirmed while this read was out is newer than its answer.
+        const current = get().issueCache[cacheKey]?.data
+        if (current && current !== shownBeforeRead) {
+          return current
+        }
         if (issue === null && options?.background === true) {
           // Retain the last shown issue without refreshing fetchedAt so explicit reads still revalidate.
           const existing = get().issueCache[cacheKey]?.data ?? null
