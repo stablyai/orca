@@ -17,7 +17,7 @@ export function UsageOverviewProviders({
   const locale = useIntlLocale()
   const allKnown = Object.values(knownProviders).every(Boolean)
   return (
-    <section className="space-y-3" data-testid="usage-overview-providers">
+    <section className="@container space-y-3" data-testid="usage-overview-providers">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h4 className="text-sm font-semibold text-foreground">
@@ -45,7 +45,7 @@ export function UsageOverviewProviders({
           })}
         </Badge>
       </div>
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="grid gap-3 @min-[580px]:grid-cols-2">
         {overview.providers.map((provider) => (
           <ProviderUsageRow
             key={provider.id}

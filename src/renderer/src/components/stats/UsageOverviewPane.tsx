@@ -2,16 +2,16 @@ import type { UsageProviderId } from './usage-overview-types'
 import { usageFailureMessage } from './usage-failure-message'
 import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { useMemo } from 'react'
-import { Activity, CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
+import { CalendarDays, Coins, DatabaseZap, RefreshCw, Sparkles } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { Badge } from '../ui/badge'
+import { UsageOverviewProviders } from './UsageOverviewProviders'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview } from './usage-overview-model'
 import { formatCostWithCoverage, formatTokens, formatUpdatedAt } from './usage-formatters'
-import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
+import { DailyIntensityGrid, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -132,17 +132,14 @@ export function UsageOverviewPane(): React.JSX.Element {
     }
   }
   const knownProviders = {
-    claude: claudeScanState,
-    codex: codexScanState,
-    opencode: openCodeScanState,
-    'mistral-vibe': mistralVibeScanState,
-    muse: museScanState
+    claude: Boolean(claudeScanState),
+    codex: Boolean(codexScanState),
+    opencode: Boolean(openCodeScanState),
+    'mistral-vibe': Boolean(mistralVibeScanState),
+    muse: Boolean(museScanState)
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
-  const canRefresh =
-    overview.hasAnyEnabledProvider ||
-    failureGroups.size > 0 ||
-    Object.values(knownProviders).some((state) => !state)
+  const canRefresh = overview.hasAnyEnabledProvider || failureGroups.size > 0 || !allProvidersKnown
 
   const handleEnable = (provider: UsageProviderId): void => {
     recordFeatureInteraction('usage-tracking')
@@ -298,56 +295,11 @@ export function UsageOverviewPane(): React.JSX.Element {
         ) : null}
       </section>
 
-      <section className="@container space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h4 className="text-sm font-semibold text-foreground">
-              {t('auto.components.stats.UsageOverviewPane.33f7b043d2', 'Providers')}
-            </h4>
-            <p className="text-xs text-muted-foreground">
-              {allProvidersKnown
-                ? t(
-                    'auto.components.stats.UsageOverviewPane.providersEnabledWithData',
-                    '{{enabled}} enabled - {{withData}} with data',
-                    { enabled: overview.enabledProviderCount, withData: overview.dataProviderCount }
-                  )
-                : '—'}
-            </p>
-          </div>
-          <Badge variant="outline" className="gap-1">
-            <Activity className="size-3" />
-            {t('auto.components.stats.UsageOverviewPane.sessionCount', '{{formatted}} sessions', {
-              count: overview.sessions,
-              formatted: overview.sessions.toLocaleString(intlLocale),
-              defaultValue_one: '{{formatted}} session'
-            })}
-          </Badge>
-        </div>
-        <div className="grid gap-3 @min-[580px]:grid-cols-2">
-          {overview.providers.map((provider) => (
-            <ProviderUsageRow
-              key={provider.id}
-              provider={provider}
-              totalTokens={overview.totalTokens}
-              stateKnown={!!knownProviders[provider.id]}
-              onEnable={() => {
-                recordFeatureInteraction('usage-tracking')
-                if (provider.id === 'claude') {
-                  void enableClaudeUsage()
-                } else if (provider.id === 'codex') {
-                  void enableCodexUsage()
-                } else if (provider.id === 'opencode') {
-                  void enableOpenCodeUsage()
-                } else if (provider.id === 'mistral-vibe') {
-                  void enableMistralVibeUsage()
-                } else {
-                  void enableMuseUsage()
-                }
-              }}
-            />
-          ))}
-        </div>
-      </section>
+      <UsageOverviewProviders
+        overview={overview}
+        knownProviders={knownProviders}
+        onEnable={handleEnable}
+      />
     </div>
   )
 }
