@@ -1,9 +1,9 @@
 /** Reuse pane Unicode/link/IME/shortcut and kitty policy outside panes; callers own transport and parse-completion backpressure. */
 import { Terminal, type ITerminalInitOnlyOptions, type ITerminalOptions } from '@xterm/xterm'
 import '@/components/terminal-pane/terminal-styles'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { DashboardCardTerminalInput } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { DashboardCardTerminalInput } from '#shared/agent-status/presentation/dashboard-snapshot'
+import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { subscribeTranslationScope, translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'

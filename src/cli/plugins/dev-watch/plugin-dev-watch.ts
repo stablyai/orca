@@ -8,7 +8,7 @@ import { runPluginDevWatch, type PluginDevWatchHost } from './plugin-dev-watch-l
 import { onPluginDevWatchInterrupt, waitUnlessAborted } from './plugin-dev-watch-process'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
 import { writeStdoutLine } from '../../output/stdout-line'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { withoutPluginFlags } from '../plugin-approval-rerun'
 import { checkPluginDevFolder } from './plugin-dev-watch-check'
 import { pluginDevWatchConfirmFor } from './plugin-dev-watch-approval'

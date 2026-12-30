@@ -5,13 +5,13 @@ import {
 } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationPrecheckResult
-} from '../../../shared/automations/history/automation-run'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/automations/history/automation-run'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
@@ -31,7 +31,7 @@ import { canDispatchTo, describeScheduledRefusal, describeWslRefusal } from './d
 import {
   automationRunFailure,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   isOrcadFencedAutomation,
   ORCAD_FENCED_AUTOMATION

@@ -42,7 +42,7 @@ function knownService(name: string): GoogleService | undefined {
 }
 
 /** One row per thing the person picked (Drive, Docs and Sheets together), each at its worst. */
-export function readinessRows(
+function readinessRows(
   services: readonly Readiness[],
   t: Translate
 ): { key: string; label: string; readiness: Readiness }[] {

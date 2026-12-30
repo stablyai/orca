@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { connectorReplyTurnOutcome } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { botGroupCompletedText } from '../../../../shared/bots/groups/bot-group'
-import { botGroupTurnItems } from '../../../../shared/bots/groups/bot-group-journal'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { botGroupCompletedText } from '#shared/bots/groups/bot-group'
+import { botGroupTurnItems } from '#shared/bots/groups/bot-group-journal'
 import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 

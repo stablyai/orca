@@ -5,10 +5,10 @@ import { useSyncExternalStore } from 'react'
 import {
   type ConnectorGitHubInstallation,
   GITHUB_LOGIN_PATTERN
-} from '../../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import type { BotRef } from './bot-hosts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { createListenerSet } from '#shared/collections/listener-set'
 import {
   awaitGitHubChange,
   type AwaitGitHubOptions,

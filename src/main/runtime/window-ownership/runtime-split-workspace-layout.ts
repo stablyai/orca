@@ -1,21 +1,21 @@
 // Main's side of a split workspace for the runtime: its layout reads, in-write applies, and a sender's share.
 
 import { remoteLayoutVisibility } from './window-group-remote-projection'
-import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
-} from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+} from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
   UntitledTab
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type { RemoteSplitWorkspaceLayouts } from '../workspace-layout/remote-server-layout-client'
 import { startSpan } from '../../observability/tracer'
 import {

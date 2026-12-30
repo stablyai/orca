@@ -1,9 +1,9 @@
 // Lazy host coordinator for Telegram: owns bots.enc, state.json, pollers, router, and bridge.
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_TELEGRAM_OFF,
   type ConnectorTelegramBotStatus
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
