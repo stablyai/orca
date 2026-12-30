@@ -12,6 +12,9 @@ ignores:
   - src/shared/validation/**
   - src/shared/text/**
   - src/shared/numbers/**
+  # Plain Node loads these without a bundler, so they cannot take an extensionless import.
+  - src/shared/runtime/bun-aot-rollout-policy.ts
+  - src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
   # Injected into pages as source text, so it cannot call an import.
   - src/preload/browser/extensions/**
   # Imports nothing, so a release can bundle it with an older release's readers.
@@ -25,10 +28,23 @@ rule:
         - pattern: $V !== null && typeof $V === 'object' && !Array.isArray($V)
         - pattern: $V >= 0xd800 && $V <= 0xdbff
         - pattern: $V >= 0xdc00 && $V <= 0xdfff
-        - pattern: '$V < $B ? -1 : $V > $B ? 1 : 0'
-        - pattern: '$V === $B ? 0 : $V < $B ? -1 : 1'
-        - pattern: Math.min($MAX, Math.max($MIN, $V))
-        - pattern: Math.min(Math.max($V, $MIN), $MAX)
+        - pattern: $V >= 0xD800 && $V <= 0xDBFF
+        - pattern: $V >= 0xDC00 && $V <= 0xDFFF
+        # Only strings: NaN orders differently in the two spellings.
+        - all:
+            - any:
+                - pattern: '$V < $B ? -1 : $V > $B ? 1 : 0'
+                - pattern: '$V === $B ? 0 : $V < $B ? -1 : 1'
+            - inside:
+                stopBy: end
+                has: { field: parameters, regex: '^\(\s*\w+: string,\s*\w+: string,?\s*\)$' }
+        - all:
+            - any:
+                - pattern: Math.min($MAX, Math.max($MIN, $V))
+                - pattern: Math.min(Math.max($V, $MIN), $MAX)
+            - inside:
+                stopBy: end
+                has: { field: parameters, regex: '^\(\s*\w+: number(,\s*\w+: number){2},?\s*\)$' }
     # The whole body of a function that takes the value itself; a type of its own is a different check.
     - any:
         - inside: { kind: arrow_function, field: body, matches: helper-constant }
@@ -41,11 +57,11 @@ rule:
               kind: statement_block
               not: { has: { nthChild: 2 } }
               inside: { kind: function_declaration, matches: helper-signature }
-    # NaN orders differently in the two spellings, so number compares are not copies.
+    # A plain boolean can answer a question of its own, like isAutoMergeEnabled.
     - not:
         all:
-          - kind: ternary_expression
-          - inside: { stopBy: end, has: { field: parameters, regex: number } }
+          - regex: typeof
+          - inside: { stopBy: end, has: { field: return_type, regex: '^: boolean$' } }
 constraints:
   V: { kind: identifier }
   MIN: { regex: '^[a-z]\w*$' }
@@ -77,6 +93,9 @@ ignores:
   - src/shared/validation/**
   - src/shared/text/**
   - src/shared/numbers/**
+  # Plain Node loads these without a bundler, so they cannot take an extensionless import.
+  - src/shared/runtime/bun-aot-rollout-policy.ts
+  - src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
   # Injected into pages as source text, so it cannot call an import.
   - src/preload/browser/extensions/**
   # Imports nothing, so a release can bundle it with an older release's readers.
@@ -90,10 +109,23 @@ rule:
         - pattern: $V !== null && typeof $V === 'object' && !Array.isArray($V)
         - pattern: $V >= 0xd800 && $V <= 0xdbff
         - pattern: $V >= 0xdc00 && $V <= 0xdfff
-        - pattern: '$V < $B ? -1 : $V > $B ? 1 : 0'
-        - pattern: '$V === $B ? 0 : $V < $B ? -1 : 1'
-        - pattern: Math.min($MAX, Math.max($MIN, $V))
-        - pattern: Math.min(Math.max($V, $MIN), $MAX)
+        - pattern: $V >= 0xD800 && $V <= 0xDBFF
+        - pattern: $V >= 0xDC00 && $V <= 0xDFFF
+        # Only strings: NaN orders differently in the two spellings.
+        - all:
+            - any:
+                - pattern: '$V < $B ? -1 : $V > $B ? 1 : 0'
+                - pattern: '$V === $B ? 0 : $V < $B ? -1 : 1'
+            - inside:
+                stopBy: end
+                has: { field: parameters, regex: '^\(\s*\w+: string,\s*\w+: string,?\s*\)$' }
+        - all:
+            - any:
+                - pattern: Math.min($MAX, Math.max($MIN, $V))
+                - pattern: Math.min(Math.max($V, $MIN), $MAX)
+            - inside:
+                stopBy: end
+                has: { field: parameters, regex: '^\(\s*\w+: number(,\s*\w+: number){2},?\s*\)$' }
     # The whole body of a function that takes the value itself; a type of its own is a different check.
     - any:
         - inside: { kind: arrow_function, field: body, matches: helper-constant }
@@ -106,11 +138,11 @@ rule:
               kind: statement_block
               not: { has: { nthChild: 2 } }
               inside: { kind: function_declaration, matches: helper-signature }
-    # NaN orders differently in the two spellings, so number compares are not copies.
+    # A plain boolean can answer a question of its own, like isAutoMergeEnabled.
     - not:
         all:
-          - kind: ternary_expression
-          - inside: { stopBy: end, has: { field: parameters, regex: number } }
+          - regex: typeof
+          - inside: { stopBy: end, has: { field: return_type, regex: '^: boolean$' } }
 constraints:
   V: { kind: identifier }
   MIN: { regex: '^[a-z]\w*$' }
