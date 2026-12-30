@@ -32,7 +32,10 @@ import {
   PRIVATE_FILE_MODE,
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
-import type { HistoryAppendResult } from './terminal-history-manager-options'
+import type {
+  HistoryAppendResult,
+  HistoryCheckpointOptions
+} from './terminal-history-manager-options'
 import { tightenTerminalHistorySessionDirMode } from './terminal-history-session-files'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
@@ -199,7 +202,7 @@ export class TerminalHistorySessionWriter {
 
   async checkpoint(
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
   ): Promise<{ result: 'committed' | 'not-written' } | { result: 'retryable'; error: Error }> {
     try {
       return await this.writeCheckpoint(snapshot, opts)
@@ -211,7 +214,7 @@ export class TerminalHistorySessionWriter {
 
   private async writeCheckpoint(
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
     // Damaged metadata can be any size, and this save replaces it.
     const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
@@ -239,7 +242,7 @@ export class TerminalHistorySessionWriter {
         error: error instanceof Error ? error : new Error(String(error))
       }
     }
-    await this.publishCheckpoint(data)
+    await this.publishCheckpoint(data, this.outputUnsaved || opts?.tryOnce === true)
     this.logTorn = false
     this.logGeneration = generation
     this.logBytes = 0
@@ -268,7 +271,7 @@ export class TerminalHistorySessionWriter {
   }
 
   /** The rename is the one step that replaces the old text; anything failing before it changes nothing. */
-  private async publishCheckpoint(data: string): Promise<void> {
+  private async publishCheckpoint(data: string, tryOnce: boolean): Promise<void> {
     const tmpPath = `${this.checkpointPath}.tmp`
     let copiesDir: string | null = null
     try {
@@ -281,7 +284,7 @@ export class TerminalHistorySessionWriter {
       }
       // A transient AV lock here would otherwise disable the session's history until it exits.
       await renameFileWithWindowsRetryAsync(tmpPath, this.checkpointPath, undefined, {
-        attempts: this.outputUnsaved ? 1 : undefined
+        attempts: tryOnce ? 1 : undefined
       })
     } catch (error) {
       if (this.damaged) {

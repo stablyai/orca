@@ -79,6 +79,8 @@ export class DaemonPtyCheckpointPersistence {
       // Drain and snapshot atomically so warm reattach cannot append records already in the checkpoint.
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
         teardown: opts.teardown,
+        // Quit tries all refused tabs again after one shared pause.
+        tryOnce: opts.final && !opts.teardown,
         forceLiveSnapshot: this.parts.needs.live.has(sessionId),
         requireContinuityProof: this.parts.needs.continuity.has(sessionId)
       })
@@ -226,6 +228,7 @@ export class DaemonPtyCheckpointPersistence {
     sessionId: string,
     opts: {
       teardown: boolean
+      tryOnce?: boolean
       forceLiveSnapshot?: boolean
       requireContinuityProof?: boolean
       keepLogUnlessDurable?: boolean
@@ -324,7 +327,8 @@ export class DaemonPtyCheckpointPersistence {
           : null)
       const snapshot = probedCwd ? { ...durable, cwd: probedCwd } : durable
       const checkpoint = await this.parts.historyManager.checkpoint(sessionId, snapshot, {
-        pendingOutputSeq: take.seq
+        pendingOutputSeq: take.seq,
+        tryOnce: opts.tryOnce
       })
       if (checkpoint === 'not-written') {
         // Without the files' rows in it, the next save has to join the files and the live screen.

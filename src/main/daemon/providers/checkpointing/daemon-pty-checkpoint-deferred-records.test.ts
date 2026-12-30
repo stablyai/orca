@@ -132,6 +132,27 @@ it('saves output again after the disk refused two appends, one of them half writ
   expect(await savedRows(session.id, 'SECOND')).toHaveLength(1500)
 })
 
+it('keeps the older rows when output the disk refused no longer fits the log', async () => {
+  const session = await spawnCoolingDownSession(900)
+  const wideRows = (tag: string, count: number): string =>
+    markedRows(tag, count).replaceAll('\r\n', `${'x'.repeat(870)}\r\n`)
+  for (const tag of ['OLD', 'MORE']) {
+    await session.emitSettled(wideRows(tag, 1300), `AFTER_${tag}`)
+    expect(await session.writeSessionCheckpoint()).toBe('done')
+  }
+  const locked = Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+  vi.spyOn(fsPromises, 'appendFile').mockRejectedValueOnce(locked)
+  await session.emitSettled(wideRows('REFUSED', 2000), 'AFTER_REFUSED')
+  expect(await session.writeSessionCheckpoint()).toBe('deferred')
+  await session.emitSettled(wideRows('NEW', 1500), 'AFTER_NEW')
+  await session.writeSessionCheckpoint()
+  await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+
+  expect(await savedRows(session.id, 'MORE')).toHaveLength(1300)
+  expect(await savedRows(session.id, 'REFUSED')).toHaveLength(2000)
+  expect(await savedRows(session.id, 'NEW')).toHaveLength(1500)
+})
+
 it('saves output again after the disk refused a full save', async () => {
   const session = await spawnCoolingDownSession()
   const realWrite = fsPromises.writeFile

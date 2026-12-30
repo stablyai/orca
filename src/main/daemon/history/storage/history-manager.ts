@@ -31,6 +31,7 @@ import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-l
 import { TerminalHistoryMutationTracker } from './terminal-history-mutation-tracker'
 import type {
   HistoryAppendResult,
+  HistoryCheckpointOptions,
   HistoryCheckpointResult,
   HistoryManagerOptions,
   OpenSessionOptions
@@ -246,7 +247,7 @@ export class HistoryManager {
   checkpoint(
     sessionId: string,
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
   ): Promise<HistoryCheckpointResult> {
     return this.mutations.track(sessionId, this.checkpointUntracked(sessionId, snapshot, opts))
   }
@@ -254,7 +255,7 @@ export class HistoryManager {
   private async checkpointUntracked(
     sessionId: string,
     snapshot: TerminalSnapshot,
-    opts?: { pendingOutputSeq?: number }
+    opts?: HistoryCheckpointOptions
   ): Promise<HistoryCheckpointResult> {
     if (this.disabledSessions.has(sessionId)) {
       return 'unavailable'
