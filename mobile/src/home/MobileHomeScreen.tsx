@@ -330,7 +330,8 @@ export function MobileHomeScreen() {
                     onPairDesktop={pairDesktop}
                     onReconnect={reconnectHost}
                     onOpenFeed={() => selectTab('feed')}
-                    onNewBot={canCreateBot ? openNewBot : undefined}
+                    canCreateBot={canCreateBot}
+                    onNewBot={openNewBot}
                     onOpenBot={openBot}
                   />
                 ) : id === 'agents' ? (
