@@ -1,4 +1,15 @@
-import { useLocalSearchParams } from 'expo-router'
+import { useEffect, useState } from 'react'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { bottomSearchBarHeight } from '../../../src/components/nav-bar/BottomSearchBar'
+import { newWorkspaceOverlayHref } from '../../../src/new-workspace/new-workspace-overlay-route'
+import { sessionOfPageLocation } from '../../../src/notifications/delivery-policy/notification-viewing-policy'
+import {
+  dismissOpenedWorkspace,
+  useSentWorkspaces
+} from '../../../src/new-workspace/sent/sent-workspaces'
+import { SentWorkspaceCards } from '../../../src/new-workspace/sent/SentWorkspaceCards'
+import { useOpenSessionHref } from '../../../src/new-workspace/sent/use-open-session-href'
 import { firstParam } from '../../../src/navigation/route-param-reader'
 import { MobileWebShellScreen } from '../../../src/mobile-web-shell/MobileWebShellScreen'
 import { shellScreenRoute } from '../../../src/mobile-web-shell/routing/shell-screen-route'
@@ -25,6 +36,17 @@ function HostListScreen() {
     ? t('host.updates.updatingTo', 'Updating to {{version}}…', { version: restartingTo })
     : linkNotice
   const { routeParams, onRouteParamClear, onPageLocation } = useHostDocumentOpenTarget(hostId)
+  // Pages too old to say where they are never count as on their list.
+  const [location, setLocation] = useState('')
+  const sent = useSentWorkspaces()
+  useEffect(() => {
+    const session = location.startsWith(`/h/${encodeURIComponent(hostId)}/session/`)
+      ? sessionOfPageLocation(location)
+      : null
+    if (session && 'worktreeId' in session) {
+      dismissOpenedWorkspace(hostId, session.worktreeId, session.executionHost ?? '')
+    }
+  }, [hostId, location, sent])
 
   // Validate through bridge schema: encoding cannot make dot/dot-dot host ids valid.
   const route =
@@ -45,7 +67,24 @@ function HostListScreen() {
       route={route}
       notice={notice}
       onRouteParamClear={onRouteParamClear}
-      onPageLocation={onPageLocation}
+      onPageLocation={(href) => {
+        setLocation(href)
+        onPageLocation(href)
+      }}
+      floating={location === route.pathname ? <HostListSentCards /> : null}
+    />
+  )
+}
+
+function HostListSentCards() {
+  const router = useRouter()
+  const openSession = useOpenSessionHref()
+  const insets = useSafeAreaInsets()
+  return (
+    <SentWorkspaceCards
+      bottomInset={bottomSearchBarHeight(insets.bottom)}
+      onOpen={openSession}
+      onEdit={(hostId) => router.push(newWorkspaceOverlayHref([hostId], { overHost: true }))}
     />
   )
 }

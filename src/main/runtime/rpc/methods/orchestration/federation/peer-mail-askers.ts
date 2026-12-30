@@ -19,10 +19,17 @@ const CarriedPerson = lazyZodSchema(() =>
   })
 )
 
+const CarriedUnknown = lazyZodSchema(() =>
+  z.object({ kind: z.literal('unknown'), notOwner: z.literal(true) })
+)
+
 function readAsker(carried: unknown): BotRequestAsker[] {
   const kind =
     typeof carried === 'object' && carried !== null && 'kind' in carried ? carried.kind : null
-  if (kind === 'owner' || kind === 'unknown') {
+  if (kind === 'unknown') {
+    return [CarriedUnknown.safeParse(carried).data ?? { kind }]
+  }
+  if (kind === 'owner') {
     return [{ kind }]
   }
   const person = CarriedPerson.safeParse(carried).data

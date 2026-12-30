@@ -15,6 +15,7 @@ import type {
 } from '../../../../shared/linear/workspace-types'
 import type { LinearCreateProjectResult } from '../../../../shared/rpc-contract/linear/linear-rpc-results'
 import { isRuntimeProviderSearchQueryWithinLimit } from '../issue-search/runtime-provider-search-bounds'
+import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-write'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
   getLinearRuntimeTarget,
@@ -81,7 +82,7 @@ export async function linearCreateProject(
 ): Promise<LinearCreateProjectResult> {
   const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'linear.createProject', args, {
+    ? callRememberedRuntimeWrite(target, 'linear.createProject', args, {
         timeoutMs: 30_000
       })
     : window.api.linear.createProject(args)

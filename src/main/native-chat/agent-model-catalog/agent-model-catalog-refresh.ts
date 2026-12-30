@@ -142,6 +142,11 @@ export function createAgentModelCatalogRefreshes(context: {
       void projecting.finally(defaults.resolve)
       const scopeParams = {
         agent,
+        // A newer lookup can supersede the probe without changing the reader's catalog.
+        onSuperseded: (fingerprint: string) => {
+          bound.fingerprint = fingerprint
+          bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey, true)
+        },
         workspacePath: folder ?? workspacePath,
         savedOnly: launch.passive,
         legacy: launch.legacy

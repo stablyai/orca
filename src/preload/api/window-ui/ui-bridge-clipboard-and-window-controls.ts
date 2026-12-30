@@ -1,6 +1,7 @@
 import { sleepingMailUiApi } from './ui-sleeping-mail-api'
 import { wslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
 import { historySwipeUiApi } from './ui-history-swipe-api'
+import type { AgentShortcutContext } from '#shared/keybindings/keybinding-feature-gates'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -205,6 +206,9 @@ export const uiClipboardAndWindowControlsApi = {
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }): void => {
     ipcRenderer.send('ui:setFloatingFocus', state)
   },
+  setAgentShortcutContext: (context: AgentShortcutContext | null): void => {
+    ipcRenderer.send('ui:setAgentShortcutContext', context)
+  },
   setShortcutRecorderFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setShortcutRecorderFocused', focused)
   },
@@ -255,6 +259,10 @@ export const uiClipboardAndWindowControlsApi = {
     const listener = (_event: Electron.IpcRendererEvent, shown: boolean) => callback(shown)
     return subscribeToIpc('window:shown-changed', listener)
   },
+  isAccessibilitySupportEnabled: (): Promise<boolean> =>
+    ipcRenderer.invoke('ui:isAccessibilitySupportEnabled'),
+  onAccessibilitySupportChanged: (callback: () => void): (() => void) =>
+    subscribeToIpc('ui:accessibilitySupportChanged', () => callback()),
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')
   },

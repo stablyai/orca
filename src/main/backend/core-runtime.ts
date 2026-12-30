@@ -26,8 +26,6 @@ export type BackendCoreHost = {
   supervised: boolean
   /** Only a real `orca serve`: this core also runs as the desktop app's backend. */
   startedByOrcaServe?: boolean
-  /** Desktop only: a server's new profile must not gain a project folder. */
-  initializeHomeWorkspace?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
   options: OrcadOptions
@@ -38,10 +36,12 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): void
+  startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(
     store: Store,
+    startup: { teamCapabilitiesKnown: boolean },
     authority?: OrcadProfileStateAuthoritySelection
   ): Promise<void> | void
   getUsageTelemetry?(): UsageTelemetryHost | undefined
