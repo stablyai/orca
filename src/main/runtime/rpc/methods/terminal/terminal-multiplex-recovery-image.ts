@@ -95,6 +95,7 @@ export function continueBehindImage(
   }
   markYieldedQueriesDiscardedInFrames(stream, covered)
   stream.recoveryImage = image
+  stream.owesImage = false
   stream.openEscape = standIns.length > 0 ? '' : (pendingEscapeTailAnsi ?? '')
   standIns.push(...takeStandIns(connection, stream, image.seq))
   const next = retained.find(({ seq }) => seq !== undefined)
