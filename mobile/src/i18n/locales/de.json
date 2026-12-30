@@ -264,7 +264,6 @@
       "invalidPairingCode": "Kein gültiger Kopplungscode – vom Computer kopieren und erneut einfügen",
       "invalidQrCode": "Kein gültiger Orca-QR-Code",
       "openSettings": "Einstellungen öffnen",
-      "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "pasteCodeMessage": "Den Code kopieren, der auf dem Computer unter dem QR-Code angezeigt wird.",
       "pasteCodePlaceholder": "orca://pair?code=... oder den Code einfügen",
       "pasteCodeTitle": "Kopplungscode einfügen",
@@ -333,7 +332,6 @@
       "predictiveEchoStyle": "Stil für vorausgesagten Text"
     },
     "pairing": {
-      "connectTimedOut": "Dein Computer hat innerhalb von {{seconds}} Sekunden nicht geantwortet.",
       "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen.",
       "noAnswer": "Dein Computer hat nicht geantwortet. Prüfe, ob er eingeschaltet und Orca geöffnet ist, und versuche es erneut.",
       "looking": "Dein Computer wird gesucht…",
@@ -3285,7 +3283,8 @@
     },
     "emptyState": {
       "connectComputer": "Computer verbinden",
-      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte."
+      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte.",
+      "getOrca": "Noch kein Orca auf deinem Computer? Hol es dir auf orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Verbinde dich mit {{desktop}}, um Automatisierungen anzuzeigen und auszuführen.",
