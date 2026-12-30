@@ -15,6 +15,7 @@ import { automationUnheardSources } from '../../../../src/shared/bot-event-sourc
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { botFailureMessage } from './bot-failure-message'
 import { formatList } from '../../i18n/list-format'
 import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
 import type { BotAutomationView } from '../../../../src/shared/bots/work/bot-activity-schema'
@@ -175,17 +176,22 @@ export function automationWontFireNote(
 }
 
 /** Why a Settings save failed, in the owner's words. */
-export function botSaveErrorMessage(error: unknown, hostName: string): string {
-  return isHostNotConnectedError(error)
-    ? translate('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
-    : error instanceof Error && error.message === 'bot_name_taken'
-      ? translate('bots.settings.nameTaken', 'Another bot already has that name.')
-      : error instanceof Error && error.message === 'bot_avatar_invalid'
-        ? translate(
-            'bots.picture.invalid',
-            'That picture could not be used. Pick a PNG or JPG image.'
-          )
-        : error instanceof Error
-          ? error.message
-          : translate('bots.saveFailed', 'Couldn’t save')
+export function botSaveErrorMessage(error: unknown, hostName: string, agentSwitch = false): string {
+  if (isHostNotConnectedError(error)) {
+    return translate('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
+  }
+  const coded = agentSwitch ? botFailureMessage(error) : null
+  if (coded !== null) {
+    return coded
+  }
+  return error instanceof Error && error.message === 'bot_name_taken'
+    ? translate('bots.settings.nameTaken', 'Another bot already has that name.')
+    : error instanceof Error && error.message === 'bot_avatar_invalid'
+      ? translate(
+          'bots.picture.invalid',
+          'That picture could not be used. Pick a PNG or JPG image.'
+        )
+      : error instanceof Error
+        ? error.message
+        : translate('bots.saveFailed', 'Couldn’t save')
 }

@@ -25,6 +25,7 @@ import {
   type HostBotAgentChoices
 } from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
+import { BotFailureInvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import {
   isAgentRpcCaller,
   type RpcCallerIdentity
@@ -56,7 +57,6 @@ function isModelDiscoveryUnavailable(agent: string): boolean {
 }
 
 const UNAVAILABLE_REASONS: Readonly<Record<string, string>> = {
-  off: 'is turned off in Agent settings on this host',
   'not-installed': 'is not installed on this host',
   'too-old': 'CLI on this host is too old for bot chats',
   windows: 'is not supported for bot chats on Windows',
@@ -77,6 +77,14 @@ function assertAgentRunnable(
   }
   const reason = choices.unavailable[agent]
   const runnable = choices.agents.filter(canUse)
+  if (reason === 'off') {
+    throw runnable.length
+      ? new BotFailureInvalidArgumentError('agentDisabledWithAlternatives', {
+          agent,
+          agents: runnable.join(', ')
+        })
+      : new BotFailureInvalidArgumentError('agentDisabledNoAlternatives', { agent })
+  }
   const note = runnable.length
     ? `Available agents on this host: ${runnable.join(', ')}.`
     : 'No runnable bot agents are currently available on this host.'
