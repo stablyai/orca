@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { CalendarEventSummary } from '#shared/google/google-read-types'
 import { MAX_MINUTES_BEFORE } from '#shared/automation-google-triggers'
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import { GoogleToolError, parseGoogleJson, type GoogleApi } from '../google-api-client'
 import { CALENDAR, EventSchema, eventSummary } from './google-calendar-read'
 
 // A first sync pages through every event's id; past this many pages the schedule alone keeps it fresh.

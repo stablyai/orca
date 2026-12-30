@@ -2,17 +2,17 @@
 // in the calendar's own time zone), one event in full, or the calendars there are. Repeating events
 // come back as single occurrences.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   CalendarAttendee,
   CalendarEventSummary,
   CalendarEventView,
   CalendarListView,
   CalendarsView
-} from '../../shared/google/google-read-types'
-import { TOOL_LIST_PAGE_SIZE } from '../../shared/tool-output-limits'
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+} from '#shared/google/google-read-types'
+import { TOOL_LIST_PAGE_SIZE } from '#shared/tool-output-limits'
+import { GoogleToolError, parseGoogleJson, type GoogleApi } from '../google-api-client'
 import { addDays, windowBound, zonedDate, zonedMidnight } from './google-time-zone'
 
 export const CALENDAR = 'https://www.googleapis.com/calendar/v3'

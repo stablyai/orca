@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { GoogleApi, GoogleWrite } from './google-api-client'
+import type { GoogleApi, GoogleWrite } from '../google-api-client'
 import { upsertSheet, type Cell } from './google-sheets'
 
 const id = 'sheets-upsert-input-fixture'

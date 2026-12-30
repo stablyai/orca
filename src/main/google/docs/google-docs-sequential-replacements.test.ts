@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
-import type { GoogleApi } from './google-api-client'
+import type { GoogleApi } from '../google-api-client'
 import { replaceInDoc, type ReplacePair } from './google-docs'
 
 const Batch = z.object({
