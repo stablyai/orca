@@ -125,6 +125,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
+  /** A Sessions section that does not already identify the project. */
+  showProject?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
 }) {
@@ -149,7 +151,21 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       : needsYou
         ? needsYouWord
         : stateWord
+  const workspace = row.entry.workspaceName.trim()
+  const repo = row.entry.repo.trim()
+  const projectName =
+    props.simple &&
+    props.showProject &&
+    props.footer === 'workspace' &&
+    row.depth === 0 &&
+    !row.entry.bot &&
+    workspace &&
+    repo.toLowerCase() !== workspace.toLowerCase() &&
+    repo.toLowerCase() !== row.title.trim().toLowerCase()
+      ? repo
+      : ''
   const place = [
+    projectName,
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     row.entry.executionHost?.label,
     props.nameDesktop ? desktop : null
@@ -190,7 +206,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
-    ? simpleSessionLines(row, props.footer, computer, props.feedLead)
+    ? simpleSessionLines(row, props.footer, computer, props.feedLead, projectName)
     : null
   const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
@@ -225,6 +241,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
                 feedLead={props.feedLead}
+                projectName={projectName}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>

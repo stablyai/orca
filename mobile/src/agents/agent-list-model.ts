@@ -293,11 +293,33 @@ export function buildAgentList(
             return { key: label, title: label }
           })
   const kind = view.groupBy
-  const sections = sortByUrgencyThenRecent(drafts).map((draft) =>
-    kind === 'agent'
+  // Same-named workspace groups need the project in the heading, not every chat row.
+  const workspaceProjects = new Map<string, Set<string>>()
+  if (kind === 'workspace') {
+    for (const draft of drafts) {
+      const name = draft.title?.trim().toLowerCase() ?? ''
+      const project = draft.rows[0]?.entry.repo.trim() ?? ''
+      const projects = workspaceProjects.get(name) ?? new Set<string>()
+      projects.add(project)
+      workspaceProjects.set(name, projects)
+    }
+  }
+  const sections = sortByUrgencyThenRecent(drafts).map((draft) => {
+    if (kind === 'workspace' && draft.title) {
+      const name = draft.title.trim().toLowerCase()
+      const project = draft.rows[0]?.entry.repo.trim() ?? ''
+      if (
+        (workspaceProjects.get(name)?.size ?? 0) > 1 &&
+        project &&
+        name !== project.toLowerCase()
+      ) {
+        return section({ ...draft, title: `${draft.title} · ${project}` }, kind, 'agent', false)
+      }
+    }
+    return kind === 'agent'
       ? section(draft, kind, 'workspace', nameDesktop)
       : section(draft, kind, kind === 'workspace' ? 'agent' : 'workspace', false)
-  )
+  })
   return { sections, anyLive, nameDesktop }
 }
 

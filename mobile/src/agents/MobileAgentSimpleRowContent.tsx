@@ -28,6 +28,7 @@ export function MobileAgentSimpleRowContent(props: {
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
   feedLead?: FeedRowLead
+  projectName?: string
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -48,7 +49,13 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+  const lines = simpleSessionLines(
+    row,
+    props.footer,
+    props.computer,
+    props.feedLead,
+    props.projectName
+  )
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -212,7 +219,8 @@ export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
   computer: string | null,
-  feedLead?: FeedRowLead
+  feedLead?: FeedRowLead,
+  projectName = ''
 ): SimpleSessionLines {
   const at = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
   // Beside a chat's name or message the computer only crowds it; the list's filter picks one.
@@ -241,12 +249,13 @@ export function simpleSessionLines(
       const detail = [workspace, row.entry.repo].filter(Boolean).join(' · ')
       return { title: chat, chatTitle: true, detail, place: at }
     }
-    const detail = (feedLead ? row.entry.repo : chat) || null
+    const detail =
+      (feedLead ? row.entry.repo : [projectName, chat].filter(Boolean).join(' · ')) || null
     return {
       title: workspace,
       chatTitle: feedLead === 'chat',
       detail: detail && markdownPreviewLine(detail),
-      place: placeBy(detail)
+      place: placeBy(feedLead ? detail : chat)
     }
   }
   return { title: row.title, chatTitle: true, detail: null, place: at }
