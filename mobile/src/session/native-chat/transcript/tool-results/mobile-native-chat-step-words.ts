@@ -16,19 +16,7 @@ const CHINESE_OR_JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakan
 const BRACKET_OR_SENTENCE_END =
   /„[^„“\n]*“|‚[^‚‘\n]*‘|«[^«»\n]*»|»[^»«\n]*«|‘[^‘’\n]*’|(?<!\d)"[^"]*"|"(?!\s)[^"\n]*(?<!\d)"(?![\p{L} ]+")|(?<=[\p{L}\p{Co}])’|(?<![\d\p{Script=Latin}])'(?!s\b)[^'\n]*'|([\p{Ps}\p{Pi}])|([\p{Pe}\p{Pf}])|([。！？])(?![。！？.!?\p{Pe}\p{Pf}])/gu
 
-/** The first sentence of a result, while inline code is masked. */
-export function mobileNativeChatFirstSentence(
-  text: string,
-  restore?: (value: string) => string
-): string {
-  const report = text.trim()
-  // The period of a list number ("1. ") opening a line does not end a sentence.
-  const spaced = report.search(/[.!?](?=\s|$)(?<!^[ \t]*\d+\.)/m)
-  const first = spaced > 0 ? report.slice(0, spaced + 1) : report
-  const cjk = first.search(CHINESE_OR_JAPANESE)
-  if (cjk < 0) {
-    return first
-  }
+function sentenceEndOutsideLabel(first: string): number {
   // Ignore marks within a label like 「削除しますか？元に戻せません」.
   let depth = 0
   let end = 0
@@ -49,6 +37,29 @@ export function mobileNativeChatFirstSentence(
         break
       }
     }
+  }
+  return end
+}
+
+/** The first sentence of a result, while inline code is masked. */
+export function mobileNativeChatFirstSentence(
+  text: string,
+  restore?: (value: string) => string
+): string {
+  const report = text.trim()
+  // The period of a list number ("1. ") opening a line does not end a sentence.
+  const spaced = report.search(/[.!?](?=\s|$)(?<!^[ \t]*\d+\.)/m)
+  const first = spaced > 0 ? report.slice(0, spaced + 1) : report
+  if (!/[。！？]/.test(first)) {
+    return first
+  }
+  let end = sentenceEndOutsideLabel(first)
+  // Count letters hidden by inline code without exposing its punctuation.
+  const cjk = first.search(CHINESE_OR_JAPANESE)
+  if (cjk < 0) {
+    return end && restore && mostlyChineseOrJapanese(restore(first.slice(0, end)))
+      ? first.slice(0, end + 1)
+      : first
   }
   const prefix = first.slice(0, cjk)
   const startsWithCjk = !/[\p{L}\p{Co}]/u.test(prefix)
