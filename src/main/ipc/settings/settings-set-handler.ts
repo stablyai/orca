@@ -31,6 +31,7 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { withStoredWhisperModelFile } from '../../speech/whisper-model-file-choice'
 import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
@@ -66,6 +67,10 @@ export async function handleSettingsSet(
   delete sanitizedArgs.floatingTerminalTrustedCwds
   // Only the main-process UNC confirmation dialog may persist trusted UNC hosts.
   delete sanitizedArgs.allowedUncHosts
+  // Only the main-process picker may set the Whisper model file, and only main's Forget clears it.
+  if (sanitizedArgs.voice && typeof sanitizedArgs.voice === 'object') {
+    sanitizedArgs.voice = withStoredWhisperModelFile(sanitizedArgs.voice, store.getSettings().voice)
+  }
   // Cooldowns, handled cut identities and floors are written only by the host's account operations.
   delete sanitizedArgs.accountCooldowns
   delete sanitizedArgs.accountFallbackCooldowns

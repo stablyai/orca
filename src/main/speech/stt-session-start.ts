@@ -1,4 +1,9 @@
+import { basename, dirname } from 'node:path'
 import { SPEECH_MODEL_NEEDS_UPDATE_ERROR } from '../../shared/speech/models/speech-model-retirement'
+import {
+  WHISPER_MODEL_FILE_MISSING_ERROR,
+  WHISPER_MODEL_FILE_MISSING_START_ERROR
+} from '#shared/speech/models/whisper-model-file'
 import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
 import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
@@ -7,6 +12,7 @@ import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { SttEventSink } from './stt-service'
 import {
+  localSttRecognizerConfig,
   MAX_STT_SESSIONS,
   sameSttRecognizerConfig,
   type SttEngine,
@@ -61,10 +67,7 @@ export async function startSttDictation(
   if (!manifest) {
     throw new Error(`Unknown model: ${modelId}`)
   }
-  const config: SttRecognizerConfig | null =
-    manifest.provider !== 'local'
-      ? null
-      : { modelId, language: engineDictationLanguage(manifest, language) }
+  const config = localSttRecognizerConfig(state, manifest, language)
   if (state.sessions.size >= MAX_STT_SESSIONS) {
     throw new Error('dictation_session_limit')
   }
@@ -141,7 +144,9 @@ async function requireModelReady(state: SttSessionState, modelId: string): Promi
     throw new Error(
       modelState.needsUpdate
         ? SPEECH_MODEL_NEEDS_UPDATE_ERROR
-        : `Model not ready: ${modelState.status}`
+        : modelState.error === WHISPER_MODEL_FILE_MISSING_ERROR
+          ? WHISPER_MODEL_FILE_MISSING_START_ERROR
+          : `Model not ready: ${modelState.status}`
     )
   }
 }
@@ -242,9 +247,12 @@ export function spawnSttEngine(
   state.engine = engine
   initializeSttWorker(worker, {
     speechModulesDir,
-    modelDir: state.modelManager.getModelDir(config.modelId),
+    // A chosen Whisper file is read where it is.
+    modelDir: config.modelFile
+      ? dirname(config.modelFile)
+      : state.modelManager.getModelDir(config.modelId),
     sampleRate: manifest.sampleRate,
-    files: manifest.files ?? [],
+    files: config.modelFile ? [basename(config.modelFile)] : (manifest.files ?? []),
     language: config.language,
     vadModelPath
   })

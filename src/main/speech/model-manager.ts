@@ -25,6 +25,8 @@ import * as files from './speech-model-files'
 import type { OpenSpeechDownloadRequest } from './speech-model-download-response'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { removeSpeechModelDir, swapInSpeechModelDir } from './speech-model-dir-swap'
+import { WHISPER_FILE_MODEL_ID } from '#shared/speech/models/whisper-model-file'
+import { whisperModelFileState } from './whisper-model-file-state'
 
 type DownloadHandle = {
   closing: boolean
@@ -43,6 +45,10 @@ export class ModelManager extends SpeechModelDownloadTransport {
   private readonly snapshots = new InFlightPromiseDedupe<SpeechModelState>()
   private modelStates = new Map<string, SpeechModelState>()
   private progressCallbacks = new Set<ProgressCallback>()
+  /** The 'whisper-file' model's path, read from the Voice setting this host's settings own. */
+  whisperModelFile: () => string | undefined = () => undefined
+  /** That file's languages, saved with it when it loaded. */
+  whisperModelFileLanguages: () => readonly string[] | undefined = () => undefined
 
   constructor(
     customModelsDir: string | undefined,
@@ -125,6 +131,10 @@ export class ModelManager extends SpeechModelDownloadTransport {
     if (manifest.provider !== 'local') {
       const ready = await this.hasCloudCredentials(manifest.provider)
       return { id: modelId, status: ready ? 'ready' : 'not-downloaded' }
+    }
+
+    if (modelId === WHISPER_FILE_MODEL_ID) {
+      return whisperModelFileState(this.whisperModelFile())
     }
 
     if (waitForMigration && this.migration) {

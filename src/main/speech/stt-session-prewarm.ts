@@ -1,10 +1,9 @@
-import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
-import { getCatalogModel, isLocalSpeechModel } from './model-catalog'
+import { getCatalogModel } from './model-catalog'
 import { spawnSttEngine } from './stt-session-start'
 import {
+  localSttRecognizerConfig,
   sameSttRecognizerConfig,
   sttEngineUsers,
-  type SttRecognizerConfig,
   type SttSessionState
 } from './stt-session-state'
 import { scheduleSttIdleTeardown, teardownSttEngine } from './stt-session-stop'
@@ -30,10 +29,7 @@ export async function prewarmSttModel(
     return
   }
   const manifest = getCatalogModel(modelId)
-  const config: SttRecognizerConfig | null =
-    manifest && isLocalSpeechModel(manifest)
-      ? { modelId, language: engineDictationLanguage(manifest, language) }
-      : null
+  const config = manifest ? localSttRecognizerConfig(state, manifest, language) : null
   if (config && state.engine && sameSttRecognizerConfig(state.engine, config)) {
     return
   }
