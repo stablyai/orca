@@ -153,7 +153,7 @@ async function readActiveClaudeRateLimits(
     if (copiedMismatch) {
       return makeClaudeUsageResult(
         'error',
-        `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
+        `Claude CLI login credentials match ${copiedMismatch.email}. Sign in to the Claude CLI login again.`,
         {
           ...metadata,
           failureKind: 'missing-credentials',
