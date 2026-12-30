@@ -63,15 +63,11 @@ function sameSnapshot(a: FileWatchSnapshot | null, b: FileWatchSnapshot | null):
 
 function sendToListeners(
   entry: FileWatchEntry,
-  payload: Omit<FileChangedPayload, 'filePath' | 'watchIds'>
+  payload: Omit<FileChangedPayload, 'filePath'>
 ): void {
   for (const listener of entry.listeners.values()) {
     if (!listener.sender.isDestroyed()) {
-      const message: FileChangedPayload = {
-        ...payload,
-        filePath: listener.filePath,
-        watchIds: [...listener.ids]
-      }
+      const message: FileChangedPayload = { ...payload, filePath: listener.filePath }
       listener.sender.send('fs:fileChanged', message)
     }
   }

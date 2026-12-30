@@ -97,9 +97,9 @@ export class VisibleFileWatches {
     }
   }
 
-  reacquire(previousBackendAlive = false): void {
+  reacquire(): void {
     const r = [...this.held].filter(([, h]) => !h.snapshotOnly && !h.stopHostWatch)
-    r.forEach(([k, h]) => this.release(k, h, previousBackendAlive))
+    r.forEach(([k, h]) => this.release(k, h, false))
     r.map(([k]) => [k, this.desired.get(k)] as const).forEach(([k, t]) => t && this.acquire(k, t))
   }
 
@@ -322,7 +322,7 @@ export class VisibleFileWatches {
 
   private onFileChanged(payload: FileChangedPayload): void {
     for (const [key, held] of this.held) {
-      if (held.target.documentPath !== payload.filePath || !payload.watchIds.includes(held.id)) {
+      if (held.target.documentPath !== payload.filePath) {
         continue
       }
       if (payload.kind === 'unavailable') {
