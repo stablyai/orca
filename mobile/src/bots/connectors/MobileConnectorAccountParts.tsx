@@ -33,6 +33,8 @@ export function useConnectorPeople(props: {
   bot: PhoneBot
   accessBot: Parameters<typeof MobileBotAccessDecisionContent>[0]['bot']
   people: readonly BotMember[]
+  /** The owner's own account there, where the connector knows it. */
+  owner?: Parameters<typeof MobileWhoCanAskOwnerRow>[0]['account']
   requests: readonly ConnectorAccessRequest[]
   access: BotAccessRequests | null
   online: boolean
@@ -96,7 +98,7 @@ export function useConnectorPeople(props: {
         title={t('bots.settings.whoCanAskName', 'Who can ask {{name}}', { name: bot.name })}
         separatorInset={WHO_FACE_INSET}
       >
-        <MobileWhoCanAskOwnerRow bot={bot} />
+        <MobileWhoCanAskOwnerRow bot={bot} account={props.owner} />
         {props.people.map((member) => (
           <MobileWhoCanAskPersonRow
             key={`${member.id}:${member.workspaceId ?? ''}`}

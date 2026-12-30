@@ -17,10 +17,7 @@ import {
   agentSessionAttachmentStoreRoot,
   withoutAgentSessionAttachmentUploads
 } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import {
-  withoutExpiredAttachmentReferences,
-  withoutExpiredAttachmentReferencesInText
-} from './bot-chat-attachment-references'
+import { withoutExpiredAttachmentReferencesInText } from './bot-chat-attachment-references'
 import { ownerChatLines, type TidyUpChat } from './bot-memory-tidy-up'
 import { prepareTidyUpFormat, tidyUpFormat } from './bot-memory-tidy-up-format'
 
@@ -169,7 +166,7 @@ describe('a Tidy-up prompt from chats naming a swept upload', () => {
 
       expect(() => claim(format(chats))).toThrow('no longer stored')
 
-      const prompt = format(await withoutExpiredAttachmentReferences(root, chats))
+      const prompt = await withoutExpiredAttachmentReferencesInText(root, format(chats))
       expect(prompt).toContain('Remember /x: @"release notes.txt"')
       expect(prompt).toContain(join(root, KEPT, 'logo.png'))
       expect([...claim(prompt).referenced]).toEqual([KEPT])

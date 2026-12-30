@@ -113,6 +113,9 @@ export function consumeCodebuddySessionLine(state: CodebuddySessionParseState, l
   }
 
   const role = extractString(record.role)
+  if (role !== 'user' && role !== 'assistant') {
+    return
+  }
   const text = codebuddyContentText(record.content)
   accumulator.messageCount++
   if (role === 'user') {

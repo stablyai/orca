@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
-} from './item-detail/mobile-tasks-error-text'
+} from './item-detail/tasks-github-update-notice'
 import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import {

@@ -5,6 +5,7 @@ import type {
   AutomaticAccountSwitchReason
 } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import type { LocalCooldown } from '#shared/settings/account-fallback-cooldowns'
 import type { AccountQuotaDemand } from '../../../shared/agent-accounts/next-account-in-order'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
@@ -21,7 +22,8 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   HostUsageLimitCut,
-  HostUsageLimitOnwardCause
+  HostUsageLimitOnwardCause,
+  NoSubscriptionStop
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import {
   createProviderRecoveryCheck,
@@ -170,6 +172,7 @@ export type AutomaticAccountSwitchCut = {
     signedOutAt: number
     cause?: AutomaticSwitchOnwardCause
     resetsAt?: number
+    noSubscription?: NoSubscriptionStop
   }
 }
 
@@ -291,7 +294,8 @@ export type AutomaticSwitchAdapter = {
   targetHold?(
     account: string | null | undefined,
     group: string | AccountQuotaDemand | undefined,
-    now: number
+    now: number,
+    local?: LocalCooldown
   ): number | null | undefined
   standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string

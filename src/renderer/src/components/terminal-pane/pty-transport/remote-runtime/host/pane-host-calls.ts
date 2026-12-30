@@ -15,6 +15,7 @@ import {
   RuntimeRpcCallError,
   unwrapRuntimeRpcResult
 } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { callAcceptedServer } from '@/runtime/rpc/compatibility/too-old-servers'
 import { refreshRuntimeEnvironmentsAfterPairingChange } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import type { RemoteRuntimePtyRecoveryState } from '../recovery/remote-runtime-pty-recovery-state'
 import type { captureRemotePanePairing } from '../remote-runtime-pane-pairing'
@@ -122,7 +123,7 @@ export class PaneHostCalls {
     optionalRead = false
   ): Promise<TResult> {
     const recoveryEpoch = this.recovery.currentEpoch
-    const response = await window.api.runtimeEnvironments.call({
+    const response = await callAcceptedServer({
       selector: this.environmentId,
       method,
       params,
