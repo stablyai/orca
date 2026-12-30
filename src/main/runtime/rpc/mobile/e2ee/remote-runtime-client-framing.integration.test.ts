@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import crypto from 'node:crypto'
 import { createServer } from 'node:http'
 import fs, { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -453,19 +454,31 @@ describe('remote runtime client E2EE framing', () => {
       const [kR, [uh, ug, ch, cg, bu]] = [`h-r-${t}-${h}`, bs(5)]
       const r0 = (await op(mk(cf), kR), fs.readdirSync(cDir).find((n) => !preR.has(n))!)
       const [stem, m, p1, p2] = [r0.split('.')[0], t > 1 ? 4 : 2, mk(cf), mk(cf)]
-      const [rP, pf] = [jC(`${stem}.zzzzzzzzz-ffffffff.v2`), jC(`${stem}.`)]
-      seq(fs.renameSync(jC(r0), rP), fs.utimesSync(rP, m, m), wf(jC(`${ex}.v2`), ''))
+      const rP = jC(`${stem}.${t > 1 ? 'zzzzzzzzz' : '00000000000001'}-ffffffff.v2`)
+      seq(fs.renameSync(jC(r0), rP), fs.utimesSync(rP, m, m), cleanups.push(ug.resolve, cg.resolve))
       ul1(rP, (p) => (uh.resolve(), ug.promise.then(() => oUl(p))))
-      seq(cleanups.push(ug.resolve, cg.resolve), await p1.hydrate(), await uh.promise)
+      seq(wf(jC(`${ex}.00000000000002-00000000.v2`), ''), await p1.hydrate(), await uh.promise)
       const ut = (p: fs.PathLike) => () => (fs.utimesSync(p, t, t), h && (ch.resolve(), cg.promise))
       sp(fsp, 'open').mockImplementationOnce((p, ...a) => oOp(p, ...a).then((x) => onCl(x, ut(p))))
       if ((p2.latch(kR), h)) {
-        ul1((await ch.promise, pf), (p) => oUl(p).finally(bu.resolve))
+        ul1((await ch.promise, jC(`${stem}.`)), (p) => oUl(p).finally(bu.resolve))
         seq(await p2.hydrate(), await bu.promise, cg.resolve())
       }
       seq(await p2.flush(), ug.resolve(), await p1.flush())
       eq([p2.isLatched(kR), has(kR, cf), fN(cDir)], [true, true, 512])
     }
+    const [wf2, wD] = [join(userDataPath, 'warm.json'), join(userDataPath, 'warm')]
+    const [wA, wB, [wUh, wUg]] = [mk(wf2), mk(wf2), bs(2)]
+    const aF = (await wA.hydrate(), await wB.hydrate(), await op(wA, 'h-w'), fs.readdirSync(wD)[0])
+    const bF = (await op(wB, 'h-w'), fs.readdirSync(wD).find((n) => n !== aF)!)
+    seq(fs.utimesSync(join(wD, aF), 2, 2), fs.utimesSync(join(wD, bF), 4, 4))
+    ul1(join(wD, `${aF.split('.')[0]}.`), (p) => (wUh.resolve(), wUg.promise.then(() => oUl(p))))
+    seq(cleanups.push(wUg.resolve), await wA.hydrate(), await wUh.promise)
+    seq(await wB.hydrate(), await wB.flush(), wUg.resolve(), await wA.flush())
+    sp(crypto, 'randomBytes').mockImplementationOnce(() => die(eC('EIO')))
+    seq(wA.latch('h-rb'), await wA.flush())
+    eq([has('h-w', wf2), fN(wD), has('h-rb', wf2)], [true, 1, false])
+    await vi.waitFor(() => eq(has('h-rb', wf2), true))
     let [fScan, ef, s] = [0, join(userDataPath, 'eio.json'), Array<string>()]
     const uS = (vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }), sp(fsp, 'unlink'))
     const rs = (uS.mockImplementation(async (p) => die((s.push(String(p)), eC('EIO')))), mk(ef))
