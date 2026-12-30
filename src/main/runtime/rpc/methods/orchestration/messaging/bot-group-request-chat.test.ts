@@ -152,6 +152,45 @@ describe('mail to a room member from outside the room', () => {
       originalHumanInstruction: 'Original room instruction'
     }
   }
+  it('refuses a direct Home address without --chat, storing nothing', async () => {
+    peerScope.mockResolvedValue(ownScope())
+    journals[RANGER_A1] = [message('ask')]
+    await expect(
+      mail.send(RANGER_A1, { to: `orca_session_id:${RANGER_CHAT}`, type: 'question' })
+    ).rejects.toThrow(/own bot's chats with its owner/)
+    expect(requests()).toEqual([])
+    expect(mail.db.db.prepare('SELECT id FROM messages').all()).toEqual([])
+  })
+
+  it.each(['send', 'reply'])(
+    'refuses a Slack member chat on %s even without a linked account',
+    async (action) => {
+      peerScope.mockResolvedValue(ownScope())
+      journals[RANGER_A1] = [message('ask')]
+      mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
+        actsFor: [
+          { kind: 'person', source: 'slack', userId: 'U_MEMBER', workspaceId: 'T1', role: 'member' }
+        ]
+      })
+      if (action === 'send') {
+        await expect(fromSeat(RANGER_THREAD)).rejects.toThrow(/own bot's chats with its owner/)
+        expect(requests()).toEqual([])
+        return
+      }
+      const { message: sent } = await fromSeat(RANGER_CHAT)
+      await expect(
+        mail.reply(RANGER_THREAD, { id: sent.id, body: 'Not mine' })
+      ).rejects.toMatchObject({
+        code: 'bot_reply_not_yours'
+      })
+      expect(mail.db.db.prepare('SELECT id FROM messages WHERE reply_to = ?').all(sent.id)).toEqual(
+        []
+      )
+      const answer = await mail.reply(RANGER_CHAT, { id: sent.id, body: 'Ready' })
+      expect(answer).toMatchObject({ message: { to_handle: `orca_session_id:${RANGER_A1}` } })
+    }
+  )
+
   it.each(['question', 'handoff'])(
     'sends a %s to the named owner chat, not the seat',
     async (type) => {

@@ -5,7 +5,11 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { loadedBotGroups } from '../../../../../bots/groups/bot-group-runtime-registry'
-import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
+import {
+  botHomeOfChat,
+  readBotConversationActsFor
+} from '../../../../../bots/access/bot-conversation-acts-for'
+import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import type { ReceivingBot } from './bot-recipient'
 import type { SendBotRequestArgs } from './bot-request-send-args'
 import { isStructuredWorkerSession } from '../../../../orchestration/addressing/orchestration-party'
@@ -18,6 +22,7 @@ export function isOwnOwnerChat(args: SendBotRequestArgs): boolean {
   const { chat } = receiving
   if (
     !chat ||
+    !params.chat ||
     args.chatPicked ||
     isBotGroupMemberSession(chat) ||
     !isBotGroupMemberSession(acting.sessionId) ||
@@ -39,10 +44,13 @@ export function isOwnerChat(
   bot: ReceivingBot['bot'],
   chat: NonNullable<ReceivingBot['chat']>
 ): boolean {
+  const root = canonicalOrcaSessionId(chat)
+  if (isBotGroupMemberSession(root) || isStructuredWorkerSession(chat, db)) {
+    return false
+  }
+  const recorded = readBotConversationActsFor(runtime, root, db)
   return (
-    !isBotGroupMemberSession(canonicalOrcaSessionId(chat)) &&
-    !isStructuredWorkerSession(chat, db) &&
-    botHomeOfChat(runtime, bot, chat) === 'owner'
+    (!recorded || actsForOwner(recorded.actsFor)) && botHomeOfChat(runtime, bot, chat) === 'owner'
   )
 }
 

@@ -11,6 +11,7 @@ import {
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../../runtime/orchestration/db/messages/message-sender-dispatch'
+import { parsePayload } from '../../runtime/orchestration/workers/turn-stops/chat-worker-usage-limit-stall-report'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { isBotAnswer } from '#shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -104,12 +105,12 @@ function operationRoot(
       }
 }
 
-function requestScope(request: { record: string }): BotGroupPeerScope | null {
+function requestScope(request: { record: string }, noticeOnly = false): BotGroupPeerScope | null {
   const parsed: unknown = JSON.parse(request.record)
   if (typeof parsed !== 'object' || !parsed) {
     return null
   }
-  const group = 'group' in parsed ? parsed.group : null
+  const group = !noticeOnly && 'group' in parsed ? parsed.group : null
   const scope = BotGroupPeerScopeSchema.safeParse(
     group ?? ('askedInRoom' in parsed ? parsed.askedInRoom : null)
   )
@@ -166,6 +167,16 @@ export function mailRoot(
       request.to_bot_id === member.botId &&
       (direct !== undefined || sentByOwnOtherChat(groups, member, mail.from_handle))
     return fromOwnChat ? ownRequest(groups, groupId, member, mail.id, 'chat') : null
+  }
+  // Pending notices have no thread or reply id. The ownership page omits their payload.
+  if (!mail.thread_id && !mail.reply_to) {
+    const about = parsePayload(db.inbox.getMessageById(mail.id)?.payload ?? null)?.aboutRequest
+    const asked = typeof about === 'string' ? db.botRequests.getBotRequest(about) : undefined
+    const notice = asked && requestScope(asked, true)
+    if (typeof about === 'string' && notice?.sourceSessionId === member.sessionId) {
+      const operationId = groups.store.peerMailOperation(about)
+      return operationId ? { ...notice, operationId } : notice
+    }
   }
   const peerOperationId = peerAskTurn(groups, mail)
   if (peerOperationId) {
