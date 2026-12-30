@@ -15,7 +15,10 @@ import {
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { createPushedImageSignalWriter } from './hidden-output-image-signals'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import { escapeTailBeforeCut } from '../../pty-transport/delivery/terminal-stream-position'
+import {
+  escapeTailBeforeCut,
+  sliceFromCharacter
+} from '../../pty-transport/delivery/terminal-stream-position'
 import { createAgentStatusOscProcessor } from '#shared/agent-status/transport/agent-status-osc'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
 import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
@@ -52,6 +55,7 @@ type HiddenOutputRestoreChunkSession = PaneSessionBase &
     | 'canUseHiddenOutputSnapshot'
     | 'clearHiddenOutputRestoreState'
     | 'restoredSnapshot'
+    | 'shownImageEscape'
     | 'hiddenRestoreQueue'
     | 'writePtyOutputToXterm'
     | 'salvageRendererQueriesFromDiscardedRestoreData'
@@ -64,12 +68,13 @@ function cutSentOutput(
   sent: string,
   restLength: number
 ): { rest: string; escapeTail: string; statusTail: string; data: string } {
-  const cut = sent.length - restLength
-  const rest = sent.slice(cut)
+  const rest = sliceFromCharacter(sent, sent.length - restLength)
+  const shown = sent.slice(0, sent.length - rest.length)
   const tail = escapeTailBeforeCut(rest, { data: sent, midEscape })
   const stripStatusReports = createAgentStatusOscProcessor()
-  const isStatusReport =
-    tail !== '' && !stripStatusReports(sent.slice(0, cut)).cleanData.endsWith(tail)
+  // Not `tail`: a long one was replaced by a stand-in.
+  const unfinished = shown.slice(shown.lastIndexOf('\x1b'))
+  const isStatusReport = tail !== '' && !stripStatusReports(shown).cleanData.endsWith(unfinished)
   const { cleanData } = stripStatusReports(rest)
   // The app reads the rest of a status report, so its end never reaches xterm, which may hold the start.
   return isStatusReport
@@ -103,6 +108,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (
       sent !== null &&
       startSeq + coveredLength === snapshotSeq &&
+      session.shownImageEscape.isPushed &&
       session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq)
     ) {
       const cut = cutSentOutput(chunk, sent, rawLength - coveredLength)
@@ -111,7 +117,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
         session.writePtyOutputToXterm(escapeTail, true)
       }
     }
-    if (rawLength !== chunk.data.length && coveredLength < rawLength) {
+    const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
+    const mapsToSeq = rawLength === text.length
+    if (!mapsToSeq && coveredLength < rawLength) {
       return
     }
     const ptyId = session.transport.getPtyId()
@@ -130,10 +138,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (coveredEndSeq <= coveredQueryHighWater) {
       return
     }
-    const mapsToSeq = rawLength === chunk.data.length
     const scanStartSeq = mapsToSeq ? Math.max(startSeq, coveredQueryHighWater) : startSeq
     const scan = scanTerminalReplyQuerySequences(
-      chunk.data.slice(scanStartSeq - startSeq, coveredLength),
+      text.slice(scanStartSeq - startSeq, coveredLength),
       scanStartSeq,
       mapsToSeq ? coveredQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
     )
@@ -225,7 +232,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (rawLength !== chunk.data.length) {
       return null
     }
-    return chunk.data.slice(offset)
+    return sliceFromCharacter(chunk.data, offset)
   }
 
   session.getLastCopyAfterSnapshot = function (chunk, snapshotSeq) {
@@ -237,14 +244,17 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (unstrippedData === undefined || seq === undefined) {
       return { data: chunk.data, delivered: chunk }
     }
-    const rawLength = seq - Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
-    const { rest, escapeTail, statusTail, data } = cutSentOutput(chunk, unstrippedData, rawLength)
+    const { rest, escapeTail, statusTail, data } = cutSentOutput(
+      chunk,
+      unstrippedData,
+      seq - Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
+    )
     return {
       data,
       delivered: {
         data,
         seq,
-        rawLength,
+        rawLength: rest.length,
         ...(escapeTail ? { midEscape: true, cutEscapeTail: escapeTail } : {}),
         ...(data === rest ? {} : { unstrippedData: escapeTail + statusTail + rest })
       }
@@ -262,7 +272,12 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       meta,
       (snapshotSeq) =>
         session.answerSnapshotCoveredQueries(
-          { data, seq: meta?.seq, rawLength: meta?.rawLength },
+          {
+            data,
+            seq: meta?.seq,
+            rawLength: meta?.rawLength,
+            unstrippedData: meta?.unstrippedData
+          },
           snapshotSeq
         )
     )

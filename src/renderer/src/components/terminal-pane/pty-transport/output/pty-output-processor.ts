@@ -200,6 +200,12 @@ export function createPtyOutputProcessor({
     if (options.snapshotSeq !== undefined && data) {
       // An unfinished status record from before the image would swallow its start, which clears the screen.
       processAgentStatusChunk = createAgentStatusOscProcessor()
+      const openEscape = options.pendingEscapeTailAnsi ?? escapeBefore
+      if (openEscape) {
+        // The end of a record that the reader held back until now must not ring.
+        bellDetector.reset()
+        bellDetector.chunkContainsBell(openEscape)
+      }
     }
     const processed = processAgentStatusChunk(data)
     const arrived = data

@@ -72,6 +72,9 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
         snapshotPending: opts.snapshotPending === true
       })
     const { replayingSnapshot } = session.hiddenRestore
+    if (session.hiddenRestoreQueue.lostOutputAfter(replayingSnapshot?.seq)) {
+      session.shownImageEscape.noteContinued()
+    }
     session.hiddenRestoreQueue.forgetLostOutput()
     const pendingChunks = session.hiddenRestoreQueue.takeAll()
     session.hiddenRestore.abandon()

@@ -382,3 +382,119 @@ it.each([
     expect(session.restoredSnapshot.pushedImageReaches(0)).toBe(false)
   }
 )
+
+const CLIPBOARD = '\x1b]52;c;aGk=\x07'
+it.each([
+  ['the older one ends in an escape', '\x1b[3', ''],
+  ['it ends in an escape itself', '', '\x1b[3'],
+  ['the older one came without the escape it ends in', undefined, '']
+])(
+  'leaves the terminal where a newer requested image ends when %s',
+  async (_when, pushedTail, requestedTail) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session } = createRemotePane(getMainBufferSnapshot)
+    let written = ''
+    session.writePtyOutputToXterm = (data) => {
+      written += data
+    }
+    session.markHiddenOutputRestoreNeeded()
+    const output = `one${CLIPBOARD}${pushedTail ?? '\x1b[3'}`
+    session.dataCallback(output, { seq: output.length, rawLength: output.length })
+    session.replayDataCallback('one', {
+      snapshotSeq: output.length,
+      ...(pushedTail ? { pendingEscapeTailAnsi: pushedTail } : {})
+    })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(written).toBe('')
+    answer(0, { seq: 100, pendingEscapeTailAnsi: requestedTail })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}${requestedTail}`)
+  }
+)
+
+it('answers a query that an image shows when its block also held a status report', async () => {
+  const { session } = createRemotePane(async () => null)
+  const reply = vi.fn()
+  Object.assign(session, {
+    terminalCapabilityRepliesDisposable: { replyPrimaryDeviceAttributesQuery: reply }
+  })
+  const covered = `${STATUS}\x1b[c`
+  const output = `${covered}more`
+  session.replayDataCallback('one', { snapshotSeq: covered.length })
+  createPtyOutputProcessor({}).processData(output, { onData: session.dataCallback }, undefined, {
+    seq: output.length,
+    rawLength: output.length
+  })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(reply).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['', '\u{1f600}next'],
+  [STATUS, `${STATUS}\u{1f600}next`]
+])('keeps a character whole that an image ends inside (%j)', async (before, output) => {
+  const { session, writes } = createRemotePane(async () => null)
+  session.replayDataCallback('one', { snapshotSeq: before.length + 1 })
+  await vi.advanceTimersByTimeAsync(100)
+  createPtyOutputProcessor({}).processData(output, { onData: session.dataCallback }, undefined, {
+    seq: output.length,
+    rawLength: output.length
+  })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe('\u{1f600}next')
+})
+
+it('writes the clipboard once when the write goes on behind the next image', async () => {
+  const { session } = createRemotePane(async () => null)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  const [first, second] = ['one\x1b]52;c;', 'aGk=\x07']
+  session.replayDataCallback('', { snapshotSeq: 0 })
+  session.dataCallback(first, { seq: first.length, rawLength: first.length })
+  session.replayDataCallback('one', { snapshotSeq: first.length })
+  await vi.advanceTimersByTimeAsync(100)
+  written = ''
+  const end = first.length + second.length
+  session.replayDataCallback('', { snapshotSeq: 0 })
+  session.dataCallback(second, { seq: end, rawLength: second.length })
+  session.replayDataCallback('one', { snapshotSeq: end })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}`)
+})
+
+it('does not write into the escape of an image when the output that ends it was dropped', async () => {
+  const { session, writes } = createRemotePane(async () => null)
+  const ptyId = session.transport.getPtyId()
+  session.replayDataCallback('one', { snapshotSeq: 100, pendingEscapeTailAnsi: '\x1b]0;ti' })
+  for (let block = 1; block <= 1100; block += 1) {
+    session.dataCallback('text,', { seq: 100 + block * 5, rawLength: 5 })
+  }
+  session.transport.getPtyId = () => null
+  session.handledExitPtyId = ptyId
+  session.writeAbandonedRestoreGap = () => writes.push('gap-reset')
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes[writes.indexOf('text,') - 1]).toBe('gap-reset')
+})
+
+it('goes on inside a large clipboard write that an image ends in', async () => {
+  const { session } = createRemotePane(async () => null)
+  const ptyId = session.transport.getPtyId()
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  const start = `\x1b]52;c;${'a'.repeat(5000)}`
+  const output = `${start}bbbb\x07${STATUS}done`
+  session.replayDataCallback('one', { snapshotSeq: start.length })
+  createPtyOutputProcessor({}).processData(output, { onData: session.dataCallback }, undefined, {
+    seq: output.length,
+    rawLength: output.length
+  })
+  session.transport.getPtyId = () => null
+  session.handledExitPtyId = ptyId
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).not.toContain('\x18bbbb')
+  expect(written.endsWith('bbbb\x07done')).toBe(true)
+})

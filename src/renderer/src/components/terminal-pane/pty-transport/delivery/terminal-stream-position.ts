@@ -208,6 +208,12 @@ export function escapeTailBeforeCut(
   return advancePartialEscapeTail('', cutOff.slice(from))
 }
 
+/** `text` from `start` on. An image cannot show half a character, so one that it ends inside stays whole. */
+export function sliceFromCharacter(text: string, start: number): string {
+  const splitsPair = /^[\ud800-\udbff][\udc00-\udfff]/.test(text.slice(start - 1, start + 1))
+  return text.slice(start > 0 && splitsPair ? start - 1 : start)
+}
+
 /** True when `data`, the uncut rest of a chunk, begins at ground and between whole characters. */
 export function cutsAtGround(
   data: string,

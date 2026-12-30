@@ -93,7 +93,11 @@ function cutToOutputAfterNewerImage(
   const held = { data, ...meta, coveredThroughSeq }
   const { data: newer, delivered } = session.getLastCopyAfterSnapshot(held, undefined)
   if (newer === data && delivered === held) {
-    return null
+    // Whole, as the image ends inside its first character; or it has no place to cut at.
+    const isWhole = session.getChunkDataAfterSnapshot(held, undefined) !== null
+    if (pushedImageEnd === undefined || !isWhole) {
+      return null
+    }
   }
   session.answerSnapshotCoveredQueries(held, coveredThroughSeq)
   session.restoredSnapshot.advanceTo(coveredThroughSeq)

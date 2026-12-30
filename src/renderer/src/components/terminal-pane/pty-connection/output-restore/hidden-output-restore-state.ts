@@ -11,6 +11,7 @@ import { HiddenOutputRestoreQueue } from './hidden-output-restore-queue'
 import { HiddenOutputRestoreBudget } from './hidden-output-restore-budget'
 import { RestoreFloodCooldown } from './restore-flood-cooldown'
 import { RestoredSnapshotBaseline } from './restored-snapshot-baseline'
+import { ShownImageEscape } from './shown-image-escape'
 import { noteOutputLostAgain } from './hidden-output-flood-repaint'
 import { HiddenDropEpisodes } from './hidden-drop-episodes'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
@@ -22,6 +23,7 @@ export type HiddenOutputRestoreState = {
   hiddenRestoreBudget: HiddenOutputRestoreBudget
   restoreFlood: RestoreFloodCooldown
   restoredSnapshot: RestoredSnapshotBaseline
+  shownImageEscape: ShownImageEscape
   hiddenDropEpisodes: HiddenDropEpisodes
   hiddenOutputSnapshotScrollRestore: {
     ptyId: string | null
@@ -47,6 +49,7 @@ export function initializeHiddenOutputRestoreState(
   session.hiddenRestoreBudget = new HiddenOutputRestoreBudget()
   session.restoreFlood = new RestoreFloodCooldown()
   session.restoredSnapshot = new RestoredSnapshotBaseline()
+  session.shownImageEscape = new ShownImageEscape()
   session.hiddenDropEpisodes = new HiddenDropEpisodes()
   session.hiddenOutputSnapshotScrollRestore = null
   // One recovery re-kick per xterm instance. Generation-aware cooldown and

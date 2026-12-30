@@ -28,6 +28,7 @@ type ReattachLiveDataDeferralSession = PaneSessionBase &
     | 'restoredSnapshot'
     | 'hiddenRestoreQueue'
     | 'markHiddenOutputRestoreAfterGap'
+    | 'writeAbandonedRestoreGap'
   >
 
 /** Holds live output back while reattaches paint; the last one to finish delivers it after the replay. */
@@ -188,6 +189,15 @@ export class ReattachLiveDataDeferral {
     if (awaitsRepaint) {
       session.queueLiveChunkDuringRestore(uncovered, shown)
       return
+    }
+    const startSeq = (meta?.seq ?? 0) - (meta?.rawLength ?? data.length)
+    if (
+      session.transport.getPtyId() === null &&
+      meta?.droppedOutput === true &&
+      (coveredThroughSeq ?? 0) < startSeq
+    ) {
+      // No repaint comes for what was dropped, and the image can end in an escape whose end went with it.
+      session.writeAbandonedRestoreGap()
     }
     const admitted = session.admitStreamBytes(
       uncovered,

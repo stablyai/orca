@@ -10,7 +10,7 @@ const OSC_SEQUENCE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 
 /** The pane never writes output that a pushed image replaced, so the terminal still needs its clipboard writes and the like. */
 export function createPushedImageSignalWriter(
-  session: Pick<ConnectPanePtySession, 'transport' | 'writePtyOutputToXterm' | 'restoredSnapshot'>
+  session: Pick<ConnectPanePtySession, 'transport' | 'writePtyOutputToXterm' | 'shownImageEscape'>
 ): (chunk: PendingHiddenOutputRestoreChunk, startSeq: number) => void {
   let pushedImage: {
     ptyId: string | null
@@ -32,8 +32,13 @@ export function createPushedImageSignalWriter(
     }
     const ptyId = session.transport.getPtyId()
     if (pushedImage.ptyId !== ptyId || pushedImage.endSeq !== endSeq) {
+      // Output that goes on behind the next image can finish a write that began behind the last one.
+      const goesOn =
+        pushedImage.ptyId === ptyId &&
+        pushedImage.endSeq < endSeq &&
+        pushedImage.readThrough === startSeq
       pushedImage = { ptyId, endSeq, readThrough: 0, owesEscapeTail: false }
-      pushedImageSignals = new CoveredOutputSignals()
+      pushedImageSignals = goesOn ? pushedImageSignals : new CoveredOutputSignals()
     }
     const readFrom = Math.max(startSeq, pushedImage.readThrough)
     const readTo = Math.min(chunk.seq, endSeq)
@@ -52,11 +57,12 @@ export function createPushedImageSignalWriter(
     // The byte observers saw the whole chunk; only the terminal's own handlers did not.
     let output = pushedImageSignals.read(covered).match(OSC_SEQUENCE)?.join('') ?? ''
     if (output) {
-      const escapeTail = session.restoredSnapshot.pushedEscapeTailAt(endSeq)
-      output = `${LEAVE_SEQUENCE}${output}${escapeTail}`
-      pushedImage.owesEscapeTail = !escapeTail
+      const { tail } = session.shownImageEscape
+      output = `${LEAVE_SEQUENCE}${output}${tail}`
+      pushedImage.owesEscapeTail = !tail
     }
-    if (readTo === endSeq && pushedImage.owesEscapeTail) {
+    // An image that the pane asked for came with its escape.
+    if (readTo === endSeq && pushedImage.owesEscapeTail && session.shownImageEscape.isPushed) {
       output += pushedImageSignals.resumeSequence
     }
     if (output) {

@@ -25,7 +25,7 @@ export class RestoredSnapshotBaseline {
   // Output from before this has arrived, so output that starts there belongs to a restarted stream.
   private pushedImageFollowsSeq = 0
   // The unfinished escape that image ends in; older hosts push it without one.
-  private pushedImageEscape: { seq: number; tail: string; isRestored: boolean } | null = null
+  private pushedImageEscape: { seq: number; isRestored: boolean } | null = null
   private lastArrival: { ptyId: string; seq: number } | null = null
   private wentBackSinceAsk = false
   private arrivedBeforeAsk = true
@@ -103,7 +103,6 @@ export class RestoredSnapshotBaseline {
     this.pushedImage = ptyId === null || seq === undefined ? null : { ptyId, seq }
     this.pushedImageEscape = this.pushedImage && {
       seq: this.pushedImage.seq,
-      tail: escapeTail,
       isRestored: escapeTail !== ''
     }
     const { lastArrival } = this
@@ -130,11 +129,6 @@ export class RestoredSnapshotBaseline {
   /** Whether nothing is missing between the last pushed image and output that starts at `startSeq`. */
   pushedImageReaches(startSeq: number): boolean {
     return this.pushedImageEscape !== null && startSeq <= this.pushedImageEscape.seq
-  }
-
-  /** The unfinished escape that came with the pushed image that ends at `seq`. */
-  pushedEscapeTailAt(seq: number): string {
-    return this.pushedImageEscape?.seq === seq ? this.pushedImageEscape.tail : ''
   }
 
   /** Older hosts can send a block across their own image: where that image ends inside the first output after it. */

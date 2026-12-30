@@ -86,6 +86,31 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect(onAgentStatus).toHaveBeenCalledWith(expect.objectContaining({ state: 'done' }))
   })
 
+  it.each([['\x1b]9999;{"state":"do'], [undefined]])(
+    'does not ring for the end of a status report that an image ends in (%j)',
+    (pendingEscapeTailAnsi) => {
+      const onBell = vi.fn()
+      const processor = createPtyOutputProcessor({ onBell })
+      processor.processData('\x1b]9999;{"state":"do', {})
+      processor.processData(
+        'screen',
+        {},
+        {
+          replayingBufferedData: true,
+          suppressAttentionEvents: true,
+          snapshotSeq: 20,
+          pendingEscapeTailAnsi
+        }
+      )
+      processor.processData('ne"}\x07', {})
+      processor.flushPendingSideEffects()
+      expect(onBell).not.toHaveBeenCalled()
+      processor.processData('\x07', {})
+      processor.flushPendingSideEffects()
+      expect(onBell).toHaveBeenCalledTimes(1)
+    }
+  )
+
   it('drops the carried title prefix across an output gap', () => {
     const { processor, feed, onTitleChange } = createWorkingProcessor()
     feed('\x1b]0;✳ Claude')
