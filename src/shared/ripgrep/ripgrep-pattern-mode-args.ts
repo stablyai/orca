@@ -16,13 +16,14 @@ export function ripgrepPatternArgs(
     return wholeWord ? wholeWordTextArgs(query) : { modeArgs: ['--fixed-strings'], pattern: query }
   }
   const portable = withPortableCodePoints(query)
-  const multiline = multilineRegex(portable)
-  if (multiline !== null) {
-    return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline }
-  }
   const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
+  const multiline = multilineRegex(portable)
+  if (multiline?.crossesLines) {
+    return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline.pattern }
+  }
+  const lineArgs = [...(multiline ? ['--multiline'] : []), ...(crlf ? ['--crlf'] : [])]
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
-  return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
+  return { modeArgs: ['--engine', 'auto', ...lineArgs], pattern: portable }
 }
 
 /** What rg counts as part of a word, its Unicode `\w`. */
@@ -73,7 +74,7 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
 }
 
 /** `query` rewritten for rg --multiline, or null when it can be searched line by line. */
-function multilineRegex(query: string): string | null {
+function multilineRegex(query: string): { pattern: string; crossesLines: boolean } | null {
   let pattern = ''
   let namesLineBreak = false
   let namesFileStart = false
@@ -122,7 +123,8 @@ function multilineRegex(query: string): string | null {
     }
     previousToken = token
   }
-  return namesLineBreak || ((hasAnyCharacterClass || namesFileStart) && !tooCostlyAcrossLines)
-    ? pattern
+  const crossesLines = namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines)
+  return crossesLines || (namesFileStart && !tooCostlyAcrossLines)
+    ? { pattern, crossesLines }
     : null
 }
