@@ -66,6 +66,7 @@ export class ThreadChanges {
       ) => Promise<ThreadClose>
       markRead: (pane: string) => void
       keepLook: (pane: string) => void
+      forgetResumes: (thread: ThreadIdentity) => void
       workerQuestions: (pane: string) => ThreadNotificationIdentity['workerPrompts']
     }
   ) {}
@@ -134,6 +135,7 @@ export class ThreadChanges {
           refuse('thread_close_failed')
         }
         this.choose(thread, { state: 'deleted', turn })
+        this.deps.forgetResumes(thread)
         this.endSnooze(thread, undefined, false)
         // Nothing takes a delete back: this names no change to undo.
         return { change: randomUUID() }

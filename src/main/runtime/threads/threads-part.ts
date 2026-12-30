@@ -1,6 +1,6 @@
 import type { ThreadsChangeResult, ThreadsListResult } from '#shared/threads/thread-wire'
 import type { ThreadsChangeRequest } from '#shared/rpc-contract/threads/threads-params'
-import { closeThreadPane, type ThreadClose } from './close-thread-pane'
+import { closeThreadPane } from './close-thread-pane'
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
 import { threadsAskedByWorker, workerQuestions } from './worker-questions'
 import { ThreadChanges, type LocatedThread } from './thread-changes'
@@ -81,7 +81,8 @@ export class ThreadsPart implements Threads {
     this.changes = new ThreadChanges({
       store: this.store,
       locate: (id) => this.locate(id),
-      close: (thread, options) => this.close(thread, options),
+      close: (thread, options) => closeThreadPane(deps, thread, options),
+      forgetResumes: (thread) => this.forgetResumes(thread),
       markRead: (pane) => this.markRead(pane),
       keepLook: (pane) => this.keepLook(pane),
       workerQuestions: (pane) =>
@@ -132,10 +133,11 @@ export class ThreadsPart implements Threads {
       return
     }
     this.changes.noteTurn(thread, threadTurn(row))
+    this.store.keepOther(row.paneKey, thread)
     const saved = this.store.savedSnooze(thread)
     if (saved && saved.key !== row.paneKey && !('cleared' in saved.row)) {
       // Resumed in a new pane, whose alerts it must hold now.
-      this.store.moveSnooze(saved.key, row.paneKey, thread)
+      this.store.moveSnooze(saved.key, row.paneKey)
       this.captureOpen(row)
     }
     if (this.hasUnsettledNews(row)) {
@@ -364,18 +366,11 @@ export class ThreadsPart implements Threads {
     this.deps.events.agentList.noteFallback(patch)
   }
 
-  /** A deleted thread must not come back from another tab that would resume it. */
-  private async close(
-    thread: ThreadIdentity,
-    options: Parameters<typeof closeThreadPane>[2]
-  ): Promise<ThreadClose> {
-    const others = options.onlyIfIdle ? [] : this.asleepIn(readThreadTabs(this.deps), thread)
-    for (const pane of others.filter((other) => other !== thread.pane)) {
-      if ((await closeThreadPane(this.deps, { ...thread, pane }, options)) !== 'closed') {
-        return 'failed'
-      }
+  /** A deleted thread must not come back once a tab that still holds it starts again. */
+  private forgetResumes(thread: ThreadIdentity): void {
+    for (const pane of readThreadTabs(this.deps).panesOf(thread)) {
+      this.deps.host.inputs.retireUserClosedPaneResume?.(pane)
     }
-    return closeThreadPane(this.deps, thread, options)
   }
 
   /** The tabs that would resume it once opened, and show nothing until then. */

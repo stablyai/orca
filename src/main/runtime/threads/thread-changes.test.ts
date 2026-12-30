@@ -54,6 +54,7 @@ beforeEach(() => {
     close: () => close(),
     markRead: () => {},
     keepLook: () => {},
+    forgetResumes: () => {},
     workerQuestions: () => []
   })
 })
