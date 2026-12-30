@@ -139,6 +139,7 @@ export function takeOutputAfterRecoveryImage(
     }
     sendSignals(connection, stream, image.signals.read(covered.slice(readTo)), coveredOutput)
     image.needsResume = true
+    image.unsent = rest ? undefined : { seq: frame.seq, signals: image.signals }
   }
   if (rest && image.needsResume) {
     image.needsResume = false
