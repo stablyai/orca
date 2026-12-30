@@ -31565,6 +31565,12 @@
       "replaceDetails": "Name, Prompt, Zeitplan und Nachholfrist der Automatisierung werden ersetzt.",
       "discardNamed": "Änderungen an „{{name}}“ gehen verloren.",
       "discardDetails": "Beim Schließen des Editors wird dieser Entwurf gelöscht."
+    },
+    "keepWorkersOpen": {
+      "label": "Worker offen halten",
+      "help": "Von dieser Automatisierung erstellte Worker bleiben nach Abschluss geöffnet, statt sich automatisch zu schließen.",
+      "detailLabel": "Worker",
+      "detailValue": "Offen gehalten"
     }
   },
   "codeHost": {

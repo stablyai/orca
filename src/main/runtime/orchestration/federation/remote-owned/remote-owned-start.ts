@@ -1,4 +1,8 @@
-import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
+import {
+  callerStartedByKeepWorkersOpenAutomation,
+  coordinatorKeepOpenByDefault,
+  createAutomationKeepWorkersOpenLookup
+} from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
 import type { z } from 'zod'
@@ -174,17 +178,37 @@ export async function startRemoteOwnedWorker(
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
   // Read before the wait: the server cannot tell a bot's worker from a person's, and the
   // coordinator's own Dispatch may settle while the server starts this one.
+  const keepOpenCaller = {
+    orcaSessionId: coordinator?.orcaSessionId ?? null,
+    paneKey: coordinator?.paneKey ?? null,
+    creatorDispatchId: helperCreator?.id ?? null,
+    retryOfDispatchId: params.retryOf ?? null
+  }
+  const isBotChat = (sessionId: string) =>
+    botOfSession(runtime.parts.bots.records, sessionId) !== null
+  const automationKeepWorkersOpen = createAutomationKeepWorkersOpenLookup(
+    runtime.parts.commands.automations,
+    db
+  )
+  const keepOpenByAutomation = callerStartedByKeepWorkersOpenAutomation(
+    db,
+    keepOpenCaller,
+    isBotChat,
+    automationKeepWorkersOpen
+  )
   const keepOpenByDefault = coordinatorKeepOpenByDefault(
     db,
     params.worktree,
+    keepOpenCaller,
+    isBotChat,
     {
-      orcaSessionId: coordinator?.orcaSessionId ?? null,
-      creatorDispatchId: helperCreator?.id ?? null
-    },
-    (sessionId) => botOfSession(runtime.parts.bots.records, sessionId) !== null
+      keepOpen: params.keepOpen,
+      automationKeepWorkersOpen
+    }
   )
   const baseParams = {
     ...options,
+    ...(params.keepOpen === undefined && keepOpenByAutomation ? { keepOpen: true } : {}),
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }

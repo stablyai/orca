@@ -180,6 +180,7 @@ export class RuntimeAutomationController {
           setupDecision: input.setupDecision,
           setupTrustHash: input.setupTrustHash,
           reuseSession: input.reuseSession,
+          keepWorkersOpen: input.keepWorkersOpen,
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           timezoneExplicit: input.timezoneExplicit,
           rrule: input.rrule,

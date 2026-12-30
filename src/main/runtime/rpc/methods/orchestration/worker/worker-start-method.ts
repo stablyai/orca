@@ -136,7 +136,9 @@ export async function startWorker(
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
-    return withLink(withRun(withKeepOpenDefault(runtime, params.worktree, placed)))
+    return withLink(
+      withRun(withKeepOpenDefault(runtime, params.worktree, placed, { keepOpen: params.keepOpen }))
+    )
   }
   const receipt = await startLocalWorker({
     params: {
@@ -164,7 +166,9 @@ export async function startWorker(
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
   void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
-  const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
+  const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt), {
+    keepOpen: params.keepOpen
+  })
   const started = withTerminalUsage(runtime.parts.records, withLink(withRun(next)))
   return checked && started && typeof started === 'object'
     ? { ...started, linkedItem: checked.linkedItem }

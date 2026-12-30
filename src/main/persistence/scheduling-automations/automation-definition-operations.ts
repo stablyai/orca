@@ -140,6 +140,7 @@ export function createAutomation(
       input.setupDecision
     ),
     reuseSession: input.workspaceMode === 'existing' ? (input.reuseSession ?? false) : false,
+    keepWorkersOpen: input.keepWorkersOpen === true,
     timezone: input.timezone,
     rrule: canonicalAutomationSchedule(input.rrule),
     dtstart: input.dtstart,

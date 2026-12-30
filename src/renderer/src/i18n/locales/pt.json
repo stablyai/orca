@@ -32138,6 +32138,12 @@
       "replaceDetails": "Isso substitui o nome, o prompt, o agendamento e o período de tolerância da automação.",
       "discardNamed": "As alterações em “{{name}}” serão perdidas.",
       "discardDetails": "Fechar o editor excluirá este rascunho."
+    },
+    "keepWorkersOpen": {
+      "label": "Manter workers abertos",
+      "help": "Os workers criados por esta automação permanecem abertos após terminarem, em vez de fecharem automaticamente.",
+      "detailLabel": "Workers",
+      "detailValue": "Mantidos abertos"
     }
   },
   "codeHost": {

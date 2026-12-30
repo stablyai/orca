@@ -46,6 +46,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
   'keep-open': '--keep-open            Stay open after the worker finishes',
+  'no-keep-open': '--no-keep-open         Allow the worker to auto-close after finishing',
   'spec-file': '--spec-file <path|->  Read the spec from a file or stdin',
   id: '--id <id>             Identifier for a target item or permission',
   issue: '--issue <number|null>  Linked GitHub issue number',
@@ -136,6 +137,10 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'reuse-session':
     '--reuse-session        Reuse the previous live session for existing-workspace runs',
   'fresh-session': '--fresh-session        Disable session reuse for future runs',
+  'keep-workers-open':
+    '--keep-workers-open    Keep workers created by this automation open after they finish',
+  'no-keep-workers-open':
+    '--no-keep-workers-open Allow workers created by this automation to auto-close after finishing',
   'extra-agent-args':
     '--extra-agent-args=<args> Extra agent arguments for fresh runs; empty clears',
   'workspace-mode': '--workspace-mode <mode> existing or new-per-run',

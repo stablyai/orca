@@ -283,6 +283,8 @@ export function createWorkerTerminalBinder(args: {
   retained: { assertStarting: (dispatchId: string) => void } | undefined
   /** The process a reused terminal ran when this start took it; only that one may be bound. */
   reusedProcess?: AgentPromptExpectedBinding
+  /** Retain owned worker terminal on bind so auto-release never closes it after completion. */
+  keepOpen?: boolean
 }): () => void {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
@@ -308,6 +310,9 @@ export function createWorkerTerminalBinder(args: {
         terminalOwnership: args.external ? 'external' : 'created',
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })
+    }
+    if (args.keepOpen && !args.external) {
+      db.terminalArchives.retainWorkerTerminalResource(dispatchId, 'user_requested')
     }
     bound = true
   }

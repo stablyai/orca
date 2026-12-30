@@ -94,6 +94,7 @@ export async function saveBotAutomation(
       ...(edited('prompt') ? { prompt: draft.prompt } : {}),
       // Unchanged, it is left out, so an automation whose bot was deleted can still be renamed.
       ...(botEdited && !isSameBotTarget(current?.bot, bot) ? { bot } : {}),
+      ...(edited('keepWorkersOpen') ? { keepWorkersOpen: draft.keepWorkersOpen === true } : {}),
       ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
       ...(scheduleEdited
         ? botSchedulePatch(draft.eventsOnly === true, current, {
@@ -142,6 +143,7 @@ export async function saveBotAutomation(
     bot,
     projectId: '',
     workspaceMode: 'existing',
+    keepWorkersOpen: draft.keepWorkersOpen === true,
     timezone,
     rrule,
     dtstart: time.now,

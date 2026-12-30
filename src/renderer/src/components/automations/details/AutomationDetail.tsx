@@ -262,6 +262,15 @@ export function AutomationDetail({
       label: t('auto.components.automations.AutomationDetail.15ea446b93', 'Session'),
       value: sessionLabel
     },
+    ...(automation.keepWorkersOpen
+      ? [
+          {
+            key: 'keepWorkersOpen',
+            label: t('automations.keepWorkersOpen.detailLabel', 'Workers'),
+            value: t('automations.keepWorkersOpen.detailValue', 'Kept open')
+          }
+        ]
+      : []),
     ...(sourceDisplay
       ? [
           {

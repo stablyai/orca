@@ -89,6 +89,8 @@ export type Automation = {
   setupTrustHash?: string
   /** Hosts before v1.4.11 omit it. */
   reuseSession?: boolean
+  /** Keep workers created by this automation open after they finish; older hosts and records omit it. */
+  keepWorkersOpen?: boolean
   timezone: string
   /**
    * The owner named the zone (`--timezone`), so it holds on every host. Otherwise it is the zone
@@ -108,7 +110,8 @@ export type Automation = {
 }
 
 /** What this version stores and sends, with the fields older hosts omit. */
-export type SentAutomation = Automation & Required<Pick<Automation, 'precheck' | 'reuseSession'>>
+export type SentAutomation = Automation &
+  Required<Pick<Automation, 'precheck' | 'reuseSession' | 'keepWorkersOpen'>>
 
 export type AutomationCreateInput = {
   /** Optional idempotency key; repeated creates return the original record. */
@@ -134,6 +137,7 @@ export type AutomationCreateInput = {
   setupDecision?: SetupDecision
   setupTrustHash?: string
   reuseSession?: boolean
+  keepWorkersOpen?: boolean
   timezone: string
   timezoneExplicit?: boolean
   rrule: string
@@ -167,6 +171,7 @@ export type AutomationUpdateInput = {
     | 'setupDecision'
     | 'setupTrustHash'
     | 'reuseSession'
+    | 'keepWorkersOpen'
     | 'timezone'
     | 'timezoneExplicit'
     | 'rrule'

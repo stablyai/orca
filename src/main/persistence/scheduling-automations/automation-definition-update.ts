@@ -203,6 +203,7 @@ export function mergeAutomationUpdate(
       workspaceMode === 'existing'
         ? (updates.reuseSession ?? current.reuseSession ?? false)
         : false,
+    keepWorkersOpen: updates.keepWorkersOpen ?? current.keepWorkersOpen ?? false,
     ...updatedAutomationSchedule(
       current,
       { ...definedUpdates, keepDueRun },

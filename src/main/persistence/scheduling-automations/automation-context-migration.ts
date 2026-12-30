@@ -113,7 +113,8 @@ export function normalizeAutomationSessionReuse(automation: Automation): Automat
     precheck: normalizeAutomationPrecheck(automation.precheck),
     setupDecision,
     ...automationSetupTrustHash(setupDecision, setupTrustHash),
-    reuseSession: automation.workspaceMode === 'existing' && automation.reuseSession === true
+    reuseSession: automation.workspaceMode === 'existing' && automation.reuseSession === true,
+    keepWorkersOpen: automation.keepWorkersOpen === true
   } satisfies SentAutomation
 }
 

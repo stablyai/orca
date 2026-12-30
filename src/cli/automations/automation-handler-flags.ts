@@ -224,6 +224,32 @@ export function getReuseSessionFlag(flags: Map<string, string | boolean>): boole
   return undefined
 }
 
+export function getKeepWorkersOpenFlag(flags: Map<string, string | boolean>): boolean | undefined {
+  const keepFlag = flags.get('keep-workers-open')
+  const noKeepFlag = flags.get('no-keep-workers-open')
+  if (typeof keepFlag === 'string') {
+    throw new RuntimeClientError('invalid_argument', '--keep-workers-open does not take a value')
+  }
+  if (typeof noKeepFlag === 'string') {
+    throw new RuntimeClientError('invalid_argument', '--no-keep-workers-open does not take a value')
+  }
+  const keep = keepFlag === true
+  const noKeep = noKeepFlag === true
+  if (keep && noKeep) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use either --keep-workers-open or --no-keep-workers-open, not both.'
+    )
+  }
+  if (keep) {
+    return true
+  }
+  if (noKeep) {
+    return false
+  }
+  return undefined
+}
+
 export function getBaseBranchFlag(flags: Map<string, string | boolean>): string | null | undefined {
   const value = getOptionalStringFlagAllowingEmpty(flags, 'base-branch')
   return value === undefined ? undefined : value.trim() || null

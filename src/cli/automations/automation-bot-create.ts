@@ -29,7 +29,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
-import { getEnabledFlag } from './automation-handler-flags'
+import { getEnabledFlag, getKeepWorkersOpenFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
@@ -299,6 +299,7 @@ export async function createBotAutomation(
     agentId: botAutomationSetup(target, bot).agent,
     bot: target,
     workspaceMode: 'existing',
+    keepWorkersOpen: getKeepWorkersOpenFlag(flags),
     ...getTimezoneFlags(flags),
     enabled: getEnabledFlag(flags),
     missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),

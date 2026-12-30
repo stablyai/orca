@@ -31556,6 +31556,12 @@
       "replaceDetails": "這會取代此自動化的名稱、提示詞、排程和寬限期。",
       "discardNamed": "對「{{name}}」所做的變更將會遺失。",
       "discardDetails": "關閉編輯器會刪除這份草稿。"
+    },
+    "keepWorkersOpen": {
+      "label": "保持工作者開啟",
+      "help": "此自動化建立的工作者在完成後會保持開啟，不會自動關閉。",
+      "detailLabel": "工作者",
+      "detailValue": "保持開啟"
     }
   },
   "codeHost": {

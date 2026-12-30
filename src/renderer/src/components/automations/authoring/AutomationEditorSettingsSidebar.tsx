@@ -15,6 +15,7 @@ import { AutomationPrecheckFields } from './AutomationPrecheckFields'
 import AutomationProjectCombobox from './AutomationProjectCombobox'
 import { AutomationSchedulePicker } from './AutomationSchedulePicker'
 import { AutomationSessionField } from './AutomationSessionField'
+import { AutomationKeepWorkersOpenField } from './AutomationKeepWorkersOpenField'
 import { AutomationSetupDecisionField } from './AutomationSetupDecisionField'
 import { AutomationWorkspaceField } from './AutomationWorkspaceField'
 import { AutomationDestinationField } from './AutomationDestinationField'
@@ -230,6 +231,9 @@ export function AutomationEditorSettingsSidebar({
           hasEventThread={botEventsHaveThreads(draft.eventsOnly === true, saved?.on ?? [])}
           onChange={(bot) => onDraftChange((current) => ({ ...current, bot }))}
         />
+        <div className="mt-4">
+          <AutomationKeepWorkersOpenField draft={draft} onDraftChange={onDraftChange} />
+        </div>
       </aside>
     )
   }
@@ -281,6 +285,9 @@ export function AutomationEditorSettingsSidebar({
         </div>
         <div className="mb-4">
           <AutomationSessionField draft={draft} onDraftChange={onDraftChange} />
+        </div>
+        <div className="mb-4">
+          <AutomationKeepWorkersOpenField draft={draft} onDraftChange={onDraftChange} />
         </div>
         {schedulePicker(
           t('auto.components.automations.AutomationEditorDialog.c4b19094c2', 'Schedule')

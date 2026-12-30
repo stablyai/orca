@@ -43,6 +43,7 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
+import { resolveLocalWorkerKeepOpen } from './worker-keep-open-default'
 
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<WorkerStartReceipt> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
@@ -127,6 +128,15 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
+  const { automationKeepWorkersOpen, keepWorkerOpen } = resolveLocalWorkerKeepOpen({
+    runtime,
+    db,
+    coordinator,
+    helperCreatorId: args.helperCreator?.id,
+    retryOf: params.retryOf,
+    followUpOf: followUp?.of,
+    keepOpen: params.keepOpen
+  })
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
@@ -135,7 +145,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
     agent,
-    launchReceipt: launch.receipt
+    launchReceipt: launch.receipt,
+    automationKeepWorkersOpen
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
   if (params.terminal) {
@@ -249,7 +260,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       external,
       sleptProcessIncarnation: slept?.processIncarnation,
       retained,
-      reusedProcess
+      reusedProcess,
+      keepOpen: keepWorkerOpen
     })
     if (placement.startupPromptCarried) {
       bindTerminal()
