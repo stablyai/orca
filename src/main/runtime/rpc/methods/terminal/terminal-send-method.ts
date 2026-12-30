@@ -179,18 +179,30 @@ export const TERMINAL_SEND_METHODS = [
                 }
               }
             : undefined
+        const { typed } = params
+        const assertNoneTypedSince = (ptyId?: string): void => {
+          const { terminalRunFacts } = runtime.parts.records
+          if (
+            typed !== undefined &&
+            (!ptyId || terminalRunFacts.readTypedInputRevision(ptyId) !== typed)
+          ) {
+            throw new Error('terminal_guard_not_writable')
+          }
+        }
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||
           assertStartupDialogCurrent ||
+          typed !== undefined ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
                 assertSequenceBinding?.(ptyId)
                 assertStartupDialogCurrent?.(ptyId)
+                assertNoneTypedSince(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }

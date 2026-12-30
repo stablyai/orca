@@ -26,6 +26,7 @@ import { useNativeChatComposerSessionOptions } from './controls/use-native-chat-
 import * as Dictation from './editor/use-native-chat-dictation'
 import type { ImeDeferredSubmission } from './editor/use-deferred-ime-clear'
 import { useNativeChatPtyComposerSend } from './submit/use-native-chat-pty-composer-send'
+import { useNativeChatUnsentTerminalGuard } from './submit/use-native-chat-unsent-terminal-guard'
 import { useNativeChatStructuredComposerSend } from './submit/use-native-chat-structured-composer-send'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-composer-app-menu-selection'
@@ -235,13 +236,16 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onSubmitted,
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
+    // A sent or cleared seed no longer describes the line.
+    const heldDraft = launchSeed?.launchDraftResolved ? undefined : launchSeed?.launchDraft
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
       terminalTabId,
       targetPtyId,
       onSwitchToTerminal,
       paneKey,
-      structuredTransport
+      structuredTransport,
+      heldDraft
     })
 
     // What every send does to the box once it takes the draft.
@@ -267,7 +271,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       clearImageAttachments,
       setNotice
     }
-    const sendPty = useNativeChatPtyComposerSend({
+    const sendPtyComposer = useNativeChatPtyComposerSend({
       ...ptyCommandRouting,
       draft,
       imageAttachments,
@@ -277,6 +281,15 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onOptimisticSend,
       optimisticSendOutcome,
       terminalTabId
+    })
+    const sendPty = useNativeChatUnsentTerminalGuard({
+      send: sendPtyComposer,
+      paneKey,
+      ptyId: targetPtyId,
+      draft,
+      heldDraft,
+      readTerminalDraft: launchSeed?.readTerminalDraft,
+      setNotice
     })
     const { goalMode, ...submission } = useNativeChatComposerSubmit({
       agent,
