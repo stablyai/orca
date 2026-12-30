@@ -1,3 +1,4 @@
+import type { UseQueryResult } from '@tanstack/react-query'
 import * as z from 'zod'
 import type { WorktreeAtRiskLocalFiles } from '../../../../src/shared/worktree/removal/at-risk-local-files'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -66,6 +67,13 @@ const atRiskLocalFilesQuery = defineHostQuery({
 // Delete waits this long for the check; past it, the confirm says what is still unknown.
 const CHECK_LIMIT_MS = 2000
 
+/** Still out since the confirm opened: an answer kept from before may miss the newest changes. */
+function isUnanswered(
+  query: Pick<UseQueryResult, 'isPending' | 'isFetching' | 'isFetchedAfterMount'>
+): boolean {
+  return query.isPending || (query.isFetching && !query.isFetchedAfterMount)
+}
+
 export type WorkspaceDeleteLoss =
   | { kind: 'none' }
   | { kind: 'checking' }
@@ -107,7 +115,7 @@ export function useWorkspaceDeleteLoss(args: {
     {}
   )
   const ignored = useHostQuery(atRiskLocalFilesQuery, host, target, {})
-  const pending = rowClient !== null && (status.isPending || ignored.isPending)
+  const pending = rowClient !== null && (isUnanswered(status) || isUnanswered(ignored))
   const overdue = useShownAfter(pending, CHECK_LIMIT_MS)
   if (!enabled) {
     return { kind: 'none' }
@@ -124,15 +132,14 @@ export function useWorkspaceDeleteLoss(args: {
   const changeCount = status.data.status.entries.length
   // null is a host that predates the scan; undefined is a scan that failed or is still out, which is never "no files".
   const ignoredFiles =
-    ignored.isError || ignored.data === undefined
+    ignored.isError || ignored.data === undefined || isUnanswered(ignored)
       ? { count: 0, samplePaths: [], complete: false }
       : ignored.data
   const hasKnownWarning =
     changeCount > 0 ||
-    (ignoredFiles !== null &&
-      (ignoredFiles.count > 0 || !ignoredFiles.complete || ignoredFiles.archiveHookOnlyInCheckout))
-  // A failed refresh keeps the last good payload, so an old clean count is no evidence of a clean workspace.
-  if (status.isError && !hasKnownWarning) {
+    (ignoredFiles !== null && (ignoredFiles.count > 0 || ignoredFiles.archiveHookOnlyInCheckout))
+  // A refresh that failed or is still out leaves the last payload, and an old clean count proves nothing.
+  if ((status.isError || isUnanswered(status)) && !hasKnownWarning) {
     return { kind: 'unchecked' }
   }
   return { kind: 'known', changeCount, ignoredFiles }

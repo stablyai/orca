@@ -155,6 +155,7 @@ const drag = (distance: number) =>
   })
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['performance'] })
   phone.ends = []
   phone.scrolledTo = []
   phone.canSpeak = true
@@ -207,11 +208,14 @@ beforeEach(async () => {
   await reply(0, script('A'))
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await finishAnimations()
+  // Up long enough that a backdrop tap is no longer the second half of the one that opened it.
+  vi.advanceTimersByTime(400)
   phone.scrolledTo = []
 })
 
 afterEach(() => {
   act(() => screen.unmount())
+  vi.useRealTimers()
 })
 
 it.each([

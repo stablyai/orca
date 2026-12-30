@@ -6,7 +6,7 @@ import { spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
-import { RisenSheetRows } from '../bottom-drawer/second-tap-guard'
+import { RisenSheetRows, useHoldTaps } from '../bottom-drawer/second-tap-guard'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 
 type ContentProps = {
@@ -59,6 +59,7 @@ export function ConfirmContent({
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  const holdTaps = useHoldTaps()
   const messageStyle = [styles.message, styles.text, media ? styles.centred : null]
   const messageLines = typeof message === 'string' || !message ? null : keyedMessageLines(message)
   return (
@@ -91,6 +92,7 @@ export function ConfirmContent({
             numberOfLines={0}
             disabled={confirmInSheet?.busy}
             onPress={() => {
+              holdTaps()
               onCancelPress?.()
               onCancel()
             }}
@@ -105,6 +107,7 @@ export function ConfirmContent({
           pending={confirmInSheet?.busy}
           disabled={confirmInSheet?.ready === false}
           onPress={() => {
+            holdTaps()
             if (destructive) {
               triggerMediumImpact()
             }
