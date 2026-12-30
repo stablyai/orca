@@ -322,6 +322,9 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(daemon.childWork.restated(1_100)).toEqual([])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual(['call_daemon'])
     expect(daemon.translator.isSyntheticBackgroundTask('call_daemon')).toBe(true)
+    expect(daemon.translator.usageLimitWork(1_100, 'automatic')).toBe('command')
+    expect(daemon.translator.usageLimitWork(1_100, 'manual')).toBeUndefined()
+    expect(daemon.translator.usageLimitWork(3_601_000, 'automatic')).toBeUndefined()
 
     const daemonExited = daemon.update(
       {
@@ -339,6 +342,7 @@ describe('Antigravity in-turn background command handoff', () => {
     ])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
     expect(daemon.childWork.restated(30_200)).toEqual([])
+    expect(daemon.translator.usageLimitWork(30_200, 'automatic')).toBeUndefined()
   })
 })
 
@@ -402,6 +406,7 @@ it.each(['same', 'earlier'])(
     expect(h.translator.usageLimitWork(500)).toBe('schedule-or-workflow')
     h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
     expect(h.translator.usageLimitWork(700)).toBe('command')
+    expect(h.translator.usageLimitWork(700, 'automatic')).toBeUndefined()
     expect(h.translator.usageLimitWork(4_000_000)).toBeUndefined()
   }
 )

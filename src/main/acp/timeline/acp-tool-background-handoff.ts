@@ -145,7 +145,7 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
-  usageLimitWork(now: number, hold: AcpDialect['canOutliveFailedTurn']) {
+  usageLimitWork(now: number, hold: AcpDialect['canOutliveFailedTurn'], peer?: boolean) {
     let command = false
     for (const entry of this.active.values()) {
       if (entry.holdUntil !== undefined && now >= entry.holdUntil) {
@@ -155,7 +155,7 @@ export class AcpToolBackgroundHandoff {
         entry.liveInTurn ||
         (entry.state === 'running' ? entry.command : entry.update.fallbackKind === 'command')
       ) {
-        command = true
+        command ||= peer === undefined || (peer && entry.state === 'running')
         continue
       }
       const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel

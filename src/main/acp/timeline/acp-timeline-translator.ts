@@ -136,9 +136,15 @@ export class AcpTimelineTranslator {
     return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
   }
 
-  usageLimitWork(now: number) {
+  usageLimitWork(now: number, idleSwitch?: 'automatic' | 'manual') {
     const hold = now < (this.scheduleHoldUntil ?? 0) ? this.dialect.canOutliveFailedTurn : undefined
-    return this.ownership.tools.backgrounded.usageLimitWork(now, hold)
+    // Only a peer's automatic move waits for a command. The limited chat can move immediately.
+    const peer = idleSwitch === 'automatic' && this.scheduleHoldUntil === undefined
+    return this.ownership.tools.backgrounded.usageLimitWork(
+      now,
+      hold,
+      idleSwitch ? peer : undefined
+    )
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)

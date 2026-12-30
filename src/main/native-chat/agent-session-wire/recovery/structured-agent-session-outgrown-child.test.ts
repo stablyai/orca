@@ -67,6 +67,7 @@ async function retire(
   session: Session,
   race: {
     scheduled?: boolean
+    daemon?: boolean
     duringWorkRead?: () => void
     childWorkOpensBeforeStop?: boolean
     nonAgentChildWorkOpensBeforeStop?: boolean
@@ -111,7 +112,7 @@ async function retire(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies only the switch checks and replaces the journal read below.
   const source = {
     deps: {
-      adapter: { usageLimitWork: () => 'schedule-or-workflow' },
+      adapter: { usageLimitWork: () => (race.daemon ? 'command' : 'schedule-or-workflow') },
       usageLimitAutoContinue: { isAutomaticAccountSwitchingOn: () => true },
       store: { getRecord: () => ({ provider: 'antigravity' }) }
     },
@@ -122,7 +123,7 @@ async function retire(
   await retireOutgrownStructuredAgentSessionChild('s1', session, {
     provider: 'antigravity',
     work: {
-      ...(race.scheduled
+      ...(race.scheduled || race.daemon
         ? retainedStructuredAgentSessionWork(source, 's1')
         : { childWorkOpen: () => childWorkOpen }),
       currentWork: async () => {
@@ -222,6 +223,14 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
       })
     ).toBe(false)
   })
+})
+
+it('keeps an idle daemon through a peer switch until the next send', async () => {
+  const { session } = usageLimitedSession({ accountKey: 'a', usageLimited: false })
+  const daemon = { daemon: true, launchAccountKey: 'b' }
+  expect(await retire(session, { ...daemon, accountSwitch: true })).toBe(false)
+  const next = { ...MAIL_NOTICE_SUBMISSION, origin: 'client' as const }
+  expect(await retire(session, { ...daemon, next })).toBe(true)
 })
 
 it('keeps the current Antigravity login for its reset continue but replaces a switched login', async () => {

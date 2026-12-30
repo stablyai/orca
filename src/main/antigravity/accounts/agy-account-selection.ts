@@ -29,6 +29,8 @@ export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
   private revision = 0
+  private automaticRevision?: number
+  readonly selectedAutomatically = () => this.automaticRevision === this.revision
   private choice = 0
   get choiceRevision() {
     return this.choice
@@ -55,7 +57,10 @@ export class AgyAccountSelection {
   }
 
   /** The vault as the host's account service last read or wrote it. */
-  note(vault: Vault): void {
+  note(vault: Vault, selection?: 'automatic' | 'manual'): void {
+    if (selection === 'manual') {
+      this.automaticRevision = undefined
+    }
     const before = this.selected
     const needsDriftSync = this.tracked.syncVault(
       vault.accounts.map((account) => account.id),
@@ -104,6 +109,9 @@ export class AgyAccountSelection {
       this.stuck = null
       this.pendingRepair = null
       this.revision += 1
+      if (selection === 'automatic') {
+        this.automaticRevision = this.revision
+      }
       this.notify()
     } else if (
       before === undefined &&
