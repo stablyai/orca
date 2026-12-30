@@ -65,6 +65,7 @@ export type NativeChatReadSessionOptions = {
   wakeWslDistro?: boolean
   /** Provider row cursor: read only rows strictly older than it. */
   beforeOffset?: number
+  beforeSource?: string
 }
 
 export type NativeChatApi = {

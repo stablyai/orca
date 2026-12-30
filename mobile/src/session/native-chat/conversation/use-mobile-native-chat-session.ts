@@ -20,7 +20,10 @@ import type {
 } from '../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptPage } from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { nativeChatSessionPageRead } from '../agent-session/mobile-native-chat-page-read-operations'
+import {
+  nativeChatSessionPageRead,
+  transcriptReadCapabilities
+} from '../agent-session/mobile-native-chat-page-read-operations'
 import {
   applyMobileNativeChatStreamFrame,
   type MobileNativeChatStreamFrame
@@ -70,6 +73,7 @@ function openCodePageCursor(messages: readonly NativeChatMessage[]): number | nu
 
 type PageWindow = {
   firstId: string | undefined
+  beforeSource: string | undefined
   beforeOffset: number | null
   nextLimit: number
   pageLimit: number
@@ -83,15 +87,23 @@ function nextPageWindow(
 ): PageWindow | 'failed' | null {
   const initial = copy?.messages ?? live
   const firstId = initial[0]?.id
+  const beforeSource = initial[0]?.transcriptSource
   const beforeOffset = copy ? (copy.beforeOffset ?? null) : cursor
   // A replacement and stream end can land together before the cache publishes the new window.
-  if (live.length && (live[0]?.id !== firstId || cursor !== beforeOffset)) {
+  if (
+    live.length &&
+    (live[0]?.id !== firstId ||
+      live[0]?.transcriptSource !== beforeSource ||
+      cursor !== beforeOffset)
+  ) {
     return 'failed'
   }
   // Only cursorless reads need to grow the previous request. Cursor pages fill the space left now.
   const held = beforeOffset === null ? Math.max(limit, initial.length) : initial.length
   const nextLimit = Math.min(held + PAGE, MAX_MESSAGES)
-  return nextLimit > held ? { nextLimit, pageLimit: nextLimit - held, firstId, beforeOffset } : null
+  return nextLimit > held
+    ? { nextLimit, pageLimit: nextLimit - held, firstId, beforeSource, beforeOffset }
+    : null
 }
 
 type ReadSessionPage = Pick<NativeChatTranscriptPage, 'messages'> &
@@ -431,7 +443,7 @@ export function useMobileNativeChatSession(args: {
           setHasMore(false)
           return 'end'
         }
-        const { nextLimit, pageLimit, firstId, beforeOffset } = page
+        const { nextLimit, pageLimit, firstId, beforeSource, beforeOffset } = page
         const deletionVersion = deletionVersionRef.current
         const response = await nativeChatSessionPageRead.request(
           client,
@@ -439,8 +451,9 @@ export function useMobileNativeChatSession(args: {
             agent,
             sessionId,
             limit: beforeOffset === null ? nextLimit : pageLimit,
-            capabilities: { transcriptSourceOrder: 1 },
+            capabilities: transcriptReadCapabilities(agent),
             ...(beforeOffset === null ? {} : { beforeOffset }),
+            ...(beforeSource ? { beforeSource } : {}),
             ...(transcriptPath ? { transcriptPath } : {})
           },
           { timeoutMs, budgetSpansConnect: true }
@@ -456,6 +469,7 @@ export function useMobileNativeChatSession(args: {
           (!readyRef.current && !copy) ||
           (latest !== source && latest !== publishedRef.current) ||
           current[0]?.id !== firstId ||
+          current[0]?.transcriptSource !== beforeSource ||
           (current === live ? beforeOffsetRef.current : (copy?.beforeOffset ?? null)) !==
             beforeOffset
         ) {
