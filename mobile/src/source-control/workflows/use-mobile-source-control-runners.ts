@@ -3,7 +3,7 @@ import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/pa
 import { translate } from '../../i18n/mobile-i18n'
 import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection, triggerSuccess } from '../../platform/haptics/haptics'
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
 import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
@@ -15,6 +15,7 @@ import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/ca
 import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
+import { CHECKOUT_ACTION, isBranchWork } from '../changes/branch-work'
 import type { StageableFile, StagingSide } from '../changes/staging-moves'
 import type { StagingQueueHandle } from '../changes/use-staging-queue'
 import { isMobileGitUnstageableEntry } from '../changes/mobile-git-status'
@@ -119,6 +120,9 @@ export function useMobileSourceControlRunners(params: Params) {
           return false
         }
         await loadStatus({ force: true })
+        if (mountedRef.current && isBranchWork(actionId)) {
+          triggerSuccess()
+        }
         return true
       } catch (err) {
         if (!mountedRef.current) {
@@ -295,7 +299,7 @@ export function useMobileSourceControlRunners(params: Params) {
       setShowBranchPicker(false)
       // A host can report a switch that landed with files left behind; show the branch it is on.
       await runGitWorkflow(
-        'checkout',
+        `${CHECKOUT_ACTION}${branch}`,
         async () => {
           await sendGitRequest('git.checkout', { branch })
         },
