@@ -18,7 +18,6 @@ import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-
 import { hostScreenState } from '../query/host-query-screen-state'
 import {
   deriveMobileAiVaultScopePaths,
-  isMobileAiVaultScopeResolved,
   mobileAiVaultScanScopeArgs,
   type MobileAiVaultProjectSetup
 } from './agent-history-scope-paths'
@@ -76,12 +75,6 @@ async function readAgentHistory(
   force: boolean,
   associationRevision: number
 ): Promise<AgentHistoryRead> {
-  const scopeArgs = mobileAiVaultScanScopeArgs(scope, scan.scopeFilterPaths)
-  if (!scopeArgs) {
-    throw new Error(
-      translate('worktree.hostWorkspaceListStates.loadFailed', 'Couldn’t load workspaces')
-    )
-  }
   // Gate capability before calling RPC absent on older hosts.
   const statusReply = await agentHistoryCapabilityRead.request(client)
   const status = interpretOrThrowRefusalMessage(
@@ -97,7 +90,7 @@ async function readAgentHistory(
     includeAntigravityIdeSessions: true,
     force,
     // From the query's own scope key, so rows cached under Workspace are always Workspace-only ones.
-    ...scopeArgs
+    ...mobileAiVaultScanScopeArgs(scope, scan.scopeFilterPaths)
   })
   const result = interpretOrThrowRefusalMessage(
     () => agentHistorySessionScan.interpret(reply),
@@ -198,10 +191,10 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
   const input = useMemo(() => ({ scope }), [scope])
   const host = useMemo(() => ({ hostId, client }), [hostId, client])
-  const scopeResolved = isMobileAiVaultScopeResolved(scope, liveScan.scopeFilterPaths)
-  // Scoped queries need a usable path even after the catalog request has settled.
+  // The host reads a scoped scan without paths as All, so only All runs before the worktree list names this workspace.
+  const canScan = scope === 'all' || (worktreesLoaded && liveScan.scopeFilterPaths.length > 0)
   // Not gated on the connection: the query keeps its connected-edge watcher, and a read while down fails fast.
-  const enabled = client !== null && worktreesLoaded && scopeResolved
+  const enabled = client !== null && canScan
   const result = useHostQuery(historyQuery, host, target, input, { enabled })
   const { data: read, error, isFetching, isRefetching, refetch } = result
 
@@ -220,12 +213,23 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     setScope(nextScope)
   }, [])
 
+  const reloadScope = useCallback(() => {
+    // Cached rows may cover fewer paths than the reload finds; stale ones are read again once it lands.
+    void queryClient.invalidateQueries({
+      queryKey: ['orca', hostId, HISTORY_FAMILY, target],
+      refetchType: 'none'
+    })
+    reloadWorkspaceContext()
+  }, [hostId, queryClient, reloadWorkspaceContext, target])
+
   const onRefresh = useCallback(async () => {
-    if (!client || connState !== 'connected' || !worktreesLoaded) {
+    if (!client || connState !== 'connected') {
       return
     }
-    if (!scopeResolved) {
-      reloadWorkspaceContext()
+    if (!canScan) {
+      if (worktreesLoaded) {
+        reloadScope()
+      }
       return
     }
     setRefreshing(true)
@@ -241,14 +245,14 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       setRefreshing(false)
     }
   }, [
+    canScan,
     client,
     connState,
     hostId,
     input,
     liveScan,
     queryClient,
-    reloadWorkspaceContext,
-    scopeResolved,
+    reloadScope,
     startRevision,
     target,
     worktreesLoaded
@@ -260,25 +264,16 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
         hostId,
         needsReconnect: connState !== 'connected',
         forceReconnect,
-        reload: scopeResolved ? () => void refetch() : reloadWorkspaceContext
+        reload: canScan ? () => void refetch() : reloadScope
       }),
-    [connState, forceReconnect, hostId, refetch, reloadWorkspaceContext, scopeResolved]
+    [canScan, connState, forceReconnect, hostId, refetch, reloadScope]
   )
 
-  // Until worktree.ps lands, the cached rows' own scope stands in for the live one.
-  const shownScan = !worktreesLoaded && read?.kind === 'ready' ? read : liveScan
-  const shownScopeResolved = isMobileAiVaultScopeResolved(scope, shownScan.scopeFilterPaths)
   const screenState = useMemo((): AgentHistoryScreenState => {
     if (read?.kind === 'unsupported') {
       return read
     }
-    if (worktreesLoaded && !scopeResolved) {
-      return {
-        kind: 'error',
-        message: t('worktree.hostWorkspaceListStates.loadFailed', 'Couldn’t load workspaces')
-      }
-    }
-    if (read && shownScopeResolved) {
+    if (read) {
       const sessions = read.sessions.map((session): MobileAgentHistorySession => {
         const id = session.structuredSession?.sessionId
         const note = id ? names.get(id) : undefined
@@ -292,6 +287,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
           : session
       })
       return { kind: 'ready', issues: read.issues, sessions }
+    }
+    if (worktreesLoaded && !canScan) {
+      return {
+        kind: 'error',
+        message: t('agentHistory.useAgentHistoryState.loadFailed', 'Unable to load agent threads')
+      }
     }
     switch (hostScreenState({ data: read, error, isFetching }, connState)) {
       case 'empty-error':
@@ -314,17 +315,10 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       case 'empty-loading':
         return { kind: 'loading' }
     }
-  }, [
-    read,
-    names,
-    error,
-    isFetching,
-    connState,
-    scopeResolved,
-    shownScopeResolved,
-    t,
-    worktreesLoaded
-  ])
+  }, [read, names, error, isFetching, connState, canScan, worktreesLoaded, t])
+
+  // Until worktree.ps names this workspace, the cached rows' own scope stands in for the live one.
+  const shownScan = !(worktreesLoaded && canScan) && read?.kind === 'ready' ? read : liveScan
 
   return {
     connState,
