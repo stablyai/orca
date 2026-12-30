@@ -66,17 +66,16 @@ export class ChatAgentWatchdog {
   }
 
   /** A send reads the pane: a shell in front records the exit now, an agent back (a manual restart) ends a cached
-   *  exit verdict, and an unreadable pane keeps it, or a Ctrl+Z's hold (its shell takes the typing). */
+   *  exit verdict, and an unreadable pane keeps it, or a Ctrl+Z's hold (its shell takes the typing). A shell in front
+   *  is never typed into, with or without a record (an agent that exited before the first heartbeat saw it). */
   async confirmGone(pane: ChatAgentWatchdogPane): Promise<boolean> {
     const gone = this.isAgentGone(pane.paneKey) || this.finishes.isSuspended(pane.ptyId)
-    if (!gone && this.records.get(pane.paneKey)?.seenPtyId !== pane.ptyId) {
-      return false
-    }
+    const seen = this.records.get(pane.paneKey)?.seenPtyId === pane.ptyId
     const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
     if (foreground === 'agent' && !this.restartsInFlight.has(pane.paneKey)) {
       this.noteRunning(pane, this.records.get(pane.paneKey))
     }
-    if (!gone && foreground === 'shell') {
+    if (!gone && seen && foreground === 'shell') {
       await this.recordExit(pane, null)
     }
     return foreground === 'shell' || (gone && foreground === 'unknown')
