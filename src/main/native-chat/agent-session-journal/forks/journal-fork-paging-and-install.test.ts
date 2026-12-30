@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { discardChatFile, packChat } from './chat-move-file'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -407,4 +408,146 @@ it('SqlAgentSessionJournal persists the right physical epoch across fork install
   if (replacedHistory.result.ok) {
     expect(replacedHistory.result.page.items.length).toBe(0)
   }
+})
+
+it('packs the whole visible history with its failed sends and links to kept rows', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'move-source-'))
+  roots.push(root)
+  const sessionId = 'chat-move-source'
+  const sourceStore = await openTestAgentSessionRecordStore(root)
+  await createLiveRecord(sourceStore, sessionId, '2')
+  const identity = {
+    sessionId,
+    workspaceId: WORKSPACE_ID,
+    hostId: 'local',
+    agent: 'claude' as const,
+    providerHandle: null
+  }
+  const source = await SqlAgentSessionJournal.open({
+    database: await openTestAgentSessionDatabase(root),
+    identity
+  })
+  const { epoch } = source.physicalCursor()
+  await source.close()
+  await closeTestAgentSessionRecordStores()
+  const goal = {
+    objective: 'Ship',
+    status: 'active',
+    tokenBudget: null,
+    tokensUsed: 1,
+    timeUsedSeconds: 2,
+    createdAt: BASE_TIME,
+    updatedAt: BASE_TIME
+  }
+  const echo = 'claude:source-session:echo'
+  const stopped = {
+    kind: 'turn',
+    turnId: 'tip',
+    state: 'interrupted',
+    outcome: 'interrupted',
+    userItemId: echo
+  }
+  const visible: [string, Record<string, unknown>][] = [
+    ['orca:failed', textMessage('not sent\u2028or delivered\u2029')],
+    ['orca:uncertain', textMessage('maybe sent')],
+    ['legacy:claude:old:continued-outside%3Atip', { kind: 'status', text: 'Continued elsewhere' }],
+    ['orca:goal', { kind: 'status', text: 'Ship', threadGoal: { state: 'set', goal } }],
+    [
+      'orca:huge',
+      {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'tool-result', callId: 'output', output: 'x'.repeat(3500000) }]
+      }
+    ],
+    ['orca:late', { ...stopped, turnId: 'late', userItemId: 'orca:old' }],
+    ['orca:asked', textMessage('asked')],
+    ['orca:tip', stopped]
+  ]
+  const { db } = openJournalDomainDatabase(journalDomainDatabasePath(root))
+  try {
+    const rows: [string, Record<string, unknown>][] = [
+      ['orca:old', textMessage('before')],
+      ['orca:clear', { kind: 'status', text: 'Cleared' }],
+      ['orca:fork', { kind: 'status', text: 'Forked from', forkedFrom: { sessionId: 'original' } }],
+      ...visible
+    ]
+    for (const [i, [itemId, body]] of rows.entries()) {
+      const item = {
+        itemId,
+        body,
+        sequence: i + 1,
+        revision: 1,
+        observedAt: BASE_TIME,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+      db.prepare(`INSERT INTO journal_items(session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,hidden,context_clear,kind,message_role,payload_json,placement_json)
+ VALUES(?,?,?,?,1,?,0,1,0,?,?,?,?,?)`).run(
+        sessionId,
+        epoch,
+        itemId,
+        i + 1,
+        i + 1,
+        Number(i === 1),
+        String(body.kind),
+        body.role ? String(body.role) : null,
+        JSON.stringify(item),
+        JSON.stringify({ itemId, observedAt: BASE_TIME })
+      )
+    }
+    for (const [i, [id, state]] of [
+      ['failed', 'rejected'],
+      ['uncertain', 'unknown']
+    ].entries()) {
+      const send = {
+        clientMessageId: id,
+        dispatchState: state,
+        fence: 1,
+        payloadFingerprint: id,
+        providerItemId: null,
+        reason: 'offline',
+        submittedAt: BASE_TIME,
+        resolvedAt: BASE_TIME,
+        recovered: true
+      }
+      db.prepare(`INSERT INTO journal_submission_attempts(session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,submitted_at,fingerprint,dispatch_state,payload_json)
+ VALUES(?,?,?, ?,0,1,?,?,?,?,?,?)`).run(
+        sessionId,
+        epoch,
+        id,
+        i + 4,
+        `orca:${id}`,
+        i + 1,
+        BASE_TIME,
+        id,
+        state,
+        JSON.stringify(send)
+      )
+    }
+    db.prepare(
+      'INSERT INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id) VALUES(?,?,?,?)'
+    ).run(sessionId, epoch, echo, 'orca:asked')
+    db.prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?').run(
+      rows.length,
+      sessionId
+    )
+  } finally {
+    db.close()
+  }
+  const src = await openTestAgentSessionDatabase(root)
+  const { file, cleared } = await packChat(src, sessionId, 'machine')
+  expect(cleared).toBe(true)
+  const text = await readFile(join(root, 'chat-moves', `out-${file.id}`), 'utf8')
+  const [header, ...lines] = text.trimEnd().split('\n')
+  const rows = lines.map((line) => JSON.parse(line))
+  goal.status = 'paused'
+  stopped.userItemId = 'orca:asked'
+  expect(JSON.parse(header!)).toEqual({ version: 1, sessionId, installationId: 'machine' })
+  expect(rows.pop()).toEqual({ rows: visible.length })
+  expect(rows.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
+  expect(rows.map(({ submission }) => submission?.dispatchState).filter(Boolean)).toEqual([
+    'rejected',
+    'unknown'
+  ])
+  await discardChatFile(root, file)
 })
