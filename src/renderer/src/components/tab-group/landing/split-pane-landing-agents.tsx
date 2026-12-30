@@ -7,6 +7,7 @@ import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
+import { canConnectSshStatus } from '@/ssh/ssh-connection-recoverability'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
@@ -160,10 +161,16 @@ export function LandingAgentResults({
   const t = useTranslate()
   const detectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
   const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget)
-  // An offline host is not asked again after a failed check, so the menu rows would stay loading.
+  // An offline host is not asked again, so the menu rows would stay loading; a failed SSH reconnect also clears the outcome.
   const inventoryFailed = useAppStateValue((state) => {
     const inventory = detectionTarget && readAgentInventoryForTarget(state, detectionTarget)
-    return inventory?.ids === null && inventory.state === 'failed'
+    const sshStatus =
+      detectionTarget?.kind === 'ssh'
+        ? state.sshConnectionStates.get(detectionTarget.connectionId)?.status
+        : undefined
+    return (
+      inventory?.ids === null && (inventory.state === 'failed' || canConnectSshStatus(sshStatus))
+    )
   })
   const runLaunch = useTabAgentMenuLaunch({
     worktreeId,
