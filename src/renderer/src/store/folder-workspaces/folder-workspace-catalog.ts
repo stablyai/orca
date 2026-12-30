@@ -10,6 +10,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { listOwnProjectGroups } from '#shared/folder-workspaces/folder-project-group-lookup'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { catalogOwnsHost } from '../project-groups/project-group-owner-routing'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
@@ -86,11 +87,7 @@ function createFolderWorkspaceHostResolver(
 export function createLocalFolderWorkspaceHostResolver(
   projectGroups: readonly ProjectGroup[]
 ): (workspace: FolderWorkspace) => ExecutionHostId {
-  return createFolderWorkspaceHostResolver(
-    projectGroups.filter((group) =>
-      catalogOwnsHost(LOCAL_EXECUTION_HOST_ID, getRepoExecutionHostId(group))
-    )
-  )
+  return createFolderWorkspaceHostResolver(listOwnProjectGroups(projectGroups))
 }
 
 function getFolderWorkspaceHostIdentity(

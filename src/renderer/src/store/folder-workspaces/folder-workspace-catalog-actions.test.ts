@@ -308,6 +308,13 @@ it("keeps this app's folders local when only a paired copy of its data lists the
       ['bot-home', 'local'],
       ['bot-home', 'runtime:env-remote']
     ])
+    // The sidebar and the Dock number list only the copy's folder under the copy's group.
+    const { folderWorkspaces, projectGroups } = useAppStore.getState()
+    expect(
+      getRenderableFolderWorkspaces(folderWorkspaces, projectGroups).map(
+        ({ folderWorkspace }) => folderWorkspace.executionHostId
+      )
+    ).toEqual(['runtime:env-remote'])
   } finally {
     window.api = origApi
   }
