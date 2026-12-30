@@ -114,9 +114,14 @@ function getGitCloneFailureLine(
 function findSshFailureLine(scrubbedStderr: string): string | null {
   const before = scrubbedStderr.slice(0, scrubbedStderr.lastIndexOf(REMOTE_READ_FAILURE_LINE))
   const cause = findRemoteReadFailureCause(before)
-  // Only then: a ProxyCommand may fail on one host and get through on the next.
-  return cause !== null && SSH_CONNECTION_LOST_LINE.test(cause)
-    ? (before.match(SSH_CONNECT_FAILURE_LINE)?.at(-1) ?? cause)
+  const connectFailure = before.match(SSH_CONNECT_FAILURE_LINE)?.at(-1)
+  if (cause === null || connectFailure === undefined) {
+    return cause
+  }
+  // A ProxyCommand may try several hosts; the last one it tried decides.
+  return SSH_CONNECTION_LOST_LINE.test(cause) ||
+    before.lastIndexOf(connectFailure) > before.lastIndexOf(cause)
+    ? connectFailure
     : cause
 }
 
