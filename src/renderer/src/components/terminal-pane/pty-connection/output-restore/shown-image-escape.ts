@@ -101,9 +101,17 @@ export class ShownImageEscape {
     )
   }
 
-  /** The string whose end an answer cut in half. While an image paints, the terminal ignores clipboard writes. */
-  get stringToWriteAfterPaint(): string {
-    return this.image?.string ?? ''
+  /**
+   * Once: what to write for a string whose end an answer cut in half. It follows all signals behind the image, and
+   * the terminal ignores clipboard writes while an image paints.
+   */
+  takeCutString(): string {
+    const string = this.image?.string
+    if (!this.image || !string) {
+      return ''
+    }
+    this.image.string = ''
+    return `${LEAVE_SEQUENCE}${string}`
   }
 
   /** Whether the image ends at `seq` in the first half of a string's end, and does not tell the string. */
