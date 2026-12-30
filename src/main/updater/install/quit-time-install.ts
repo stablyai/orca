@@ -10,7 +10,7 @@ import type { UpdateFeed } from '../releases/update-feed'
 /** Whether a download installs when Orca quits normally, or waits for a restart someone asked for. */
 export class QuitTimeInstall {
   private supported = false
-  private lastDownload: 'none' | 'accepted' | 'rejected' = 'none'
+  private hasAcceptedDownload = false
   private requiredDownloadVersion: string | undefined
   private isMacStagingHeldForTeam = false
 
@@ -45,7 +45,16 @@ export class QuitTimeInstall {
     if (feed.loadedUpdater && this.supported) {
       this.isMacStagingHeldForTeam = teamRules.defersMacStaging()
       feed.loadedUpdater.autoInstallOnAppQuit =
-        this.lastDownload !== 'rejected' && !required && !this.isMacStagingHeldForTeam
+        this.hasAcceptedDownload && !required && !this.isMacStagingHeldForTeam
+    }
+  }
+
+  beginDownload(): void {
+    // A replacement can clear the previous installer even if it never finishes.
+    this.hasAcceptedDownload = false
+    const updater = this.updater.feed.loadedUpdater
+    if (updater) {
+      updater.autoInstallOnAppQuit = false
     }
   }
 
@@ -53,7 +62,7 @@ export class QuitTimeInstall {
     const { feed, teamRules } = this.updater
     // Cache validation can finish after cancellation. MacUpdater reads this flag before staging.
     const accepted = !obsolete && !teamRules.hold(version)
-    this.lastDownload = accepted ? 'accepted' : 'rejected'
+    this.hasAcceptedDownload = accepted
     this.isMacStagingHeldForTeam ||= teamRules.defersMacStaging()
     if (feed.loadedUpdater) {
       feed.loadedUpdater.autoInstallOnAppQuit =
@@ -72,7 +81,7 @@ export class QuitTimeInstall {
     if (feed.loadedUpdater && this.supported) {
       const version = status.pendingInstallVersion()
       feed.loadedUpdater.autoInstallOnAppQuit =
-        this.lastDownload !== 'rejected' &&
+        this.hasAcceptedDownload &&
         !this.isMacStagingDeferred() &&
         !teamRules.defersMacStaging() &&
         this.requiredDownloadVersion !== version &&
@@ -85,7 +94,7 @@ export class QuitTimeInstall {
   async recordInstallOnQuit(): Promise<void> {
     const installsOnQuit =
       this.supported &&
-      this.lastDownload === 'accepted' &&
+      this.hasAcceptedDownload &&
       this.updater.feed.loadedUpdater?.autoInstallOnAppQuit === true
     // Squirrel installs what it staged, whatever electron-updater's flag says by now.
     if (!installsOnQuit && !isMacInstallerReady()) {

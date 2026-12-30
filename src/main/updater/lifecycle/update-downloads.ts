@@ -29,6 +29,7 @@ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 export class UpdateDownloads {
   private downloadId = 0
   private token: CancellationToken | null = null
+  private queuedDownload: { offer: UpdateStatus; automatic: boolean } | null = null
 
   constructor(
     private readonly updater: {
@@ -201,6 +202,11 @@ export class UpdateDownloads {
     if (!canStart) {
       return
     }
+    // A policy change can replace the offer before electron-updater releases its shared promise.
+    if (this.token) {
+      this.queuedDownload = { offer: status.current, automatic }
+      return
+    }
     const version =
       status.current.state === 'available' ? status.current.version : available.version
     if (!version || teamRules.hold(version)) {
@@ -235,6 +241,7 @@ export class UpdateDownloads {
     }
     macStaging.finish()
     available.beginDownload(version, automatic)
+    quitTimeInstall.beginDownload()
     const localBuildDownload = feed.source === 'local'
     beginMacUpdateDownload()
     const changelog = status.current.state === 'available' ? status.current.changelog : null
@@ -263,25 +270,30 @@ export class UpdateDownloads {
           }
         }
       } finally {
-        if (this.token === token) {
-          this.token = null
-          // Wait for electron-updater to release its shared promise before offering a retry.
-          if (
-            token.cancelled &&
-            status.current.state === 'downloading' &&
-            macStaging.version === null
-          ) {
-            // Recheck team policy without restarting an optional automatic download.
-            this.publishOffer(
-              {
-                state: 'available',
-                version,
-                changelog,
-                releaseUrl: available.releaseUrl ?? undefined
-              },
-              { eligible: false, backgroundCheck: false }
-            )
+        this.token = null
+        const queued = this.queuedDownload
+        this.queuedDownload = null
+        if (queued?.offer === status.current) {
+          if (queued.automatic) {
+            this.downloadOfferAutomatically()
+          } else {
+            this.download()
           }
+        } else if (
+          token.cancelled &&
+          status.current.state === 'downloading' &&
+          macStaging.version === null
+        ) {
+          // Recheck team policy without restarting an optional automatic download.
+          this.publishOffer(
+            {
+              state: 'available',
+              version,
+              changelog,
+              releaseUrl: available.releaseUrl ?? undefined
+            },
+            { eligible: false, backgroundCheck: false }
+          )
         }
       }
     }
