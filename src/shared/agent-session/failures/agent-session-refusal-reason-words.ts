@@ -15,7 +15,7 @@ import type { AgentSessionWireRefusalCode } from './agent-session-wire-refusals'
 import type { AgentSessionWriteKind, AgentSessionWriteRefusal } from './agent-session-write-failure'
 
 /** What the person can do about a refusal with this reason. */
-export type AgentSessionRefusalAction =
+type AgentSessionRefusalAction =
   /** Use the control that sent the write again. */
   | 'retry'
   /** Wait for what the notice names; its step says what. */
@@ -31,7 +31,7 @@ export type AgentSessionRefusalAction =
   /** Orca's own state or fault; nothing the person does gets past it. */
   | 'hostFinding'
 
-export type AgentSessionRefusalReasonWords =
+type AgentSessionRefusalReasonWords =
   /** The code's own words are the honest ones for this reason. */
   | { words: 'code'; action: AgentSessionRefusalAction }
   /** What stopped the write, and the step past it where the person has one to take. */

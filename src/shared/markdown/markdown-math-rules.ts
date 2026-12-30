@@ -19,7 +19,7 @@ export function isDisplayMathOpener(opener: string): boolean {
 }
 
 /** TeX delimiter whitespace: ASCII space, tab and line endings; the end of the text counts too. */
-export function isMathDelimiterSpace(char: string | undefined): boolean {
+function isMathDelimiterSpace(char: string | undefined): boolean {
   return char === undefined || /^[ \t\r\n]$/.test(char)
 }
 

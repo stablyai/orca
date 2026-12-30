@@ -15,7 +15,8 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { RowPullRequest } from '../worktree/row-presentation/RowPullRequest'
 import type { AgentListSection } from './agent-list-model'
-import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
+import { agentRowShownAt, rowNeedsYou, type AgentListRow } from './agent-list-rows'
+import { useSnoozeTime } from './threads/use-snooze-time'
 import { agentRowSlotWord, type AgentRowSlot } from './agent-row-slot'
 import { useAgentAge } from './presentation/AgentRelativeTime'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
@@ -50,14 +51,11 @@ export function MobileAgentSimpleRowContent(props: {
           onToggle: props.onToggleWorkers
         }
   const { agent } = row.entry
-  const word = props.slot ? agentRowSlotWord(props.slot, t, colors) : null
-  const age = useAgentAge(word || props.slot === 'working' ? 0 : row.timeAt)
   // The age or word sits under the mark, so the right edge scans for recency.
-  const slot = word ? (
-    <Text style={[styles.age, styles.word, { color: word.color }]}>{word.text}</Text>
-  ) : age ? (
-    <Text style={styles.age}>{age}</Text>
-  ) : null
+  const slot =
+    props.slot === 'working' || row.timeAt <= 0 ? null : (
+      <SimpleRowSlot row={row} slot={props.slot} />
+    )
   const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
@@ -87,7 +85,9 @@ export function MobileAgentSimpleRowContent(props: {
       style={[
         styles.title,
         pullRequest ? styles.titleBeforePr : styles.titleAlone,
-        (row.unread === true || rowNeedsYou(row)) && styles.titleUnread
+        row.place !== 'open'
+          ? styles.titleAside
+          : (row.unread === true || rowNeedsYou(row) || props.slot === 'woke') && styles.titleUnread
       ]}
       numberOfLines={1}
     >
@@ -97,7 +97,9 @@ export function MobileAgentSimpleRowContent(props: {
   const title = pullRequest ? (
     <View style={styles.named}>
       {name}
-      <RowPullRequest {...pullRequest} />
+      <View style={row.place === 'done' && styles.donePr}>
+        <RowPullRequest {...pullRequest} />
+      </View>
     </View>
   ) : (
     name
@@ -166,6 +168,21 @@ export function MobileAgentSimpleRowContent(props: {
   )
 }
 
+/** One word, when a snooze ends, or how long ago; Feed's rows always say how long ago. */
+function SimpleRowSlot({ row, slot }: { row: AgentListRow; slot?: AgentRowSlot }) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const word = slot ? agentRowSlotWord(slot, t, colors) : null
+  const until = useSnoozeTime(slot === 'until' ? row.thread?.until : undefined)
+  const age = useAgentAge(word || until ? 0 : slot ? agentRowShownAt(row) : row.timeAt)
+  return word ? (
+    <Text style={[styles.age, styles.word, { color: word.color }]}>{word.text}</Text>
+  ) : (
+    <Text style={[styles.age, until ? styles.until : null]}>{until || age}</Text>
+  )
+}
+
 const WORKERS_HIT_SLOP = { top: 6, bottom: 8, left: 0, right: 24 } as const
 
 const stylesSheet = themedStyleSheet((colors) => ({
@@ -187,6 +204,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   titleUnread: { fontWeight: '500' },
+  titleAside: { color: colors.textSecondary },
   // The number follows the name, which gives way to it.
   named: {
     flex: 1,
@@ -212,6 +230,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted
   },
   word: { fontWeight: '500' },
+  until: { color: colors.textSecondary },
+  donePr: { flexShrink: 0, opacity: 0.7 },
   workers: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -227,7 +247,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
 /** 'chat' when another shown row has the same workspace, whose name then tells neither apart. */
 export type FeedRowLead = 'workspace' | 'chat'
 
-export type SimpleSessionLines = {
+type SimpleSessionLines = {
   title: string
   /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
   chatTitle: boolean

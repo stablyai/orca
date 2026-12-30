@@ -59,6 +59,7 @@ import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { createBackendStatusBarVisibility } from './backend-limits-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
@@ -161,6 +162,8 @@ export async function startDesktopBackendRuntimeHost(args: {
     )
   )
   registerCleanup(() => terminalIpcHost.dispose())
+  const statusBarVisibility = createBackendStatusBarVisibility()
+  registerCleanup(() => statusBarVisibility.dispose())
   registerCleanup(async () => {
     const closing = closeObservability()
     closeObservability = () => Promise.resolve()
@@ -208,6 +211,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       ...(config.agentHookEndpointNamespace
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
+      statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
       startDesktopSsh: (runtime, store) =>
         startBackendSsh({
@@ -298,6 +302,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     callHost,
     notifyHost,
     setWindowSurface: (surface) => terminalIpcHost.setWindowSurface(surface),
+    applyStatusBarVisibility: statusBarVisibility.apply,
     registerCleanup,
     telemetry: backendTelemetry,
     awaitAfterProfileSave

@@ -16,7 +16,7 @@ export type NativeChatFoldUnit = {
   orphans: readonly NativeChatOrphanOrigin[]
 }
 
-export type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
+type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
 
 /** The first `settled` rows are one unchanged group, so only the rows after them are placed. */
 export function groupNativeChatFoldUnitMembers(

@@ -21,11 +21,11 @@ import {
 } from './worktree-create-idempotency-policy'
 
 // Older hosts strip clientMutationId; never replay ambiguous creates without advertised idempotency.
-export const MOBILE_WORKTREE_CREATE_IDEMPOTENCY_CAPABILITY = 'worktree.create-idempotency.v1'
+const MOBILE_WORKTREE_CREATE_IDEMPOTENCY_CAPABILITY = 'worktree.create-idempotency.v1'
 
 const STATUS_CUTOVER_MAX_RETRIES = 5
 
-export type NewWorktreeRuntimeCapabilities = {
+type NewWorktreeRuntimeCapabilities = {
   taskFoldersSupported: boolean
   hostCapabilities: readonly string[] | undefined
   savedModelLists: boolean
