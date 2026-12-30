@@ -257,8 +257,6 @@ export function accountHoldVerdict({
 
 export function accountHoldReadiness({
   hold,
-  movedAt,
-  originalReset,
   record,
   scope,
   now,
@@ -266,8 +264,6 @@ export function accountHoldReadiness({
   movedFree
 }: {
   hold: UsageLimitAccountVerdict
-  movedAt: number | undefined
-  originalReset: number
   record: UsageLimitAccountHold | undefined
   scope: UsageLimitAccountScope | undefined
   now: number
@@ -275,21 +271,8 @@ export function accountHoldReadiness({
   movedFree: boolean
 }) {
   if (hold.awaitingRoom || hold.unknownReset) {
-    if (hold.unknownReset && scope?.account) {
-      // Keeping a distant reset scheduled must not extend periodic usage requests.
-      const extended =
-        movedAt !== undefined &&
-        Math.min(now, originalReset) - movedAt > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
-      if (!extended) {
-        scope.account.refresh(UNKNOWN_RESET_ASK_MS)
-      } else if (
-        now >= originalReset &&
-        record &&
-        record.refreshedFor !== originalReset &&
-        scope.account.refresh(UNKNOWN_RESET_ASK_MS)
-      ) {
-        record.refreshedFor = originalReset
-      }
+    if (hold.unknownReset) {
+      scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
     }
     return 'reading_unknown_reset'
   }

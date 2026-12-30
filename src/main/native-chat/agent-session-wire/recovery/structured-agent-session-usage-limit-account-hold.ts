@@ -347,8 +347,6 @@ export class UsageLimitAccountHolds {
   ) {
     return accountHoldReadiness({
       hold: this.verdict(id, cut, now),
-      movedAt: this.isSwitchedMove(id, cut) ? this.movedSince.get(id)?.at : undefined,
-      originalReset: cut.resetsAt,
       record: this.holds.get(id),
       scope: this.scopes.get(id),
       now,
