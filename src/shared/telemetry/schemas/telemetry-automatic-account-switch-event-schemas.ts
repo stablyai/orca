@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { NATIVE_CHAT_AGENTS } from '../../agent-launch/permissions/agent-chat-permission-support'
+import type { UsageRateLimitFailureKind } from '../../agent-usage/rate-limits/rate-limit-types'
 import { launchSourceSchema } from './telemetry-property-schemas'
 
 // Closed enums and bucketed durations only: never include account emails, ids, display names,
@@ -354,6 +355,26 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
+const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
+  'ok',
+  'missing-credentials',
+  'stale-token',
+  'refreshable-credentials-without-token',
+  'delegated-refresh-required',
+  'deferred-by-live-session',
+  'keychain-unavailable',
+  'missing-scope',
+  'no-subscription',
+  'network',
+  'server',
+  'parse',
+  'rate-limited',
+  'cli-unavailable',
+  'usage-unavailable',
+  'usage-not-reported',
+  'unknown'
+] as const satisfies readonly ('ok' | UsageRateLimitFailureKind)[]
+
 export const automaticAccountSwitchEventSchemas = {
   automatic_account_switch_attempt: lazyZodSchema(() =>
     z.union([
@@ -380,6 +401,19 @@ export const automaticAccountSwitchEventSchemas = {
       })
       .strict()
   ),
+  claude_login_save_on_close: lazyZodSchema(() =>
+    z.strictObject({
+      outcome: z.enum(['saved', 'gave_up', 'exited', 'limit', 'unverified']),
+      wait: z.enum(['<1s', '1-10s', '10-30s', '30s+']),
+      moment: z.enum(['starting', 'renewing'])
+    })
+  ),
   account_sign_in_result: accountSignInResultSchema,
-  codex_restart_result: codexRestartResultSchema
+  codex_restart_result: codexRestartResultSchema,
+  antigravity_unreadable_usage_result: lazyZodSchema(() =>
+    z.strictObject({
+      runtime: z.enum(['host', 'wsl']),
+      outcome: z.enum(ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES)
+    })
+  )
 } as const
