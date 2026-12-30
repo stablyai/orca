@@ -346,22 +346,24 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       ? this.closeForMoveOnWindows(id, observeClose)
       : this.teardown.close(id, observeClose)
 
-  /** A command can outlive its terminal here, and a shared server then stops listing it: only a chat
-   *  that ran none before the interrupt is known to leave none behind. */
+  /** A command can outlive its terminal here, and a shared server then stops listing it. An interrupted
+   *  turn may also have started one Codex never reported, so only a chat at rest leaves none behind. */
   private async closeForMoveOnWindows(id: string, observeClose?: AgentSessionCloseObserver) {
     const session = this.sessions.get(id)
     const lease = session?.connection
     if (!session || !(lease instanceof CodexSharedServerLease)) {
       return this.teardown.close(id, observeClose)
     }
-    const running = () => session.backgroundTasks.relayOpenWork(false).command.length > 0
     const threads = [...lease.threads].filter((thread) => lease.liveThreads.has(thread))
     const lists = await mapSettledWithConcurrency(threads, 8, (thread) =>
       listCodexThreadBackgroundTerminals(lease, thread, this.deps.requestTimeoutMs)
     )
+    const work = session.backgroundTasks.relayOpenWork(!!session.activeTurnIds?.size)
     const quiet =
       threads.includes(session.threadId) &&
-      !running() &&
+      !session.dispatchPending &&
+      !work.turn.length &&
+      !work.command.length &&
       lists.every((list) => list.status === 'fulfilled' && list.value?.length === 0)
     return this.teardown.close(id, (evidence) =>
       observeClose?.(quiet ? evidence : { ...evidence, workload: 'unverifiable' })
