@@ -127,6 +127,7 @@ export function MountedBottomDrawer({
     progress,
     fade,
     sheetHeight,
+    lift: keyboardOffset,
     screenHeight: stageHeight
   })
   const fillHeight = fillAvailable
