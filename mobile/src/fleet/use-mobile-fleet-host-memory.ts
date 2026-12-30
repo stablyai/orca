@@ -3,10 +3,10 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { useNow } from '../hooks/use-now'
-import type { WorktreeMemory } from '../../../src/shared/diagnostics/process-stats-types'
-import { parseMemorySnapshotWorktrees } from '../../../src/shared/diagnostics/memory-snapshot-worktrees-parse'
+import type { WorktreeMemory } from '#shared/diagnostics/process-stats-types'
+import { parseMemorySnapshotWorktrees } from '#shared/diagnostics/memory-snapshot-worktrees-parse'
 import { fleetHostMemoryRead, hostOwnMemoryRead } from './fleet-operations'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Light: a person is looking; useNow stops it while the app or the screen is hidden.
 const HOST_MEMORY_REFRESH_MS = 30_000

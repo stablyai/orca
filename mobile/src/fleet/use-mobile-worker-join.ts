@@ -7,9 +7,9 @@ import type {
   JoinablePoolInput,
   JoinedWorker,
   WorkerJoinLinkCreateResult
-} from '../../../src/shared/orchestration/worker-join/worker-join-contract'
-import { workerJoinFailureText } from '../../../src/shared/orchestration/fleet-dashboard/worker-join-display'
-import type { FleetTranslate } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/worker-join/worker-join-contract'
+import { workerJoinFailureText } from '#shared/orchestration/fleet-dashboard/worker-join-display'
+import type { FleetTranslate } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
   joinablePoolCreate,
   joinablePoolDelete,
@@ -31,7 +31,7 @@ import {
   readInstallCommand,
   readWorkerImageStatus
 } from './worker-join-readers'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const ON_DEMAND_REFRESH_MS = 10_000
 

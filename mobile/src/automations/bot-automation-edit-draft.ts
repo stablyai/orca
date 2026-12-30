@@ -8,7 +8,7 @@ import {
   isSameBotTarget,
   trimmedBotTarget
 } from '../../../src/shared/automations/bot-automation-target-edit'
-import type { AutomationRunsOn } from '../../../src/shared/automations/automation-runs-on'
+import type { AutomationRunsOn } from '#shared/automations/automation-runs-on'
 import type { MobileAutomation } from './automation-reply-schema'
 
 export type BotAutomationDraft = {

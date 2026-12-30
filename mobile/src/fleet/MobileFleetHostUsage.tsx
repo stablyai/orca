@@ -5,11 +5,11 @@ import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { formatBytes } from '../../../src/shared/text/format-bytes'
-import type { ResourceSortOption } from '../../../src/shared/diagnostics/resource-row-order'
+import { formatBytes } from '#shared/text/format-bytes'
+import type { ResourceSortOption } from '#shared/diagnostics/resource-row-order'
 import { layout, spacing } from '../theme/mobile-theme'
 import type { FleetHostMemoryState } from './use-mobile-fleet-host-memory'
-import type { WorktreeMemory } from '../../../src/shared/diagnostics/process-stats-types'
+import type { WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import {
   fleetUsageTotal,
   groupFleetUsage,

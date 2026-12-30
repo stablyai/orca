@@ -9,7 +9,7 @@ import {
   runsOnChoiceOf,
   type AutomationRunsOn,
   type RunsOnChoice
-} from '../../../src/shared/automations/automation-runs-on'
+} from '#shared/automations/automation-runs-on'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { ChoiceRows } from '../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'

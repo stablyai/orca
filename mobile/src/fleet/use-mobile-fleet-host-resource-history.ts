@@ -5,9 +5,9 @@ import { useNow } from '../hooks/use-now'
 import {
   FLEET_HOST_SAMPLE_EVERY_MS,
   type FleetHostResourceHistory
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import { fleetHostResourceHistoryRead } from './fleet-operations'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const num = z.number().nullable()
 const Shape = z

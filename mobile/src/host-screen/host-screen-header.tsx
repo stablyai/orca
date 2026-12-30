@@ -38,7 +38,7 @@ import type { HostScreenController } from './use-host-screen-controller'
 import { HostSharedLinksSheet } from './host-shared-links-sheet'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
-import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useHostFleetTitlePress } from './use-host-fleet-title-press'
 

@@ -8,31 +8,31 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type {
   FleetHost,
   FleetSnapshot
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   fleetCoordinatorLabel,
   fleetHostStateLabel,
   fleetPoolManagerState,
   type FleetTranslate
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
   fleetGroupLoad,
   fleetHostName,
   groupFleetWorkers,
   type FleetWorkerEntry,
   type FleetWorkerGroup
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-groups'
-import { fleetHostResourceSample } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-worker-groups'
+import { fleetHostResourceSample } from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import {
   fleetAgentsSummary,
   type FleetHostAgents
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-agents'
-import type { FleetHistory } from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-agents'
+import type { FleetHistory } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import {
   isFleetHostExpanded,
   setFleetHostExpanded
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
-import type { JoinedWorker } from '../../../src/shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
+import type { JoinedWorker } from '#shared/orchestration/worker-join/worker-join-contract'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import type { WorkerJoinSheets } from './worker-join-sheet-state'
 import { fleetStateColor } from './fleet-state-color'

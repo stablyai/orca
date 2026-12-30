@@ -15,7 +15,7 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
-import type { FleetHost } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   JOIN_LINK_TTL_CHOICES_SECONDS,
   WORKER_JOIN_COMMAND,
@@ -25,7 +25,7 @@ import {
   joinLinkUsesLabel,
   joinablePoolDetailsText,
   maskWorkerJoinLink
-} from '../../../src/shared/orchestration/fleet-dashboard/worker-join-display'
+} from '#shared/orchestration/fleet-dashboard/worker-join-display'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import type { MobileWorkerJoin } from './use-mobile-worker-join'
 import type { WorkerJoinSheets } from './worker-join-sheet-state'

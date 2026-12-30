@@ -11,11 +11,11 @@ import {
   fleetAgentRows,
   fleetAgentStates,
   type FleetHostAgents
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-agents'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-agents'
 import {
   isFleetHostExpanded,
   setFleetHostExpanded
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
+} from '#shared/orchestration/fleet-dashboard/fleet-expanded-hosts'
 
 /** A host as one row (name, version, agent counts, CPU/RAM) that opens to its overview; its agents,
  *  busy first, sit behind their own "Agents (n)" row. Both start collapsed and stay open while the

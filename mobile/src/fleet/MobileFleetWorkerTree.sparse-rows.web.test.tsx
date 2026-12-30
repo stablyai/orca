@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import type { FleetSnapshot } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetSnapshot } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import { MobileFleetWorkerTree } from './MobileFleetWorkerTree'
 

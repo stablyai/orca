@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { History, Trash2 } from 'lucide-react-native'
-import { parseExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { ActionSheetModal, type ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { MobileRemoveHostSheet } from '../fleet/MobileRemoveHostSheet'
 import { MobileHostBotHistorySheet } from './MobileHostBotHistorySheet'

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import type { HostBotCopyHost } from '../../../src/shared/bots/host-bot-copy'
+import type { HostBotCopyHost } from '#shared/bots/host-bot-copy'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 

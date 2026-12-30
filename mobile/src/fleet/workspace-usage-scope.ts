@@ -1,9 +1,9 @@
-import type { FleetHost } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   fleetHostResourceSample,
   type FleetHostResourceSample,
   type SampledFleetHost
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import type { HostMemoryRead } from './use-mobile-fleet-host-memory'
 
 /** Every paired computer and the hosts its Fleet lists, or one paired computer on its own. */

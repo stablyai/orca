@@ -1,5 +1,5 @@
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
-import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import type { HostScreenController } from './use-host-screen-controller'
 
 /** Tapping the host's name opens its Fleet on the Hosts tab; undefined (no tap) while the host

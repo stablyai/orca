@@ -2,13 +2,13 @@
 // (any fleet host, this computer, a host by name, or a pool's new pod) and on which agent.
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
-import type { WorkerStartPlaces } from '../../../../../../src/shared/orchestration/fleet-dashboard/worker-move-targets'
+import type { WorkerStartPlaces } from '#shared/orchestration/fleet-dashboard/worker-move-targets'
 import {
   pickWorkerStartAgent,
   pickWorkerStartChoice,
   workerAgentLabel,
   workerStartChoices
-} from '../../../../../../src/shared/orchestration/fleet-dashboard/worker-start-choices'
+} from '#shared/orchestration/fleet-dashboard/worker-start-choices'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup } from '../../../../components/list/ListGroup'

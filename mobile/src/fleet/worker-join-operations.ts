@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
-import { WORKER_JOIN_METHODS } from '../../../src/shared/orchestration/worker-join/worker-join-methods'
-import type { RpcMethodName } from '../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import { WORKER_JOIN_METHODS } from '#shared/orchestration/worker-join/worker-join-methods'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 
 // The coordinator's own contract (worker-join-contract.ts); lists are read as arrays of it.
 function operation<Method extends RpcMethodName>(name: string, method: Method) {

@@ -3,11 +3,11 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   FLEET_FEATURE_OFF_CODE,
   type FleetSnapshot
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { parseFleetSnapshot } from '../../../src/shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { parseFleetSnapshot } from '#shared/orchestration/fleet-dashboard/fleet-snapshot-schema'
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { fleetRefresh, fleetSnapshotRead } from './fleet-operations'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The coordinator's owner turned the Fleet page off. */
 export const FLEET_FEATURE_OFF = FLEET_FEATURE_OFF_CODE

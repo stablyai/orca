@@ -3,7 +3,7 @@ import { loadHosts } from '../host-catalog/host-store'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import { readHostStatusReply } from '../query/host-status-query'
 import { readProbedHostCapabilities } from '../transport/connection/host-status-probe-operations'
-import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
 /** A paired computer that advertises its Fleet. */
 export type FleetCoordinatorChoice = { hostId: string; name: string }

@@ -13,7 +13,7 @@ import type {
   JoinablePool,
   JoinablePoolInput,
   WorkerImage
-} from '../../../src/shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 import {
   joinablePoolEditImpact,
   joinablePoolFormDefaults,
@@ -22,7 +22,7 @@ import {
   recommendedStorageGib,
   workerImageVersionMismatch,
   type JoinablePoolForm
-} from '../../../src/shared/orchestration/fleet-dashboard/joinable-pool-form'
+} from '#shared/orchestration/fleet-dashboard/joinable-pool-form'
 
 type TextKey = Exclude<
   keyof JoinablePoolForm,

@@ -4,7 +4,7 @@ import {
   workspaceUsageTargets,
   type WorkspaceUsageComputer
 } from './workspace-usage-scope'
-import type { HostFacts } from '../../../src/shared/orchestration/hosts/host-registry-contract'
+import type { HostFacts } from '#shared/orchestration/hosts/host-registry-contract'
 
 const facts = (installationId: string, resources: HostFacts['resources'] = null): HostFacts => ({
   os: null,

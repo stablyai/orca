@@ -4,7 +4,7 @@ import type {
   JoinablePoolDetails,
   JoinedWorker,
   WorkerJoinLinkCreateResult
-} from '../../../src/shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 
 /** The worker-join sheet open now; Remove and Delete pool pass through a confirm. */
 export type WorkerJoinSheet =

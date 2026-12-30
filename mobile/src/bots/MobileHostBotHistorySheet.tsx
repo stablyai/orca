@@ -16,21 +16,21 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import { spacing } from '../theme/mobile-theme'
 import { useRunsOnChoices } from '../fleet/mobile-runs-on'
-import { tuiAgentDisplayName } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type { BotCreateParams } from '../../../src/shared/rpc-contract/bots-params'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
 import {
   hostBotCopyCreateParams,
   hostBotCopyRunOutcome,
   type HostBotCopy,
   type HostBotCopyRun
-} from '../../../src/shared/bots/host-bot-copy'
+} from '#shared/bots/host-bot-copy'
 import {
   hostBotCopiesRead,
   hostBotCopyDelete,
   hostBotCopyRevive,
   readHostBotCopies
 } from './host-bot-copy-operations'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 

@@ -7,7 +7,7 @@ import { spacing, type } from '../theme/mobile-theme'
 import type {
   JoinablePoolMode,
   PoolVolumeOnRetire
-} from '../../../src/shared/orchestration/worker-join/pool-on-demand-settings'
+} from '#shared/orchestration/worker-join/pool-on-demand-settings'
 
 /** Fixed pods or on demand, with what the choice does; a pool keeps its kind once made. */
 export function MobilePoolKindPicker({

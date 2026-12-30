@@ -1,8 +1,8 @@
 import { PlayCircle } from 'lucide-react-native'
-import type { FleetHostWorker } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import type { FleetTranslate } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import type { FleetHostWorker } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetTranslate } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
-import { fleetContinueOnLabel } from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-text'
+import { fleetContinueOnLabel } from '#shared/orchestration/fleet-dashboard/fleet-worker-text'
 
 /** "Continue on <account>" for a worker its account's usage limit stopped, when another has room. */
 export function continueOnActions(

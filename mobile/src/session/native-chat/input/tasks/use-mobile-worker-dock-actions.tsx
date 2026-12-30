@@ -8,17 +8,17 @@ import {
   readWorkerStartPlaces,
   type WorkerMoveTarget,
   type WorkerStartPlaces
-} from '../../../../../../src/shared/orchestration/fleet-dashboard/worker-move-targets'
-import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/fleet-dashboard/worker-move-targets'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../../src/shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import {
   ActionSheetModal,
   type ActionSheetAction
 } from '../../../../components/sheets/ActionSheetModal'
-import { chatWorkerStartParams } from '../../../../../../src/shared/orchestration/fleet-dashboard/worker-start-choices'
+import { chatWorkerStartParams } from '#shared/orchestration/fleet-dashboard/worker-start-choices'
 import { MobileNewWorkerSheet, type MobileNewWorkerStart } from './MobileNewWorkerSheet'
 import { recalledWorkerStart, recordWorkerStart } from './mobile-worker-start-memory'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

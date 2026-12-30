@@ -6,12 +6,9 @@ import { pressedStyle } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileHostRunLocation } from './use-mobile-host-run-location'
-import type {
-  HostRunLocation,
-  HostRunLocationKind
-} from '../../../src/shared/execution-host/host-run-location'
-import type { HostTrustTier } from '../../../src/shared/orchestration/hosts/host-registry-contract'
-import { fleetTrustChoice } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import type { HostRunLocation, HostRunLocationKind } from '#shared/execution-host/host-run-location'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
+import { fleetTrustChoice } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 

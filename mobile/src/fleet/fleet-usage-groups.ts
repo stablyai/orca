@@ -1,11 +1,5 @@
-import type {
-  SessionMemory,
-  WorktreeMemory
-} from '../../../src/shared/diagnostics/process-stats-types'
-import {
-  sortResourceRows,
-  type ResourceSortOption
-} from '../../../src/shared/diagnostics/resource-row-order'
+import type { SessionMemory, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
+import { sortResourceRows, type ResourceSortOption } from '#shared/diagnostics/resource-row-order'
 
 /** A terminal with its place in the host's list, so "Terminal 2" names the same one in every sort. */
 export type FleetUsageTerminal = SessionMemory & { number: number }

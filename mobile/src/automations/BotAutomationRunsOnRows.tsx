@@ -3,7 +3,7 @@ import {
   AUTOMATION_RUNS_ON_MAX_RETRIES,
   runsOnChoiceOf,
   type AutomationRunsOn
-} from '../../../src/shared/automations/automation-runs-on'
+} from '#shared/automations/automation-runs-on'
 import { ListGroup, SectionHeader } from '../components/list/ListGroup'
 import { runsOnLabel, runsOnValue, useRunsOnChoices } from '../fleet/mobile-runs-on'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'

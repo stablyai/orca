@@ -4,26 +4,26 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { spacing, typography } from '../theme/mobile-theme'
-import { formatMib } from '../../../src/shared/orchestration/hosts/host-resources-contract'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
 import type {
   FleetEvent,
   FleetHost,
   FleetPool,
   FleetProjectLimit
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   fleetAge,
   fleetHostLastSeenAt,
   fleetEventText,
   fleetHostStateLabel,
   fleetHostStateReason
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import {
   fleetUsageLine,
   fleetWorkerAccountText,
   fleetWorkerStateText
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-text'
-import { queuedMoveText } from '../../../src/shared/orchestration/fleet-dashboard/fleet-queued-move'
+} from '#shared/orchestration/fleet-dashboard/fleet-worker-text'
+import { queuedMoveText } from '#shared/orchestration/fleet-dashboard/fleet-queued-move'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import { fleetStateColor } from './fleet-state-color'
 

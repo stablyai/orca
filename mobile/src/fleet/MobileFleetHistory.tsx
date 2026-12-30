@@ -9,7 +9,7 @@ import { spacing, typography } from '../theme/mobile-theme'
 import type {
   FleetHistory,
   FleetHistoryWork
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import {
   fleetHistoryPodsIn,
   fleetHistorySummary,
@@ -20,7 +20,7 @@ import {
   fleetSummaryText,
   fleetWorkDurationText,
   type FleetHistoryScope
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-summary'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-summary'
 
 const FIRST_ROWS = 5
 const MORE_ROWS = 10

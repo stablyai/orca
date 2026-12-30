@@ -5,14 +5,14 @@ import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import {
   readFleetHostReclaimScan,
   readSpaceReclaimApplyResult
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-reclaim-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-reclaim-contract'
 import type {
   SpaceReclaimApplyResult,
   SpaceReclaimCandidate,
   SpaceReclaimScanResult
-} from '../../../src/shared/workspace-disk-space/space-reclaim-types'
+} from '#shared/workspace-disk-space/space-reclaim-types'
 import { fleetHostReclaimApply, fleetHostReclaimScan } from './fleet-operations'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // The host sizes every idle checkout on a first scan; the coordinator waits up to 10 minutes for it.
 const SCAN_TIMEOUT_MS = 11 * 60_000

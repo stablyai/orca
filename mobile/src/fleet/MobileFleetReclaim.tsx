@@ -9,14 +9,14 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { formatBytes } from '../../../src/shared/text/format-bytes'
-import type { SpaceReclaimCandidate } from '../../../src/shared/workspace-disk-space/space-reclaim-types'
+import { formatBytes } from '#shared/text/format-bytes'
+import type { SpaceReclaimCandidate } from '#shared/workspace-disk-space/space-reclaim-types'
 import {
   SPACE_RECLAIM_GROUP_ORDER,
   spaceReclaimCandidateName,
   spaceReclaimGroupTitle,
   spaceReclaimReasonText
-} from '../../../src/shared/workspace-disk-space/space-reclaim-labels'
+} from '#shared/workspace-disk-space/space-reclaim-labels'
 import { MobileReclaimDiskBar } from './MobileFleetLowDisk'
 import type { FleetReclaimState } from './use-mobile-fleet-reclaim'
 

@@ -3,10 +3,10 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { formatBytes } from '../../../src/shared/text/format-bytes'
-import type { FleetHost } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import type { SpaceReclaimDisk } from '../../../src/shared/workspace-disk-space/space-reclaim-types'
-import { isLowDisk } from '../../../src/shared/workspace-disk-space/space-reclaim-classify'
+import { formatBytes } from '#shared/text/format-bytes'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { SpaceReclaimDisk } from '#shared/workspace-disk-space/space-reclaim-types'
+import { isLowDisk } from '#shared/workspace-disk-space/space-reclaim-classify'
 
 export function fleetHostLowDisk(host: FleetHost): boolean {
   const res = host.facts?.resources ?? null

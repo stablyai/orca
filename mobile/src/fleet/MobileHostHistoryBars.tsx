@@ -2,12 +2,12 @@ import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import type { FleetHistory } from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-contract'
+import type { FleetHistory } from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import {
   fleetHistorySummary,
   fleetHistoryWorkIn
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-summary'
-import { fleetAge } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-summary'
+import { fleetAge } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { MobileActivityStrip } from './MobileFleetActivityStrip'
 
 /** A host row's History: the desktop's busy-per-hour strip over the last day, then the jobs and

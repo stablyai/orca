@@ -5,11 +5,8 @@ import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { formatBytes } from '../../../src/shared/text/format-bytes'
-import {
-  sortResourceRows,
-  type ResourceSortOption
-} from '../../../src/shared/diagnostics/resource-row-order'
+import { formatBytes } from '#shared/text/format-bytes'
+import { sortResourceRows, type ResourceSortOption } from '#shared/diagnostics/resource-row-order'
 import { fleetUsageTotal } from './fleet-usage-groups'
 import { FleetUsageSortControl, FleetUsageTable } from './MobileFleetHostUsage'
 import { cpuValue } from './MobileFleetUsageRow'

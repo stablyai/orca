@@ -5,7 +5,7 @@ import {
   FLEET_HOST_AGENTS_PS_PARAMS,
   readFleetHostAgents,
   type FleetHostAgents
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-agents'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-agents'
 import { fleetHostAgentsRead } from './fleet-operations'
 
 /** The agents this host's own runtime lists, re-read per revision (the fleet snapshot's time)

@@ -5,7 +5,7 @@ import {
   FLEET_HISTORY_DEFAULT_HOURS,
   FLEET_HISTORY_MAX_HOURS,
   type FleetHistory
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-history-contract'
 import { fleetHistoryRead } from './fleet-operations'
 
 /** History changes slowly: a burst of snapshot reads asks for it at most this often. */

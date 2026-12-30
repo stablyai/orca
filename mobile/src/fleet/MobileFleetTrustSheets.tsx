@@ -1,11 +1,11 @@
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { HostTrustTier } from '../../../src/shared/orchestration/hosts/host-registry-contract'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   FLEET_TRUST_CHOICES,
   fleetTrustChoice
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import { afterTrustPickerClose, trustPicked } from './trust-picker-steps'
 

@@ -1,8 +1,5 @@
 import * as z from 'zod'
-import {
-  HOST_TRUST_TIERS,
-  WORK_WEIGHTS
-} from '../../../src/shared/orchestration/hosts/host-registry-contract'
+import { HOST_TRUST_TIERS, WORK_WEIGHTS } from '#shared/orchestration/hosts/host-registry-contract'
 import {
   JOIN_LINK_KINDS,
   JOINED_WORKER_STATES,
@@ -11,7 +8,7 @@ import {
   type JoinedWorker,
   type WorkerImage,
   type WorkerJoinLinkCreateResult
-} from '../../../src/shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/worker-join/worker-join-contract'
 
 // The phone reads the coordinator's worker-join answers through these; extra fields pass.
 const LinkSummary = z

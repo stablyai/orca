@@ -8,14 +8,14 @@ import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { FleetHost } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   HOST_REMOVE_BUSY_CODE,
   isRemovableFleetHost
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-removal'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-removal'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import { hostRemove } from './fleet-operations'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The host sheet's "Remove host…", for a host that is not live. */
 export function removeHostActions(

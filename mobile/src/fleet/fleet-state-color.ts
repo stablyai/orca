@@ -1,5 +1,5 @@
 import type { useMobileColors } from '../theme/use-mobile-color-scheme'
-import type { FleetHost } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 
 /** A host's lease state in its tone: live green, suspect amber, lost red, the rest muted. */
 export function fleetStateColor(

@@ -5,7 +5,7 @@ import type {
   FleetHostWorker,
   FleetPool,
   FleetProjectLimit
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   fleetHostAway,
   fleetHostDrain,
@@ -19,15 +19,15 @@ import {
   fleetWorkerMove,
   fleetWorkerMoveCancel
 } from './fleet-operations'
-import type { HostTrustTier } from '../../../src/shared/orchestration/hosts/host-registry-contract'
-import { setFleetHostTrust } from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-trust-set'
-import { fleetTrustChoice } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
+import { setFleetHostTrust } from '#shared/orchestration/fleet-dashboard/fleet-host-trust-set'
+import { fleetTrustChoice } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   queuedMoveAnswer,
   queuedMoveToast
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-queued-move'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+} from '#shared/orchestration/fleet-dashboard/fleet-queued-move'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type DrainPlan = {
   plan: { dispatchId: string; title: string | null; to: string | null; why: string | null }[]

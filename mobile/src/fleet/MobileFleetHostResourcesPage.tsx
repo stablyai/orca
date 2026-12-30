@@ -2,11 +2,11 @@ import type { ComponentType } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
-import type { FleetHost } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import type { FleetHost } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   FLEET_HOST_RESOURCE_HISTORY_RUNTIME_CAPABILITY,
   fleetHostResourceSample
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-host-resource-history-contract'
 import { MobileFleetHostResources } from './MobileFleetHostResources'
 import { useMobileFleetHostMemory, type FleetUsageHost } from './use-mobile-fleet-host-memory'
 import type { FleetPageFrameProps } from './MobileFleetView'

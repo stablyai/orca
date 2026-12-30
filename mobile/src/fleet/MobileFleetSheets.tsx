@@ -19,13 +19,13 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { TextInputModal } from '../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { formatMib } from '../../../src/shared/orchestration/hosts/host-resources-contract'
+import { formatMib } from '#shared/orchestration/hosts/host-resources-contract'
 import type {
   FleetHost,
   FleetHostWorker
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { fleetTrustChoice } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import { workerMoveTargetDetail } from '../../../src/shared/orchestration/fleet-dashboard/worker-move-targets'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { fleetTrustChoice } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { workerMoveTargetDetail } from '#shared/orchestration/fleet-dashboard/worker-move-targets'
 import type { BudgetField, MobileFleetActions } from './use-mobile-fleet-actions'
 import type { FleetUsageHost } from './use-mobile-fleet-host-memory'
 import type { FleetReclaimHost } from './use-mobile-fleet-reclaim'

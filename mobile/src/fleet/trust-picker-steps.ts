@@ -1,4 +1,4 @@
-import type { HostTrustTier } from '../../../src/shared/orchestration/hosts/host-registry-contract'
+import type { HostTrustTier } from '#shared/orchestration/hosts/host-registry-contract'
 
 /** A tier picked for a host: Logins from coordinator (owner) is confirmed first, any other change
  *  is sent at once, the current tier is nothing. */

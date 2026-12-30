@@ -6,7 +6,7 @@ import { startRuntimeStatusProbe } from '../transport/connection/runtime-status-
 import {
   FLEET_DASHBOARD_RUNTIME_CAPABILITY,
   FLEET_HOST_MEMORY_RUNTIME_CAPABILITY
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import { useMobileFleet } from './use-mobile-fleet'
 import { useMobileHostsMemory, type FleetHostMemoryState } from './use-mobile-fleet-host-memory'
 import {

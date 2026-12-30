@@ -3,7 +3,7 @@ import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileWorkerJoin } from './use-mobile-worker-join'
 import type { WorkerJoinSheets } from './worker-join-sheet-state'
-import { joinablePoolRowValue } from '../../../src/shared/orchestration/fleet-dashboard/worker-join-display'
+import { joinablePoolRowValue } from '#shared/orchestration/fleet-dashboard/worker-join-display'
 
 /** Joinable pools on the Pools tab: create one, or open one's details to copy. */
 export function MobileJoinablePools({

@@ -7,20 +7,17 @@ import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-se
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
-import {
-  HOST_CLASSES,
-  HOST_TRUST_TIERS
-} from '../../../src/shared/orchestration/hosts/host-registry-contract'
-import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { HOST_CLASSES, HOST_TRUST_TIERS } from '#shared/orchestration/hosts/host-registry-contract'
+import { FLEET_DASHBOARD_RUNTIME_CAPABILITY } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   resolveHostRunLocation,
   type HostRunLocation,
   type HostRunRegistryFacts
-} from '../../../src/shared/execution-host/host-run-location'
+} from '#shared/execution-host/host-run-location'
 
 const REGISTRY_REFRESH_MS = 60_000
 

@@ -4,10 +4,10 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type {
   FleetHost,
   FleetSnapshot
-} from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
-import { fleetAge } from '../../../src/shared/orchestration/fleet-dashboard/fleet-dashboard-text'
-import { groupFleetWorkers } from '../../../src/shared/orchestration/fleet-dashboard/fleet-worker-groups'
-import type { JoinedWorker } from '../../../src/shared/orchestration/worker-join/worker-join-contract'
+} from '#shared/orchestration/fleet-dashboard/fleet-dashboard-contract'
+import { fleetAge } from '#shared/orchestration/fleet-dashboard/fleet-dashboard-text'
+import { groupFleetWorkers } from '#shared/orchestration/fleet-dashboard/fleet-worker-groups'
+import type { JoinedWorker } from '#shared/orchestration/worker-join/worker-join-contract'
 import type { MobileFleetActions } from './use-mobile-fleet-actions'
 import { MobileFleetHosts } from './MobileFleetLists'
 

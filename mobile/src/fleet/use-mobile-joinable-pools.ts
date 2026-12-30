@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { JoinablePoolDetails } from '../../../src/shared/orchestration/worker-join/worker-join-contract'
+import type { JoinablePoolDetails } from '#shared/orchestration/worker-join/worker-join-contract'
 import { joinablePoolList } from './worker-join-operations'
 import { readJoinablePools } from './worker-join-readers'
 

@@ -1,6 +1,6 @@
-import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
+import { groupedBy } from '#shared/collections/grouped-by'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
 /** A host whose bots don't list keeps the homes it marks out of its folders, and says why in one
