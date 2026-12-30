@@ -2,6 +2,9 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
+import { SOURCE_CONTROL_ACTION_IDS } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { getSourceControlActionLabel } from './source-control-action-recipe-options'
+import { getSourceControlAiActionRecipeSectionId } from './source-control-ai-settings-targets'
 
 export const PR_CREATION_DEFAULTS_SETTING_ID = 'source-control-pr-creation-defaults'
 
@@ -57,6 +60,14 @@ export const getActionRecipesSearchEntry = createLocalizedCatalog((): SettingsSe
   ])
 }))
 
+/** One entry per recipe, so its name opens its own row in the long list. */
+const getActionRecipeRowSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] =>
+  SOURCE_CONTROL_ACTION_IDS.map((actionId) => ({
+    title: getSourceControlActionLabel(actionId),
+    targetSectionId: getSourceControlAiActionRecipeSectionId(actionId)
+  }))
+)
+
 export const getHostedReviewCreationDefaultsSearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
     targetSectionId: PR_CREATION_DEFAULTS_SETTING_ID,
@@ -80,7 +91,20 @@ export const getHostedReviewCreationDefaultsSearchEntry = createLocalizedCatalog
       ['auto.components.settings.commit.message.ai.search.7e264b926b', 'draft'],
       ['auto.components.settings.commit.message.ai.search.b7d50da4d8', 'template'],
       ['auto.components.settings.commit.message.ai.search.8e9cc598d7', 'generate'],
-      ['auto.components.settings.commit.message.ai.search.181cdb0637', 'open']
+      ['auto.components.settings.commit.message.ai.search.181cdb0637', 'open'],
+      ['auto.components.settings.CommitMessageAiPane.6ba48f07a4', 'Draft by default'],
+      [
+        'auto.components.settings.CommitMessageAiPane.d8b6764d79',
+        'Use review template when available'
+      ],
+      [
+        'auto.components.settings.CommitMessageAiPane.d5f0de6309',
+        'Generate details when opening Create PR'
+      ],
+      [
+        'auto.components.settings.CommitMessageAiPane.7662715213',
+        'Open hosted review after creation'
+      ]
     ])
   })
 )
@@ -89,6 +113,7 @@ export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
     getShowSourceControlAiActionsSearchEntry(),
     getActionRecipesSearchEntry(),
+    ...getActionRecipeRowSearchEntries(),
     getHostedReviewCreationDefaultsSearchEntry()
   ]
 )
