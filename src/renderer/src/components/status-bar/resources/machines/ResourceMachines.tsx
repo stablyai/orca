@@ -14,6 +14,8 @@ import {
 import { runtimeStatusForOverall } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   isFollowableRelayedWslHost,
+  isLoadableRelayedWslHost,
+  isRemovedRelayedWslHost,
   relayedWslHostOf,
   subscribeRelayedWslHosts
 } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
@@ -35,13 +37,23 @@ const connectionOf = (entry: RuntimeEnvironmentStatus | undefined) =>
     ? 'update-required'
     : runtimeStatusForOverall(runtimeHostConnectionStateForEntry(entry))
 
-/** What its paired machine lists for a WSL host that nothing has asked yet; null for any other machine. */
-function relayedConnectionOf(hostId: ExecutionHostId): 'update-required' | 'disconnected' | null {
+/** What a relayed WSL host's paired machine says of it; null leaves it to the runtime status, as for any other machine. */
+function relayedConnectionOf({
+  hostId,
+  environmentId
+}: MachineLabel): 'update-required' | 'connecting' | 'disconnected' | null {
   const relayed = relayedWslHostOf(hostId)
-  if (relayed?.needsUpdate) {
+  if (!relayed) {
+    return isRemovedRelayedWslHost(environmentId) ? 'disconnected' : null
+  }
+  if (relayed.needsUpdate) {
     return 'update-required'
   }
-  return relayed && !isFollowableRelayedWslHost(relayed) ? 'disconnected' : null
+  if (isFollowableRelayedWslHost(relayed)) {
+    return null
+  }
+  // Its machine dropped contact, which says nothing yet of the host.
+  return isLoadableRelayedWslHost(relayed) && !relayed.idle ? 'connecting' : 'disconnected'
 }
 
 /** Every machine's whole-computer CPU and memory; opening one shows its workspaces instead. */
@@ -155,7 +167,7 @@ export function OpenedMachineBar({
 }
 
 function MachineRow({
-  machine: { hostId, environmentId, label },
+  machine,
   active,
   autoFocus,
   onOpen
@@ -166,9 +178,10 @@ function MachineRow({
   onOpen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const { hostId, environmentId, label } = machine
   const remoteConnection = useRuntimeHostStatusSelector(environmentId, connectionOf)
   const relayedConnection = useSyncExternalStore(subscribeRelayedWslHosts, () =>
-    relayedConnectionOf(hostId)
+    relayedConnectionOf(machine)
   )
   const connection = environmentId === null ? 'connected' : (relayedConnection ?? remoteConnection)
   // Only a connected machine is asked: a read must never dial or wake one.
