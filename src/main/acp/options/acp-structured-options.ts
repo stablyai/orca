@@ -53,8 +53,8 @@ export class AcpStructuredOptions {
   private selectorProof: Readonly<Record<string, string | undefined>> | null = null
   /** What the agent runs for the chat's selection: undefined until it is known, null when it can't be. */
   selectedModel: string | null | undefined
-  /** The next turn writes another pick, so what runs now says nothing about it. */
-  private modelPickPending = false
+  /** A pick no send has applied yet, so what runs now says nothing about it. */
+  private pendingModel: string | undefined
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
@@ -106,7 +106,7 @@ export class AcpStructuredOptions {
     this.unobservedCurrent.clear()
     this.selectorProof = null
     this.selectedModel = undefined
-    this.modelPickPending = false
+    this.pendingModel = undefined
   }
 
   /** A kept agent may already run another model, so only the saved one can be its selection. */
@@ -125,11 +125,13 @@ export class AcpStructuredOptions {
   /** `resolvedModel` marks selector proof: the model the agent's own command reported. */
   adoptOwnWrite(key: string, value: string, resolvedModel?: string): void {
     this.appliedInput.set(key, value)
+    if (key === 'model') {
+      this.selectedModel = resolvedModel ?? this.currentModel()
+      this.settleModelPick(value)
+    }
     if (resolvedModel !== undefined) {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
-      this.selectedModel = this.currentModel()
-      this.modelPickPending = false
       this.needsModelPin = false
       const current =
         this.dialect.chatModelSplitsVariant && value.includes('#') ? this.currentValues() : null
@@ -229,7 +231,22 @@ export class AcpStructuredOptions {
   }
 
   noteModelPick(model: string): void {
-    this.modelPickPending = this.appliedInput.get('model') !== model
+    const known = this.appliedInput.get('model') === model || this.selectedModel === model
+    this.pendingModel = known ? undefined : model
+  }
+
+  /** Ends a pick's wait once the agent runs it, with or without a write. A send that joins a turn can
+   *  leave the pick for the next one, and a newer pick keeps waiting. */
+  settleModelPick(sent: string | undefined): void {
+    if (sent !== undefined && this.appliedInput.get('model') !== sent) {
+      if (!this.matchesNativeRestoredOption('model', sent)) {
+        return
+      }
+      this.selectedModel = this.currentModel()
+    }
+    if (sent === undefined || this.pendingModel === sent) {
+      this.pendingModel = undefined
+    }
   }
 
   /** The model answering in place of the selection. The agent gives no reason for the change. */
@@ -238,7 +255,7 @@ export class AcpStructuredOptions {
     return this.dialect.reportsModelChanges &&
       this.selectedModel &&
       model !== this.selectedModel &&
-      !this.modelPickPending &&
+      this.pendingModel === undefined &&
       this.writing === 0
       ? model
       : undefined

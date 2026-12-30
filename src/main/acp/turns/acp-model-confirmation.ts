@@ -120,15 +120,13 @@ function watchCommandSelection(
     if (!modelReported && !effortReported) {
       return
     }
-    if (modelReported) {
-      // A command that puts the model back leaves the selection as it was.
-      options.selectedModel = replace ? model : selectedModel
-    }
     if (replace) {
       options.appliedInput.delete('model')
     } else if (previous.model !== model) {
       options.adoptOwnWrite('model', previous.model, model)
     }
+    // A command that changes only effort, or puts the model back, leaves the selection as it was.
+    options.selectedModel = replace ? model : selectedModel
     if (effortReported) {
       options.appliedInput.delete('effort')
     }

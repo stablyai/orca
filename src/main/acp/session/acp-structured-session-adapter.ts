@@ -157,6 +157,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       if (!prepared.applied) {
         return rejectedAcpDispatch(session)
       }
+      session.options.settleModelPick(input.executionOptions?.model)
       if (!session.turns.steerCancel.is('recycling')) {
         await acpControlsSettled(session, signal)
         // A mode picked before this send (or deferred mid-turn) must reach the agent before the prompt does.

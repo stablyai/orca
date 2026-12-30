@@ -204,10 +204,9 @@ async function applySingleLaunchOptions(
         throw error
       }
       if (session) {
-        const nextModel =
-          nextOptions.model && nextOptions.model !== previous.model ? nextOptions.model : undefined
-        if (nextModel) {
-          adapter.noteModelPick?.({ sessionId, fence, model: nextModel })
+        const modelChanged = Boolean(nextOptions.model && nextOptions.model !== previous.model)
+        if (modelChanged && nextOptions.model) {
+          adapter.noteModelPick?.({ sessionId, fence, model: nextOptions.model })
         }
         const existing = sessionClearedOptions.get(session)
         if (existing && pruneResolvedKeys(existing.keys, nextOptions, fastHandledInPlace)) {
@@ -216,6 +215,7 @@ async function applySingleLaunchOptions(
         if (preClearIds) {
           recordPreClearMessageIds(session, clearedKeys, preClearIds)
         }
+        const nextModel = modelChanged ? nextOptions.model : undefined
         const child = session.child
         if (
           nextModel &&
