@@ -46,7 +46,8 @@ export function PRActionsMergeMenu({
               type="button"
               size="sm"
               className={cn(
-                'h-auto min-h-8 w-full justify-center gap-2 bg-green-600 py-1 whitespace-normal text-white hover:bg-green-700',
+                'w-full justify-center gap-2 bg-green-600 text-white hover:bg-green-700',
+                'h-auto min-h-8 whitespace-normal',
                 'disabled:cursor-not-allowed disabled:opacity-50'
               )}
             >
