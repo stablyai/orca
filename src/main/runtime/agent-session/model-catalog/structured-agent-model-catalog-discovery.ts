@@ -74,6 +74,8 @@ export function claudeModelCatalogDiscovery(
   }
   return {
     kind: 'probe',
+    // Listing models can prompt for Keychain access even when no Claude chat is open.
+    ...(process.platform === 'darwin' ? { listsOnDemand: true as const } : {}),
     // Claude's settings or env can pick a model other than the one its listing recommends.
     listingNamesConfiguredModel: false,
     probe: lazyModelCatalogProbe(
