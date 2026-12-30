@@ -21,6 +21,13 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agen
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
 import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
 import { HostChatNamingUpdateSchema } from '../../settings/host-chat-naming-settings'
+import {
+  MAX_PROJECT_VIEW_ORDER_ID_LENGTH,
+  MAX_PROJECT_VIEW_ORDER_KEY_LENGTH,
+  MAX_PROJECT_VIEW_ORDER_PROJECTS,
+  MAX_PROJECT_VIEW_ORDER_VIEWS,
+  normalizeProjectViewOrderByProject
+} from '../../github/projects/project-view-order'
 
 export const TaskProviderParam = lazyZodSchema(() =>
   z.custom<TaskProvider>(isTaskProvider, {
@@ -105,6 +112,18 @@ export const GitHubProjectSettings = lazyZodSchema(() =>
         }).strict()
       ),
       lastViewByProject: z.record(z.string(), z.object({ viewId: z.string() }).strict()),
+      viewOrderByProject: z
+        .record(
+          z.string().trim().min(1).max(MAX_PROJECT_VIEW_ORDER_KEY_LENGTH),
+          z
+            .array(z.string().trim().min(1).max(MAX_PROJECT_VIEW_ORDER_ID_LENGTH))
+            .max(MAX_PROJECT_VIEW_ORDER_VIEWS)
+        )
+        .refine((value) => Object.keys(value).length <= MAX_PROJECT_VIEW_ORDER_PROJECTS, {
+          message: `At most ${MAX_PROJECT_VIEW_ORDER_PROJECTS} project view orders may be stored`
+        })
+        .transform((value) => normalizeProjectViewOrderByProject(value))
+        .optional(),
       activeProject: GitHubProjectRef.nullable()
     })
     .strict()

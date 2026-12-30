@@ -9,11 +9,8 @@ import ProjectRoadmap from './roadmap/ProjectRoadmap'
 import ProjectItemSlugDialog from './slug-dialog/ProjectItemSlugDialog'
 import { ProjectMissingRepoDialog } from './row-actions/ProjectMissingRepoDialog'
 import { ProjectViewToolbar } from './view/ProjectViewToolbar'
-import {
-  ProjectTableSkeleton,
-  ProjectViewErrorState,
-  ProjectViewTabStrip
-} from './view/ProjectViewStates'
+import { ProjectTableSkeleton, ProjectViewErrorState } from './view/ProjectViewStates'
+import { ProjectViewTabStrip } from './view/ProjectViewTabStrip'
 import { projectDialogRepoLabel } from './row-actions/project-dialog-state'
 import { useProjectRowActions } from './row-actions/useProjectRowActions'
 import { useProjectViewTable } from './view/useProjectViewTable'
@@ -62,7 +59,10 @@ export default function ProjectViewWrapper({
         <ProjectViewTabStrip
           views={tableState.views}
           activeViewId={tableState.viewId ?? null}
+          hasCustomOrder={tableState.hasCustomViewOrder}
           onPick={(viewId) => void tableState.switchView(viewId)}
+          onReorder={(nextViewIds) => void tableState.reorderViews(nextViewIds)}
+          onResetOrder={() => void tableState.resetViewOrder()}
         />
       ) : null}
       <ProjectViewBody

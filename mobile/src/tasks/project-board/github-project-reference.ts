@@ -8,6 +8,7 @@ export type GitHubProjectSettings = {
   pinned: GitHubProjectRef[]
   recent: Array<GitHubProjectRef & { lastOpenedAt: string }>
   lastViewByProject: Record<string, { viewId: string }>
+  viewOrderByProject?: Record<string, string[]>
   activeProject: GitHubProjectRef | null
 }
 export type GitHubProjectSummary = GitHubProjectRef & {

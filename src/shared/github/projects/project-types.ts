@@ -224,6 +224,7 @@ export type GitHubProjectSettings = {
     lastOpenedAt: string
   }[]
   lastViewByProject: Record<string, { viewId: string }>
+  viewOrderByProject?: Record<string, string[]>
   activeProject: {
     owner: string
     ownerType: GitHubProjectOwnerType

@@ -29575,6 +29575,12 @@
     },
     "columns": {
       "type": "类型"
+    },
+    "tabs": {
+      "moveLeft": "向左移动",
+      "moveRight": "向右移动",
+      "resetOrder": "重置为 GitHub 顺序",
+      "reorderHint": "拖动以重新排序，或按 {{modifier}} 加左右方向键。"
     }
   },
   "projectField": {

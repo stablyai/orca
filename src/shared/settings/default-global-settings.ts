@@ -298,7 +298,13 @@ export function buildDefaultSettings(args: {
     // Why: null keeps Automatic host selection (follow active workspace) until the user pins a default host.
     defaultWorktreeHostId: null,
     // Why: hydrate a stable empty shape so renderer optional-chained reads never hit undefined.
-    githubProjects: { pinned: [], recent: [], lastViewByProject: {}, activeProject: null },
+    githubProjects: {
+      pinned: [],
+      recent: [],
+      lastViewByProject: {},
+      viewOrderByProject: {},
+      activeProject: null
+    },
     // Why: keep agent/model maps empty so first use follows the default agent's model, not a frozen stale choice.
     commitMessageAi: sourceControlAiSettings.getDefaultCommitMessageAiSettings(),
     sourceControlAi: sourceControlAiSettings.getDefaultSourceControlAiSettings(),

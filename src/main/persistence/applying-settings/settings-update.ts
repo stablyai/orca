@@ -48,6 +48,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
+import { normalizeGitHubProjectSettings } from '#shared/github/projects/project-view-order'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -244,6 +245,11 @@ export function updateSettings(
     sanitizedUpdates.prBotAuthorOverrides = normalizePRBotAuthorOverrides(
       updates.prBotAuthorOverrides
     )
+  }
+  if ('githubProjects' in updates && updates.githubProjects !== undefined) {
+    sanitizedUpdates.githubProjects = normalizeGitHubProjectSettings(updates.githubProjects, {
+      fallbackViewOrderByProject: operations.state.settings.githubProjects?.viewOrderByProject
+    })
   }
   if ('machineName' in updates) {
     sanitizedUpdates.machineName = normalizeMachineName(updates.machineName)

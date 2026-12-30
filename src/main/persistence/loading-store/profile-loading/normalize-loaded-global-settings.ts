@@ -46,6 +46,7 @@ import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-hos
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
 import { normalizeCustomAcpAgents } from '#shared/acp/custom-acp-agents'
 import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
+import { normalizeGitHubProjectSettings } from '#shared/github/projects/project-view-order'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 
 export function normalizeLoadedGlobalSettings(
@@ -216,6 +217,9 @@ export function normalizeLoadedGlobalSettings(
       : defaults.settings.defaultTaskViewPreset,
     visibleTaskProviders: taskProviderSettings.visibleTaskProviders,
     visibleTaskProvidersDefaultedForJira: true,
+    githubProjects: parsed.settings?.githubProjects
+      ? normalizeGitHubProjectSettings(parsed.settings.githubProjects)
+      : defaults.settings.githubProjects,
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
       parsed.settings?.terminalShortcutPolicy
     ),

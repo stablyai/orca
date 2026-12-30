@@ -30,6 +30,7 @@ import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/termi
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '#shared/settings/portuguese-ui-language-migration'
+import { normalizeGitHubProjectSettings } from '#shared/github/projects/project-view-order'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
 /** A browser-saved settings blob with each load-time migration applied. */
@@ -128,10 +129,22 @@ export function mergeSettings(
       ...base.notifications,
       ...updates.notifications
     },
-    githubProjects: {
-      ...(base.githubProjects ?? defaults.githubProjects),
-      ...updates.githubProjects
-    } as GlobalSettings['githubProjects'],
+    githubProjects: normalizeGitHubProjectSettings(
+      {
+        ...(defaults.githubProjects ?? {
+          pinned: [],
+          recent: [],
+          lastViewByProject: {},
+          viewOrderByProject: {},
+          activeProject: null
+        }),
+        ...base.githubProjects,
+        ...updates.githubProjects
+      },
+      {
+        fallbackViewOrderByProject: base.githubProjects?.viewOrderByProject
+      }
+    ),
     disabledTuiAgents: normalizeDisabledTuiAgents(
       updates.disabledTuiAgents ?? base.disabledTuiAgents
     ),
