@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
 import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
@@ -28,7 +28,10 @@ import type {
   MobileComposerCreateSelection,
   SmartNameSelection
 } from './mobile-composer-source-types'
-import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
+import {
+  getWorkspaceSourceName,
+  type WorkspaceSourceLinkedItem as MobileLinkedWorkItem
+} from '../../../../src/shared/new-workspace/workspace-source'
 import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { getBaseResolveError } from './composer-source-copy'
 import { useComposerSourceState, type ComposerSourceState } from './use-composer-source-state'
@@ -222,6 +225,13 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
       }),
     [jiraIssueKeyCasing, selectIdentifiedIssue]
   )
+
+  // The setting can load, or change with the project's server, after the pick. A cleared name stays clear.
+  useEffect(() => {
+    if (jiraIssueKeyCasing && linkedWorkItem?.jiraIdentifier && name.trim()) {
+      applyAutoName(getWorkspaceSourceName(linkedWorkItem, { jiraIssueKeyCasing }).seedName, name)
+    }
+  }, [jiraIssueKeyCasing])
 
   const handleSmartBranchSelect = useCallback(
     (refName: string, localBranchName: string) => {
