@@ -1,3 +1,4 @@
+import { countCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import { translate } from '@/i18n/i18n'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
@@ -14,13 +15,21 @@ import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-da
 
 export class ImportSourceExpiredError extends Error {}
 
-type ImportResults = Omit<BrowserDataImportCategoryResults, 'history'> & {
+type ImportResults = Omit<BrowserDataImportCategoryResults, 'history' | 'cookies'> & {
+  cookies?: BrowserCookiesImportCategoryResult & { siteCount?: number }
   history?: BrowserHistoryImportCategoryResult & { includesUpdates?: boolean }
 }
 
 export type RunBrowserDataImportResult = {
   results: ImportResults
   historyMergedCount: number | null
+}
+
+function withSiteCount(result: BrowserCookiesImportCategoryResult) {
+  const domains = result.summary?.domains
+  return domains && result.status !== 'error'
+    ? { ...result, siteCount: countCookieImportSites(domains) }
+    : result
 }
 
 function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | undefined {
@@ -102,13 +111,13 @@ export async function runBrowserDataImport(args: {
     if (cookieRes.ok) {
       const warning = summarizeCookieWarning(cookieRes.summary)
       const failedAll = cookieRes.summary.importedCookies === 0 && warning !== undefined
-      merged.cookies = {
+      merged.cookies = withSiteCount({
         status: failedAll ? 'error' : warning ? 'warning' : 'success',
         importedCookies: cookieRes.summary.importedCookies,
         skippedCookies: cookieRes.summary.skippedCookies,
         summary: cookieRes.summary,
         ...(failedAll ? { error: warning } : warning ? { warning } : {})
-      }
+      })
     } else {
       merged.cookies = {
         status: 'error',
@@ -153,7 +162,7 @@ export async function runBrowserDataImport(args: {
               reasonDetail: cookies.reasonDetail
             })
           }
-        : cookies
+        : withSiteCount(cookies)
     if (cookies.status !== 'error') {
       appStoreActions.recordFeatureInteraction?.('cookie-import')
       void appStoreActions.fetchBrowserSessionProfiles().catch(() => {})
