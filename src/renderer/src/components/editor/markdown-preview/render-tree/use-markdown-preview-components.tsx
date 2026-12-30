@@ -1,4 +1,6 @@
 import React, { useContext, useMemo } from 'react'
+import type { Element as HastElement } from 'hast'
+import { visitParents } from 'unist-util-visit-parents'
 import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
@@ -76,6 +78,27 @@ function annotatedHeading(
   }
 }
 
+// HTML can drop the first newline of a pre or render a br as an extra one.
+// Trust only rendered lines whose visible text points to one source line.
+function rawPreLines(pre: HastElement): string {
+  const lines: number[] = []
+  let row = 0
+  visitParents(pre, 'text', ({ value, position }) => {
+    const parts = value.split(/\r\n?|\n/)
+    const known = position && position.end.line - position.start.line === parts.length - 1
+    parts.forEach((part, index) => {
+      if (part) {
+        const line = known ? position.start.line + index : 0
+        lines[row] = (lines[row] ?? line) === line ? line : 0
+      }
+      if (index < parts.length - 1) {
+        row++
+      }
+    })
+  })
+  return lines.join(',')
+}
+
 // Why: review-note state reaches blocks through context; new component types would remount the
 // whole document and reset its scroll position.
 const annotatedBlockComponents = {
@@ -109,6 +132,7 @@ const annotatedBlockComponents = {
           wrapInPre={!hasMermaidCodeClass(classes.join(' '))}
           hasRenderedNewline={hasRenderedNewline}
           data-code-offset={hasRenderedNewline ? codeStart : undefined}
+          data-raw-pre-lines={node && !hasRenderedNewline ? rawPreLines(node) : undefined}
         >
           {children}
         </CodeBlockCopyButton>
@@ -211,11 +235,13 @@ export function useMarkdownPreviewComponents({
   foundation,
   viewport,
   filePath,
+  scrollCacheKey,
   onOpenDocument
 }: {
   foundation: MarkdownPreviewFoundation
   viewport: Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
   filePath: string
+  scrollCacheKey: string
   onOpenDocument?: (
     document: MarkdownDocument,
     options?: { anchor?: string | null }
@@ -270,8 +296,12 @@ export function useMarkdownPreviewComponents({
     }
   )
   const previewImageContext = useMemo<MarkdownPreviewImageContextValue>(
-    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext }, onModifierClick }),
-    [filePath, imageRuntimeContext, onModifierClick]
+    () => ({
+      imageContext: { filePath, runtimeContext: imageRuntimeContext },
+      scrollCacheKey,
+      onModifierClick
+    }),
+    [filePath, imageRuntimeContext, scrollCacheKey, onModifierClick]
   )
 
   const components = useMemo<Components>(() => {

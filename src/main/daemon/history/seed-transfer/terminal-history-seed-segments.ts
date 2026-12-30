@@ -79,6 +79,15 @@ export function resolveHistorySeedSegments(
   )
 }
 
+/** A slept pane's saved screen already ends at a process boundary. */
+export function sleptScreenSeedSegments(
+  scrollback: string,
+  rows: number,
+  shellPosition = freshShellViewport({ rows })
+): readonly string[] {
+  return [`${RESET_GRAPHIC_RENDITION}${scrollback}`, shellPosition]
+}
+
 export function isMemoryHistorySeeded(
   restoreInfo: unknown,
   context: {

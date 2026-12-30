@@ -100,6 +100,7 @@ export default function MarkdownPreview({
     foundation,
     viewport,
     filePath,
+    scrollCacheKey,
     onOpenDocument
   })
 

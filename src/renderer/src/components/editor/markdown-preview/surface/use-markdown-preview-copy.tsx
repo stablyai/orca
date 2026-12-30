@@ -64,7 +64,11 @@ function lineAt(node: Text, offset: number, content: string): number | null {
     }
   }
   prefix.setEnd(node, offset)
-  const line = start + Number(fenced) + (prefix.toString().match(/\r\n?|\n/g)?.length ?? 0)
+  const row = prefix.toString().match(/\r\n?|\n/g)?.length ?? 0
+  if (pre?.dataset.rawPreLines !== undefined) {
+    return Number(pre.dataset.rawPreLines.split(',')[row]) || null
+  }
+  const line = start + Number(fenced) + row
   return Number.isInteger(start) && start > 0 && line <= Number(block.dataset.sourceEndLine ?? line)
     ? line
     : null

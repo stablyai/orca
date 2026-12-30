@@ -34,8 +34,8 @@ function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
     }
   }
   const runtime = {
-    getTerminalPtyIdForHandle: () => 'pty-1',
     parts: {
+      records: { getTerminalPtyIdForHandle: () => 'pty-1' },
       agents: { readLaunchedAgentForeground: async () => 'shell' },
       queries: { readTerminal: () => Promise.reject(new Error('no screen')) },
       output: {
