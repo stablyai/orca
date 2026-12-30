@@ -1,5 +1,4 @@
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
-import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import { usageLimitCutContinuable } from './structured-agent-session-usage-limit-disposition'
@@ -164,26 +163,20 @@ export function createAccountSwitchVerdicts(
     if (byTurnKey !== undefined && entries.get(byTurnKey)?.verdict === 'moved') {
       return 'moved'
     }
-    const eligible = eligibleAccountSwitchCut(deps, id, cut, active(), hooks.cancelling)
-    const followed =
-      !eligible &&
-      !!cut.signedOut &&
-      active() &&
-      !hooks.cancelling(id, cut) &&
-      isSignedOutContinueAllowed(deps, id, cut)
-    if ((!eligible && !followed) || !usageLimitCutContinuable(deps, id, cut)) {
+    if (
+      !eligibleAccountSwitchCut(deps, id, cut, active(), hooks.cancelling) ||
+      !usageLimitCutContinuable(deps, id, cut)
+    ) {
       return false
     }
     dropSettledForSession(id, key)
-    const entry: SwitchVerdictEntry = {
+    insert(key, {
       sessionId: id,
       turnItemId: cut.signedOut?.turnItemId ?? cut.turnItemId,
-      ...(followed && { switched: true }),
       waiters: new Set()
-    }
-    insert(key, entry)
+    })
     hooks.onHold(id)
-    return undecided(id, entry)
+    return undecided(id)
   }
 
   const awaitSwitch = async (

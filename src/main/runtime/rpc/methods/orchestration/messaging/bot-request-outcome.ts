@@ -23,6 +23,7 @@ import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-a
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readChatWorkerUsageLimitAfterSwitch } from '../../../../orchestration/workers/turn-stops/chat-worker-usage-limit-read'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { alertBotSideChatFailure } from '../../../../../bots/runs/bot-side-chat-failure-alert'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
@@ -61,23 +62,23 @@ export async function settleBotRequestFailure(
   if (!bot) {
     return
   }
-  const { error, submission } = await readChatRequestFailure(failure)
+  const { error, submission, quotaStop } = await readChatRequestFailure(failure)
   // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
   // its requests: never tell their senders to take them over on that.
   if (failure.kind === 'refused-send' && (error === null || !submission)) {
     return
   }
-  if (
-    failure.kind === 'turn' &&
-    error?.kind === 'usageLimitReached' &&
-    (await getStructuredAgentSessionHost()?.usageLimitContinue?.awaitLimitSwitch?.(
-      failure.sessionId,
-      failure.id
-    )) === 'moved'
-  ) {
+  const limit =
+    failure.kind === 'turn' && (error?.kind === 'usageLimitReached' || quotaStop?.refused)
+      ? await readChatWorkerUsageLimitAfterSwitch(failure.sessionId, failure.id)
+      : null
+  if (limit === 'moved') {
     return
   }
-  const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
+  const why =
+    (quotaStop?.refused && limit?.continues) || (await continuesAfterUsageLimit(failure.sessionId))
+      ? 'failed-continues'
+      : 'failed'
   const text = await failureNamingHostCap(
     runtime.parts.orchestration.getOrchestrationDb(),
     failure,

@@ -1,529 +1,219 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
-import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { makeTestBot } from '../../../../bots/core/bot.test-fixture'
 import {
   HOST_TEST_LOCATION,
-  HOST_TEST_NOW as NOW,
   hostTestAttachParams,
   hostTestOperationId
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { QUEUED_RIG_CALLER } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
-  createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER,
-  type QueuedMessageTestRig
-} from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import {
-  appendFailedTurn,
-  appendUsageLimitedTurn
-} from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
-import { automaticSwitchCutIdentity } from '../../../../providers/accounts/automatic-account-switch'
-import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
-import {
-  formatHandledSwitchWalkEntry,
-  onwardAdapterMethods
-} from '../../../../providers/accounts/automatic-switch-onward'
-import { OrchestrationDb } from '../../db/orchestration-db'
+  usageLimitContinueMessageId,
+  usageLimitContinueTag
+} from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { settleBotRequestFailure } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   parseFederatedLifecycle,
   parseRelayedMessage
 } from '../../legacy-remote-home/federation-sync-message'
 import {
-  mintStructuredWorkerHandle,
-  mintStructuredWorkerPaneKey,
-  structuredWorkerIdentities,
-  structuredWorkerProcessIncarnation
-} from '../../terminal-authority/structured-sessions/structured-worker-identity'
-import { escalateChatWorkerError } from './chat-worker-error-escalation'
+  assertRefusalWording,
+  BOT_FOLDER_ID,
+  cleanupBackupRefusalRig,
+  SESSIONS,
+  startBackupRefusalRig,
+  type AccountId
+} from './chat-worker-backup-refusal.test-fixture'
 
-const HOST = { kind: 'local', hostId: 'local' } as const
-const SESSIONS = [
-  testOrcaSessionId('1a2b3c4d-1111-4111-8111-111111111111'),
-  testOrcaSessionId('2a2b3c4d-2222-4222-8222-222222222222'),
-  testOrcaSessionId('3a2b3c4d-3333-4333-8333-333333333333')
-] as const
-
-let db: OrchestrationDb | undefined
-let rig: QueuedMessageTestRig | undefined
-const handles: string[] = []
+const SENDER_BOT_SESSION = testOrcaSessionId('4a2b3c4d-4444-4444-8444-444444444444')
 
 afterEach(async () => {
-  for (const handle of handles.splice(0)) {
-    structuredWorkerIdentities.forget(handle)
-  }
-  setStructuredAgentSessionHost(null)
-  await rig?.dispose()
-  db?.close()
-  rig = db = undefined
+  vi.restoreAllMocks()
+  await cleanupBackupRefusalRig()
 })
 
-async function startBackupRefusalRig(
-  options: {
-    paired?: boolean
-    workerCount?: 1 | 2 | 3
-    accounts?: readonly ('a' | 'b' | 'c')[]
-    holdOnwardSwitch?: () => Promise<void> | undefined
-  } = {}
-) {
-  const paired = options.paired ?? false
-  const workerCount = options.workerCount ?? 1
-  const accounts = options.accounts ?? (['a', 'b', 'c'] as const)
-  const d = (db = new OrchestrationDb(':memory:'))
-  const run = d.runs.createRun({
-    objective: 'review',
-    coordinatorHandle: 'coord',
-    coordinatorPaneKey: null
-  })
-  const deps = {
-    getDb: () => d,
-    notify: () => {},
-    isWaitingForMail: () => false
-  }
-  const workers = SESSIONS.slice(0, workerCount).map((sessionId, index) => {
-    const handle = mintStructuredWorkerHandle()
-    handles.push(handle)
-    const paneKey = mintStructuredWorkerPaneKey(sessionId)
-    const inc = structuredWorkerProcessIncarnation(sessionId)
-    const task = d.tasks.createTask({ spec: `work-${index + 1}`, runId: run.id })
-    const dispatchId = paired
-      ? `dsp_remote_${index + 1}`
-      : d.workerStarts.createStartingWorkerDispatch({
-          creator: { kind: 'system' },
-          maxDepth: 10,
-          taskId: task.id,
-          startOptions: {}
-        }).dispatch.id
-    const auth = {
-      dispatchId,
-      paneKey,
-      processIncarnation: inc,
-      worktreeId: HOST_TEST_LOCATION.workspaceId,
-      effects: [],
-      setupState: 'not_applicable' as const
-    }
-    if (paired) {
-      const receipt = {
-        callerFingerprint: 'p',
-        requestId: `r-${index + 1}`,
-        method: 'attach',
-        payloadHash: `h-${index + 1}`
-      }
-      d.remoteAttachments.createRemoteDispatchAttachment({
-        dispatchId,
-        taskId: task.id,
-        homePeerFingerprint: 'p',
-        protocolVersion: 99,
-        runtimeEpoch: 'e1',
-        mutationReceipt: receipt
-      })
-      d.remoteAuthority.prepareRemoteAttachmentAuthority({ ...auth, terminalHandle: handle })
-      d.remoteAttachments.recordRemoteAttachmentStage({
-        dispatchId,
-        stage: 'ready',
-        state: 'ready'
-      })
-      structuredWorkerIdentities.register({
-        handle,
-        sessionId,
-        agent: 'claude',
-        paneKey,
-        processIncarnation: inc,
-        worktreeId: auth.worktreeId,
-        hostScope: HOST
-      })
-    } else {
-      d.workerAuthority.prepareStartingWorkerAuthority({
-        ...auth,
-        handle,
-        hostScope: JSON.stringify(HOST),
-        terminalOwnership: 'created'
-      })
-      d.workerDispatches.markWorkerDispatchReady(dispatchId)
-    }
-    return { sessionId, handle, paneKey, taskId: task.id, dispatchId }
-  })
-
-  let clock = NOW + 1_000
-  const settings = getDefaultSettings('/homes')
-  settings.automaticAccountSwitching = true
-  settings.activeClaudeManagedAccountId = 'a'
-  settings.claudeManagedAccounts = accounts.map((id) => ({
-    id,
-    email: `${id}@example.test`,
-    authMethod: 'subscription-oauth' as const,
-    managedAuthPath: `/homes/${id}`,
-    createdAt: NOW - 10_000,
-    lastAuthenticatedAt: NOW - 10_000,
-    updatedAt: NOW - 10_000
-  }))
-  const handledCuts: string[] = []
-  settings.automaticAccountSwitchHandledCuts = { claude: handledCuts }
-  const home = (id: string) => ({ variable: 'CLAUDE_CONFIG_DIR', path: `/homes/${id}` })
-  const selected = () => settings.activeClaudeManagedAccountId ?? 'a'
-  const switchCalls: { onward: boolean; ids: string[] }[] = []
-
-  const adapter: AutomaticSwitchAdapter = {
-    provider: 'claude',
-    label: 'Claude',
-    after: () => 0,
-    idle: () => true,
-    stateKey: () => `${selected()}:${handledCuts.length}`,
-    hasOtherAccount: () => accounts.length > 1,
-    ...onwardAdapterMethods('claude', () => settings),
-    switch: async ({ cuts, isCurrent, commitAtCut }) => {
-      const current = selected()
-      const matching = cuts.filter((c) =>
-        c.onward ? c.onward.accountId === current : c.launchedAccountId === current
-      )
-      if (!matching.length) {
-        return undefined
-      }
-      const onward = matching.some((c) => c.onward !== undefined)
-      switchCalls.push({ onward, ids: matching.map((c) => c.id) })
-      if (onward) {
-        await options.holdOnwardSwitch?.()
-      }
-      const handled = matching.filter(isCurrent)
-      if (!handled.length) {
-        return undefined
-      }
-      const next = current === 'a' ? 'b' : current === 'b' && accounts.includes('c') ? 'c' : null
-      if (!next) {
-        return { reasons: handled.map((cut) => ({ cut, reason: 'no-other-account' as const })) }
-      }
-      return commitAtCut(handled[0]!, async () => {
-        for (const c of handled) {
-          const cutId = automaticSwitchCutIdentity(c.id, c.cut)
-          handledCuts.push(
-            formatHandledSwitchWalkEntry(cutId, c.onward ? [c.onward.accountId] : [])
-          )
-        }
-        settings.activeClaudeManagedAccountId = next
-        return { ...handled[0]!, handled, movedTo: next }
-      })
-    }
-  }
-
-  const reports: Promise<void>[] = []
-  rig = await createQueuedMessageTestRig({
-    sessionId: workers[0]!.sessionId,
+async function startBotHandoffRig(options: {
+  workerCount: 1 | 2
+  accounts?: readonly AccountId[]
+}) {
+  const receiverBot = makeTestBot({
+    id: 'bot-receiver',
+    name: 'Receiver',
     agent: 'claude',
-    restartable: true,
-    now: () => clock,
-    accountKey: selected,
-    acquiredAccountHome: () => home(selected()),
-    attach: { accountHome: home('a') },
-    usageLimitAutoContinue: {
-      accountWitness: selected,
-      launchAccountId: () => selected(),
-      isEnabled: () => true,
-      isAccountSwitchingEnabled: () => true,
-      isAutomaticAccountSwitchingOn: () => true,
-      isWorkspaceAsleep: () => false,
-      subscribe: () => () => {},
-      automaticSwitchAdapters: new Map([['claude', adapter]])
+    folderWorkspaceId: BOT_FOLDER_ID,
+    chatSessionId: SESSIONS[0]
+  })
+  const senderBot = makeTestBot({
+    id: 'bot-sender',
+    name: 'Sender',
+    agent: 'claude',
+    folderWorkspaceId: 'folder-backup-refusal-sender',
+    chatSessionId: SENDER_BOT_SESSION
+  })
+  const makeRuntime = (d: OrchestrationDb) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only runtime parts read by settleBotRequestFailure.
+    ({
+      parts: {
+        commands: { automations: { listRuns: () => [], show: () => null } },
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          records: { list: () => [receiverBot, senderBot], setHome: async () => receiverBot }
+        },
+        orchestration: { getOrchestrationDb: () => d, getExistingOrchestrationDb: () => d },
+        records: { getLiveTerminalPaneKey: () => null, getTerminalProcessIncarnation: () => null },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        chats: { hasPublishedStructuredAgentSessionTab: () => true },
+        mail: { notifyMessageArrived: () => {} }
+      }
+    }) as never
+
+  const ctx = await startBackupRefusalRig({
+    workerCount: options.workerCount,
+    accounts: options.accounts,
+    botWorkspace: true,
+    onRequestFailure: (f, d) => settleBotRequestFailure(makeRuntime(d), f)
+  })
+  const senderAttach = hostTestAttachParams(null, {
+    provider: 'claude',
+    agent: 'claude',
+    location: {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey('folder-backup-refusal-sender')
     },
-    hostDeps: {
-      onRequestFailure: (f) => void reports.push(escalateChatWorkerError(f, deps))
+    providerHandle: { kind: 'claude', sessionId: `thread-${SENDER_BOT_SESSION}`, leafUuid: null },
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/a' },
+    envelope: {
+      sessionId: SENDER_BOT_SESSION,
+      clientOperationId: hostTestOperationId(),
+      expectedRuntimeFence: null,
+      payloadFingerprint: ''
     }
   })
-  const { host, store } = rig
-  setStructuredAgentSessionHost(host)
-  host.deps.launchAccountHome = async () => home(selected())
+  expect(await ctx.host.attach(QUEUED_RIG_CALLER, senderAttach)).toMatchObject({ ok: true })
+  await ctx.host.tabs.setSessionTabVisibility(SENDER_BOT_SESSION, true)
 
-  for (const worker of workers.slice(1)) {
-    const attach = hostTestAttachParams(null, {
-      provider: 'claude',
-      agent: 'claude',
-      providerHandle: { kind: 'claude', sessionId: `thread-${worker.sessionId}`, leafUuid: null },
-      accountHome: home('a'),
-      envelope: {
-        sessionId: worker.sessionId,
-        clientOperationId: hostTestOperationId(),
-        expectedRuntimeFence: null,
-        payloadFingerprint: ''
+  const admitHandoff = async (workerIndex: number, id: string) => {
+    const sessionId = ctx.workers[workerIndex]!.sessionId
+    const admitted = ctx.d.botRequests.admitBotRequest({
+      rootKey: `handoff-${id}`,
+      fromBotId: senderBot.id,
+      toBotId: receiverBot.id,
+      purpose: 'handoff',
+      depth: 1,
+      record: JSON.stringify({
+        purpose: 'handoff',
+        fromBotId: senderBot.id,
+        fromBotName: senderBot.name,
+        toBotId: receiverBot.id,
+        toBotName: receiverBot.name,
+        askers: [{ kind: 'owner' }]
+      }),
+      message: {
+        id,
+        from: `orca_session_id:${SENDER_BOT_SESSION}`,
+        to: `orca_session_id:${sessionId}`,
+        subject: `Handle task ${id}`
       }
     })
-    expect(await host.attach(QUEUED_RIG_CALLER, attach)).toMatchObject({ ok: true })
-  }
-  const { sessions } = host.collaboratorsForTests()
-  for (const worker of workers) {
-    await eventually(() => expect(sessions.get(worker.sessionId)?.child?.phase).toBe('ready'))
-    await host.tabs.setSessionTabVisibility(worker.sessionId, true)
-  }
-
-  const completions: { sessionId: string; turnId: string; outcome: string }[] = []
-  host.subscribeTurnCompletions({
-    id: 'backup-refusal-completions',
-    includePrompts: true,
-    emit: (event) => {
-      if (event.type === 'completion') {
-        completions.push({
-          sessionId: event.completion.sessionId,
-          turnId: event.completion.turnId,
-          outcome: event.completion.outcome
-        })
-      }
+    if (admitted.kind !== 'sent') {
+      throw new Error(`Handoff ${id} was not admitted`)
     }
-  })
-
-  const publish = async (sessionId: string) => {
-    host.collaboratorsForTests().clientDelivery.publishJournal(sessionId, rig!.journal(sessionId))
-    await host.collaboratorsForTests().clientDelivery.drainStatusWrites()
-  }
-
-  const latestDispatchFor = (sessionId: string) =>
-    rig!.dispatch.mock.calls.findLast(([c]) => c.sessionId === sessionId)?.[0]
-
-  const moveAllToBackupB = async () => {
-    const resetsAt = NOW + 60 * 60_000
-    for (const worker of workers) {
-      const fence = store.getRecord(worker.sessionId)!.lease.runtimeFence
-      await appendUsageLimitedTurn(rig!.journal(worker.sessionId), {
-        fence,
-        resetsAt,
-        name: `limit-a-${worker.dispatchId}`,
-        at: clock
-      })
-      await publish(worker.sessionId)
-    }
-    await eventually(async () => {
-      await host.usageLimitContinue.tick()
-      for (const worker of workers) {
-        expect(latestDispatchFor(worker.sessionId)).toBeDefined()
-      }
-    })
-    expect(selected()).toBe('b')
-    for (const worker of workers) {
-      const sent = latestDispatchFor(worker.sessionId)!
-      await host.mutations.settleLateDispatch({
-        sessionId: worker.sessionId,
-        clientMessageId: sent.clientMessageId,
-        providerIdentity: {
-          provider: 'claude',
-          sessionId: `thread-${worker.sessionId}`,
-          uuid: `user-${sent.clientMessageId}`
-        }
-      })
-      expect(store.getRecord(worker.sessionId)?.launchedAccount?.accountId).toBe('b')
-    }
-    await Promise.all(reports)
-    reports.length = 0
-    completions.length = 0
-  }
-
-  const failBackupTurn = async (
-    workerIndex: number,
-    mode: 'noSubscription' | 'notSignedIn' | 'unrelated'
-  ) => {
-    const worker = workers[workerIndex]!
-    const sent = latestDispatchFor(worker.sessionId)
-    const fence = store.getRecord(worker.sessionId)!.lease.runtimeFence
-    const name = `turn-b-${workerIndex}-${mode}`
-    clock += 100
-    const fact =
-      mode === 'notSignedIn'
-        ? agentSessionFailureFact('notSignedIn')
-        : mode === 'noSubscription'
-          ? agentSessionFailureFact('providerResponseFailed', {
-              noSubscription: true,
-              detail: { text: 'No active subscription', audience: 'person' }
-            })
-          : agentSessionFailureFact('providerResponseFailed', {
-              detail: { text: 'Upstream 500 error', audience: 'person' }
-            })
-    await appendFailedTurn(
-      rig!.journal(worker.sessionId),
+    const openerKey = agentJournalItemKey({ provider: 'orca', clientMessageId: `opener-${id}` })
+    await ctx.rig.journal(sessionId).appendItem(
+      { provider: 'orca', clientMessageId: `opener-${id}` },
       {
-        fence,
-        name,
-        at: clock,
-        ...(sent ? { userItemId: agentJournalSubmissionKey(sent.clientMessageId) } : {})
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: `Handoff ${id}` }],
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: {
+            message: 'mail-notice',
+            mailbox: `orca_session_id:${sessionId}`,
+            dispatchId: null,
+            messages: [
+              { messageId: id, runId: 'run_handoff', from: `orca_session_id:${SENDER_BOT_SESSION}` }
+            ]
+          }
+        }
       },
-      fact
+      {
+        fence: ctx.store.getRecord(sessionId)!.lease.runtimeFence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
     )
-    await publish(worker.sessionId)
-    return agentJournalItemKey({ provider: 'orca', clientMessageId: name })
+    return { messageId: id, openerKey }
   }
-
-  const unreadMailbox = () =>
-    d.runDeliveries
-      .getUnreadRunMailbox(run.id, 50, ['escalation'])
-      .map((m) => JSON.parse(m.payload ?? 'null'))
-
-  const relayedFor = (workerIndex = 0) =>
-    d.relayReports.listFederationRelay({
-      dispatchId: workers[workerIndex]!.dispatchId,
-      direction: 'to_home',
-      afterSequence: 0
-    })
-
-  const settleReports = async () => {
-    await new Promise<void>((r) => setImmediate(r))
-    await Promise.all(reports)
-  }
-
-  const flushRead = async (workerIndex: number) => {
-    await rig!.journal(workers[workerIndex]!.sessionId).reads.usageLimitSweepCut()
-    await new Promise<void>((r) => setImmediate(r))
-  }
-
-  const dispatchCountFor = (sessionId: string) =>
-    rig!.dispatch.mock.calls.filter(([c]) => c.sessionId === sessionId).length
-
-  return {
-    d,
-    host,
-    store,
-    workers,
-    reports,
-    switchCalls,
-    completions,
-    selected,
-    moveAllToBackupB,
-    failBackupTurn,
-    unreadMailbox,
-    relayedFor,
-    settleReports,
-    flushRead,
-    dispatchCountFor
-  }
+  const senderMail = () =>
+    ctx.d.inbox.getUnreadMessages(`orca_session_id:${SENDER_BOT_SESSION}`).map((m) => ({
+      id: m.id,
+      subject: m.subject,
+      body: m.body
+    }))
+  return { ...ctx, admitHandoff, senderMail }
 }
 
 describe('backup account refusal during automatic switch', () => {
   it.each([
     ['local', 'noSubscription', false],
     ['relay', 'noSubscription', true],
-    ['local', 'notSignedIn', false]
+    ['local', 'notSignedIn', false],
+    ['relay', 'notSignedIn', true]
   ] as const)(
-    'holds first, second and third %s workers refused (%s) with real journal, verdict and mailbox until all move to C',
+    'moves first %s worker (%s) quietly to C and gives followers one continuing notice then continues on C',
     async (_, mode, paired) => {
       const ctx = await startBackupRefusalRig({ paired, workerCount: 3 })
       await ctx.moveAllToBackupB()
-
-      await ctx.failBackupTurn(0, mode)
-      await eventually(async () => {
-        await ctx.host.usageLimitContinue.tick()
-        expect(ctx.selected()).toBe('c')
-        expect(ctx.dispatchCountFor(ctx.workers[0]!.sessionId)).toBe(2)
-      })
-      expect(ctx.unreadMailbox()).toEqual([])
+      await ctx.moveLeadToAccount(mode, 'c', 2)
+      expect(ctx.unreadMailboxMessages()).toEqual([])
       expect(ctx.relayedFor(0)).toEqual([])
 
       await ctx.failBackupTurn(1, mode)
       await ctx.failBackupTurn(2, mode)
+      await ctx.settleReports()
+      if (!paired) {
+        const msgs = ctx.unreadMailboxMessages()
+        expect(msgs).toHaveLength(2)
+        for (const msg of msgs) {
+          expect(msg.subject).toBe('Worker hit its usage limit')
+          assertRefusalWording(msg.body, true)
+          expect(JSON.parse(msg.payload ?? 'null')).toMatchObject({
+            failureKind: 'usageLimitReached',
+            orcaContinues: true
+          })
+        }
+      } else {
+        for (const idx of [1, 2]) {
+          ctx.expectSingleRefusalNotice(idx, true)
+        }
+      }
+
+      await ctx.host.usageLimitContinue.tick()
+      ctx.advance(20_000)
       await eventually(async () => {
         await ctx.host.usageLimitContinue.tick()
         expect(ctx.dispatchCountFor(ctx.workers[1]!.sessionId)).toBe(2)
         expect(ctx.dispatchCountFor(ctx.workers[2]!.sessionId)).toBe(2)
       })
       await ctx.settleReports()
-
-      expect(ctx.selected()).toBe('c')
-      expect(ctx.unreadMailbox()).toEqual([])
       for (let i = 0; i < 3; i++) {
-        expect(ctx.relayedFor(i)).toEqual([])
         expect(ctx.store.getRecord(ctx.workers[i]!.sessionId)?.launchedAccount?.accountId).toBe('c')
-        if (!paired) {
-          expect(ctx.d.dispatches.getDispatchContextById(ctx.workers[i]!.dispatchId)?.status).toBe(
-            'dispatched'
-          )
-          expect(ctx.d.tasks.getTask(ctx.workers[i]!.taskId)?.status).toBe('dispatched')
-        }
+        ctx.expectOpen(i)
       }
-      expect(ctx.completions).toEqual([])
-    },
-    15_000
-  )
-
-  it.each([
-    ['local first worker', false, 1],
-    ['relay first worker', true, 1],
-    ['local followed worker', false, 2],
-    ['relay followed worker', true, 2]
-  ] as const)(
-    'reports nothing after selection while send is unaccepted, then exactly one failure if send rejects (%s)',
-    async (_, paired, workerCount) => {
-      const ctx = await startBackupRefusalRig({ paired, workerCount })
-      await ctx.moveAllToBackupB()
-
-      const targetIndex = workerCount - 1
-      if (workerCount === 2) {
-        await ctx.failBackupTurn(0, 'noSubscription')
-        await eventually(async () => {
-          await ctx.host.usageLimitContinue.tick()
-          expect(ctx.selected()).toBe('c')
-          expect(ctx.dispatchCountFor(ctx.workers[0]!.sessionId)).toBe(2)
-        })
-      }
-
-      const targetSession = ctx.workers[targetIndex]!.sessionId
-      const sendReached = deferred<void>()
-      const releaseSend = Promise.withResolvers<never>()
-      const realSend = ctx.host.send.bind(ctx.host)
-      const sendSpy = vi.spyOn(ctx.host, 'send').mockImplementation((caller, params) => {
-        if (params.envelope.sessionId === targetSession) {
-          sendReached.resolve(undefined)
-          return releaseSend.promise
-        }
-        return realSend(caller, params)
-      })
-
-      let pendingTick: Promise<void> | undefined
-      try {
-        await ctx.failBackupTurn(targetIndex, 'noSubscription')
-        await ctx.flushRead(targetIndex)
-        expect(ctx.unreadMailbox()).toEqual([])
-        expect(ctx.relayedFor(targetIndex)).toEqual([])
-
-        pendingTick = ctx.host.usageLimitContinue.tick()
-        await sendReached.promise
-        expect(ctx.selected()).toBe('c')
-        await ctx.flushRead(targetIndex)
-
-        expect(ctx.unreadMailbox()).toEqual([])
-        expect(ctx.relayedFor(targetIndex)).toEqual([])
-        if (!paired) {
-          expect(
-            ctx.d.dispatches.getDispatchContextById(ctx.workers[targetIndex]!.dispatchId)?.status
-          ).toBe('dispatched')
-        }
-
-        releaseSend.reject(new Error('send rejected'))
-        await pendingTick
-        await ctx.settleReports()
-      } finally {
-        releaseSend.promise.catch(() => {})
-        sendSpy.mockRestore()
-      }
-
       if (!paired) {
-        expect(ctx.unreadMailbox()).toHaveLength(1)
-        expect(ctx.unreadMailbox()[0]).toMatchObject({
-          failureKind: 'providerResponseFailed',
-          outcome: 'failed'
-        })
-        expect(
-          ctx.d.dispatches.getDispatchContextById(ctx.workers[targetIndex]!.dispatchId)?.status
-        ).toBe('failed')
-        expect(ctx.d.tasks.getTask(ctx.workers[targetIndex]!.taskId)?.status).toBe('failed')
-      } else {
-        const relayed = ctx.relayedFor(targetIndex)
-        expect(relayed).toHaveLength(1)
-        const report = parseFederatedLifecycle(
-          parseRelayedMessage(relayed[0]!.payload),
-          relayed[0]!.message_id,
-          ctx.workers[targetIndex]!.dispatchId,
-          ctx.workers[targetIndex]!.taskId
-        )
-        expect(report).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
+        expect(ctx.unreadMailboxMessages()).toHaveLength(2)
       }
     },
     15_000
@@ -533,7 +223,136 @@ describe('backup account refusal during automatic switch', () => {
     ['local', false],
     ['relay', true]
   ] as const)(
-    'holds while searching and reports exactly one failure when no backup account is left (%s)',
+    'Reviewer 1: C held two minutes then six minutes pass gives one notice, keeps task open, and sends continue (%s)',
+    async (_, paired) => {
+      const ctx = await startBackupRefusalRig({ paired, workerCount: 2 })
+      await ctx.moveAllToBackupB()
+      await ctx.moveLeadToAccount('noSubscription', 'c', 2)
+      const holdUntil = ctx.now() + 2 * 60_000
+      ctx.setTargetHold((accountId, _g, now) =>
+        accountId === 'c' && now < holdUntil ? holdUntil : undefined
+      )
+
+      await ctx.failBackupTurn(1, 'noSubscription')
+      await ctx.settleReports()
+      expect(ctx.dispatchCountFor(ctx.workers[1]!.sessionId)).toBe(1)
+      ctx.expectSingleRefusalNotice(1, true)
+
+      await ctx.host.usageLimitContinue.tick()
+      ctx.advance(60_000)
+      await ctx.host.usageLimitContinue.tick()
+      expect(ctx.dispatchCountFor(ctx.workers[1]!.sessionId)).toBe(1)
+
+      ctx.advance(60_000)
+      await ctx.host.usageLimitContinue.tick()
+      ctx.advance(4 * 60_000)
+      await eventually(async () => {
+        await ctx.host.usageLimitContinue.tick()
+        expect(ctx.dispatchCountFor(ctx.workers[1]!.sessionId)).toBe(2)
+      })
+      await ctx.settleReports()
+      expect(ctx.store.getRecord(ctx.workers[1]!.sessionId)?.launchedAccount?.accountId).toBe('c')
+      ctx.expectSingleRefusalNotice(1, true)
+    },
+    15_000
+  )
+
+  it('Reviewer 2: follower with readForSweep unreadable gets one notice immediately with no wait', async () => {
+    const ctx = await startBackupRefusalRig({ workerCount: 2 })
+    await ctx.moveAllToBackupB()
+    await ctx.moveLeadToAccount('noSubscription', 'c', 2)
+    const cold = (
+      ctx.host.usageLimitContinue as unknown as {
+        cold: { readForSweep: (id: string, c?: boolean) => Promise<unknown> }
+      }
+    ).cold
+    const real = cold.readForSweep.bind(cold)
+    vi.spyOn(cold, 'readForSweep').mockImplementation(async (id, c) =>
+      id === ctx.workers[1]!.sessionId ? 'unreadable' : real(id, c)
+    )
+    await ctx.failBackupTurn(1, 'noSubscription')
+    await ctx.settleReports()
+    ctx.expectSingleRefusalNotice(1, true)
+  }, 15_000)
+
+  it('Reviewer 3: quit (stopDelivery) while send is pending sends one notice and never fails task', async () => {
+    const ctx = await startBackupRefusalRig({ workerCount: 1 })
+    await ctx.moveAllToBackupB()
+    const sendReached = deferred<void>()
+    const releaseSend = deferred<Awaited<ReturnType<typeof ctx.host.send>>>()
+    const realSend = ctx.host.send.bind(ctx.host)
+    vi.spyOn(ctx.host, 'send').mockImplementation((caller, params) => {
+      if (params.envelope.sessionId === ctx.workers[0]!.sessionId) {
+        sendReached.resolve(undefined)
+        return releaseSend.promise
+      }
+      return realSend(caller, params)
+    })
+    await ctx.failBackupTurn(0, 'noSubscription')
+    const tick = ctx.host.usageLimitContinue.tick()
+    await sendReached.promise
+    expect(ctx.selected()).toBe('c')
+
+    ctx.host.stopDelivery()
+    await ctx.settleReports()
+    ctx.expectSingleRefusalNotice(0, true)
+
+    releaseSend.resolve({ ok: true } as Awaited<ReturnType<typeof ctx.host.send>>)
+    await tick
+    await ctx.settleReports()
+    ctx.expectSingleRefusalNotice(0, true)
+  }, 15_000)
+
+  it('next account back on A waiting gives one continuing notice and keeps task open', async () => {
+    const ctx = await startBackupRefusalRig({ workerCount: 2, accounts: ['a', 'b'] })
+    await ctx.moveAllToBackupB()
+    ctx.setSelected('a')
+    await ctx.failBackupTurn(1, 'noSubscription')
+    await ctx.settleReports()
+    ctx.expectSingleRefusalNotice(1, true)
+  }, 15_000)
+
+  it.each([
+    ['local', false],
+    ['relay', true]
+  ] as const)(
+    'second refusal after continuing notice adds no second notice (%s)',
+    async (_, paired) => {
+      const ctx = await startBackupRefusalRig({
+        paired,
+        workerCount: 2,
+        accounts: ['a', 'b', 'c', 'd']
+      })
+      await ctx.moveAllToBackupB()
+      await ctx.moveLeadToAccount('noSubscription', 'c', 2)
+      await ctx.settleContinue(0)
+
+      await ctx.failBackupTurn(1, 'noSubscription')
+      await ctx.settleReports()
+      ctx.expectSingleRefusalNotice(1, true)
+
+      await ctx.host.usageLimitContinue.tick()
+      ctx.advance(20_000)
+      await eventually(async () => {
+        await ctx.host.usageLimitContinue.tick()
+        expect(ctx.dispatchCountFor(ctx.workers[1]!.sessionId)).toBe(2)
+      })
+      await ctx.settleContinue(1)
+      expect(ctx.store.getRecord(ctx.workers[1]!.sessionId)?.launchedAccount?.accountId).toBe('c')
+
+      await ctx.moveLeadToAccount('noSubscription', 'd', 3)
+      await ctx.failBackupTurn(1, 'noSubscription')
+      await ctx.settleReports()
+      ctx.expectSingleRefusalNotice(1, true)
+    },
+    15_000
+  )
+
+  it.each([
+    ['local', false],
+    ['relay', true]
+  ] as const)(
+    'holds while searching and sends one not-scheduled report keeping task open when no account is left (%s)',
     async (_, paired) => {
       const switchEntered = deferred<void>()
       const releaseSwitch = deferred<void>()
@@ -547,61 +366,189 @@ describe('backup account refusal during automatic switch', () => {
         }
       })
       await ctx.moveAllToBackupB()
-
       await ctx.failBackupTurn(0, 'noSubscription')
       const tick = ctx.host.usageLimitContinue.tick()
       await switchEntered.promise
       await ctx.flushRead(0)
-
-      expect(ctx.unreadMailbox()).toEqual([])
+      expect(ctx.unreadMailboxMessages()).toEqual([])
       expect(ctx.relayedFor(0)).toEqual([])
 
       releaseSwitch.resolve(undefined)
       await tick
       await ctx.settleReports()
-
       expect(ctx.selected()).toBe('b')
-      if (!paired) {
-        expect(ctx.unreadMailbox()).toHaveLength(1)
-        expect(ctx.unreadMailbox()[0]).toMatchObject({
-          failureKind: 'providerResponseFailed',
-          outcome: 'failed'
-        })
-        expect(ctx.d.dispatches.getDispatchContextById(ctx.workers[0]!.dispatchId)?.status).toBe(
-          'failed'
-        )
-      } else {
-        const relayed = ctx.relayedFor(0)
-        expect(relayed).toHaveLength(1)
-        const report = parseFederatedLifecycle(
-          parseRelayedMessage(relayed[0]!.payload),
-          relayed[0]!.message_id,
-          ctx.workers[0]!.dispatchId,
-          ctx.workers[0]!.taskId
-        )
-        expect(report).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
-      }
+      ctx.expectSingleRefusalNotice(0, false)
     },
     15_000
   )
+
+  it('disposition returns pending for a refused backup turn when opted in with includeRefused', async () => {
+    const ctx = await startBackupRefusalRig({ workerCount: 2 })
+    await ctx.moveAllToBackupB()
+    await ctx.moveLeadToAccount('noSubscription', 'c', 2)
+    const refusedTurnId = await ctx.failBackupTurn(1, 'noSubscription')
+    expect(
+      await ctx.host.usageLimitContinue.disposition(ctx.workers[1]!.sessionId, refusedTurnId, {
+        includeRefused: true
+      })
+    ).toBe('pending')
+  }, 15_000)
+
+  it.each(['notSignedIn', 'noSubscription'] as const)(
+    'Reviewer 4: real admitted bot handoff stays open quietly when first bot moves off refusing account (%s)',
+    async (mode) => {
+      const ctx = await startBotHandoffRig({ workerCount: 1 })
+      const handoff = await ctx.admitHandoff(0, `msg_handoff_first_${mode}`)
+      await ctx.moveAllToBackupB(() => handoff.openerKey)
+      await ctx.moveLeadToAccount(mode, 'c', 2)
+      expect(ctx.d.botRequestOutcomes.getBotRequestOutcome(handoff.messageId)).toBeNull()
+      expect(ctx.senderMail()).toEqual([])
+    },
+    15_000
+  )
+
+  it.each(['notSignedIn', 'noSubscription'] as const)(
+    'Reviewer 4: real admitted bot handoff tells sender not to redo work while follower bot can still continue (%s)',
+    async (mode) => {
+      const ctx = await startBotHandoffRig({ workerCount: 2 })
+      const h0 = await ctx.admitHandoff(0, `msg_handoff_lead_${mode}`)
+      const h1 = await ctx.admitHandoff(1, `msg_handoff_follow_${mode}`)
+      await ctx.moveAllToBackupB((i) => (i === 0 ? h0.openerKey : h1.openerKey))
+      await ctx.moveLeadToAccount(mode, 'c', 2)
+      await ctx.failBackupTurn(1, mode)
+      await ctx.settleReports()
+      const mail = ctx.senderMail()
+      expect(mail).toHaveLength(1)
+      expect(mail[0]!.body).toContain("so don't redo it.")
+      expect(mail[0]!.body).not.toContain('do it yourself')
+      expect(mail[0]!.body).not.toContain('has room again')
+      expect(mail[0]!.body).not.toContain('out of usage')
+    },
+    15_000
+  )
+
+  it('[guard] Reviewer 4: real admitted bot handoff with no account left still tells sender to do it yourself', async () => {
+    const ctx = await startBotHandoffRig({ workerCount: 1, accounts: ['a', 'b'] })
+    const handoff = await ctx.admitHandoff(0, 'msg_handoff_no_account')
+    await ctx.moveAllToBackupB(() => handoff.openerKey)
+    await ctx.failBackupTurn(0, 'noSubscription')
+    await ctx.host.usageLimitContinue.tick()
+    await ctx.settleReports()
+    const mail = ctx.senderMail()
+    expect(mail).toHaveLength(1)
+    expect(mail[0]!.body).toContain('do it yourself')
+  }, 15_000)
+
+  it('[guard] Reviewer 5: switching off with peer already on C sends no immediate continue, and both settings off sends nothing', async () => {
+    const ctx = await startBackupRefusalRig({ workerCount: 2 })
+    await ctx.moveAllToBackupB()
+    await ctx.moveLeadToAccount('noSubscription', 'c', 2)
+    ctx.setSettings({ switchingOn: false, after: Infinity, autoContinueOn: true })
+    await ctx.failBackupTurn(1, 'noSubscription')
+    await ctx.host.usageLimitContinue.tick()
+    expect(ctx.dispatchCountFor(ctx.workers[1]!.sessionId)).toBe(1)
+
+    ctx.setSettings({ switchingOn: false, after: Infinity, autoContinueOn: false })
+    ctx.advance(60_000)
+    await ctx.host.usageLimitContinue.tick()
+    await ctx.settleReports()
+    expect(ctx.dispatchCountFor(ctx.workers[1]!.sessionId)).toBe(1)
+  }, 15_000)
+
+  it('[guard] Reviewer 5: Antigravity prediction-denied cause is not treated as a usage-limit refusal', async () => {
+    const ctx = await startBackupRefusalRig({ workerCount: 1 })
+    const sessionId = ctx.workers[0]!.sessionId
+    const fence = ctx.store.getRecord(sessionId)!.lease.runtimeFence
+    await ctx.failBackupTurn(0, 'predictionDenied')
+    await ctx.settleReports()
+    const msgs = ctx.unreadMailboxMessages()
+    expect(msgs).toHaveLength(1)
+    expect(msgs[0]!.subject).not.toBe('Worker hit its usage limit')
+    expect(msgs[0]!.body).not.toContain('reached its usage limit')
+    expect(JSON.parse(msgs[0]!.payload ?? 'null')).toMatchObject({
+      failureKind: 'providerRejected'
+    })
+
+    const agyRootId = 'legacy:antigravity:root-1'
+    await ctx.rig.journal(sessionId).appendLifecycleBatch({
+      settlementId: 'agy-root-denied',
+      fence,
+      mutations: [
+        {
+          kind: 'item',
+          itemId: agyRootId,
+          body: {
+            kind: 'turn',
+            turnId: 'agy-root-1',
+            state: 'completed',
+            outcome: 'failure',
+            completedAt: ctx.now()
+          },
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE
+        },
+        {
+          kind: 'item',
+          itemId: 'legacy:antigravity:root-1-status',
+          body: {
+            kind: 'status',
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('providerRejected', { predictionPermissionDenied: true }),
+              { surface: 'row' }
+            )
+          },
+          turnScope: { kind: 'turn', turnItemId: agyRootId }
+        }
+      ]
+    })
+    const resetTs = ctx.now()
+    const contId = usageLimitContinueMessageId(
+      resetTs + 100,
+      usageLimitContinueTag({ turnItemId: agyRootId, resetsAt: resetTs }),
+      '0123456789abcdef'
+    )
+    await ctx.rig.journal(sessionId).appendSubmission({
+      clientMessageId: contId,
+      payloadFingerprint: 'agy-cont-fp',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'continue' }] },
+      origin: 'host',
+      fence,
+      usageLimitContinuation: { turnItemId: agyRootId, resetsAt: resetTs, resetFromSwitch: true }
+    })
+    const followTurnId = await ctx.failBackupTurn(
+      0,
+      'notSignedIn',
+      agentJournalSubmissionKey(contId)
+    )
+    const snapshot = await ctx.rig.journal(sessionId).reads.requestFailure('turn', followTurnId)
+    expect('quotaStop' in snapshot ? snapshot.quotaStop : undefined).toBeUndefined()
+  }, 15_000)
+
+  it('[guard] Slack and connector disposition without opt-in still returns ended for a refused backup turn', async () => {
+    const ctx = await startBackupRefusalRig({ workerCount: 2 })
+    await ctx.moveAllToBackupB()
+    await ctx.moveLeadToAccount('noSubscription', 'c', 2)
+    const refusedTurnId = await ctx.failBackupTurn(1, 'noSubscription')
+    expect(
+      await ctx.host.usageLimitContinue.disposition(ctx.workers[1]!.sessionId, refusedTurnId)
+    ).toBe('ended')
+  }, 15_000)
 
   it.each([
     ['local', false],
     ['relay', true]
   ] as const)(
-    'reports an unrelated providerResponseFailed immediately without waiting for a switch (%s)',
+    '[guard] reports an unrelated providerResponseFailed immediately without waiting for a switch (%s)',
     async (_, paired) => {
       const ctx = await startBackupRefusalRig({ paired, workerCount: 1 })
       await ctx.moveAllToBackupB()
       const switchesBefore = ctx.switchCalls.length
-
       await ctx.failBackupTurn(0, 'unrelated')
       await ctx.settleReports()
-
       expect(ctx.switchCalls.length).toBe(switchesBefore)
       if (!paired) {
-        expect(ctx.unreadMailbox()).toHaveLength(1)
-        expect(ctx.unreadMailbox()[0]).toMatchObject({
+        const msgs = ctx.unreadMailboxMessages()
+        expect(msgs).toHaveLength(1)
+        expect(JSON.parse(msgs[0]!.payload ?? 'null')).toMatchObject({
           failureKind: 'providerResponseFailed',
           outcome: 'failed'
         })

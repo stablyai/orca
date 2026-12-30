@@ -113,10 +113,17 @@ function describeUsageLimitNextStep(
     const when =
       limit.continuesAt !== undefined
         ? `at ${at(limit.continuesAt)}`
-        : `once its account has room again (${limit.resetsAt !== undefined ? `the limit reported a reset at ${at(limit.resetsAt)}` : 'the agent gave no reset time'})`
+        : limit.refused
+          ? 'once another account is ready'
+          : `once its account has room again (${limit.resetsAt !== undefined ? `the limit reported a reset at ${at(limit.resetsAt)}` : 'the agent gave no reset time'})`
     const check = limit.continuesAt !== undefined ? `after ${at(limit.continuesAt)}` : 'later'
     return [
       `Orca continues this worker by itself ${when}. If it is still stopped ${check}, ${move}.`
+    ]
+  }
+  if (limit?.refused) {
+    return [
+      `Orca has not scheduled a continue for this worker. To move the task, ${move}, or switch to an account that works.`
     ]
   }
   const reset =

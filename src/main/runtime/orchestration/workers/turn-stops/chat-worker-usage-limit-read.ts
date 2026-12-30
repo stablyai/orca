@@ -14,6 +14,7 @@ export type ChatWorkerUsageLimit = {
 /** What a report carries of a limit. `stalledSince`: Orca's promised continue never came; when it stopped. */
 export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
   mayContinue?: true
+  refused?: true
   stalledSince?: number
   /** When the first escalation said Orca would continue it. */
   promisedAt?: number
@@ -64,7 +65,7 @@ export async function readChatWorkerUsageLimit(
   try {
     const [state, disposition] = await Promise.all([
       host.readUsageLimitContinue(sessionId),
-      host.usageLimitContinue.disposition(sessionId, turnItemId)
+      host.usageLimitContinue.disposition(sessionId, turnItemId, { includeRefused: true })
     ])
     const known = state?.turnItemId === turnItemId ? state : undefined
     const continues = disposition === 'pending'

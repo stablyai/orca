@@ -12,9 +12,14 @@ import { SEND_ANSWERED_TURN_SQL } from '../database/journal-submission-window-in
 import { nativeChatUsageLimitOfRow } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readUsageLimitChain } from '../journal-sql-status-cuts'
+import { readJournalSqlSignedOutContinue } from '../continuation/journal-sql-signed-out-continue'
+import {
+  failureRefusesLogin,
+  readAgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
 
 export type JournalRequestFailureSnapshot = AgentJournalSnapshot & {
-  quotaStop?: { resetsAt?: number; retries: string[] }
+  quotaStop?: { resetsAt?: number; retries: string[]; refused?: true }
 }
 export type JournalRequestFailureResult =
   | { kind: 'request-failure'; snapshot: JournalRequestFailureSnapshot }
@@ -109,7 +114,44 @@ export function readJournalSqlRequestFailure(
         const row = scope.decode<AgentJournalRenderItem>(scope.examined(last).payload_json)
         items.push(row)
         const limit = last === scoped ? nativeChatUsageLimitOfRow(row) : null
-        if (limit && readAgentJournalTurn(items[0]?.body)?.outcome === 'failure') {
+        const lifecycle = readAgentJournalTurn(items[0]?.body)
+        if (
+          !limit &&
+          last === scoped &&
+          lifecycle?.outcome === 'failure' &&
+          row.body.kind === 'status' &&
+          failureRefusesLogin(readAgentSessionFailureFact(row.body.failure))
+        ) {
+          const position = {
+            sequence: Number(turn.sequence),
+            sequenceIndex: Number(turn.sequence_index),
+            ordinal: Number(turn.ordinal)
+          }
+          // Walk back from this turn, not the latest boundary: its continue may already be accepted.
+          const boundary = {
+            kind: 'turn',
+            verdict: 'failure',
+            item: items[0]!,
+            position,
+            lifecycle
+          } as const
+          const state = new JournalSqlStatusContext(scope)
+          const cut = readJournalSqlSignedOutContinue(state, 0, boundary, null)
+          if (cut && !cut.switchOnly) {
+            const retries: string[] = []
+            for (const { item } of state.select({
+              kind: 'turns',
+              root: true,
+              beforePosition: position
+            })) {
+              if (item.itemId === cut.turnItemId || retries.push(item.itemId) >= 5) {
+                break
+              }
+            }
+            quotaStop = { resetsAt: cut.resetsAt, retries, refused: true }
+          }
+        }
+        if (limit && lifecycle?.outcome === 'failure') {
           const position = {
             sequence: Number(turn.sequence),
             sequenceIndex: Number(turn.sequence_index),

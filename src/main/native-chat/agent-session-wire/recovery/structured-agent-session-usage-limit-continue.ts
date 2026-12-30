@@ -310,7 +310,11 @@ export class StructuredAgentSessionUsageLimitContinue {
     return this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? null
   }
 
-  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
+  disposition = async (
+    id: string,
+    turnItemId: string,
+    options?: { includeRefused?: boolean }
+  ): Promise<UsageLimitCutDisposition> => {
     await this.deps.host.adapter?.usageLimitResetRead?.(id, turnItemId)
     return readUsageLimitCutDispositionForController(
       id,
@@ -319,7 +323,14 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.cold,
       this.holds,
       this.attempts,
-      this.enabled
+      this.enabled,
+      options?.includeRefused
+        ? (cut) =>
+            !cut.signedOut ||
+            (!cut.switchOnly &&
+              (cut.signedOut.cause ?? 'signed-out') === 'signed-out' &&
+              isSignedOutContinueAllowed(this.deps.host, id, cut))
+        : undefined
     )
   }
 

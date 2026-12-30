@@ -39,10 +39,7 @@ import {
   isAntigravityNotFoundTurn,
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
-import {
-  awaitChatWorkerLimitSwitch,
-  readChatWorkerUsageLimitAfterSwitch
-} from './chat-worker-usage-limit-read'
+import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
@@ -132,11 +129,17 @@ export async function escalateChatWorkerError(
     if (!error || isSenderOwnRejection(error)) {
       return
     }
-    const { kind } = error
+    // Refused by the account a usage limit moved it to: still that limit's stop, which Orca may continue.
+    const refused = failure?.quotaStop?.refused
+    const kind = refused ? 'usageLimitReached' : error.kind
     const quotaTurn =
       kind === 'usageLimitReached' && request.kind === 'turn' && request.outcome === 'failure'
-    const text = quotaTurn ? 'The worker reached its usage limit.' : redactFailure(error.text)
-    const detail = !quotaTurn && error.detail ? redactFailure(error.detail) : undefined
+    const text = refused
+      ? `The worker reached its usage limit, and the account Orca moved it to refused it: ${redactFailure(error.text)}`
+      : quotaTurn
+        ? 'The worker reached its usage limit.'
+        : redactFailure(error.text)
+    const detail = (!quotaTurn || refused) && error.detail ? redactFailure(error.detail) : undefined
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
     let limit =
       kind === 'usageLimitReached' && request.kind === 'turn'
@@ -145,19 +148,15 @@ export async function escalateChatWorkerError(
     if (limit === 'moved') {
       return
     }
-    if (
-      (kind === 'providerResponseFailed' || kind === 'notSignedIn') &&
-      request.kind === 'turn' &&
-      request.outcome === 'failure' &&
-      (await awaitChatWorkerLimitSwitch(request.sessionId, request.id)) === 'moved'
-    ) {
-      return
-    }
     const resetsAt = failure?.quotaStop?.resetsAt
     if (resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
       limit = { continues: false, ...limit, resetsAt }
     }
-    const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
+    const baseRequestError = buildChatWorkerRequestError(
+      request,
+      { ...error, kind, text, detail },
+      limit || refused ? { continues: false, ...limit, ...(refused && { refused }) } : null
+    )
     const retries = failure?.quotaStop?.retries
     const retry =
       quotaTurn && limit?.continues && retries?.length
