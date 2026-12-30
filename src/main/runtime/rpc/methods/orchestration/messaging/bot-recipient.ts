@@ -211,7 +211,13 @@ export async function readActingSender(
     const asTeammate = (entry: BotRequestAsker) => (entry.kind === 'owner' ? asker : entry)
     const carried = mail.carriedAskers?.map(asTeammate)
     const isFor = mail.carriedIsFor?.map(asTeammate)
-    const turn = { ...OWNER_TURN, askers: [asker], askedBy: [asker] }
+    const people = [asker]
+    const turn = {
+      ...OWNER_TURN,
+      askers: people,
+      askedBy: people,
+      isFor: { people, asked: people }
+    }
     return {
       sessionId: null,
       bot: null,
@@ -266,7 +272,7 @@ async function readOwnActingSender(
       return {
         sessionId: creator.sessionId,
         bot: creatorBot,
-        turn: { ...OWNER_TURN, askers: actsFor, askedBy: actsFor },
+        turn: { ...OWNER_TURN, askers: actsFor, askedBy: actsFor, reportFor: actsFor },
         conversation: read.conversation,
         triggeredBy: read.triggeredBy,
         worker: creator.dispatchId,
