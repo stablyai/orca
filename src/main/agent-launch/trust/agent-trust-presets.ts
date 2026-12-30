@@ -3,13 +3,14 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { writeCanonicalOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { editJsoncPath } from '../../../shared/json/jsonc-edit'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import {
   parseJsonWithoutByteOrderMark,
   splitByteOrderMark
 } from '../../../shared/text/byte-order-mark'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
@@ -94,11 +95,14 @@ export function markCopilotFolderTrusted(
       : editJsoncPath(originalText, ['trustedFolders'], next)
     serialized = edited.endsWith('\n') ? edited : `${edited}\n`
   }
-  if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true })
-  }
-  // Copilot tokens require owner-only permissions, including on shared SSH hosts.
-  writeCanonicalOpenCodePluginAtomically(configPath, serialized, undefined, 0o600)
+  // Copilot tokens require owner-only permissions and no .bak copies, including on shared SSH hosts.
+  writeHooksJson(configPath, config, {
+    serialized,
+    preserveMode: false,
+    defaultMode: 0o600,
+    backup: false,
+    computedFrom: originalText
+  })
 }
 
 /**
@@ -113,17 +117,21 @@ export function markAntigravityWorkspaceTrusted(
   const absPath = guestPath ?? canonicalize(workspacePath)
   const configDir = join(home, '.gemini', 'antigravity-cli')
   const configPath = join(configDir, 'settings.json')
+  let originalRaw: string | null = null
   let config: Record<string, unknown> = {}
   try {
-    if (existsSync(configPath)) {
-      const parsed = parseJsonWithoutByteOrderMark(readFileSync(configPath, 'utf-8'))
-      if (parsed && typeof parsed === 'object') {
-        config = parsed as Record<string, unknown>
-      }
+    const raw = readFileSync(configPath, 'utf-8')
+    const parsed: unknown = parseJsonWithoutByteOrderMark(raw)
+    if (!isPlainRecord(parsed)) {
+      return
     }
-  } catch {
-    // Preserve corrupt user settings; the agent can repair them after manual trust approval.
-    return
+    originalRaw = raw
+    config = { ...parsed }
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      // Preserve corrupt or unreadable user settings; the agent can repair them after manual trust approval.
+      return
+    }
   }
   const existing = Array.isArray(config.trustedWorkspaces) ? config.trustedWorkspaces : []
   const normalizedExisting = existing.map((entry) =>
@@ -133,11 +141,14 @@ export function markAntigravityWorkspaceTrusted(
     return
   }
   config.trustedWorkspaces = [...existing.filter((e) => typeof e === 'string'), absPath]
-  if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true, mode: 0o700 })
+  const written = writeHooksJson(configPath, config, {
+    backup: false,
+    dirMode: 0o700,
+    computedFrom: originalRaw
+  })
+  if (written) {
+    recordOrcaCreatedAntigravityTrust(configPath, workspacePath, absPath)
   }
-  writeCanonicalOpenCodePluginAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
-  recordOrcaCreatedAntigravityTrust(configPath, workspacePath, absPath)
 }
 
 /** Kimi Code 2.3.1 keeps one exact-folder record per cwd (workspaceTrust/trustRecord.ts). */

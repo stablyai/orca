@@ -54,6 +54,7 @@ export function markQwenWorkspaceTrusted(
     serialized: editJsoncPath(text, ['permissions', 'trustDirectories', -1], canonicalPath, {
       isArrayInsertion: true
     }),
-    defaultMode: 0o600
+    defaultMode: 0o600,
+    computedFrom: settings.text
   })
 }

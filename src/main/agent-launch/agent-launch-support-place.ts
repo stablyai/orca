@@ -1,5 +1,5 @@
 import {
-  STRUCTURED_AGENT_RUNTIME_METADATA,
+  REGISTERED_STRUCTURED_AGENTS,
   structuredAgentRuntimeMetadata
 } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { StructuredChatHost } from '../runtime/session-tabs/chat/structured-chat-host-contract'
@@ -8,8 +8,7 @@ export type StructuredCreateSupport = Awaited<
   ReturnType<StructuredChatHost['getStructuredAgentSessionCreateSupport']>
 >
 
-export const REGISTERED_STRUCTURED_AGENTS: readonly string[] =
-  STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition }) => definition.agent)
+export { REGISTERED_STRUCTURED_AGENTS }
 
 /** Where a launch's chat support is read: its workspace, or the repo a workspace is about to be
  *  created in, which runs where the repo does. */

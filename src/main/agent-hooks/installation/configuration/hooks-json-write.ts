@@ -52,6 +52,22 @@ function needsPlainRename(error: unknown): boolean {
   )
 }
 
+function makeDirectoryOptions(dirMode?: number): { recursive: true; mode?: number } {
+  return dirMode !== undefined ? { recursive: true, mode: dirMode } : { recursive: true }
+}
+
+function shouldBackUpExisting(
+  backup: boolean | undefined,
+  existing: string | null | undefined,
+  current: string | null | undefined
+): boolean {
+  return (
+    backup !== false &&
+    current !== null &&
+    (typeof existing !== 'string' || !isBlankFileContent(existing))
+  )
+}
+
 /** With `computedFrom` (the text the edit was made from, null for absent), false means the file changed and was kept. */
 export function writeHooksJson(
   configPath: string,
@@ -61,13 +77,16 @@ export function writeHooksJson(
   options?: {
     preserveMode?: boolean
     defaultMode?: number
+    dirMode?: number
+    backup?: boolean
     serialized?: string
     computedFrom?: string | null
     /** Replace a symlink with a file of its own instead of writing to its target. */
     replaceLink?: boolean
   }
 ): boolean {
-  const computedFrom = options?.computedFrom
+  const opts = options ?? {}
+  const computedFrom = opts.computedFrom
   const hasComputedFrom = computedFrom !== undefined
   const readRaw = (target: string): string | null | undefined => {
     try {
@@ -76,19 +95,27 @@ export function writeHooksJson(
       return isDefinitiveAbsence(error) ? null : undefined
     }
   }
-  const writePath = options?.replaceLink ? configPath : resolveHooksJsonWritePath(configPath)
-  const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
+  let writePath: string
+  try {
+    writePath = opts.replaceLink ? configPath : resolveHooksJsonWritePath(configPath)
+  } catch (error) {
+    if (hasComputedFrom && isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
+  const serialized = opts.serialized ?? `${JSON.stringify(config, null, 2)}\n`
   const existing = readRaw(writePath)
+  if (hasComputedFrom && existing !== computedFrom) {
+    return false
+  }
   // Identical reinstalls must not rotate away the last recoverable backup.
   if (existing === serialized) {
     return true
   }
-  if (hasComputedFrom && existing !== computedFrom) {
-    return false
-  }
   // Preserve owner-only permissions: agent configs can contain API keys.
-  let existingMode = options?.defaultMode
-  if (options?.preserveMode !== false && existing !== null) {
+  let existingMode = opts.defaultMode
+  if (opts.preserveMode !== false && existing !== null) {
     try {
       existingMode = statSync(writePath).mode & 0o777
     } catch (error) {
@@ -103,14 +130,14 @@ export function writeHooksJson(
 
   const dir = dirname(writePath)
   try {
-    mkdirSync(dir, { recursive: true })
+    mkdirSync(dir, makeDirectoryOptions(opts.dirMode))
   } catch (error) {
     throw tagFileWriteStep(error, 'folder')
   }
   // Unique temp paths isolate concurrent writers and preserve the original on write failure.
   const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
   const stillCurrent = (): boolean => {
-    if (hasComputedFrom && !options?.replaceLink) {
+    if (hasComputedFrom && !opts.replaceLink) {
       let currentPath: string
       try {
         currentPath = resolveHooksJsonWritePath(configPath)
@@ -147,10 +174,7 @@ export function writeHooksJson(
     }
     // Keep one prior version for recovery from a bad merge; any blank file (0-byte, whitespace or
     // a crash's NULs, #18766) never replaces the last good one.
-    if (
-      readRaw(writePath) !== null &&
-      (typeof existing !== 'string' || !isBlankFileContent(existing))
-    ) {
+    if (shouldBackUpExisting(opts.backup, existing, readRaw(writePath))) {
       step = 'backup'
       backup = stageRollingFileBackup(writePath, `${writePath}.bak`)
       if (!hasComputedFrom) {
