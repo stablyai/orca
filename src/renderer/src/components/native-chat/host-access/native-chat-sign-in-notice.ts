@@ -115,9 +115,7 @@ export function nativeChatSetupAction(
       label:
         install.phase === 'install'
           ? t('components.native-chat.install.cliInstall', 'Install')
-          : install.phase === 'retry'
-            ? t('components.native-chat.queuedMessages.retry', 'Retry')
-            : t('components.native-chat.install.cliRecheck', 'Check again'),
+          : t('components.native-chat.install.cliRecheck', 'Check again'),
       primary: true,
       disabled: install.busy,
       onClick: install.run

@@ -91,9 +91,8 @@ export type NativeChatSignIn = {
 }
 
 type NativeChatInstall = {
-  /** `recheck` after the installer opened: re-reads the host's agents instead of opening another.
-   *  `retry` once the agent is there: sends the message that waited for it. */
-  phase: 'install' | 'recheck' | 'retry'
+  /** `recheck` after the installer opened: re-reads the host's agents instead of opening another. */
+  phase: 'install' | 'recheck'
   busy: boolean
   run: () => void
 }
