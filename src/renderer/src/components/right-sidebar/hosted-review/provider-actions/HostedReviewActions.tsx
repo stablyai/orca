@@ -34,6 +34,7 @@ import {
   MergedReviewActions
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
+import { GiteaHostedReviewMergeBar } from './GiteaHostedReviewMergeBar'
 import type { HostedReviewActionState } from './use-hosted-review-action-state'
 import {
   RIGHT_SIDEBAR_MERGE_PRIMARY_BUTTON_CLASS,
@@ -187,6 +188,17 @@ export default function HostedReviewActions({
     // Share the delete funnel so skip-confirm, main-worktree, and child-workspace safeguards cannot drift.
     runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {})
   }, [worktree.hostId, worktree.id])
+
+  // Gitea merges through its own RPC: the server's merge settings pick the methods and its head fences the write.
+  if (review.provider === 'gitea' && (review.state === 'open' || review.state === 'draft')) {
+    return (
+      <GiteaHostedReviewMergeBar
+        review={review}
+        repo={repo}
+        onMergeSucceeded={() => void onRefreshReview()}
+      />
+    )
+  }
 
   // Other providers only get the merged delete-worktree action; review mutations are GitHub/GitLab-only.
   if (!isDetailedChecksPanelReviewProvider(review.provider) && review.state !== 'merged') {

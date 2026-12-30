@@ -25,7 +25,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type HostedReviewActionInfo = Pick<
   HostedReviewInfo,
-  'provider' | 'number' | 'state' | 'status' | 'mergeable'
+  'provider' | 'number' | 'state' | 'status' | 'mergeable' | 'url'
 > &
   Partial<
     Pick<

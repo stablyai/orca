@@ -28287,6 +28287,38 @@
       "failedTitle": "{{count}} required secret(s) failed to resolve",
       "attentionTitle": "{{count}} required secret(s) need attention",
       "configure": "Configure"
+    },
+    "gitea": {
+      "merge": {
+        "optionsTitle": "Merge options",
+        "loadingOptions": "Loading merge options...",
+        "noMergeOptions": "Gitea did not report a merge method for this pull request",
+        "headUnknown": "Refresh the pull request before merging: its latest commit is not loaded yet.",
+        "mergeFailed": "Merge failed",
+        "noRemote": "This repository does not answer as Gitea, so there is nothing to merge here.",
+        "state": {
+          "mergedTooltip": "This pull request is already merged",
+          "closedTooltip": "This pull request is closed",
+          "draftTooltip": "This pull request is still a draft",
+          "conflictsTooltip": "Gitea reports merge conflicts",
+          "changesRequestedTooltip": "A reviewer requested changes on this pull request",
+          "approvalRequiredTooltip": "Gitea requires approval before this pull request can merge",
+          "checkingTooltip": "Gitea is still checking whether this pull request can merge",
+          "checksFailedTooltip": "Gitea says this pull request can merge, but some checks failed",
+          "checksPendingTooltip": "Gitea says this pull request can merge, but checks are still running",
+          "mergeableTooltip": "Gitea says this pull request can merge"
+        },
+        "methods": {
+          "rebaseMergeLabel": "Rebase then merge commit",
+          "fastForwardOnlyLabel": "Fast-forward only",
+          "rebaseMergeConfirmTitle": "Rebase PR #{{number}} then merge with a merge commit?",
+          "fastForwardOnlyConfirmTitle": "Fast-forward PR #{{number}}?"
+        },
+        "confirmDescription": "This will merge the pull request on Gitea.",
+        "mergedToast": "Pull request merged",
+        "openMergeBox": "Open merge box on Gitea",
+        "headMoved": "The pull request received new commits. Refresh, then merge again."
+      }
     }
   },
   "agentsSidebarIntro": {
