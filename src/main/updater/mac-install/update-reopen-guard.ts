@@ -22,6 +22,7 @@ import {
   resolveRealMacAppBundleSync,
   resolveRealPathSync
 } from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
+import { relaunchWithoutNoNewPrivs } from '../../startup/quit/relaunch-without-no-new-privs'
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
 import { shipItRequestPath } from './shipit-leftover-recovery'
 
@@ -212,11 +213,7 @@ export function exitIfMacUpdateRestartInProgress(): boolean {
       return false
     }
     if (decision !== 'exit-for-update') {
-      // Typed void, but Electron returns false when it cannot start the relauncher.
-      const relaunching: unknown = app.relaunch({
-        args: [`--user-data-dir=${decision.reopenUserDataDir}`]
-      })
-      if (relaunching === false) {
+      if (!relaunchWithoutNoNewPrivs({ args: [`--user-data-dir=${decision.reopenUserDataDir}`] })) {
         return false
       }
       // One-shot: a later launch without the switch means the default profile again.
