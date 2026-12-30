@@ -41,13 +41,13 @@ Slack, Linear veya GitHub'da bir bottan bir hatayı düzeltmesini isteyin; dönd
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Orca'da iki çalışan ajanla birlikte ödeme adımındaki bir hatayı düzelten, PR bağlantısını ekleyen ve “Sizi bekliyor” bölümünde bir soruya yanıt bekleyen bir bot" width="100%" /></picture></a>
+  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Orca'da iki worker ile bir ödeme hatasını düzelten, PR'ı bağlayan ve bir soruya yanıtınızı bekleyen bir bot" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
 
-### Sohbet ya da terminal
+### Sohbet ya da Terminal
 
 Herhangi bir ajanı sohbet arayüzünde ya da doğrudan terminalde CLI olarak çalıştırın ve bağlamı kaybetmeden konuşmayı ikisi arasında taşıyın.
 
@@ -61,7 +61,7 @@ Herhangi bir ajanı sohbet arayüzünde ya da doğrudan terminalde CLI olarak ç
 <tr>
 <td width="50%" valign="middle">
 
-### Ajanları orkestre edin
+### Ajanları Orkestre Edin
 
 Büyük bir görevi tek bir ajana verin. Ajan işi parçalara ayırır, her çalışan ajanı kendi çalışma alanında başlatır ve sonuçlarını size iletir.
 
@@ -75,7 +75,7 @@ Büyük bir görevi tek bir ajana verin. Ajan işi parçalara ayırır, her çal
 <tr>
 <td width="50%" valign="middle">
 
-### Her yerde çalıştırın
+### Her Yerde Çalıştırın
 
 Bir Uzak Orca Sunucusu ile eşleştirme yapın, dilediğiniz SSH ana makinesinde çalışın veya bir worktree için bulutta ayrı bir sanal makine kullanın. Dizüstü bilgisayarınız uykuya geçtiğinde de ajanlarınız çalışmaya devam eder.
 
@@ -89,7 +89,7 @@ Bir Uzak Orca Sunucusu ile eşleştirme yapın, dilediğiniz SSH ana makinesinde
 <tr>
 <td width="50%" valign="middle">
 
-### Mobil uygulama
+### Mobil Uygulama
 
 Orca'yı mobil uygulamayla eşleştirin; bir ajan size ihtiyaç duyduğunda bildirim alın, sohbette yanıt verin ve masanızdan uzaktayken herhangi bir makinenizdeki işi sürdürün.
 
@@ -103,7 +103,7 @@ Orca'yı mobil uygulamayla eşleştirin; bir ajan size ihtiyaç duyduğunda bild
 <tr>
 <td width="50%" valign="middle">
 
-### Yapay zekâ çıktısını inceleyin
+### Yapay Zekâ Çıktısını İnceleyin
 
 Diff'leri inceleyin, notlarınızı doğrudan değişen satırlara ekleyin ve ajana bu satırlara odaklanan geri bildirim gönderin.
 
@@ -117,7 +117,7 @@ Diff'leri inceleyin, notlarınızı doğrudan değişen satırlara ekleyin ve aj
 <tr>
 <td width="50%" valign="middle">
 
-### Git entegrasyonu
+### Git Entegrasyonu
 
 Diff'e dayanarak commit mesajları ve PR'lar için taslak hazırlayın. Ardından başarısız kontrolleri veya PR inceleme yorumlarını, ilgili sorunları gidermesi için bir ajana gönderin.
 
@@ -131,7 +131,7 @@ Diff'e dayanarak commit mesajları ve PR'lar için taslak hazırlayın. Ardında
 <tr>
 <td width="50%" valign="middle">
 
-### Paralel worktree'ler
+### Paralel Worktree'ler
 
 Görevleri hızla yalıtılmış ortamlara bölün; böylece birden fazla ajan birbirini engellemeden yan yana çalışabilir.
 
@@ -145,7 +145,7 @@ Görevleri hızla yalıtılmış ortamlara bölün; böylece birden fazla ajan b
 <tr>
 <td width="50%" valign="middle">
 
-### Tasarım modu
+### Tasarım Modu
 
 Orca'nın tarayıcısında herhangi bir öğeye tıklayıp HTML'ini, stillerini ve seçicisini kopyalayın, sonra ajanınızın sohbetine yapıştırın.
 
@@ -159,7 +159,7 @@ Orca'nın tarayıcısında herhangi bir öğeye tıklayıp HTML'ini, stillerini 
 <tr>
 <td width="50%" valign="middle">
 
-### GitHub, Linear ve Jira yerleşik
+### GitHub, Linear ve Jira, Yerleşik
 
 GitHub, Linear ve Jira görevlerinizi tek yerde görün ve başlamaya hazır olduğunuzda her biri için bir çalışma alanı oluşturun.
 
@@ -201,7 +201,7 @@ Topluluğun hazırladığı temaları, düzenleyicileri, programlama dili eklent
 <tr>
 <td width="50%" valign="middle">
 
-### Her şeyi bölün
+### Her Şeyi Bölün
 
 Görünümü görevinize uygun bölmelere ayırıp ajanları, terminalleri, tarayıcıları ve diff'leri yan yana yerleştirin.
 
@@ -226,7 +226,7 @@ Görünümü görevinize uygun bölmelere ayırıp ajanları, terminalleri, tara
 - **[Kullanım ve hesaplar](https://orca.dev/docs/agents/usage-tracking)**: Ajan limitlerinizin ne kadarını kullandığınızı ve ne zaman sıfırlanacağını görün, oturumu kapatmadan hesap değiştirin.
 - **[Otomasyonlar](https://orca.dev/docs/cli/automations)**: İstemleri herhangi bir depoda çalışacak şekilde zamanlayın: her gece bağımlılık güncellemeleri, haftalık önceliklendirme, kararsız test taramaları.
 - **[Bilgisayar Kullanımı](https://orca.dev/docs/cli/computer-use)**: CLI ya da API olmadığında ajanlar masaüstü uygulamalarını ve harici tarayıcıları görüp kullanabilir.
-- **Ve çok daha fazlası**: Her gün sürüm çıkarıyoruz, bu liste sürekli geride kalıyor. Asıl özellik listesi [changelog](https://github.com/stablyai/orca/releases).
+- **Ve çok daha fazlası**: her gün sürüm çıkarıyoruz, bu liste sürekli geride kalıyor. Asıl özellik listesi [changelog](https://github.com/stablyai/orca/releases).
 
 ---
 
