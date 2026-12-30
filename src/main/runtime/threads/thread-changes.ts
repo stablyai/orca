@@ -312,6 +312,7 @@ export class ThreadChanges {
         ...(doneAt === undefined ? {} : { doneAt }),
         ...(cameBackAt === undefined ? {} : { returnedAt: cameBackAt })
       },
+      ...(prior?.choice?.state === 'deleted' && state !== 'deleted' ? { reopenedAt: at } : {}),
       ...(prior?.last && state !== 'deleted' ? { last: prior.last } : {})
     })
   }

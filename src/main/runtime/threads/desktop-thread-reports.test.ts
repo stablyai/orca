@@ -133,6 +133,12 @@ describe('threads a desktop reports', () => {
     const choice = { state: 'done' as const, at: NOW - 100, turn: last.turn }
     expect(report({ choice })?.choice).toBeUndefined()
     // A delete stands: nothing happened after it.
-    expect(report({ choice: { ...choice, state: 'deleted' } })?.choice?.state).toBe('deleted')
+    const resumed = 'tab-2:leaf-2'
+    row = { ...row, paneKey: resumed, stateStartedAt: NOW - 500 }
+    // In the pane where it runs now: a delete left in another one would end with that agent.
+    expect(report({ choice: { ...choice, state: 'deleted' } })).toMatchObject({
+      choice: { state: 'deleted' },
+      pane: resumed
+    })
   })
 })
