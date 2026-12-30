@@ -2,6 +2,7 @@ name: Publish Hourly macOS Daemon JIT Runtime
 
 # Starts with each hourly and works beside it in a run of its own, so nothing here can fail, delay or hold back an
 # hourly. Without this file Macs keep that hourly's terminal daemon on Node.
+# Apple asks for at most 75 notarizations a day, and the apps alone need about 60. So only some hourlies get one.
 on:
   workflow_run:
     workflows: [Hourly macOS Dev Build]
@@ -18,6 +19,11 @@ permissions: {}
 concurrency:
   group: publish-hourly-mac-daemon-jit-runtime
   cancel-in-progress: false
+
+env:
+  HOURS_BETWEEN_BUILDS: 6
+  # Per 24 hours, everything included. The rest is left for releases.
+  MAX_NOTARIZATIONS: 70
 
 jobs:
   plan:
@@ -108,6 +114,32 @@ jobs:
             [.assets[].name] as $assets | ["arm64", "x64"]
             | map(select("orca-daemon-runtime-darwin-\(.).zst.sha256" as $file | $assets | index($file) | not))
             | map({ tag: $tag, arch: ., sha: $sha })' <<<"$release")"
+          files_since() {
+            jq --arg since "$(date -u -d "$1 hours ago" +%Y%m%d%H%M)" '[.[]
+              | select((.tag_name | split(".") | last) as $minute | ($minute | length) == 12 and $minute > $since)
+              | .assets[].name | select(test("^orca-daemon-runtime-darwin-.*\\.sha256$"))] | length' <<<"$releases"
+          }
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run && "$(files_since "$HOURS_BETWEEN_BUILDS")" != 0 ]]; then
+            echo "An hourly of the last $HOURS_BETWEEN_BUILDS hours has the runtime. Skipping $TAG."
+            builds='[]'
+          fi
+          if [[ "$builds" != '[]' ]]; then
+            since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+            used="$(files_since 24)"
+            # One per chip, and a release's own daemon files double that.
+            for source in hourly-mac-build:2 adhoc-mac-build:2 release-mac-build:4; do
+              for state in success in_progress; do
+                runs="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/${source%:*}.yml/runs" \
+                  -f status="$state" -f created=">=$since" -F per_page=1 --jq .total_count)"
+                used=$((used + runs * ${source#*:}))
+              done
+            done
+            echo "About $used notarizations in the last 24 hours."
+            if (( used + $(jq length <<<"$builds") > MAX_NOTARIZATIONS )); then
+              echo "::notice::Too close to Apple's daily limit. Skipping $TAG."
+              builds='[]'
+            fi
+          fi
           echo "Building $builds"
           echo "builds=$builds" >>"$GITHUB_OUTPUT"
 
