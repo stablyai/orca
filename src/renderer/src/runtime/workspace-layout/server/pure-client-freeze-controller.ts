@@ -1,8 +1,10 @@
 // Freezes a pure-client server's stored partition and sends its desktop overlay while this window draws it.
 
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import type { AppState } from '@/store/types'
 import {
   pureClientDraftTabKey,
+  type PureClientDraft,
   type PureClientDesktopOverlayPatch
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -56,36 +58,38 @@ export function onOverlayBackendConnection(connected: boolean, getState: () => A
     flushRecovering = undefined
     return
   }
-  // The local store is back. The server may never reconnect to send another frame.
-  let pending: { fields: readonly unknown[]; result: Promise<boolean> } | undefined
-  flushRecovering = () => {
+  const sent = new WeakMap<UnsentLeftTexts, Map<string, PureClientDraft>>()
+  const pending = new Set<Promise<void>>()
+  flushRecovering = async () => {
     clearTimeout(pause)
-    if (!recoveringTexts.size) {
-      return pending?.result ?? Promise.resolve(true)
-    }
     const state = getState()
-    const fields = [state.openFiles, state.editorDrafts, state.strandedEditorDrafts]
-    if (pending && sameValues(pending.fields, fields)) {
-      return pending.result
-    }
-    const writes = [...recoveringTexts].map(async ([id, left]) => {
+    for (const [id, left] of recoveringTexts) {
+      const last = sent.get(left) ?? new Map<string, PureClientDraft>()
+      sent.set(left, last)
       const texts = new Map([...left].map(([key, { file }]) => [key, file]))
       heldDraftEntries(state, id).drafts.forEach((file, key) => texts.set(key, file))
+      const changed = [...texts].filter(([k, v]) => !structuralValuesEqual(last.get(k), v))
+      if (!changed.length) {
+        continue
+      }
       const draftsSet = Object.fromEntries(
-        [...texts].map(([key, file]) => [key, { ...file, startedHere: true as const }])
+        changed.map(([key, file]) => [key, { ...file, startedHere: true as const }])
       )
-      if (texts.size) {
-        await window.api.session.savePureClientDesktopOverlay!(id, { draftsSet })
-      }
-    })
-    const result = Promise.allSettled(writes).then((results) => {
-      if (pending?.fields === fields) {
-        pending = undefined
-      }
-      return results.every((result) => result.status === 'fulfilled')
-    })
-    pending = { fields, result }
-    return result
+      changed.forEach(([key, file]) => last.set(key, file))
+      const save = async () => window.api.session.savePureClientDesktopOverlay!(id, { draftsSet })
+      const write = save()
+        .catch((error) => {
+          for (const [key, file] of changed) {
+            if (last.get(key) === file) {
+              last.delete(key)
+            }
+          }
+          throw error
+        })
+        .finally(() => pending.delete(write))
+      pending.add(write)
+    }
+    return (await Promise.allSettled(pending)).every((result) => result.status === 'fulfilled')
   }
   void flushRecovering()
 }
@@ -114,7 +118,6 @@ export function createPureClientFreezeController(
   const backend = typeof window !== 'undefined' && window.api?.ssh?.onBackendConnectionChanged
   const leftTexts = backend ? (recovery ?? new Map()) : undefined
   if (recovery) {
-    // Include typing between the local restart and this server's first frame.
     void flushRecovering?.()
   }
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {

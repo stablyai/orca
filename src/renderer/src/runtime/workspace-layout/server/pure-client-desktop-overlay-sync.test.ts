@@ -574,6 +574,12 @@ describe('flushPureClientDesktopOverlays', () => {
       expect(Object.values(patches.at(-1)?.draftsSet ?? {})).toMatchObject([
         { dirtyDraftContent: 'while the server is offline', startedHere: true }
       ])
+      const count = patches.length
+      state = { ...state, editorDrafts: { ...state.editorDrafts, local: 'unrelated edit' } }
+      scheduleRecoveringTexts()
+      await vi.runOnlyPendingTimersAsync()
+      expect(await flushPureClientDesktopOverlays()).toBe(true)
+      expect(patches).toHaveLength(count)
     } finally {
       vi.useRealTimers()
     }

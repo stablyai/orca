@@ -208,9 +208,10 @@ export function createServerStreamReconciler(
       const wanted = resolveWantedServerStreams(environments, statuses)
       const retiring = recoveringTexts.size ? new Set(recoveringTexts.keys()) : null
       for (const environment of environments) {
-        const entry = statuses.get(environment.id)
-        const status = lastVerifiedRuntimeStatus(entry)
-        if (wanted.has(environment.id) || (!status && !isRuntimeHostContactRevoked(entry))) {
+        const status = lastVerifiedRuntimeStatus(statuses.get(environment.id))
+        const snapshot = statuses.get(environment.id)?.snapshot
+        const unverified = !status || snapshot?.verification === 'blocked'
+        if (!snapshot?.retired && (unverified || wanted.has(environment.id))) {
           retiring?.delete(environment.id)
         }
         if (status && !status.capabilities?.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY)) {
