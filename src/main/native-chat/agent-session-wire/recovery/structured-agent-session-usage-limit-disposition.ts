@@ -44,12 +44,26 @@ export function cutPredatesProviderSwitch(
   )
 }
 
-/** Filters out cuts superseded by an in-chat harness switch. */
+/** True when a cut came from a model the chat has since switched away from. */
+export function cutPredatesModelSwitch(
+  record: { options?: { model?: string } } | null | undefined,
+  cut: Pick<HostUsageLimitCut, 'model'> | null | undefined
+): boolean {
+  return (
+    cut?.model !== undefined &&
+    record?.options?.model !== undefined &&
+    record.options.model !== cut.model
+  )
+}
+
+/** Filters out cuts superseded by an in-chat harness or model switch. */
 export function activeUsageLimitCut(
-  record: { providerSwitchedAtFence?: number } | null | undefined,
+  record: { providerSwitchedAtFence?: number; options?: { model?: string } } | null | undefined,
   read: HostUsageLimitCut | null
 ): HostUsageLimitCut | null {
-  return read && !cutPredatesProviderSwitch(record, read) ? read : null
+  return read && !cutPredatesProviderSwitch(record, read) && !cutPredatesModelSwitch(record, read)
+    ? read
+    : null
 }
 
 /** True when a cut still blocks the chat (no reset time yet, unknown reset, or reset in the future). */
@@ -116,6 +130,7 @@ export function usageLimitCutContinuable(
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
     !cutPredatesProviderSwitch(record, cut) &&
+    !cutPredatesModelSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
     host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&

@@ -12,6 +12,7 @@ import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-li
 import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
 import type { UsageLimitSweepDeps } from '../../recovery/structured-agent-session-host-background'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
+import { buildLaunchOptionsPatch } from '../../../../runtime/agent-session/records/agent-session-record-options'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import {
   HOST_TEST_NOW as NOW,
@@ -90,7 +91,8 @@ async function manualPickChat({
   switchingOn = false,
   read = false,
   continueOn = true,
-  endUnknown = false
+  endUnknown = false,
+  model
 }: {
   continueOn?: boolean
   endUnknown?: boolean
@@ -99,6 +101,7 @@ async function manualPickChat({
   sessionId?: string
   reset?: number | null
   switchingOn?: boolean
+  model?: string
 } = {}) {
   let clock = NOW
   let selected = 'a'
@@ -162,7 +165,30 @@ async function manualPickChat({
   const journal = () => current.host.conversation(sessionId).then((s) => s.journal)
   const fence = () => current.store.getRecord(sessionId)!.lease.runtimeFence
   const cutFence = fence()
-  await appendUsageLimitedTurn(await journal(), { fence: cutFence, resetsAt: reset, endUnknown })
+  let limitedUserItemId: string | undefined
+  if (model !== undefined) {
+    await current.store.replaceSessionOptions({
+      sessionId,
+      fence: cutFence,
+      options: { ...current.store.getRecord(sessionId)!.options, model },
+      now: NOW
+    })
+    const initial = current.send('first request', undefined, { carried: { model } })
+    expect(await initial.result).toMatchObject({ ok: true })
+    await current.settleAccepted(initial.id, 'first-request')
+    limitedUserItemId = agentJournalSubmissionKey(initial.id)
+    await appendRunningTurn(await journal(), {
+      fence: cutFence,
+      name: 'usage-limited',
+      userItemId: limitedUserItemId
+    })
+  }
+  await appendUsageLimitedTurn(await journal(), {
+    fence: cutFence,
+    resetsAt: reset,
+    endUnknown,
+    ...(limitedUserItemId ? { userItemId: limitedUserItemId } : {})
+  })
 
   const queueAgent = async (text: string, options: RigSendOptions): Promise<string> => {
     const sent = await current.send(text, 'queue-if-active', { ...options, sessionId }).result
@@ -211,6 +237,18 @@ async function manualPickChat({
       limits = next
       await current.host.usageLimitContinue.tick()
       return hostContinues()
+    },
+    switchModel: async (nextModel: string, offset: number) => {
+      clock = NOW + offset
+      const record = current.store.getRecord(sessionId)!
+      await current.store.replaceSessionOptions(
+        await buildLaunchOptionsPatch(
+          record,
+          { ...record.options, model: nextModel },
+          { now: clock, by: { at: clock }, label: async (_agent, modelId) => modelId }
+        )
+      )
+      await current.host.usageLimitContinue.tick()
     }
   }
 }
@@ -469,6 +507,56 @@ it('still releases group mail after the group wait on a resetless limit with swi
     expect((await current.handoff(mailCard))?.handedOverAt).toBeDefined()
   )
   expect((await publishedQueue(host, sessionId)).messages).toEqual([])
+})
+
+it.each([SESSION, 'bot-group-member-model-switch'])(
+  'releases the limit hold and its mail once the chat switches models (%s)',
+  async (sessionId) => {
+    const chat = await manualPickChat({
+      sessionId,
+      reset: NOW + 3_600_000,
+      read: true,
+      model: 'old-model'
+    })
+    expect(await chat.current.host.readUsageLimitContinue(sessionId)).toMatchObject({
+      state: 'scheduled'
+    })
+    const mail = await chat.queueAgent('run on the new model', mailNotice())
+
+    await chat.switchModel('new-model', 20_000)
+    expect(chat.current.store.getRecord(sessionId)?.pendingModelChange).toMatchObject({
+      fromModel: 'old-model',
+      toModel: 'new-model'
+    })
+    expect(await chat.current.host.readUsageLimitContinue(sessionId)).toBeUndefined()
+    expect(await chat.pass(30_000, null)).toEqual([])
+    await eventually(async () => {
+      await chat.pass(30_000, null)
+      expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
+    })
+    expect(await chat.hostContinues()).toEqual([])
+  }
+)
+
+it('releases group mail shortly after its known reset passes without a fresh reading or external handoff', async () => {
+  const chat = await manualPickChat({
+    sessionId: 'bot-group-member-reset',
+    reset: NOW + 60_000,
+    read: true
+  })
+  const mail = await chat.queueAgent('group follow-up', mailNotice())
+  const stale = reading(100, NOW + 55_000, NOW + 60_000)
+
+  await chat.pass(50_000, stale)
+  expect(await chat.hostContinues()).toEqual([])
+  expect(await chat.current.handoff(mail)).toBeUndefined()
+  expect((await publishedQueue(chat.host, 'bot-group-member-reset')).messages).toEqual([
+    expect.objectContaining({ messageId: mail, limitHeld: true })
+  ])
+  await eventually(async () => {
+    await chat.pass(85_000, stale)
+    expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
+  })
 })
 
 const MINUTE = 60_000

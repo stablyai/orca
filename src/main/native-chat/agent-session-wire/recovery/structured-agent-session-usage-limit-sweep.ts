@@ -218,8 +218,13 @@ export async function runUsageLimitContinueSweep(args: {
       }
       continue
     }
-    if (cut && rawRead && !cut.signedOut && !cut.switchOnly) {
-      const mailWake = deps.updateMailHold?.(id, rawRead, cut, holds, attempts)
+    const mailCut =
+      cut ??
+      (rawRead && disp.cutPredatesModelSwitch(deps.host.store.getRecord(id), rawRead)
+        ? holds.withSwitchReset(id, rawRead)
+        : null)
+    if (mailCut && rawRead && !mailCut.signedOut && !mailCut.switchOnly) {
+      const mailWake = deps.updateMailHold?.(id, rawRead, mailCut, holds, attempts)
       if (mailWake) {
         due.push({
           kind: 'mail',

@@ -123,6 +123,17 @@ function latestCutTurn(
       : latest
 }
 
+function inputForUserItem(state: JournalSqlStatusContext, userItemId: string | undefined) {
+  if (!userItemId) {
+    return undefined
+  }
+  const alias = state.scope.db
+    .prepare(`SELECT item_id FROM journal_item_aliases
+    WHERE session_id=? AND epoch=? AND provider_item_id=?`)
+    .get(...state.scope.prefix, userItemId)
+  return state.inputForItem(alias ? String(state.scope.examined(alias).item_id) : userItemId)
+}
+
 function usageLimitCutForTurn(
   state: JournalSqlStatusContext,
   latest: Extract<ReturnType<typeof latestCutTurn>, { kind: 'found' }>,
@@ -145,12 +156,14 @@ function usageLimitCutForTurn(
   }
   const fence = state.itemFence(latest.item.itemId)
   const launchAccount = state.itemLaunchAccount(latest.item.itemId)
+  const model = inputForUserItem(state, latest.lifecycle.userItemId)?.options?.model
   return {
     bounded: false,
     cut: {
       turnItemId: latest.item.itemId,
       ...chainResult,
       ...(fence === undefined ? {} : { fence }),
+      ...(model !== undefined ? { model } : {}),
       ...(launchAccount ? { launchAccount } : {}),
       ...limit,
       turnEndedAt: latest.lifecycle.completedAt ?? latest.item.recoveredAt
@@ -223,13 +236,7 @@ export function readUsageLimitChain(
     if (!userItemId) {
       break
     }
-    const alias = state.scope.db
-      .prepare(`SELECT item_id FROM journal_item_aliases
-      WHERE session_id=? AND epoch=? AND provider_item_id=?`)
-      .get(...state.scope.prefix, userItemId)
-    const input = state.inputForItem(
-      alias ? String(state.scope.examined(alias).item_id) : userItemId
-    )
+    const input = inputForUserItem(state, userItemId)
     const ordinal = input ? state.inputOrdinal(input.clientMessageId) : Infinity
     const tag =
       input?.origin === 'host'

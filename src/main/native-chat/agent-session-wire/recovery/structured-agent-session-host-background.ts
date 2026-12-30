@@ -10,7 +10,8 @@ import {
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitSweepCut,
   readUsageLimitCandidateSessions,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import { AUTO_CONTINUE_GRACE_MS } from '#shared/bots/core/bot-usage-limit-stop'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
@@ -18,6 +19,7 @@ import { eligibleAccountSwitchCut } from './structured-agent-session-switch-elig
 import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
+  cutPredatesModelSwitch,
   usageLimitCutDisposition,
   type UsageLimitContinueAttempt,
   isUsageLimitChatOpen,
@@ -48,7 +50,7 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   updateMailHold?: (
     id: string,
     saved: HostUsageLimitCut,
-    cut: HostUsageLimitCut,
+    cut: HostUsageLimitCut & SwitchReset,
     holds: UsageLimitAccountHolds,
     attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
   ) => UsageLimitMailHoldWake | undefined
@@ -168,12 +170,18 @@ export function start(
         const live = attempts.get(id)
         const attempt = live?.identity === key ? live : undefined
         // An unconfirmed final send may already have started the continuation.
-        const guardsClear = () =>
+        const sessionClear = () =>
           !attempt?.unconfirmed &&
-          record?.location.executionHostId === store.hostId &&
+          record !== null &&
+          record.location.executionHostId === store.hostId &&
           isUsageLimitChatOpen(store, id) &&
-          !usageLimitAsleep(auto, record) &&
-          usageLimitAttributionBindingHolds(id, context.deps, binding)
+          !usageLimitAsleep(auto, record)
+        const guardsClear = () =>
+          sessionClear() && usageLimitAttributionBindingHolds(id, context.deps, binding)
+        // A cut from a model the chat left holds nothing; its mail runs on the new model.
+        if (cutPredatesModelSwitch(record, cut)) {
+          return sessionClear()
+        }
         const { turnEndedAt, resetsAt = 0 } = cut
         // No continue comes for a limit that names no reset or ended over a day ago: its mail gets one
         // try a while after the turn.
