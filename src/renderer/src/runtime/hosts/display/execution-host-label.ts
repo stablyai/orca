@@ -34,7 +34,7 @@ export function translateLocalExecutionHostLabel(
 }
 
 /** Map shared English host labels (Local *, All hosts) at display time. */
-export function translateExecutionHostLabel(label: string, t: Translate = translate): string {
+function translateExecutionHostLabel(label: string, t: Translate = translate): string {
   if (label === 'All hosts') {
     return t('auto.components.sidebar.sidebarHostOptions.3e102f111c', 'All hosts')
   }
