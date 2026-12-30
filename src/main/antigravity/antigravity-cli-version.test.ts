@@ -6,11 +6,19 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { POSIX_AGY_FUNCTION } from '#shared/shell/launch/agents/agy-shell-function'
 import { routeTerminalAgy } from './profiles/agy-terminal-launch'
-import { parseAntigravityCliVersion } from './antigravity-cli-version'
+import { parseAntigravityCliVersion, requireSavedAgyVersion } from './antigravity-cli-version'
 
 it('keeps a wrapper and its update notice from masking an older installed agy', () => {
   const banner = 'Vendor 8.1.3\nagy 2.0.0 is now available'
   expect(parseAntigravityCliVersion(banner, 'agy 1.5.4\r\n')).toBe('1.5.4')
+})
+
+it.each([
+  ['darwin', '1.6.4', '1.6.5'],
+  ['linux', '1.5.15', '1.5.16']
+] as const)('refuses agy that can read the system login on %s', (platform, older, firstSafe) => {
+  expect(() => requireSavedAgyVersion(older, platform)).toThrow(`Update agy to ${firstSafe}`)
+  expect(() => requireSavedAgyVersion(firstSafe, platform)).not.toThrow()
 })
 
 const posix = it.skipIf(process.platform === 'win32')
