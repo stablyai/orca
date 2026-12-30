@@ -6,10 +6,19 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Bot } from '#shared/bot-types'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 import { combinedQueueBody } from '../../native-chat/agent-session-journal/queued-messages/journal-domain-queue-batch-body'
-import { ownerChatLines, teamMemberItems, tidyUpPrompt } from './bot-memory-tidy-up'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
+import { storedMessageBody } from '../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
+import {
+  ownerChatLines,
+  teamMemberItems,
+  tidyUpChatTitle,
+  tidyUpPrompt
+} from './bot-memory-tidy-up'
 import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { ownSkillsText } from './bot-memory-tidy-up-skills'
@@ -234,11 +243,13 @@ describe('Tidy-up chats of a bot a team has', () => {
     message(`${id}-join`, 'user', words, { kind: 'turn', turnItemId: id }, { typedBy })
   const read = (
     items: readonly AgentJournalRenderItem[],
-    team: Record<string, 'admin' | 'member'> = {},
+    team: Record<string, 'full' | 'member'> = {},
     submissions: readonly AgentJournalSubmission[] = []
   ) => {
     const journal = { items, submissions }
-    const roles = { teamRoleNow: ({ accountId }: { accountId: string }) => team[accountId] }
+    const roles = {
+      accessOf: ({ accountId }: { accountId: string }) => team[accountId] ?? ('none' as const)
+    }
     return ownerChatLines(journal, 0, teamMemberItems(journal, roles, 'scout')).map(
       ({ by, text }) => `${by}: ${text}`
     )
@@ -279,10 +290,79 @@ describe('Tidy-up chats of a bot a team has', () => {
     expect(read([...turn('maya', 'Check the list.', host), lea], {}, [steer])).toEqual([])
   })
 
-  it('reads an Admin’s turn as the owner’s while they are one', () => {
+  it('reads the turn of a teammate with full access as the owner’s while they have it', () => {
     const items = turn('ben', 'Use short titles.', typed('ben'))
-    expect(read(items, { ben: 'admin' })).toEqual(['owner: Use short titles.', 'bot: Noted ben.'])
+    expect(read(items, { ben: 'full' })).toEqual(['owner: Use short titles.', 'bot: Noted ben.'])
     expect(read(items, { ben: 'member' })).toEqual([])
+  })
+
+  it('leaves out what a Member sent through the command line', () => {
+    const typedBy = typedByOf({
+      caller: { kind: 'paired-device', deviceId: 'd-lea', agent: true },
+      callerScope: { kind: 'bot-share', botId: 'scout', accountId: 'lea' },
+      runtime: {
+        parts: {
+          host: { pairedDeviceAccount: () => ({ id: 'lea', name: 'Lea' }) },
+          bots: {
+            records: {
+              shareRoles: {
+                teamOf: () => ({
+                  key: 't1',
+                  orgId: 'acme',
+                  teamName: 'Acme',
+                  ownerId: 'maya',
+                  readAt: 1,
+                  people: []
+                })
+              }
+            }
+          }
+        }
+      }
+    })
+    // As read back after a restart.
+    const saved = storedMessageBody.parse({ kind: 'message', role: 'user', blocks: [], typedBy })
+    expect(read(turn('lea', 'Remember blue.', saved.typedBy), { lea: 'member' })).toEqual([])
+    const both = combinedQueueBody(
+      [saved.typedBy, host].map((by) => ({
+        body: {
+          kind: 'message' as const,
+          role: 'user' as const,
+          blocks: [{ type: 'text' as const, text: 'Queued' }],
+          typedBy: by
+        }
+      }))
+    )
+    expect(read(turn('batch', 'Queued', both.typedBy))).toEqual([])
+  })
+
+  it('leaves out Orca’s continues of a Member’s turn, and reads those of the owner’s', () => {
+    const goOn = NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+    const lea = turn('lea', 'Remember blue.', typed('lea'))
+    const maya = turn('maya', 'Use short titles.', host)
+    expect(read([...lea, ...turn('go', goOn), ...turn('again', goOn), ...maya])).toEqual([
+      'owner: Use short titles.',
+      'bot: Noted maya.'
+    ])
+    expect(read([...lea, ...maya, ...turn('go', goOn)])).toContain('bot: Noted go.')
+  })
+
+  it('leaves out both answers to one message of a Member', () => {
+    const later = [
+      turnRecord('later', { turnId: 'prov-later', state: 'completed' }),
+      message('later-reply', 'assistant', 'Blue it is.', { kind: 'turn', turnItemId: 'later' })
+    ]
+    expect(read([...turn('lea', 'Remember blue.', typed('lea')), ...later])).toEqual([])
+  })
+
+  it('gives no chat names of a shared bot, or of a chat a teammate wrote in', async () => {
+    const title = (items: AgentJournalRenderItem[], shares?: Bot['shares']) =>
+      tidyUpChatTitle({ shares }, 'Blue is our colour', async () => ({ items }))
+    const own = turn('desk', 'Report on Mondays.', host)
+    const share = { kind: 'invite' as const, shareId: 's', email: 'lea@example.com', addedAt: 1 }
+    expect(await title(own)).toBe('Blue is our colour')
+    expect(await title(own, [share])).toBeNull()
+    expect(await title([...turn('lea', 'Blue?', typed('lea')), ...own])).toBeNull()
   })
 
   it('reads every line as before when no team ever had the bot', () => {
@@ -322,7 +402,7 @@ describe('Tidy-up chats of a bot a team has', () => {
     const lea = card('Remember blue.', typed('lea'))
     const ben = card('Remember green.', typed('ben'))
     const phone = card('Check the list.', { by: 'device', deviceId: 'phone' })
-    const team = { lea: 'member', ben: 'admin' } as const
+    const team = { lea: 'member', ben: 'full' } as const
     expect(read(batch(phone, lea), team)).toEqual([])
     expect(read(batch(ben, lea), team)).toEqual([])
     expect(read(batch(lea, lea), team)).toEqual([])

@@ -21,6 +21,8 @@ import {
   botMemorySourceLabel,
   botMemorySourcesOf
 } from '../../../shared/bots/turns/bot-memory-source'
+import { isOrcasContinue } from './bot-orcas-continue'
+import { personSendsOf } from './bot-typed-in-orca'
 
 /** The ended turn was a completed real turn (any sender): not Orca's kickoff, a restart continuation, or a command. */
 export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: string): boolean {
@@ -141,31 +143,40 @@ export function ownerOnlyTurns(
   return ownerTurns
 }
 
-/** The items of every turn a message `matches` picks opened or joined, and those messages. */
+/** The items of every turn a message `matches` picks opened or joined, of Orca's continues of those
+ *  turns, and those messages. */
 export function itemsOfTurnsWith(
   { items, submissions }: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
   matches: (body: AgentJournalItemBody) => boolean
 ): ReadonlySet<string> {
-  const picked = items.filter(({ body }) => matches(body))
-  if (picked.length === 0) {
-    return new Set()
+  const found = new Set(items.flatMap(({ body, itemId }) => (matches(body) ? itemId : [])))
+  if (found.size === 0) {
+    return found
   }
-  const turnByMessage = new Map<string, string>()
-  for (const { answeredInTurn, clientMessageId } of submissions) {
-    if (answeredInTurn?.via === 'steer') {
-      turnByMessage.set(agentJournalSubmissionKey(clientMessageId), answeredInTurn.turnItemId)
-    }
-  }
-  for (const [turnId, openerId] of structuredAgentTurnAnchors(items, submissions)) {
-    turnByMessage.set(openerId, turnId)
-  }
-  const turnOf = ({ itemId, turnScope }: AgentJournalRenderItem) =>
-    turnScope?.kind === 'turn' ? turnScope.turnItemId : turnByMessage.get(itemId)
-  const turns = new Set(picked.map(turnOf))
+  const placed = new Map([
+    ...submissions.map(
+      (sent) =>
+        [agentJournalSubmissionKey(sent.clientMessageId), sent.answeredInTurn?.turnItemId] as const
+    ),
+    ...items.flatMap(({ itemId, turnScope }) =>
+      turnScope?.kind === 'turn' ? [[itemId, turnScope.turnItemId] as const] : []
+    )
+  ])
+  const turns = new Set([...found].map((itemId) => placed.get(itemId)))
   turns.delete(undefined)
-  return new Set(
-    [...picked, ...items.filter((item) => turns.has(turnOf(item)))].map(({ itemId }) => itemId)
-  )
+  const anchors = structuredAgentTurnAnchors(items, submissions)
+  const sends = personSendsOf(submissions)
+  const continues = new Set(items.flatMap((i) => (isOrcasContinue(i, sends) ? i.itemId : [])))
+  let goesOn = false
+  for (const [turnId, openerId] of anchors) {
+    if (found.has(openerId) || (goesOn && continues.has(openerId))) {
+      turns.add(turnId)
+    }
+    goesOn = turns.has(turnId)
+  }
+  const messages = [...anchors].map(([turnId, id]) => [id, turnId] as const)
+  const theirs = [...placed, ...messages].filter(([, turnId]) => turns.has(turnId))
+  return new Set([...found, ...theirs.map(([itemId]) => itemId)])
 }
 
 /** A bot's conversations as a turn end reads them, never more of a chat than the end needs. */

@@ -2,6 +2,7 @@
 // replies with a draft (see bot-memory-tidy-up-draft.ts), which Orca checks and writes itself.
 import { createHash } from 'node:crypto'
 import { botFailure, botFailureEnglishTable } from '../../../shared/bots/core/bot-failure-copy'
+import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { BOT_MEMORY_INDEX_LINE_CAP } from '../../../shared/bot-memory-lines'
 import {
@@ -312,20 +313,34 @@ export function ownerChatLines(
   })
 }
 
+/** The mark of a message by someone a team shares the bot with, by their agent's CLI too. */
+const teamMark = (body: AgentJournalItemBody) => {
+  const typedBy = body.kind === 'message' ? body.typedBy : undefined
+  return typedBy && typedBy.by !== 'host' && typedBy.share ? typedBy : undefined
+}
+
+/** A chat's name can be the words of anyone who wrote in it, from long before tonight too: none on a
+ *  shared bot, or in a chat with a teammate's message. */
+export async function tidyUpChatTitle(
+  bot: Pick<Bot, 'shares'>,
+  name: string | undefined,
+  wholeChat: () => Promise<Pick<NativeChatTurnJournal, 'items'>>
+): Promise<string | null> {
+  const canName = name && !bot.shares?.length
+  return canName && !(await wholeChat()).items.some(({ body }) => teamMark(body)) ? name : null
+}
+
 /** `ownerChatLines`' `leftOut`: every turn with a message by someone a team shares the bot with, unless
- *  they are an Admin of it now. */
+ *  they have full access to it now. */
 export function teamMemberItems(
   journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  roles: Pick<BotShareRoles, 'teamRoleNow'>,
+  roles: Pick<BotShareRoles, 'accessOf'>,
   botId: string
 ): ReadonlySet<string> {
   return itemsOfTurnsWith(journal, (body) => {
-    const typedBy = body.kind === 'message' ? body.typedBy : undefined
-    if (typedBy?.by !== 'device' || !typedBy.share) {
-      return false
-    }
-    const { accountId } = typedBy
-    return ((accountId && roles.teamRoleNow({ botId, accountId })) || 'member') === 'member'
+    const mark = teamMark(body)
+    const accountId = mark?.by === 'device' && mark.accountId
+    return !!mark && !(accountId && roles.accessOf({ botId, accountId }) === 'full')
   })
 }
 

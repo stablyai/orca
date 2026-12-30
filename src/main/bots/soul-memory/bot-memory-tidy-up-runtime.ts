@@ -13,8 +13,6 @@ import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-s
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { botChatReads } from '../chats/bot-chat-reads'
-import { readBotConversationActsFor } from '../access/bot-conversation-acts-for'
-import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { withoutExpiredAttachmentReferencesInText } from './bot-chat-attachment-references'
 import { agentSessionAttachmentStoreRoot } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { tidyUpNoteBody } from '#shared/bots/soul-memory/bot-tidy-up'
@@ -27,6 +25,7 @@ import {
   chatsSpokenInSince,
   ownerChatLines,
   teamMemberItems,
+  tidyUpChatTitle,
   TIDY_UP_ARCHIVE,
   TIDY_UP_CHATS,
   TIDY_UP_MEMORY_FILES,
@@ -125,15 +124,6 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
       const { shareRoles } = runtime.parts.bots.records
-      const rootOf = createChatOrcaSessionIdResolver()
-      // A chat's name can be its first message, from before `since` too.
-      const namedByMember = (sessionId: string) =>
-        readBotConversationActsFor(runtime, rootOf(sessionId))?.actsFor.some(
-          (asker) =>
-            asker.kind === 'person' &&
-            asker.source === 'orca' &&
-            shareRoles.accessOf({ botId: bot.id, accountId: asker.userId }) !== 'full'
-        ) === true
       const chats: TidyUpChat[] = []
       // Newest first, and no more than the prompt reads.
       for (const record of chatsSpokenInSince(botSessions(bot), since)) {
@@ -145,11 +135,12 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
           continue
         }
         const journal = await reads.messagesSince(sessionId, since)
-        const leftOut = teamMemberItems(journal, shareRoles, bot.id)
-        const lines = ownerChatLines(journal, since, leftOut)
+        const lines = ownerChatLines(journal, since, teamMemberItems(journal, shareRoles, bot.id))
         if (lines.some(({ by }) => by === 'owner')) {
-          const unnamed = leftOut.size > 0 || namedByMember(sessionId)
-          chats.push({ title: unnamed ? null : (record.conversationName ?? null), lines })
+          const title = await tidyUpChatTitle(bot, record.conversationName, () =>
+            reads.messagesSince(sessionId, 0)
+          )
+          chats.push({ title, lines })
         }
       }
       return chats

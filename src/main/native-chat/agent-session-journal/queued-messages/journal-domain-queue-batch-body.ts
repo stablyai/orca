@@ -101,7 +101,7 @@ export function combinedQueueBody(
   const sender = cards[0]?.body.typedBy
   const oneSender = cards.every(({ body }) => isDeepStrictEqual(body.typedBy, sender))
   // A teammate's mark outlives the batch, whoever else's messages it joins.
-  const ofTeam = cards.find(({ body: { typedBy } }) => typedBy?.by === 'device' && typedBy.share)
+  const ofTeam = cards.find(({ body: { typedBy } }) => typedBy?.by !== 'host' && typedBy?.share)
   const typedBy =
     (oneSender ? sender : undefined) ??
     ofTeam?.body.typedBy ??
