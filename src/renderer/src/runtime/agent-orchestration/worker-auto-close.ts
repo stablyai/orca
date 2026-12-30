@@ -12,6 +12,8 @@ import {
   isRestoredLineage,
   type AgentStatusOrchestrationContext
 } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { toast } from 'sonner'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
@@ -85,7 +87,7 @@ export function readWorkerAutoClose(
     .catch(() => null)
 }
 
-export function setWorkerKeptOpen(
+function setWorkerKeptOpen(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject,
   keep: boolean
@@ -102,6 +104,31 @@ export function setWorkerKeptOpen(
       publishWorkerAutoClose(key, state)
       return state
     })
+}
+
+/** Lets kept workers close again, with one message for all that couldn't be asked. */
+export async function allowWorkersAutoClose(
+  target: RuntimeClientTarget,
+  subjects: readonly WorkerAutoCloseSubject[]
+): Promise<void> {
+  const results = await Promise.allSettled(
+    subjects.map((subject) => setWorkerKeptOpen(target, subject, false))
+  )
+  const unsent = results.find(
+    (result) => result.status === 'rejected' && isRuntimeRequestUnsent(result.reason)
+  )
+  if (unsent) {
+    showAutoCloseUnchanged()
+  }
+}
+
+function showAutoCloseUnchanged(): void {
+  toast.error(
+    translate(
+      'components.orchestration.workerAutoClose.changeFailed',
+      "Couldn't change auto-close. Try again."
+    )
+  )
 }
 
 export function workerAutoCloseKey(
@@ -209,9 +236,13 @@ export function useWorkerAutoClose(
 
   const keepOpen = useCallback(() => {
     publishWorkerAutoClose(key, { kept: true })
-    void setWorkerKeptOpen(target, subject, true).catch(() =>
-      readWorkerAutoClose(target, subject).then((next) => publishWorkerAutoClose(key, next))
-    )
+    void setWorkerKeptOpen(target, subject, true).catch((error: unknown) => {
+      // After a lost reply the host may have kept it open, so only an unsent request is a failure.
+      if (isRuntimeRequestUnsent(error)) {
+        showAutoCloseUnchanged()
+      }
+      return readWorkerAutoClose(target, subject).then((next) => publishWorkerAutoClose(key, next))
+    })
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
   }, [key])
 

@@ -2,10 +2,10 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
-import type * as events from '../../shared/telemetry/telemetry-event-classification'
-import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
+import type * as events from '#shared/telemetry/telemetry-event-classification'
+import type { OptInVia } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { Store } from '../persistence/loading-store/store'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
 import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { createSidebarChoiceReporter } from './sidebar-choice'
@@ -36,7 +36,7 @@ import {
 import { commonPropsSchema, validate } from './validator'
 import { createAppOpenedTracker, mergeAppOpenedProps } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
-import { createListenerSet } from '../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
 

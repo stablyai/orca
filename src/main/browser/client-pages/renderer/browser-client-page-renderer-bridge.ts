@@ -8,7 +8,7 @@ import {
   type BrowserClientPageRendererReply as RendererReply,
   type BrowserClientPageRendererRequest as RendererRequest,
   type BrowserClientPageRetiredGuest
-} from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import type {
   BrowserClientPageMountOptions,
   BrowserClientPageRenderer

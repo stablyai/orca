@@ -14,7 +14,7 @@ import {
   setStagedBunAotHelperResolver
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { MAIN_RELEASE_REPO } from '#shared/updater/release-channel'
-import { getMainHttpClient } from '../network/http-client'
+import { cloudSessionFetch } from '../network/main-session-fetch'
 import {
   readCachedReleaseAssetPolicyAsync,
   ReleaseAssetPolicyLiveUpdater,
@@ -277,7 +277,7 @@ export function startStagedBunAotHelperPolicyLiveUpdates(): void {
     userDataPath: environment.getPath('userData'),
     appVersion: environment.getVersion(),
     isPackaged: environment.isPackaged(),
-    fetch: (url, init) => getMainHttpClient().fetch(url, init),
+    fetch: cloudSessionFetch,
     onFetched: (policy) => {
       adoptPolicy(policy)
       onPolicyFetched?.()

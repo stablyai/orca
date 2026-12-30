@@ -219,6 +219,7 @@ export function PullDownMenu({
         style={StyleSheet.absoluteFill}
         onPress={onClose}
         disabled={!visible}
+        accessibilityRole="button"
         accessibilityLabel={t('components.pullDownMenu.close', 'Close menu')}
       />
       {placement ? (

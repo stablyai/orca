@@ -9,7 +9,7 @@ import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
@@ -48,7 +48,7 @@ export function MobileSharedAgentNavBar({
             accessibilityLabel={t('bots.shared.back', 'Back to bots')}
             hitSlop={8}
             onPress={onBack}
-            style={styles.back}
+            style={({ pressed }) => [styles.back, pressed && pressedStyle]}
           >
             <ChevronLeft size={24} color={colors.accentBlue} />
             <Text style={styles.backText}>{t('bots.shared.backLabel', 'Bots')}</Text>

@@ -1,3 +1,4 @@
+import type { ThreadPutAside } from '../page-lifecycle/bridge-thread-put-aside'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import type { BridgeConnectionPathSource } from '../protocol/bridge-connection-snapshot'
@@ -43,6 +44,8 @@ export type BridgeRpcClient = RpcClient &
     notifyNavigateBack: () => boolean
     // False means missing externalLink grant or refused URL; callers must offer another outcome for the tap.
     notifyExternalLink: (url: string) => boolean
+    // False when the shell can't show it, so the session must say it itself.
+    notifyThreadPutAside: (thread: ThreadPutAside) => boolean
     // Use the existing request/id/cap lane but keep native methods inside the bridge’s typed surface; they are device verbs, not catalogued desktop RPCs.
     callNativeVerb: (
       verb: BridgeNativeVerb,

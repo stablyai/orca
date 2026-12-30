@@ -1,3 +1,9 @@
+import {
+  BRIDGE_THREAD_PUT_ASIDE_GRANT,
+  BRIDGE_THREAD_PUT_ASIDE_NOTIFY,
+  ThreadPutAsideSchema,
+  type ThreadPutAside
+} from '../page-lifecycle/bridge-thread-put-aside'
 import type { BridgeTerminalToolbar } from '../native-capabilities/bridge-terminal-key'
 import type { ForegroundNudgeReason } from '../../../transport/connection/connection-state'
 import {
@@ -72,6 +78,7 @@ export type BridgeClientNotifications = {
   ) => void
   notifyConnectorReturnClaim: (sources: readonly ConnectorLinkSource[], reassert?: boolean) => void
   notifyChatDismissZone: (zone: BridgeChatDismissZone | null) => void
+  notifyThreadPutAside: (thread: ThreadPutAside) => boolean
 }
 
 export function createBridgeClientNotifications(
@@ -217,6 +224,16 @@ export function createBridgeClientNotifications(
           zone
         })
       }
-    }
+    },
+    notifyThreadPutAside: (thread) =>
+      deps.hasGrant(BRIDGE_THREAD_PUT_ASIDE_GRANT) &&
+      // The shell drops a frame it can't read, and the caller is about to leave on the strength of this.
+      ThreadPutAsideSchema.safeParse(thread).success &&
+      post({
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'notify',
+        name: BRIDGE_THREAD_PUT_ASIDE_NOTIFY,
+        thread
+      })
   }
 }

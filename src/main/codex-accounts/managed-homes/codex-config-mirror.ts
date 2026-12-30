@@ -2,14 +2,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
-import {
-  parseWslUncPath,
-  toLinuxPath,
-  toWindowsWslPath
-} from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toLinuxPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import {
   ensureCodexDaemonSocketGuard,
   syncSystemConfigIntoManagedCodexHome
@@ -21,7 +17,7 @@ import {
 import { readCodexTopLevelString } from '../../codex/configuration/toml/config-toml-top-level-string'
 import type { CodexHostLoginConfig } from '../credentials/codex-account-identity'
 import type { Store } from '../../persistence/loading-store/store'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import {
   isWslDistroRunning,
   wasWslDistroLastSeenRunningSettled
