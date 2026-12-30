@@ -139,13 +139,7 @@ export class PaneRestartsPart implements PaneRestarts {
           sharing() &&
           readCodexSession()?.id === providerSession.id
         const session = { agent: 'codex', providerSession, pinDestination: true } as const
-        return this.inPlaceRestarts.restart(
-          inspected,
-          session,
-          async () =>
-            (await this.runningAgentPanes.readForeground(ptyId, 'codex', 'initial')) === true,
-          beforeStop
-        )
+        return this.inPlaceRestarts.restart(inspected, session, undefined, beforeStop)
       })
     }
     const running = pending?.result ?? start()
@@ -290,6 +284,9 @@ function createRunningAgentPanes(deps: PaneRestartsDeps): RunningAgentPanes {
       return handle !== undefined && orchestration.claudeAgentTeams.holdsHandle(handle)
     },
     foregroundName: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId).catch(() => null),
+    get restartRead() {
+      return ptyHost.ptyController?.confirmForegroundProcess ? ('retry' as const) : undefined
+    },
     readForeground: (ptyId, agent, move) =>
       readAgentPaneForeground(ptyHost.ptyController, ptyId, agent, move)
   }

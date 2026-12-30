@@ -1,7 +1,6 @@
 import type { ForegroundRefusal } from '../../../providers/accounts/automatic-switch-adapter'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
-  confirmAgentForeground,
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess
 } from '../../../../shared/agent-status/process/agent-process-recognition'
@@ -11,7 +10,8 @@ type ForegroundReads = {
   confirmForegroundProcess?: (ptyId: string) => Promise<string | null>
 }
 
-/** Only a listing may trust a cached match. */
+/** Whether `agent` is in front of the pane, from a fresh read: cached names flap to shells, and a
+ *  bare node may be an npm CLI. */
 export async function readAgentPaneForeground(
   controller: ForegroundReads | null | undefined,
   ptyId: string,
@@ -21,19 +21,23 @@ export async function readAgentPaneForeground(
   if (!controller) {
     return 'unchecked'
   }
-  if (move) {
-    return confirmAgentForeground(controller, ptyId, agent)
-  }
-  const name = await controller.getForegroundProcess(ptyId).catch(() => null)
+  const name =
+    move === 'retry' ? null : await controller.getForegroundProcess(ptyId).catch(() => null)
   const named = recognizeAgentProcess(name)?.agent
   if (named === agent && named !== 'claude-agent-teams') {
     return true
   }
-  const running = await confirmAgentForeground(controller, ptyId, agent)
-  if (running === 'unchecked' && name !== null && !isAgentForegroundWrapperProcess(name)) {
-    return false
+  const fresh = (await controller.confirmForegroundProcess?.(ptyId).catch(() => null)) ?? null
+  if (move && fresh === 'tmux') {
+    return 'tmux'
   }
-  return running === 'tmux' ? false : running
+  // No read, or only a bare node that an npm CLI also shows as, is no evidence either way.
+  if (fresh === null && (move || name === null || isAgentForegroundWrapperProcess(name))) {
+    return 'unchecked'
+  }
+  // An Agent Teams lead shows as `Orca`; restarting it would orphan its teammates.
+  const recognized = recognizeAgentProcess(fresh)?.agent
+  return recognized === 'claude-agent-teams' ? 'team' : recognized === agent
 }
 
 export function paneMoveForeground(

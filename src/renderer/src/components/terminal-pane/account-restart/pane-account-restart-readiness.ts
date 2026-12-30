@@ -1,5 +1,9 @@
-import { confirmAgentForeground } from '#shared/agent-status/process/agent-process-recognition'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import { confirmRuntimeTerminalForegroundProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
+import { warnRunningSessionsUnchecked } from '@/lib/provider-accounts/account-switch-unchecked-toast'
+import { resolveCodexPaneSelectionLaneKey } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 
@@ -41,32 +45,42 @@ export function onQueuedRestartPaneBound(tabId: string, listener: () => void): (
 }
 
 const confirming = new Map<string, Promise<string | null>>()
+const scans = new PrioritySemaphore(4)
 
 /** Mount and queue changes may wake the same pane while the host is answering. */
-function confirmForegroundProcess(ptyId: string): Promise<string | null> {
-  const read =
-    confirming.get(ptyId) ??
-    confirmRuntimeTerminalForegroundProcess(ptyId).finally(() => confirming.delete(ptyId))
-  confirming.set(ptyId, read)
-  return read
-}
-
-export async function confirmQueuedAccountRestart(ptyId: string): Promise<boolean> {
-  const agent = useAppStore.getState().pendingPaneAccountRestarts[ptyId]
+export async function confirmQueuedAccountRestart(
+  ptyId: string,
+  tab: TerminalTab | undefined
+): Promise<boolean> {
+  const state = useAppStore.getState()
+  const agent = state.pendingPaneAccountRestarts[ptyId]
   if (!agent) {
     return false
   }
-  const running = await confirmAgentForeground({ confirmForegroundProcess }, ptyId, agent)
-  const state = useAppStore.getState()
-  if (state.pendingPaneAccountRestarts[ptyId] !== agent) {
-    return false
-  }
-  if (running === true) {
+  if (
+    agent === 'codex' ||
+    typeof window.api.pty.confirmForegroundProcess !== 'function' ||
+    (tab && resolveCodexPaneSelectionLaneKey({ state, tab, ptyId }) !== 'host')
+  ) {
     return true
   }
-  state.consumePendingPaneAccountRestart(ptyId)
-  if (agent === 'codex') {
-    state.reopenCodexRestartPrompt(ptyId)
+  let read = confirming.get(ptyId)
+  if (!read) {
+    read = scans
+      .acquire(0)
+      .then((release) => confirmRuntimeTerminalForegroundProcess(ptyId).finally(release))
+      .finally(() => confirming.delete(ptyId))
+    confirming.set(ptyId, read)
   }
+  const running = recognizeAgentProcess(await read)?.agent
+  const current = useAppStore.getState()
+  if (current.pendingPaneAccountRestarts[ptyId] !== agent) {
+    return false
+  }
+  if (running === agent || (agent === 'claude' && running === 'claude-agent-teams')) {
+    return true
+  }
+  current.consumePendingPaneAccountRestart(ptyId)
+  warnRunningSessionsUnchecked(agent)
   return false
 }

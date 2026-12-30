@@ -324,20 +324,3 @@ export function isRecognizedAgentType(agentType: AgentType | null | undefined): 
     recognizeCustomCliProcess(normalized) !== null
   )
 }
-
-/** A remembered match can outlive the agent when it exits or is suspended. */
-export async function confirmAgentForeground(
-  controller: { confirmForegroundProcess?: (ptyId: string) => Promise<string | null> },
-  ptyId: string,
-  agent: TuiAgent
-): Promise<boolean | 'unchecked' | 'team' | 'tmux'> {
-  const name = await controller.confirmForegroundProcess?.(ptyId).catch(() => null)
-  if (!name) {
-    return 'unchecked'
-  }
-  if (name === 'tmux') {
-    return 'tmux'
-  }
-  const recognized = recognizeAgentProcess(name)?.agent
-  return recognized === 'claude-agent-teams' ? 'team' : recognized === agent
-}

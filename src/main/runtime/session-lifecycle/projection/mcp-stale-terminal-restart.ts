@@ -197,7 +197,7 @@ export class McpStaleTerminals {
     if (!agent) {
       return 'unchecked'
     }
-    const running = await this.panes.readForeground(pty.ptyId, agent, 'initial')
+    const running = await this.panes.readForeground(pty.ptyId, agent)
     // An Agent Teams lead's restart would orphan its teammates: counted, never restarted.
     return typeof running === 'boolean' ? running : 'unchecked'
   }

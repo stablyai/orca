@@ -30,7 +30,6 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 export type ClaudeRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
   getAccounts(): ClaudeRateLimitAccountsState
-  launchComposerReady(ptyId: string): Promise<boolean> | undefined
   tellWindowPaneHeld(ptyId: string, worktreeId: string): void
 }
 
@@ -260,11 +259,13 @@ export class ClaudeRunningPaneMoves {
   }
 
   /** Whether, right now, the pane still runs `session` in Claude, outside Agent Teams, on an
-   *  account other than the selected one: earlier restarts take seconds. */
-  private async stillMoves(ptyId: string, session: AgentProviderSessionMetadata): Promise<boolean> {
-    if ((await this.panes.readForeground(ptyId, 'claude', 'initial')) !== true) {
-      return false
-    }
+   *  account other than the selected one: earlier restarts take seconds. A pane this pass just
+   *  restarted may still be typing its own resume command, so its foreground isn't required. */
+  private async stillMoves(
+    ptyId: string,
+    session: AgentProviderSessionMetadata,
+    justRestarted: boolean
+  ): Promise<boolean> {
     const pty = this.panes.ptys.get(ptyId)
     const pane = pty?.connected ? this.paneOf(pty) : null
     if (!pane || pane.session?.id !== session.id || this.panes.isAgentTeamsLead(ptyId)) {
@@ -279,7 +280,13 @@ export class ClaudeRunningPaneMoves {
       host,
       process.platform
     )
-    return !isClaudePaneOnAccount(folder, claudeLaunchAccountId(host, host.activeAccountId), host)
+    if (isClaudePaneOnAccount(folder, claudeLaunchAccountId(host, host.activeAccountId), host)) {
+      return false
+    }
+    return (
+      justRestarted ||
+      (await this.panes.readForeground(ptyId, 'claude', this.panes.restartRead)) === true
+    )
   }
 
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again
@@ -295,7 +302,7 @@ export class ClaudeRunningPaneMoves {
         restarting,
         { agent: 'claude', providerSession: session },
         async () => {
-          const moves = await this.stillMoves(restarting, session)
+          const moves = await this.stillMoves(restarting, session, attempt > 0)
           // The switch already said this restarts, so only text surely typed since holds it.
           heldForUnsentText =
             moves && keepsUnsentText && (await this.restarts.readUnsentText(restarting)) === true
@@ -321,8 +328,6 @@ export class ClaudeRunningPaneMoves {
       if (this.selectionEpoch !== epoch) {
         // Its launch-seeded row still names the old folder; only a hook will name the real one.
         this.restartedPanes.set(ptyId, { session, accountId: undefined })
-        // The replacement shell may still be starting Claude. Let its existing launch watch settle before checking again.
-        await this.host.launchComposerReady(ptyId)
         continue
       }
       const accounts = this.host.getAccounts()

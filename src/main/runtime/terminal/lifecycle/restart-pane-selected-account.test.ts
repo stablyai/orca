@@ -266,7 +266,6 @@ async function runningCodexPane(
           return true
         },
     getForegroundProcess: async () => (move ? 'codex' : null),
-    confirmForegroundProcess: async () => 'codex',
     prepareCodexAccountRestart: controller.prepareCodexAccountRestart,
     stopAndWait: options?.incarnationId
       ? controller.stopAndWait
@@ -787,14 +786,6 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
       }
     }
   )
-
-  it('leaves an editor running after Codex gives the terminal back', async () => {
-    const env = await switchingPane(false)
-    vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValue({ answer: 'held' })
-    env.runtime.parts.ptyHost.ptyController!.confirmForegroundProcess = async () => 'nvim'
-    expect(await env.applyRestart()).toMatchObject(kept)
-    expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
-  })
 
   it('leaves the owner running when the account lookup stalls', async () => {
     const env = await switchingPane(false)

@@ -16,7 +16,6 @@ export function createAccountPaneMoves({
   ptyHost,
   agents,
   input,
-  startupPrompts,
   restarts,
   recovery
 }: AgentUsageLimitsDeps) {
@@ -26,7 +25,6 @@ export function createAccountPaneMoves({
 
   const claude = new ClaudeRunningPaneMoves(runningAgentPanes, agentPaneRestarts, {
     getSettings,
-    launchComposerReady: (ptyId) => startupPrompts.launchComposerReady(ptyId),
     getAccounts: () => host.accounts.getClaudeAccountsSnapshot(),
     tellWindowPaneHeld: (ptyId, worktreeId) =>
       tellPaneHeld({ window, events }, ptyId, { agent: 'claude', worktreeId })

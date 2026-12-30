@@ -175,8 +175,6 @@ function setupRuntime(args: {
   const runtime = new TestRuntime(store, undefined, {
     getAgentProviderSessionRowsForPane: (paneKey) => rowsByPaneKey.get(paneKey) ?? []
   })
-  const foreground = async (ptyId: string) =>
-    args.panes.find((pane) => pane.ptyId === ptyId)?.agent ?? 'claude'
   const stopped: string[] = []
   const spawned = new Map<string | undefined, string | undefined>()
   runtime.parts.ptyHost.setPtyController({
@@ -190,8 +188,8 @@ function setupRuntime(args: {
       spawned.set(leafId, command)
       return { id: `pty-new-${spawned.size}` }
     }),
-    getForegroundProcess: foreground,
-    confirmForegroundProcess: foreground
+    getForegroundProcess: async (ptyId: string) =>
+      args.panes.find((pane) => pane.ptyId === ptyId)?.agent ?? 'claude'
   })
   const recordedIds: string[] = []
   for (const spec of args.panes) {

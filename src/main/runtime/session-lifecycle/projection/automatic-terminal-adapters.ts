@@ -166,12 +166,6 @@ export function createClaudeAutomaticTerminalAdapter(
     },
     paneAccount: (pane) => claudeTerminalPaneAccount(rt, pane, () => getSnapshot('folders')),
     paneStillMoves: async (pane, move) => {
-      const running = await readAgentPaneForeground(
-        rt.ptyController(),
-        pane.pty.ptyId,
-        'claude',
-        move
-      )
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const cur = pty?.connected ? rt.claudePaneOf(pty) : null
       if (!cur || !pane.session || cur.session?.id !== pane.session.id) {
@@ -180,7 +174,10 @@ export function createClaudeAutomaticTerminalAdapter(
       if (isTeam(pane.pty.ptyId)) {
         return move ? 'team_lead' : false
       }
-      return paneMoveForeground(running, move)
+      return paneMoveForeground(
+        await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'claude', move),
+        move
+      )
     },
     noteRestarted: (ptyId, accountId, context) => {
       if (context?.previousPtyId) {
@@ -257,7 +254,6 @@ export function createAntigravityAutomaticTerminalAdapter(
       return p?.matched && p.accountId ? p.accountId : undefined
     },
     paneStillMoves: async (pane, move) => {
-      const running = await rt.agyInFront(pane.pty.ptyId, move)
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const terminal = pty?.connected ? rt.agyTerminalOf(pty) : null
       if (!terminal || !pane.session || terminal.session?.id !== pane.session.id) {
@@ -267,6 +263,7 @@ export function createAntigravityAutomaticTerminalAdapter(
         rt.persistedPaneAccounts?.forget(pane.pty.ptyId)
         return false
       }
+      const running = await rt.agyInFront(pane.pty.ptyId, move)
       if (running === false || running === 'tmux') {
         rt.forgetAgyInvocation(pane.pty.ptyId)
         rt.persistedPaneAccounts?.forget(pane.pty.ptyId)

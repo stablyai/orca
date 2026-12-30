@@ -43,13 +43,15 @@ export function useReadyPaneAccountRestarts({
     if (!manager || ready.length === 0) {
       return
     }
+    const tab = storeState.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
     manager.getPanes().forEach(async (pane) => {
       const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId()
       if (!ptyId || !ready.includes(ptyId)) {
         return
       }
       if (
-        !(await confirmQueuedAccountRestart(ptyId)) ||
+        (storeState.pendingPaneAccountRestarts[ptyId] !== 'codex' &&
+          !(await confirmQueuedAccountRestart(ptyId, tab))) ||
         managerRef.current !== manager ||
         paneTransportsRef.current.get(pane.id)?.getPtyId() !== ptyId
       ) {
@@ -57,9 +59,6 @@ export function useReadyPaneAccountRestarts({
       }
       let focusOnRestart = true
       const currentState = useAppStore.getState()
-      const tab = currentState.tabsByWorktree[worktreeId]?.find(
-        (candidate) => candidate.id === tabId
-      )
       if (currentState.pendingPaneAccountRestarts[ptyId] === 'codex') {
         if (
           isCodexRestartHostAway(

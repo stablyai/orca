@@ -83,7 +83,8 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
       onSettled?.()
     })
     if (
-      !(await confirmQueuedAccountRestart(ptyId)) ||
+      (state.pendingPaneAccountRestarts[ptyId] !== 'codex' &&
+        !(await confirmQueuedAccountRestart(ptyId, located.tab))) ||
       ptyDataHandlers.has(ptyId) ||
       hasRegisteredRuntimeTerminalTab(located.tab.id, located.worktreeId)
     ) {
