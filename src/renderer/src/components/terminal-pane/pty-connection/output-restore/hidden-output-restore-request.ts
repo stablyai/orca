@@ -42,6 +42,26 @@ function askBusyHostAgain(session: HiddenOutputRestoreRequestSession): boolean {
   return true
 }
 
+/** Records where the output that the pane now shows ends. An answer without an image shows none, whatever its seq. */
+function noteShownOutput(
+  session: HiddenOutputRestoreRequestSession,
+  ptyId: string,
+  snapshot: Extract<HiddenOutputSnapshotResult, { kind: 'snapshot' }>['snapshot'],
+  newerImageSeq: number | undefined
+): { shownSeq: number | undefined; showsNothing: boolean } {
+  if (newerImageSeq !== undefined) {
+    session.restoredSnapshot.set(ptyId, { seq: newerImageSeq }, true)
+    return { shownSeq: newerImageSeq, showsNothing: false }
+  }
+  if (snapshotCarriesNoImage(snapshot)) {
+    session.restoredSnapshot.retireBaseline()
+    return { shownSeq: undefined, showsNothing: true }
+  }
+  // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
+  session.restoredSnapshot.set(ptyId, snapshot, restoredSnapshotPaintsPrintableContent(snapshot))
+  return { shownSeq: snapshot.seq, showsNothing: false }
+}
+
 export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreRequestSession): void {
   session.requestHiddenOutputRestoreIfNeeded = function (opts?: {
     bypassScheduler?: boolean
@@ -217,19 +237,12 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         ) {
           return
         }
-        // An answer without an image shows nothing of the held or lost output, whatever its seq.
-        const showsNothing = newerImageSeq === undefined && snapshotCarriesNoImage(snapshot)
-        const shownSeq = showsNothing ? undefined : paintedSeq
-        if (showsNothing) {
-          session.restoredSnapshot.retireBaseline()
-        } else {
-          // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
-          session.restoredSnapshot.set(
-            currentPtyId,
-            newerImageSeq === undefined ? snapshot : { seq: newerImageSeq },
-            newerImageSeq !== undefined || restoredSnapshotPaintsPrintableContent(snapshot)
-          )
-        }
+        const { shownSeq, showsNothing } = noteShownOutput(
+          session,
+          currentPtyId,
+          snapshot,
+          newerImageSeq
+        )
         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
         const needsFreshSnapshot =
           session.hiddenRestore.finishReplay(paintedSeq) || mustRestoreAgainForInlineImages(session)
