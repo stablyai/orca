@@ -1,5 +1,9 @@
 import { getGoverningTeamCapabilities } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import {
+  awaitNewProfileSession,
+  usesDesktopSessionPort
+} from '../cloud-session/profile-cloud-session-store'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import type {
@@ -123,6 +127,9 @@ export async function createCloudLinkedOrcaProfileRecord(
   mkdirSync(getOrcaProfileDirectory(profile.id, userDataPath), { recursive: true })
   writeProfileIndex(getOrcaProfileIndexPath(userDataPath), nextIndex)
   saveSession(id)
+  if (usesDesktopSessionPort()) {
+    await awaitNewProfileSession(id, userDataPath)
+  }
   if (initializationFailure) {
     throw initializationFailure.error
   }

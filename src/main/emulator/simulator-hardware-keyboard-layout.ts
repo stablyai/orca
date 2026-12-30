@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import {
   getKeyedSerializedQueueTail,
   runKeyedSerializedOperation
-} from '../../shared/concurrency/keyed-serialized-operations'
+} from '#shared/concurrency/keyed-serialized-operations'
 import { readCurrentKeyboardLayoutSourceId } from '../keyboard/macos-keyboard-input-source'
 import { readMacKeyboardLayoutSnapshot } from '../keyboard/macos-keyboard-layout-snapshot'
 
