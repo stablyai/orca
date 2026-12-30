@@ -14,6 +14,10 @@ import { pipelineRuns } from './store/pipeline-store-client'
 import type { PipelineStageRow } from './store/pipeline-store-protocol'
 import { closePipelineStore, handlePipelineStoreRequest } from './store/pipeline-store-worker-entry'
 import { runManualPipeline } from './manual-pipeline'
+import {
+  closeOrchestrationReader,
+  handleOrchestrationRead
+} from '../db/reader-worker/orchestration-reader-entry'
 import { validatePipeline } from '#shared/pipelines/validate-pipeline'
 import { withPipelineApproved } from '#shared/pipelines/pipeline-trust'
 import { pipelineSchema, type PipelineDefinition } from '#shared/pipelines/pipeline-schema'
@@ -27,12 +31,15 @@ beforeEach(() => {
   vi.spyOn(threads, 'spawnWorkerThread').mockImplementation((entry, options) =>
     options.name === 'orca-pipeline-store'
       ? inProcessWorker(handlePipelineStoreRequest).factory()
-      : spawn(entry, options)
+      : options.name === 'orca-orchestration-reader'
+        ? inProcessWorker(handleOrchestrationRead).factory()
+        : spawn(entry, options)
   )
 })
 afterEach(async () => {
   harness.cleanup()
   closePipelineStore()
+  closeOrchestrationReader()
   vi.restoreAllMocks()
   for (const directory of directories.splice(0)) {
     await rm(directory, { recursive: true, force: true })
