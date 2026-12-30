@@ -264,6 +264,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     () =>
       buildNativeChatTranscriptSlots({
         messages: scopeMessages,
+        // The person's message was taken out above, so the room's rows cannot prove this turn quiet.
+        partialTurnKey: subagentOpen ? undefined : turn.operationId,
         // A subagent's own rows sit in no turn of the room's.
         turnKeys: scopeMessages.map(() => (subagentOpen ? undefined : turn.operationId)),
         liveTurnKey: working && !subagentOpen ? turn.operationId : undefined,
