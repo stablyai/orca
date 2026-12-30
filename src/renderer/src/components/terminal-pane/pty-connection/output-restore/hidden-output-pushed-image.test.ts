@@ -645,14 +645,53 @@ it.each([false, true])(
     session.markHiddenOutputRestoreNeeded()
     session.dataCallback(first + second, { seq: end, rawLength: end })
     session.replayDataCallback(first, { snapshotSeq: first.length })
+    if (isGivenUp) {
+      await vi.advanceTimersByTimeAsync(10)
+      Object.assign(session.pane.terminal, { write: () => {} })
+    }
     answer(0, { seq: end + 10 })
     if (isGivenUp) {
-      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(10)
+      expect(written).toBe('')
+      expect(session.hiddenRestore.replayingSnapshot).not.toBeNull()
       session.abandonHiddenOutputRestoreAndDrainPendingForeground(session.transport.getPtyId(), {
-        quiet: true
+        quiet: true,
+        preserveReplayState: true
       })
     }
     await vi.advanceTimersByTimeAsync(100)
     expect(written.replaceAll('\x18\x1b^\x1b\\', '')).toBe(CLIPBOARD)
+  }
+)
+
+it.each([false, true])(
+  'writes what is behind two images in the order it came (goes on past the second: %j)',
+  async (goesOn) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session } = createRemotePane(getMainBufferSnapshot)
+    const reply = vi.fn()
+    Object.assign(session, {
+      terminalCapabilityRepliesDisposable: { replyPrimaryDeviceAttributesQuery: reply }
+    })
+    let written = ''
+    session.writePtyOutputToXterm = (data) => {
+      written += data
+    }
+    const [first, second] = [`${CLIPBOARD}\x1b[c`, '\x1b]52;c;bmV3\x07']
+    const end = first.length + second.length
+    session.markHiddenOutputRestoreNeeded()
+    session.dataCallback(first, { seq: first.length, rawLength: first.length })
+    session.replayDataCallback('one', { snapshotSeq: first.length })
+    const rest = goesOn ? 'more' : ''
+    session.dataCallback(second + rest, {
+      seq: end + rest.length,
+      rawLength: second.length + rest.length
+    })
+    session.replayDataCallback('two', { snapshotSeq: end })
+    await vi.advanceTimersByTimeAsync(100)
+    answer(0, { seq: end })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(written.replaceAll('\x18\x1b^\x1b\\', '')).toBe(`${CLIPBOARD}${second}${rest}`)
+    expect(reply).toHaveBeenCalledTimes(1)
   }
 )
