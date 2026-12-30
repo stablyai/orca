@@ -27,6 +27,7 @@ export type InactiveClaudeCoordinatorState = {
   sweepRetryAtMs: number
   explicitRunId: number
   explicitFreshDenial: { runId: number; at: number } | null
+  lastDeniedAccountId: string | null
   lastDeniedRetryId: string | null
   /** Held 400s the last pass skipped because nobody asked; a Refresh may retry them inside the debounce. */
   unretriedIds: ReadonlySet<string>
@@ -38,6 +39,7 @@ export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => (
   sweepRetryAtMs: 0,
   explicitRunId: 0,
   explicitFreshDenial: null,
+  lastDeniedAccountId: null,
   lastDeniedRetryId: null,
   unretriedIds: new Set()
 })
@@ -63,11 +65,11 @@ export function bindActiveClaudeOutcome(c: Coord, explicit: boolean, isCurrent =
   return { onFreshDenial: deny, onAdmissionOutcome }
 }
 
-/** A denied retry ends the pass, so logins held on a 400 take turns, starting after the last one denied. */
-export function rotateHeldBadRequests(
-  c: Coord,
-  held: readonly InactiveClaudeAccount[]
-): InactiveClaudeAccount[] {
-  const next = held.findIndex((a) => a.id === c.lastDeniedRetryId) + 1
-  return [...held.slice(next), ...held.slice(0, next)]
+/** A refusal ends the pass, so the next account gets the first chance after the wait. */
+export function rotateAfterDenial(
+  accounts: readonly InactiveClaudeAccount[],
+  lastDeniedId: string | null
+): readonly InactiveClaudeAccount[] {
+  const next = lastDeniedId === null ? 0 : accounts.findIndex((a) => a.id === lastDeniedId) + 1
+  return next ? [...accounts.slice(next), ...accounts.slice(0, next)] : accounts
 }

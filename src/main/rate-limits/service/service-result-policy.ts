@@ -137,7 +137,12 @@ function mergeWithPrevious(
       ? LONG_STALE_THRESHOLD_MS
       : STALE_THRESHOLD_MS
   const now = Date.now()
-  if (now - previous.updatedAt > staleThresholdMs) {
+  // A 429 says nothing about usage, even when the previous read was also refused.
+  const keepClaudeWindows =
+    fresh.provider === 'claude' &&
+    failureKind === 'rate-limited' &&
+    (previous.status === 'ok' || previous.usageMetadata?.failureKind === 'rate-limited')
+  if (!keepClaudeWindows && now - previous.updatedAt > staleThresholdMs) {
     return fresh
   }
 
