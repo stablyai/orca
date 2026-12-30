@@ -134,6 +134,14 @@ A schedule runs only while the bot's computer is awake. See [Put it on a schedul
 - **What comes back.** A summary in the bot's chat after each deploy.
 - **Where you step in.** Ask about anything that looks wrong. If the URL leaks, use **Rotate key…** on the webhook. See [Webhooks](/docs/bots/connectors#webhooks).
 
+## Continue work in an existing project workspace
+
+**Start from:** a project agent whose workspace already holds the work, and a bot that can start workers.
+
+- **Ask the project agent for the result.** Open the project agent's chat and ask it to finish or summarize the work in its existing workspace. That chat already has the workspace, its changes and its running tasks; no new workspace is needed.
+- **Let a bot continue in that workspace.** In the bot's chat, name the workspace and ask the bot to continue there. It keeps the objective you give it and works in that exact workspace instead of starting another one. From the CLI, `orca orchestration worker-start --task <taskId> --worktree 'name:<workspace>' --agent codex` starts a worker in the existing workspace without `--repo`. `name:` matches the workspace's display name exactly (case-sensitive), so it does not also match a branch or path. If several workspaces share that display name, use an unambiguous selector such as `branch:<branch>` or the workspace ID. Run the command from a coordinator chat or a terminal with orchestration identity (pass `--from <handle>` or set `ORCA_TERMINAL_HANDLE`), and give `--task` a task that exists in that caller's bound Run; without that context, create the task from the bot chat first.
+- **Selecting a workspace is not moving it under the bot.** Selecting a workspace tells the bot where to work; the workspace stays where it is in the sidebar and on disk. Moving a chat under the bot only groups it in the sidebar. It does not move files, change the workspace's location, or switch the workspace the bot selected.
+
 ## Coordinate a feature across one or more repos
 
 **Start from:** a bot created from scratch for one project (single-repo or multi-repo), with GitHub or Linear connected if you track work there.
