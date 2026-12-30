@@ -72,13 +72,13 @@ export function appendPendingSendCache(
   entry: NativeChatPendingSend
 ): void {
   const contentKey = nativeChatPendingContentKey(entry)
-  // The same text and pictures sent again replace their failed copy; anything else is its only copy.
+  // Only a definite failure is kept: an uncertain one could be refused later and renumber newer sends.
   const existing = readPendingSendCache(scope).flatMap((candidate) =>
     !candidate.delivery || nativeChatPendingContentKey(candidate) !== contentKey
       ? [candidate]
-      : hasSameContent(candidate, entry)
-        ? []
-        : [{ ...candidate, superseded: true as const }]
+      : candidate.delivery === 'rejected' && !hasSameContent(candidate, entry)
+        ? [{ ...candidate, superseded: true as const }]
+        : []
   )
   const next = assignNativeChatPendingOccurrence(
     existing.filter((candidate) => !candidate.superseded),
