@@ -129,7 +129,7 @@ function launchChild(
       : undefined
   child.on('error', pipes ? fail : reportError)
   if (transport) {
-    transport.on('disconnect', (error) => (error ? fail(error) : awaitExit()))
+    transport.on('disconnect', (error?: Error) => (error ? fail(error) : awaitExit()))
     transport.on('message', receive)
   } else {
     child.on('message', receive)
