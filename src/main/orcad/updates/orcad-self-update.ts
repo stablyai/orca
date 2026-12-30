@@ -40,8 +40,8 @@ export function createOrcadSelfUpdate(
 } {
   // Only what this server's own check found: a client may offer or stage a version it pinned.
   let chosen: OrcadReleaseTarget | null = null
-  /** What this server downloaded by itself. */
-  let downloaded: OrcadReleaseTarget | null = null
+  /** The last release its own check found, which a newer one replaces even once it is downloaded. */
+  let found: OrcadReleaseTarget | null = null
   let quietSince: number | null = null
   const publishedAt = new Map<string, number>()
 
@@ -60,7 +60,7 @@ export function createOrcadSelfUpdate(
     }
     const staged = updater.getStaged()
     if (staged && answer.release && isSameOrcadRelease(staged.release, answer.release)) {
-      chosen = answer.release
+      chosen = found = answer.release
       return true
     }
     if (staged && !answer.release) {
@@ -68,14 +68,13 @@ export function createOrcadSelfUpdate(
       chosen = null
       return true
     }
-    // A newer release replaces what this server downloaded itself, never what a client did.
+    // The newest release wins, except over a version a client picked instead of the newest.
     const replaceable =
       !staged ||
-      (downloaded !== null &&
-        isSameOrcadRelease(staged.release, downloaded) &&
-        host.installsEnabled())
+      (found !== null && isSameOrcadRelease(staged.release, found) && host.installsEnabled())
     if (replaceable && updater.getStatus() === before) {
       chosen = answer.release
+      found = answer.release ?? found
       updater.showCheckAnswer(answer)
     }
     return true
@@ -118,7 +117,6 @@ export function createOrcadSelfUpdate(
         updater.setStatus({ state: 'available', version: release.version, changelog: null })
         return 'failed'
       }
-      downloaded = release
     }
     const staged = updater.getStaged()
     if (
