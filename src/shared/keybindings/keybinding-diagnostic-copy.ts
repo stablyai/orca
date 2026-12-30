@@ -7,7 +7,7 @@ export const KEYBINDING_REASON_COPY = {
   mixedModifiers: 'Use either Mod or a platform-specific modifier, not both.',
   modifierRequired: 'Include at least one modifier key.',
   chatStopShortcut:
-    'Choose a function key or a shortcut with a modifier. Esc, Enter and Shift+Insert are reserved.',
+    'Use a function key or a shortcut with a modifier that the message box doesn’t already use.',
   digitKeyRequired: 'Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.',
   modifierOnly: 'Press a key, not only a modifier.',
   invalidBindingValue: 'Use a string, string array, null, or false.',

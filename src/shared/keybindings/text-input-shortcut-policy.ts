@@ -1,13 +1,13 @@
 import { hasModifier } from './parser'
-import { isLatinShortcutKey } from './input'
+import {
+  isLatinShortcutKey,
+  isPrimaryEditingLetter,
+  isTextEditingKey
+} from './input-key-identities'
 import { keybindingRunsInChatPrompt, keybindingRunsInTextField } from './matching'
 import type { KeybindingActionId, KeybindingInput } from './types'
 
-export type TextShortcutInput = KeybindingInput & {
-  isComposing?: boolean
-  altGraph?: boolean
-  getModifierState?: (key: string) => boolean
-}
+export type TextShortcutInput = KeybindingInput
 
 export function textInputOwnsComposition(input: TextShortcutInput): boolean {
   return Boolean(
@@ -72,29 +72,14 @@ export function nativeChatPromptClaimsShortcut(
   ) {
     return false
   }
-  if (
-    key &&
-    [
-      'arrowleft',
-      'arrowright',
-      'arrowup',
-      'arrowdown',
-      'home',
-      'end',
-      'backspace',
-      'delete'
-    ].includes(key)
-  ) {
+  if (isTextEditingKey(key)) {
     return true
   }
   if (!alt && !meta && !control && key?.length === 1) {
     return true
   }
   const primary = platform === 'darwin' ? meta : control
-  const editingLetters = hasModifier(input, 'shift')
-    ? ['a', 'c', 'v', 'x', 'z']
-    : ['a', 'c', 'v', 'x', 'z', 'y']
-  if (primary && !alt && editingLetter && editingLetters.includes(editingLetter)) {
+  if (primary && !alt && isPrimaryEditingLetter(editingLetter, hasModifier(input, 'shift'))) {
     return true
   }
   if (primary && alt && (key === '0' || input.code === 'Digit0')) {
