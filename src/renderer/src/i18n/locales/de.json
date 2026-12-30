@@ -10322,7 +10322,7 @@
                 "unverified": "Die ältere Host-Laufzeitumgebung konnte das Beenden der Terminals nicht bestätigen. Der Arbeitsbereich blieb geöffnet; den Host aktualisieren und erneut versuchen."
               },
               "output": {
-                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Den freien Speicherplatz prüfen und erneut versuchen."
+                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Prüfen, ob freier Speicherplatz vorhanden ist und Orca auf seinen Datenordner zugreifen kann, dann erneut versuchen."
               },
               "twin": {
                 "unattributed": "Orca konnte nicht ermitteln, auf welchem Host die Terminals dieses Arbeitsbereichs laufen, daher blieb der Arbeitsbereich geöffnet. Die Hosts erneut verbinden und erneut versuchen."
@@ -23962,6 +23962,7 @@
         "planMode": "Planen",
         "sendShortcutHint": "{{shortcut}} zum Senden",
         "alternateSteerHint": "{{shortcut}} zum Steuern",
+        "escapeAgainToStop": "Zum Stoppen erneut Esc drücken",
         "alternateInterruptHint": "{{shortcut}} zum Unterbrechen & Senden",
         "previewQueue": "Einreihen",
         "previewSteer": "Steuern",
@@ -26507,6 +26508,15 @@
         "sendShortcutCopy": "Wähle {{shortcut}} oder {{shiftShortcut}}, um mit Enter neue Zeilen einzufügen.",
         "sendShortcutSearchNewLine": "neue Zeile",
         "sendShortcutSearchShortcut": "Tastenkürzel",
+        "escapeToStopTitle": "Mit Esc stoppen",
+        "escapeToStopCopy": "Wie oft du im Nachrichtenfeld Esc drücken musst, um den Agenten zu stoppen. Die Stopp-Schaltfläche braucht immer nur einen Klick.",
+        "escapeToStopOptionStop": "Einmal drücken",
+        "escapeToStopOptionConfirm": "Zweimal drücken",
+        "escapeToStopOptionIgnore": "Nichts tun",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "stoppen",
+        "escapeToStopSearchTwice": "zweimal drücken",
+        "escapeToStopSearchNothing": "nichts tun",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "behaviorTitle": "Verhalten",
         "resumeSearchUpdate": "Aktualisieren",

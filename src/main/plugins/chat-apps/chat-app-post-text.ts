@@ -10,6 +10,10 @@ const PING = /(?<![\p{L}\p{N}_])@(?=[\p{L}\p{N}_])/gu
 /** An answer rings nobody by accident: what cannot be seen takes the name from its "@". */
 const withoutPings = (text: string): string => text.replace(PING, '@\u200b')
 
+/** Words that are no Markdown, such as a file name or a command. */
+export const escapePostText = (text: string): string =>
+  withoutPings(text.replace(/[\\`*_~[\]<>#|]/g, '\\$&'))
+
 const FORMATTING_TAG =
   /<!--[^]*?-->|<\/?(?:a|b|blockquote|center|code|del|details|div|em|h[1-6]|hr|i|img|kbd|li|mark|ol|p|pre|s|small|span|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul)(?:\s[^<>]*)?\/?>/gi
 

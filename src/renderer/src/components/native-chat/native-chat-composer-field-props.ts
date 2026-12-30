@@ -59,7 +59,7 @@ export type NativeChatComposerFieldProps = {
   alternateSend?: NativeChatFollowUpBehavior
   /** This client's Stop request is in flight: the Stop control is disabled and says so. */
   isStopping?: boolean
-  /** Escape was pressed once: Stop shows its key, and a second press stops the turn. */
+  /** Escape was pressed once: a toast says a second press stops the turn. */
   escapeStopArmed?: boolean
   /** After Stop, describe whether the host queues the next message as a card or holds the send. */
   afterStop?: NativeChatAfterStopSend
