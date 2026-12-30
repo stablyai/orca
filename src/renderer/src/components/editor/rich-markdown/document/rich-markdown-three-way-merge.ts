@@ -269,6 +269,30 @@ function placeInsertionsLast(base: string, edits: BaseEdit<string>[]): BaseEdit<
   })
 }
 
+/** Whether theirs inserts text at the end of a line or table row where ours inserts text, too. */
+function insertionsMeetAtLineEnd(
+  base: string,
+  oursFirst: BaseEdit<string>[],
+  oursLast: BaseEdit<string>[],
+  theirs: BaseEdit<string>[]
+): boolean {
+  let index = 0
+  return theirs.some(({ start, end }) => {
+    while (index < oursLast.length && oursLast[index].start < start) {
+      index += 1
+    }
+    const ours = oursFirst.at(index)
+    return (
+      start > 0 &&
+      start === end &&
+      ours !== undefined &&
+      ours.start === ours.end &&
+      ours.start <= start &&
+      /^[ \t|]*(?:\n|$)/.test(base.slice(start))
+    )
+  })
+}
+
 function mergeChars3Way(
   base: string,
   ours: string,
@@ -294,7 +318,8 @@ function mergeWords3WayDirect(
   ours: string,
   theirs: string,
   timeLeft: () => number,
-  theirsFirst: boolean
+  theirsFirst: boolean,
+  onMeetAtLineEnd?: () => void
 ): string | null {
   if (ours === base) {
     return theirs
@@ -307,10 +332,14 @@ function mergeWords3WayDirect(
   if (!oursEdits || !theirsEdits) {
     return null
   }
+  const oursLast = placeInsertionsLast(base, oursEdits)
   if (theirsFirst) {
-    return mergeStringEdits(base, placeInsertionsLast(base, oursEdits), theirsEdits, (b, o, t) =>
+    return mergeStringEdits(base, oursLast, theirsEdits, (b, o, t) =>
       b === '' ? t + o : mergeChars3Way(b, o, t, timeLeft)
     )
+  }
+  if (insertionsMeetAtLineEnd(base, oursEdits, oursLast, theirsEdits)) {
+    onMeetAtLineEnd?.()
   }
   return mergeStringEdits(base, oursEdits, theirsEdits, (b, o, t) =>
     mergeChars3Way(b, o, t, timeLeft)
@@ -323,7 +352,8 @@ export function mergeWords3Way(
   ours: string,
   theirs: string,
   timeLeft: () => number,
-  theirsFirst = false
+  theirsFirst = false,
+  onMeetAtLineEnd?: () => void
 ): string | null {
   if (ours === base) {
     return theirs
@@ -341,11 +371,11 @@ export function mergeWords3Way(
       ours,
       theirsEdits,
       applyStringEdits,
-      (b, o, t) => mergeWords3WayDirect(b, o, t, timeLeft, theirsFirst)
+      (b, o, t) => mergeWords3WayDirect(b, o, t, timeLeft, theirsFirst, onMeetAtLineEnd)
     )
     if (anchored !== null) {
       return anchored
     }
   }
-  return mergeWords3WayDirect(base, ours, theirs, timeLeft, theirsFirst)
+  return mergeWords3WayDirect(base, ours, theirs, timeLeft, theirsFirst, onMeetAtLineEnd)
 }
