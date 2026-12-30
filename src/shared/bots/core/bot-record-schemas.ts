@@ -219,8 +219,6 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
-    /** Default reply placement for new top-level @mentions in Feishu/Lark group chats; absent is `thread`. */
-    larkGroupReplyMode: z.enum(['thread', 'main_chat']).optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
@@ -239,6 +237,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
+    /** Default reply placement for new top-level @mentions in Feishu/Lark group chats; absent is `thread`. */
+    larkGroupReplyMode: z.enum(['thread', 'main_chat']).optional().catch(undefined),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */

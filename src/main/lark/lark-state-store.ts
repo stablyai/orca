@@ -282,11 +282,7 @@ export class LarkStateStore {
 
   /** Writes what the debounce still holds, then stops persisting. */
   close(): void {
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer)
-      this.persistTimer = null
-    }
-    void this.flush().catch(() => undefined)
+    void this.flush()
     this.closed = true
   }
 

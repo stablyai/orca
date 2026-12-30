@@ -785,8 +785,9 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
     expect(server!.uploads).toHaveLength(1)
   })
 
-  it('LarkStateStore.close absorbs rejected flush without emitting unhandledRejection', async () => {
-    const store = new LarkStateStore(join(dir, 'close-reject.json'))
+  it('LarkStateStore.close absorbs real disk write failure without emitting unhandledRejection', async () => {
+    const closePath = join(dir, 'close-reject.json')
+    const store = new LarkStateStore(closePath)
     await store.load()
     store.upsertThread({
       appId: APP_ID,
@@ -796,14 +797,15 @@ describe('Lark main_chat real-disk restart durability and pre-flush parentId rec
       botId: 'bot-restart',
       replyMode: 'main_chat'
     })
-    // Assign directly (not via vi.spyOn) so Node does not mask an unobserved rejection.
-    Object.assign(store, {
-      flush: async () => {
-        throw new Error('simulated flush rejection on close')
-      }
-    })
-    store.close()
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(unhandledRejections).toEqual([])
+    rmSync(closePath, { force: true })
+    mkdirSync(closePath)
+    try {
+      store.close()
+      await expect(store.flush({ throwOnError: true })).rejects.toThrow()
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(unhandledRejections).toEqual([])
+    } finally {
+      rmdirSync(closePath)
+    }
   })
 })

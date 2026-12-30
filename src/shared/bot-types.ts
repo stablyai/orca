@@ -106,13 +106,6 @@ export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
 }
 
-/** Default reply mode for new top-level @mentions in Feishu/Lark group chats. */
-export function botLarkGroupReplyMode(
-  bot: Pick<Bot, 'larkGroupReplyMode'> | null | undefined
-): LarkGroupReplyMode {
-  return bot?.larkGroupReplyMode ?? DEFAULT_LARK_GROUP_REPLY_MODE
-}
-
 /** "@name" for a linked Telegram bot. */
 export function botTelegramHandle(tg: Pick<BotTelegramLink, 'botUsername'>): string {
   return `@${normalizeTelegramUsername(tg.botUsername)}`
@@ -308,4 +301,11 @@ export function partitionPersistedBots(
     }
   }
   return { bots, shareRecords, unreadable }
+}
+
+/** Default reply mode for new top-level @mentions in Feishu/Lark group chats. */
+export function botLarkGroupReplyMode(
+  bot: Pick<Bot, 'larkGroupReplyMode'> | null | undefined
+): LarkGroupReplyMode {
+  return bot?.larkGroupReplyMode ?? DEFAULT_LARK_GROUP_REPLY_MODE
 }
