@@ -1,4 +1,5 @@
 import { OWNER_TEXT_MAX_LENGTH } from '#shared/plugins/workers/plugin-chat-protocol'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
@@ -34,7 +35,8 @@ export function createOwnerText(secretValues: readonly string[]): (text: string)
       shown += `${kept.slice(end, index)}[hidden]`
       end = index + secret.length
     }
-    return sliceAtCodeUnitLimit(shown + kept.slice(end), OWNER_TEXT_MAX_LENGTH)
+    // Last, so that a secret is found as it was written.
+    return sliceAtCodeUnitLimit(toSafeDisplayLine(shown + kept.slice(end)), OWNER_TEXT_MAX_LENGTH)
   }
 }
 

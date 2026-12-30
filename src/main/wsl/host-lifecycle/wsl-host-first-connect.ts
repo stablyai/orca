@@ -20,6 +20,7 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
+import { failedStepOf } from './wsl-host-failure-note'
 import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
@@ -100,6 +101,7 @@ export async function connectForWslHostAdd(
         ok: false,
         kind: 'deferred',
         message: error.launch.reason,
+        ...failedStepOf(error),
         ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
       }
     }
@@ -114,6 +116,7 @@ export async function connectForWslHostAdd(
       return {
         ...wslHostAddRefusal('failed', NODE_DOWNLOAD_REFUSAL[mirror], { distro }),
         failureReason: 'node_download',
+        ...failedStepOf(error),
         failureDetail: errorMessage(error)
       }
     }
@@ -121,6 +124,7 @@ export async function connectForWslHostAdd(
       return {
         ...wslHostAddRefusal('failed', 'diskFull', { distro }),
         failureReason: 'disk',
+        ...failedStepOf(error),
         failureDetail: errorMessage(error)
       }
     }
@@ -129,6 +133,7 @@ export async function connectForWslHostAdd(
       kind: connectFailureKind(error),
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
       failureReason: wslHostFailureReason(error),
+      ...failedStepOf(error),
       ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }

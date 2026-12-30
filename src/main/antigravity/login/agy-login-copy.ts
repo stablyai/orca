@@ -30,6 +30,7 @@ import {
 import { resolveAgyCopySlot } from './agy-login-copy-slot'
 import {
   markAgyLoginAbsent,
+  moveStrandedAgyLoginAside,
   publishStrandedAgyLogin,
   unmarkAgyLoginAbsent
 } from './agy-stranded-login'
@@ -63,14 +64,17 @@ async function sweepTemps(folder: string): Promise<void> {
 export async function removeAgyLoginFromAppDataDir(
   folder: string,
   userHome: string
-): Promise<void> {
-  await publishStrandedAgyLogin([folder], userHome)
+): Promise<boolean> {
+  if ((await publishStrandedAgyLogin([folder], userHome)) === 'unpublished') {
+    return false
+  }
   const names = new Set([...ANTIGRAVITY_LOGIN_FILES, ...(await readdir(folder).catch(() => []))])
   await Promise.all(
     [...names]
       .filter(isAgyLoginArtifactFileName)
       .map((name) => rm(join(folder, name), { recursive: true, force: true, maxRetries: 3 }))
   )
+  return true
 }
 
 /** Leaves `folder` reading `slot` as agy's own home does: its flag set only for the unified slot,
@@ -130,9 +134,7 @@ export async function copyAgyLoginIntoAppDataDir(
   if (profileDir) {
     await sweepTemps(folder)
     if ((await publishStrandedAgyLogin([folder], userHome, undefined, env)) === 'unpublished') {
-      throw new Error(
-        'Could not recover the computer’s Antigravity login. Unlock the keychain and try again.'
-      )
+      await moveStrandedAgyLoginAside(folder, userHome)
     }
     const { withAntigravityProfileLock, profileDirectoryIdentity } =
       await import('../profiles/antigravity-profile-paths')
@@ -159,7 +161,10 @@ export async function copyAgyLoginIntoAppDataDir(
   try {
     await sweepTemps(folder)
     // Before the copy below replaces or removes it.
-    await publishStrandedAgyLogin([folder], userHome, undefined, env)
+    if ((await publishStrandedAgyLogin([folder], userHome, undefined, env)) === 'unpublished') {
+      staleCopyNeedsReplacement = true
+      await moveStrandedAgyLoginAside(folder, userHome)
+    }
     const keyringBypassed = google ? await antigravityUsesFileStoreAsync(env) : false
     const resolved = google
       ? await resolveAgyCopySlot({ userHome, keyringBypassed, env })
@@ -175,7 +180,7 @@ export async function copyAgyLoginIntoAppDataDir(
     const needsFlag = resolved.needsFlag
     // A flag or another slot's login left from before may select a stale login.
     const own = needsFlag ? [name, ANTIGRAVITY_UNIFIED_SESSION_FILE] : [name]
-    staleCopyNeedsReplacement = (await readdir(folder).catch(() => []))
+    staleCopyNeedsReplacement ||= (await readdir(folder).catch(() => []))
       .filter(isAgyLoginArtifactFileName)
       .some((other) => !own.includes(other))
     const readTarget = () =>
