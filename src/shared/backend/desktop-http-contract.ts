@@ -61,3 +61,39 @@ export type DesktopHttpFetchResult = z.infer<typeof DesktopHttpFetchResultSchema
 export function isTextualContentType(contentType: string | null): boolean {
   return /^\s*application\/([\w.-]+\+)?json\b/i.test(contentType ?? '')
 }
+
+export const DESKTOP_USAGE_READING_METHOD = 'usage.readCookieLimits'
+const proxySettings = () =>
+  z
+    .object({ httpProxyUrl: z.string().nullish(), httpProxyBypassRules: z.string().nullish() })
+    .optional()
+
+export const DesktopUsageReadingSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('provider', [
+    z.object({
+      provider: z.literal('minimax'),
+      cookie: z.string(),
+      groupId: z.string().nullish(),
+      models: z.union([z.string(), z.array(z.string()).readonly()]).nullish(),
+      endpointMode: z.enum(['overseas', 'cn'])
+    }),
+    z.object({ provider: z.literal('minimax-clear') }),
+    z.object({
+      provider: z.literal('opencode-go'),
+      cookie: z.string(),
+      workspaceIdOverride: z.string().optional(),
+      proxy: proxySettings()
+    }),
+    z.object({
+      provider: z.literal('cursor'),
+      source: z.enum(['keychain', 'cli', 'desktop']),
+      token: z.object({
+        raw: z.string(),
+        subject: z.string(),
+        expiresAtMs: z.number().nullable()
+      }),
+      proxy: proxySettings()
+    })
+  ])
+)
+export type DesktopUsageReading = z.infer<typeof DesktopUsageReadingSchema>

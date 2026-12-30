@@ -1,3 +1,4 @@
+import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
@@ -233,6 +234,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       prepareFirstRunEducation: async (store, profileStateAuthority) => {
         backendBrowser.bindStore(store)
+        registerCleanup(installCookieLimitReader(control, abortSignal))
         setNetworkProxySettingsSource(() => store.getSettings())
         registerCleanup(() => setNetworkProxySettingsSource(null))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
