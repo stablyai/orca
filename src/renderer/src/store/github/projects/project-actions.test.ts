@@ -6,8 +6,8 @@ import type {
   GetProjectViewTableResult,
   GitHubProjectMutationResult
 } from '#shared/github/projects/project-result-types'
-import { createTestStore } from '../../testing/app-store-test-fixture'
-import { projectViewCacheKey } from '../cache/cache-identity'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { projectViewCacheKey } from '@/store/github/cache/cache-identity'
 
 afterEach(() => vi.unstubAllGlobals())
 
