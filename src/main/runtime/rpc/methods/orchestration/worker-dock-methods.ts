@@ -24,6 +24,7 @@ import {
   releaseWorkerDockElsewhereActivity,
   workerDockElsewhereActivitySource
 } from '../../../orchestration/dock/worker-dock-elsewhere-activity'
+import { resolveWorkerDockItems } from '../../../orchestration/dock/worker-dock-items'
 import { subscribeWorkerDock } from '../../../orchestration/dock/worker-dock-stream'
 import { stopWorkerAndHelpers } from './worker/worker-stop'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
@@ -52,7 +53,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockRead,
-    handler: (request, { runtime }) => {
+    handler: async (request, { runtime }) => {
       const db = runtime.parts.orchestration.getOrchestrationDb()
       const source = workerDockSession(request.party)
       if (request.seed && !db.workerDockSources.needsSeed(source)) {
@@ -64,11 +65,20 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
       // Other chats' counted ready workers are refreshed on every read, seeds included; the copy
       // is kept only while an open island of this chat watches them.
       try {
-        const snapshot = readWorkerDock(db, request, {
-          refreshElsewhere: (ready) => {
-            refreshWorkerDockElsewhereActivity(db, source, ready, runtime)
-          }
-        })
+        const read = () =>
+          readWorkerDock(db, request, {
+            refreshElsewhere: (ready) => {
+              refreshWorkerDockElsewhereActivity(db, source, ready, runtime)
+            }
+          })
+        let snapshot = read()
+        // A closed item can reveal another failure behind the display limit.
+        while (
+          snapshot.currentOnly &&
+          (await resolveWorkerDockItems(runtime.parts.bots.botItems, db, source, snapshot))
+        ) {
+          snapshot = read()
+        }
         return { ...snapshot, hostNow: Date.now() }
       } finally {
         releaseWorkerDockElsewhereActivity(db, source)
@@ -150,10 +160,40 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
         const key = `worker-dock:${connectionId ?? 'local'}:${++sequence}`
         const close = () => runtime.parts.events.subscriptions.cleanup(key)
         const db = runtime.parts.orchestration.getOrchestrationDb()
+        let generation = 0
+        const source = workerDockSession(party)
         const stop = subscribeWorkerDock(
           db,
           party,
-          (snapshot) => emit({ ...snapshot, hostNow: Date.now() }),
+          (snapshot) => {
+            const current = ++generation
+            const publish = () => {
+              if (current === generation) {
+                emit({ ...snapshot, hostNow: Date.now() })
+              }
+            }
+            if (
+              !snapshot.currentOnly ||
+              !snapshot.identities.some((row) => row.state === 'failed')
+            ) {
+              publish()
+              return
+            }
+            // A newly hidden failure wakes the producer for a replacement snapshot.
+            void resolveWorkerDockItems(runtime.parts.bots.botItems, db, source, snapshot)
+              .then(
+                (hidden) => {
+                  if (!hidden) {
+                    publish()
+                  }
+                },
+                (error) => {
+                  console.warn('[orchestration] could not resolve worker dock items', error)
+                  publish()
+                }
+              )
+              .catch((error) => console.warn('[orchestration] worker dock listener threw', error))
+          },
           workerDockActivitySource(db, party, runtime),
           includeRows !== false,
           currentOnly,
@@ -162,6 +202,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
         runtime.parts.events.subscriptions.register(
           key,
           () => {
+            generation++
             stop()
             signal?.removeEventListener('abort', close)
             // A relay holds a stream's id until its end frame, as crew streams send.

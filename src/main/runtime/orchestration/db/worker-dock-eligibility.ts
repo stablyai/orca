@@ -37,5 +37,7 @@ export const workerDockCurrentRowsSql = `SELECT ${WORKER_DOCK_FACT_COLUMNS} FROM
     AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d JOIN tasks t ON t.id = d.task_id
       WHERE d.id = f.dispatch_id
         AND (t.status = 'completed' OR (t.status = 'failed' AND t.result = '${CANCELLED_TASK_RESULT}')))
+    AND NOT EXISTS (SELECT 1 FROM dispatch_contexts d
+      WHERE d.id = f.dispatch_id AND d.origin_ref IN (SELECT value FROM json_each(?)))
     ORDER BY f.changed_at DESC, f.dispatch_id COLLATE BINARY LIMIT ${WORKER_DOCK_FAILURE_LIMIT}
   )`
