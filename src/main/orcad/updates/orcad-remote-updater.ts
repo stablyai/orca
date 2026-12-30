@@ -12,6 +12,7 @@ import {
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { updateDelayDaysToMs } from '#shared/updater/update-delay'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -57,6 +58,7 @@ import {
   assertOrcadPinnedVersionAllowed,
   orcadPolicyErrorStatus,
   orcadRemoteUpdateSupport,
+  orcadTeamUpdatePolicy,
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
 
@@ -288,7 +290,9 @@ export async function createOrcadRemoteUpdaterController(
     },
     getOffered: () => checkedRelease,
     getStaged: () => stagedCandidate,
-    checkNewest: async (delayMs) => {
+    checkNewest: async (profileDelayMs) => {
+      const teamDelayDays = orcadTeamUpdatePolicy(getAppVersion())?.updateDelayDays ?? 0
+      const delayMs = Math.max(profileDelayMs, updateDelayDaysToMs(teamDelayDays))
       if (delayMs === 0) {
         return answerCheck(undefined)
       }
