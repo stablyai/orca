@@ -211,7 +211,9 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'wslDistroMayHaveStopped') {
     const observedAt =
-      parsed.observedAgoMs !== undefined ? performance.now() - parsed.observedAgoMs : undefined
+      parsed.observedEpochMs !== undefined
+        ? performance.now() - Math.max(0, Date.now() - parsed.observedEpochMs)
+        : undefined
     noteWslDistroMayHaveStopped(parsed.distro, {
       ...(parsed.shellExit ? { shellExit: true } : {}),
       ...(parsed.seen ? { seen: true } : {}),

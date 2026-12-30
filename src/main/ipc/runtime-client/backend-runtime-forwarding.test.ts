@@ -9,7 +9,9 @@ import {
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BackendRuntimeCallParamsSchema,
-  BackendRuntimeSubscribeParamsSchema
+  BackendRuntimeCoreIpcHostParamsSchema,
+  BackendRuntimeSubscribeParamsSchema,
+  type BackendRuntimeCoreIpcHostParams
 } from '#shared/backend/backend-runtime-contract'
 import {
   RuntimeRpcEnvelopeSchema,
@@ -327,73 +329,64 @@ describe('desktop Store guard when backend owns core', () => {
   })
 })
 
-describe('backend-to-main WSL stop-note forwarding', () => {
-  it('forwards backend stop notes with observation age without looping and unsubscribes on dispose', async () => {
-    const [reask, actions, gate, scope, win, contract] = await Promise.all([
-      import('../../backend/backend-wsl-reask'),
-      import('./backend-desktop-host-actions'),
-      import('../../wsl/discovery/wsl-background-distro-gate'),
-      import('../../wsl/discovery/wsl-user-act-scope'),
-      import('../../wsl/discovery/wsl-distro-stop-window'),
-      import('#shared/backend/backend-runtime-contract')
-    ])
-    const sent: unknown[] = []
-    const registrar = { on: () => {}, removeListener: () => {} }
-    const dispose = reask.installBackendWslReask({
-      registrar,
-      callHost: async () => false,
-      notifyHost: async (p) => void sent.push(p)
-    })
-    try {
-      gate.noteWslDistroWoken('NoLoop')
-      expect(sent).toEqual([])
-      const op = 'wslDistroMayHaveStopped' as const
-      gate.noteWslDistroMayHaveStopped('StopA')
-      gate.noteWslDistroMayHaveStopped('ShellA', { shellExit: true })
-      gate.noteWslDistroMayHaveStopped('SeenA', { seen: true })
-      gate.noteWslDistroMayHaveStopped('GoneA', {
-        seen: true,
-        disappeared: true,
-        observedAt: performance.now() - 250
-      })
-      expect(sent).toEqual([
+it('forwards backend WSL stop notes preserving observation order across IPC lag and unsubscribes on dispose', async () => {
+  const [reask, actions, gate, scope, win] = await Promise.all([
+    import('../../backend/backend-wsl-reask'),
+    import('./backend-desktop-host-actions'),
+    import('../../wsl/discovery/wsl-background-distro-gate'),
+    import('../../wsl/discovery/wsl-user-act-scope'),
+    import('../../wsl/discovery/wsl-distro-stop-window')
+  ])
+  const sent: BackendRuntimeCoreIpcHostParams[] = []
+  const registrar = { on: () => {}, removeListener: () => {} }
+  const install = (notifyHost: (p: BackendRuntimeCoreIpcHostParams) => Promise<void>) =>
+    reask.installBackendWslReask({ registrar, callHost: async () => false, notifyHost })
+  const [d, op] = ['MainOrdered', 'wslDistroMayHaveStopped'] as const
+  const note = gate.noteWslDistroMayHaveStopped
+  const dispatch = (raw: unknown) => {
+    const p = BackendRuntimeCoreIpcHostParamsSchema.parse(raw)
+    return p.op === 'send' ? null : actions.handleDesktopHostAction(p)
+  }
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: 1_700_000_000_000 })
+  const dispose = install(async (p) => void sent.push(p))
+  try {
+    gate.noteWslDistroWoken('NoLoop')
+    note('StopA')
+    note('ShellA', { shellExit: true })
+    note('SeenA', { seen: true })
+    const preAt = performance.now()
+    vi.advanceTimersByTime(50)
+    await scope.runAsWslUserAct(d, async () => {
+      vi.advanceTimersByTime(10)
+      note(d, { seen: true, disappeared: true, observedAt: preAt })
+      vi.advanceTimersByTime(90)
+      await dispatch(sent.at(-1))
+      expect(scope.isWslUserActFor(d)).toBe(true)
+      expect(sent.slice(0, 4)).toEqual([
         { op, distro: 'StopA' },
         { op, distro: 'ShellA', shellExit: true },
         { op, distro: 'SeenA', seen: true },
-        { op, distro: 'GoneA', seen: true, disappeared: true, observedAgoMs: expect.any(Number) }
+        { op, distro: d, seen: true, disappeared: true, observedEpochMs: expect.any(Number) }
       ])
-      const parse = (observedAgoMs: number) =>
-        contract.BackendRuntimeCoreIpcHostParamsSchema.parse({
-          op,
-          distro: 'MainOrdered',
-          seen: true,
-          disappeared: true,
-          observedAgoMs
-        })
-      const [pre, post] = [parse(500), parse(0)]
-      if (pre.op !== 'send' && post.op !== 'send') {
-        await scope.runAsWslUserAct('MainOrdered', async () => {
-          await actions.handleDesktopHostAction(pre)
-          expect(scope.isWslUserActFor('MainOrdered')).toBe(true)
-          await actions.handleDesktopHostAction(post)
-          expect(scope.isWslUserActFor('MainOrdered')).toBe(false)
-          expect(win.wslDistroSuspectedStopAt('MainOrdered')).toBeGreaterThan(0)
-        })
-      }
-    } finally {
-      dispose()
-    }
-    const count = sent.length
-    gate.noteWslDistroMayHaveStopped('AfterDispose')
-    expect(sent).toHaveLength(count)
-    const stopThrow = reask.installBackendWslReask({
-      registrar,
-      callHost: async () => false,
-      notifyHost: () => {
-        throw new Error('sync notify boom')
-      }
+      const postAt = performance.now()
+      vi.advanceTimersByTime(20)
+      note('PostSrc', { seen: true, disappeared: true, observedAt: postAt })
+      expect(scope.isWslUserActFor(d)).toBe(true)
+      vi.advanceTimersByTime(90)
+      await dispatch({ ...sent.at(-1), distro: d })
+      expect(scope.isWslUserActFor(d)).toBe(false)
+      expect(win.wslDistroSuspectedStopAt(d)).toBeGreaterThanOrEqual(postAt)
     })
-    expect(() => gate.noteWslDistroMayHaveStopped('SyncThrow')).not.toThrow()
-    stopThrow()
+  } finally {
+    dispose()
+    vi.useRealTimers()
+  }
+  sent.length = 0
+  note('AfterDispose')
+  expect(sent).toEqual([])
+  const stopThrow = install(() => {
+    throw new Error('sync notify boom')
   })
+  expect(() => note('SyncThrow')).not.toThrow()
+  stopThrow()
 })

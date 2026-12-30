@@ -85,7 +85,7 @@ export type RunningWslDistroReadOptions = {
 
 /** Share probes; only failures use stale cache/backoff. A confirmed empty result means no running distros. */
 export async function resolveRunningWslDistros(
-  probe: () => Promise<string[]>,
+  probe: (noteStart: (at: number) => void) => Promise<string[]>,
   options: RunningWslDistroReadOptions = {}
 ): Promise<string[]> {
   const observation = await observeRunningWslDistros(
@@ -100,7 +100,7 @@ export async function resolveRunningWslDistros(
 }
 
 function observeRunningWslDistros(
-  probe: () => Promise<string[]>,
+  probe: (noteStart: (at: number) => void) => Promise<string[]>,
   startedAfter?: number,
   bypassFailureBackoff = false
 ): Promise<RunningDistroObservation> {
@@ -124,13 +124,19 @@ function observeRunningWslDistros(
     }
     backoffBypassed = true
   }
-  const startedAt = performance.now()
+  let startedAt = performance.now()
   inFlightStartedAt = startedAt
-  const result = probe()
+  const runAttempt = () => {
+    startedAt = performance.now()
+    return probe((at) => {
+      startedAt = Number.isFinite(at) ? at : startedAt
+    })
+  }
+  const result = runAttempt()
     .catch((error: unknown) => {
       // wsl.exe answered and exited but its output was lost: ask once more before backing off.
       if (isIncompleteChildOutput(error)) {
-        return probe()
+        return runAttempt()
       }
       throw error
     })
