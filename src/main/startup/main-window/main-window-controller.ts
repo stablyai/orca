@@ -1,4 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
+import { cleanupClosedWindowBrowserGuests } from '../../window/browser-window-close-cleanup'
 import { createMainWindow, loadMainWindow } from '../../window/createMainWindow'
 import {
   recordCrashBreadcrumb,
@@ -265,6 +266,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
     }
     clearExpectedRendererReload(rendererWebContentsId)
+    if (backendOwned) {
+      cleanupClosedWindowBrowserGuests(rendererWebContentsId)
+    }
     if (!hasFullTrustWindow()) {
       stopSyntheticTitleSpinnerTimer()
     }
