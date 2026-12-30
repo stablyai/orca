@@ -280,7 +280,7 @@ describe('a recurring run whose agent fails to start', () => {
 
   it('writes nothing when the move locks the project during the check before a run', async () => {
     const { store, automation } = await storeWith({ rrule: '*/15 * * * *', timezoneExplicit: true })
-    vi.setSystemTime(automation.nextRunAt + MINUTE)
+    vi.setSystemTime(automation.nextRunAt + 5 * MINUTE)
     const runs = new AutomationService(store)['runs']
     const launch = vi.fn()
     await runScheduledOccurrence(
@@ -288,7 +288,7 @@ describe('a recurring run whose agent fails to start', () => {
         store,
         runs,
         wakeGateDelayMs: 0,
-        once: undefined,
+        once: null,
         inLane: (_id, operation) => operation(),
         resolveTarget: (row) => resolveAutomationRunTarget(store, row),
         describeRefusal: async () => {
