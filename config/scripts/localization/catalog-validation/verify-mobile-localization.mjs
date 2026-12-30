@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
@@ -6,6 +7,8 @@ import { pathToFileURL } from 'node:url'
 // TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
 import ts from 'typescript-api'
 
+import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
 import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
@@ -232,9 +235,15 @@ function rendersInComponentOrHook(functions, isTsx) {
 // Live switching needs subscribed renders: render bodies and memos of components and hooks take `t`
 // from useMobileTranslation() (handlers and effects may call translate() when they run),
 // and nothing translates at import time, before the saved language is active.
-export function collectLiveSwitchViolations(filePath, sourceText) {
+export function collectLiveSwitchViolations(filePath, sourceText, passes) {
   // TypeScript also decodes Unicode escapes in identifier names.
   if (!/\bt\b|translate|\\u/.test(sourceText)) {
+    return []
+  }
+  // Moving a file can change its script kind or the translation runtime exemption.
+  const key =
+    passes && createHash('sha256').update(filePath).update('\0').update(sourceText).digest('hex')
+  if (passes?.get(key)) {
     return []
   }
   const isTsx = filePath.endsWith('.tsx')
@@ -278,6 +287,9 @@ export function collectLiveSwitchViolations(filePath, sourceText) {
   }
 
   visit(sourceFile)
+  if (violations.length === 0) {
+    passes?.set(key, true)
+  }
   return violations
 }
 
@@ -356,15 +368,26 @@ async function pruneCatalogKeys(root, keys) {
 export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   const fix = argv.includes('--fix')
   const keyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
+  const liveSwitchPasses = process.env.CI
+    ? undefined
+    : openCloneResultCache(root, {
+        name: 'mobile-live-switch-passes-v1',
+        disableVariable: 'ORCA_LOCALIZATION_REFERENCES_CACHE',
+        signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+        maxEntries: 12_000
+      })
   const liveSwitchViolations = []
   const references = await collectLocalizationReferences(
     root,
     SURFACE.sourceRoots,
     (file, text) => {
       collectKeyLiterals(text, keyEvidence)
-      liveSwitchViolations.push(...collectLiveSwitchViolations(normalizePath(root, file), text))
+      liveSwitchViolations.push(
+        ...collectLiveSwitchViolations(normalizePath(root, file), text, liveSwitchPasses)
+      )
     }
   )
+  liveSwitchPasses?.save()
   if (reportRawElementTranslationViolations(references)) {
     return 1
   }

@@ -1,3 +1,4 @@
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { AgentSessionRevealReply } from '../../../../../shared/rpc-contract/structured-agent-session/agent-session-rpc-results'
 import {
@@ -36,6 +37,8 @@ import { framesDrawWorkspace } from '@/runtime/workspace-layout/frames/workspace
 import { frameDrawnServerWorkspaceIds } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 
 export const STRUCTURED_SESSION_RESTORE_TIMEOUT_MS = 5_000
+
+export type RevealTabPlacement = NonNullable<RpcSendParams<'agentSession.reveal'>['tabPlacement']>
 
 export type StructuredSessionInventoryReadOptions = {
   minimumReceivedFrame?: number
@@ -81,6 +84,7 @@ export function callStructuredSessionParty(
 /** Only revealed promises a tab; preserve distinct retry/missing/update outcomes for the other replies. */
 export async function revealStructuredSession(target: {
   worktreeId: string
+  tabPlacement?: RevealTabPlacement
   sessionId: string
   target?: RuntimeClientTarget
   signal?: AbortSignal
@@ -124,7 +128,11 @@ export async function revealStructuredSession(target: {
       // A shared agent's host moves only the asking window, never its owner's.
       {
         sessionId: target.sessionId,
-        ...(answersAsTeammateDevice(host) && { navigation: 'caller' })
+        ...(answersAsTeammateDevice(host)
+          ? { navigation: 'caller' }
+          : target.tabPlacement
+            ? { tabPlacement: target.tabPlacement }
+            : {})
       },
       {
         timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
