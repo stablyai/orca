@@ -12,8 +12,9 @@ export type NativeChatApprovalChange = {
   path: string | null
   /** The first changed lines. */
   lines: NativeChatApprovalChangeLine[]
-  /** Null where the detail holds only a piece of text and what stands around it could change them. */
-  counts: { added: number; removed: number } | null
+  /** The change's green and red lines. */
+  added: number
+  removed: number
 }
 
 /** The description says no more than the file row above the change. */
@@ -34,18 +35,6 @@ const EDIT_LABEL = /^(?:update|edit) (.+)$/
 const OTHER_LABEL = /^(?:add|create|write|delete|remove|move|rename) | -> /
 const PREVIEW_LINES = 12
 
-/** The text begins on an unchanged line, or on one that another line replaces: the same lines change
- *  whatever stands before it in the file. */
-function settledEdge(body: readonly string[]): boolean {
-  const unchanged = body.findIndex((line) => line.startsWith(' '))
-  const run = unchanged === -1 ? body : body.slice(0, unchanged)
-  const gone = new Set(run.filter((line) => line.startsWith('-')).map((line) => line.slice(1)))
-  const come = run.filter((line) => line.startsWith('+')).map((line) => line.slice(1))
-  return (
-    run.length === 0 || (gone.size > 0 && come.length > 0 && !come.some((line) => gone.has(line)))
-  )
-}
-
 /** The people deciding read this, so anything but one plain edit of one existing file gives null and
  *  the card shows the detail itself. */
 export function readNativeChatApprovalChange(detail: string): NativeChatApprovalChange | null {
@@ -63,9 +52,9 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
   const change: NativeChatApprovalChange = {
     path: edited ?? label ?? null,
     lines: [],
-    counts: null
+    added: 0,
+    removed: 0
   }
-  const body: string[] = []
   let startsRegion = false
   for (let row = first; row < all.length; row += 1) {
     const line = all[row]!
@@ -73,11 +62,9 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
     if (line.startsWith('\\ ')) {
       continue
     }
-    if (/^[-+ ]/.test(line)) {
-      body.push(line)
-    }
     if (line.startsWith('+') || line.startsWith('-')) {
       const kind = line.startsWith('+') ? 'add' : 'del'
+      change[kind === 'add' ? 'added' : 'removed'] += 1
       if (change.lines.length < PREVIEW_LINES) {
         change.lines.push({ kind, text: line.slice(1), startsRegion, row })
       }
@@ -90,15 +77,5 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
       return null
     }
   }
-  if (change.lines.length === 0) {
-    return null
-  }
-  // Codex's `update` has the file's whole lines; others may send only a piece of its text.
-  if (label?.startsWith('update ') || (settledEdge(body) && settledEdge(body.toReversed()))) {
-    change.counts = {
-      added: body.filter((line) => line.startsWith('+')).length,
-      removed: body.filter((line) => line.startsWith('-')).length
-    }
-  }
-  return change
+  return change.lines.length > 0 ? change : null
 }

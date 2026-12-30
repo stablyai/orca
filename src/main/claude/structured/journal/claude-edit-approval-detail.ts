@@ -6,15 +6,16 @@ const LIMITS = { inlineHeadBytes: 64 * 1024 }
 const BUDGET = { fullDiffTextLimit: 0, timeoutMs: 4 }
 const EDIT_FIELDS = new Set(['file_path', 'old_string', 'new_string', 'replace_all'])
 
-const INVISIBLE = /[\s\p{Cc}\p{Cf}]+/gu
+const INVISIBLE = /[\s\p{Cc}\p{Default_Ignorable_Code_Point}]+/gu
+const FIRST_BREAK = /^(?:\r\n|\r|\n)/
+const LAST_BREAK = /(?:\r\n|\r|\n)$/
 
 /** What a preview of the two texts would hide: lines the edit joins or splits at its ends, and
  *  changes nobody can see. */
 function changesUnseen(oldText: string, newText: string): boolean {
   const joinsOrSplits =
     newText !== '' &&
-    (oldText.startsWith('\n') !== newText.startsWith('\n') ||
-      oldText.endsWith('\n') !== newText.endsWith('\n'))
+    [FIRST_BREAK, LAST_BREAK].some((edge) => edge.exec(oldText)?.[0] !== edge.exec(newText)?.[0])
   return joinsOrSplits || oldText.replace(INVISIBLE, '') === newText.replace(INVISIBLE, '')
 }
 
