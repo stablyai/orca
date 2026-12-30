@@ -301,8 +301,15 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     freshToken,
     heldSession: () => store.current.session,
     computerKeys: async () => {
-      const token = await freshToken()
-      return token.status === 'ok' ? await service.computerKeys(token.accessToken) : null
+      let token = await freshToken()
+      for (let tries = 0; tries < 2 && token.status === 'ok'; tries++) {
+        const answer = await service.computerKeys(token.accessToken)
+        if (answer !== 'refused') {
+          return answer
+        }
+        token = await freshToken(token.accessToken)
+      }
+      return null
     },
     signOut: async () => {
       if (await store.load()) {

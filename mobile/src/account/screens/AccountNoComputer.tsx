@@ -39,7 +39,9 @@ export function AccountNoComputer(props: {
           {after}
         </Text>
         {props.updateNeeded ? (
-          <Text style={[text.message, styles.message]}>{updateNeededText(t)}</Text>
+          <Text style={[text.message, styles.message]} accessibilityLiveRegion="polite">
+            {updateNeededText(t)}
+          </Text>
         ) : null}
         <ActivityIndicator
           accessibilityLabel={t('account.noComputer.waiting', 'Waiting for your computer')}

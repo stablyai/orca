@@ -5,7 +5,7 @@ import { pairingRelay } from './pairing-relay-fixture'
 // A small Orca Cloud with one account and two computers.
 
 const keyOf = (seed: number) => primitives.encodeBase64(new Uint8Array(32).fill(seed))
-const listed = (name: string, seed: number) => ({
+export const listed = (name: string, seed: number) => ({
   computerId: `computer-${seed}`,
   name,
   platform: 'darwin',
@@ -16,6 +16,10 @@ const listed = (name: string, seed: number) => ({
 export const STUDIO = listed('Studio Mac', 1)
 export const OFFICE = listed('Office Mac mini', 2)
 export const BOTH = [STUDIO.publicKey, OFFICE.publicKey]
+export const listOf =
+  (...computers: object[]) =>
+  () =>
+    Response.json({ v: 1, serverNow: 1, computers })
 export const keysOf = (...keys: string[]) => ({ keys, olderComputers: false, check: 'on' })
 
 export const cloud = {
@@ -23,6 +27,7 @@ export const cloud = {
   issued: 0,
   asks: new Array<{ requestId: string; sealKey: string; phonePass?: string }>(),
   list: (): Response => Response.json({}),
+  keysAsked: 0,
   keys: (): Response | Promise<Response> => Response.json({}),
   answer: (_ask: { requestId: string; sealKey: string }): object | Promise<object> => ({})
 }
@@ -71,6 +76,7 @@ export async function answer(url: string, init?: RequestInit): Promise<Response>
     })
   }
   if (path === '/v1/desktop/computer-keys') {
+    cloud.keysAsked += 1
     return cloud.keys()
   }
   if (path === '/v1/computers') {

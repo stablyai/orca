@@ -7,6 +7,8 @@ import {
   OFFICE,
   BOTH,
   keysOf,
+  listed,
+  listOf,
   cloud,
   offerOf,
   codeFor,
@@ -187,7 +189,8 @@ beforeEach(() => {
   device.keychain.clear()
   device.storage.clear()
   Object.assign(cloud, { signInEnded: false, issued: 0, asks: [] })
-  cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [STUDIO, OFFICE] })
+  cloud.list = listOf(STUDIO, OFFICE)
+  cloud.keysAsked = 0
   cloud.keys = () => Response.json(keysOf(...BOTH))
   cloud.answer = codeFor(STUDIO.publicKey)
   browser.leaves = false
@@ -250,13 +253,43 @@ it.each([
   const opened = await app.open(STUDIO)
   cloud.keys = keys
   cloud.answer = codeFor(OFFICE.publicKey)
+  const asks = cloud.asks.length
   expect(await app.open(OFFICE)).toEqual({ status: 'unreachable' })
+  // Not even its code, which one that is off gives only once it is back.
+  expect(cloud.asks).toHaveLength(asks)
   await app.phoneComputers.refresh()
   expect(await app.shown()).toEqual(BOTH)
   cloud.answer = codeFor(STUDIO.publicKey)
   const signal = new AbortController().signal
   expect(await app.phoneComputers.open(STUDIO, signal, true)).toEqual(opened)
   expect(app.stored()).toEqual([STUDIO.publicKey])
+})
+
+it('says when a new computer could not be checked, and nothing of it before', async () => {
+  const app = await signedInApp()
+  const { getState, refresh } = app.phoneComputers
+  const go = step()
+  cloud.keys = () => go.promise.then(() => Response.json({}, { status: 503 }))
+  const first = refresh()
+  await vi.waitFor(() => expect(cloud.keysAsked).toBe(1))
+  // Not yet a list, which would read as no computer.
+  expect(getState()).toEqual({ list: null, known: null, problem: null })
+  go.resolve()
+  await first
+  expect(getState()).toMatchObject({ list: { keys: BOTH }, problem: 'unreachable' })
+  // Refused once, as a token can be: asked again with a new one.
+  cloud.list = listOf(STUDIO)
+  vi.setSystemTime(Date.now() + 5 * 60_000)
+  cloud.keys = () =>
+    Response.json(keysOf(STUDIO.publicKey), { status: cloud.keysAsked === 2 ? 401 : 200 })
+  await refresh()
+  expect(getState().problem).toBeNull()
+  expect(await app.shown()).toEqual([STUDIO.publicKey])
+  // Also with the older answer still there.
+  cloud.list = listOf(STUDIO, listed('New Mac', 3))
+  cloud.keys = () => Response.json({}, { status: 503 })
+  await refresh()
+  expect(getState()).toMatchObject({ known: keysOf(STUDIO.publicKey), problem: 'unreachable' })
 })
 
 it('lists and opens only what the sign-in service knows, asked at that moment', async () => {
@@ -565,8 +598,8 @@ it('keeps a computer whose scan broke off and was finished by the opening', asyn
   expect(await app.hosts()).toEqual([STUDIO.publicKey])
 })
 
-it('keeps a scanned computer when an older opening of it is finished later', async () => {
-  const app = await signedInApp()
+/** An opening of the first computer that the person leaves just before it is stored. */
+async function breakOff(app: Awaited<ReturnType<typeof signedInApp>>) {
   const leave = new AbortController()
   computer.beforeAnswer = async (method) => {
     if (method === 'pairing.getEndpoints') {
@@ -575,6 +608,28 @@ it('keeps a scanned computer when an older opening of it is finished later', asy
     }
   }
   expect(await app.open(STUDIO, leave.signal)).toEqual({ status: 'cancelled' })
+}
+
+it('finishes a broken-off opening only on a fresh answer that names the computer', async () => {
+  const app = await signedInApp()
+  await breakOff(app)
+  const asked = vi.fn(async () => {})
+  computer.beforeAnswer = asked
+  cloud.keys = () => Response.json({}, { status: 503 })
+  expect(await recover()).toBe('deferred')
+  cloud.keys = () => Response.json(keysOf(OFFICE.publicKey))
+  expect(await recover()).toBe('abandoned')
+  expect(asked).not.toHaveBeenCalled()
+  cloud.keys = () => Response.json(keysOf(...BOTH))
+  expect(await recover()).toBe('none')
+  await breakOff(app)
+  expect(await recover()).toBe('recovered')
+  expect(app.stored()).toEqual([STUDIO.publicKey])
+})
+
+it('keeps a scanned computer when an older opening of it is finished later', async () => {
+  const app = await signedInApp()
+  await breakOff(app)
   await scan(STUDIO.publicKey, { nearby: true })
   expect(await recover()).toBe('recovered')
   expect(await recover()).toBe('none')
@@ -585,14 +640,7 @@ it('keeps a scanned computer when an older opening of it is finished later', asy
 
 it('does not finish an opening whose sign-in is over', async () => {
   const app = await signedInApp()
-  const leave = new AbortController()
-  computer.beforeAnswer = async (method) => {
-    if (method === 'pairing.getEndpoints') {
-      computer.beforeAnswer = async () => {}
-      leave.abort()
-    }
-  }
-  expect(await app.open(STUDIO, leave.signal)).toEqual({ status: 'cancelled' })
+  await breakOff(app)
   await app.phoneAccount.signOut()
   const asked = vi.fn(async () => {})
   computer.beforeAnswer = asked
@@ -604,14 +652,7 @@ it('does not finish an opening whose sign-in is over', async () => {
 /** An opening that broke off and waits for the keychain, and a scan of the other computer to store. */
 async function waitingOpening() {
   const before = await signedInApp()
-  const leave = new AbortController()
-  computer.beforeAnswer = async (method) => {
-    if (method === 'pairing.getEndpoints') {
-      computer.beforeAnswer = async () => {}
-      leave.abort()
-    }
-  }
-  expect(await before.open(STUDIO, leave.signal)).toEqual({ status: 'cancelled' })
+  await breakOff(before)
   device.beforeKeychain = async (key) => {
     if (key === 'orca.phone-account') {
       throw new Error('keychain is locked')
@@ -789,7 +830,7 @@ it('never says there are no computers when the list could not be had', async () 
       problem: 'unreachable'
     })
   }
-  cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [] })
+  cloud.list = listOf()
   await app.phoneComputers.refresh()
   const none = { computers: [], keys: [], unused: [], complete: true, settled: true }
   expect(app.phoneComputers.getState()).toMatchObject({ list: none, problem: null })
@@ -826,11 +867,11 @@ it('lets a late answer of the old account neither show nor end what the new one 
 it('only hides a computer that is missing in the list, and has it back as it was', async () => {
   const app = await signedInApp()
   const opened = await app.open(STUDIO)
-  cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [] })
+  cloud.list = listOf()
   await app.phoneComputers.refresh()
   expect(await app.shown()).toEqual([])
   expect(app.stored()).toEqual([STUDIO.publicKey])
-  cloud.list = () => Response.json({ v: 1, serverNow: 1, computers: [STUDIO] })
+  cloud.list = listOf(STUDIO)
   await app.phoneComputers.refresh()
   expect(await app.shown()).toEqual([STUDIO.publicKey])
   expect(await app.open(STUDIO)).toEqual(opened)

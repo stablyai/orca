@@ -2,7 +2,7 @@ import { Clipboard, Laptop, ScanQrCode } from 'lucide-react-native'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { usePhoneAccountOn } from '../account/phone-account'
-import { needsUpdate } from '../account/computers/account-computers'
+import { isOneHeldBack, needsUpdate } from '../account/computers/account-computers'
 import { phoneComputers } from '../account/computers/phone-computers'
 import { usePhoneComputersState } from '../account/computers/use-account-computers'
 import { AccountUnreachable } from '../account/screens/AccountUnreachable'
@@ -41,7 +41,7 @@ export function MobileHomeEmptyState(props: {
     if (!list && !problem) {
       return <MobileStateView loading title={t('common.loading', 'Loading…')} />
     }
-    if (problem === 'unreachable' && !list?.complete) {
+    if (problem === 'unreachable' && (!list?.complete || isOneHeldBack([], computers))) {
       return <AccountUnreachable onRetry={() => void phoneComputers.refresh()} />
     }
     return (

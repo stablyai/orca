@@ -125,18 +125,19 @@ export function withAccountComputers(
   return [...hosts, ...others.map(unopenedComputer)]
 }
 
-/** One that is not among `shown` runs an Orca too old to be listed. Both services have to say so. */
-export function needsUpdate(
-  shown: readonly Pick<HostCatalogEntry, 'publicKeyB64'>[],
-  { list, known }: Checked
-): boolean {
-  return (
-    known?.olderComputers === true &&
-    list?.computers.some(
-      ({ publicKey }) =>
-        !isConfirmed(known, publicKey) && !shown.some((host) => host.publicKeyB64 === publicKey)
-    ) === true
+type Shown = readonly Pick<HostCatalogEntry, 'publicKeyB64'>[]
+
+/** The list has one that is not among `shown`, as the sign-in service did not confirm its key. */
+export function isOneHeldBack(shown: Shown, { list, known }: Checked): boolean {
+  const own = new Set(shown.map((host) => host.publicKeyB64))
+  return !!list?.computers.some(
+    ({ publicKey }) => !own.has(publicKey) && !isConfirmed(known, publicKey)
   )
+}
+
+/** That one runs an Orca too old to be listed. Both services have to say so. */
+export function needsUpdate(shown: Shown, read: Checked): boolean {
+  return read.known?.olderComputers === true && isOneHeldBack(shown, read)
 }
 
 function unopenedComputer(computer: ListedComputer): HomeComputer {

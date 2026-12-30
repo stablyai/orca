@@ -66,8 +66,8 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
   let keysAskedFor = new Set<string>()
   let removeHost: RemoveHost = async () => {}
 
-  function show(next: PhoneComputersState): void {
-    state = next
+  function show(next: Partial<PhoneComputersState>): void {
+    state = replaceEqualDeep<PhoneComputersState>(state, { ...state, ...next })
     listeners.notify()
   }
 
@@ -110,13 +110,13 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     }
   }
 
-  function areKeysDue({ computers }: AccountList): boolean {
-    const held = computers.filter((one) => !isConfirmed(state.known, one.publicKey))
+  function areKeysDue(held: ListedComputer[]): boolean {
     const isNew = held.some((one) => !keysAskedFor.has(one.publicKey))
     held.forEach((one) => keysAskedFor.add(one.publicKey))
     // Not the wall clock, which can be set back.
     const age = performance.now() - keysAskedAt
-    return !state.known || isNew || age >= (held.length > 0 ? ASK_KEYS_SOON_MS : ASK_KEYS_MS)
+    const failed = held.length > 0 && state.problem !== null
+    return isNew || failed || age >= (held.length > 0 ? ASK_KEYS_SOON_MS : ASK_KEYS_MS)
   }
 
   /** Null when it can't be told now; what was said before stays. */
@@ -127,7 +127,7 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     if (!known || signIn !== by) {
       return null
     }
-    show(replaceEqualDeep<PhoneComputersState>(state, { ...state, known }))
+    show({ known })
     return known
   }
 
@@ -144,15 +144,15 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
         }
         const list = answer ? readAccountList(answer, state.list) : state.list
         const problem = answer && isReadable(answer) ? null : 'unreachable'
-        show(replaceEqualDeep<PhoneComputersState>(state, { ...state, list, problem }))
-        if (list && areKeysDue(list)) {
-          await askKeys()
+        const held = list?.computers.filter((one) => !isConfirmed(state.known, one.publicKey)) ?? []
+        // With one held back only once its check is through, or it would look like no computer.
+        if (held.length === 0) {
+          show({ list, problem })
         }
+        const failed = list && areKeysDue(held) && !(await askKeys()) && held.length > 0
         if (refreshing === asked) {
           refreshing = null
-          if (!state.known && !state.problem) {
-            show({ ...state, problem: 'unreachable' })
-          }
+          show({ list, problem: failed ? 'unreachable' : problem })
         }
       })
     refreshing = asked
@@ -162,6 +162,15 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
   async function kept(publicKey: string): Promise<OpenResult | null> {
     const host = (await loadHostCatalog()).find((one) => one.publicKeyB64 === publicKey)
     return host ? { status: 'opened', hostId: host.id } : null
+  }
+
+  /** Asked each time, as only a fresh answer counts. One the phone has pairs again with the same key. */
+  async function refusalOf(publicKey: string, renew: boolean): Promise<OpenResult | null> {
+    if (renew && (await kept(publicKey))) {
+      return null
+    }
+    const known = await askKeys()
+    return isConfirmed(known, publicKey) ? null : { status: known ? 'failed' : 'unreachable' }
   }
 
   async function pair(
@@ -174,6 +183,11 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     if (before) {
       return before
     }
+    // First, as a computer that is off may not answer for hours.
+    const refused = await refusalOf(publicKey, renew)
+    if (refused) {
+      return refused
+    }
     const offer = await askForCode(serviceUrl, account, computerId, signal)
     if (typeof offer === 'string') {
       return { status: offer }
@@ -182,13 +196,10 @@ export function createPhoneComputers(account: PhoneAccount, serviceUrl: string):
     if (offer.publicKeyB64 !== publicKey || !offer.relay) {
       return { status: 'failed' }
     }
-    // Asked only now, as a computer that was off may have left the account meanwhile. One the phone has
-    // already pairs again with the same key.
-    if (!renew || !(await kept(publicKey))) {
-      const known = await askKeys()
-      if (!known || !isConfirmed(known, publicKey)) {
-        return { status: known ? 'failed' : 'unreachable' }
-      }
+    // Again, as it may have left the account during that wait.
+    const refusedNow = await refusalOf(publicKey, renew)
+    if (refusedNow) {
+      return refusedNow
     }
     if (signal.aborted || isScanRunning()) {
       return { status: signal.aborted ? 'cancelled' : 'failed' }

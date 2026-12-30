@@ -110,10 +110,11 @@ export function signInService(serviceUrl: string) {
       return (status === 200 && body !== undefined) || [204, 401, 404].includes(status ?? 0)
     },
 
-    /** Null for any answer that is not clearly the keys. */
-    async computerKeys(accessToken: string): Promise<ComputerKeys | null> {
+    /** Null for any answer that is not clearly the keys; `refused`: not with this token. */
+    async computerKeys(accessToken: string): Promise<ComputerKeys | 'refused' | null> {
       const { status, body } = await call('computer-keys', undefined, { accessToken })
-      return (status === 200 && ComputerKeys.safeParse(body).data) || null
+      const keys = status === 200 && ComputerKeys.safeParse(body).data
+      return status === 401 ? 'refused' : keys || null
     },
 
     /** Asks what stops the deletion, or starts it. */
