@@ -251,7 +251,7 @@ describe('Grok usage-limit reset recovery', () => {
     }
   )
 
-  it('keeps 429 with paid credit and quoted/conflicting errors manual, but reads billing when 402 follows 429', async () => {
+  it('shows no usage limit for a bare 429 or quoted/conflicting errors, but reads billing when 402 follows 429', async () => {
     const r = await openGrokRun()
     const end = iso(6 * 86_400_000)
     let calls = 0
@@ -289,13 +289,7 @@ describe('Grok usage-limit reset recovery', () => {
       })
       await r.send(id)
     }
-    expect([
-      calls,
-      r
-        .rows()
-        .filter((x) => x.id.includes('prompt%3Aq'))
-        .some((x) => x.fact)
-    ]).toEqual([0, false])
+    expect([calls, r.rows().some((x) => x.fact)]).toEqual([0, false])
     r.agent.on('session/prompt', (f) => {
       r.complete('p2', 'rate_limit')
       r.fail402(f, 'insufficient_quota: usage balance exhausted')

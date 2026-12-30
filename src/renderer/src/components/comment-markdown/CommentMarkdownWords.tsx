@@ -54,8 +54,10 @@ export function CommentMarkdownWords({
   const from = Number(node?.properties.dataFadeFrom ?? 0)
   const text = String(children ?? '')
   const start = Number(node?.properties.dataFadeOffset ?? 0) + from
+  const holdStart = Number(node?.properties.dataFadeStart ?? start)
+  const holdEnd = Number(node?.properties.dataFadeEnd ?? start - from + text.length)
   return (
-    <span data-word-group="" data-fade-start={start} data-fade-end={start - from + text.length}>
+    <span data-word-group="" data-fade-start={holdStart} data-fade-end={holdEnd}>
       {text.slice(0, from)}
       {markdownWordTokens(text.slice(from)).map(({ value, offset }) =>
         value.trim() === '' ? (

@@ -86,7 +86,7 @@ export class LegacyWorkerTerminalRollback {
     }
     this.host
       .getNotifier()
-      ?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, 'rolled_back', candidate.ptyId)
+      ?.resolveLegacyWorkerTerminalRecovery(candidate.paneKey, 'rolled_back', candidate.ptyId)
   }
 }
 
@@ -152,7 +152,7 @@ export class LegacyWorkerTerminalAdoption {
   async reveal(candidate: LegacyWorkerRecoveryCandidate): Promise<boolean | null> {
     const pty = this.host.getPty(candidate.ptyId)
     const notifier = this.host.getNotifier()
-    if (!pty || !notifier?.revealTerminalSession) {
+    if (!pty || !notifier) {
       return null
     }
     const reveal = await notifier.revealTerminalSession(candidate.worktreeId, {

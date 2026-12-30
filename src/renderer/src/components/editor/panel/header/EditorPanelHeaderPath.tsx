@@ -184,7 +184,12 @@ export function EditorPanelHeaderPath({
           {canShowMarkdownPreview && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={onOpenMarkdownPreview}>
+              <DropdownMenuItem
+                onSelect={() => {
+                  skipMenuFocusRestoreRef.current = true
+                  onOpenMarkdownPreview()
+                }}
+              >
                 <Eye className="w-3.5 h-3.5 mr-1.5" />
                 {t('auto.components.editor.EditorPanelHeader.4157f3cbf3', 'Open Markdown Preview')}
                 <DropdownMenuShortcut>{markdownPreviewShortcutLabel}</DropdownMenuShortcut>

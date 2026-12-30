@@ -193,7 +193,7 @@ export async function findPathFromTerminalCwd(
   if (!environmentId || !context.worktreeId) {
     return null
   }
-  const resolved = await callHostRoute<RuntimeTerminalPathResolution>(
+  const resolved = await callHostRoute(
     hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
     'files.resolveTerminalPath',
     {
@@ -235,7 +235,7 @@ export async function resolveHostWorkspaceFile(
   }
   const worktree = toRuntimeWorktreeSelector(context.worktreeId)
   const resolveOnHost = (crossWorkspace: boolean): Promise<RuntimeTerminalPathResolution> =>
-    callHostRoute<RuntimeTerminalPathResolution>(
+    callHostRoute(
       hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
       'files.resolveTerminalPath',
       {
