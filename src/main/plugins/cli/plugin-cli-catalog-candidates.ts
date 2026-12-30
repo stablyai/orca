@@ -18,7 +18,6 @@ import type {
 import { marketplaceInstallOf } from '../catalog/plugin-marketplace-install-origin'
 import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
 import type { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
-import { refreshApprovedChatApps } from '../chat-apps/chat-app-approval'
 import type {
   PluginMarketplaceListing,
   PluginMarketplaceSourceState
@@ -108,11 +107,6 @@ async function findListing(
     await Promise.all(
       allowed.map((state) => catalogs.marketplace.refreshSource(state.id).catch(() => undefined))
     )
-    listings = await read()
-  }
-  if (listings.some(({ uncheckedVersion }) => uncheckedVersion !== undefined)) {
-    // It may have been checked since Orca last loaded the list.
-    await refreshApprovedChatApps()
     listings = await read()
   }
   const preferred = listings.find((listing) => listing.official) ?? null
