@@ -10734,7 +10734,7 @@
       "companyRule": "Can’t open {{name}}",
       "companyRuleDetail": "Your company doesn’t allow opening it from a phone.",
       "online": "Online",
-      "updateNeeded": "Some computers need an Orca update to show up here."
+      "updateNeeded": "Computer missing?\nUpdate Orca on it."
     }
   },
   "github": {

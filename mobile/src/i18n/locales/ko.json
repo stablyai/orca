@@ -68,7 +68,7 @@
       "companyRule": "{{name}}을(를) 열 수 없습니다",
       "companyRuleDetail": "회사에서 휴대폰으로 여는 것을 허용하지 않습니다.",
       "online": "온라인",
-      "updateNeeded": "일부 컴퓨터는 Orca를 업데이트해야 여기에 표시됩니다."
+      "updateNeeded": "안 보이는 컴퓨터는\nOrca를 업데이트하세요."
     }
   },
   "accounts": {

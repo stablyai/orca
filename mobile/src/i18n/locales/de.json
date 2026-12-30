@@ -68,7 +68,7 @@
       "companyRule": "{{name}} lässt sich nicht öffnen",
       "companyRuleDetail": "Deine Firma erlaubt nicht, ihn von einem Telefon aus zu öffnen.",
       "online": "Online",
-      "updateNeeded": "Einige Computer brauchen ein Orca-Update, um hier zu erscheinen."
+      "updateNeeded": "Computer fehlt?\nOrca dort aktualisieren."
     }
   },
   "accounts": {
