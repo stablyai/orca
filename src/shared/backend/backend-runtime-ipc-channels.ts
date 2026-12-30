@@ -1,3 +1,4 @@
+import { ORCA_UNINSTALL_IPC_CHANNELS } from '../uninstall/orca-uninstall-types'
 import {
   BACKEND_ACCOUNTS_HOST_SEND_CHANNELS,
   BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS
@@ -55,6 +56,7 @@ import {
 import { STAR_NAG_IPC_CHANNELS } from '../feature-education/star-nag/star-nag-channels'
 
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
+  ...ORCA_UNINSTALL_IPC_CHANNELS,
   ...STAR_NAG_IPC_CHANNELS,
   ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'automations:listExternalManagerForOwner',
@@ -105,6 +107,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
+  'orcaUninstall:progress',
   ...CATALOG_BROADCASTS,
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   'repos:clone-progress',
