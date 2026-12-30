@@ -34,7 +34,7 @@ import {
   shouldShowTrigger
 } from '../pull-request/mobile-pr-sidebar-presentation'
 import { mobileDiffReviewPositionLabel } from '../diff-state/mobile-diff-review-screen-model'
-import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import type { HostConnectionInputs } from '../../../transport/connection/client-context-connection-metrics'

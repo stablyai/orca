@@ -11,9 +11,9 @@ import {
   openWorkerApprovalsForDispatch,
   subscribeWorkerApprovalStreams
 } from './worker-approval-stream-store'
-import { createListenerSet } from '#shared/collections/listener-set'
-import { errorMessage } from '#shared/errors/error-message'
-import type { BotItem } from '#shared/bots/items/bot-items'
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 
 /** What went wrong ('' when the send said so itself); null once the host took it. */
 export type NeedsYouSend = () => Promise<string | null>

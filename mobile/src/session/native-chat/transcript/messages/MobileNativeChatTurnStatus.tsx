@@ -9,7 +9,7 @@ import { DisclosureChevron } from '../../../../components/list/DisclosureChevron
 import {
   formatNativeChatDuration,
   nativeChatElapsedSeconds
-} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   mobileNativeChatTurnSummaryWords,
   type MobileNativeChatTurnSummary
@@ -21,7 +21,7 @@ import {
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
 import { useWorkingShimmer } from '../../../../components/motion/use-working-motion'
-import type { AgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'

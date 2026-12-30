@@ -3,21 +3,21 @@
 // worker's approval answer (MobileBotWorkerApprovalAnswers).
 import { useRef } from 'react'
 import { Text } from 'react-native'
-import { isOpenBotItemStatus, type BotItem } from '#shared/bots/items/bot-items'
+import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
-} from '#shared/bot-runtime-capabilities'
-import { encodeAgentSessionQuestionAnswers } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
-import { structuredQuestionAnswers } from '#shared/native-chat/input/questions/structured-agent-question-card'
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+} from '../../../../src/shared/bot-runtime-capabilities'
+import { encodeAgentSessionQuestionAnswers } from '../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
+import { structuredQuestionAnswers } from '../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
   isNewerApprovalSubject,
   isPlanApprovalSubject,
   isUrlApprovalSubject
-} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
-import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
-import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+} from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { isCommandToolName } from '../../../../src/shared/native-chat/tools/native-chat-tool-activity'
+import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'

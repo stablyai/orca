@@ -1,12 +1,12 @@
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { nativeChatBotMessageCardOf } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
-import { splitNativeChatBlocks } from '#shared/native-chat/tools/native-chat-tool-fold'
-import { nativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { nativeChatBotMessageCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import type { NativeChatLiveLine } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
+import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
+import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
 import {
   describeNativeChatActiveTurnLabel,
   type NativeChatTurnStatus
-} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
 /** Where the live line sits against the live turn's line:
  *  - `apart`: rows lie between them, or no turn line is drawn;
