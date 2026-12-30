@@ -29,12 +29,14 @@ import { getUnresolvedSmartGitHubSubmitMessage } from './github-submit-unresolve
 export function useGitHubSubmitResolution(
   groups: Pick<
     ComposerGroups,
+    | 'composerTargetStore'
     | 'runtimeTargetSelection'
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
   >
 ) {
+  const { isSubmissionCancelled } = groups.composerTargetStore
   const { folderSourceRepos, isProjectGroupTarget, selectedRepo, selectedRepoIsGit } =
     groups.runtimeTargetSelection
   const {
@@ -71,7 +73,12 @@ export function useGitHubSubmitResolution(
           selectedRepo &&
           selectedRepoIsGit
         ) {
-          return resolveGitLabMrSubmit(linkedWorkItem, selectedRepo, reviewSelection)
+          return resolveGitLabMrSubmit(
+            linkedWorkItem,
+            selectedRepo,
+            reviewSelection,
+            isSubmissionCancelled
+          )
         }
         const startPointSelection = reviewSelection?.kind === 'github-pr' ? reviewSelection : null
         const linkedWorkItemIdentity = getGitHubLinkedWorkItemIdentity(linkedWorkItem)
@@ -256,6 +263,7 @@ export function useGitHubSubmitResolution(
     }, [
       folderSourceRepos,
       isProjectGroupTarget,
+      isSubmissionCancelled,
       linkedWorkItem,
       name,
       selectedRepo,
