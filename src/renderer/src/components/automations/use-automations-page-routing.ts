@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { AutomationRunNotFound, AutomationsPageLocation } from './automation-page-state'
 import { automationRowHostId } from './automations-page-navigation'
 import { automationRunFocusKey } from './runs/automations-reveal-run'
+import { isAutomationRunHiddenByFilter } from './runs/automation-runs-dashboard-model'
 import {
   isAutomationRunNowListed,
   automationRunNowPendingDeadline,
@@ -57,7 +58,7 @@ export function useAutomationsPageRouting(
   controller: AutomationsPageController,
   mainRef: React.RefObject<HTMLElement | null>
 ): { isRunNowPending: boolean } {
-  const { store, local, list, setup, navigation } = controller
+  const { store, local, list, setup, navigation, runsDashboard } = controller
   const {
     isLoading,
     pageView,
@@ -183,7 +184,23 @@ export function useAutomationsPageRouting(
                   location.externalKey
                 )
               }
-            : { key: location.page, page: location.page, parents: [], returnSelector: null }
+            : {
+                key: location.page,
+                page: location.page,
+                parents: [],
+                returnSelector: null,
+                searchActive: location.page === 'list' && list.searchCounts.searchActive,
+                isReturnRunHidden:
+                  location.page === 'runs' && !runsDashboard.loading
+                    ? (runId, runKey) =>
+                        isAutomationRunHiddenByFilter(
+                          runsDashboard.entries,
+                          local.runsFilter,
+                          runId,
+                          runKey
+                        )
+                    : undefined
+              }
   useAutomationsPageFocus(focusTarget, mainRef)
 
   return { isRunNowPending }
