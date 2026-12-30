@@ -618,6 +618,9 @@ it('ends a sign-in cancelled before the computer had begun it, and opens no page
     if (method === 'bots.connect.cancel') {
       ended.push(params.tripId)
     }
+    if (method === 'bots.connect.wait') {
+      return { state: 'done', result: { ok: false, error: 'expired' } }
+    }
     return method === 'bots.connect.start' ? started.promise : {}
   })
   const start = startConnectorConnect('local', 'slack', {
@@ -628,8 +631,10 @@ it('ends a sign-in cancelled before the computer had begun it, and opens no page
   cancelConnectorConnect('local', 'slack', 'a')
   // Nothing of it to end there yet, and what runs there is another window's.
   expect(asked).toEqual(['bots.connect.start'])
-  started.resolve({ ok: true, value: { tripId: 'late', authorizeUrl: url } })
+  // Held to them, so only the cancelling keeps its page closed.
+  started.resolve({ ok: true, value: { tripId: 'late', authorizeUrl: `${url}?team=T1` } })
   await start
+  expect(renderHook(() => useConnectorConnect('local', 'slack')).result.current.status).toBe('idle')
   expect(asked).toEqual(['bots.connect.start', 'bots.connect.cancel'])
   // By its own id, so another window's newer sign-in goes on.
   expect(ended).toEqual(['late'])
