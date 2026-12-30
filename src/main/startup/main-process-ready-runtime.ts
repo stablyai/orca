@@ -42,7 +42,7 @@ import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopWindowStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 

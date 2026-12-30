@@ -27413,6 +27413,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
         "badgeTooltip": "Orchestrierungs-Worker",
         "keepOpen": "Offen halten",
         "badge": "Worker",
