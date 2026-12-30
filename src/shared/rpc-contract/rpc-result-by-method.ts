@@ -28,6 +28,7 @@ import type { PairingRpcResults } from './host-management/pairing-rpc-results'
 import type { StatusRpcResults } from './host-management/status-rpc-results'
 import type { JiraRpcResults } from './jira/jira-rpc-results'
 import type { LinearRpcResults } from './linear/linear-rpc-results'
+import type { MatterRpcResults } from './matter/matter-rpc-results'
 import type { LinkPreviewRpcResults } from './link-preview/link-preview-rpc-results'
 import type { McpServerRpcResults } from './mcp-servers-rpc-results'
 import type { OrchestrationRpcResults } from './orchestration/orchestration-rpc-results'
@@ -95,6 +96,7 @@ export type RpcResultByMethod = AccountRpcResults &
   LinkPreviewRpcResults &
   ManagedRuntimeRpcResults &
   ManagedServerRpcResults &
+  MatterRpcResults &
   McpServerRpcResults &
   NotificationRpcResults &
   OrcaAccountRpcResults &

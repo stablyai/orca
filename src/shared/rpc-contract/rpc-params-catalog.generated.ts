@@ -801,6 +801,15 @@ import {
 import { CreateProject } from './linear/linear-project-create-params'
 import { LinkPreviewGetParams } from './link-preview/link-preview-params'
 import {
+  MatterActivityParams,
+  MatterClearParams,
+  MatterConnectParams,
+  MatterIssueListParams,
+  MatterIssueParams,
+  MatterProjectListParams,
+  MatterStatusParams
+} from './matter/matter-params'
+import {
   McpServerAdd,
   McpServerAgentFilesAllow,
   McpServerConnect,
@@ -2312,6 +2321,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedServer.update': ManagedServerUpdate,
   'markdown.readTab': ReadMarkdownTab,
   'markdown.saveTab': SaveMarkdownTab,
+  'matter.clear': MatterClearParams,
+  'matter.getIssue': MatterIssueParams,
+  'matter.getIssueActivity': MatterActivityParams,
+  'matter.listIssues': MatterIssueListParams,
+  'matter.listProjects': MatterProjectListParams,
+  'matter.status': MatterStatusParams,
+  'matter.testConnection': MatterConnectParams,
   'mcpServers.add': McpServerAdd,
   'mcpServers.agentFiles.allow': McpServerAgentFilesAllow,
   'mcpServers.cancelProblems': McpServerProblemsCancel,

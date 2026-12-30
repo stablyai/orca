@@ -42,6 +42,12 @@ export function collectProfileSecretsForHydration(rawState: unknown): ProfileSec
         ciphertext: settings.httpProxyUrl
       })
     }
+    if (typeof settings.matterToken === 'string' && settings.matterToken) {
+      unseals.push({
+        slot: PROTECTED_SECRET_SLOT.matterToken,
+        ciphertext: settings.matterToken
+      })
+    }
     if (
       typeof settings.opencodeGoApiKey === 'string' &&
       settings.opencodeGoApiKey &&

@@ -22,6 +22,7 @@ import { normalizeTerminalCursorStyleDefault } from '../../../shared/terminal/ap
 import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import { normalizeTerminalMinimumContrastRatio } from '../../../shared/terminal-themes/terminal-minimum-contrast-settings'
 import { normalizeTaskProviderSettings } from '../../../shared/work-items/task-providers'
+import { normalizeMatterBaseUrl } from '#shared/matter/matter-issue-url'
 import { normalizeOpenInApplications } from '../../../shared/editor/launch/open-in-applications'
 import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
 import { normalizeSourceControlGroupOrder } from '../../../shared/source-control/listing/source-control-group-order'
@@ -202,6 +203,9 @@ export function updateSettings(
     sanitizedUpdates.terminalMinimumContrastRatio = normalizeTerminalMinimumContrastRatio(
       updates.terminalMinimumContrastRatio
     )
+  }
+  if ('matterBaseUrl' in updates) {
+    sanitizedUpdates.matterBaseUrl = normalizeMatterBaseUrl(updates.matterBaseUrl) ?? ''
   }
   if ('visibleTaskProviders' in updates || 'defaultTaskSource' in updates) {
     const taskProviderSettings = normalizeTaskProviderSettings({

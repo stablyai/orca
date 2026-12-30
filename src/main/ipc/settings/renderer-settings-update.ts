@@ -3,6 +3,7 @@ import {
   NEW_TAB_MENU_LAYOUT_SETTING,
   normalizeNewTabMenuLayout
 } from '../../../shared/new-tab-menu/new-tab-menu-layout'
+import { normalizeMatterBaseUrl } from '#shared/matter/matter-issue-url'
 import { SETTINGS_WINDOW_MUST_SEND_AS_BOOLEAN } from '../../runtime/client/settings/client-readable-settings'
 
 type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
@@ -40,6 +41,12 @@ export function sanitizeRendererSettingsUpdate(
     typeof sanitizedArgs.browserPasswordsFillRequiresReauth !== 'boolean'
   ) {
     delete sanitizedArgs.browserPasswordsFillRequiresReauth
+  }
+  if ('matterBaseUrl' in sanitizedArgs) {
+    sanitizedArgs.matterBaseUrl = normalizeMatterBaseUrl(sanitizedArgs.matterBaseUrl) ?? ''
+  }
+  if ('matterToken' in sanitizedArgs && typeof sanitizedArgs.matterToken !== 'string') {
+    delete sanitizedArgs.matterToken
   }
   for (const key of SETTINGS_WINDOW_MUST_SEND_AS_BOOLEAN) {
     if (key in sanitizedArgs && typeof sanitizedArgs[key] !== 'boolean') {

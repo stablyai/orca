@@ -18,6 +18,9 @@ export function publishSettingsUpdate(
   if ('httpProxyUrl' in updates && !updates.httpProxyUrl) {
     operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.httpProxyUrl)
   }
+  if ('matterToken' in updates && !updates.matterToken) {
+    operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.matterToken)
+  }
   if (
     !Object.is(
       previousSettings.localWindowsRuntimeDefault,

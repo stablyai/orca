@@ -4,6 +4,7 @@ import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native
 import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
+import { normalizeMatterBaseUrl } from '#shared/matter/matter-issue-url'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { loadTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import {
@@ -247,6 +248,9 @@ export function normalizeLoadedGlobalSettings(
     sourceControlAi: migratedSourceControlAi,
     sourceControlGroupOrder: normalizedSourceControlGroupOrder,
     giteaApiBaseUrl: normalizeGiteaApiBaseUrlSetting(parsed.settings?.giteaApiBaseUrl),
+    matterBaseUrl: normalizeMatterBaseUrl(parsed.settings?.matterBaseUrl) ?? '',
+    matterToken:
+      typeof parsed.settings?.matterToken === 'string' ? parsed.settings.matterToken : '',
     // Refresh the legacy projection for rollback builds that still read commitMessageAi.
     commitMessageAi: projectSourceControlAiToLegacyCommitMessageAi(
       migratedSourceControlAi,

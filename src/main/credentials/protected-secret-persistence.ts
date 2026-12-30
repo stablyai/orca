@@ -10,6 +10,7 @@ export type { ProtectedSecretCiphertext, ProtectedSecretPlaintext }
 export const PROTECTED_SECRET_SLOT = {
   opencodeSessionCookie: 'settings.opencodeSessionCookie',
   httpProxyUrl: 'settings.httpProxyUrl',
+  matterToken: 'settings.matterToken',
   browserKagiSessionLink: 'ui.browserKagiSessionLink'
 } as const
 
