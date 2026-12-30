@@ -39,6 +39,36 @@ describe('toTerminalSessionOptionValues', () => {
   })
 })
 
+// Why: an agent set to Ask on purpose must not gain full access when the all-agents default changes.
+it('keeps an explicit Ask that matched the previous all-agents permission', () => {
+  const stored: AgentLaunchSettingsSource = {
+    agentPermissionDefault: 'ask',
+    agentPermissionOverrides: {},
+    agentLaunchChoices: {},
+    agentDefaultArgs: { codex: '--search' }
+  }
+  const withExplicitAsk = {
+    ...stored,
+    ...agentLaunchSettingsMutationUpdates(
+      stored,
+      { type: 'launch-choices', agent: 'codex', patch: { permissionMode: 'ask' } },
+      'linux'
+    )
+  }
+  const settings = {
+    ...withExplicitAsk,
+    ...agentLaunchSettingsMutationUpdates(
+      withExplicitAsk,
+      { type: 'permission', choice: 'full-access' },
+      'linux'
+    )
+  }
+
+  expect(resolveTuiAgentLaunchArgs('codex', settings)).toBe(
+    '-a on-request -s read-only -c approvals_reviewer=user --search'
+  )
+})
+
 describe('a chosen permission over a flag left in stored Arguments', () => {
   const stored: AgentLaunchSettingsSource = {
     agentPermissionDefault: 'ask',
