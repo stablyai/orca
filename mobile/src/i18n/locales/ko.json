@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "에이전트 자체 로그인 사용",
-      "connecting": "호스트에 연결 중…",
       "connectingTo": "{{name}}에 연결 중…",
       "default": "시스템 기본값",
       "fableWindow": "Fable",
@@ -165,7 +164,6 @@
       "skipped_other": "대화 기록 {{count}}개 건너뜀",
       "title": "에이전트 기록",
       "unknownHostPlatform": "호스트 플랫폼을 확인할 수 없습니다.",
-      "waitingForHost": "호스트 대기 중…",
       "workspace": "워크스페이스"
     },
     "resumeTarget": {
@@ -187,8 +185,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "호스트에 연결할 수 없습니다.",
-      "loadFailed": "에이전트 스레드를 불러올 수 없습니다.",
-      "waitingForHost": "호스트 대기 중…"
+      "loadFailed": "에이전트 스레드를 불러올 수 없습니다."
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "에이전트 기록",
@@ -1956,7 +1953,8 @@
     "offline": {
       "waitingFor": "{{host}} 연결 대기 중",
       "waiting": "컴퓨터 연결 대기 중",
-      "reconnect": "다시 연결"
+      "reconnect": "다시 연결",
+      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다."
     },
     "noMatch": {
       "title": "일치하는 항목 없음",
@@ -1981,8 +1979,8 @@
     "save": "저장",
     "settings": "설정",
     "unknown": "알 수 없음",
-    "waitingForHost": "호스트 대기 중…",
-    "connectingToHost": "호스트에 연결 중…",
+    "waitingForHost": "컴퓨터 연결 대기 중…",
+    "connectingToHost": "컴퓨터에 연결하는 중…",
     "loading": "불러오는 중…",
     "listSeparator": ", ",
     "listAnd": "{{head}} 및 {{last}}",
@@ -4998,9 +4996,6 @@
     "usePrCommentActions": {
       "actionFailed": "댓글 작업에 실패했습니다."
     },
-    "usePrTitleAction": {
-      "disconnected": "데스크톱에 연결되어 있지 않습니다."
-    },
     "useQuickCommands": {
       "loadFailed": "빠른 명령을 불러오지 못했습니다.",
       "saveFailed": "빠른 명령을 저장하지 못했습니다."
@@ -5710,7 +5705,6 @@
       "commitMessageDisabled": "커밋 메시지 입력이 비활성화되었습니다. 스테이징된 파일이 없습니다.",
       "commitMessagePlaceholder": "커밋 메시지",
       "generateMessage": "AI로 커밋 메시지 생성",
-      "reconnectingToComputer": "다시 연결 중…",
       "noChanges": "변경 사항 없음",
       "regenerateHint": "다시 생성하려면 메시지를 지우세요.",
       "stageAllNeedsNewerOrca": "모든 변경 사항을 스테이징하려면 더 최신 버전이 필요합니다. 아무것도 스테이징되지 않았습니다."
@@ -7085,7 +7079,6 @@
       "notSet": "설정 안 됨",
       "catchUpHours": "{{count}}시간 이내",
       "catchUpMinutes": "{{count}}분 이내",
-      "offlineSaved": "오프라인입니다. 저장된 자동화를 표시합니다.",
       "noAutomations": "아직 자동화가 없습니다",
       "noAutomationsHint": "이 컴퓨터에서 작업할 에이전트를 예약하세요.",
       "runNoLongerRetained": "이 실행은 더 이상 호스트 기록에 없습니다.",
@@ -7101,7 +7094,8 @@
       "noMatchingRuns": "일치하는 실행이 없습니다",
       "needsNewerOrca": "여기에서 자동화를 실행하려면 필요합니다",
       "agentVerificationNeedsNewerOrca": "이 프로젝트의 에이전트를 확인하려면 더 최신 버전이 필요합니다.",
-      "once": "한 번"
+      "once": "한 번",
+      "runsWhenBack": "{{host}}에 다시 연결되면 실행 기록이 표시됩니다"
     },
     "orphanIssues": {
       "hostReselection": "실행하기 전에 이 자동화를 편집하고 호스트를 다시 선택하세요.",
