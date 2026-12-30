@@ -1,11 +1,17 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { Check, Copy } from 'lucide-react-native'
-import type { AgentCliUpdateAgent } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+import type {
+  AgentCliUpdateAgent,
+  AgentCliUpdateStopReason
+} from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { ListGroup } from '../../../components/list/ListGroup'
+import { localizeAgentCliUpdateOutput } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-localized-output'
+import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
@@ -14,9 +20,24 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 export type HostAgentCliUpdateFailure = {
   agent: AgentCliUpdateAgent
   output: string
+  stopReason?: AgentCliUpdateStopReason
   command?: string
   /** False when the computer can't run this update itself. */
   retryable: boolean
+}
+
+export function hostAgentCliUpdateFailure(
+  row: AgentCliUpdateHostRow | undefined
+): HostAgentCliUpdateFailure | null {
+  return row?.run?.phase === 'failed'
+    ? {
+        agent: row.agent,
+        output: row.run.output,
+        ...(row.run.stopReason ? { stopReason: row.run.stopReason } : {}),
+        ...(row.run.command ? { command: row.run.command } : {}),
+        retryable: row.update?.runnable === true
+      }
+    : null
 }
 
 /** What an agent CLI update ran on the computer and what it printed, with one way forward. */
@@ -25,6 +46,7 @@ export function HostAgentCliUpdateFailureSheet(props: {
   hostName: string
   online: boolean
   onClose: () => void
+  onAfterClose?: () => void
   copiedCommand: string | undefined
   onCopy: (command: string) => void
   onTryAgain: (agent: AgentCliUpdateAgent) => void
@@ -36,7 +58,11 @@ export function HostAgentCliUpdateFailureSheet(props: {
   const copied = props.copiedCommand === failure?.command
   const CopyIcon = copied ? Check : Copy
   return (
-    <BottomDrawer visible={failure !== null} onClose={props.onClose}>
+    <BottomDrawer
+      visible={failure !== null}
+      onClose={props.onClose}
+      onAfterClose={props.onAfterClose}
+    >
       {failure ? (
         <View>
           <SheetHeader
@@ -67,8 +93,9 @@ export function HostAgentCliUpdateFailureSheet(props: {
           ) : null}
           <ScrollView style={styles.output} contentContainerStyle={styles.outputContent}>
             <Text style={styles.outputText} selectable>
-              {failure.output.trim() ||
-                t('host.updates.printedNothing', 'The command printed nothing.')}
+              {localizeAgentCliUpdateOutput(failure.output, failure.stopReason, (code, english) =>
+                hostCopyCodedText(code, english, t)
+              ).trim() || t('host.updates.printedNothing', 'The command printed nothing.')}
             </Text>
           </ScrollView>
           <Text style={styles.help}>

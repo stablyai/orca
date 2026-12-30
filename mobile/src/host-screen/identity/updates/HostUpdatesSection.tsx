@@ -23,8 +23,6 @@ import { OrcaLogo } from '../../../components/icons/OrcaLogo'
 import { MobileBotTextButton } from '../../../bots/core/MobileBotTextButton'
 import { hostManualUpdateSteps } from '../../../host-descriptors/host-manual-update-steps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
-import { localizeAgentCliUpdateOutput } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-localized-output'
 import { useMobileCopyFeedback } from '../../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -32,7 +30,7 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { HostAgentCliUpdateRow } from './HostAgentCliUpdateRow'
 import {
   HostAgentCliUpdateFailureSheet,
-  type HostAgentCliUpdateFailure
+  hostAgentCliUpdateFailure
 } from './HostAgentCliUpdateFailureSheet'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { useHostServerUpdates } from './HostServerUpdateRows'
@@ -188,20 +186,7 @@ export function HostUpdatesSection(props: {
       props.showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
     )
   }
-  const failureRow = hostRows.find((row) => row.agent === failureAgent)
-  const failure: HostAgentCliUpdateFailure | null =
-    failureRow?.run?.phase === 'failed'
-      ? {
-          agent: failureRow.agent,
-          output: localizeAgentCliUpdateOutput(
-            failureRow.run.output,
-            failureRow.run.stopReason,
-            (code, english) => hostCopyCodedText(code, english, t)
-          ),
-          ...(failureRow.run.command ? { command: failureRow.run.command } : {}),
-          retryable: failureRow.update?.runnable === true
-        }
-      : null
+  const failure = hostAgentCliUpdateFailure(hostRows.find((row) => row.agent === failureAgent))
 
   // A sheet under way keeps its row, even once the computer stops offering the version; a failed one
   // only while the computer is still short of that version, so it never hides a newer offer.

@@ -35,6 +35,7 @@ export type BranchSwitchHostSources<P extends ConnectedPty> = {
   readAgentRows: () => readonly AgentSwitchRow[]
   readAgentPaneRows: (paneKey: string) => readonly AgentSwitchRow[]
   currentAgent: (paneKey: string) => AgentSwitchRow | undefined
+  pinnedChatFolder: (paneKey: string) => string | undefined
   observedPane: (paneKey: string) => ObservedPane
   ptys: () => Iterable<P>
   paneOf: (pty: P) => { tabId: string | null; paneKey: string | null }
@@ -196,6 +197,7 @@ export function createBranchSwitchHost<P extends ConnectedPty>(
         readRows: sources.readAgentRows,
         readPaneRows: sources.readAgentPaneRows,
         pathOfWorktree: workspacePathOf,
+        pinnedChatFolder: sources.pinnedChatFolder,
         buildTerminalLiveness: (candidates) =>
           buildTerminalLiveness(sources, checkoutPath, candidates, workspacePathOf),
         placements: (keys) => checkoutPlacements(sources, checkoutPath, workspacePathOf, keys),
