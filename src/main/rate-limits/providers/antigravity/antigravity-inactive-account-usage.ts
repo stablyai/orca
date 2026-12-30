@@ -3,6 +3,7 @@ import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/p
 import { join } from 'node:path'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { savedAgyMinimum } from '../../../antigravity/antigravity-cli-version'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityUsageRecordInput } from '../../../antigravity/accounts/native-account-inactive-usage'
@@ -18,7 +19,6 @@ import {
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   antigravityUsageArgsForVersion,
-  MAC_PRIVATE_USAGE_MINIMUM,
   supportsInactiveAntigravityUsageOnPlatform
 } from './antigravity-usage-command'
 import {
@@ -42,9 +42,7 @@ import {
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
 
-// AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
-export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION =
-  process.platform === 'darwin' ? MAC_PRIVATE_USAGE_MINIMUM : '1.5.16'
+export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = savedAgyMinimum()
 const ANTIGRAVITY_INACTIVE_USAGE_DIR = 'antigravity-usage'
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
 const ANTIGRAVITY_INSTALLATION_ID_FILE = 'installation_id'
@@ -193,7 +191,8 @@ export async function fetchInactiveAntigravityAccountUsage(
   }
   if (
     runner.platform === 'darwin' &&
-    (!account.profile || !hasReachedAppVersion(runner.verifiedVersion, MAC_PRIVATE_USAGE_MINIMUM))
+    (!account.profile ||
+      !hasReachedAppVersion(runner.verifiedVersion, savedAgyMinimum(runner.platform)))
   ) {
     return { kind: 'skipped' }
   }
