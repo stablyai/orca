@@ -224,7 +224,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     return (
       !session ||
       !this.deps.newerCli ||
-      this.deps.newerCli({
+      this.deps.newerCli.check({
         sessionId,
         generation: session.acquisitionGeneration,
         version: session.translator?.cliVersion ?? null,
@@ -232,6 +232,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       })
     )
   }
+  noteCliUpdated = (): void => this.deps.newerCli?.noteUpdated()
   keptLaunchOutgrown = keptPermission.launchOutgrown(this.sessions)
   applyPermissionMode = keptPermission.applyLive(this.sessions, () => this.deps.requestTimeoutMs)
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)
@@ -317,6 +318,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     })
 
   closeAll = (): Promise<void> => {
+    this.deps.newerCli?.dispose()
     this.endings.clear()
     this.childWork.closeAll()
     this.atRestHistory.clear()

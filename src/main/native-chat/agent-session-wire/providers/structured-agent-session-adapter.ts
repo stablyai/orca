@@ -282,6 +282,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): Promise<boolean | 'pending'> | boolean
   /** A start now would run a newer CLI than the live child's; yes while neither can be told apart. */
   newerCliInstalled?(sessionId: string): Promise<boolean>
+  /** An update of this chat's CLI was verified, so `newerCliInstalled` must read again. */
+  noteCliUpdated?(sessionId: string): void
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string
