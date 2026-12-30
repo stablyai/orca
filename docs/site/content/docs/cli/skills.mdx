@@ -58,13 +58,17 @@ Keep your wrapper outside `linux-orca-cli-shim`. Orca can rewrite that directory
 
 The packaged Linux launcher forwards to the session's `ORCA_CLI_COMMAND` when it names a different executable by absolute path. If that path leads back to your wrapper, calling the launcher can run your checks twice.
 
-If your wrapper targets a [`.deb` or `.rpm` installation](/docs/install), use this line after your checks pass.
+This example selects the [`.deb` or `.rpm` installation](/docs/install) even when the session points to another build, such as an AppImage. For ordinary skill calls, use the session command above and leave `ORCA_CLI_HANDOFF` unset.
+
+Check that `readlink -f /usr/bin/orca-ide` resolves to your package's `resources/bin/orca-ide`. The installer leaves unrelated commands in place. If the link is missing or points elsewhere, substitute the package launcher's absolute path in the line below.
+
+After your wrapper's checks pass, forward the original arguments in one step.
 
 ```bash
 ORCA_CLI_HANDOFF="${ORCA_CLI_COMMAND:-}" exec /usr/bin/orca-ide "$@"
 ```
 
-Use the installed launcher's absolute path so `PATH` cannot select the alias. An exact match between `ORCA_CLI_HANDOFF` and `ORCA_CLI_COMMAND` tells the launcher to skip forwarding this call. It clears the marker before starting the CLI. Keep the marker out of your shell profile so other calls still reach their session's CLI.
+The absolute path avoids the alias on `PATH`. When `ORCA_CLI_HANDOFF` matches `ORCA_CLI_COMMAND` exactly, the launcher skips forwarding and clears the marker before starting the CLI. Keep the marker out of your shell profile.
 
 Only calls through your wrapper run its checks. Other clients can still launch workers directly.
 
