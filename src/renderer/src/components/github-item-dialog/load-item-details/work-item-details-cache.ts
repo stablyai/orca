@@ -15,6 +15,7 @@ import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/is
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { omitUndefinedValues } from '#shared/rpc-contract/client-ui/ui-update-value-tolerance-params'
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 
 // Bound cached details for instant reopen; refresh stale entries on open.
@@ -193,6 +194,18 @@ export function patchCachedPRChecks(
   const checksSummary = ownerSummary ?? summarizeProviderChecks(checks)
   const refreshedItem = {
     ...item,
+    // Why: a failed owner read has no summary and repeats the merge state the page was opened with.
+    // A REST fallback read omits the review decision, which keeps its last value. It also omits
+    // mergeable while GitHub computes it; an old value beside the new merge state could offer a merge.
+    ...(refreshedOwner && ownerSummary
+      ? omitUndefinedValues({
+          mergeable:
+            refreshedOwner.mergeable ?? (refreshedOwner.mergeStateStatus ? 'UNKNOWN' : undefined),
+          mergeStateStatus: refreshedOwner.mergeStateStatus,
+          reviewDecision: refreshedOwner.reviewDecision,
+          autoMergeEnabled: refreshedOwner.autoMergeEnabled
+        })
+      : {}),
     checksSummary,
     checksStatus: checksSummary.state === 'none' ? ('neutral' as const) : checksSummary.state
   }

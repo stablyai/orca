@@ -10,6 +10,7 @@ import {
 import {
   CHAT_CALL_TIMEOUT_MS,
   CHAT_DOWNLOAD_TIMEOUT_MS,
+  CHAT_UPLOAD_TIMEOUT_MS,
   CHAT_CLOSE_TIMEOUT_MS,
   CHAT_CONNECT_TIMEOUT_MS,
   CHAT_HOST_METHODS,
@@ -81,6 +82,12 @@ export type PluginChatConnection = ChatConnected & {
   /** Writes the file to `path`. */
   download(
     file: { id: string; at: ChatMessageAt; path: string; maxBytes: number },
+    signal: AbortSignal
+  ): Promise<ChatSendResult>
+  /** What was said before a message, in its thread if it has one; `messages` in the result. */
+  history(
+    from: { chat: string; thread?: string; before: string },
+    limit: number,
     signal: AbortSignal
   ): Promise<ChatSendResult>
   /** Fires once the plugin has closed it or its process has ended. */
@@ -260,6 +267,7 @@ export function createPluginWorkerChatConnections(
           remove: (at) => call(live, 'remove', [at]),
           busy: (at, on) => call(live, 'busy', [at, on]),
           download: (file, signal) => call(live, 'download', [file], signal),
+          history: (from, limit, signal) => call(live, 'history', [from, limit], signal),
           gone: live.gone.signal,
           close: () => close(live)
         }
@@ -367,19 +375,18 @@ function createPostCalls(deps: {
     if (live.over || posts.held()) {
       return { kind: 'later', ...(live.over ? {} : { afterMs: 0 }) }
     }
+    const timeoutMs = post.files ? CHAT_UPLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
     try {
-      const result = readChatSendResult(
-        await posts.track(
-          request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
-        )
-      )
+      const said = request('send', { connection: live.id, post }, timeoutMs, live.gone.signal)
+      // No update waits for a big file, and all answers with it: the assistant hears that it ended.
+      const result = readChatSendResult(await (post.files ? said : posts.track(said)))
       return result.kind === 'never' && result.text !== undefined
         ? { ...result, text: live.ownerText(result.text) }
         : result
     } catch (error) {
       log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
-      // Without a "working" post nothing is lost, so it must not cut off an answer under way.
-      if (errorCode(error) === 'timeout' && !post.working) {
+      // A "working" post or a big file must not cut off an answer under way.
+      if (errorCode(error) === 'timeout' && !post.working && !post.files) {
         // Its process may be stuck, and then every other post would be lost the same way. Closing
         // shows it, and ends the process if need be.
         end(live, 'a post got no answer')
@@ -395,8 +402,8 @@ function createPostCalls(deps: {
     /** Ends it before its own time limit. */
     given?: AbortSignal
   ): Promise<ChatSendResult> {
-    // A download changes nothing in the chat, so no update waits for it.
-    const isPost = name !== 'download'
+    // The others change nothing in the chat, so no update waits for them.
+    const isPost = name !== 'download' && name !== 'history'
     if (live.over || (isPost && posts.held())) {
       return { kind: 'later' }
     }

@@ -1,9 +1,10 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 
 type GitHubPRLinkModalWorktree = Pick<
   Worktree,
-  'repoId' | 'hostId' | 'displayName' | 'linkedIssue' | 'comment'
+  'repoId' | 'hostId' | 'displayName' | 'linkedIssue' | 'comment' | 'linkedPR'
 >
 
 export function openGitHubPRLinkModal({
@@ -35,9 +36,14 @@ export function openGitHubPRLinkModal({
     ...(suppressHostedReviewRefresh ? { suppressHostedReviewRefresh: true } : {}),
     ...(afterLinked
       ? {
-          afterSave: async ({ updates }: { updates?: { linkedPR?: unknown } }) => {
-            if (typeof updates?.linkedPR === 'number') {
-              await afterLinked(updates.linkedPR)
+          afterSave: async () => {
+            // Read back what was saved: another client may have edited the links while the dialog was open.
+            const savedPR = appStoreActions.getKnownWorktreeById(
+              worktreeId,
+              worktree.hostId
+            )?.linkedPR
+            if (typeof savedPR === 'number' && savedPR !== worktree.linkedPR) {
+              await afterLinked(savedPR)
             }
           }
         }
