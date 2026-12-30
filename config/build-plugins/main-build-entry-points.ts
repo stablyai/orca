@@ -90,7 +90,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
     'src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.ts'
   ),
   // A long PDF's text extraction would freeze the window on the main thread.
-  'google-pdf-text-worker-entry': resolve('src/main/google/google-pdf-text-worker-entry.ts'),
+  'google-pdf-text-worker-entry': resolve('src/main/google/pdf/google-pdf-text-worker-entry.ts'),
   'browser-extension-manifest-worker-entry': resolve(
     'src/main/browser/extensions/installation/browser-extension-manifest-worker-entry.ts'
   ),
