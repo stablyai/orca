@@ -58,8 +58,9 @@ export class RuntimeMobileSpeechCatalog {
           manifest.id === voice.sttModel ||
           stateById.get(manifest.id)?.status === 'ready') &&
         (isLocalSpeechModel(manifest) ? modulesDir !== null : !cloudBlocked) &&
-        // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
-        (manifest.provider !== 'openai-compatible' ||
+        // Phones offer an unready cloud row as "add an OpenAI key", which can't set up the others.
+        (isLocalSpeechModel(manifest) ||
+          manifest.provider === 'openai' ||
           stateById.get(manifest.id)?.status === 'ready')
     )
     // Session reads ask for worktree terms and mic readiness, without displaying model choices.
@@ -76,7 +77,7 @@ export class RuntimeMobileSpeechCatalog {
       return {
         id: manifest.id,
         label: manifest.label,
-        // Older phones know only these two; both cloud providers transcribe on this host.
+        // Older phones know only these two; every cloud provider transcribes on this host.
         provider: isLocalSpeechModel(manifest) ? 'local' : 'openai',
         sizeBytes: manifest.sizeBytes ?? null,
         recommended: manifest === recommended,

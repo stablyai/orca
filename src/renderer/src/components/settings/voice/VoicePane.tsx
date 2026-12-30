@@ -4,12 +4,17 @@ import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-re
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
-import type { SpeechModelManifest, VoiceSettings } from '#shared/speech/speech-types'
+import type {
+  SpeechModelManifest,
+  SpeechModelProvider,
+  VoiceSettings
+} from '#shared/speech/speech-types'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
+import { GrokProviderDialog } from './GrokProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
 import { VoiceWordsSettings } from './VoiceWordsSettings'
 import { VoiceCleanupSettings } from './VoiceCleanupSettings'
@@ -74,6 +79,7 @@ export function VoicePane({
   )
   const [pendingCloudModelId, setPendingCloudModelId] = useState<string | null>(null)
   const [compatibleDialogOpen, setCompatibleDialogOpen] = useState(false)
+  const [grokDialogOpen, setGrokDialogOpen] = useState(false)
   const mountedRef = useRef(true)
   // Merge async whole-object writes into committed current settings; render snapshots could undo toggles changed during IPC and disable the microphone picker.
   const voiceSettingsRef = useRef(voiceSettings)
@@ -177,11 +183,14 @@ export function VoicePane({
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
 
   // Unfiltered: a saved provider stays removable while the team blocks cloud models.
-  const selectedProvider = loadedCatalog?.find((m) => m.id === voiceSettings.sttModel)?.provider
-  const compatibleModel = loadedCatalog?.find((m) => m.provider === 'openai-compatible')
-  const compatibleConfigured =
-    compatibleModel !== undefined &&
-    modelStates.some((s) => s.id === compatibleModel.id && s.status === 'ready')
+  const providerOf = (modelId: string): SpeechModelProvider | undefined =>
+    loadedCatalog?.find((m) => m.id === modelId)?.provider
+  const selectedProvider = providerOf(voiceSettings.sttModel)
+  const isProviderConfigured = (provider: SpeechModelProvider): boolean =>
+    loadedCatalog?.some(
+      (m) =>
+        m.provider === provider && modelStates.some((s) => s.id === m.id && s.status === 'ready')
+    ) === true
 
   const openOpenAiDialog = (modelId: string | null = null): void => {
     setPendingCloudModelId(modelId)
@@ -194,15 +203,23 @@ export function VoicePane({
     setCompatibleDialogOpen(true)
   }
 
+  const openGrokDialog = (modelId: string | null): void => {
+    setPendingCloudModelId(modelId)
+    setGrokDialogOpen(true)
+  }
+
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
+    } else if (provider === 'grok') {
+      openGrokDialog(modelId)
     } else {
       openOpenAiDialog(modelId)
     }
   }
 
-  const handleCompatibleSaved = (): void => {
+  const handleProviderSaved = (): void => {
     if (pendingCloudModelId) {
       updateVoiceSettings({ sttModel: pendingCloudModelId })
     }
@@ -210,10 +227,13 @@ export function VoicePane({
     refreshModelStates()
   }
 
-  const removeCompatibleProvider = async (): Promise<void> => {
+  const removeProvider = async (provider: 'openai-compatible' | 'grok'): Promise<void> => {
     try {
-      await window.api.speech.clearOpenAiCompatibleProvider()
-      if (selectedProvider === 'openai-compatible') {
+      await (provider === 'grok'
+        ? window.api.speech.clearGrokProvider()
+        : window.api.speech.clearOpenAiCompatibleProvider())
+      // Another model may have been picked during the removal.
+      if (providerOf(voiceSettingsRef.current.sttModel) === provider) {
         updateVoiceSettings({ sttModel: '' })
       }
       refreshModelStates()
@@ -345,13 +365,22 @@ export function VoicePane({
                   />
                 </>
               ) : null}
-              {compatibleConfigured ? (
+              {isProviderConfigured('grok') ? (
+                <OpenAiTranscriptionSettingsRow
+                  variant="grok"
+                  configured
+                  disabled={false}
+                  onConfigure={cloudBlocked ? undefined : () => openGrokDialog(null)}
+                  onClear={() => void removeProvider('grok')}
+                />
+              ) : null}
+              {isProviderConfigured('openai-compatible') ? (
                 <OpenAiTranscriptionSettingsRow
                   variant="compatible"
                   configured
                   disabled={false}
                   onConfigure={cloudBlocked ? undefined : () => openCompatibleDialog(null)}
-                  onClear={() => void removeCompatibleProvider()}
+                  onClear={() => void removeProvider('openai-compatible')}
                 />
               ) : null}
             </>
@@ -394,7 +423,13 @@ export function VoicePane({
       <OpenAiCompatibleProviderDialog
         open={compatibleDialogOpen}
         onOpenChange={setCompatibleDialogOpen}
-        onSaved={handleCompatibleSaved}
+        onSaved={handleProviderSaved}
+      />
+
+      <GrokProviderDialog
+        open={grokDialogOpen}
+        onOpenChange={setGrokDialogOpen}
+        onSaved={handleProviderSaved}
       />
 
       <OpenAiTranscriptionKeyDialog

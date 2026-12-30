@@ -7,7 +7,8 @@ export type SpeechModelType =
   | 'senseVoice'
   | 'nemo-ctc'
   | 'openai'
-export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible'
+  | 'grok'
+export type SpeechModelProvider = 'local' | 'openai' | 'openai-compatible' | 'grok'
 
 export type SpeechModelDownloadFile = {
   name: string
@@ -68,6 +69,17 @@ export type OpenAiCompatibleSpeechProviderSummary = Omit<
   OpenAiCompatibleSpeechProvider,
   'apiKey'
 > & {
+  hasApiKey: boolean
+}
+
+/** xAI's speech-to-text account. */
+export type GrokSpeechProvider = {
+  baseUrl: string
+  model: string
+  apiKey: string
+}
+
+export type GrokSpeechProviderSummary = Omit<GrokSpeechProvider, 'apiKey'> & {
   hasApiKey: boolean
 }
 

@@ -3,6 +3,7 @@ import { suggestSpeechModel } from '#shared/speech/models/speech-model-suggestio
 import type { SpeechModelManifest, VoiceSettings } from '../../shared/speech/speech-types'
 import {
   DICTATION_LANGUAGES,
+  GROK_DICTATION_LANGUAGES,
   NEMOTRON_DICTATION_LANGUAGES,
   PARAKEET_V3_LANGUAGES,
   SENSE_VOICE_DICTATION_LANGUAGES,
@@ -222,6 +223,17 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     language: 'multilingual',
     dictationLanguages: DICTATION_LANGUAGES,
     languages: DICTATION_LANGUAGES,
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
+    id: 'grok',
+    label: 'Grok',
+    type: 'grok',
+    provider: 'grok',
+    language: 'multilingual',
+    dictationLanguages: GROK_DICTATION_LANGUAGES,
+    languages: GROK_DICTATION_LANGUAGES,
     sampleRate: 16000,
     streaming: false
   },
