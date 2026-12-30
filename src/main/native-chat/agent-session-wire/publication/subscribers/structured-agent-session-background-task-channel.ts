@@ -65,6 +65,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
   }
 
   private readonly expirations = new Map<string, { at: number; timer: NodeJS.Timeout }>()
+  private disposed = false
   private readonly stopRecordWakes: () => void
 
   /** Owner, lease and handle commits can withdraw an open command's authority with no child or
@@ -76,6 +77,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
   }
 
   dispose(): void {
+    this.disposed = true
     this.stopRecordWakes()
     for (const { timer } of this.expirations.values()) {
       clearTimeout(timer)
@@ -114,7 +116,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       clearTimeout(scheduled.timer)
       this.expirations.delete(sessionId)
     }
-    if (Number.isFinite(next)) {
+    if (!this.disposed && Number.isFinite(next)) {
       const timer = setTimeout(
         () => {
           this.expirations.delete(sessionId)
