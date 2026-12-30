@@ -7735,9 +7735,7 @@
           "confirmPermanent": "此操作无法撤销",
           "failed": "无法删除技能",
           "hostUnresolved": "仍在查找存储这些技能的计算机",
-          "hostUpdateRequired": "请更新所选机器上的 Orca 以删除技能",
           "nothingOne": "无法从这里删除该技能",
-          "hostUnavailable": "无法连接所选计算机，请刷新后重试",
           "nothing_other": "所选的 {{count}} 个技能均无法从此处删除",
           "nothing_one": "所选的 {{count}} 个技能无法从此处删除。"
         },
