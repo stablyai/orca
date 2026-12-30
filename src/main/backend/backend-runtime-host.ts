@@ -1,3 +1,4 @@
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
@@ -33,6 +34,7 @@ import {
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
+  DesktopMetricsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
@@ -133,6 +135,12 @@ export async function startDesktopBackendRuntimeHost(args: {
       params,
       signal ? AbortSignal.any([signal, abortSignal]) : abortSignal
     )
+  const environment = getAppEnvironment()
+  environment.readDesktopMetrics = async (signal) =>
+    DesktopMetricsSchema.parse(await callHost({ op: 'appMetrics' }, signal))
+  registerCleanup(() => {
+    delete environment.readDesktopMetrics
+  })
   const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
     await callHost(params).catch(() => {})
   }

@@ -36,9 +36,9 @@ import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-syn
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
   relaunchBackendProfile,
-  forwardFocusAndWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
+import { forwardFocusAndWslSignalsToBackend } from '../ipc/runtime-client/backend-host-signals'
 import { forwardSystemPowerSignalsToBackend } from '../ipc/runtime-client/backend-power'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'

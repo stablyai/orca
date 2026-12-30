@@ -1,3 +1,4 @@
+import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
@@ -7,11 +8,6 @@ import {
   RATE_LIMIT_UPDATE_CHANNEL,
   RATE_LIMIT_USAGE_UPDATE_CHANNEL
 } from '#shared/backend/backend-limits-ipc-channels'
-import {
-  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
-  BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
-  BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
-} from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
 import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '#shared/backend/backend-skills-ipc-channels'
@@ -51,7 +47,6 @@ import {
   sendToSenderWindow
 } from '../../window/app-window-routing'
 import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
-import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
@@ -59,7 +54,6 @@ import {
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
 import { backgroundRunAwake } from './backend-power'
-import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
@@ -124,42 +118,6 @@ export function setDesktopUiStateChangedHandler(
   handler: DesktopUiStateChangedHandler | null
 ): void {
   uiStateChangedHandler = handler
-}
-
-/** Forwards window focus and Windows-only WSL launch signals to the backend. */
-export function forwardFocusAndWslSignalsToBackend(
-  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
-  isQuitting: () => boolean
-): () => void {
-  const notify = (
-    channel:
-      | typeof BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
-      | typeof BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
-    args: unknown[]
-  ): void => {
-    if (isQuitting()) {
-      return
-    }
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel,
-        senderId: 0,
-        args
-      })
-      .catch(() => {})
-  }
-  const onFocus = (): void => notify(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
-  app.on('browser-window-focus', onFocus)
-  const stopLaunch =
-    process.platform === 'win32'
-      ? onWslDistroLaunchSignal((distro) =>
-          notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
-        )
-      : undefined
-  return () => {
-    app.off('browser-window-focus', onFocus)
-    stopLaunch?.()
-  }
 }
 
 // Electron keeps a successful registration across vetoes. Only registration is one-shot.
@@ -332,6 +290,9 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
     return null
+  }
+  if (parsed.op === 'appMetrics') {
+    return readDesktopMetrics()
   }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null

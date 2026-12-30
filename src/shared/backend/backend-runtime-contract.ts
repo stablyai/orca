@@ -242,6 +242,22 @@ export const BackendRuntimeJiraImageResultSchema = lazyZodSchema(() =>
 )
 export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraImageResultSchema>
 
+export const DesktopMetricsSchema = lazyZodSchema(() =>
+  z.object({
+    mainPid: z.number().int().positive(),
+    browserPids: z.array(z.number().int().positive()),
+    metrics: z
+      .array(
+        z.object({
+          pid: z.number().int().positive(),
+          type: z.string(),
+          cpu: z.object({ percentCPUUsage: z.number() })
+        })
+      )
+      .nonempty()
+  })
+)
+
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     NotificationEventSchema,
@@ -251,6 +267,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       paneKey: z.string(),
       ids: z.array(z.string()).readonly().optional()
     }),
+    z.object({ op: z.literal('appMetrics') }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({
       op: z.literal('uninstall'),
