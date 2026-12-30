@@ -218,7 +218,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       return own.claimsSnapshot()
     }
     if (call === 'otherWindowTabs') {
-      return own.groups.listOtherWindowTabs(req.args.askingWindowKey)
+      return own.groups.listOtherWindowTabs(req.args.askingWindowKey, req.args.alsoIn)
     }
     if (call === 'waitReady') {
       return waitUntilReady(req.args.windowKey, req.args.timeoutMs)

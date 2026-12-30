@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
 import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import { getWorkspaceCleanupGroup } from '#shared/workspace-cleanup/workspace-cleanup-groups'
 import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
@@ -472,21 +473,27 @@ describe('remote-host workspace cleanup invariants', () => {
       }
     })
     let isDirty = false
-    const listOtherWindowTabs = vi.fn(async (): Promise<OtherWindowTabOverview[]> => [
-      {
-        windowKey: 'editor-window',
-        isWindowOpen: true,
-        hostId: LOCAL,
-        workspaceKey: WT,
-        tabId: 'notes-tab',
-        entityId: 'notes-file',
-        groupId: 'notes-group',
-        contentType: 'editor',
-        title: 'notes.md',
-        isDirty,
-        createdAt: NOW
-      }
-    ])
+    // Main lists a workspace another window shows whole only when the caller names it.
+    const listOtherWindowTabs = vi.fn(
+      async (alsoIn: readonly WindowWorkspaceRef[] = []): Promise<OtherWindowTabOverview[]> =>
+        alsoIn.some((ref) => ref.hostId === LOCAL && ref.workspaceKey === WT)
+          ? [
+              {
+                windowKey: 'editor-window',
+                isWindowOpen: true,
+                hostId: LOCAL,
+                workspaceKey: WT,
+                tabId: 'notes-tab',
+                entityId: 'notes-file',
+                groupId: 'notes-group',
+                contentType: 'editor',
+                title: 'notes.md',
+                isDirty,
+                createdAt: NOW
+              }
+            ]
+          : []
+    )
     vi.stubGlobal('window', { api: { ...mockApi, ownership: { listOtherWindowTabs } } })
     onTestFinished(() => {
       vi.unstubAllGlobals()

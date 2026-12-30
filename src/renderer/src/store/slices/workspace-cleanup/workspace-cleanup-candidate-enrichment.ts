@@ -132,7 +132,12 @@ async function buildWorkspaceCleanupEnrichmentProjection(
 ): Promise<WorkspaceCleanupEnrichmentProjection> {
   const otherWindowDirtyEditorIdentities = new Set<string>()
   if (candidates.length > 0 && typeof window !== 'undefined') {
-    const tabs = await window.api?.ownership?.listOtherWindowTabs?.()
+    const tabs = await window.api?.ownership?.listOtherWindowTabs?.(
+      candidates.map((candidate) => ({
+        hostId: getWorkspaceCleanupCandidateHostId(candidate),
+        workspaceKey: candidate.worktreeId
+      }))
+    )
     for (const tab of tabs ?? []) {
       if (tab.isDirty) {
         otherWindowDirtyEditorIdentities.add(

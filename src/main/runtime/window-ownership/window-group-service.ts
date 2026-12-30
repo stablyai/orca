@@ -11,6 +11,7 @@ import {
 import type {
   GroupWindowClaim,
   WindowClaim,
+  WindowWorkspaceRef,
   WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { movesAcrossGroupOwners } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
@@ -187,8 +188,11 @@ export class WindowGroupOwnership {
   }
 
   /** Cross-window overview for Cmd+J: tabs in split workspaces drawn by other windows. */
-  listOtherWindowTabs(askingWindowKey: string): OtherWindowTabOverview[] {
-    return listOtherWindowTabsOf(this.state, this.ports(), askingWindowKey)
+  listOtherWindowTabs(
+    askingWindowKey: string,
+    alsoIn?: readonly WindowWorkspaceRef[]
+  ): OtherWindowTabOverview[] {
+    return listOtherWindowTabsOf(this.state, this.ports(), askingWindowKey, alsoIn)
   }
 
   private ownerVisibility(ws: WorkspaceIdentity, layout: WorkspaceLayout): LayoutClientVisibility {

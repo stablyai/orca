@@ -4,7 +4,8 @@ import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
   workspaceIdentityOf,
-  type WindowClaim
+  type WindowClaim,
+  type WindowWorkspaceRef
 } from '../../../shared/window-ownership/window-claims'
 import { persisted, wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
 import {
@@ -299,6 +300,32 @@ describe('tab windows', () => {
     expect(h.holders.get('pty-b')).toBe(MAIN_WINDOW_KEY)
     expect(h.releases).toEqual([])
     expect(h.destroyed).toHaveLength(1)
+  })
+
+  // Why: cleanup and delete ask this before they remove a workspace whose unsaved text is elsewhere.
+  it('lists a workspace another window shows whole only when it is named', async () => {
+    const h = harness()
+    const ref: WindowWorkspaceRef = { hostId: HOST, workspaceKey: WS }
+    const tabsSeenFrom = (windowKey: string, alsoIn?: WindowWorkspaceRef[]) =>
+      h.service.groups
+        .listOtherWindowTabs(windowKey, alsoIn)
+        .map((tab) => ({ tabId: tab.tabId, windowKey: tab.windowKey }))
+    const claimed = await h.service.claim({ kind: 'workspace', ...ref }, 'new-window', {
+      cause: 'user'
+    })
+    const workspaceWindow = claimed.ok ? claimed.windowKey : ''
+
+    expect(tabsSeenFrom(MAIN_WINDOW_KEY)).toEqual([])
+    expect(tabsSeenFrom(workspaceWindow, [ref])).toEqual([])
+    expect(tabsSeenFrom(MAIN_WINDOW_KEY, [ref])).toEqual(
+      [h.a, h.b, h.c].map((tabId) => ({ tabId, windowKey: workspaceWindow }))
+    )
+
+    await h.service.release(workspaceWindow)
+    expect(tabsSeenFrom(MAIN_WINDOW_KEY, [ref])).toEqual([])
+    expect(tabsSeenFrom('another-window', [ref])).toEqual(
+      [h.a, h.b, h.c].map((tabId) => ({ tabId, windowKey: MAIN_WINDOW_KEY }))
+    )
   })
 
   it('a workspace move leaves the PTYs of claimed groups in their tab window', async () => {

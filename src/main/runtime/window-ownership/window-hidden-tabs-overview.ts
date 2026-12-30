@@ -6,6 +6,8 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { OtherWindowTabOverview } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -187,11 +189,15 @@ export function buildWorkspaceTabOverview(
 
 const EMPTY_GROUP_MAP: ReadonlyMap<string, string> = new Map()
 
-/** Tabs of split workspaces and other windows' bot claims that live outside `askingWindowKey`. */
+/**
+ * Tabs of split workspaces and other windows' bot claims that live outside `askingWindowKey`.
+ * `alsoIn` adds workspaces another window shows whole, which the tab switcher does not list.
+ */
 export function listOtherWindowTabsOf(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  askingWindowKey: string
+  askingWindowKey: string,
+  alsoIn: readonly WindowWorkspaceRef[] = []
 ): OtherWindowTabOverview[] {
   const botWindowKeys = new Set<string>()
   for (const [windowKey, claims] of state.claimsByWindow) {
@@ -199,10 +205,13 @@ export function listOtherWindowTabsOf(
       botWindowKeys.add(windowKey)
     }
   }
-  if (state.appliedGroups.size === 0 && botWindowKeys.size === 0) {
-    return []
-  }
   const workspaces = new Set<WorkspaceIdentity>(state.appliedGroups.keys())
+  for (const { hostId, workspaceKey } of alsoIn) {
+    const ws = workspaceIdentityOf(hostId, workspaceKey)
+    if ((state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== askingWindowKey) {
+      workspaces.add(ws)
+    }
+  }
   if (botWindowKeys.size > 0) {
     for (const [ws, owner] of state.applied) {
       if (botWindowKeys.has(owner) && state.claimByWorkspace.get(ws)?.startsWith('bot:')) {
