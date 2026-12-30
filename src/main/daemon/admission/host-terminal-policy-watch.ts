@@ -1,6 +1,6 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { watchedDirectoryDeletionCheck } from '../../../shared/file-watch/windows-deleted-directory-watch'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 
 const DEBOUNCE_MS = 100
 const RECONCILE_POLL_MS = 60_000

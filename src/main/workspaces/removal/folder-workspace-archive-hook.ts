@@ -22,6 +22,8 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   workspacePath?: string
   runArchive: boolean
   allowFailure: boolean
+  /** Runs only when an archive script ran and did not refuse the removal. */
+  afterArchive?: () => Promise<void>
   runtimeTarget: () => HookRuntimeTarget | undefined
 }): Promise<ArchiveHookOverride | undefined> {
   const { repo } = args
@@ -47,11 +49,13 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
     hooks,
     projectStore: args.store
   })
-  return gateWorktreeRemovalOnArchiveHook({
+  const override = gateWorktreeRemovalOnArchiveHook({
     worktreePath: hookCwd,
     result,
     allowFailure: args.allowFailure
   })
+  await args.afterArchive?.()
+  return override
 }
 
 /** Runner files are per launch; drop this workspace's once its processes have stopped. */

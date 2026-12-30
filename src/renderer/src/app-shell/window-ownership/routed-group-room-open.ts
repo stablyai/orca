@@ -1,3 +1,4 @@
+import { workspaceHistoryEntryMatches } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import { toast } from 'sonner'
 import { botErrorText } from '@/components/bots/core/bot-presentation'
 import { translate } from '@/i18n/i18n'
@@ -42,7 +43,7 @@ export async function openRoutedGroupRoom(
       const front = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
       movedOn ||=
         previous.startupSessionHydrated &&
-        front !== request.homeWorkspaceKey &&
+        !workspaceHistoryEntryMatches(state, front, request.homeWorkspaceKey, request.hostId) &&
         front !== previous.worktreeNavHistory[previous.worktreeNavHistoryIndex]
       previous = state
     }

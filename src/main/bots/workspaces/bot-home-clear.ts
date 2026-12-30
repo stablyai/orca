@@ -1,11 +1,7 @@
 // A /clear that keeps a Home Chat's session still begins that Home again, as a new Home session does.
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { Bot } from '../../../shared/bot-types'
-import {
-  botHomeOfSession,
-  botHomeStartedAt,
-  type BotHomeOf
-} from '../../../shared/bots/chats/bot-home-of'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { Bot } from '#shared/bot-types'
+import { botHomeOfSession, botHomeStartedAt, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { BotController } from '../core/bot-controller'
 import { persistBotStore, requireBotStore } from '../core/bot-controller-store'

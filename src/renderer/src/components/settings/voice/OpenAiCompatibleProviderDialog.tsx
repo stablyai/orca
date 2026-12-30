@@ -17,6 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { OpenAiCompatibleSpeechProviderSummary } from '../../../../../shared/speech/speech-types'
 import { isSameOpenAiCompatibleEndpoint } from '../../../../../shared/speech/openai-compatible-endpoint'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type OpenAiCompatibleProviderDialogProps = {
   open: boolean
@@ -64,6 +65,9 @@ export function OpenAiCompatibleProviderDialog({
   const canSave = !pending && baseUrl.trim() !== '' && model.trim() !== ''
   const keepsSavedKey =
     saved?.hasApiKey === true && isSameOpenAiCompatibleEndpoint(saved.baseUrl, baseUrl)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => baseUrl !== (saved?.baseUrl ?? '') || model !== (saved?.model ?? '') || apiKey !== ''
+  )
 
   const save = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
@@ -90,7 +94,10 @@ export function OpenAiCompatibleProviderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('components.settings.voice.openAiCompatible.title', 'OpenAI-compatible provider')}

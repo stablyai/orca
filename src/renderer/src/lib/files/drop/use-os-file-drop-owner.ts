@@ -41,7 +41,7 @@ type OsFileDropOwnerOptions<Destination> = {
       consumer:
         | DroppedPathConsumer
         | ((destination: Destination | undefined) => DroppedPathConsumer)
-      sequence: OsFileDropSequence
+      sequence: OsFileDropSequence | ((destination: Destination | undefined) => OsFileDropSequence)
       /** Web destinations that upload bytes receive held-file tokens because browser drops have no local paths. */
       acceptsBrowserFiles?: boolean
       /** Replaces root liveness for paths; preparation failures still reach onDrop. */
@@ -158,7 +158,11 @@ export function useOsFileDropOwner<Destination = undefined>(
           currentOptions.onFiles(files, context)
           return
         }
-        const { consumer, sequence, onDrop: deliver, isDestinationLive } = currentOptions
+        const { consumer, onDrop: deliver, isDestinationLive } = currentOptions
+        const sequence =
+          typeof currentOptions.sequence === 'function'
+            ? currentOptions.sequence(context.destination)
+            : currentOptions.sequence
         const preparationConsumer =
           typeof consumer === 'function' ? consumer(context.destination) : consumer
         const queueDelivery = (

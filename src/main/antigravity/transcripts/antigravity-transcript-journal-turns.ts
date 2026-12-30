@@ -1,7 +1,7 @@
 // Groups compact root journal items into digest-backed turns bounded past prior-provider history.
 
 import { setImmediate } from 'node:timers/promises'
-import { compareAgentJournalItems } from '../../../shared/agent-session/journal/agent-session-journal-position'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import {
   finalizeAntigravityJournalTurn,
   type JournalTurnBuilder

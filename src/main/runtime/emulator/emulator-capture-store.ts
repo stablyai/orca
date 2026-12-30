@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type {
-  EmulatorCaptureChunk,
-  EmulatorCaptureHandle
-} from '../../../shared/emulator/emulator-capture'
+import type { EmulatorCaptureChunk, EmulatorCaptureHandle } from '#shared/emulator/emulator-capture'
 
 const CAPTURE_TTL_MS = 10 * 60 * 1000
 const MAX_HELD_CAPTURES = 8

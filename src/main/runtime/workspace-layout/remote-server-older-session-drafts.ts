@@ -1,12 +1,12 @@
 // Texts an older Orca left in the old SSH session of a moved project, handed to the server's windows once.
 
 import { createHash } from 'node:crypto'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
 import {
   foldRepeatedEditorFiles,
   unsavedDraftFiles
-} from '../../../shared/workspace-session/repeated-editor-files'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/repeated-editor-files'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { PersistedServerOverlay } from './remote-server-desktop-overlay-parse'
 import type { MovedDrafts } from './remote-server-moved-drafts'
 

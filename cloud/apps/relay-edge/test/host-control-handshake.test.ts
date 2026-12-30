@@ -45,6 +45,47 @@ describe('host control handshake', () => {
     expect(serving.attachment?.phase).toBe('active')
   })
 
+  // The texts are what released desktops send, so a wording change here would silently empty the metric.
+  it('counts why a desktop refused its challenge from a fixed set, never its raw text', async () => {
+    const h = setup()
+    const points: { blobs: string[] }[] = []
+    h.env.METRICS = { writeDataPoint: (point: { blobs: string[] }) => points.push(point) }
+    const { assignmentEpoch } = (await h.relay.directorAssign({
+      userId: USER,
+      relayHostId: h.key.relayHostId,
+      cellUrl: EDGE_URL
+    })) as { assignmentEpoch: number }
+    const reasonFor = async (reason: string, code = 4401) => {
+      const ws = await h.open()
+      await h.hello(ws, assignmentEpoch)
+      await h.relay.webSocketClose(ws as never, code, reason)
+      return points.findLast(({ blobs }) => blobs[0] === 'control_handshake_end')?.blobs
+    }
+    const at = ` origin=${EDGE_URL}`
+    const refused = 'invalid host challenge: '
+    for (const [reason, category] of [
+      [`Error: ${refused}clock_skew(offset=-38085ms)`, 'clock_skew'],
+      [`${refused}transcript:issuedAt-not-future(d=38085ms)${at}`, 'clock_skew'],
+      [`${refused}transcript:not-expired(d=-31000ms)${at}`, 'clock_skew'],
+      [`${refused}transcript:resumeRequested${at}`, 'resume_declined'],
+      [`${refused}transcript:relayOrigin${at}`, 'origin_mismatch'],
+      [`${refused}transcript:assignmentEpoch+previousGeneration${at}`, 'transcript'],
+      ['invalid host proof', 'proof_refused'],
+      [`${refused}made-up${at}`, 'other'],
+      ['', 'other']
+    ]) {
+      expect(await reasonFor(reason)).toEqual([
+        'control_handshake_end',
+        'proof',
+        'dev',
+        '4401',
+        '',
+        category
+      ])
+    }
+    expect(await reasonFor('', 1006)).toEqual(['control_handshake_end', 'proof', 'dev', '1006', ''])
+  })
+
   it('a connected host asking from another country keeps its URL and epoch, so its control renewal is accepted', async () => {
     const h = setup(DIRECTOR_VARS)
     const ask = (cellUrl: string, switchable: boolean) =>

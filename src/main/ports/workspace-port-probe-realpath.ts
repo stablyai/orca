@@ -1,12 +1,12 @@
 import { realpath } from 'node:fs/promises'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { mapWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import type {
   WorkspacePortOwner,
   WorkspacePortProbe
-} from '../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import type {
   NormalizedWorkspacePortProbe,
   RawListeningPort

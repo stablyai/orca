@@ -1,4 +1,4 @@
-import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorTransport } from './connector-machine'
 

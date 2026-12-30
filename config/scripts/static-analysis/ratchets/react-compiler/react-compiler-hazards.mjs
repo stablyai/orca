@@ -1,4 +1,9 @@
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
+
+let ts
+function ensureTypeScript() {
+  ts ??= getTypeScript()
+}
 
 // Code React Compiler accepts but runs differently than written. Source hazards are found in the
 // module-level components and hooks the compiler's infer mode picks (by name), compiled or not, so
@@ -170,6 +175,7 @@ export function findSourceHazards(fileName, text) {
   if (!/\bvoid\b|\+\+|--|use no (?:memo|forget)|useSyncExternalStore/.test(text)) {
     return []
   }
+  ensureTypeScript()
   const sourceFile = parseModule(fileName, text)
   const hazards = []
   const report = (kind, fn, node) =>
@@ -289,6 +295,7 @@ export function findMemoizedCalls(fileName, compiledCode, liveReaders = new Set(
   if (!compiledCode.includes('compiler-runtime')) {
     return []
   }
+  ensureTypeScript()
   const sourceFile = parseModule(fileName, compiledCode)
   const runtime = compilerCacheNames(sourceFile)
   if (runtime.size === 0) {
@@ -351,6 +358,7 @@ export function renderLiveReadLines(fileName, text, fnName, callee) {
 }
 
 function renderCallLines(fileName, text, fnName, matches) {
+  ensureTypeScript()
   const sourceFile = parseModule(fileName, text)
   const lines = new Set()
   for (const { name, node: root } of listReactFunctions(sourceFile)) {
@@ -389,6 +397,7 @@ export function findPlainFunctionCalls(fileName, text) {
   if (!/\bfunction\b|=>/.test(text)) {
     return []
   }
+  ensureTypeScript()
   const found = []
   for (const statement of parseModule(fileName, text).statements) {
     const candidates = ts.isFunctionDeclaration(statement)
@@ -425,6 +434,7 @@ export function findPlainFunctionCalls(fileName, text) {
 
 /** Source lines of `hook` calls in `fnName` that sit inside a larger expression. */
 export function hookCallLines(fileName, text, fnName, hook) {
+  ensureTypeScript()
   const sourceFile = parseModule(fileName, text)
   const roots = listReactFunctions(sourceFile)
     .filter(({ name }) => name === fnName)
@@ -464,6 +474,7 @@ export function findVirtualizerWrappers(fileName, text, hooks) {
   if (![...hooks.keys()].some((hook) => text.includes(hook))) {
     return []
   }
+  ensureTypeScript()
   const sourceFile = parseModule(fileName, text)
   const wrappers = []
   for (const { name, node } of listReactFunctions(sourceFile)) {
@@ -542,6 +553,7 @@ export function findVirtualizerMemoFlows(fileName, sourceText, compiledCode, hoo
   ) {
     return []
   }
+  ensureTypeScript()
   const typed = virtualizerTypedNames(fileName, sourceText)
   const sourceFile = parseModule(fileName, compiledCode)
   const runtime = compilerCacheNames(sourceFile)

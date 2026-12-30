@@ -41,7 +41,7 @@ import {
   validateProfileStateDomainTransaction,
   type PreparedProfileStateMutation
 } from './profile-state-domain-write-validation'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileStateDomainReplacement = {
   domain: string

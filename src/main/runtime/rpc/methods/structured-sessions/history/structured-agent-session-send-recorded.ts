@@ -6,7 +6,8 @@ import {
   EarlierOperationsParams,
   SendRecordedParams,
   type EarlierOperationsResult,
-  type SendRecordedResult
+  type SendRecordedResult,
+  type WithdrawUnrecordedSendResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { StructuredSendAnswer } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { defineMethod } from '../../../core'
@@ -14,6 +15,7 @@ import {
   requireInstalledStructuredHost,
   structuredCallerFor
 } from '../creation/structured-agent-session-gate'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Recorded in any state, as a loaded row or card settles a send; a rejection stays in history, as a live reply's does. */
 function sendRecorded(answer: StructuredSendAnswer): boolean {
@@ -36,9 +38,9 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     name: 'agentSession.withdrawUnrecordedSend',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: SendRecordedParams,
-    handler: async ({ sessionId, clientMessageId }, ctx) => {
+    handler: async ({ sessionId, clientMessageId }, ctx): Promise<WithdrawUnrecordedSendResult> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const withdrawn = await withdrawUnrecordedSend(
         host,
@@ -54,7 +56,7 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Whether the host recorded a send, for one the phone lost track of; gated on agent-session.send-recorded.v1.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: SendRecordedParams,
     handler: async (params, ctx): Promise<SendRecordedResult> => {
       const { sessionId, clientMessageId } = params
@@ -73,7 +75,7 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_SESSION,
     // Indexed lookup for accepted operations older than the currently loaded history window.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: EarlierOperationsParams,
     handler: async (params, ctx): Promise<EarlierOperationsResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)

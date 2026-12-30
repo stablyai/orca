@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
-import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import type { Repo } from '#shared/repository/repo-types'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import { resolveConfiguredGitPushTarget } from '#shared/git/remotes/git-push-target-resolution'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
@@ -21,7 +21,7 @@ import {
 import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
-import { WorktreeCreate } from '../../../../shared/rpc-contract/workspaces/worktree-create-params'
+import { WorktreeCreate } from '#shared/rpc-contract/workspaces/worktree-create-params'
 import { buildManagedWorktreeCreateArgs } from '../../rpc/methods/workspaces/worktree-create-args'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
@@ -404,13 +404,14 @@ describe('refused worktree add with real Git', () => {
     await git(f.repoPath, 'config', 'core.hooksPath', hooks)
     const fetches = new RuntimeRemoteFetchController()
     const left: string[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a create that fails in its git add reads only the settings.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a create that fails in its git add reads only the settings and host setups.
     const store = {
       getSettings: () => ({
         workspaceDir: f.workspaceRoot,
         nestWorkspaces: false,
         branchPrefix: 'none'
-      })
+      }),
+      getProjectHostSetups: () => []
     } as unknown as RuntimeStore
 
     await expect(

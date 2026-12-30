@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type * as AtomicFileWrite from '../../plugins/installation/plugin-atomic-file-write'
 
 const disk = vi.hoisted(() => ({ writes: 0, held: Promise.resolve() }))

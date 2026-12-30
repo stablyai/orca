@@ -5,7 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { openJournalDomainDatabase } from '../database/journal-domain-database'
 import { runJournalTransaction } from '../database/journal-database'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 // #51240: a heavy profile's main process wrote 34 GB in 7 h, mostly index pages. Every item
 // save named every indexed column, so SQLite rewrote all of journal_items' indexes even when nothing

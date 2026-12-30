@@ -2,16 +2,16 @@ import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildAgentPromptPasteBytes } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { setSecurePathHardeningReporter } from '../../../../shared/secure-storage/secure-path-hardening-report'
+import { buildAgentPromptPasteBytes } from '#shared/agent-launch/startup/agent-prompt-injection'
+import { setSecurePathHardeningReporter } from '#shared/secure-storage/secure-path-hardening-report'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 import {
   createFakeWindowsSecurity,
   FAKE_USER_SID
-} from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { buildDispatchPreamble } from '../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   prepareWindowsAntigravityPromptWrite,

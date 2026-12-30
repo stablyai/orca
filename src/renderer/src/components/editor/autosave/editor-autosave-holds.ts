@@ -18,12 +18,11 @@ export function editorFileHoldKey(state: AppState, file: OpenFile): string {
 /** Hold matched tabs plus the target physical path, including views opened only in other workspaces. */
 export function pathMutationHoldKeys(
   state: AppState,
-  target: EditorPathMutationTarget
+  target: EditorPathMutationTarget,
+  files: OpenFile[] = state.openFiles
 ): Set<string> {
   const keys = new Set(
-    getOpenFilesForExternalFileChange(state.openFiles, target).map((file) =>
-      editorFileHoldKey(state, file)
-    )
+    getOpenFilesForExternalFileChange(files, target).map((file) => editorFileHoldKey(state, file))
   )
   const targetKey = editorPhysicalFileKey(
     state,
@@ -45,6 +44,27 @@ export function pathMutationHoldKeys(
 // Explain prolonged autosave holds without releasing a potentially slow SSH discard.
 export const AUTOSAVE_HOLD_BACKSTOP_MS = 120_000
 
+// Shared by the window: text typed in a combined diff is in no open file, but pauses for the same holds.
+const counts = new Map<string, number>()
+
+export const isPhysicalFileHeld = (key: string | null): boolean => key !== null && counts.has(key)
+
+// Text typed before a Git discard of its file stays off disk, even if its view was closed meanwhile.
+let gitDiscardCount = 0
+const lastGitDiscardByFile = new Map<string, number>()
+
+export const currentGitDiscardCount = (): number => gitDiscardCount
+
+export function recordGitDiscard(keys: ReadonlySet<string>): void {
+  gitDiscardCount += 1
+  for (const key of keys) {
+    lastGitDiscardByFile.set(key, gitDiscardCount)
+  }
+}
+
+export const wasGitDiscardedSince = (key: string | null, discardCount: number): boolean =>
+  key !== null && (lastGitDiscardByFile.get(key) ?? 0) > discardCount
+
 export type AutoSaveHolds = {
   /** Pauses autosave for these hold keys until the returned release runs. */
   hold: (keys: ReadonlySet<string>) => () => void
@@ -58,7 +78,6 @@ export function createAutoSaveHolds(
   getState: () => AppState,
   onRelease: () => void
 ): AutoSaveHolds {
-  const counts = new Map<string, number>()
   const overdue = new Map<string, number>()
   const backstops = new Set<number>()
   let disposed = false

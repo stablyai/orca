@@ -44,6 +44,7 @@ import {
   type WorktreeLineageInput,
   type WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
 type RuntimeWorktreeLineageDependencies = {
   getStore(): RuntimeStore | null
@@ -61,7 +62,7 @@ type RuntimeWorktreeLineageDependencies = {
 
 function worktreeParent(worktree: ResolvedWorktree): ResolvedWorkspaceParent {
   if (isWorktreeRetiredByRemoval(worktree)) {
-    throw new Error('selector_not_found')
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
   return {
     type: 'worktree',
@@ -227,7 +228,7 @@ export class RuntimeWorktreeLineageController {
   async resolveWorktreeParent(selector: string): Promise<ResolvedWorkspaceParent> {
     const candidate = await this.deps.resolveWorkspace(selector)
     if (candidate.kind !== 'worktree') {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return worktreeParent(candidate.worktree)
   }

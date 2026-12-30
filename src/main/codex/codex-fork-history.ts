@@ -1,5 +1,5 @@
 import { AgentConversationCopyError } from '../native-chat/conversation-adoption/agent-conversation-copy-error'
-import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { asRecord } from '../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import { createLegacyIdentityTracker } from '../native-chat/agent-session-journal/history-import/journal-legacy-identity'

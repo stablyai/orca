@@ -3,9 +3,9 @@ import {
   emptyCrew,
   type OrchestrationCrewSnapshot,
   type OrchestrationCrewRow
-} from '../../../../shared/orchestration/orchestration-crew'
-import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
-import { isPublicOrchestrationAddress } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+} from '#shared/orchestration/orchestration-crew'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isPublicOrchestrationAddress } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { createLineageRunningSessionResolver } from '../addressing/session-lineage/structured-session-lineage'
 import { crewDisplayName, crewTaskDisplay } from './crew-rules'
 import type { CrewAssignmentRow } from './crew-query'
@@ -13,13 +13,13 @@ import type { CrewAssignmentRow } from './crew-query'
 import type { Party } from './crew-parties'
 import { crewParentRelations } from './crew-parent-relations'
 import { createCrewHostDerivation } from './crew-host-derivation'
-import { statusForFleetWorker } from '../../../../shared/orchestration/fleet/orchestration-fleet-status-index'
+import { statusForFleetWorker } from '#shared/orchestration/fleet/orchestration-fleet-status-index'
 import {
   projectLiveness,
   sessionActivityEvidence
-} from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import { createSessionWorkerLivenessReader } from '../workers/lifecycle/session-worker-liveness'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { federatedMessageNamesOnlyHome } from '../workers/reports/dispatch-report-mailbox'
 import { workerReportRefusal } from '../workers/reports/worker-report-admission'
 import { isEquivalentPaneKey } from '../db/pane-key-match'

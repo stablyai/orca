@@ -1,8 +1,19 @@
-import { existsSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn, type ChildProcess } from 'node:child_process'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
+import type * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import type { SocketProbeOutcome } from '../endpoint/publication/daemon-endpoint-probe'
@@ -17,14 +28,19 @@ import {
   getDaemonTokenPath,
   publishDaemonPidFile
 } from './daemon-spawner'
+import { prepareDaemonReplacement } from './daemon-replacement-preflight'
+import { isPidExited } from './daemon-identified-stop'
 import { killStaleDaemon } from './daemon-stale-kill'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './daemon-protocol-cleanup'
 
-vi.mock('../endpoint/identity/daemon-pid-identity', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  inspectDaemonProcessIdentity: vi.fn()
-}))
+vi.mock('../endpoint/identity/daemon-pid-identity', async (importOriginal) => {
+  const actual = await importOriginal<typeof pidIdentity>()
+  return {
+    ...actual,
+    inspectDaemonProcessIdentity: vi.fn(actual.inspectDaemonProcessIdentity)
+  }
+})
 
 // A daemon creates its pid file before writing it, so an empty record may belong to a live daemon.
 describe.skipIf(process.platform === 'win32')('killStaleDaemon over an empty pid record', () => {
@@ -103,8 +119,11 @@ describe('killStaleDaemon signal errors', () => {
       return 'match'
     })
     const signals: unknown[] = []
-    vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
-      signals.push(signal)
+    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      // Test files share a process, so another file's leftover check can land here.
+      if (pid === daemonPid) {
+        signals.push(signal)
+      }
       throw errno('ESRCH')
     })
     const result = await killStaleDaemon(dir, getDaemonSocketPath(dir), getDaemonTokenPath(dir))
@@ -189,6 +208,192 @@ describe('killStaleDaemon signal errors', () => {
       expect(result.outcome).toEqual({ killed: false, liveOwnerSurvived: true })
       expect(result.recordKept).toBe(true)
       expect(result.signals).toEqual(['SIGTERM'])
+    }
+  )
+})
+
+// Real processes: a daemon that accepts connections but never answers, beside its detached terminal host.
+describe.skipIf(process.platform === 'win32')('replacing a daemon that stopped answering', () => {
+  const NO_TERMINAL = '{ echo ready; exec sleep 120; }'
+  // `script` relays "ready" from inside the terminal, so the terminal exists by then.
+  const SHELL_IN_TERMINAL =
+    process.platform === 'darwin'
+      ? "script -q /dev/null sh -c 'echo ready; exec sleep 120'"
+      : "script -qc 'echo ready; exec sleep 120' /dev/null"
+  const SILENT = '() => {}'
+  const CLOSES = '(socket) => socket.destroy()'
+  const REJECTS = `(socket) => socket.on('error', () => {}).once('data', () =>
+    socket.end(JSON.stringify({ type: 'hello', ok: false, error: 'Invalid token' }) + '\\n'))`
+  const daemonThat = (onConnection: string) => `
+    const { spawn } = require('node:child_process')
+    const [socketPath, , child] = process.argv.slice(2)
+    require('node:net').createServer(${onConnection}).listen(socketPath, () => {
+      if (child) spawn(child, ['120'], { stdio: 'ignore' })
+      process.stdout.write('ready')
+    })`
+  let dir = ''
+  let children: ChildProcess[] = []
+
+  const start = (program: string, args: string[]): ChildProcess => {
+    const child = spawn(program, args, { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    children.push(child)
+    return child
+  }
+  const ready = (child: ChildProcess) =>
+    new Promise<void>((resolve, reject) => {
+      child.stdout?.once('data', () => resolve())
+      child.once('error', reject)
+      child.once('exit', () => reject(new Error('exited before it was ready')))
+    })
+  const isRunning = (child: ChildProcess) => child.exitCode === null && child.signalCode === null
+
+  beforeEach(() => {
+    vi.mocked(inspectDaemonProcessIdentity).mockReset()
+    dir = mkdtempSync(join(tmpdir(), 'orca-silent-daemon-'))
+    children = []
+  })
+  afterEach(() => {
+    for (const { pid } of children) {
+      try {
+        process.kill(-pid!, 'SIGKILL')
+      } catch {
+        // Already gone.
+      }
+    }
+    clearDaemonExitRecords()
+    rmSync(getDaemonSocketPath(dir), { force: true })
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it.each([
+    { running: 'a shell', hostRuns: SHELL_IN_TERMINAL, daemonRuns: '', survives: true },
+    {
+      running: 'a chat agent',
+      hostRuns: NO_TERMINAL,
+      daemonRuns: 'orca-provider-exec',
+      survives: true
+    },
+    {
+      running: 'only its own helpers',
+      hostRuns: NO_TERMINAL,
+      daemonRuns: 'orca-process-query',
+      survives: false
+    },
+    {
+      running: 'a shell nobody can reach, its endpoint being gone',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      endpointGone: true,
+      survives: false
+    },
+    {
+      running: 'a shell, where nobody can confirm a restart',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      headless: true,
+      survives: false
+    },
+    {
+      running: 'a shell, but closes every connection',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      onConnection: CLOSES,
+      survives: false
+    },
+    {
+      running: 'a shell, but rejects the hello',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      onConnection: REJECTS,
+      survives: false
+    },
+    {
+      running: 'a shell, but accepts no connection',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      acceptedConnections: 0,
+      survives: true
+    },
+    {
+      running: 'a shell, but closes connections until it accepts no more',
+      hostRuns: SHELL_IN_TERMINAL,
+      daemonRuns: '',
+      onConnection: CLOSES,
+      // The health check, the first session count and the probe before the second count.
+      acceptedConnections: 3,
+      survives: false
+    }
+  ])(
+    'keeps it: $survives, when it runs $running',
+    { timeout: 60_000 },
+    async ({
+      hostRuns,
+      daemonRuns,
+      onConnection,
+      endpointGone,
+      headless,
+      acceptedConnections = Infinity,
+      survives
+    }) => {
+      const socketPath = getDaemonSocketPath(dir)
+      const tokenPath = getDaemonTokenPath(dir)
+      const at = (name: string) => join(dir, name)
+      writeFileSync(tokenPath, 'token', { mode: 0o600 })
+      writeFileSync(at('daemon-entry.js'), daemonThat(onConnection ?? SILENT))
+      symlinkSync('/bin/bash', at('orca-terminal-host'))
+      if (daemonRuns) {
+        symlinkSync('/bin/sleep', at(daemonRuns))
+      }
+      const host = start(at('orca-terminal-host'), ['-c', `${hostRuns} & wait`])
+      const startedAtMs = Date.now()
+      const daemon = start(process.execPath, [
+        at('daemon-entry.js'),
+        socketPath,
+        tokenPath,
+        ...(daemonRuns ? [at(daemonRuns)] : [])
+      ])
+      await Promise.all([ready(host), ready(daemon)])
+      writeFileSync(at('pty-host-v2.pid'), JSON.stringify({ pid: host.pid }))
+      publishDaemonPidFile(getDaemonPidPath(dir), { pid: daemon.pid!, startedAtMs })
+      if (endpointGone) {
+        rmSync(socketPath)
+      }
+      const kept = { shutdown: async () => {} }
+      let connections = 0
+      const connect = Socket.prototype.connect
+      // Like a Windows pipe without a free instance: the connect neither succeeds nor fails.
+      using _connects = vi.spyOn(Socket.prototype, 'connect').mockImplementation(function (
+        this: Socket,
+        ...args: unknown[]
+      ) {
+        const isHeld =
+          JSON.stringify(args).includes(JSON.stringify(socketPath)) &&
+          !isPidExited(daemon.pid!) &&
+          ++connections > acceptedConnections
+        return isHeld ? this : Reflect.apply(connect, this, args)
+      })
+
+      const result = await prepareDaemonReplacement({
+        runtimeDir: dir,
+        socketPath,
+        tokenPath,
+        entryPath: at('daemon-entry.js'),
+        // Long enough for one full connection attempt after the 3-second health check.
+        recoveryDeadlineMs: Date.now() + 5_000,
+        attributedReason: null,
+        preserveUnresponsiveWork: !headless,
+        initialOwner: await incarnation.readDaemonPidRecordAsync(getDaemonPidPath(dir)),
+        adoptionIdentity: null,
+        releaseAdoptionClient: () => {},
+        takeAdoptionClient: () => null,
+        preserveDaemon: async () => kept,
+        launchNonce: 'next-daemon'
+      })
+
+      expect(result).toBe(survives ? kept : null)
+      expect(isRunning(daemon)).toBe(survives)
+      expect(isRunning(host)).toBe(true)
+      expect(connections > acceptedConnections).toBe(acceptedConnections !== Infinity)
     }
   )
 })

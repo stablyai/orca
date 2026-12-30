@@ -79,6 +79,7 @@ it('waits for live transcript commit after returnToLive before paging a bounded 
         readPhase: 'ready',
         ...(inOlderWindow ? { returnToLive } : {})
       },
+      catchUp: null,
       isVisible: true,
       loadEarlier: inOlderWindow ? windowLoadEarlier : liveLoadEarlier,
       holdHistory: noop,

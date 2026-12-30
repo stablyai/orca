@@ -1,4 +1,4 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { terminalRequestError } from './terminal-request-error'
 import type { WorkerObservation } from './worker-presence-report'
 import { failedLeadTurnFence } from './worker-turn-stop-report'

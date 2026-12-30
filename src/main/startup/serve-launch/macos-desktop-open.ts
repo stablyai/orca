@@ -1,6 +1,6 @@
 import { app } from 'electron'
-import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import { isSameUserDataPathAsync } from '../../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
+import { macCoordinationRoot } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { isSameUserDataPathAsync } from '#shared/remote-runtime/serve-supervisor/serve-user-data-path'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { appWindows } from '../../window/app-window-registry'
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'

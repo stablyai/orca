@@ -2,7 +2,7 @@ import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-
 import { translate, type Translate } from '../i18n/mobile-i18n'
 
 // Match desktop’s synthetic id: Floating Workspace has no backing repo/worktree and always uses the local runtime.
-export const FLOATING_WORKSPACE_WORKTREE_ID = 'global-floating-terminal'
+const FLOATING_WORKSPACE_WORKTREE_ID = 'global-floating-terminal'
 
 export function getFloatingWorkspaceTitle(t: Translate): string {
   return t('session.floatingWorkspace.title', 'Floating Workspace')

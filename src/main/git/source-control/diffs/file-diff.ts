@@ -26,6 +26,13 @@ import {
   UnreadableGitBlobError
 } from './git-blob-read'
 import { readWorktreeFile } from './worktree-file-read'
+import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
+import {
+  isUnfetchedBlobError,
+  readEmptyEntryHeadSource,
+  readStagedRenameSource,
+  readUnstagedRenameSource
+} from './staged-rename-source'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -38,6 +45,7 @@ import {
   subprojectCommitText
 } from '../submodules/submodule-gitlink-oid'
 import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
+import { getRepoRelativePrefix, isEmptyBlobObjectName } from '../mutations/intent-to-add-discard'
 
 type FileDiffOptions = GitDiffReadOptions & { oldPath?: string }
 
@@ -54,6 +62,7 @@ export async function getDiff(
     filePath,
     staged,
     compareAgainstHead,
+    options.stagedInSubmodule === true,
     options.oldPath ?? null,
     ...gitDiffReadOptionsKey(filePath, options)
   ])
@@ -222,6 +231,32 @@ async function currentRenameOptions(
   return entry && entry.type !== 'tree' ? { ...options, oldPath: undefined } : options
 }
 
+async function submoduleCommitRange(
+  worktreePath: string,
+  submodule: string,
+  submoduleWorktreePath: string,
+  staged: boolean,
+  compareAgainstHead: boolean,
+  options: FileDiffOptions
+): Promise<{ fromOid: string; toOid: string } | null> {
+  // A staged child row, or a HEAD comparison with this flag, uses the submodule's own HEAD, not the parent's pointer.
+  if ((staged || compareAgainstHead) && options.stagedInSubmodule) {
+    // A deinitialized directory lets Git silently discover the enclosing repository.
+    if (await getRepoRelativePrefix(submoduleWorktreePath, options)) {
+      throw new UnreadableGitBlobError(submodule, 'HEAD')
+    }
+    return null
+  }
+  const fromOid = staged
+    ? await readGitlinkOidFromTree(worktreePath, 'HEAD', submodule, options)
+    : (await readGitlinkOidFromIndex(worktreePath, submodule, options)) ||
+      (await readGitlinkOidFromTree(worktreePath, 'HEAD', submodule, options))
+  const toOid = staged
+    ? await readGitlinkOidFromIndex(worktreePath, submodule, options)
+    : await readWorkingSubmoduleHead(submoduleWorktreePath, options)
+  return fromOid && toOid && fromOid !== toOid ? { fromOid, toOid } : null
+}
+
 async function loadDiff(
   worktreePath: string,
   filePath: string,
@@ -244,22 +279,23 @@ async function loadDiff(
             matchedSubmodule,
             staged,
             compareAgainstHead,
-            options,
-            submoduleWorktreePath
+            options
           )
         )
       }
       const innerPath = normalizedFilePath.slice(matchedSubmodule.length + 1)
       const innerOptions = submoduleDiffOptions(worktreePath, matchedSubmodule, options)
-      const fromOid = staged
-        ? await readGitlinkOidFromTree(worktreePath, 'HEAD', matchedSubmodule, options)
-        : (await readGitlinkOidFromIndex(worktreePath, matchedSubmodule, options)) ||
-          (await readGitlinkOidFromTree(worktreePath, 'HEAD', matchedSubmodule, options))
-      const toOid = staged
-        ? await readGitlinkOidFromIndex(worktreePath, matchedSubmodule, options)
-        : await readWorkingSubmoduleHead(submoduleWorktreePath, options)
+      const range = await submoduleCommitRange(
+        worktreePath,
+        matchedSubmodule,
+        submoduleWorktreePath,
+        staged,
+        compareAgainstHead,
+        options
+      )
       // A moved gitlink represents committed changes even when the submodule worktree is clean.
-      if (fromOid && toOid && fromOid !== toOid) {
+      if (range) {
+        const { fromOid, toOid } = range
         return notReusable(
           await buildSubmoduleInnerDiff(
             submoduleWorktreePath,
@@ -280,13 +316,21 @@ async function loadDiff(
           staged,
           compareAgainstHead,
           staged
-            ? await currentRenameOptions(submoduleWorktreePath, 'HEAD', innerPath, innerOptions)
+            ? await currentRenameOptions(submoduleWorktreePath, 'HEAD', innerPath, {
+                ...innerOptions,
+                stagedInSubmodule: undefined
+              })
             : { ...innerOptions, oldPath: undefined }
         )
       )
     }
   }
 
+  if (staged && options.stagedInSubmodule) {
+    throw new UnreadableGitBlobError(filePath, 'HEAD')
+  }
+
+  let checkedRenames = false
   let blobs: [GitBlobReadResult, GitBlobReadResult]
   const conversion = blobConversion(
     worktreePath,
@@ -322,6 +366,24 @@ async function loadDiff(
         }
       }
     } else {
+      const readRenameSource = (
+        lookup: typeof readUnstagedRenameSource,
+        target: string
+      ): Promise<string | undefined> =>
+        lookup(worktreePath, target, options, offlineGitEnv()).catch((error: unknown) => {
+          options.signal?.throwIfAborted()
+          if (isUnfetchedBlobError(error)) {
+            return undefined
+          }
+          throw new UnreadableGitBlobError(target, compareAgainstHead ? 'HEAD' : 'index')
+        })
+      const readOriginal = (
+        source: string,
+        ref: 'HEAD' | undefined
+      ): Promise<GitBlobReadResult> => {
+        const original = blobConversion(worktreePath, source, options, 'checkout')
+        return readGitSide(worktreePath, ref, source, options, original, false)
+      }
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       const readHeadSide = async (): Promise<GitBlobReadResult> => {
         const blob = await readHeadBlob(filePath)
@@ -329,11 +391,40 @@ async function loadDiff(
           return blob
         }
         const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
-        return trackedPath === null ? blob : readHeadBlob(trackedPath)
+        const head = trackedPath === null ? blob : await readHeadBlob(trackedPath)
+        if (head.exists || head.failed) {
+          return head
+        }
+        const target = trackedPath ?? filePath
+        // An untracked file cannot be a staged rename. Avoid scanning the index for rename pairs.
+        const entry = await readDiffEntry(worktreePath, undefined, target, options, 'preview')
+        if (entry?.type !== 'blob') {
+          return head
+        }
+        // Neither rename settings nor the source path's attributes are in the destination stamp.
+        checkedRenames = true
+        const source = await readRenameSource(
+          isEmptyBlobObjectName(entry.oid) ? readEmptyEntryHeadSource : readStagedRenameSource,
+          target
+        )
+        return source ? readOriginal(source, 'HEAD') : head
+      }
+      // `git add -N` leaves an empty index entry at a rename's destination.
+      const readIndexSide = async (): Promise<GitBlobReadResult> => {
+        const index = await readIndexBlob(filePath)
+        if (!isEmptyTextBlob(index)) {
+          return index
+        }
+        checkedRenames = true
+        const source = await readRenameSource(readUnstagedRenameSource, filePath)
+        const original = source ? await readOriginal(source, undefined) : undefined
+        // A concurrent `git add` can fill the entry or drop the source during the scan.
+        const current = await readIndexBlob(filePath)
+        return original?.exists && isEmptyTextBlob(current) ? original : current
       }
       blobs = await Promise.all([
         // Only the editor names a file as the disk does; other callers pass Git's own spelling.
-        compareAgainstHead ? readHeadSide() : readIndexBlob(filePath),
+        compareAgainstHead ? readHeadSide() : readIndexSide(),
         readWorktreeFile(worktreePath, filePath, options)
       ])
     }
@@ -354,11 +445,16 @@ async function loadDiff(
   )
   // Converted output and the LFS store can change independently of the stamp.
   const reusable =
+    !checkedRenames &&
     canReuseBlob(leftBlob) &&
     canReuseBlob(rightBlob) &&
     !(await conversion.hasDriver) &&
     !(await leftConversion.hasDriver)
   return { result, reusable }
+}
+
+function isEmptyTextBlob(blob: GitBlobReadResult): boolean {
+  return blob.exists && !blob.failed && !blob.isBinary && blob.content === ''
 }
 
 function canReuseBlob(blob: GitBlobReadResult): boolean {

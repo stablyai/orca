@@ -162,25 +162,29 @@ describe('bot SQLite partial/covering index query plans', () => {
     const makeRuntime = (itemsStale: 5 | 'never') =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
       ({
-        bots: { list: () => [{ id: BOT.botId, itemsStale }] },
-        botItems: {
-          store: () => ({
-            list: async (query: Parameters<BotItemsStore['list']>[0]) => {
-              queries.push(query)
-              return store.list(query)
-            }
-          }),
-          views: async (records: BotItemRecord[]) => {
-            viewed.push(...records.map((record) => record.number))
-            return records.map((record) => ({
-              ...record,
-              links: [],
-              wait: null,
-              chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
-            }))
+        parts: {
+          bots: {
+            botItems: {
+              store: () => ({
+                list: async (query: Parameters<BotItemsStore['list']>[0]) => {
+                  queries.push(query)
+                  return store.list(query)
+                }
+              }),
+              views: async (records: BotItemRecord[]) => {
+                viewed.push(...records.map((record) => record.number))
+                return records.map((record) => ({
+                  ...record,
+                  links: [],
+                  wait: null,
+                  chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
+                }))
+              }
+            },
+            botWork: { listActive: async () => [] },
+            records: { list: () => [{ id: BOT.botId, itemsStale }] }
           }
-        },
-        botWork: { listActive: async () => [] }
+        }
       }) as never
 
     const scope = { items: { kind: 'everyone' as const }, workers: false }
@@ -198,7 +202,7 @@ describe('bot SQLite partial/covering index query plans', () => {
     expect(queries.some((q) => q.statuses[0] === 'planned')).toBe(false)
   })
 
-  it('#59909: heals and advances item_waiting_asks across repeated dispatch links without repeating full-history scans', () => {
+  it('#59909: heals and advances item_waiting_asks across repeated comments and dispatch links without repeating full-history scans', () => {
     const store = BotItemsStore.open(':memory:')
     disposables.push(store)
     const { uid } = store.add(
@@ -220,11 +224,11 @@ describe('bot SQLite partial/covering index query plans', () => {
       },
       BOT
     )
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
     for (let i = 0; i < 100; i += 1) {
       store.comment(uid, `Update ${i}`, BOT)
     }
 
-    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
     for (let i = 0; i < 70; i += 1) {
       store.link(uid, [{ kind: 'dispatch', ref: `ctx_link_${i}` }], BOT)
     }

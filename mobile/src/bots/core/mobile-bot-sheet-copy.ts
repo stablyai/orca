@@ -61,6 +61,13 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
   },
   lark: {
     message: (t) => t('bots.events.lark.message', 'On a Feishu / Lark message')
+  },
+  telegram: {
+    message: (t) => t('bots.events.telegram.message', 'On a Telegram message')
+  },
+  teams: {
+    mentioned: (t) => t('bots.events.teams.mentioned', 'When you’re mentioned in Microsoft Teams'),
+    message: (t) => t('bots.events.teams.message', 'On a Microsoft Teams message')
   }
 }
 

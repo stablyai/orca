@@ -3,8 +3,8 @@ import type {
   GitLabAuthDiagnostic,
   GitLabRateLimitSnapshot,
   GitLabViewer
-} from '../../../shared/gitlab/gitlab-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/gitlab/gitlab-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolveAuthorizedGlabHost } from '../projects/glab-host-trust'
 import { acquire, glabApiWithHeaders, release } from './glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'

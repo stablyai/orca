@@ -1,19 +1,16 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { refusesPaneResume } from '../../agent-hooks/server/panes/pane-agent-identity'
-import { canMoveReplacementCodexAccount } from '../../pty/host-env/codex-restart-runtime'
 import { launchStatement } from '../terminal/launch/launch-evidence'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
-import type { PaneRestarts, PaneRestartsDeps } from './pane-restarts-contract'
+import type { PreKillPaneResume } from '../terminal/recovery/restored-pane-start'
+import type { PaneRestartsDeps } from './pane-restarts-contract'
 import { isPaneLocalHookRow } from './projection/hook-row-pane-resume-record'
-
-type ReplacedPaneStop = NonNullable<ReturnType<PaneRestarts['replacedPaneStopOf']>>
-type PreKillResume = NonNullable<ReplacedPaneStop['preKillResume']>
 
 /** The stops that make way for a layout command's new terminal, and what each stopped pane restarts from. */
 export class ReplacedPaneStops {
   /** Pre-kill restart facts per command, so a refused write leaves nothing behind. */
-  private readonly factsByCommand = new WeakMap<WindowLayoutCommand, ReplacedPaneStop>()
+  private readonly factsByCommand = new WeakMap<WindowLayoutCommand, PreKillPaneResume>()
 
   constructor(
     private readonly deps: Pick<
@@ -22,12 +19,12 @@ export class ReplacedPaneStops {
     >
   ) {}
 
-  get(command: WindowLayoutCommand): ReplacedPaneStop | undefined {
+  get(command: WindowLayoutCommand): PreKillPaneResume | undefined {
     return this.factsByCommand.get(command)
   }
 
   /** Call the result once with whether the stop landed. A Restart of a local terminal holds the
-   *  pane's worker from the stop on, keyed to this process; a Codex one's replacement waits for its exit. */
+   *  pane's worker from the stop on, keyed to this process. */
   mark(command: WindowLayoutCommand, ptyId: string): (stopped: boolean) => void {
     const { records } = this.deps
     const pty = records.ptysById.get(ptyId)
@@ -38,14 +35,14 @@ export class ReplacedPaneStops {
       pty?.incarnationId ?? null
     )
     const restartedPaneKey = command.type === 'restartPane' ? command.paneKey : undefined
-    // Local only, as a resuming replacement's exit holds its worker and Codex homes are this host's.
-    const isLocal = pty?.connectionId === null
     const releaseWorker =
-      isLocal && restartedPaneKey ? this.holdWorker(pty, restartedPaneKey) : undefined
+      pty?.connectionId === null && restartedPaneKey
+        ? this.holdWorker(pty, restartedPaneKey)
+        : undefined
     // Read before the kill, whose exit clears the pane's hook rows.
     const restartFacts =
       pty && restartedPaneKey !== undefined
-        ? this.captureBeforeKill(pty, restartedPaneKey, isLocal)
+        ? this.captureBeforeKill(pty, restartedPaneKey)
         : undefined
     return (stopped) => {
       if (!stopped) {
@@ -65,30 +62,16 @@ export class ReplacedPaneStops {
 
   private captureBeforeKill(
     pty: RuntimePtyWorktreeRecord,
-    paneKey: string,
-    isLocalRestart: boolean
-  ): ReplacedPaneStop | undefined {
+    paneKey: string
+  ): PreKillPaneResume | undefined {
     const { sessions, agents } = this.deps
     const saved = sessions.getWorkspaceSessionForWorktree(pty.worktreeId)
       ?.sleepingAgentSessionsByPaneKey?.[paneKey]
     const identity = agents.readPaneAgentIdentity(paneKey, saved)
     if (refusesPaneResume(identity)) {
       // Preserve refusal across PTY teardown so fallbackLaunchAgent cannot resurrect a user-ended agent.
-      return { preKillResume: { refused: true } }
+      return { refused: true }
     }
-    const movesCodexAccount =
-      isLocalRestart && canMoveReplacementCodexAccount() && identity?.status.agentType === 'codex'
-    const preKillResume = this.captureResume(pty, paneKey)
-    if (!movesCodexAccount && !preKillResume) {
-      return undefined
-    }
-    return {
-      ...(movesCodexAccount ? { replacesCodexPtyId: pty.ptyId } : {}),
-      ...(preKillResume ? { preKillResume } : {})
-    }
-  }
-
-  private captureResume(pty: RuntimePtyWorktreeRecord, paneKey: string): PreKillResume | undefined {
     const rows = (this.deps.host.inputs.getAgentProviderSessionRowsForPane?.(paneKey) ?? []).filter(
       (row) =>
         !row.paneSleep &&

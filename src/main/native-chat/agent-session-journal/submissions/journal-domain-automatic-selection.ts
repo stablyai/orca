@@ -5,8 +5,8 @@ import type { JournalSqlQueueFacts } from '../store/journal-sql-queued-messages'
 import {
   codexRunningTurnOptions,
   structuredMessageSteeringOptionsDiffer
-} from '../../../../shared/agent-session/options/codex-message-compiler'
-import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+} from '#shared/agent-session/options/codex-message-compiler'
+import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 
 /** What a card runs on, and whether the running turn can take it: one rule for picking and claiming. */
@@ -50,6 +50,9 @@ export function selectJournalAutomaticSubmission(
     selection.picks,
     selection.takesSendNow === true,
     selection.queueBoundary,
-    (card, chat) => queuedCardSteerSettings(selection, card, chat).joinsTurn
+    // Codex's boundary is inside a goal turn, which is still at work: a Task waits for its end.
+    (card, chat) =>
+      (selection.steering.kind === 'other' || card.body.from?.orchestration?.message !== 'task') &&
+      queuedCardSteerSettings(selection, card, chat).joinsTurn
   )
 }

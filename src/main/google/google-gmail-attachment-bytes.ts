@@ -1,6 +1,6 @@
 // Decodes Gmail's attachment answer (`{ "data": "<base64url>" }`) a slice per event-loop turn, so a
 // large file never holds the host's main thread.
-import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
 const SLICE_BYTES = 256 * 1024
 

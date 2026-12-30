@@ -9,6 +9,10 @@ export class LaunchPromptCommandMarks {
   private state: 'idle' | 'launch-queued' | 'prompt-drawing' = 'idle'
   private carry = ''
 
+  get hasHeldOutput(): boolean {
+    return this.carry.length > 0
+  }
+
   launchQueued(): void {
     this.state = 'launch-queued'
   }

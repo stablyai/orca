@@ -1,6 +1,7 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
+import type { DaemonConnectionErrorCode } from './daemon-connection-error'
 import type { ProviderRelayErrorCode } from './provider-relay-error'
 import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
 import type { TerminalStartFailure } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
@@ -247,6 +248,8 @@ export type TakePendingOutputRequest = {
     includeSnapshot?: boolean
     /** Final pre-teardown checkpoints may release held parser bytes without disturbing live or warm snapshots. */
     teardownSnapshot?: boolean
+    /** Ask for `overflowTail` in the reply. */
+    overflowTail?: boolean
   }
 }
 
@@ -258,6 +261,10 @@ export type TakePendingOutputResult = {
   seq: number
   /** Lost pending records require a full snapshot checkpoint. */
   overflowed: boolean
+  /** The newest output of an overflow and the screen it continues from; absent on older daemons and when it does not fit the reply. */
+  overflowTail?: { base: TerminalSnapshot; records: PendingOutputRecord[] }
+  /** The last take whose output cleared the scrollback, 0 for none: older saved rows must not come back. Absent on older daemons. */
+  lastClearSeq?: number
   snapshot: TerminalSnapshot | null
 }
 
@@ -312,8 +319,9 @@ export type RpcResponseError = {
   ok: false
   error: string
   terminalStartFailure?: TerminalStartFailure
-  /** Absent from daemons that predate it. */
+  // Older daemons send neither code, only `error`.
   relayErrorCode?: ProviderRelayErrorCode
+  connectionErrorCode?: DaemonConnectionErrorCode
 }
 
 export type RpcResponse<T = unknown> = RpcResponseOk<T> | RpcResponseError

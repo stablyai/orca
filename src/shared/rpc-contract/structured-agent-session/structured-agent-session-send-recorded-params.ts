@@ -19,6 +19,10 @@ export type SendRecordedResult = {
   neverAdmitted?: true
 }
 
+export type WithdrawUnrecordedSendResult = {
+  withdrawn: boolean
+}
+
 export const MAX_EARLIER_OPERATIONS_QUERY = 128
 
 export type EarlierOperationsResult = {

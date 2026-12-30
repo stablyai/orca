@@ -117,7 +117,10 @@ export async function dispatchNativeChatStructuredComposerText(
     | 'replyCustody'
     | 'targetSelection'
   > &
-    AnnotationReservation & { interactionModeCommand?: string } = {},
+    AnnotationReservation & {
+      interactionModeCommand?: string
+      onLaunchAbandoned?: () => void
+    } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
@@ -177,10 +180,11 @@ export async function dispatchNativeChatStructuredComposerText(
       ...(annotationMessageId ? { annotationMessageId } : {}),
       ...sendIntent
     }
+    const sendText = transport.preserveImageReferences ? draftText : prompt
     const admission =
       Object.keys(request).length > 0
-        ? transport.send(prompt, attachments, request)
-        : transport.send(prompt, attachments)
+        ? transport.send(sendText, attachments, request)
+        : transport.send(sendText, attachments)
     if (admission instanceof Promise) {
       onPending?.()
     }
@@ -273,7 +277,7 @@ export function captureStructuredStagedInput(
   text: string,
   attachments: readonly NativeChatComposerImageAttachment[]
 ) {
-  return !structuredTransport.attachmentStagingScope &&
+  return (!structuredTransport.attachmentStagingScope || structuredTransport.sessionPending) &&
     (hasNativeChatStagedFiles(draftScopeKey) ||
       (structuredTransport.runtimeEnvironmentId !== null &&
         hasRestoredNativeChatDraftPaths(draftScopeKey)))

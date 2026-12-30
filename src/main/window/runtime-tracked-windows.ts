@@ -1,8 +1,16 @@
-import type { BrowserWindow } from 'electron'
+import { app, ipcMain, type BrowserWindow } from 'electron'
+import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
-import { fullAppWindows, onAppWindowsChanged } from './app-window-registry'
+import { focusExistingMainWindow } from './activation/focus-existing-window'
+import {
+  appWindowByKey,
+  fullAppWindows,
+  onAppWindowsChanged,
+  windowOfSender
+} from './app-window-registry'
 import { createRuntimeRendererNotificationSender } from './renderer-relays/runtime-renderer-notification-sender'
+import type { RuntimeNotifierWindowsPort } from './runtime-notifier/runtime-notifier-targets'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 
 export type TrackedRuntimeWindow = {
@@ -155,4 +163,45 @@ export function getRuntimeTrackedWindowSet(runtime: OrcaRuntimeService): Runtime
   }
   trackedWindowSetsByRuntime.set(runtime, tracker)
   return tracker
+}
+
+/** Electron-backed window port for normal mode's process runtime notifier. */
+export function createElectronRuntimeNotifierWindows(
+  trackedWindows: RuntimeTrackedWindowSet
+): RuntimeNotifierWindowsPort {
+  return {
+    replySource: ipcMain,
+    windowByKey: (windowKey) => appWindowByKey(windowKey)?.window ?? null,
+    windowById: trackedWindows.windowById,
+    fallbackFullWindow: trackedWindows.fallbackFullWindow,
+    sendToWindow: (window, channel, payload) =>
+      trackedWindows.sendToDeliveryWindow(window, channel, payload),
+    sendToAllFull: (channel, payload) => {
+      let sent = 0
+      for (const entry of fullAppWindows()) {
+        if (trackedWindows.sendToDeliveryWindow(entry.window, channel, payload)) {
+          sent += 1
+        }
+      }
+      return sent > 0
+    },
+    raiseWindow: (window) => {
+      if (window.isDestroyed() || window.webContents.isDestroyed()) {
+        return
+      }
+      const browserWindow = windowOfSender(window.webContents)?.window ?? null
+      if (!browserWindow) {
+        return
+      }
+      focusExistingMainWindow({
+        app,
+        getWindow: () => browserWindow,
+        // Reveal only the answering window; never construct a replacement.
+        canOpenWindow: () => false,
+        openWindow: () => browserWindow
+      })
+    },
+    worktreeIdForBrowserPage: (browserPageId) =>
+      getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(browserPageId)
+  }
 }

@@ -1,6 +1,6 @@
 import {
-  pickApprovedSetupHashes,
-  type ApprovedSetupHashes
+  pickCheckedSetupApproval,
+  type CheckedSetupApproval
 } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
 import { useAppStore } from '@/store/index'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
@@ -104,7 +104,7 @@ export async function confirmDirectWorkItemSetup(
   decision: SetupDecision,
   createSource: SetupHooksCreateSource,
   signal?: AbortSignal
-): Promise<({ setupDecision: SetupDecision } & ApprovedSetupHashes) | 'cancelled'> {
+): Promise<({ setupDecision: SetupDecision } & CheckedSetupApproval) | 'cancelled'> {
   const confirmed = await confirmWorkspaceSetupDecision(
     useAppStore.getState(),
     repo.id,
@@ -117,5 +117,5 @@ export async function confirmDirectWorkItemSetup(
   if (confirmed === 'cancelled') {
     return 'cancelled'
   }
-  return { setupDecision: confirmed.setupDecision, ...pickApprovedSetupHashes(confirmed) }
+  return { setupDecision: confirmed.setupDecision, ...pickCheckedSetupApproval(confirmed) }
 }

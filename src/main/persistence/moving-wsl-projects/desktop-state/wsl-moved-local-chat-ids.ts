@@ -1,13 +1,13 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+} from '#shared/execution-host/execution-host'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   localWindowsWorktreeRepoId,
   type WslMovedProject
-} from '../../../../shared/wsl-move/wsl-moved-project'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/wsl-move/wsl-moved-project'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 type SavedChat = {
   sessionId: string

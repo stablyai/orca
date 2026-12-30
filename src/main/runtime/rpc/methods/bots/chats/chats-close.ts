@@ -1,10 +1,7 @@
 // `bots.chats.close`: `orca bot chats close`, for one or many of a bot's chats.
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import {
-  BOT_CHAT_ID_PREFIX,
-  type BotChatCloseOutcome
-} from '../../../../../../shared/bots/chats/bot-chat-row'
-import { BotChatsClose } from '../../../../../../shared/rpc-contract/bots-params'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { BOT_CHAT_ID_PREFIX, type BotChatCloseOutcome } from '#shared/bots/chats/bot-chat-row'
+import { BotChatsClose } from '#shared/rpc-contract/bots-params'
 import { closeBotChatOnRequest } from '../../../../../bots/chats/bot-chat-close-request'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
 import { chatPersonOf } from '../../../../../bots/team-share/chat-tab-person'
@@ -16,7 +13,7 @@ import { botNamed, namedOrCallerBot } from '../access/caller-bot'
 /** Whether the call does the owner's work: their Orca or terminal, or a chat or worker started for them. */
 function callsForOwner(context: RpcContext, askingChatId: string | undefined): boolean {
   const { runtime } = context
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const { terminalHandle: handle, paneKey } = context.orchestrationCompatibilityEvidence ?? {}
   const caller = handle
     ? { kind: 'terminal' as const, handle, ...(paneKey ? { paneKey } : {}) }
@@ -40,12 +37,12 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       throw new InvalidArgumentError('Run this on the computer the bot lives on.')
     }
     const asking = params.callerSessionId
-    if (asking && runtime.lookAround?.botOfLook(asking)) {
+    if (asking && runtime.parts.bots.lookAround?.botOfLook(asking)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     // The asking chat's bot and person are read from the chat host's records.
     await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
     if (!callsForOwner(context, asking)) {
       throw new InvalidArgumentError("Only the owner's own bots and terminals close chats.")

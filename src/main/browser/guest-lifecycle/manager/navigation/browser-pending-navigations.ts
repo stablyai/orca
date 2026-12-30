@@ -1,6 +1,6 @@
 import type { PendingMainFrameNavigation } from './browser-main-frame-navigation'
 import { isBlankBrowserPopupUrl } from '../../popups/browser-popup-new-tab-intent'
-import { urlWithoutHash } from '../../../../../shared/browser/navigation/browser-url-hash'
+import { urlWithoutHash } from '#shared/browser/navigation/browser-url-hash'
 import type { BrowserGuestLookup } from '../registration/browser-guest-directory'
 
 /** The main-frame navigation each guest has started but not committed; getURL() still names the outgoing page. */
@@ -60,15 +60,21 @@ export class BrowserPendingNavigations {
     return true
   }
 
-  /** Whether a popup that has only held blank pages has a pending, not self-started load of url. */
   isPopupInitialNavigationTo(guest: Electron.WebContents, url: string): boolean {
+    return (
+      // A tab is its own owner root; an unowned guest is no popup.
+      (this.guests.popupOwner(guest.id)?.rootGuestWebContentsId ?? guest.id) !== guest.id &&
+      this.isInitialNavigationTo(guest, url)
+    )
+  }
+
+  /** Whether a guest that has only held blank pages has a pending, not self-started load of url. */
+  isInitialNavigationTo(guest: Electron.WebContents, url: string): boolean {
     const pending = this.pendingByGuestId.get(guest.id)
     return Boolean(
       pending &&
       !pending.startedByOwnPage &&
       pending.supersededUrls.every(isBlankBrowserPopupUrl) &&
-      // A tab is its own owner root; an unowned guest is no popup.
-      (this.guests.popupOwner(guest.id)?.rootGuestWebContentsId ?? guest.id) !== guest.id &&
       // A View link's #toolbar=0 may not survive into the download's URL chain.
       urlWithoutHash(pending.currentUrl) === urlWithoutHash(url) &&
       guest.navigationHistory.getAllEntries().every((entry) => isBlankBrowserPopupUrl(entry.url))

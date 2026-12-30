@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import {
   hasAppImagePathEnvironment,
   openAppImageRuntimeIdentity
-} from '../../updater/linux-package/appimage-runtime-identity'
+} from '../appimage/appimage-runtime-identity'
 import {
   ensureAppImageExtractedRoot,
   resolveAppImageCacheRootPath,
@@ -16,8 +16,8 @@ import { pruneAppImageExtractedRoots } from '../appimage/appimage-extraction-pru
 import { resolveGenerationStableLauncherPath } from '../appimage/appimage-generation-stable-launcher'
 import { withAppImageRegistrationLock } from '../appimage/appimage-registration-lock'
 import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
-import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
+import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 // Only marked dispatchers may be replaced; user-owned commands must survive repeat starts.
 const DISPATCHER_MARKER = '# orca-serve-bare-orca-dispatcher'

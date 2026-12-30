@@ -45,6 +45,8 @@ export function buildRuntimeWorktreePsSummaries(args: {
   platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
   /** Only this workspace's rows (every host's copy); PTY liveness still reads every worktree. */
   worktreeId?: string
+  /** Only the git workspaces it accepts. */
+  lists?: (worktreeId: string) => boolean
   includeFloating?: boolean
 }): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
@@ -69,7 +71,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       ? args.resolvedWorktrees
       : args.resolvedWorktrees.filter((worktree) => worktree.id === args.worktreeId)
   for (const { worktree, repo } of withOwnerRepos(
-    resolvedWorktrees,
+    args.lists ? resolvedWorktrees.filter(({ id }) => args.lists?.(id)) : resolvedWorktrees,
     args.store?.getRepos() ?? []
   )) {
     const meta = readMeta(worktree)
@@ -194,7 +196,7 @@ type BotLookupRow = Worktree & Partial<Pick<ResolvedWorktree, 'parentWorktreeId'
 
 /** The bot a workspace is under, resolved through the host's single `botOwnerOf` resolver. */
 function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly ResolvedWorktree[]) {
-  const bots = store?.getBots?.() ?? []
+  const bots = store?.getBots() ?? []
   if (bots.length === 0) {
     return (): { bot?: string; botHome?: true } => ({})
   }
@@ -214,7 +216,7 @@ export function botHomeLookup(
   ownInstallationId = knownHostInstallationId(getCanonicalUserDataPath())
 ): (key: WorkspaceKey, worktree: BotLookupRow) => WorkspaceKey | undefined {
   const homeByBotId = new Map(
-    (store?.getBots?.() ?? []).map((b) => [b.id, folderWorkspaceKey(b.folderWorkspaceId)])
+    (store?.getBots() ?? []).map((b) => [b.id, folderWorkspaceKey(b.folderWorkspaceId)])
   )
   const opts = {
     ownInstallationId,

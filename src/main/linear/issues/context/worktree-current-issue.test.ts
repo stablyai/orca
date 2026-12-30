@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { getConnectedWorkspaces } from './issue-context-resolution'
 import { resolveLegacyLinearLinkWorkspace } from './worktree-current-issue'
 

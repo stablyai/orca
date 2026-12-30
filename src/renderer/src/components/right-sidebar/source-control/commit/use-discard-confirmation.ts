@@ -17,6 +17,7 @@ import { discardDeletesEntryFile } from './discard-confirmation'
 import { readGitCommandFailureMessage } from './git-command-failure-message'
 import {
   dismissSourceControlEntryFailureToast,
+  getShownSourceControlEntryFailure,
   showSourceControlEntryFailureToast
 } from './source-control-entry-failure-toast'
 import type { PendingDiscardConfirmation } from './discard-dialog'
@@ -57,6 +58,7 @@ export function useSourceControlDiscardConfirmation({
 
   const handleDiscard = useCallback(
     async (entry: GitStatusEntry): Promise<void> => {
+      const earlierFailure = getShownSourceControlEntryFailure(activeWorktreeId)
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
         await discardSingle(entry.path)
@@ -73,7 +75,7 @@ export function useSourceControlDiscardConfirmation({
         })
         return
       }
-      dismissSourceControlEntryFailureToast(activeWorktreeId)
+      dismissSourceControlEntryFailureToast(earlierFailure)
       await refreshActiveGitStatusAfterMutation()
     },
     [activeWorktreeId, discardSingle, refreshActiveGitStatusAfterMutation, worktreePath]
@@ -89,7 +91,7 @@ export function useSourceControlDiscardConfirmation({
       if (paths.length === 0) {
         return
       }
-      const operation = bulkOperation.begin(activeWorktreeId)
+      const operation = bulkOperation.begin(activeWorktreeId, 'discard')
       await runWithFinally(
         async () => {
           const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
@@ -110,7 +112,8 @@ export function useSourceControlDiscardConfirmation({
                       connectionId
                     },
                     filePaths
-                  )
+                  ),
+                ({ keptWorktreePaths }) => keptWorktreePaths
               ),
             discardMany,
             discardOne: discardSingle,

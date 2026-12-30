@@ -2,8 +2,8 @@
 import type {
   AvatarGenerationFailure,
   AvatarImageAgent
-} from '../../shared/avatar-generation/avatar-generation-contract'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+} from '#shared/avatar-generation/avatar-generation-contract'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SAFE_ID = /^[A-Za-z0-9-]+$/
 const ANTIGRAVITY_CONVERSATION_ID =

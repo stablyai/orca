@@ -1,4 +1,4 @@
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
 
 export function isCompletedCwdLsof(command: string, args: string[], stdout: string): boolean {
   const pidList = args[5]

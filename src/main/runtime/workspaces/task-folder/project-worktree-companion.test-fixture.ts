@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 export function git(cwd: string, ...args: string[]): string {
   return execFileSync(

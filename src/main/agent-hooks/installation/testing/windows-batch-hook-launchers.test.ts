@@ -12,8 +12,8 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { writeEndpointFile } from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { writeEndpointFile } from '#shared/agent-hook-listener/transport/endpoint-publication'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import {
   isWindowsClaudeHookHelperBlocked,
   setWindowsClaudeHookHelperBlocked

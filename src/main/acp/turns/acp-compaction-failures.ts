@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { isProviderBillingRefusal } from '../acp-dialects/provider-billing-refusal'
 import type { CompactionUpdate } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'

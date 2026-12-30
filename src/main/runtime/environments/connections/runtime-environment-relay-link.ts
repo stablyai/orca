@@ -2,34 +2,34 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import {
   clearRemoteRuntimeOneLink,
   setRemoteRuntimeOneLink
-} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import type { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import type { RemoteRuntimeSharedControlConnectionOptions } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+} from '#shared/remote-runtime/control/remote-runtime-one-link'
+import type { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import type { RemoteRuntimeSharedControlConnectionOptions } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import { remoteRuntimeOneLinkAllowed } from './runtime-environment-one-link'
 import { onTeamCapabilitiesInvalidated } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
-import type { AuthenticatedRuntimeChannelOpener } from '../../../../shared/remote-runtime/control/remote-runtime-authenticated-channel'
-import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
+import type { AuthenticatedRuntimeChannelOpener } from '#shared/remote-runtime/control/remote-runtime-authenticated-channel'
+import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import {
   relayRuntimeChannelOpener,
   runtimeRelayLinkEntry,
   type RuntimeRelayCredentialStore
-} from '../../../../shared/remote-runtime/control/remote-runtime-relay-authenticated-channel'
-import { RelayRuntimeDialMemory } from '../../../../shared/remote-runtime/control/remote-runtime-relay-dial-memory'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+} from '#shared/remote-runtime/control/remote-runtime-relay-authenticated-channel'
+import { RelayRuntimeDialMemory } from '#shared/remote-runtime/control/remote-runtime-relay-dial-memory'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   isRuntimeRelayEndpoint,
   parseRuntimeRelayEndpoint
-} from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import type { SharedHostLinkEntry } from '../../../../shared/remote-runtime/relay/client/shared-host-relay-link'
-import { NODE_RELAY_CLIENT_PLATFORM } from '../../../../shared/remote-runtime/relay/client/node/node-relay-client-platform'
+} from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { SharedHostLinkEntry } from '#shared/remote-runtime/relay/client/shared-host-relay-link'
+import { NODE_RELAY_CLIENT_PLATFORM } from '#shared/remote-runtime/relay/client/node/node-relay-client-platform'
 import {
   SharedHostLinks,
   type SharedHostLinkMember
-} from '../../../../shared/remote-runtime/control/shared-host-links'
+} from '#shared/remote-runtime/control/shared-host-links'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { sharedHostOneLinkOn } from '../../../bots/team-share/shared-host-one-link-switch'
-import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { pairedRuntimeConnectionIdentity } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
 // Test-only Relay pairings keep their resume credential for this app run; a restart pairs again.
 const entries = new Map<string, SharedHostLinkEntry>()

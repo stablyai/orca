@@ -4,11 +4,11 @@ import {
   decodeBinaryChannelFrame,
   encodeBinaryChannelFrame,
   MAX_OPEN_BINARY_CHANNELS
-} from '../../../../shared/remote-runtime/protocol/runtime-binary-channel'
+} from '#shared/remote-runtime/protocol/runtime-binary-channel'
 import {
   encodeTerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { RuntimeBinaryChannels, type OpenedBinaryChannel } from './runtime-binary-channels'
 import { RuntimeBinaryMessageRouter } from './runtime-binary-message-router'
 

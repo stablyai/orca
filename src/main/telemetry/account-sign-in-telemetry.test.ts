@@ -3,12 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
 import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { Store } from '../persistence/loading-store/store'
+import { prepareClaudeSignInBrowser } from '../claude-accounts/sign-in/claude-sign-in-browser'
+import { signInReason } from './sign-in-failure'
 import { classifySignInError, signInError } from './account-sign-in-telemetry'
 import { validate } from './validator'
 import { initTelemetry, shutdownTelemetry, track } from './client'
@@ -16,6 +18,7 @@ import { AgyForeignCredentialAuthority } from '../antigravity/credentials/agy-la
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
 type Captured = { event: string; properties: Record<string, unknown> }
+let loginEnv: NodeJS.ProcessEnv | undefined
 type AppServerNotif = (method: string, params: unknown) => void
 const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
   Object.assign(globalThis, {
@@ -24,7 +27,10 @@ const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
   })
   const list: Captured[] = []
   const agy: { child: unknown } = { child: null }
-  const copy: { error: string | null; success: boolean } = { error: null, success: true }
+  const copy: { error: string | null; success: boolean; startError?: Error } = {
+    error: null,
+    success: true
+  }
   return { captured: list, agyState: agy, copyCompletion: copy, appRoot: { dir: '' } }
 })
 
@@ -55,11 +61,18 @@ vi.mock('../codex-cli/command', () => ({
 }))
 vi.mock('../codex/app-server/codex-app-server-session', () => ({
   runCodexAppServerSession: async (
-    opts: { onNotification?: AppServerNotif },
+    opts: {
+      env?: Record<string, string>
+      envToDelete?: readonly string[]
+      onNotification?: AppServerNotif
+    },
     run: (rpc: { request: () => Promise<unknown>; signal?: AbortSignal }) => Promise<void>
   ) =>
     run({
       request: async () => {
+        if (copyCompletion.startError) {
+          throw copyCompletion.startError
+        }
         setTimeout(
           () =>
             opts.onNotification?.('account/login/completed', {
@@ -69,6 +82,7 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
             }),
           0
         )
+        loginEnv = resolveProviderChildEnv(opts, process.env)
         return { loginId: 'login-1', authUrl: 'https://auth.openai.com/oauth/authorize?x=1' }
       }
     })
@@ -76,6 +90,11 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
 
 import { ClaudeAccountService } from '../claude-accounts/service'
 import { HostAccountSignInFlows } from '../runtime/agent-session/environment/host-account-sign-in-flows'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import {
+  buildCodexLoginProxyEnv,
+  runCodexLoginSession
+} from '../codex-accounts/login/codex-login-session'
 import { CodexAccountService } from '../codex-accounts/service'
 import {
   antigravitySignInReleased,
@@ -235,6 +254,38 @@ describe('account_sign_in_result telemetry', () => {
     }
     expect(validate('account_sign_in_result', valid).ok).toBe(true)
     expect(validate('account_sign_in_result', { ...valid, email: 'a@b.com' }).ok).toBe(false)
+    const failed = { ...valid, result: 'error' }
+    expect(validate('account_sign_in_result', failed).ok).toBe(true)
+    expect(validate('account_sign_in_result', { ...failed, reason: 'cli_missing' }).ok).toBe(true)
+    expect(validate('account_sign_in_result', { ...failed, reason: 'a@b.com' }).ok).toBe(false)
+    expect(validate('account_sign_in_result', { ...valid, reason: 'unknown' }).ok).toBe(false)
+    const attempt = {
+      provider: 'antigravity',
+      surface: 'chat',
+      outcome: 'moved',
+      onward: true,
+      hop: 2,
+      runtime: 'local'
+    } as const
+    expect(
+      validate('automatic_account_switch_attempt', {
+        ...attempt,
+        onward: false,
+        onward_cause: 'model-unavailable'
+      }).ok
+    ).toBe(false)
+    expect(
+      validate('automatic_account_switch_attempt', { ...attempt, onward_cause: 'bad-cause' }).ok
+    ).toBe(false)
+    expect(
+      validate('automatic_account_switch_continued', {
+        provider: 'antigravity',
+        surface: 'chat',
+        hop: 2,
+        onward_cause: 'free text',
+        result: 'limit_again'
+      }).ok
+    ).toBe(false)
 
     const appTimeout = Object.assign(new Error('x'), { name: 'CodexAppServerTimeoutError' })
     const cases: [unknown, boolean, string | null | undefined, string][] = [
@@ -398,28 +449,171 @@ describe('account_sign_in_result telemetry', () => {
     ])
   })
 
-  it('drives CodexAccountService copy-link OAuth denial as refused', async () => {
+  it('distinguishes failure to write the browser helper from failure to receive a link', async () => {
+    const folder = { windowsPath: join(makeRoot(), 'missing'), linuxPath: null, wslDistro: null }
+    const failure = await prepareClaudeSignInBrowser(folder).catch((error: unknown) => error)
+    expect(signInReason(failure)).toBe('storage')
+  })
+
+  it.each([false, true])('isolates shell networking for Codex copyLink=%s', async (copyLink) => {
+    loginEnv = undefined
+    vi.stubEnv('OPENAI_API_KEY', undefined)
+    vi.stubEnv('CODEX_CA_CERTIFICATE', '/stale')
+    const network = {
+      HTTP_PROXY: 'http://shell.test:3128',
+      HTTPS_PROXY: 'http://shell.test:3128',
+      https_proxy: 'http://shell.test:3128',
+      all_proxy: 'http://fallback.test:3128',
+      no_proxy: 'internal.test',
+      http_proxy: 'http://shell.test:3128',
+      NO_PROXY: 'internal.test',
+      ALL_PROXY: 'http://fallback.test:3128',
+      SSL_CERT_DIR: '/certs',
+      SSL_CERT_FILE: '/ca',
+      NODE_EXTRA_CA_CERTS: '/extra',
+      CODEX_CA_CERTIFICATE: '/codex-ca'
+    }
+    copyCompletion.success = true
+    const login = runCodexLoginSession(makeRoot(), {
+      copyLink,
+      wslCommand: 'wsl.exe',
+      proxyEnv: buildCodexLoginProxyEnv({ httpProxyUrl: 'socks5://proxy.test:1080' }),
+      resolveBaseEnvironment: async () => ({ ...network, OPENAI_API_KEY: 'shell-secret' }),
+      spawn: ({ env }) => {
+        loginEnv = env
+        throw new Error('fixture')
+      },
+      killProcessTree() {},
+      setCancel() {},
+      onAuthUrl() {}
+    })
+    await (copyLink ? login : expect(login).rejects.toThrow('fixture'))
+    expect(loginEnv).toMatchObject(network)
+    expect(loginEnv).not.toHaveProperty('OPENAI_API_KEY')
+  })
+
+  it('cancels a Codex shell wait without starting either login path', async () => {
+    loginEnv = undefined
+    const waiting = Promise.withResolvers<void>()
+    let cancel = () => false
+    const login = runCodexLoginSession(makeRoot(), {
+      copyLink: true,
+      wslCommand: 'wsl.exe',
+      proxyEnv: {},
+      resolveBaseEnvironment: () => {
+        waiting.resolve()
+        return new Promise(() => {})
+      },
+      spawn: () => {
+        throw new Error('unexpected login')
+      },
+      killProcessTree() {},
+      setCancel(fn) {
+        cancel = fn
+      },
+      onAuthUrl() {}
+    })
+    await Promise.race([waiting.promise, login])
+    expect(cancel()).toBe(true)
+    await expect(login).rejects.toThrow('Codex sign-in was cancelled.')
+    expect(loginEnv).toBeUndefined()
+  })
+
+  it('keeps copy-link failures and pinned provider details private', async () => {
     const store = makeStore(true)
     appRoot.dir = makeRoot()
+    vi.stubEnv('HOME', appRoot.dir)
+    vi.stubEnv('USERPROFILE', appRoot.dir)
     copyCompletion.success = false
-    copyCompletion.error = 'OAuth callback returned access_denied'
     const rateLimits = { refreshForCodexAccountChange: async () => {} }
+    for (const scheme of ['socks', 'socks4', 'socks5']) {
+      expect(buildCodexLoginProxyEnv({ httpProxyUrl: `${scheme}://proxy.test:1080` })).toEqual({})
+    }
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    vi.stubEnv('Ssl_Cert_File', '/stale')
+    vi.stubEnv('HTTPS_PROXY', 'http://inherited.test')
+    vi.stubEnv('NO_PROXY', '*')
+    onTestFinished(() => {
+      expect(loginEnv).not.toHaveProperty('Ssl_Cert_File')
+      expect(loginEnv?.CODEX_CA_CERTIFICATE).toBe('/codex-ca')
+      expect(loginEnv?.HTTPS_PROXY === store.getSettings().httpProxyUrl).toBe(true)
+      expect(loginEnv?.NO_PROXY).toBe('internal.test,example.test,localhost,127.0.0.1,::1')
+      expect(JSON.stringify(signInEvents()).includes('proxy-secret')).toBe(false)
+    })
+    store.updateSettings({
+      httpProxyUrl: 'http://user:proxy-secret@proxy.test:3128',
+      httpProxyBypassRules: 'internal.test;example.test'
+    })
     const runtimeHome = {
       clearLastWrittenAuthJson: () => {},
       syncForCurrentSelection: () => {},
       whenRunningAccountHistoryPassEnds: async () => {}
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
-    const codex = new CodexAccountService(store, rateLimits as never, runtimeHome as never)
-    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow('Codex sign-in failed.')
-    expect(signInEvents()).toHaveLength(1)
-    expect(signInEvents()[0]!.properties).toMatchObject({
-      provider: 'codex',
-      kind: 'add',
-      way: 'copy_link',
-      result: 'refused',
-      runtime: 'local'
+    const resolveBase = async () => ({
+      Https_Proxy: 'http://shell.test',
+      NO_PROXY: '*',
+      Codex_Ca_Certificate: '/codex-ca'
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
+    const fixtures = [store, rateLimits as never, runtimeHome as never] as const
+    const codex = new CodexAccountService(...fixtures, undefined, resolveBase)
+    const startFailures = [
+      [{ syscall: 'write', code: 'EPIPE' }, 'process_exit'],
+      [{ syscall: 'read', code: 'ECONNRESET' }, 'process_exit'],
+      [{ providerLaunchFailed: true, code: 'EACCES', path: 'codex' }, 'cli_unrunnable'],
+      [{ providerLaunchFailed: true, code: 'ENOENT', path: 'launcher' }, 'unknown']
+    ] as const
+    for (const [failure, reason] of startFailures) {
+      copyCompletion.startError = Object.assign(new Error(failure.code), failure)
+      await expect(codex.addAccount({ copyLink: true })).rejects.toThrow(failure.code)
+      expect.soft(signInEvents().at(-1)!.properties.reason).toBe(reason)
+    }
+    delete copyCompletion.startError
+    const cases = [
+      ['OAuth callback returned access_denied', 'refused', undefined],
+      ['Login server error: Login cancelled', 'error', 'taken_over'],
+      ['Login server error: ECONNRESET https://example.invalid?code=private', 'error', 'network'],
+      ['Login server error: Port 127.0.0.1:1457 is already in use', 'error', 'callback_busy'],
+      [
+        'Login server error: Sign-in completed but credentials could not be saved locally.',
+        'error',
+        'unknown'
+      ],
+      ['private@example.invalid', 'error', 'unknown'],
+      [
+        'Login server error: Token exchange failed: error sending request for url (https://example.invalid)',
+        'error',
+        'network'
+      ],
+      ['ChatGPT login is disabled. Use API key login instead.', 'error', 'config_blocked']
+    ] as const
+    for (const [detail, result, reason] of cases) {
+      copyCompletion.error = detail
+      await expect(codex.addAccount({ copyLink: true })).rejects.toThrow('Codex sign-in failed.')
+      expect(signInEvents().at(-1)!.properties).toMatchObject({
+        provider: 'codex',
+        kind: 'add',
+        way: 'copy_link',
+        result,
+        runtime: 'local'
+      })
+      const properties = signInEvents().at(-1)!.properties
+      expect.soft(properties.reason).toBe(reason)
+      expect(JSON.stringify(properties)).not.toContain(detail)
+    }
+    mkdirSync(join(appRoot.dir, '.codex'), { recursive: true })
+    writeFileSync(join(appRoot.dir, '.codex', 'config.toml'), 'model_provider = "private-provider"')
+    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
+    expect(signInEvents().at(-1)!.properties).toMatchObject({
+      result: 'error',
+      reason: 'config_blocked'
+    })
+    expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
+    appRoot.dir = makeRoot()
+    writeFileSync(join(appRoot.dir, 'codex-accounts'), '')
+    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
+    expect(signInEvents().at(-1)!.properties.reason).toBe('storage')
+    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + 2)
   })
 
   it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, and cancel', async () => {
@@ -463,12 +657,12 @@ describe('account_sign_in_result telemetry', () => {
     )
     vi.useRealTimers()
 
-    // 2. failed save (throws) -> screen stays signedIn, telemetry emits error
+    // 2. failed watch restart -> screen stays signedIn, telemetry emits error
     await runAgy(
       {
         agy: async () => ({ command: 'agy', env: {} }),
         signedIn: async () => {
-          throw new Error('vault write failed')
+          throw new Error('watch restart failed')
         }
       },
       async (child) => {
@@ -530,9 +724,19 @@ describe('account_sign_in_result telemetry', () => {
         result: 'ok',
         runtime: 'local'
       }),
+      expect.objectContaining({
+        provider: 'antigravity',
+        kind: 'add',
+        result: 'error',
+        reason: 'save_failed'
+      }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
-      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
-      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'refused' }),
+      expect.objectContaining({
+        provider: 'antigravity',
+        kind: 'add',
+        result: 'refused',
+        reason: 'subscription_required'
+      }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'cancelled' })
     ])
   })

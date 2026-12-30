@@ -5,9 +5,10 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: glabMock
 }))
 
-import { _resetKnownHostsCache } from './gitlab-known-host-probe'
+import { _resetKnownHostsCache, glabRunKey } from './gitlab-known-host-probe'
 import { resolveAuthorizedGlabHost, resolveAuthorizedGlabProjectRef } from './glab-host-trust'
-import { glabHostnameArgs } from './gitlab-project-ref-resolution'
+import { glabRepoFlag, stopNamingGitLabCom } from './ssh-aliased-glab-hosts'
+import { glabHostnameArgs, glabProjectExecOptions } from './gitlab-project-ref-resolution'
 import { getWorkItemByProjectRef } from '../work-items/work-item-queries'
 
 describe('glab host trust', () => {
@@ -82,6 +83,36 @@ describe('glab host trust', () => {
 
     process.env.GITLAB_HOST = 'https://env-only.example:8443'
     expect(await resolveAuthorizedGlabHost('env-only.example:8443')).toBe('env-only.example:8443')
+
+    process.env.GITLAB_HOST = 'http://env-only.example:443'
+    expect(await resolveAuthorizedGlabHost('env-only.example:443')).toBe('env-only.example:443')
+    expect(await resolveAuthorizedGlabHost('attacker.example:443')).toBeNull()
+  })
+
+  it('pins a cross-host override for API and repo commands only in its authorized context', async () => {
+    // Named login pins intentionally outlive the host cache.
+    stopNamingGitLabCom(glabRunKey('/repo', null, {}))
+    glabMock.mockResolvedValue({
+      stdout: [
+        'gitlab.corp',
+        '  ✓ Logged in to gitlab.corp as alice (keyring)',
+        'gitlab.com',
+        '  ✓ Logged in to gitlab.com as alice (keyring)'
+      ].join('\n'),
+      stderr: ''
+    })
+    const input = { host: 'gitlab.com', path: 'team/repo' }
+    const project = await resolveAuthorizedGlabProjectRef('/repo', input)
+    if (!project) {
+      throw new Error('expected configured project')
+    }
+    expect(glabHostnameArgs(project, '/repo', null, {})).toEqual(['--hostname', 'gitlab.com'])
+    expect(glabRepoFlag(project, glabRunKey('/repo', null, {}))).toBe(
+      'https://gitlab.com/team/repo'
+    )
+    expect(glabProjectExecOptions('/repo', project).env?.GITLAB_HOST).toBe('gitlab.com')
+    expect(glabHostnameArgs(input, '/repo', null, {})).toEqual([])
+    expect(glabHostnameArgs(project, '/repo', null, { wslDistro: 'Ubuntu' })).toEqual([])
   })
 
   it('allows a stored login besides the default host, but never offers it an environment token', async () => {
@@ -157,5 +188,54 @@ describe('glab host trust', () => {
     await vi.waitFor(() => expect(answers).toHaveLength(2))
     answers[1]()
     expect(await authorized).toBeNull()
+  })
+
+  it('isolates in-flight default-host lookups across contexts and clears them on settlement', async () => {
+    let nativeHost = 'native-first.example'
+    glabMock.mockImplementation(
+      async (
+        args: string[],
+        options?: { wslDistro?: string; allowDefaultWslFallback?: boolean }
+      ) => {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const command = args.join(' ')
+        if (command === 'auth status') {
+          return { stdout: 'gitlab.corp\n', stderr: '' }
+        }
+        if (command === 'config get host') {
+          if (options?.wslDistro === 'Ubuntu') {
+            return { stdout: 'wsl.example\n', stderr: '' }
+          }
+          if (options?.allowDefaultWslFallback === undefined) {
+            return { stdout: 'ssh.example\n', stderr: '' }
+          }
+          return { stdout: `${nativeHost}\n`, stderr: '' }
+        }
+        return { stdout: 'corp-token\n', stderr: '' }
+      }
+    )
+
+    const [nativeFirst, nativeSecond, wslHit, wslMiss, sshHit] = await Promise.all([
+      resolveAuthorizedGlabHost('native-first.example'),
+      resolveAuthorizedGlabHost('native-first.example'),
+      resolveAuthorizedGlabHost('wsl.example', null, { wslDistro: 'Ubuntu' }),
+      resolveAuthorizedGlabHost('native-first.example', null, { wslDistro: 'Ubuntu' }),
+      resolveAuthorizedGlabHost('ssh.example', 'ssh-1')
+    ])
+    expect([nativeFirst, nativeSecond, wslHit, wslMiss, sshHit]).toEqual([
+      'native-first.example',
+      'native-first.example',
+      'wsl.example',
+      null,
+      'ssh.example'
+    ])
+    const configHostCalls = () =>
+      glabMock.mock.calls.filter(([args]) => args.join(' ') === 'config get host').length
+    expect(configHostCalls()).toBe(3)
+
+    // Once settled, a subsequent lookup reads the updated default host fresh.
+    nativeHost = 'native-updated.example'
+    expect(await resolveAuthorizedGlabHost('native-updated.example')).toBe('native-updated.example')
+    expect(configHostCalls()).toBe(4)
   })
 })

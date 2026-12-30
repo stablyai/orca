@@ -85,7 +85,7 @@ export function acceptPtyDataForRenderer(
     : advancePtyEscapeBoundary(
         payload.id,
         payload.data,
-        session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
+        session.runtime?.parts.output.consumeLastPtyEscapeBoundary(payload.id, payload.data)
       )
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   if (!slot) {

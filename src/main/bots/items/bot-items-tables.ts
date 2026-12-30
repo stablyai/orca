@@ -4,7 +4,7 @@ import {
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
-} from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import type { BotItemLinkInput } from './bot-items-input'
 import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'

@@ -8,7 +8,7 @@ import {
   GRAB_EXECUTION_REQUEST,
   GRAB_EXECUTION_REPORT,
   type GrabExecutionResult
-} from '../../../shared/browser/element-grab/grab-execution-protocol'
+} from '#shared/browser/element-grab/grab-execution-protocol'
 import type {
   GrabExecutionOptions as Options,
   GrabExecutionTask as Task

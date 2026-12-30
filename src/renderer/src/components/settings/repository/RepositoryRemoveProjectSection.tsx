@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
+import { RemovedProjectLosses } from './RemovedProjectLosses'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -26,7 +27,9 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
+import { countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
+import { removedTwinEntityIds } from '@/store/repos/removed-twin-entity-ids'
+import { projectRemovalTargets } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
 import { getRecipeVmRemovalTargets } from '@/store/repos/recipe-vm-project-removal'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { translate } from '@/i18n/i18n'
@@ -107,9 +110,11 @@ function RemovedCheckoutList({ groups }: { groups: RemovedHostGroup[] }): React.
 }
 
 function countSetupTerminalTabs(state: AppState, setups: readonly ProjectHostSetup[]): number {
-  return setups.reduce(
-    (count, setup) => count + countOpenRepoTerminalTabs(state, setup.repoId, setup.hostId),
-    0
+  const targets = projectRemovalTargets(state, setups)
+  return countOpenTerminalTabs(
+    state,
+    targets.map(({ id }) => id),
+    removedTwinEntityIds(state, targets)
   )
 }
 
@@ -281,6 +286,7 @@ export function RepositoryRemoveProjectSection({
                       )}
                     </p>
                   ) : null}
+                  <RemovedProjectLosses setups={setups} />
                 </div>
               </div>
             </DialogDescription>

@@ -39,6 +39,7 @@ export function nativeChatComposerSendState(
     messageDelivery: boolean
     imageAttachments: readonly NativeChatComposerImageAttachment[]
     pastedTextSaving: boolean
+    preparingDrop?: boolean
     disabled: boolean
     structuredTransport:
       | Pick<
@@ -77,6 +78,7 @@ export function nativeChatComposerSendState(
   const sideChatHold = input.sideChatOpening === true && !input.editSession
   const sendPending = sideChatHold && input.sideChatSent === true
   const localHold =
+    input.preparingDrop === true ||
     input.pastedTextSaving ||
     input.disabled ||
     imageBlock.holdsSend ||
@@ -131,6 +133,9 @@ export function nativeChatComposerSendState(
         ? translateText('components.native-chat.fork.pending', 'Forking this chat…')
         : null) ??
       imageBlock.reason ??
+      (input.preparingDrop
+        ? translateText('components.native-chat.composer.preparingDrop', 'Preparing dropped files…')
+        : null) ??
       (input.pastedTextSaving
         ? translateText('components.native-chat.composer.pasteSaving', 'Saving pasted text…')
         : null) ??

@@ -176,6 +176,8 @@ export type RuntimeApi = {
       timeoutMs?: number
       /** Reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
       responseTimeoutMs?: number
+      /** A chat picture: it waits in places of its own. */
+      chatImage?: boolean
       expectedEnvironmentPairingRevision?: number
       expectedEnvironmentRuntimeId?: string
       /** A poll: no use of an idle WSL host, and never wakes one Orca stopped idle. */
@@ -221,5 +223,7 @@ export type RuntimeApi = {
     confirmUnregisteredDistro: (distro: string) => Promise<boolean>
     /** The `\\wsl.localhost\<distro>` spelling of a path on a drive mapped to a distro share; else null. */
     resolveMappedDrivePath: (path: string) => Promise<string | null>
+    /** Only Linux paths verified against the distro's current Windows drive mounts. */
+    resolveDriveMountPaths: (distro: string, paths: string[]) => Promise<Record<string, string>>
   }
 }

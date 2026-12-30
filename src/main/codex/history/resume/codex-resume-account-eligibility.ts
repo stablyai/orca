@@ -1,13 +1,14 @@
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { evaluatePayerDemand } from '../../../../shared/agent-accounts/next-account-in-order'
-import { hostCooldownPayer } from '../../../../shared/agent-accounts/account-cooldown-codec'
-import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
-import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { evaluatePayerDemand } from '#shared/agent-accounts/next-account-in-order'
+import { hostCooldownPayer } from '#shared/agent-accounts/account-cooldown-codec'
+import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
   getSystemCodexHomePath,
@@ -27,21 +28,9 @@ export type CodexResumeBlockedSelectionInput = {
   sourceHome: string
 }
 
-type CodexResumeEligibilitySettings = Partial<
-  Pick<
-    GlobalSettings,
-    | 'accountCooldowns'
-    | 'accountFallbackCooldowns'
-    | 'activeCodexManagedAccountId'
-    | 'activeCodexManagedAccountIdsByRuntime'
-    | 'codexManagedAccounts'
-    | 'pausedAccounts'
-  >
->
-
 export function isCodexHostAccountBlocked(args: {
   accountId: string | null | undefined
-  settings: CodexResumeEligibilitySettings
+  settings: Partial<GlobalSettings>
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
   now: number
 }): boolean {
@@ -84,7 +73,6 @@ export function resolveCodexHostHomeOwner(
     return hostSelectionId('codex', settings)
   }
   return resolveCodexPaneLaunchAccount({
-    pinnedByResume: true,
     launchCodexHomePath,
     systemCodexHomePath,
     settings,
@@ -112,15 +100,21 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
   systemCodexHomePath: string
   expectedSelectedAccountId: string | null | undefined
   requireSharing?: boolean
+  automaticRedirect?: boolean
   settings: GlobalSettings | undefined
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
   now: number
 }): void {
   const { settings, expectedSelectedAccountId } = args
+  if (args.automaticRedirect && settings && !isAutomaticSwitchingOn(settings, 'codex')) {
+    throw new Error(
+      'Automatic account switching was turned off. Reopen the terminal to resume on the original account.'
+    )
+  }
   if (args.requireSharing && (!settings || !isCodexHistorySharedAcrossAccounts(settings))) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
   }
-  if (!settings || settings.automaticAccountSwitching !== true) {
+  if (!settings || !isAutomaticSwitchingOn(settings, 'codex')) {
     return
   }
   if (
@@ -233,7 +227,7 @@ export async function runAdvanceBlockedCodexSelectionForResume(
   const now = Date.now()
   if (
     !selection?.accountMutationIdle() ||
-    settings.automaticAccountSwitching !== true ||
+    !isAutomaticSwitchingOn(settings, 'codex') ||
     !isCodexHistorySharedAcrossAccounts(settings)
   ) {
     return false

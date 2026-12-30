@@ -115,7 +115,9 @@ export class OrchestrationMutationExecutor {
           {}
         )
         newPromptBindingHash = hashCanonical(
-          this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
+          this.runtime.parts.input.getTerminalPromptRequestBinding(
+            (params as { terminal: string }).terminal
+          )
         )
       } catch (error) {
         // Nothing before the receipt begins can reach the terminal.
@@ -306,7 +308,7 @@ export class OrchestrationMutationExecutor {
   }
 
   getLocalAuthenticatedCallerFingerprint(): string {
-    const { mutationReceipts } = this.runtime.getOrchestrationDbForReceipts()
+    const { mutationReceipts } = this.runtime.parts.orchestration.getOrchestrationDbForReceipts()
     return mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   }
 }

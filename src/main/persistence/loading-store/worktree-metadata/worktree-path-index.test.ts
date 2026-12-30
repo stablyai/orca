@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { getLocalRepoForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { getLocalTaskFolderRoots } from '../../../filesystem/access/local-task-folder-roots'
 import { isRecordedLocalRoot } from '../../../workspaces/authorized-roots/registered-worktree-root-match'

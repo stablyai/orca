@@ -1,3 +1,4 @@
+import { isBackendUnavailableError } from '../../../runtime/hosts/wsl/wsl-distro-running-signal'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
@@ -12,6 +13,7 @@ import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
@@ -112,6 +114,9 @@ function buildRuntimeHostIdByWorkspaceSessionKey(
   const ambiguous = new Set<string>()
   for (const [hostId, slice] of nonLocalHostSessionEntries(slices)) {
     for (const worktreeId of collectWorkspaceSessionKeysFromHostSession(slice)) {
+      if (isFloatingWorkspaceId(worktreeId)) {
+        continue
+      }
       if (owners[worktreeId] && owners[worktreeId] !== hostId) {
         ambiguous.add(worktreeId)
         delete owners[worktreeId]
@@ -174,6 +179,9 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     try {
       return await api.get(hostId)
     } catch (err) {
+      if (isBackendUnavailableError(err)) {
+        throw err
+      }
       console.warn(`[session] skipping unreadable host partition ${hostId}:`, err)
       return null
     }
@@ -192,7 +200,10 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
         setPureClientPartitionFrozen(envId, true)
         runtimeHostIds.add(toRuntimeExecutionHostId(envId))
       }
-    } catch {
+    } catch (err) {
+      if (isBackendUnavailableError(err)) {
+        throw err
+      }
       // Older main without listPureClientFrozen falls back to catalog-driven hydration.
     }
   }
@@ -297,6 +308,9 @@ async function listPersistedSshPartitionHostIds(api: SessionReadApi): Promise<Ex
       (hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'
     )
   } catch (err) {
+    if (isBackendUnavailableError(err)) {
+      throw err
+    }
     console.warn('[session] skipping the persisted partition census:', err)
     return []
   }

@@ -1,5 +1,5 @@
 import { setTimeout } from 'node:timers/promises'
-import type { RuntimeUploadFileStreamRequest } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { RuntimeUploadFileStreamRequest } from '#shared/file-import/runtime-upload-staging-contract'
 import { callRuntimeUploadFileMutation } from './runtime-upload-file-mutation'
 
 const RUNTIME_UPLOAD_SWEEP_ATTEMPTS = 2

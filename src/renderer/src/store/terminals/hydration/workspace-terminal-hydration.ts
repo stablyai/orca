@@ -1,3 +1,5 @@
+import { projectSnapshot } from '@/store/chunked-snapshot'
+import { workspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import { markFullResync } from '@/store/record-transitions/keyed-record-transitions'
 import {
   selectDetectedWorktreesByRepo,
@@ -21,8 +23,16 @@ import {
   collectPersistedWorktreeIdsForSessionHydration
 } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { TerminalSlice } from '../terminal-state'
-import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
-import { isRepoUnlistedByHost } from '../../repos/saved-host-catalog-rows'
+import {
+  buildRuntimeSessionPlaceholders,
+  withPlaceholderProjectGroups
+} from './workspace-terminal-placeholders'
+import {
+  getSavedHostCatalogProjectGroups,
+  getSavedHostCatalogRepo,
+  hasLiveProjectGroupCatalogApplied,
+  isRepoUnlistedByHost
+} from '../../repos/saved-host-catalog-rows'
 import { dropReplacedDistroBindingsOfLiveHosts } from '../../repos/live-catalog-stale-bindings'
 import {
   markFullWorkspaceHydration,
@@ -63,8 +73,15 @@ export function createWorkspaceTerminalHydrationActions(
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
           worktreesByRepo: priorWorktreesByRepo,
-          isRepoUnlisted: (hostId, repoId) => isRepoUnlistedByHost(get, hostId, repoId)
+          isRepoUnlisted: (hostId, repoId) => isRepoUnlistedByHost(get, hostId, repoId),
+          getSavedRepo: (hostId, repoId) => getSavedHostCatalogRepo(get, hostId, repoId)
         })
+        const hydratedProjectGroups = withPlaceholderProjectGroups(
+          s.projectGroups,
+          runtimeSessionPlaceholders.repos,
+          (hostId) => getSavedHostCatalogProjectGroups(get, hostId),
+          (hostId) => hasLiveProjectGroupCatalogApplied(get, hostId)
+        )
         const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(s)
         const persistedWorktreeIds = collectPersistedWorktreeIdsForSessionHydration(session)
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
@@ -133,18 +150,17 @@ export function createWorkspaceTerminalHydrationActions(
         const restoredActiveTabId = session.activeTabId
           ? (canonicalTabIdBySubsumedTabId.get(session.activeTabId) ?? session.activeTabId)
           : null
-        const normalizedFallbackTabId =
-          normalizedSessionActiveWorktreeId !== session.activeWorktreeId && activeWorktreeId
-            ? (session.activeTabIdByWorktree?.[activeWorktreeId] ?? null)
+        // Why: session.activeTabId names the session workspace's tab; a normalized, fallback or window-claimed workspace restores its own remembered tab below.
+        let activeTabId =
+          activeWorktreeId !== null &&
+          restoredActiveTabId !== null &&
+          validTabIds.has(restoredActiveTabId) &&
+          (activeWorktreeId === session.activeWorktreeId ||
+            (!session.activeTabIdByWorktree &&
+              (tabsByWorktree[activeWorktreeId]?.some((tab) => tab.id === restoredActiveTabId) ??
+                false)))
+            ? restoredActiveTabId
             : null
-        const activeTabId =
-          normalizedSessionActiveWorktreeId !== session.activeWorktreeId
-            ? normalizedFallbackTabId && validTabIds.has(normalizedFallbackTabId)
-              ? normalizedFallbackTabId
-              : null
-            : restoredActiveTabId && validTabIds.has(restoredActiveTabId)
-              ? restoredActiveTabId
-              : null
         const activeRepoId =
           session.activeRepoId &&
           runtimeSessionPlaceholders.repos.some((repo) => repo.id === session.activeRepoId)
@@ -172,6 +188,9 @@ export function createWorkspaceTerminalHydrationActions(
           activeWorktreeId,
           activeTabId
         })
+        if (activeWorktreeId !== session.activeWorktreeId) {
+          activeTabId = activeWorktreeId ? (activeTabIdByWorktree[activeWorktreeId] ?? null) : null
+        }
         const worktreesByRepo = addHydratedSshWorktreePlaceholders(
           runtimeSessionPlaceholders.repos,
           runtimeSessionPlaceholders.worktreesByRepo,
@@ -205,6 +224,9 @@ export function createWorkspaceTerminalHydrationActions(
             ? { hydratedRuntimeSessionHostIds: options.hydratedRuntimeSessionHostIds }
             : {}),
           repos: runtimeSessionPlaceholders.repos,
+          ...(hydratedProjectGroups === s.projectGroups
+            ? {}
+            : { projectGroups: hydratedProjectGroups }),
           tabsByWorktree,
           worktreesByRepo,
           // Placeholder rows need a rank; the sidebar sort only recomputes on an epoch bump.
@@ -240,7 +262,19 @@ export function createWorkspaceTerminalHydrationActions(
             validTabIds
           ),
           // Why: seed hydrated active worktrees so the first activation has a Back target.
-          worktreeNavHistory: activeWorktreeId ? [activeWorktreeId] : [],
+          worktreeNavHistory: activeWorktreeId
+            ? [
+                workspaceHistoryEntry(
+                  projectSnapshot(s, {
+                    repos: runtimeSessionPlaceholders.repos,
+                    projectGroups: hydratedProjectGroups,
+                    worktreesByRepo
+                  }),
+                  activeWorktreeId,
+                  activeWorkspaceExecutionHostId
+                )
+              ]
+            : [],
           worktreeNavHistoryIndex: activeWorktreeId ? 0 : -1,
           ptyIdsByTabId: markFullResync(
             Object.fromEntries(allTabs.map((tab) => [tab.id, []] as const)),

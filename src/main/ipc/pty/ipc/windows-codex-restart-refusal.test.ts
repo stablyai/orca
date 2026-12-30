@@ -20,6 +20,7 @@ it.each(['original writer is unproven', 'destination lock folder is a file'])(
   async (failure) => {
     const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-unproven-writer-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
+    const realPlatform = process.platform
     const probe = vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
     try {
       const home = join(dataDir, 'codex')
@@ -45,6 +46,7 @@ it.each(['original writer is unproven', 'destination lock folder is a file'])(
           resolveSelectedHostAccountCodexHomePathForResume: () => target
         })
       })
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
       await expect(
         prepareCodexSessionResumeForLaunch({
           providerSession: { key: 'session_id', id, transcriptPath },
@@ -59,6 +61,7 @@ it.each(['original writer is unproven', 'destination lock folder is a file'])(
         })
       ).rejects.toThrow(CODEX_WINDOWS_RESTART_UNAVAILABLE)
     } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
       probe.mockRestore()
       vi.unstubAllEnvs()
       await rm(dataDir, { recursive: true, force: true })

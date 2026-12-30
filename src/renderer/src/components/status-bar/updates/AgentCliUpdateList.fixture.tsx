@@ -46,3 +46,37 @@ export const failedRows = defineFixture({
     </div>
   )
 })
+
+const awaitingChoice = (offered: AgentCliUpdateRow): AgentCliUpdateRow => ({
+  ...offered,
+  update: offered.update && { ...offered.update, automaticOnceChosen: true }
+})
+
+export const automaticOnceChosen = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="rounded-md border border-border bg-popover">
+      <AgentCliUpdateList
+        groups={[
+          {
+            hostKey: '',
+            label: 'This computer',
+            rows: [
+              awaitingChoice(row('codex', '0.170.0', '0.180.0')),
+              row('grok', '0.9.1', '0.9.4'),
+              awaitingChoice(row('opencode2', '2.0.1', '2.6.7'))
+            ]
+          },
+          {
+            hostKey: 'older-host',
+            label: 'build-box',
+            rows: [row('opencode2', '2.0.1', '2.6.7')]
+          }
+        ]}
+        onUpdate={ignore}
+        onUpdateAll={ignore}
+        onDismiss={ignore}
+      />
+    </div>
+  )
+})

@@ -1,4 +1,4 @@
-import type { PersistedOwnershipWindowRecord } from '../../shared/window-ownership/window-claim-restore'
+import type { PersistedOwnershipWindowRecord } from '#shared/window-ownership/window-claim-restore'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { hasWslMoveJournalFiles } from './wsl-move-startup-probe'
 

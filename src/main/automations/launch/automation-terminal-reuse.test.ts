@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Repo } from '#shared/repository/repo-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import { createAutomationLaunchGate } from './automation-launch-gate'
@@ -89,33 +89,41 @@ function makeHarness(options: {
   }))
   let live = options.live ?? true
   const runtime = {
-    resolveManagedTerminalWorkspaceTarget: async () => ({
-      scope: { folderWorkspace: null },
-      managedWorktree: {
-        id: 'r1::wt1',
-        repoId: 'r1',
-        path: repo.path,
-        hostId: 'local',
-        displayName: 'wt1'
-      }
-    }),
-    getAgentStatusRowsForPane: () => options.rows ?? [],
-    getTerminalHandleForPaneKey: () => (live ? 'term-1' : null),
-    getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
-    getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }),
-    getTerminalWorktreeIdForHandle: () => 'r1::wt1',
-    readLaunchedAgentForeground: vi.fn(async () => options.foreground ?? 'agent'),
-    readCommandMarkForeground: vi.fn(async () => options.exactForeground ?? 'agent'),
-    launchedAgentHostProvesAgent: () => options.provesAgent ?? true,
-    waitForTerminal,
     parts: {
+      records: {
+        getTerminalHandleForPaneKey: () => (live ? 'term-1' : null),
+        getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
+        getTerminalWorktreeIdForHandle: () => 'r1::wt1'
+      },
+      host: {
+        requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
+      },
+      catalog: {
+        resolveManagedTerminalWorkspaceTarget: async () => ({
+          scope: { folderWorkspace: null },
+          managedWorktree: {
+            id: 'r1::wt1',
+            repoId: 'r1',
+            path: repo.path,
+            hostId: 'local',
+            displayName: 'wt1'
+          }
+        })
+      },
+      agents: {
+        getAgentStatusRowsForPane: () => options.rows ?? [],
+        readLaunchedAgentForeground: vi.fn(async () => options.foreground ?? 'agent'),
+        readCommandMarkForeground: vi.fn(async () => options.exactForeground ?? 'agent'),
+        launchedAgentHostProvesAgent: () => options.provesAgent ?? true
+      },
+      input: { waitForTerminal },
       launches: {
         launchAgentTerminal,
         getPtyExecutionHostMetadata: () => ({ executionHostId: 'local' })
       },
+      ptyHost: { getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }) },
       startupPrompts: { deliverStartupFollowup: vi.fn(async () => true) }
-    },
-    requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
+    }
   }
 
   const runLaunch = () =>

@@ -1,11 +1,12 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   ContinueRebaseAction,
   ContinueRebaseRequest,
   ContinueRebaseResult
 } from '../../../../../shared/git/status/git-status-types'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 
@@ -34,10 +35,15 @@ export async function continueRuntimeGitRebase(
         ...(expected ? { expected } : {})
       },
       // Each step can run hooks and rewrite many commits; a timeout leaves the outcome unknown.
-      { timeoutMs: 120_000, ...(action === 'inspect' ? { background: true, wake: false } : {}) }
+      {
+        timeoutMs: 120_000,
+        ...(action === 'inspect'
+          ? { background: true, wake: false }
+          : { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS })
+      }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_277)) {
       return {
         outcome: 'failed',
         message: translate(
@@ -70,7 +76,7 @@ export async function readRuntimeGitRebaseAutoStash(
     )
     return result.autoStash
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_277)) {
       return 'unsupported'
     }
     throw error

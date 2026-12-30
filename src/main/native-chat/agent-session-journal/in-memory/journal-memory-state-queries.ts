@@ -1,12 +1,12 @@
 import { memoryJournalMap, memoryJournalSet } from './journal-memory-collections'
 import type { JournalStateQueries } from './journal-state-queries'
-import { latestAgentSessionContextClearSequence } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import { newestStructuredAgentSessionTurnBySequence } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
+import { latestAgentSessionContextClearSequence } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import { newestStructuredAgentSessionTurnBySequence } from '#shared/agent-session/view/structured-agent-session-live-turn'
 import { memoryJournalEchoClaimant } from '../projection/journal-item-echo'
 import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
 import { memoryLatestAcceptedSendUnopened } from '../context-epochs/journal-stop-turn-end'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import { journalInputPresentationMember } from '../input-order/journal-input-obligations'
 import { readJournalUsageLimitContinueIdentity } from '../status/journal-status-cuts'
 import {
@@ -15,7 +15,7 @@ import {
   unsettledJournalTimelineItems
 } from '../writing/journal-timeline-view'
 import type { JournalReducerState } from '../projection/journal-reducer'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 function* presentedItems(state: JournalReducerState) {
   for (const item of memoryJournalMap(state.items).values()) {

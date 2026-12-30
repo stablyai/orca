@@ -1,6 +1,6 @@
-import { AGENT_CLI_PRODUCT_NAMES } from '../../shared/agent-launch/installation/agent-cli-product-names'
-import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
-import { englishTranslate } from '../../shared/i18n/english-translate'
+import { AGENT_CLI_PRODUCT_NAMES } from '#shared/agent-launch/installation/agent-cli-product-names'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 // In this host's UI language, as its notifications are; a headless host sends the English.

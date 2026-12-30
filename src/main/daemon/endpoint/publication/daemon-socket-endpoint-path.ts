@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync } from 'node:fs'
 import { lstat, mkdir } from 'node:fs/promises'
 import { posix } from 'node:path'
-import { unixSocketPathFits } from '../../../../shared/network/unix-socket-path-limit'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { unixSocketPathFits } from '#shared/network/unix-socket-path-limit'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { PRIVATE_DIR_MODE } from './daemon-private-file-modes'
 
 // Keep the fallback path independent of user-directory length.
@@ -29,6 +29,17 @@ export function resolveDaemonUnixSocketPath(
     return preferred
   }
   return posix.join(shortDaemonSocketDir(runtimeDir, uid), socketName)
+}
+
+/** For connect calls only: Windows can't wait for a busy pipe under `\\?\pipe\`, so a hung daemon's pipe reads as missing. */
+export function daemonSocketConnectPath(
+  socketPath: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const prefix = '\\\\?\\pipe\\'
+  return platform === 'win32' && socketPath.startsWith(prefix)
+    ? `\\\\.\\pipe\\${socketPath.slice(prefix.length)}`
+    : socketPath
 }
 
 /** Refuse untrusted directories without repairing their permissions. */
