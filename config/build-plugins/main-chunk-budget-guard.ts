@@ -83,7 +83,8 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
   'workspace-space-scan-worker-entry': 264 * 1024,
-  'page-metadata-worker-entry': 256 * 1024,
+  // Carries the shared redactor; known-secret-value redaction adds ~4.3 KB to main's ~254.5 KB.
+  'page-metadata-worker-entry': 264 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
   'browser-extension-manifest-worker-entry': 256 * 1024,
   'cdp-screenshot-stitch-worker-entry': 256 * 1024
@@ -92,7 +93,8 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
 const WATCHDOG_WORKER_CLOSURE_BUDGETS: Readonly<
   Record<(typeof WATCHDOG_WORKER_ENTRY_NAMES)[number], number>
 > = {
-  'main-thread-hang-watchdog-entry': 96 * 1024
+  // Carries the shared redactor; known-secret-value redaction adds ~4.3 KB to main's ~91.5 KB.
+  'main-thread-hang-watchdog-entry': 100 * 1024
 }
 
 const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
