@@ -1,5 +1,8 @@
 // Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import {
+  isSystemNote,
+  type JournalConnectorReplyRow
+} from '../../shared/agent-session/journal/journal-connector-reply'
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -257,7 +260,10 @@ async function drainAnswer(
         stateStore: p.stateStore,
         externalId,
         target,
-        markdown: !fill.prose?.trim() && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
+        markdown:
+          isSystemNote(fill) || (!fill.prose?.trim() && fill.outcome === 'no_answer')
+            ? `_${sentence}_`
+            : sentence,
         botName,
         replyToMessageId,
         durationSec,

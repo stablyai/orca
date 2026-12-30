@@ -194,10 +194,10 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.finishLatestInboundTurn(ownerSession, 'Long task done')
     await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Long task done')).toBe(1))
     await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
-    // Idle, it leaves one line and no card.
+    // Idle, it leaves one small grey line and no status card.
     const before = server.ops.length
     await pushDm('ou_member_daniel', 'oc_dm_daniel', 'om_daniel_2', '!new')
-    await vi.waitFor(() => expect(countSent('oc_dm_daniel', 'New chat started.')).toBe(1))
+    await vi.waitFor(() => expect(countSent('oc_dm_daniel', 'New chat started.</font>')).toBe(1))
     expect(
       server.ops.slice(before).filter((op) => targetOf(op) === 'oc_dm_daniel' && op.content)
     ).toHaveLength(1)

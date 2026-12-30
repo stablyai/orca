@@ -1,4 +1,5 @@
 // Words Orca acts on itself when a person sends them alone in their direct message with a bot.
+import { SYSTEM_NOTE_TURN } from '#shared/agent-session/journal/journal-connector-reply'
 import { directCommandWord, isCompactCommand } from '#shared/connectors/direct-command-word'
 import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import { slackPlaceOfRef } from '#shared/connectors/slack-place'
@@ -135,6 +136,5 @@ export const sayInOrcasWords = (
     sessionId,
     prose,
     filledAt: Date.now(),
-    // Before any turn, so the one still running keeps its working sign.
-    turnStartedAt: 0
+    turnStartedAt: SYSTEM_NOTE_TURN
   })
