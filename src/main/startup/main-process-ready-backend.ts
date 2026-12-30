@@ -2,6 +2,7 @@ import {
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
 } from '#shared/backend/backend-service-constants'
+import { forwardBackendAppearance } from '../ipc/runtime-client/backend-appearance'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -318,7 +319,9 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.invalidate()
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
+  const appearanceConnectionChanged = forwardBackendAppearance(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
+    appearanceConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
@@ -379,6 +382,7 @@ export async function initializeBackendOwnedMainProcessReady(
     disposePowerSignals()
     disposeFocusAndWslSignals()
     disposeUiChromeBridge()
+    appearanceConnectionChanged(false)
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
     disposeSettingsGetSync()

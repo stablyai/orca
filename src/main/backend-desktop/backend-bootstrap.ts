@@ -1,7 +1,7 @@
 import { backendSshHolds } from './backend-ssh-holds'
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
-import { app, type MessagePortMain, type UtilityProcess } from 'electron'
+import { app, nativeTheme, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
   createDesktopOwnerWatchServer,
   readDesktopOwnerIdentity,
@@ -91,6 +91,7 @@ export function sendBackendBootstrap(
                 desktopLaunchId,
                 desktopPid: process.pid,
                 orcaRootTrace: orcaRootTraceAtEntry(),
+                systemPrefersDark: nativeTheme.shouldUseDarkColors,
                 windowRestore: readWindowRestore?.(),
                 windowRestoresTerminals,
                 sshHolds: backendSshHolds

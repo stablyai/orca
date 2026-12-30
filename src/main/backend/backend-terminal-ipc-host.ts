@@ -1,3 +1,4 @@
+import type { RuntimeSystemAppearancePort } from '../host/runtime-desktop-host-ports'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
 import type { PtyIpcSession } from '../ipc/pty/session'
@@ -36,6 +37,7 @@ type Direct = Required<BackendDocumentDirect>
 export type BackendTerminalIpcHost = {
   direct: Direct
   desktopTerminal: {
+    systemAppearance?: RuntimeSystemAppearancePort
     onInstalled(session: PtyIpcSession, hooks?: BackendAdoptedPtyHooks): void
     onRuntimePtyAttached(
       id: string,

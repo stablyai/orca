@@ -1,3 +1,4 @@
+import { createBackendAppearance, startBackendThemeSync } from './backend-appearance'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { BackendDocumentDelivery } from './backend-document-delivery'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
@@ -146,6 +147,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
+  const appearance = createBackendAppearance(
+    coreIpcHost.registrar,
+    config.systemPrefersDark ?? true
+  )
   const terminalIpcHost = createBackendTerminalIpcHost(
     createBackendNoticeSurface(notifyHost, (signal) =>
       control.call(
@@ -195,7 +200,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         await callHost({ op: 'openExternal', url, consoleOrigin })
       },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
-      desktopTerminal: terminalIpcHost.desktopTerminal,
+      desktopTerminal: { ...terminalIpcHost.desktopTerminal, systemAppearance: appearance },
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
@@ -283,6 +288,13 @@ export async function startDesktopBackendRuntimeHost(args: {
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   registerCleanup(() => setBrowserHostClientProfileResolver(null))
   const store = activatedStore
+  startBackendThemeSync(
+    appearance,
+    coreIpcHost.registrar,
+    store,
+    config.paths.userData,
+    abortSignal
+  )
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
