@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { agentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
 import type { AgentJournalItemBody } from '../../../agent-session/journal/agent-session-journal-types'
 import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 import type { NativeChatMessage } from '../../native-chat-types'
@@ -68,6 +69,29 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
     'steer-reply-rest',
     'delivery',
     'final'
+  ])
+})
+
+it('keeps the words of a reply that was cut short beside the reason', () => {
+  const failure = agentSessionFailureFact('providerResponseFailed', { replyEnd: 'outputLimit' })
+  const messages: NativeChatMessage[] = [
+    row('opener', 'user', 'Move every caller.'),
+    work('work'),
+    row('words', 'assistant', 'The first six are moved. The import job'),
+    {
+      ...row('reason', 'system', ''),
+      blocks: [{ type: 'text', text: 'The agent stopped.', tone: 'error', failure }]
+    }
+  ]
+  const { foldedRows } = nativeChatTurnFold({
+    rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+    settledTurnKeys: new Set(['opener']),
+    expandedTurnKeys: new Set()
+  })
+  expect(messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
+    'opener',
+    'words',
+    'reason'
   ])
 })
 
