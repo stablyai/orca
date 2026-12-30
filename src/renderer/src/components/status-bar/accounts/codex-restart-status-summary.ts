@@ -2,7 +2,10 @@ import { comparableCodexLane } from '#shared/agent-accounts/codex/codex-selectio
 import { awaitsCodexRestartAnswer } from '@/components/terminal-pane/account-restart/codex-restart-notice-state'
 import { canRestartCodexPane } from '@/components/terminal-pane/account-restart/codex-restart-availability'
 import { isLocalCodexSelectionLaneKey } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
-import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
+import {
+  isOwnWorkspaceKey,
+  ownWorkspaceValues
+} from '@/lib/workspace/ownership/own-workspace-entries'
 import type { CodexRestartNotice } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
 import {
@@ -92,15 +95,13 @@ function buildSharedCodexRestartIndex({
 
   // A sleeping terminal is in no tab's live list; its tab still names it.
   const tabIdByPtyId = new Map<string, string>()
-  for (const tab of Object.values(tabsByWorktree).flat()) {
-    if (tab.ptyId && stalePtyIdSet.has(tab.ptyId)) {
+  for (const tab of ownWorkspaceValues(tabsByWorktree).flat()) {
+    if (tab.ptyId && stalePtyIdSet.has(tab.ptyId) && !tabIdByPtyId.has(tab.ptyId)) {
       tabIdByPtyId.set(tab.ptyId, tab.id)
     }
-  }
-  for (const [tabId, ptyIds] of Object.entries(ptyIdsByTabId)) {
-    for (const ptyId of ptyIds) {
+    for (const ptyId of ptyIdsByTabId[tab.id] ?? []) {
       if (stalePtyIdSet.has(ptyId)) {
-        tabIdByPtyId.set(ptyId, tabId)
+        tabIdByPtyId.set(ptyId, tab.id)
       }
     }
   }
