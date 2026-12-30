@@ -143,11 +143,8 @@ export function useMobileAgentInstall(input: {
 
   const terminalEnded = async (tabId: string): Promise<boolean> => {
     const tab = input.tabs.find((entry) => entry.id === tabId)
-    if (!tab) {
-      return true
-    }
-    if (!client || tab.type !== 'terminal' || typeof tab.terminal !== 'string') {
-      return false
+    if (!tab || !client || tab.type !== 'terminal' || typeof tab.terminal !== 'string') {
+      return !tab
     }
     const reply = await terminalProcessInspect.request(client, {
       terminal: tab.terminal,
@@ -164,10 +161,11 @@ export function useMobileAgentInstall(input: {
       await refreshHostAgents(client, worktreeId)
       return
     }
-    if (Date.now() - install.at < LOOK_INTERVAL_MS || !(await terminalEnded(install.tabId))) {
-      return
-    }
-    if (!(await refreshHostAgents(client, worktreeId))) {
+    if (
+      Date.now() - install.at < LOOK_INTERVAL_MS ||
+      !(await terminalEnded(install.tabId)) ||
+      !(await refreshHostAgents(client, worktreeId))
+    ) {
       return
     }
     // The frame that ends the wait clears a found agent; still missing here, the install failed.

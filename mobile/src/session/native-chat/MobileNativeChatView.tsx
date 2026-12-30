@@ -390,6 +390,7 @@ export function MobileNativeChatView({
       <MobileNativeChatComposerSlot
         hidden={promptOwnsInput || offlineQueue.composerHidden}
         readOnly={member}
+        dimmed={agentInstall !== null}
       >
         <MobileNativeChatInstallStrip install={agentInstall} emptyChat={emptyState !== null} />
         {questionAnswer.strip}

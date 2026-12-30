@@ -11,7 +11,7 @@ import type { MobileAgentInstall } from './use-mobile-agent-install'
 
 /** The composer keeps its words but takes and sends none until the agent is there. */
 export const mobileInstallComposerLock = (install: MobileAgentInstall | null) =>
-  install ? { disabled: true, fieldLocked: true } : {}
+  install ? { disabled: true, fieldLocked: true, onMicPress: undefined } : {}
 
 /** The empty chat's view while its agent is missing. */
 export function MobileNativeChatInstallHero({ install }: { install: MobileAgentInstall }) {
@@ -65,14 +65,13 @@ export function MobileNativeChatInstallStrip({
 function InstallTile({ install, large }: { install: MobileAgentInstall; large: boolean }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const size = large ? 28 : 22
   const { failed } = install.card
   return (
     <View style={[styles.tile, !large && styles.tileSmall, failed && styles.tileFailed]}>
       {failed ? (
         <TriangleAlert size={large ? 24 : 18} color={colors.statusAmberText} strokeWidth={2} />
       ) : (
-        <MobileAgentIcon agentId={install.agent} size={size} />
+        <MobileAgentIcon agentId={install.agent} size={large ? 28 : 22} />
       )}
     </View>
   )
@@ -84,15 +83,16 @@ function InstallProgress({ install }: { install: MobileAgentInstall }) {
   if (!progress) {
     return null
   }
-  const { percent } = progress
   return (
     <View style={styles.progress}>
       <View style={styles.track}>
-        <View style={[styles.bar, { width: `${percent ?? 100}%` }]} />
+        <View style={[styles.bar, { width: `${progress.percent ?? 100}%` }]} />
       </View>
       <View style={styles.progressText}>
         <Text style={styles.stripDetail}>{progress.detail}</Text>
-        <Text style={styles.stripDetail}>{percent === null ? '' : `${Math.round(percent)}%`}</Text>
+        <Text style={styles.stripDetail}>
+          {progress.percent === null ? '' : `${Math.round(progress.percent)}%`}
+        </Text>
       </View>
     </View>
   )
