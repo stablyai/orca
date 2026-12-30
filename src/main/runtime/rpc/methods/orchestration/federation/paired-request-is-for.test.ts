@@ -5,6 +5,7 @@ import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers
 import { whomPeopleAreFor } from '../../../../../bots/turns/bot-turn-for'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type { RpcContext } from '../../../core'
+import { readPeerMailAskers } from './peer-mail-askers'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { journals, RANGER_THREAD, DOCS_CHAT } from '../messaging/bot-recipient.test-fixture'
 import {
@@ -129,4 +130,11 @@ describe('a request to a bot on another of the owner’s computers', () => {
     })
     expect(withCarriedAskers(turn)).toBe(turn)
   })
+})
+
+it('keeps that another assistant passed a request on, also when it can’t read how', () => {
+  const passedOn = { ...DANA, relayed: true }
+  expect(readPeerMailAskers([passedOn, OWNER])).toEqual([expect.objectContaining(passedOn), OWNER])
+  expect(readPeerMailAskers([{ ...DANA, relayed: 'twice' }])).toMatchObject([passedOn])
+  expect(readPeerMailAskers([DANA])[0]).not.toHaveProperty('relayed')
 })

@@ -690,3 +690,53 @@ describe('whom a turn is for, in its reads and its posts', () => {
     expect(await whom([NOBODY], { opens: requestMail, asks: [NOBODY] })).toEqual(NOBODY)
   })
 })
+
+describe('the person a read names', () => {
+  beforeEach(() => {
+    postConnectorAction.mockReset()
+    postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
+  })
+
+  const DANA_THERE = { source: 'slack', workspaceId: 'T1', userId: 'U_DANA' }
+  const SOL_THERE = { source: 'orca', workspaceId: 'orca', userId: SOL.userId }
+  const asking = (asker: object) => ({ ...fromDana, asker: { ...fromDana.asker, ...asker } })
+  const says = async (verb: 'read' | 'post', session = CHAT) => {
+    await sends(verb, session)
+    const { turnFor, turnPerson } = postConnectorAction.mock.calls.at(-1)?.[1] ?? {}
+    return [turnFor, turnPerson]
+  }
+
+  it.each<[string, unknown, unknown[]]>([
+    ['who asked', fromDana, ['someone_else', DANA_THERE]],
+    ['nobody for the owner', typed, ['owner', undefined]],
+    [
+      'nobody for a request another assistant passed on',
+      asking({ via: { kind: 'bot', userId: 'U_BOT', name: 'Scout' } }),
+      ['someone_else', undefined]
+    ],
+    ['nobody for another app', asking({ app: true }), ['someone_else', undefined]]
+  ])('is %s', async (_, opens, said) => {
+    runningTurn(opens, false, [], typed)
+    journal.actsFor = [OWNER]
+    expect(await says('read')).toEqual(said)
+  })
+
+  it('is the Orca account of a Member who writes in their own chat', async () => {
+    runningTurn(message, false, [], message)
+    journal.actsFor = [SOL]
+    journal.thread = null
+    onTestFinished(() => void (journal.thread = SLACK_THREAD))
+    expect(await says('read')).toEqual(['someone_else', SOL_THERE])
+    journal.actsFor = [ROWAN]
+    // Rowan has full access.
+    expect((await says('read'))[1]).toBeUndefined()
+    journal.actsFor = [SOL, DANA]
+    expect(await says('read')).toEqual(['someone_else', undefined])
+  })
+
+  it('stays out of posts and of another session’s reads', async () => {
+    runningTurn(fromDana, false, [], typed)
+    expect(await says('post')).toEqual(['someone_else', undefined])
+    expect(await says('read', OTHER_CHAT)).toEqual(['someone_else', undefined])
+  })
+})

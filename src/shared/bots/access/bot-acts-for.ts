@@ -17,6 +17,8 @@ export type BotRequestPerson = {
   placeKind?: ConnectorAskerPlaceKind
   /** The Orca account their connector login is linked to, as the cloud stamped it. */
   viaAccount?: string
+  /** Another assistant wrote the request for them: no permission of theirs came with it. */
+  relayed?: true
 }
 
 /** `notOwner`: Orca can't name them, but knows they aren't the owner. */

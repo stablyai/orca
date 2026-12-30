@@ -28,7 +28,7 @@ import type { ReplyTarget } from '../../../../external-conversations/external-co
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
-import { readIsForAnother } from '../../../../bots/turns/bot-read-for'
+import { readIsForAnother, readPerson } from '../../../../bots/turns/bot-read-for'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -191,6 +191,10 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       : (await readIsForAnother(runtime, bot.id, sessionId, verifiedSessionId, turn))
         ? 'someone_else'
         : undefined
+  const person =
+    !posts && turnFor === 'someone_else'
+      ? await readPerson(runtime, bot.id, sessionId, verifiedSessionId, turn)
+      : {}
   requireStillPostable(request, cloud.cloudFeatures())
   const toSlack =
     proactiveCard ||
@@ -212,7 +216,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       args: toSlack ? slackActionArgs(args) : args,
       ...(conversation ? { conversation } : {}),
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
-      ...(turnFor ? { turnFor } : {})
+      ...(turnFor ? { turnFor } : {}),
+      ...person
     },
     signal,
     undefined,

@@ -229,7 +229,8 @@ export const storedAutomationRunNotStarted = {
         workspaceId: z.string().nullable().optional(),
         role: z.string().nullable().optional(),
         placeKind: text,
-        viaAccount: text
+        viaAccount: text,
+        relayed: z.literal(true).optional()
       })
     )
   ),
