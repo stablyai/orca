@@ -7,7 +7,7 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import type { AgentSessionOptionsResult } from '../options/protocol/agent-session-options-result'
 
 /** What clears a goal only the agent's own /goal changes. */
-export const AGENT_OWNED_THREAD_GOAL_CLEAR_COMMAND = '/goal clear'
+const AGENT_OWNED_THREAD_GOAL_CLEAR_COMMAND = '/goal clear'
 
 /** The message an agent-owned goal change sends; null when the agent's /goal has no such command. */
 export function agentOwnedThreadGoalCommand(
@@ -22,7 +22,7 @@ export function agentOwnedThreadGoalCommand(
     : null
 }
 
-export type AgentSessionThreadGoalReport = {
+type AgentSessionThreadGoalReport = {
   goal: AgentSessionGoalDisplay | null
   /** False for an agent-owned /goal: clear goes through the agent's command and there is no pause. */
   hostChanges: boolean

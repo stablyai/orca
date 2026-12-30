@@ -20,7 +20,7 @@ import type {
 } from '../../../../../src/shared/github/checks/check-types'
 
 // Like desktop, the agent gets the failing steps' log tails, not just check names.
-export async function buildFixChecksPrompt(input: {
+async function buildFixChecksPrompt(input: {
   provider?: 'github' | 'gitlab'
   prNumber: number
   prTitle: string

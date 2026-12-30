@@ -1,5 +1,5 @@
-import { keybindingRunsInTextField } from '../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../shared/keybindings/types'
+import { keybindingRunsInTextField } from '#shared/keybindings/matching'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import {
   isEditableTarget,
   isFileSearchInputTarget,
@@ -10,7 +10,7 @@ import { getShortcutPlatform } from './shortcut-platform'
 import {
   nativeChatPromptClaimsShortcut,
   textInputOwnsComposition
-} from '../../../../shared/keybindings/text-input-shortcut-policy'
+} from '#shared/keybindings/text-input-shortcut-policy'
 
 type TextKeyEvent = {
   target: EventTarget | null

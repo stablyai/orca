@@ -226,7 +226,8 @@ export async function activateBackendRuntime(
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
     registerCleanup,
-    clientCodexHomes: codexAccountHomes
+    clientCodexHomes: codexAccountHomes,
+    statusBarVisibility: host.statusBarVisibility
   })
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
@@ -395,7 +396,7 @@ export async function activateBackendRuntime(
     host.getAutomationTelemetryTick?.()
   )
   connector.connect()
-  relay.start(rpc)
+  relay.start(rpc, host.relayNetwork?.())
   startOrcadDesktopPushService(runtime, rpc)
   if (bindHost !== null) {
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
@@ -429,6 +430,7 @@ export async function activateBackendRuntime(
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
+  const accountServices = accountLaunch?.services ?? null
   const fenceCloudForRelaunch = (): void => {
     stopQuitService('connector', connector.fence)
     stopQuitService('phone relay', relay.stop)
@@ -440,6 +442,6 @@ export async function activateBackendRuntime(
     getAdditionalCodexHomePaths,
     fenceCloudForRelaunch
   }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
   return { readiness }
 }

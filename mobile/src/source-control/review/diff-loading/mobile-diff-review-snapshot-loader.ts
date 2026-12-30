@@ -21,7 +21,7 @@ import {
   type MobileBranchCompareCache
 } from './mobile-diff-review-loaders'
 
-export type MobileDiffReviewSnapshotInput = {
+type MobileDiffReviewSnapshotInput = {
   // The shared `git.status` read Changes also shows.
   status: Promise<GitStatusRead>
   // Compare against the same base the Changes list just showed.

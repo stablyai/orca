@@ -16,14 +16,14 @@ import {
 import type { GitHubWorkItem, GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
 import { getProviderChecksOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
 
-export type MobileHostedReviewStatus = {
+type MobileHostedReviewStatus = {
   checksSummary?: ProviderCheckSummary
   reviewDecision?: string | null
   reviewRequests?: readonly unknown[]
   reviewerCount?: number
 }
 
-export type HostedMergeChip = { label: string; tone: HostedReviewMergeTone }
+type HostedMergeChip = { label: string; tone: HostedReviewMergeTone }
 
 function githubReviewDecision(value: string | null | undefined): PRReviewDecision | null {
   return value === 'APPROVED' || value === 'CHANGES_REQUESTED' || value === 'REVIEW_REQUIRED'

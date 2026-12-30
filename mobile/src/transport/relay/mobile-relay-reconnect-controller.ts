@@ -21,7 +21,7 @@ import type { ConnectionState, ForegroundNudgeReason } from '../connection/conne
 
 type RelayCredentialLease = { expiresAt: number; version: number }
 
-export type RelayReconnectDependencies = RetryTimerDependencies & {
+type RelayReconnectDependencies = RetryTimerDependencies & {
   randomBytes: (length: number) => Uint8Array
 }
 

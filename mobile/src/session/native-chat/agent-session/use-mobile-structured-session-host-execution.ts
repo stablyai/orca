@@ -28,7 +28,7 @@ function useHostSummaryValue<T>(
   return useSyncExternalStore(subscribe, read, read)
 }
 
-export function useMobileStructuredSessionHostStopping(args: HostExecutionArgs): boolean {
+function useMobileStructuredSessionHostStopping(args: HostExecutionArgs): boolean {
   return useHostSummaryValue(
     args,
     (summary) => summary?.status === 'working' && summary.stopping === true

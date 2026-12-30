@@ -1,6 +1,6 @@
 import type React from 'react'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchHit } from '#shared/ai-vault/search/ai-vault-search-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { conversationRoleLabel } from '../session-list/ai-vault-session-row-display'
 
