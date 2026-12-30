@@ -101,7 +101,8 @@ export function reduceAgentStatusLiveUpdate(
     entry,
     undefined,
     undefined,
-    build.conversationSource
+    build.conversationSource,
+    build.launchConfigSource
   )
   const patch: Partial<AppState> = {
     agentStatusByPaneKey: nextLive,

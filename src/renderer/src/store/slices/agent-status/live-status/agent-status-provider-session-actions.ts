@@ -156,7 +156,8 @@ export function createAgentStatusProviderSessionActions(
             { ...record, agentType: agent },
             undefined,
             undefined,
-            { identityOnly: true, providerSession }
+            { identityOnly: true, providerSession },
+            launchConfig
           )
           return {
             agentStatusByPaneKey: nextLive,

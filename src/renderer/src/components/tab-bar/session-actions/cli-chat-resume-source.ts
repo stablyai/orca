@@ -136,8 +136,18 @@ export function resolveCliChatResumeSource(
           agentProviderSessionsEqual(agent, saved.providerSession, providerSession)
         ? saved.launchConfig
         : undefined
+  // The last reported conversation outlives the process and its launch and recovery records.
+  const last = state.agentConversationsByPaneKey[paneKey]
+  const agentCopy = launch
+    ? launch.agentCopy
+    : last?.agent === agent &&
+        last.worktreeId === conversation.worktreeId &&
+        last.executionHostId === conversation.executionHostId &&
+        agentProviderSessionsEqual(agent, last.providerSession, providerSession)
+      ? last.agentCopy
+      : undefined
   return {
-    ...(launch?.agentCopy ? { agentCopy: launch.agentCopy } : {}),
+    ...(agentCopy ? { agentCopy } : {}),
     tabId: conversation.tabId,
     workspaceId: conversation.worktreeId,
     paneKey: conversation.paneKey,

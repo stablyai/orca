@@ -1,8 +1,12 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { acceptedAgentStatuses } from '../status-ownership/accepted-agent-statuses'
+
+vi.mock('@/components/tab-bar/session-actions/tab-session-history-switch', () => ({
+  resolvePaneResumeInNewChatOffer: () => 'available'
+}))
 
 const leafId = '11111111-1111-4111-8111-111111111111'
 const paneKey = `tab-a:${leafId}`
@@ -74,4 +78,30 @@ it('a launch reaches the saved row when its session reports, and outlives sleep 
   expect(savedRow()?.launchConfig).toEqual(bypass)
   report('session-a', 2000, { launchToken: 'token-2' })
   expect(savedRow()?.launchConfig).toEqual(resumed)
+})
+
+it('resumes the copy after /clear and quit, without carrying it to a new launch', async () => {
+  const { resolveCliChatResumeSource } =
+    await import('@/components/tab-bar/session-actions/cli-chat-resume-source')
+  const { readRuntimeStatuses } =
+    await import('@/store/slices/runtime-status/views/runtime-status-owner')
+  const source = () =>
+    resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
+      tab: { id: routing.tabId, worktreeId: routing.worktreeId }
+    })
+  const copy = { ...teams, agentCopy: 'claude.work' }
+  const launch = { launchToken: 'token-1', launchConfig: copy }
+  report('before', 1000, launch)
+  expect(source()).toMatchObject({ providerSessionId: 'before', agentCopy: 'claude.work' })
+  report('after', 2000, launch)
+  expect(source()).toMatchObject({ providerSessionId: 'after', agentCopy: 'claude.work' })
+  useAppStore.setState({
+    agentStatusByPaneKey: acceptedAgentStatuses(),
+    sleepingAgentSessionsByPaneKey: {},
+    agentLaunchConfigByPaneKey: {}
+  })
+  expect(source()).toMatchObject({ providerSessionId: 'after', agentCopy: 'claude.work' })
+  report('next', 3000, { launchToken: 'token-2', launchConfig: teams })
+  expect(source()?.providerSessionId).toBe('next')
+  expect(source()?.agentCopy).toBeUndefined()
 })
