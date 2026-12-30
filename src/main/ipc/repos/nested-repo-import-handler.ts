@@ -19,7 +19,7 @@ import {
 import { admitNestedImport } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { createNestedRepoImportTargetResolver } from '../../project-groups/nested-repo-import-target'
 import { runNestedImportInTurn } from '../../project-groups/nested-import-queue'
-import { keepProjectRow } from '../../workspaces/catalog/project-add-claims'
+import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { importNestedAsMultiRepoProject } from '../../project-groups/nested-multi-repo-project-import'
 import {
   getRepoExecutionHostId,
@@ -171,11 +171,11 @@ export function registerNestedRepoImportHandler(
           // Another add of the same folder can finish during detection.
           const existing = findExisting()
           if (existing) {
-            keepProjectRow(store, existing)
             // A rescan can reuse the group, so keep its members' order and append the rest.
             if (group && existing.projectGroupId !== group.id) {
               store.moveProjectToGroup(existing, group.id)
             }
+            keepProjectRow(store, existing)
             importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
             results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
             continue

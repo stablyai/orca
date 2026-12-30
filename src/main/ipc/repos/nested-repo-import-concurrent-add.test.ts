@@ -21,7 +21,7 @@ import {
   holdProjectRow,
   releaseProjectRow,
   runProjectAdd
-} from '../../workspaces/catalog/project-add-claims'
+} from '../../persistence/tracking-repos/project-add-claims'
 import { RuntimeNestedRepoImport } from '../../runtime/repositories/runtime-nested-repo-import'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { registerNestedRepoImportHandler } from './nested-repo-import-handler'

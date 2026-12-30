@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { runProjectAdd } from '../workspaces/catalog/project-add-claims'
+import { runProjectAdd } from '../persistence/tracking-repos/project-add-claims'
 
 // A hung import stops holding up its folder after this long.
 export const NESTED_IMPORT_HOLD_MS = 10 * 60_000

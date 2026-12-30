@@ -20,7 +20,7 @@ import { getRepoName } from '../git/repositories/repository-name'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
-import { keepProjectRow } from '../workspaces/catalog/project-add-claims'
+import { keepProjectRow } from '../persistence/tracking-repos/project-add-claims'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
 
 async function readOriginIdentity(repoPath: string): Promise<GitRemoteIdentity | undefined> {

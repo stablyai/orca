@@ -25,7 +25,7 @@ import {
   NESTED_IMPORT_HOLD_MS,
   runNestedImportInTurn
 } from '../../project-groups/nested-import-queue'
-import { keepProjectRow } from '../../workspaces/catalog/project-add-claims'
+import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { getRepoName } from '../../git/repositories/repository-name'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
@@ -204,11 +204,11 @@ export class RuntimeNestedRepoImport {
         // Re-read after detection: a concurrent add of the same folder can finish meanwhile.
         const existing = findExisting()
         if (existing) {
-          keepProjectRow(store, existing)
           // A rescan can reuse the group, so keep its members' order and append the rest.
           if (group && existing.projectGroupId !== group.id) {
             store.moveProjectToGroup(existing, group.id)
           }
+          keepProjectRow(store, existing)
           importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
           results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
           continue
