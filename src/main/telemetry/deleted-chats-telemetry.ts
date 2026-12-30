@@ -113,6 +113,11 @@ export function reportChatHistoryCleanupRun(run: {
   const claude = agents?.claude ?? EMPTY_AGENT_TOTALS
   const codex = agents?.codex ?? EMPTY_AGENT_TOTALS
   const otherAgents = agents?.otherAgents ?? EMPTY_AGENT_TOTALS
+  const deleted = orcaChats.deleted + claude.deleted + codex.deleted + otherAgents.deleted
+  const failed = orcaChats.failed + claude.failed + codex.failed + otherAgents.failed
+  if (run.outcome === 'completed' && deleted <= 0 && failed <= 0) {
+    return
+  }
   track('chat_history_cleanup_run', {
     trigger: run.trigger,
     outcome: run.outcome,

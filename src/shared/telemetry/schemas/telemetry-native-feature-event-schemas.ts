@@ -114,9 +114,11 @@ export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
       panel: z.enum(['bot', 'group']),
-      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed'])
+      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed']),
+      sample_rate: z.literal(0.05).optional()
     })
     .strict()
+    .refine((v) => v.sample_rate === undefined || v.result === 'shown')
 )
 
 export const telemetryOptedInSchema = lazyZodSchema(() =>
