@@ -437,9 +437,7 @@
       "description": "Get agent alerts even when the app is closed. Delivered through Orca’s push service and Apple or Google."
     },
     "pairConfirm": {
-      "pairingFailed": "Pairing failed: {{error}}",
       "pairButton": "Pair",
-      "connecting": "Connecting…",
       "pairThisComputer": "Pair with this computer?",
       "onlyYourOwn": "Only pair with a computer you trust.",
       "pairNamedServer": "Pair with {{server}}?",
@@ -464,7 +462,8 @@
       "allowCamera": "Allow camera",
       "pointAtCode": "Point at the code in Orca on your computer",
       "scanCode": "Scan code",
-      "downloadCodeScanned": "That’s the download code. Scan the pairing code in Settings → Mobile on your computer."
+      "downloadCodeScanned": "That’s the download code. Scan the pairing code in Settings → Mobile on your computer.",
+      "nothingToPaste": "Nothing to paste. Copy the code first."
     },
     "pair": {
       "missingCode": "Missing pairing code",
@@ -524,7 +523,10 @@
     },
     "pairing": {
       "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
-      "codeExpired": "This code expired or was already used. Show a new one on your computer."
+      "codeExpired": "This code expired or was already used. Show a new one on your computer.",
+      "noAnswer": "Your computer didn’t answer. Make sure it’s awake with Orca open, then try again.",
+      "looking": "Looking for your computer…",
+      "stillTrying": "Still trying. Keep Orca open on your computer."
     }
   },
   "appMove": {
@@ -6124,7 +6126,12 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "Not every file is listed, so conflicts may remain. Check on your computer.",
       "pausedToResolve": "{{operation}} · {{count}} to resolve",
-      "continueOnComputerShort": "Continue on your computer to finish."
+      "continueOnComputerShort": "Continue on your computer to finish.",
+      "fetching": "Fetching…",
+      "pulling": "Pulling…",
+      "pushing": "Pushing…",
+      "syncing": "Syncing…",
+      "switchingTo": "Switching to {{branch}}"
     },
     "staging": {
       "branchChanged": "The branch changed on your computer.",
