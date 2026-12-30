@@ -198,9 +198,24 @@ export class RuntimeMobileNotificationController {
       return
     }
     if (this.presence) {
-      if (recorded.type === 'dismiss' && !this.replay.dismissWhileHeld(recorded)) {
-        this.presence.abort()
-        this.releasePresence(undefined)
+      if (recorded.type === 'dismiss') {
+        if (!this.replay.dismissWhileHeld(recorded)) {
+          this.presence.abort()
+          this.releasePresence(undefined)
+          this.publish(recorded)
+        } else {
+          // Send the dismissal fence without advancing the socket cursor past held alerts.
+          const { notificationId, notificationEpoch, notificationSeq } = recorded
+          this.publish({
+            type: 'dismiss',
+            notificationId,
+            dismissedDelivery: recorded.dismissedDelivery ?? {
+              notificationId,
+              notificationEpoch,
+              notificationSeq
+            }
+          })
+        }
       }
       return
     }
