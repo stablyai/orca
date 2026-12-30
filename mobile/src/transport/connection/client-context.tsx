@@ -31,7 +31,6 @@ import {
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import {
-  forgetHostUserDisconnect,
   isHostUserDisconnected,
   setHostUserDisconnected
 } from '../../host-catalog/host-user-disconnect'
@@ -184,7 +183,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   const forgetHostClient = useCallback(
     (hostId: string) => {
-      forgetHostUserDisconnect(hostId)
+      setHostUserDisconnected(hostId, false)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
       mobileAgentSenderStore.forgetHost(hostId)
     },

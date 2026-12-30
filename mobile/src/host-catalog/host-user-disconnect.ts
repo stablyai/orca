@@ -13,13 +13,12 @@ export const getHostUserDisconnectRevision = (): number => revision
 export const isHostUserDisconnected = (hostId: string): boolean =>
   userDisconnectedByHost.get(hostId) === true
 
-export function applyHostUserDisconnectChoices(hosts: HostProfile[]): HostProfile[] {
+export function applyHostUserDisconnects(hosts: HostProfile[]): HostProfile[] {
   let updatedHosts: HostProfile[] | undefined
   for (const [index, host] of hosts.entries()) {
-    const disconnected = userDisconnectedByHost.get(host.id)
-    if (disconnected !== undefined && disconnected !== (host.userDisconnected === true)) {
+    if (isHostUserDisconnected(host.id) && !host.userDisconnected) {
       updatedHosts ??= hosts.slice()
-      updatedHosts[index] = { ...host, userDisconnected: disconnected || undefined }
+      updatedHosts[index] = { ...host, userDisconnected: true }
     }
   }
   return updatedHosts ?? hosts
@@ -35,8 +34,7 @@ export function seedUserDisconnectedHosts(hosts: readonly StoredHostProfile[]): 
 }
 
 export function setHostUserDisconnected(hostId: string, disconnected: boolean): void {
-  const previous = userDisconnectedByHost.get(hostId)
-  if (previous === disconnected) {
+  if (userDisconnectedByHost.get(hostId) === disconnected) {
     return
   }
   userDisconnectedByHost.set(hostId, disconnected)
@@ -51,13 +49,9 @@ export function setHostUserDisconnected(hostId: string, disconnected: boolean): 
   }).catch(() => {
     // The choice still holds for this session.
   })
-  if ((previous === true) !== disconnected) {
+  // A Connect must not notify: shrinking Home's auto-connect set would close another live computer.
+  if (disconnected) {
     revision += 1
     revisionListeners.notify()
   }
-}
-
-/** Not a Connect: telling lists before they drop the removed computer would close another's connection. */
-export function forgetHostUserDisconnect(hostId: string): void {
-  userDisconnectedByHost.set(hostId, false)
 }

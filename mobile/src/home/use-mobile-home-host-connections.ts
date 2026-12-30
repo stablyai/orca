@@ -21,7 +21,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
 import {
-  applyHostUserDisconnectChoices,
+  applyHostUserDisconnects,
   getHostUserDisconnectRevision,
   subscribeHostUserDisconnectRevision
 } from '../host-catalog/host-user-disconnect'
@@ -89,7 +89,7 @@ export function useMobileHomeHostConnections(
     getHostUserDisconnectRevision
   )
   const effectiveHosts = useMemo(
-    () => recomputeOn([disconnectRevision], () => applyHostUserDisconnectChoices(hosts)),
+    () => recomputeOn([disconnectRevision], () => applyHostUserDisconnects(hosts)),
     [hosts, disconnectRevision]
   )
   // Keep identity stable when stall changes do not alter the admitted auto-connect set.
