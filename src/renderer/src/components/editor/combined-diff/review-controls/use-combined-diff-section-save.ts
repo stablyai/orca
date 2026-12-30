@@ -135,8 +135,15 @@ export function useCombinedDiffSectionSave({
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
         writer.assertCurrent()
         const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)
+        const isAutoSaveBlocked = (): boolean =>
+          trigger === 'autosave' &&
+          (isPhysicalFileHeld(fileKey) ||
+            wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
         const writeResult = await withEditorFileWriteLock(fileKey, async () => {
           writer.assertCurrent()
+          if (isAutoSaveBlocked()) {
+            return null
+          }
           const typed = content
           content =
             (await formatTextOnSave(
@@ -151,6 +158,10 @@ export function useCombinedDiffSectionSave({
               typed,
               writer.assertCurrent
             )) ?? typed
+          // Why before the editor changes: its edit listener would mark the text as typed after the Discard.
+          if (isAutoSaveBlocked()) {
+            return null
+          }
           const shown = editorText()
           if (content !== typed && shown === undefined) {
             const formatted = content
@@ -164,13 +175,6 @@ export function useCombinedDiffSectionSave({
           } else if (content !== typed && modifiedEditor && shown === typed) {
             // Text typed while the formatter ran is newer, so only the text it was given is replaced.
             syncContentUpdate(modifiedEditor, diffModelText(content, diffSectionHasBom(section)))
-          }
-          if (
-            trigger === 'autosave' &&
-            (isPhysicalFileHeld(fileKey) ||
-              wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
-          ) {
-            return null
           }
           return writeEditorSave(
             writer.mutationContext(),

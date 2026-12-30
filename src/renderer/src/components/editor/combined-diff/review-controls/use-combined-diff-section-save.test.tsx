@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
+import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -13,6 +14,7 @@ import {
 } from '@/lib/confirmation/confirmation-dialog-context'
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { useAppStore } from '@/store'
+import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
@@ -374,6 +376,65 @@ it.each([
   } finally {
     detachController()
     turnOffAutoSave()
+  }
+})
+
+// Race: formatted text put into the editor after a Discard counted as typed after it, so a later auto save could write it back.
+it('leaves the editor and the file alone when Discard runs while the formatter does', async () => {
+  stubCanvasMeasureText()
+  const model = monaco.editor.createModel('typed, not saved\n', 'plaintext')
+  const editor = monaco.editor.create(document.createElement('div'), { model })
+  const turnOffAutoSave = turnOnAutoSave()
+  useAppStore.setState({
+    settings: { ...useAppStore.getState().settings!, editorFormatOnSave: true },
+    worktreesByRepo: {
+      repo: [makeWorktree({ id: file.worktreeId, repoId: 'repo', hostId: 'local' })]
+    }
+  })
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  let finishFormat = (_response: unknown): void => {}
+  const formatText = vi.fn(() => new Promise((resolve) => (finishFormat = resolve)))
+  // The editor needs the real window, which the disk stub replaces.
+  vi.unstubAllGlobals()
+  vi.stubGlobal('api', { fs: { writeFile: disk.writeFile }, runtime: { call: formatText } })
+  const detachController = attachEditorAutosaveController(useAppStore)
+  try {
+    const { result } = renderSectionSave(() => {})
+    const typedAtGitDiscardCount = currentGitDiscardCount()
+    result.current.modifiedEditorsRef.current.set(0, editor)
+    model.onDidChangeContent(() =>
+      result.current.setSections((prev) =>
+        prev.map((s) => ({
+          ...s,
+          modifiedContent: model.getValue(),
+          typedAtGitDiscardCount: currentGitDiscardCount()
+        }))
+      )
+    )
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(formatText).toHaveBeenCalledOnce()
+
+    const discard = runGitPathMutationWithEditorsHeld(
+      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget: { kind: 'local' } },
+      ['edited.ts'],
+      async () => disk.files.set('/repo/edited.ts', 'on disk\n')
+    )
+    await act(async () => {
+      finishFormat({ id: '1', ok: true, result: { kind: 'formatted', text: 'formatted\n' } })
+      await discard
+    })
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+
+    expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+    expect(model.getValue()).toBe('typed, not saved\n')
+    expect(result.current.sections).toMatchObject([
+      { modifiedContent: 'typed, not saved\n', typedAtGitDiscardCount }
+    ])
+  } finally {
+    detachController()
+    turnOffAutoSave()
+    editor.dispose()
+    model.dispose()
   }
 })
 
