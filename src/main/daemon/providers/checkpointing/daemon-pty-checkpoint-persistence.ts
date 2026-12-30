@@ -1,5 +1,8 @@
 import { retryWindowsFileOperationAsync } from '#shared/file-write/windows-retry-file-operations'
-import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
+import {
+  buildDurableCheckpointSnapshot,
+  foldDurableHistorySnapshot
+} from './daemon-durable-history-snapshot'
 import {
   foldOnSleptScreen,
   sleptScreenAfter,
@@ -244,12 +247,23 @@ export class DaemonPtyCheckpointPersistence {
       {
         sessionId,
         includeSnapshot: true,
-        teardownSnapshot: opts.teardown
+        teardownSnapshot: opts.teardown,
+        overflowTail: true
       }
     )
     if (take?.snapshot && this.parts.historyManager) {
       // Missing drainedRecords on older daemons cannot mean empty: snapshotting still drained their queue.
       // Teardown records repeat held bytes already emitted; use drainedRecords to avoid replaying them twice.
+      const live = take.overflowTail
+        ? await buildDurableCheckpointSnapshot({
+            sessionId,
+            liveSnapshot: take.snapshot,
+            restoreInfo: { ...take.overflowTail.base, cwd: take.overflowTail.base.cwd ?? '' },
+            pendingRecords: take.overflowTail.records,
+            isFirstTake: false,
+            resizeModel: this.parts.historyManager.hostingResizeModel()
+          })
+        : take.snapshot
       const held =
         this.parts.needs.sleptScreens.get(sessionId) ??
         (wasUnsaved
@@ -262,11 +276,11 @@ export class DaemonPtyCheckpointPersistence {
       try {
         durable =
           held || this.parts.historyManager.keepsDamagedFiles(sessionId)
-            ? await this.foldHeldScreen(sessionId, held, { ...take, snapshot: take.snapshot })
+            ? await this.foldHeldScreen(sessionId, held, { ...take, snapshot: live })
             : take.drainedRecords === undefined ||
                 opts.forceLiveSnapshot === true ||
                 take.overflowed
-              ? take.snapshot
+              ? live
               : await this.buildDurableHistorySnapshot(
                   sessionId,
                   take.snapshot,
@@ -313,8 +327,8 @@ export class DaemonPtyCheckpointPersistence {
         pendingOutputSeq: take.seq
       })
       if (checkpoint === 'not-written') {
-        // Otherwise only the live screen was refused, which the next save joins to the files.
-        if (durable !== take.snapshot) {
+        // Without the files' rows in it, the next save has to join the files and the live screen.
+        if (!held && !take.overflowed && durable !== live) {
           this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(durable, take.seq))
         }
         this.parts.needs.full.add(sessionId)

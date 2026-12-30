@@ -51,7 +51,6 @@ export class TelegramRouter {
       getBot: (botId: string) => Bot | null
       /** A bot connected by token has no owner yet: true when this DM's text is its pair code. */
       claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
-      onChatMigrated?: (oldId: string, newId: string) => void
       now?: () => number
       onUnaskedMessage?: (heard: TelegramUnaskedMessage) => Promise<void>
       /** Asked before a message is recorded: whether it answered a question, so it goes no further. */
@@ -118,11 +117,9 @@ export class TelegramRouter {
     const oldId = msg.migrate_from_chat_id ?? msg.chat.id
     const newId = msg.migrate_to_chat_id ?? msg.chat.id
     if (oldId !== newId) {
-      const moved = await this.deps.stateStore.migrateChat(botId, oldId, newId)
-      if (moved) {
+      if (await this.deps.stateStore.migrateChat(botId, oldId, newId)) {
         this.deps.recentContext.migrateChat(botId, oldId, newId)
       }
-      moved?.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
       return IGNORE
     }
     const author = await this.senderToHear(botRef, bot, msg, now)
