@@ -110,11 +110,15 @@ async function turnText(
         orchestration: {
           getOrchestrationDb: () => db,
           getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
         }
-      },
-      listAutomationRuns: () => [],
-      showAutomation: () => {
-        throw new Error('none')
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }),

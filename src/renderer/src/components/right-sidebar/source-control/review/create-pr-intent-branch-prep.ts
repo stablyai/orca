@@ -1,6 +1,6 @@
-import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
-import { isBehindOnlyUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import {
@@ -197,8 +197,8 @@ export async function runCreatePrIntentBranchPrep({
   }
   if (!committed) {
     // Failed hooks may rewrite tracked files; restage their outputs so Create PR retries retain those changes.
-    if ((await refreshIntentSnapshot()) && !member) {
-      await stageLatestIntentPaths()
+    if ((await refreshIntentSnapshot('commit-failed')) && !member) {
+      await stageLatestIntentPaths('commit-failed')
     }
     if (abortIfStale()) {
       return false

@@ -102,7 +102,7 @@ export function usePairedServerRig() {
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
       undefined
     )
-    vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+    vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
     runtime.parts.crew.setOrchestrationDb(db)
     return {
       db,

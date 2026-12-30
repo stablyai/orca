@@ -32,12 +32,7 @@ const GLIBC_MINORS = [
   '41',
   '42'
 ] as const
-export const SSH_RUNTIME_GLIBC_MINOR_VALUES = [
-  'none',
-  'below_17',
-  ...GLIBC_MINORS,
-  'above_42'
-] as const
+const SSH_RUNTIME_GLIBC_MINOR_VALUES = ['none', 'below_17', ...GLIBC_MINORS, 'above_42'] as const
 
 const HOST_NODE_MAJORS = [
   '18',
@@ -56,7 +51,7 @@ const HOST_NODE_MAJORS = [
 ] as const
 export const SSH_RUNTIME_HOST_NODE_MAJOR_VALUES = [...HOST_NODE_MAJORS, 'above_30'] as const
 
-export const SSH_RUNTIME_REFUSAL_VALUES = [
+const SSH_RUNTIME_REFUSAL_VALUES = [
   'none',
   'noexec',
   'missing_lib',
@@ -74,7 +69,7 @@ export const SSH_RUNTIME_REFUSAL_VALUES = [
 
 export const SSH_RUNTIME_DURATION_BUCKETS = ['lt_5s', '5s_15s', '15s_60s', 'gte_60s'] as const
 
-export const SSH_RUNTIME_OUTCOME_VALUES = ['resolved', 'unverifiable', 'failed'] as const
+const SSH_RUNTIME_OUTCOME_VALUES = ['resolved', 'unverifiable', 'failed'] as const
 
 export const sshRemoteRuntimeResolvedSchema = lazyZodSchema(() =>
   z

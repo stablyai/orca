@@ -1,5 +1,6 @@
 import { TEAMS_ID_PATTERN } from '../connector-bot-teams-contract'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
+import { PLUGIN_TAG, pluginTagId } from './plugin-chat-tags'
 import { adjacentSlackText, slackTokenSegment, type SlackPeople } from './slack-message-markup'
 import { TEAMS_TAG } from './teams-tags'
 
@@ -15,7 +16,10 @@ const MENTION_TOKEN = new RegExp(`<(${SLACK_BODY})>`, 'g')
 const TEAMS_TOKEN = new RegExp(`<(${TEAMS_TAG})>`, 'g')
 const EITHER_TOKEN = new RegExp(`<(${SLACK_BODY}|${TEAMS_TAG})>`, 'g')
 // The apps whose bots write `<@id>`.
-const TAGGED_SOURCES = new Set<string>(['slack', 'lark', 'discord'])
+const TAGGED_SOURCES = new Set<string>(['slack', 'lark', 'discord', 'plugin'])
+// A plugin's people are kept as `person:…`, and such a chat has no signs but the plugin's own.
+const tokenIn = (people: SlackPeople | null): RegExp =>
+  people?.keys().next().value?.startsWith('person:') ? PLUGIN_TAG : MENTION_TOKEN
 const LEADING_TOKEN = new RegExp(`^${MENTION_TOKEN.source}`)
 // Raw HTML keeps a label's entities; decoded, these are characters a label never holds.
 const ENCODED_BRACKET = /&(?:lt|gt);/
@@ -29,12 +33,15 @@ const NOBODY: SlackPeople = new Map()
 
 type AskedMessage = { asker?: Pick<ConnectorMessageAsker, 'source' | 'userId' | 'name'> }
 
+const taggedId = ({ source, userId }: Pick<ConnectorMessageAsker, 'source' | 'userId'>): string =>
+  source === 'plugin' ? `person:${pluginTagId(userId)}` : userId
+
 /** The people a chat knows, name by user id, by how their tags are written: Teams' ids apart from
  *  Slack's and the like. Null for a kind nobody in the chat asked through, whose tags stay as written. */
 export type ChatPeople = { slack: SlackPeople | null; teams: SlackPeople | null }
 
 /** The people a chat knows, as read from its messages so far. */
-export type SlackPeopleScan = {
+type SlackPeopleScan = {
   first: AskedMessage | undefined
   scanned: number
   people: ChatPeople | null
@@ -57,7 +64,7 @@ function namesAfter(known: SlackPeople | null) {
 /** The people a chat knows: the askers on its messages; null when none. Given the scan of an
  *  earlier array of the same chat, reads only messages added since (and the last, which may still be
  *  growing), and keeps the same people while no one new appears. */
-export function scanSlackPeople(
+function scanSlackPeople(
   messages: readonly AskedMessage[],
   previous: SlackPeopleScan | null = null
 ): SlackPeopleScan {
@@ -71,7 +78,7 @@ export function scanSlackPeople(
     const asker = messages[i]!.asker
     fromTeams ||= asker?.source === 'teams'
     if (asker?.name && TAGGED_SOURCES.has(asker.source)) {
-      inSlack.add(asker.userId, asker.name)
+      inSlack.add(taggedId(asker), asker.name)
     } else if (asker?.name && asker.source === 'teams') {
       inTeams.add(asker.userId, asker.name)
     }
@@ -106,7 +113,7 @@ function appendTokenNodes(
   mention: (text: string) => MarkdownNode,
   nodes: MarkdownNode[]
 ): void {
-  const tokens = people.teams ? (people.slack ? EITHER_TOKEN : TEAMS_TOKEN) : MENTION_TOKEN
+  const tokens = people.teams ? (people.slack ? EITHER_TOKEN : TEAMS_TOKEN) : tokenIn(people.slack)
   let last = 0
   for (const match of value.matchAll(tokens)) {
     if (match.index > last) {

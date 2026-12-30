@@ -1,6 +1,0 @@
-/* Inside a rounded clip, a looping sweep can be alone in its surface, which then resizes along and keeps the page
-   drawing. A layer for what it sweeps across holds the surface still. */
-:root[data-animation-offload]
-  :is(.palette-skeleton-bar, [data-composer-field-skeleton-bar], .indeterminate-progress-track) {
-  will-change: transform;
-}

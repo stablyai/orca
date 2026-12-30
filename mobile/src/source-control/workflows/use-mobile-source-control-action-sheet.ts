@@ -19,6 +19,7 @@ export function useMobileSourceControlActionSheet(
   const t = useMobileTranslation()
   const {
     primaryActionArgs,
+    folderProject,
     status,
     rebaseBaseRef,
     upstreamKnown,
@@ -44,6 +45,7 @@ export function useMobileSourceControlActionSheet(
       buildMobileSourceControlActions(
         {
           decision: buildMobileSourceControlDecisionInputs({ ...primaryActionArgs, review }),
+          folderProject,
           conflictOperation: status?.conflictOperation,
           // Desktop rebases onto the effective base, not an upstream compare base.
           rebaseBaseRef,
@@ -102,6 +104,7 @@ export function useMobileSourceControlActionSheet(
     [
       busyAction,
       createPr,
+      folderProject,
       openBranchPicker,
       openHistory,
       primaryActionArgs,

@@ -176,6 +176,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
+        const answering = session.options.answering
+        if (
+          fresh &&
+          answering &&
+          (answering.model !== session.options.settledSelection?.model ||
+            (prepared.confirmedModel && answering.input !== prepared.confirmedModel))
+        ) {
+          reportAcpModelOptionSwitch(session, this.deps.onEvent)
+        }
         const launchModel = session.options.concreteModelId() ?? prepared.confirmedModel
         session.turns.dispatch(
           {
@@ -289,6 +298,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
+
+  usageLimitWork = (id: string) => {
+    const session = this.session(id)
+    return session?.spec.agent === 'antigravity' && !session.ended
+      ? session.lane?.translator.usageLimitWork(this.now())
+      : undefined
+  }
 
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.children.sessions.get(id)?.resetReads?.get(turnItemId)?.ready

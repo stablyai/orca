@@ -1,4 +1,3 @@
-import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { StaleWorktreeBase } from './base-refs/stale-worktree-base'
 import type { WorktreeCatalogVersion } from './catalog/catalog-version'
 import type { ExecutionHostId } from '../execution-host/execution-host'
@@ -116,8 +115,6 @@ export type CreateWorktreeArgs = {
    * create-exact makes only the unsuffixed new branch, or refuses before creating anything. */
   branchIntent?: 'open-existing' | 'open-existing-v2' | 'create-new' | 'create-exact'
   setupDecision?: SetupDecision
-  /** Whether the agent waits for setup in this workspace; absent uses the project's saved choice. */
-  setupAgentStartupPolicy?: SetupAgentStartupPolicy
   /** SHA-256 of the setup trust content the user approved; hosts run shared setup only if the created worktree's matches. Older clients omit it. */
   approvedSetupHash?: string
   /** Earlier approvals for the repo that also match; see ApprovedSetupHashes. */
@@ -256,6 +253,12 @@ export type WorktreeBranchDeleteOutcome =
   | 'not-found'
   | 'detached'
 
+export type WorktreeBranchRecovery = {
+  branchName: string
+  head: string
+  status: 'restored' | 'missing' | 'unconfirmed'
+}
+
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
@@ -263,12 +266,15 @@ export type RemoveWorktreeResult = {
   branchDeleted?: boolean
   /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
   branchDeleteOutcome?: WorktreeBranchDeleteOutcome
+  /** The deleted tip after Git attempted to restore it. Never a force-delete target. */
+  branchRecovery?: WorktreeBranchRecovery
   preservedBranch?: PreservedWorktreeBranch
   /** Only hosts that enforce a runtime-qualified branch selector return this. */
   preservedBranchRuntimeId?: string
   /** The host saved no fork remote to prune on retry. Older hosts omit this. */
   preservedBranchRefOnly?: true
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
+  nestedBranchRecoveries?: (WorktreeBranchRecovery & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
   /** Present when a configured archive script ran and succeeded before deletion. */
@@ -315,3 +321,8 @@ export function keptCheckoutCertainty(
 export type ForceDeleteWorktreeBranchResult = {
   deleted: true
 }
+
+/** Electron strips error data. A caller that understands recovery can request the refusal as a reply. */
+export type ForceDeleteWorktreeBranchReply =
+  | ForceDeleteWorktreeBranchResult
+  | { branchRecovery: WorktreeBranchRecovery['status']; message: string }

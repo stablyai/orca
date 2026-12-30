@@ -25,6 +25,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '@/store/index'
 import {
   useAppStoreFields,
@@ -131,6 +132,10 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const showAutomaticAccountSwitching = useAppStoreKey(
+    'runtimeEnvironments',
+    (fieldValue) => !wslHostDistroForTarget(pickedHost ?? runtimeTarget, fieldValue)
+  )
   const browserHost = useAppStoreKey('browserSessionHostIdOverride')
   // A removed host falls back to the default even before Browser settings mounts.
   const checkOverride =
@@ -224,6 +229,7 @@ export function useSettingsNavigationMetadata(
               defaultWorktreeHostAvailable,
               promptCacheTimerEnabled,
               showZcodeCliSetup,
+              showAutomaticAccountSwitching,
               showLocalNotifications,
               showLocalBrowserSettings,
               showUpdateDelay,
@@ -268,6 +274,7 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showAutomaticAccountSwitching,
       showLocalNotifications,
       showLocalBrowserSettings,
       showUpdateDelay,

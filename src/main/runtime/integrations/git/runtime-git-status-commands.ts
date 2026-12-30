@@ -69,14 +69,15 @@ export class RuntimeGitStatusCommands {
     // Git would report an enclosing repo's changes, with ../ paths, for a folder project inside it;
     // answer as Git does for a plain folder so clients keep skipping repository-only reads.
     // The repo row may be another host's fallback; only this host's folder row proves the target is a folder.
-    if (
-      target.repo &&
-      isFolderRepo(target.repo) &&
-      getRepoExecutionHostId(target.repo) === target.executionHostId
-    ) {
+    const repo =
+      target.repo && getRepoExecutionHostId(target.repo) === target.executionHostId
+        ? target.repo
+        : undefined
+    if (repo && isFolderRepo(repo)) {
       return {
         entries: [],
         conflictOperation: 'unknown',
+        folderProject: true,
         readError: FOLDER_PROJECT_STATUS_READ_ERROR
       }
     }
@@ -88,14 +89,17 @@ export class RuntimeGitStatusCommands {
       Object.keys(statusOptions).length > 0
         ? provider.getStatus(target.worktree.path, statusOptions)
         : provider.getStatus(target.worktree.path)
-    if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
-      return read()
-    }
     // A client's poll must not boot a stopped distro, as the desktop IPC twin refuses it.
-    return guardWslUncPathAccess(target.worktree.path, read, {
-      wake: wakeWslDistro === true,
-      wslDistro: localGitOptionsForTarget(target).wslDistro
-    })
+    const status =
+      target.executionHostId !== LOCAL_EXECUTION_HOST_ID
+        ? await read()
+        : await guardWslUncPathAccess(target.worktree.path, read, {
+            wake: wakeWslDistro === true,
+            wslDistro: localGitOptionsForTarget(target).wslDistro
+          })
+    return repo && status.readError === FOLDER_PROJECT_STATUS_READ_ERROR
+      ? { ...status, folderProject: false }
+      : status
   }
 
   /**

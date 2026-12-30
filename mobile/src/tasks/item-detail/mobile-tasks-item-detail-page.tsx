@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
+import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './tasks-github-update-notice'
 import type { ScrollViewInstance } from 'react-native'
 import { ScrollView, Text, View } from 'react-native'
 import {
@@ -36,10 +36,12 @@ import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
 import { taskStatusLabel } from './mobile-tasks-item-mapping'
+import { taskItemResultKey } from './github-task-identity'
 import { useTaskAge } from './use-task-age'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
@@ -113,7 +115,7 @@ export function MobileTasksItemDetailPage({
   const main = (
     <View style={styles.fill}>
       <DetailNavBar model={model} item={item} copyKey={copyKey} onBack={onBack} />
-      <PageError model={model} />
+      <PageError model={model} item={item} />
       <ScrollView
         ref={scroll}
         style={[styles.fill, keyboard > 0 && { marginBottom: keyboard }]}
@@ -122,7 +124,9 @@ export function MobileTasksItemDetailPage({
         automaticallyAdjustKeyboardInsets
       >
         <DetailHeading item={item} />
-        <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        <GitHubReferenceLinks url={item.source.url}>
+          <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        </GitHubReferenceLinks>
       </ScrollView>
       {keyboard > 0 ? null : (
         <StartWorkspaceBar
@@ -160,7 +164,7 @@ export function MobileTasksItemDetailPage({
           }
           subtitle={navTitle(item)}
         />
-        <PageError model={model} />
+        <PageError model={model} item={item} />
         <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
           {pager.page === 'checks' ? (
             <ChecksList model={model} />
@@ -228,8 +232,8 @@ function DetailNavBar({
               icon: Copy,
               onPress: () =>
                 item.provider === 'github'
-                  ? void model.copyTaskLink(copyKey, item.source.url)
-                  : void model.copyTextToClipboard(copyKey, item.source.url)
+                  ? void model.copyTaskLink(copyKey, item.source.url, item)
+                  : void model.copyTextToClipboard(copyKey, item.source.url, item)
             },
             {
               label: taskExternalOpenLabel(item, t),
@@ -254,14 +258,18 @@ function DetailNavBar({
 }
 
 // The list's banner is under this page; what this page's actions report shows here.
-function PageError({ model }: { model: ConnectionPresentationModel }) {
+function PageError(props: { model: ConnectionPresentationModel; item: ActionableTaskItem }) {
+  const { model, item } = props
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  return isTasksGitHubUpdateRefusal(model.error) ? (
-    <TasksGitHubUpdateNotice message={model.error} model={model} />
-  ) : model.error ? (
+  const key = taskItemResultKey(item)
+  const failure = model.itemFailures.find((candidate) => candidate.key === key)
+  const error = failure ? failure.text : model.error
+  return isTasksGitHubUpdateRefusal(error) ? (
+    <TasksGitHubUpdateNotice message={error} model={model} />
+  ) : failure || error ? (
     <View style={legacyStyles.errorBanner}>
-      <Text style={legacyStyles.errorText}>{describeLoadError(model.error, t).message}</Text>
+      <Text style={legacyStyles.errorText}>{describeLoadError(error, t).message}</Text>
     </View>
   ) : null
 }

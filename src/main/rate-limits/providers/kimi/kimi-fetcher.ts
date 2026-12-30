@@ -1,8 +1,8 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { readFile } from 'node:fs/promises'
 import { join, win32 as pathWin32 } from 'node:path'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
@@ -169,9 +169,8 @@ export async function fetchKimiRateLimits(options?: {
   }
   const authProvenance = `${home.runtime}:${home.wslDistro ?? ''}`
   if (home.path === null) {
-    return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`, {
-      authProvenance
-    })
+    const unavailable = `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`
+    return result('error', home.stoppedReason ?? unavailable, { authProvenance })
   }
   const readResult = await readCredentials(home.path, signal)
   if (signal?.aborted) {
@@ -198,7 +197,7 @@ export async function fetchKimiRateLimits(options?: {
 
   try {
     const requestSignal = abortSignalWithTimeout(signal, API_TIMEOUT_MS)
-    const res = await getMainHttpClient().fetch(readResult.usageUrl, {
+    const res = await getRateLimitHttpClient().fetch(readResult.usageUrl, {
       // Match CLI fetchManagedUsage headers; this token-authenticated endpoint needs no custom User-Agent.
       headers: { Authorization: `Bearer ${creds.access_token}`, Accept: 'application/json' },
       signal: requestSignal

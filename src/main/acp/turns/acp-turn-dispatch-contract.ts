@@ -32,6 +32,9 @@ export type AcpTurnSend = {
   /** Confirmed concrete model running on the live session when this turn starts. */
   launchModel?: string
   adopted?: true
+  /** The applied OMP selection, as sent and as resolved by the agent. */
+  promptSelection?: () => AcpTurnSend['answeringFor']
+  answeringFor?: { input: string; original: string }
   commandSelection?: (
     options: SessionConfigOption[]
   ) => StructuredAgentSessionOptionsReportedEvent['commandSelection']

@@ -22,7 +22,8 @@ export const storedConnectorAsker = lazyZodSchema(() =>
     noAccess: z.array(z.object({ name: text, text: z.string() })).optional(),
     via: z.object({ userId: z.string(), name: z.string() }).optional(),
     app: z.literal(true).optional(),
-    viaAccount: text
+    viaAccount: text,
+    appName: text
   })
 )
 
@@ -180,6 +181,20 @@ export const storedWaitEnded = {
   ending: lazyZodSchema(() => z.object({ kind: z.string(), at: z.number(), actor: text }))
 }
 
+const createStoredAsker = () =>
+  z.object({
+    kind: z.string(),
+    source: text,
+    userId: text,
+    name: text,
+    workspaceId: z.string().nullable().optional(),
+    role: z.string().nullable().optional(),
+    placeKind: text,
+    viaAccount: text,
+    relayed: z.literal(true).optional(),
+    asked: z.literal(true).optional()
+  })
+
 /** What a run's message or its Couldn't start card keeps: the run as delivered. */
 export const storedAutomationRun = lazyZodSchema(() =>
   z.object({
@@ -213,26 +228,16 @@ export const storedAutomationRun = lazyZodSchema(() =>
       })
       .optional(),
     instructionsLength: z.number(),
-    home: text
+    home: text,
+    isFor: createStoredAsker()
+      .extend({ notOwner: z.literal(true).optional() })
+      .optional()
   })
 )
 
 export const storedAutomationRunNotStarted = {
   run: storedAutomationRun,
-  actsFor: lazyZodSchema(() =>
-    z.array(
-      z.object({
-        kind: z.string(),
-        source: text,
-        userId: text,
-        name: text,
-        workspaceId: z.string().nullable().optional(),
-        role: z.string().nullable().optional(),
-        placeKind: text,
-        viaAccount: text
-      })
-    )
-  ),
+  actsFor: lazyZodSchema(() => z.array(createStoredAsker())),
   error: lazyZodSchema(() => z.string()),
   refusal: lazyZodSchema(() => storedRefusalReference.optional()),
   text: lazyZodSchema(() => z.string()),

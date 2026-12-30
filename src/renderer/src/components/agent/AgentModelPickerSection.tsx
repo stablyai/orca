@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { AgentModelJump } from './use-agent-model-rail'
 
 export type AgentModelPickerRow = {
   key: string
@@ -20,6 +21,8 @@ export type AgentModelPickerRow = {
   toggles?: 'open' | 'closed'
   /** The agent this row starts, and what the row chooses for it; `null` drops any choice. */
   setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices | null }
+  /** What the card says for a bot, whose own settings hold its model. */
+  bot?: AgentPickerChoice['bot']
   onSelect: (close: boolean) => void
 }
 
@@ -29,18 +32,30 @@ export type AgentModelPickerSectionContent = {
   rows: AgentModelPickerRow[]
   /** Its models are still loading: rows of the real height hold their place. */
   loading?: boolean
+  /** Keeps the 4-row pending slot height after settling so lower groups do not shift. */
+  reservedHeight?: boolean
+  /** Folds the group again, once opened past its first rows. */
+  onFold?: () => void
+  /** Its places on the rail: itself, or each of its agents. */
+  jumps?: AgentModelJump[]
 }
 
 const SKELETON_WIDTHS = ['46%', '58%', '40%', '52%']
+export const PENDING_GROUP_ROWS = SKELETON_WIDTHS.length
 
-/** Holds a group's place at its real row height while its models load; no animation. */
-export function AgentModelPickerSkeleton(): React.JSX.Element {
+function SkeletonRows({
+  count = SKELETON_WIDTHS.length,
+  rowClassName = 'px-3'
+}: {
+  count?: number
+  rowClassName?: string
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <div role="status">
       <span className="sr-only">{t('agentPicker.catalogLoading', 'Loading models…')}</span>
-      {SKELETON_WIDTHS.map((width) => (
-        <div key={width} aria-hidden className="flex h-8 items-center gap-2 px-3">
+      {SKELETON_WIDTHS.slice(0, count).map((width) => (
+        <div key={width} aria-hidden className={cn('flex h-8 items-center gap-2', rowClassName)}>
           <div className="palette-skeleton-static size-4 rounded-[4px]" />
           <div className="palette-skeleton-static h-2.5 rounded-[4px]" style={{ width }} />
         </div>
@@ -49,13 +64,19 @@ export function AgentModelPickerSkeleton(): React.JSX.Element {
   )
 }
 
+/** Holds a group's place at its real row height while its models load; no animation. */
+export function AgentModelPickerSkeleton(): React.JSX.Element {
+  return <SkeletonRows />
+}
+
 /** One group of the list, headed by what its rows have in common. */
 export function AgentModelPickerSection({
   section,
   shownKey,
   shownRef,
   disabled,
-  onSelect
+  onSelect,
+  onFold
 }: {
   section: AgentModelPickerSectionContent
   /** The row whose setup is open, which anchors it. */
@@ -63,24 +84,42 @@ export function AgentModelPickerSection({
   shownRef: Ref<HTMLDivElement>
   disabled?: boolean
   onSelect: (row: AgentModelPickerRow) => void
+  onFold: (section: AgentModelPickerSectionContent) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const skeletonCount = section.loading ? Math.max(0, PENDING_GROUP_ROWS - section.rows.length) : 0
   return (
-    <div role="group" aria-label={section.title}>
+    <div role="group" aria-label={section.title} data-jump={section.key}>
       {section.title ? (
-        <div className="flex h-7 items-end px-3 pb-1 text-xs font-medium text-muted-foreground">
-          {section.title}
+        <div
+          data-section-heading=""
+          className="sticky top-0 z-10 flex h-7 items-end justify-between gap-2 bg-popover pr-1.5 pb-1 pl-3.5 text-xs font-medium text-muted-foreground"
+        >
+          <span className="min-w-0 truncate">{section.title}</span>
+          {section.onFold ? (
+            <button
+              type="button"
+              className="shrink-0 cursor-pointer rounded-sm px-1 font-normal outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              onClick={() => onFold(section)}
+            >
+              {t('agentPicker.showFewer', 'Show fewer')}
+            </button>
+          ) : null}
         </div>
       ) : null}
-      <CommandGroup>
+      <CommandGroup
+        variant="lane"
+        className={section.reservedHeight ? 'min-h-[8.5rem]' : undefined}
+      >
         {section.rows.map((row) => (
           <CommandItem
             key={row.key}
             ref={row.key === shownKey ? shownRef : undefined}
             value={row.key}
             selection="palette"
-            density="search"
+            density="lane"
             disabled={disabled || row.disabled}
+            data-jump={row.key}
             data-current={row.current}
             aria-current={row.current || undefined}
             aria-expanded={row.toggles && row.toggles === 'open'}
@@ -131,8 +170,8 @@ export function AgentModelPickerSection({
             </span>
           </CommandItem>
         ))}
+        {skeletonCount > 0 ? <SkeletonRows count={skeletonCount} rowClassName="px-1.5" /> : null}
       </CommandGroup>
-      {section.loading ? <AgentModelPickerSkeleton /> : null}
     </div>
   )
 }

@@ -29,7 +29,8 @@ export function botGroupCompactCommand(
     return null
   }
   const instructions = agentSessionCompactCommandArgument(text.slice(at))
-  if (instructions === null || INDENTED_CODE.test(text.slice(0, at + 1))) {
+  // Send trims the post. Only indentation after an address can put the command in code.
+  if (instructions === null || INDENTED_CODE.test(text.slice(0, at + 1).trimStart())) {
     return null
   }
   return { at, command: { name: 'compact', ...(instructions ? { instructions } : {}) } }

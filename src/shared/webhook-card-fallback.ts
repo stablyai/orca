@@ -1,7 +1,7 @@
 // What shows in place of the webhook card where it can't render: a connector thread, or the phone in v1.
 // It says where the URL is, never the URL or key.
 
-export type WebhookCardNames = { automationName: string; botName: string }
+type WebhookCardNames = { automationName: string; botName: string }
 
 /** The host's text for a hook, with its names; without them (the phone), the same steps unnamed. */
 export function webhookCardFallbackText(names: WebhookCardNames | null): string {

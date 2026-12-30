@@ -1,4 +1,5 @@
 // The card and the Webhooks row read and change hooks only through the bot's execution host.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -37,17 +38,38 @@ export function setWebhookHostTransportForTests(next: Transport | null): void {
   transport = next ?? runtimeTransport
 }
 
-export type WebhookErrorCode = (typeof WEBHOOK_ERROR_CODES)[number] | 'failed'
+/** `webhook_gone_or_not_shared`: a teammate's host answers both alike, so neither is claimed. */
+export type WebhookErrorCode =
+  | (typeof WEBHOOK_ERROR_CODES)[number]
+  | 'webhook_gone_or_not_shared'
+  | 'failed'
 
 /** Why a webhooks.* call failed, in the host's codes; a host without the methods needs an update. */
 export function webhookErrorCode(error: unknown): WebhookErrorCode {
+  if (isMethodMissing(error, HOSTS_BEFORE.v1_4_265)) {
+    return 'host_needs_update'
+  }
   if (!(error instanceof RuntimeRpcCallError)) {
     return 'failed'
   }
-  if (error.code === 'method_not_found') {
-    return 'host_needs_update'
+  // Only the host's teammate guard refuses with this code.
+  if (error.code === 'not_found') {
+    return 'webhook_gone_or_not_shared'
   }
-  return WEBHOOK_ERROR_CODES.find((code) => code === error.code) ?? 'failed'
+  // The host sends its code as the message of a runtime_error.
+  return (
+    WEBHOOK_ERROR_CODES.find((code) => code === error.code || code === error.message) ?? 'failed'
+  )
+}
+
+/** Whether the host or cloud lacks webhooks. Only the reply's own code says so: a failed cloud
+ *  request sends `webhooks_unavailable` as a message, and the next one may succeed. */
+export function webhooksUnsupported(error: unknown): boolean {
+  return (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_265) ||
+    (error instanceof RuntimeRpcCallError &&
+      (error.code === 'host_needs_update' || error.code === 'webhooks_unavailable'))
+  )
 }
 
 /** One id per owner click, so a retried rotate or secret change isn't applied twice. */

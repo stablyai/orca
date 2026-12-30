@@ -14,7 +14,7 @@ export function botShareCreateDeps(
     botsRoot: () => botsRootFolder(),
     reviewed: async (reviewId) => (await runtime.parts.bots.botShares()).reviewed(reviewId),
     createPausedSchedule: async (bot, schedule) => {
-      await runtime.createAutomation(
+      await runtime.parts.commands.automations.create(
         {
           name: schedule.name,
           prompt: schedule.prompt,

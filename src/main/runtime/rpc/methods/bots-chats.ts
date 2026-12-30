@@ -15,12 +15,13 @@ import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { readBotChats } from './bots/chats/chat-list'
+import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotChats,
   handler: async (params, context) => {
     const { runtime } = context

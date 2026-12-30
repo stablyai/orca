@@ -8,6 +8,7 @@ import {
   type HostedRemote
 } from './hosted-remote-url'
 import { getRemoteFileTarget } from './repo-remote-file-target'
+import type { WebRemoteOptions } from './self-hosted-remote'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
   getDefaultBaseRefAsync,
@@ -173,7 +174,7 @@ export async function getRemoteFileUrl(
   relativePath: string,
   line: number,
   endLine?: number,
-  options: LocalGitExecOptions = {}
+  options: WebRemoteOptions = {}
 ): Promise<string | null> {
   const { repoPath, filePath } = await resolveFileRepository(worktreePath, relativePath, options)
   const target = await getRemoteFileTarget(repoPath, options)
@@ -202,7 +203,11 @@ async function originOpensEveryCommit(repoPath: string, origin: HostedRemote): P
   )
 }
 
-export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
+export async function getRemoteCommitUrl(
+  repoPath: string,
+  sha: string,
+  options: WebRemoteOptions = {}
+): Promise<string | null> {
   const originUrl = await getRemoteUrl(repoPath)
   const origin =
     originUrl === null
@@ -213,6 +218,6 @@ export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise
   }
   // A fork's origin can lag the remote that actually published this commit.
   const timeoutMs = origin ? COMMIT_REMOTE_LOOKUP_TIMEOUT_MS : undefined
-  const published = await getRemoteFileTarget(repoPath, {}, sha, timeoutMs)
+  const published = await getRemoteFileTarget(repoPath, options, sha, timeoutMs)
   return buildHostedRemoteCommitUrl(published?.remote ?? origin, sha)
 }

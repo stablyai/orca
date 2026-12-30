@@ -17,6 +17,7 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionObservedWork } from '../../native-chat/agent-session-wire/observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import type { RuntimeAutomationCommands } from '../../runtime/integrations/automations/runtime-automation-commands'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   createCanonicalOrcaSessionResolver,
@@ -94,8 +95,12 @@ function isAutomationMessage(item: AgentJournalRenderItem | null): boolean {
   )
 }
 
+type ShowsAutomations = {
+  parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'show'> } }
+}
+
 function isAutomationOwnChatPrompt(
-  runtime: Pick<OrcaRuntimeService, 'showAutomation'>,
+  runtime: ShowsAutomations,
   firstPrompt: AgentJournalRenderItem | null,
   lastPrompt: AgentJournalRenderItem | null
 ): boolean {
@@ -111,7 +116,7 @@ function isAutomationOwnChatPrompt(
     return true
   }
   try {
-    return runtime.showAutomation(run.automation.id).bot?.runsIn !== 'chat'
+    return runtime.parts.commands.automations.show(run.automation.id).bot?.runsIn !== 'chat'
   } catch {
     // Deleted automation: if a non-automation follow-up prompt ran later, do not silence it.
     return !(
@@ -124,7 +129,7 @@ function isAutomationOwnChatPrompt(
 }
 
 async function isEligibleLatestFailure(
-  runtime: Pick<OrcaRuntimeService, 'showAutomation'>,
+  runtime: ShowsAutomations,
   host: Pick<StructuredAgentSessionHost, 'currentWork' | 'journalReads'>,
   failure: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'kind' | 'id' | 'outcome'>
 ): Promise<boolean> {

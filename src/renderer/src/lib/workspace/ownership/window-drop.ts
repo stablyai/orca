@@ -271,7 +271,9 @@ export function dropOutsideWindow(
     target: string | null,
     point: WindowDropPoint,
     deadline: AbortSignal
-  ) => Promise<DropResult> | DropRefusal | undefined
+  ) => Promise<DropResult> | DropRefusal | undefined,
+  /** What the plan needs from the window it landed on. */
+  ask?: (target: string, point: WindowDropPoint) => Promise<void>
 ): false | WindowDrop {
   const resolve = window.api?.ownership?.dropTarget
   if (!resolve || event.pointerType === 'touch') {
@@ -308,6 +310,9 @@ export function dropOutsideWindow(
       if (target === currentWindowKey() || (decision === 'cancel' && target === null)) {
         ended(target === null ? 'inside_margin' : 'own_or_unclear_window')
         return
+      }
+      if (target !== null) {
+        await ask?.(target, point)
       }
       // The rows are already back in the list, so moving them now would come as a surprise.
       if (deadline.aborted) {

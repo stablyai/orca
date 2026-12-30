@@ -23,8 +23,11 @@ import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/comp
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
+import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
+import { LOCAL_GROUP_CHAT_SOURCES } from '#shared/connectors/external-conversation-link'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { installRuntimeLocalItemCards } from '../bots/items/bot-item-local-cards-runtime'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
@@ -101,10 +104,10 @@ export function installConnectorHost({
       list: () => store.listAutomations(),
       runs: (automationId) => store.listAutomationRuns(automationId),
       setTriggers: (id, on) => {
-        runtime.updateAutomation(id, { on }).catch(warnDropped)
+        runtime.parts.commands.automations.update(id, { on }).catch(warnDropped)
       },
       remove: (id) => {
-        runtime.deleteAutomation(id).catch(warnDropped)
+        runtime.parts.commands.automations.delete(id).catch(warnDropped)
       }
     },
     botFolder,
@@ -114,13 +117,15 @@ export function installConnectorHost({
         return folder ? [folder] : []
       }),
     botExists: (botId) => store.getBots().some((entry) => entry.id === botId),
-    newerAgentBotIds: () =>
-      new Set(splitBotsByOlderBuildSupport(store.getBots()).newer.map((bot) => bot.id)),
+    newerAgentBotIds: () => {
+      const { newer, overLimits } = splitBotsByOlderBuildSupport(store.getBots())
+      return new Set([...newer, ...overLimits].map((bot) => bot.id))
+    },
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),
     runForEvent: (automationId, event, gate) =>
-      runtime.runAutomationForEvent(automationId, event, gate)
+      runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   })
   const avatars = new BotAvatarSync({
     bots: runtime.parts.bots.records,
@@ -146,7 +151,7 @@ export function installConnectorHost({
   runtime.parts.bots.phoneAccess = phoneAccess
   stops.push(() => phoneAccess?.stop())
   if (connector) {
-    runtime.setWebhooks(webhooks)
+    runtime.parts.commands.automations.setWebhooks(webhooks)
     const composio = installComposioUpkeep(runtime, webhooks)
     stops.push(
       () => webhooks.stop(),
@@ -239,16 +244,18 @@ export function installConnectorHost({
       runtime.parts.bots.imessageHost = null
     })
   }
-  for (const source of ['telegram', 'lark'] as const) {
+  const muted = LOCAL_GROUP_CHAT_SOURCES.filter(
+    (source) => source !== 'plugin' || PLUGIN_CHAT_APPS_ENABLED
+  )
+  for (const source of muted) {
     installLocalThreadMute(source, localLinkThreadMute(store, source))
   }
-  stops.push(() => {
-    installLocalThreadMute('telegram', null)
-    installLocalThreadMute('lark', null)
-  })
+  stops.push(() => muted.forEach((source) => installLocalThreadMute(source, null)))
+  stops.push(installRuntimeLocalItemCards(runtime))
   const messageTriggers: LocalMessageTriggers = {
     automations: () => store.listAutomations(),
-    run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)
+    run: (automationId, event, gate) =>
+      runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   }
   const telegramInstall = installTelegramHost({
     deps: {

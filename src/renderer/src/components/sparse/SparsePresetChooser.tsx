@@ -24,7 +24,6 @@ type SparsePresetChooserProps = {
   onSelectFull: () => void
   onEdit: (preset: SparsePreset) => void
   onNew: () => void
-  compact?: boolean
 }
 
 export function SparsePresetChooser({
@@ -33,13 +32,10 @@ export function SparsePresetChooser({
   onSelect,
   onSelectFull,
   onEdit,
-  onNew,
-  compact = false
+  onNew
 }: SparsePresetChooserProps): React.JSX.Element {
   const t = useTranslate()
-  const fullLabel = compact
-    ? t('sparsePreset.fullShort', 'Full')
-    : t('sparsePreset.fullCheckout', 'Full checkout')
+  const fullLabel = t('sparsePreset.fullShort', 'Full')
   return (
     <Command
       defaultValue={selectedPresetId ? `preset:${selectedPresetId}` : 'full'}

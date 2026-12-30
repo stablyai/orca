@@ -12,6 +12,7 @@
     "./scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs",
     "./scripts/desktop-build/output-contracts/sandbox-preload-imports.mjs",
     "./scripts/development/launch/dev-rolldown-runtime-env.mjs",
+    "./scripts/localization/catalog-validation/verify-localization-catalog-sources.mjs",
     "./scripts/native-build/node-addons/native-build-entry.cjs",
     "./scripts/native-build/windows/windows-process-tree-gyp-rebuild.mjs",
     "./scripts/node-server/qualification/node-server-test-paths.mjs",

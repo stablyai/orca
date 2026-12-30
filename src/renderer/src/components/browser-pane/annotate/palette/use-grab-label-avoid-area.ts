@@ -1,6 +1,6 @@
 import type { OverlayRectSource } from '../../describe-page/browser-annotation-geometry'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import type { BrowserGrabLabelAvoidArea } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabLabelAvoidArea } from '#shared/browser/element-grab/browser-grab-types'
 
 // Until the page is registered with main (a fresh page), the area is refused; try again for a few seconds.
 const RETRY_MS = 300

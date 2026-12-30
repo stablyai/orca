@@ -1,4 +1,3 @@
-import { withRequestedStartupPolicy } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import type {
   CreateWorktreeResult,
   SetupDecision,
@@ -181,7 +180,7 @@ async function createSetupRunner(
   })
   return setupScript
     ? createSetupRunnerScript(
-        withRequestedStartupPolicy(repo, args.setupAgentStartupPolicy),
+        repo,
         worktreePath,
         setupScript,
         wsl ?? gitOptions,

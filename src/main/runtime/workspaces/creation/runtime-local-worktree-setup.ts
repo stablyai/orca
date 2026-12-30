@@ -1,4 +1,3 @@
-import { withRequestedStartupPolicy } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import type {
   CreateWorktreeResult,
   SetupDecision,
@@ -44,11 +43,7 @@ export function resolveRuntimeSetupDecision(
 export async function prepareRuntimeLocalWorktreeSetup(args: {
   request: Pick<
     RuntimeManagedWorktreeCreateArgs,
-    | 'runHooks'
-    | 'setupDecision'
-    | 'setupAgentStartupPolicy'
-    | 'approvedSetupHash'
-    | 'approvedSetupHashes'
+    'runHooks' | 'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'
   >
   repo: WorkspaceHookOwner
   worktreePath: string
@@ -124,7 +119,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     if (args.shouldUseSetupRunner) {
       try {
         setup = await createSetupRunnerScript(
-          withRequestedStartupPolicy(repo, request.setupAgentStartupPolicy),
+          repo,
           worktreePath,
           hooks.scripts.setup,
           args.runtimeTarget,

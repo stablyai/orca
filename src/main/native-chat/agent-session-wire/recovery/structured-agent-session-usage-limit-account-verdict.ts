@@ -42,6 +42,8 @@ const WEEKLY_WINDOW_MINUTES = 10_080
 const ANTIGRAVITY_BUCKET_RESET_MATCH_MS = 5 * 60_000
 // A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
 const RECOVERED_MAX_USED_PERCENT = 50
+// Codex's text drops the seconds, so its date is read as the end of that minute.
+const TEXT_RESET_ROUNDING_MS = 60_000
 
 function antigravityWindowBucketsRecovered(
   scoped: NonNullable<ProviderRateLimits['buckets']>,
@@ -125,6 +127,19 @@ export const stoppingWindowRecovered = (
     }
     return (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
   })
+}
+
+/** Codex names no window once its own numbers read low, so an earlier refusal in the chain names it. */
+const chainStoppingWindow = (cut: UsageLimitHoldCut) => {
+  const { window, blockers, chain, refused, resetsAt, launchAccount } = cut
+  // Once per chain: every early try spends one of the few continues that later resets need.
+  const earlier = !window && !blockers?.length && chain === 1 ? refused?.[0] : undefined
+  const accountId = launchAccount?.route === 'system' ? null : launchAccount?.accountId
+  return earlier?.resetsAt !== undefined &&
+    earlier.id === accountId &&
+    Math.abs(resetsAt - earlier.resetsAt) <= TEXT_RESET_ROUNDING_MS
+    ? earlier.window
+    : window
 }
 
 /** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
@@ -245,6 +260,7 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
+  const window = reading?.provider === 'codex' ? chainStoppingWindow(cut) : cut.window
   // A plan upgrade frees the same account's window while its reset stays the same.
   const sameAccountRoom =
     !movedCut &&
@@ -261,7 +277,7 @@ export function accountHoldVerdict({
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
     (stoppingWindowRecovered(
-      cut,
+      { ...cut, window },
       currentReading,
       cut.chain === 0 && cut.turnEndedAt > unnamedAfter,
       demand
@@ -306,7 +322,7 @@ export function accountHoldVerdict({
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom,
     ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
-      ? { early: cut.window ? 'named' : 'unnamed' }
+      ? { early: window ? 'named' : 'unnamed' }
       : {})
   }
 }

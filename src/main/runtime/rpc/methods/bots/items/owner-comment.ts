@@ -16,12 +16,13 @@ import { defineMethod, type RpcContext } from '../../../core'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './owner-person'
 import { resolveItem } from './write-support'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   name: 'bots.items.owner.comment',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
     const actor = ownerActor(context)

@@ -116,9 +116,12 @@ export const UpdateMr = lazyZodSchema(() =>
     updates: z.object({
       title: z.string().optional(),
       body: z.string().optional(),
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional(),
       addLabels: z.array(z.string()).optional(),
       removeLabels: z.array(z.string()).optional(),
-      readyForReview: z.literal(true).optional()
+      readyForReview: z.literal(true).optional(),
+      draft: z.literal(true).optional()
     }),
     projectRef: GitLabProjectRef
   })
@@ -148,7 +151,8 @@ export const AddIssueComment = lazyZodSchema(() =>
   RepoSelector.extend({
     number: z.number().int().positive(),
     body: requiredString('Comment body is required'),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -156,7 +160,8 @@ export const AddMRComment = lazyZodSchema(() =>
   RepoSelector.extend({
     iid: z.number().int().positive(),
     body: requiredString('Comment body is required'),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -173,7 +178,8 @@ export const AddMRInlineComment = lazyZodSchema(() =>
       startSha: requiredString('Start SHA is required'),
       headSha: requiredString('Head SHA is required')
     }),
-    projectRef: GitLabProjectRef
+    projectRef: GitLabProjectRef,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

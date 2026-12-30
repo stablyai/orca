@@ -13,13 +13,34 @@ import type {
   WslMoveOrchestratorRecord
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
+import {
+  skippedText,
+  unlistedWorkspacesText,
+  type WslAutoMoveNoticeProjectName
+} from './wsl-move-auto-move-notice-skipped'
+import { showWslMoveKeptChats, wslMoveKeptChatCount } from './wsl-move-kept-chats'
 
 const NOTICE_ID = 'wsl-move-auto-notice:'
 /** The notices this window shows, by toast id, so one main cleared is taken down too. */
 const shown = new Set<string>()
 /** Projects a shown notice lists that this window had no name for (its lists may load after it). */
 const unnamed = new Map<string, WslMoveNoticeSkipped['kind']>()
+
+/** The kept chats each shown moved notice speaks of, by distro. */
+const chatsTold = new Map<string, number>()
+
+/** Whether a shown notice's sentence about kept chats is out of date (they load after it). */
+export function wslAutoMoveNoticesChatsChanged(): boolean {
+  for (const [distro, told] of chatsTold) {
+    if (wslMoveKeptChatCount(distro) !== told) {
+      return true
+    }
+  }
+  return false
+}
 
 /** Whether a project a shown notice could not name has a name now: only then is it redrawn. */
 export function wslAutoMoveNoticesGainNames(nameOf: WslAutoMoveNoticeProjectName): boolean {
@@ -35,148 +56,25 @@ function seen(distro: string): void {
   void window.api.wslMove.orchestratorUserAction({ distro, action: 'notice-seen' })
 }
 
-/** A project's name in this window's lists; undefined until they load, or once it is gone. */
-export type WslAutoMoveNoticeProjectName = (
-  id: string,
-  kind?: WslMoveNoticeSkipped['kind']
-) => string | undefined
-
-const NAMES_SHOWN = 3
-
-function isPathConflict({ reason }: WslMoveNoticeSkipped): boolean {
-  return reason === 'host-path-conflict' || reason === 'move-path-duplicate'
-}
-
-/** What the move left on this computer, and what the user can do about each kind of reason. */
-function skippedText(
-  distro: string,
-  notice: Extract<WslMoveOrchestratorNotice, { kind: 'moved' | 'left-behind' }>,
-  nameOf: WslAutoMoveNoticeProjectName
-): string | null {
-  const skipped = notice.skipped ?? []
-  const conflicts = skipped.filter(isPathConflict)
-  const blocked = skipped.filter((project) => !isPathConflict(project))
-  const parts = [
-    pathConflictText(distro, conflicts, nameOf),
-    savedStateText(distro, blocked, nameOf),
-    unlistedText(distro, notice.skippedMore ?? 0)
-  ].filter((part) => part !== null)
-  return parts.length > 0 ? parts.join(' ') : null
-}
-
-/** The listed projects' names, or null before this window can name any. */
-function namesText(
-  skipped: readonly WslMoveNoticeSkipped[],
-  count: number,
-  limit: number,
-  nameOf: WslAutoMoveNoticeProjectName
-): string | null {
-  const shown = skipped.flatMap(({ id, kind }) => nameOf(id, kind) ?? []).slice(0, limit)
-  const others = count - shown.length
-  if (shown.length === 0) {
-    return null
-  }
-  return others > 0
-    ? translate(
-        'wslMove.orchestrator.autoMovedNoticeSkippedNamesMore',
-        '{{names}} and {{others}} more',
-        { names: shown.join(', '), others }
-      )
-    : shown.join(', ')
-}
-
-/** Projects past the stored list: only their number was kept, not why each stayed. */
-function unlistedText(distro: string, count: number): string | null {
+function keptChatsText(count: number): string | null {
   return count > 0
     ? translate(
-        'wslMove.orchestrator.autoMovedNoticeUnlisted',
-        '{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.',
+        'wslMove.orchestrator.autoMovedNoticeChats',
+        'Your open chats are still on this computer. Find them in the sidebar under Moved to WSL hosts.',
         {
           count,
-          distro,
           defaultValue_one:
-            '{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.'
+            'Your open chat is still on this computer. Find it in the sidebar under Moved to WSL hosts.'
         }
       )
     : null
 }
 
-function savedStateText(
-  distro: string,
-  skipped: readonly WslMoveNoticeSkipped[],
-  nameOf: WslAutoMoveNoticeProjectName
-): string | null {
-  if (skipped.length === 0) {
-    return null
-  }
-  const count = skipped.length
-  const names = namesText(skipped, count, skipped.length, nameOf)
-  return names
-    ? translate(
-        'wslMove.orchestrator.autoMovedNoticeBlockedNamed',
-        '{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.',
-        {
-          count,
-          names,
-          distro,
-          defaultValue_one:
-            '{{count}} project stayed on this computer because Orca can’t move some of its saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.'
-        }
-      )
-    : translate(
-        'wslMove.orchestrator.autoMovedNoticeBlocked',
-        '{{count}} projects stayed on this computer because Orca can’t move some of their saved data yet. Move projects on the {{distro}} host in Settings says why.',
-        {
-          count,
-          distro,
-          defaultValue_one:
-            '{{count}} project stayed on this computer because Orca can’t move some of its saved data yet. Move projects on the {{distro}} host in Settings says why.'
-        }
-      )
-}
-
-/**
- * The projects whose folder is already a project on the host (or became one with this move): the
- * move never takes them on its own.
- */
-function pathConflictText(
-  distro: string,
-  skipped: readonly WslMoveNoticeSkipped[],
-  nameOf: WslAutoMoveNoticeProjectName
-): string | null {
-  if (skipped.length === 0) {
-    return null
-  }
-  const count = skipped.length
-  const names = namesText(skipped, count, NAMES_SHOWN, nameOf)
-  return names
-    ? translate(
-        'wslMove.orchestrator.autoMovedNoticeSkippedNamed',
-        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.',
-        {
-          count,
-          names,
-          distro,
-          defaultValue_one:
-            '{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.'
-        }
-      )
-    : translate(
-        'wslMove.orchestrator.autoMovedNoticeSkipped',
-        '{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.',
-        {
-          count,
-          distro,
-          defaultValue_one:
-            '{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.'
-        }
-      )
-}
-
 function noticeText(
   record: WslMoveOrchestratorRecord,
   notice: WslMoveOrchestratorNotice,
-  nameOf: WslAutoMoveNoticeProjectName
+  nameOf: WslAutoMoveNoticeProjectName,
+  chats: number
 ) {
   const { distro } = record
   if (notice.kind === 'moved') {
@@ -191,7 +89,7 @@ function noticeText(
         'Orca moved your {{distro}} projects to its WSL host while you were away.',
         { distro }
       ),
-      description: skipped ? `${moved} ${skipped}` : moved
+      description: [moved, keptChatsText(chats), skipped].filter(Boolean).join(' ')
     }
   }
   if (notice.kind === 'left-behind') {
@@ -232,12 +130,14 @@ export function showWslAutoMoveNotices(
 ): void {
   const current = new Set<string>()
   unnamed.clear()
+  chatsTold.clear()
   for (const record of records) {
     const notice = wslMoveVisibleNotice(record)
-    if (!notice) {
+    const unlisted = unlistedWorkspacesText(record)
+    if (!notice && !unlisted) {
       continue
     }
-    if (notice.kind !== 'needs-attention') {
+    if (notice && notice.kind !== 'needs-attention') {
       for (const { id, kind } of notice.skipped ?? []) {
         if (nameOf(id, kind) === undefined) {
           unnamed.set(id, kind)
@@ -247,15 +147,39 @@ export function showWslAutoMoveNotices(
     const { distro } = record
     const id = `${NOTICE_ID}${distro.toLowerCase()}`
     current.add(id)
-    const { title, description } = noticeText(record, notice, nameOf)
+    const chats = notice?.kind === 'moved' ? wslMoveKeptChatCount(distro) : 0
+    if (notice?.kind === 'moved') {
+      chatsTold.set(distro, chats)
+    }
+    const text = notice ? noticeText(record, notice, nameOf, chats) : null
+    const title = text?.title ?? unlisted
+    const description = text ? [text.description, unlisted].filter(Boolean).join(' ') : undefined
+    // Only the main window's sidebar has the section.
+    const canShowChats = chats > 0 && isMainWindow()
+    const ok = {
+      label: translate('wslMove.orchestrator.autoMovedNoticeOk', 'OK'),
+      onClick: () => seen(distro)
+    }
     toast(title, {
       id,
       description,
       duration: Infinity,
-      action: {
-        label: translate('wslMove.orchestrator.autoMovedNoticeOk', 'OK'),
-        onClick: () => seen(distro)
-      },
+      // Both always set: a redraw keeps what it leaves out.
+      action: canShowChats
+        ? {
+            label: translate('wslMove.orchestrator.showChats', 'Show chats', {
+              count: chats,
+              defaultValue_one: 'Show chat'
+            }),
+            onClick: (event) => {
+              // The notice stays until OK: it may list projects still to read about.
+              event.preventDefault()
+              showWslMoveKeptChats(distro)
+            }
+          }
+        : ok,
+      cancel: canShowChats ? ok : undefined,
+      classNames: canShowChats ? TRAILING_ACTIONS_CLASS_NAMES : undefined,
       // Only the user's dismissal: one this window makes (main cleared it) has nothing to report.
       onDismiss: () => {
         if (shown.has(id)) {

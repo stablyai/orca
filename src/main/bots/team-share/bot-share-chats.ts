@@ -74,6 +74,26 @@ export function actingTeammateOf(
   return actingShareScopeOf(context.callerScope)
 }
 
+/** For a connector saved at the end of a long wait: its teammate may have lost the right meanwhile. */
+export function requireStillFullAccess(context: Pick<RpcContext, 'callerScope' | 'runtime'>): void {
+  const teammate = actingTeammateOf(context)
+  if (teammate && context.runtime.parts.bots.records.shareRoles.accessOf(teammate) !== 'full') {
+    throw new Error('denied')
+  }
+}
+
+/** `end` stops a sign-in this call started, once the teammate who called may no longer change the
+ *  agent; nothing for the owner's own. */
+export function endSignInWithAccess(
+  context: Pick<RpcContext, 'callerScope' | 'runtime'>,
+  end: () => unknown
+): void {
+  const teammate = actingTeammateOf(context)
+  if (teammate) {
+    context.runtime.parts.bots.records.shareRoles.endWithAccess(teammate, end)
+  }
+}
+
 /** Whom a teammate's new chat acts for: them, as their share row names them now, never the owner. */
 export function botShareAsker(
   bot: Pick<Bot, 'shares'>,

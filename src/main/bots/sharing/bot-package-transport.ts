@@ -17,6 +17,7 @@ import {
   validateSkillPackagePath
 } from '#shared/skills/packages/skill-package-manifest'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 export const BOT_TRANSPORT_MANIFEST_PATH = 'dev.orca.bot-sharing/manifest.json'
 
@@ -92,10 +93,6 @@ export function botPackageDigest(files: readonly BotTransportFile[]): string {
       )
     )
     .digest('hex')
-}
-
-export function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0
 }
 
 /** Every rule the inventory must meet, on either side of the wire. */

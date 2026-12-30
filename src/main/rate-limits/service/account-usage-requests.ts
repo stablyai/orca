@@ -1,4 +1,5 @@
 import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { matchesCurrentAgyDirectLoginRevision } from '../../antigravity/login/agy-direct-login-revision'
 import type { ActiveReadings } from './active-readings'
@@ -53,6 +54,8 @@ export class AccountUsageRequests {
       if (
         !current ||
         current === providerDisabledUsageSnapshot('antigravity') ||
+        // An unreadable vault leaves the payer unknown, so no hold may use these numbers.
+        isUnattributedAntigravityReading(current) ||
         current.usageMetadata?.readingAccount?.runtime === 'wsl' ||
         (!current.usageMetadata?.account?.id &&
           !matchesCurrentAgyDirectLoginRevision(current.usageMetadata?.authProvenance))

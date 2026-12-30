@@ -3,6 +3,7 @@
 import { listBotWaits } from '#shared/bots/automations/bot-list-waits'
 import { BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import { listPairedServerPromptBotIds } from '../../../../orchestration/db/federation/paired-server-asks-store'
 import type { RpcContext } from '../../../core'
 import type { BotNeedsYouCountOptions } from '../../../../../bots/items/bot-items-ops'
@@ -19,7 +20,7 @@ export function needsLegacyBotCounts({
 
 /** Needs you counts of the owner's own items, or with `teammate` theirs on their shared bot alone. */
 export async function listedNeedsYouFacts(
-  runtime: OrcaRuntimeService,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'botItems'> } },
   options: BotNeedsYouCountOptions = {}
 ) {
   const { teammate } = options
@@ -49,8 +50,8 @@ export async function listedBotsFacts(runtime: OrcaRuntimeService, legacy: boole
     // The agents showing a paired server's prompt, so each row says so without reading its chats.
     ...(db ? { pairedServerAskBotIds: listPairedServerPromptBotIds(db) } : {}),
     ...(await listedNeedsYouFacts(runtime, { legacy })),
-    waits: listBotWaits(runtime.listAutomationsForScope().automations, (ids) =>
-      runtime.listAutomationRunsByAutomation(ids)
+    waits: listBotWaits(runtime.parts.commands.automations.listForScope().automations, (ids) =>
+      runtime.parts.commands.automations.listRunsByAutomation(ids)
     )
   }
 }

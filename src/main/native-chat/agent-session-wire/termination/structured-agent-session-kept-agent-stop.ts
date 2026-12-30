@@ -47,12 +47,14 @@ async function endKeptAgent(record: AgentSessionRecord): Promise<boolean> {
   )
 }
 
+type KeptAgentContext = Pick<StructuredAgentSessionMutationContext, 'deps' | 'sessions'>
+
 /** Ends a kept agent for a Stop or close and settles its turn: no child exists to report the end. */
 export async function stopKeptAgentTurn(
-  { deps, sessions }: Pick<StructuredAgentSessionMutationContext, 'deps' | 'sessions'>,
+  context: KeptAgentContext,
   sessionId: string
 ): Promise<void> {
-  const record = deps.store.getRecord(sessionId)
+  const record = context.deps.store.getRecord(sessionId)
   if (!record || !(await endKeptAgent(record))) {
     throw new StructuredAgentSessionEvictionError(
       'stop-provider-child',
@@ -60,6 +62,26 @@ export async function stopKeptAgentTurn(
       new Error('kept agent exit was not proven')
     )
   }
+  await settleEndedKeptAgentTurn(context, sessionId)
+}
+
+/** Settles a kept agent's turn if it has ended, without ending it; false while that is unproven. */
+export async function settleKeptAgentTurnIfEnded(
+  context: KeptAgentContext,
+  sessionId: string
+): Promise<boolean> {
+  const record = context.deps.store.getRecord(sessionId)
+  if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
+    return false
+  }
+  await settleEndedKeptAgentTurn(context, sessionId)
+  return true
+}
+
+async function settleEndedKeptAgentTurn(
+  { deps, sessions }: KeptAgentContext,
+  sessionId: string
+): Promise<void> {
   await providerRelayRunGate(sessionId, 'gone')
   const session = sessions.get(sessionId)
   if (session && !session.child) {

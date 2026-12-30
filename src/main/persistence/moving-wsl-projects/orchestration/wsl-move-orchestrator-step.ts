@@ -3,9 +3,14 @@
  * running-distro gate, then the preview and, when it is clear, the move. Every wait re-reads the
  * record, so a choice the user made meanwhile (a release, Not now) wins over the step's stale view.
  */
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
-import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import type {
+  WslHostFailedStep,
+  WslHostHang,
+  WslHostFailureReason
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
   WslMoveRefusal,
@@ -25,6 +30,7 @@ import {
   applyWslMovedDistroVerdict,
   applyWslMoveHostRemovalPending,
   applyWslMoveHostRemovalSettled,
+  wslMoveGivenUp,
   type WslMovedDistroVerdict
 } from './wsl-move-orchestrator-external-transitions'
 import type {
@@ -68,6 +74,10 @@ export type WslMoveOrchestratorStepContext = {
   newHost?: WslMoveNewHostOffer
   /** A timer step re-checking a move that waited for the user to step away (no host may be up). */
   awayRecheck?: boolean
+  /** Distros whose last set-up by Orca's own move a stop may have cut off; none got through since. */
+  cutOffSetUps: Set<string>
+  /** Waits until no other distro moves; false when the user's own step takes over meanwhile. */
+  ownTurn: () => Promise<boolean>
   /**
    * Stores the record and returns the one now stored. `retakeSettled`: the start already turned on
    * the re-take's automations it moves, so those it drops stay off.
@@ -105,13 +115,15 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
  * names how present), its re-check could not tell whether the distro runs (`unverified`), or the
  * distro is stopped (`notRunning`): nothing reports a start from outside Orca.
  * `hostFailed`: the host could not be set up or connected; reported, not re-checked.
+ * `keptDisconnected`: the user keeps the host disconnected; likewise.
  * `held`: a timer step that learned nothing (no host up), which leaves any re-check as it was.
  */
 export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
   | { notRunning: true }
-  | { hostFailed: WslHostFailureReason }
+  | { hostFailed: WslHostFailureReason; step?: WslHostFailedStep; hang?: WslHostHang }
+  | { keptDisconnected: true }
   | { held: true }
   | undefined
 
@@ -272,6 +284,7 @@ export async function runWslMoveOrchestratorStep(
     return
   }
   const own = trigger !== 'user' && !record.userAsked
+  const key = wslMoveJournalKey(distro)
   const here = { ports, record, changedUnder, commit, apply }
   if (own && (await endsWithNothingToMove(here, distro))) {
     return
@@ -284,6 +297,14 @@ export async function runWslMoveOrchestratorStep(
   if (!mayConnect && !ports.isHostReady(distro)) {
     // Nothing learned about the user or the distro: a re-check waiting for the user stays armed.
     return { held: true }
+  }
+  if (own) {
+    if (!(await context.ownTurn())) {
+      return { held: true }
+    }
+    if (changedUnder(record) || !ports.autoMoveEnabled() || !ports.autoMovesBridgeProjects()) {
+      return
+    }
   }
   // Orca's own move sleeps the user's terminals: never while they are at the computer. Before the
   // host is touched or an attempt is spent; the caller checks again later.
@@ -304,17 +325,25 @@ export async function runWslMoveOrchestratorStep(
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
+        // The first time only: twice in a row, the set-up itself may be what ends the distro.
+        if (own && readiness.maybeStopped && !context.cutOffSetUps.has(key)) {
+          context.cutOffSetUps.add(key)
+          return { unverified: true }
+        }
         // Nothing else would wake a move whose host could not be set up.
         const { refused, waits } = hostSetupWait(record, readiness, (refusal) =>
           apply(record, refusal)
         )
         commit(waits, refused)
-        return { hostFailed: readiness.failed }
+        return { hostFailed: readiness.failed, step: readiness.step, hang: readiness.hang }
       }
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined
       return back ?? hostNotReady(readiness, own, awayRecheck)
     }
+  }
+  if (trigger !== 'user') {
+    context.cutOffSetUps.delete(key)
   }
   // A wake resuming the user's deferred Retry still starts their move.
   const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
@@ -323,6 +352,11 @@ export async function runWslMoveOrchestratorStep(
     ports.preview(distro, trigger === 'user', initiator, () => !changedUnder(asked))
   )
   if (changedUnder(record)) {
+    return
+  }
+  // The preview settled what the cut-off try left; a new move could crash Orca at every start.
+  if (own && preview.outcome === 'ready' && record.oneMoreTryUsed === 'cut-off') {
+    commit(wslMoveGivenUp(record, now()))
     return
   }
   // The user came back during the preview: it changed nothing, so it is simply dropped.
@@ -374,7 +408,11 @@ export async function runWslMoveOrchestratorStep(
     const current = context.current()
     if (current?.state.kind === 'moving') {
       // The driver's own check comes after the re-take's automations went back on: kept on.
-      const back = withWslMoveOrchestratorState(current, asked.state, now())
+      const back = withWslMoveOrchestratorState(current, asked.state, now(), {
+        // Nothing slept, so a parked distro's try is not used.
+        appVersion: asked.appVersion,
+        oneMoreTryUsed: asked.oneMoreTryUsed
+      })
       const { retakeAutomations: _turnedOn, ...settled } = back
       commit(prepared ? settled : back, undefined, prepared)
     }

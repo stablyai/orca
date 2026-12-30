@@ -11,6 +11,7 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import {
   activityThreadStatusId,
@@ -122,6 +123,7 @@ export const ThreadCard = memo(function ThreadCard({
   const showState = !pending && state !== 'idle'
   return (
     <div
+      data-thread-workspace-identity={getWorktreeHostIdentity(thread.worktree)}
       className={cn(
         'group/thread worktree-agent-row-hover relative rounded-md text-[13px]',
         selected && 'bg-worktree-sidebar-accent'
