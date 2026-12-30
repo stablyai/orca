@@ -37,6 +37,8 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { foldArtifactSearchText, type MobileArtifact } from './artifact-list'
 import { useArtifactLibrary } from './use-artifact-library'
 import { useOpenArtifact } from './use-open-artifact'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../components/list/SearchScroll'
 
 // Only mounted rows need to check expirations between day boundaries.
 const ArtifactClock = createContext(0)
@@ -61,6 +63,7 @@ export function ArtifactLibrary({
   const now = useNow(60_000)
   const { contentMaxWidth } = useResponsiveLayout()
   const [search, setSearch] = useState('')
+  const list = useRef<SectionList<MobileArtifact, (typeof groups)[number]>>(null)
   const { query, pages, connected, refresh } = useArtifactLibrary(host.id)
   const { open, opensHere } = useOpenArtifact()
   const openedAt = useRef(0)
@@ -135,7 +138,7 @@ export function ArtifactLibrary({
           />
         }
         accessory={
-          items.length && !unavailable && !failed && !offline ? (
+          items.length && !unavailable && !failed ? (
             <View style={[styles.column, { maxWidth: contentMaxWidth }]}>
               <MobileSearchField
                 value={search}
@@ -176,6 +179,7 @@ export function ArtifactLibrary({
         />
       ) : (
         <SectionList
+          ref={list}
           sections={groups}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => (
@@ -189,7 +193,7 @@ export function ArtifactLibrary({
           keyExtractor={(item) => item.artifact.slug}
           style={[styles.column, { maxWidth: contentMaxWidth }]}
           contentContainerStyle={styles.content}
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={refresh} />}
@@ -244,6 +248,7 @@ export function ArtifactLibrary({
           )}
         />
       )}
+      <SearchScroll query={search} list={list} />
     </ArtifactClock.Provider>
   )
 }

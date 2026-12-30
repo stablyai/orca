@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
+import { Presence } from '../../components/motion/AutoHeight'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
@@ -26,6 +27,7 @@ import type { MobileGitHistoryItem } from './git-history-reply-schema'
 import { BranchBaseRow, renderCommitRow } from './MobileCommitListRows'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
+import { SourceControlErrorText } from '../changes/SourceControlErrorText'
 import { MobileNextStepButtonBar } from '../panel/next-step-bar-frame'
 import { useMobileGitHistoryPages } from './use-mobile-git-history-pages'
 
@@ -226,7 +228,17 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
           />
         }
         ListHeaderComponent={
-          ranHere && actionError ? <Text style={styles.actionError}>{actionError}</Text> : undefined
+          <Presence>
+            {ranHere && actionError ? (
+              <View style={styles.actionError}>
+                <SourceControlErrorText
+                  error={actionError}
+                  onClose={() => setRanHere(false)}
+                  style={styles.actionErrorText}
+                />
+              </View>
+            ) : null}
+          </Presence>
         }
         ListFooterComponent={
           moreState === 'loading' ? (
@@ -279,12 +291,8 @@ function hasUnpushedSection(items: MobileCommitsListItem[] | null): boolean {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1 },
-  actionError: {
-    color: colors.statusRed,
-    fontSize: typography.metaSize,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm
-  },
+  actionError: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  actionErrorText: { color: colors.statusRed, fontSize: typography.metaSize },
   footer: { paddingVertical: spacing.lg, alignItems: 'center' },
   footerText: { color: colors.textSecondary, fontSize: typography.metaSize }
 }))
