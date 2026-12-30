@@ -87,6 +87,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
   } else if (msg.type === 'init') {
     holdHostFrame(scope, msg)
     applyTerminalHostSettings(scope, msg.scrollbackRows, msg.wordSeparator)
+    scope.onInitShown = msg.onShown
     init(
       scope,
       msg.cols!,
@@ -98,8 +99,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       msg.oscLinks,
       msg.kittyKeyboardFlags,
       msg.fontStyle,
-      msg.fontFaceCss,
-      msg.onShown
+      msg.fontFaceCss
     )
   } else if (msg.type === 'set-font-scale') {
     resetDocumentPredictiveEcho(scope)
