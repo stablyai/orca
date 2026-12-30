@@ -2,7 +2,7 @@ import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chr
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
 
 // Any other value would hide the activity bar entirely, since the layout renders only Top or Side.
-export function sanitizeActivityBarPosition(position: unknown): ActivityBarPosition {
+function sanitizeActivityBarPosition(position: unknown): ActivityBarPosition {
   return position === 'side' ? 'side' : 'top'
 }
 

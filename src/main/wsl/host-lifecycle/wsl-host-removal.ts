@@ -16,7 +16,9 @@ import type { WslHostConnector } from './wsl-host-connector-contract'
 import { noteWslHostUserAction } from './wsl-host-user-actions'
 import { forgetWslHostKeptForPeers, recordWslHostKeptForPeers } from './wsl-host-kept-for-peers'
 import { stopAsHostAccount } from './wsl-host-account-migration'
+import { WslDistroStoppedMeanwhileError } from '../orcad/connection/wsl-orcad-connection-errors'
 import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
+import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { isWslHostKeyChangedRefusal } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
 export type WslHostRemoval = { serverStop: WslHostServerStop; removed: boolean }
@@ -54,6 +56,15 @@ export async function removeWslHostServer(
           // The distro the server ran in is gone, and its processes with it.
           if (error instanceof WslDistroReplacedError) {
             return { stopped: true }
+          }
+          if (
+            sshFailureChain(error).some((node) => node instanceof WslDistroStoppedMeanwhileError)
+          ) {
+            return {
+              stopped: false,
+              verdict: 'unverifiable',
+              ...wslHostServerStopReason('distroStoppedMeanwhile', { distro: name })
+            }
           }
           // The pinned account's server holds another key, so the paired one no longer runs: one Remove.
           return isWslHostKeyChangedRefusal(error)

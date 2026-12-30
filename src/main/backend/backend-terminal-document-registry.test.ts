@@ -1,3 +1,11 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { paneKeyPtyId } from '../pty/pane/key-state'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
+import type { BackendServiceCleanup } from './service-composition'
 import { getPtyHostBindings } from '../runtime/terminal/pty/pty-host-bindings'
 import { BackendServerPreview } from './backend-server-preview'
 import {
@@ -474,4 +482,65 @@ it('confines dashboard server controls to one attached terminal', () => {
   expect(preview.control(frame(TerminalStreamOpcode.Unsubscribe, 1))).toBeTruthy()
   expect(preview.control(input)).toBeNull()
   expect(preview.control(frame(TerminalStreamOpcode.Subscribe, 0))).toBeNull()
+})
+
+it('rings for a live approval but not when a replacement core restores it', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-approval-'))
+  const paneKey = makePaneKey('tab', '11111111-1111-4111-8111-111111111111')
+  paneKeyPtyId.set(paneKey, 'folder:demo@@pty')
+  const bells: string[] = []
+  try {
+    for (const restarted of [false, true]) {
+      const agentHookServer = new AgentHookServer()
+      const host = createBackendTerminalIpcHost()
+      const runtime = new OrcaRuntimeService(null, undefined, {
+        onTerminalSideEffects: (batch) => {
+          if (
+            host.desktopTerminal.sendTerminalSideEffects(batch) &&
+            batch.facts.some((fact) => fact.kind === 'bell')
+          ) {
+            bells.push(batch.ptyId)
+          }
+        }
+      })
+      const session = createPtyIpcSession({ runtime })
+      wirePtyIpcSession(session)
+      host.desktopTerminal.onInstalled(session)
+      host.getSettings = () => ({ terminalMainSideEffectAuthority: false })
+      host.direct.onAdmit(document(1, 'main'), () => restarted)
+      const cleanups: BackendServiceCleanup[] = []
+      try {
+        const publish = backendAgentStatusPublisher(() => {}, host)(agentHookServer, (cleanup) =>
+          cleanups.push(cleanup)
+        )
+        await agentHookServer.start({ userDataPath, env: 'production' })
+        publish(runtime)
+        if (restarted) {
+          expect(agentHookServer.getStatusSnapshot()).toMatchObject([
+            { state: 'blocked', restoredUnconfirmed: true }
+          ])
+          expect(bells).toEqual(['folder:demo@@pty'])
+        }
+        agentHookServer.ingestTerminalStatus({
+          paneKey,
+          payload: { agentType: 'droid', state: 'blocked', prompt: 'Review', toolName: 'Bash' }
+        })
+        if (!restarted) {
+          expect(bells).toEqual([])
+          host.direct.onAdmit(document(2, 'main'), () => true)
+          expect(agentHookServer.flushStatusPersistSync()).toBe(true)
+        }
+        expect(bells).toEqual(['folder:demo@@pty'])
+      } finally {
+        for (const cleanup of cleanups.toReversed()) {
+          await cleanup({ failed: false })
+        }
+        agentHookServer.stop()
+        host.dispose()
+      }
+    }
+  } finally {
+    paneKeyPtyId.delete(paneKey)
+    rmSync(userDataPath, { recursive: true, force: true })
+  }
 })

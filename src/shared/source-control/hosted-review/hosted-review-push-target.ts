@@ -77,7 +77,7 @@ export function hasPositiveHostedReviewNumberLink(args: {
   )
 }
 
-export function resolveHostedReviewActionUpstreamStatus(args: {
+function resolveHostedReviewActionUpstreamStatus(args: {
   hasHostedReviewLink: boolean
   hasResolvableHostedReviewPushTargetLink: boolean
   hostedReviewState?: HostedReviewState | null
@@ -102,7 +102,7 @@ export function resolveHostedReviewActionUpstreamStatus(args: {
   return args.upstreamStatus
 }
 
-export function resolveHostedReviewStateForActions(args: {
+function resolveHostedReviewStateForActions(args: {
   hostedReviewState?: HostedReviewState | null
   hasResolvableHostedReviewPushTargetLink: boolean
 }): HostedReviewState | null {
@@ -113,7 +113,7 @@ export function resolveHostedReviewStateForActions(args: {
   return args.hasResolvableHostedReviewPushTargetLink ? 'open' : null
 }
 
-export type HostedReviewPushTargetForActions = {
+type HostedReviewPushTargetForActions = {
   canUseHostedReviewPushTarget: boolean
   hostedReviewStateForActions: HostedReviewState | null
   upstreamStatusForActions: GitUpstreamStatus | undefined

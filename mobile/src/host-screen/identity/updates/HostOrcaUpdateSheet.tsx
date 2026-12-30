@@ -74,11 +74,14 @@ export function HostOrcaUpdateSheet(props: {
 
   const restarting = phase === 'restarting'
   const ended = phase === 'failed' || phase === 'updated' || phase === 'current'
-  const leading = restarting
+  // Closing the sheet never stops these; the row carries on where it left off.
+  const underway = props.update.busy || restarting
+  const leading = underway
     ? t('host.updates.hide', 'Hide')
     : ended
       ? t('common.close', 'Close')
       : t('common.cancel', 'Cancel')
+  const failureLine = orcaUpdateFailureLine(entry?.error ?? null, t)
   const timedOut = phase === 'failed' && entry?.error === 'remote_update_reconnect_timeout'
   const versions = target
     ? t('host.updates.versions', '{{installed}} → {{latest}}', { installed, latest: target })
@@ -106,6 +109,7 @@ export function HostOrcaUpdateSheet(props: {
         {restarting ? (
           <MobileStateView
             loading
+            onRetry={null}
             title={t('host.updates.restarting', 'Restarting Orca on {{host}}…', {
               host: props.hostName
             })}
@@ -155,8 +159,8 @@ export function HostOrcaUpdateSheet(props: {
           <MobileStateView
             icon={CircleAlert}
             title={t('host.updates.couldntUpdate', 'Couldn’t update')}
-            message={orcaUpdateFailureLine(entry?.error ?? null, t)}
-            details={entry?.error ?? null}
+            message={failureLine}
+            details={failureLine === entry?.error ? null : (entry?.error ?? null)}
             action={
               props.online
                 ? entry?.error === 'remote_update_runtime_changed' || entry?.needsRecheck

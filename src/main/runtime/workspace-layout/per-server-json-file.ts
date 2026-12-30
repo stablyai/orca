@@ -34,7 +34,7 @@ export class PerServerJsonFile<Entry> {
   /** Whether the disk's copy is in `entries`; before that a save could drop servers it holds. */
   private loaded = false
   private dirty = false
-  private inFlightWrites = 0
+  private flushing: Promise<void> | null = null
 
   constructor(
     private readonly fileName: string,
@@ -66,7 +66,7 @@ export class PerServerJsonFile<Entry> {
     this.filePath = filePath
     this.onLoaded = onLoaded
     this.dirty = false
-    this.inFlightWrites = 0
+    this.flushing = null
     this.loaded = false
     const generation = this.loadGeneration
     this.loadPromise = this.read().then(() => {
@@ -108,7 +108,7 @@ export class PerServerJsonFile<Entry> {
       clearTimeout(this.saveTimer)
       this.saveTimer = null
     }
-    if ((!this.dirty && this.inFlightWrites === 0) || !this.writer) {
+    if ((!this.dirty && !this.flushing) || !this.writer) {
       return
     }
     this.writer.writeSync(() => this.serialize())
@@ -148,7 +148,7 @@ export class PerServerJsonFile<Entry> {
   }
 
   private flushAtLast(): void {
-    if (!this.unread || (!this.dirty && this.inFlightWrites === 0)) {
+    if (!this.unread || (!this.dirty && !this.flushing)) {
       this.flushSync()
       return
     }
@@ -157,7 +157,7 @@ export class PerServerJsonFile<Entry> {
       new AtomicSnapshotWriter(() => pathForUnsaved(this.filePath)).writeSync(() => this.content())
       // Still unread, and nothing is left to save: a later call must not replace the file either.
       this.dirty = false
-      this.inFlightWrites = 0
+      this.flushing = null
       return
     }
     if (copy && this.takeStored(copy.raw, true) && copy.path !== this.filePath) {
@@ -185,11 +185,21 @@ export class PerServerJsonFile<Entry> {
     this.saveTimer = null
     const writer = this.writer
     if (!this.dirty || !writer) {
-      return writer?.waitForPendingWrite()
+      return this.flushing ?? writer?.waitForPendingWrite()
     }
+    // A repeated save must also wait for the read before the writer starts.
+    const flush = this.writePending(writer).finally(() => {
+      if (this.flushing === flush) {
+        this.flushing = null
+      }
+    })
+    this.flushing = flush
+    return flush
+  }
+
+  private async writePending(writer: AtomicSnapshotWriter): Promise<void> {
     const generation = this.loadGeneration
     this.dirty = false
-    this.inFlightWrites += 1
     try {
       if (this.unread) {
         await this.read()
@@ -205,10 +215,6 @@ export class PerServerJsonFile<Entry> {
         this.scheduleSave()
       }
       throw error
-    } finally {
-      if (this.writer === writer) {
-        this.inFlightWrites = Math.max(0, this.inFlightWrites - 1)
-      }
     }
   }
 

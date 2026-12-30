@@ -166,7 +166,7 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
           new Error(
             translate(
               'auto.components.web.preloadApi.accounts.claudeWslDefaultUnavailable',
-              'Switching a WSL lane back to the system default is only available in the desktop app.'
+              'Switching a WSL lane back to the Claude CLI login is only available in the desktop app.'
             )
           )
         )

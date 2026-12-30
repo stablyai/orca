@@ -1,9 +1,9 @@
 // The RFC 5322 message a Gmail draft carries: plain-text body, optional attachments, and the
 // threading headers that keep a reply in its conversation. Gmail fills in From and Date.
 import { randomBytes } from 'node:crypto'
-import { filePreviewForPath } from '../../shared/file-preview/file-preview-kind'
-import { mailboxAddress, withoutAddressComments } from '../../shared/google/email-address-list'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
+import { mailboxAddress, withoutAddressComments } from '#shared/google/email-address-list'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { GoogleToolError } from './google-api-client'
 
 export type MimeAttachment = { name: string; type?: string; data: Buffer }

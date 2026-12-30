@@ -155,6 +155,13 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['x=$(case a in', 'a)', 'b', ';;', 'esac)', 'case a in a) c;; esac; echo come in', 'ls'],
     'x=$(case a in a) b; ;; esac); case a in a) c;; esac; echo come in; ls'
   ],
+  // Why: a semicolon right after `<(` or `>(` is a bash syntax error, so the script stops there.
+  [
+    'input and output process substitutions',
+    'linux',
+    ['cat <(', '  echo api', '  echo web', ') > >(', '  sort', ')'],
+    'cat <( echo api; echo web; ) > >( sort; )'
+  ],
   [
     'array elements that run several commands',
     'linux',
