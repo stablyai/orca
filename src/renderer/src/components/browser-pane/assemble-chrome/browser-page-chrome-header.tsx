@@ -1,6 +1,7 @@
 import type { MutableRefObject, RefObject } from 'react'
 import { CollapsePresence } from '@/components/ui/collapse'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type { ShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -24,6 +25,8 @@ export function BrowserPageChromeHeader({
   worktreeId,
   sessionProfileId,
   isActive,
+  chromeShortcutScope,
+  findOpen,
   webviewRef,
   addressBarInputRef,
   dismissAddressBarSuggestionsRef,
@@ -52,6 +55,8 @@ export function BrowserPageChromeHeader({
   worktreeId: string
   sessionProfileId: string | null
   isActive: boolean
+  chromeShortcutScope?: BrowserChromeShortcutScope
+  findOpen?: boolean
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   addressBarInputRef: MutableRefObject<HTMLInputElement | null>
   dismissAddressBarSuggestionsRef: MutableRefObject<(() => void) | null>
@@ -85,6 +90,8 @@ export function BrowserPageChromeHeader({
         sessionProfileId={sessionProfileId}
         viewportPresetId={browserTab.viewportPresetId ?? null}
         isActive={isActive}
+        chromeShortcutScope={chromeShortcutScope}
+        findOpen={findOpen}
         canGoBack={browserTab.canGoBack}
         canGoForward={browserTab.canGoForward}
         convertedFrom={browserTab.convertedFrom ?? null}

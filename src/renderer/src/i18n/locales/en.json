@@ -1343,6 +1343,10 @@
       "copyAsMarkdownCopied": "Copied Markdown",
       "copyAsMarkdownFailed": "Couldn't copy Markdown.",
       "copyAsMarkdown": "Copy as Markdown"
+    },
+    "preview": {
+      "exitFullscreen": "Exit fullscreen",
+      "fullscreen": "Fullscreen"
     }
   },
   "githubChecks": {

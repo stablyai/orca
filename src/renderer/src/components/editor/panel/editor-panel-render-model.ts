@@ -13,6 +13,7 @@ import {
   getMarkdownViewModes
 } from '@/lib/editor/view-state/markdown-view-modes'
 import { getEditorHeaderOpenFileState } from './header/editor-header'
+import { canToggleEditorPreviewFullscreen } from './preview-fullscreen'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import { canToggleChangesModeForFile } from '../view-mode/editor-panel-file-mode'
@@ -277,6 +278,21 @@ export function getEditorPanelRenderModel({
           editorDrafts,
           inlineMarkdownRenderState
         ))
+  const isMarkdown = viewerLanguage === 'markdown'
+  const isMermaid = viewerLanguage === 'mermaid'
+  const isSvg = viewerLanguage === 'svg'
+  const isCsv = viewerLanguage === 'csv' || viewerLanguage === 'tsv'
+  const isNotebook = viewerLanguage === 'notebook'
+  const canToggleFullscreen = canToggleEditorPreviewFullscreen({
+    activeFile,
+    fileContent: fileContents[activeFile.id],
+    isMarkdown,
+    isMermaid,
+    isSvg,
+    isCsv,
+    isNotebook,
+    activeCustomEditor
+  })
   return {
     isSingleDiff,
     isDiffSurface: isSingleDiff || isChangesMode,
@@ -285,11 +301,12 @@ export function getEditorPanelRenderModel({
     resolvedLanguage,
     openFileState,
     executableBitChange: matchingWorktreeEntry?.executableBitChange,
-    isMarkdown: viewerLanguage === 'markdown',
-    isMermaid: viewerLanguage === 'mermaid',
-    isSvg: viewerLanguage === 'svg',
-    isCsv: viewerLanguage === 'csv' || viewerLanguage === 'tsv',
-    isNotebook: viewerLanguage === 'notebook',
+    isMarkdown,
+    isMermaid,
+    isSvg,
+    isCsv,
+    isNotebook,
+    canToggleFullscreen,
     // Preview reads disk; exclude deleted modified sides and historical commit snapshots that may not match it.
     canOpenPreview:
       canOpenWorkspaceFileBrowser &&

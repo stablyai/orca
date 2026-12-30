@@ -54,6 +54,7 @@ export function BrowserChromeToolbar({
   markup,
   notes,
   shareControl,
+  fullscreenControl,
   overflowMenu,
   showTourAnchors = false
 }: {
@@ -77,6 +78,8 @@ export function BrowserChromeToolbar({
   notes?: BrowserChromeNoteActions | null
   /** Share beside a document chip, which can't hold a nested button the way the address field does. */
   shareControl?: React.ReactNode
+  /** In-window fullscreen toggle for document previews. */
+  fullscreenControl?: React.ReactNode
   overflowMenu: (props: BrowserChromeOverflowMenuProps) => React.ReactNode
   /** Only the browsing pane anchors the contextual tour; a second anchor would steal its steps. */
   showTourAnchors?: boolean
@@ -172,6 +175,7 @@ export function BrowserChromeToolbar({
           : {})}
       >
         {extensionActions?.(folded.has('extensions'), overflowTriggerRef)}
+        {fullscreenControl}
         {overflowMenu({
           triggerRef: overflowTriggerRef,
           deferUntilClose,
