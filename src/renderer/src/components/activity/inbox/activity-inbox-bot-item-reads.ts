@@ -163,6 +163,17 @@ export function buildBotItemEntries(
   return entries
 }
 
+// A kept row missed list updates since it opened. Refresh its snapshot only on the next open.
+export function reopenKeptItem(entry: ItemEntry): ItemEntry {
+  const { bot, item, readThrough } = entry
+  if (readThrough === undefined) {
+    return entry
+  }
+  const mark = readBotItemMark(useAppStore.getState().botItemActivityMarks, bot, item)
+  const seen = Math.max(readThrough, readBotItemsSeen(bot))
+  return { ...entry, readThrough: botItemReadThrough(item, seen, mark) }
+}
+
 /** The bot's report, when its list is current as of now: only such a list may move shared state. */
 export function currentBotItems(
   itemsByBot: BotItemsByBot,

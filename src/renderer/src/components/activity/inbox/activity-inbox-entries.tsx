@@ -25,7 +25,7 @@ import {
 } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { botItemForChat, chatSessionIdOfTab } from './activity-inbox-chat-item'
 import { isBotDroppedByLiveHost } from './activity-inbox'
-import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
+import { botItemLeftNeedsYou, reopenKeptItem } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
@@ -384,13 +384,14 @@ function ItemEntryRow({
           popupExpanded={popoverOpen}
           popupControlsId={controlsId}
           onOpen={(event) => {
-            onOpened(entry)
+            const jumpToBot = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
+            const reopening = gone && canOpenInBot && !jumpToBot && !popoverOpen
+            onOpened(reopening ? reopenKeptItem(entry) : entry)
             // Kept after leaving Needs you: open while the bot is live, unless a landed full Items list already dropped it.
             if (!canOpenInBot) {
               onClosePopover?.()
               return
             }
-            const jumpToBot = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
             if (jumpToBot) {
               openFullInBot()
               return
