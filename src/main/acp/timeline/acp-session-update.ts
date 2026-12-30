@@ -15,6 +15,7 @@ import type { AgentJournalTurnScope } from '../../../shared/agent-session/journa
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
+import { acpAutoCompactionEvents } from './acp-auto-compaction'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
@@ -313,9 +314,11 @@ export function acpSessionUpdate(
     case 'available_commands_update':
     case 'current_mode_update':
     case 'config_option_update':
-    case 'session_info_update':
+    case 'session_info_update': {
       // Options, commands and titles update outside the timeline.
-      return []
+      const compaction = context.dialect.autoCompaction?.(update)
+      return compaction ? acpAutoCompactionEvents(compaction, turn, join.join) : []
+    }
     case 'compaction_update':
     case 'compaction_summary_chunk':
       return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]

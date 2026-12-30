@@ -140,20 +140,26 @@ const compactionMarkerSchema = lazyZodSchema(() =>
   z.object({
     status: z.enum(['started', 'completed', 'failed']),
     messageId: z.string(),
-    // Only the /compact Orca sent; an auto-compaction from a queued prompt reports in the same drain.
-    reason: z.literal('manual'),
+    reason: z.string(),
     error: z.looseObject({ type: z.string(), message: z.string() }).optional().catch(undefined)
   })
 )
 const CANCELLED_COMPACTION_ERRORS = ['aborted', 'compaction.interrupted']
 
+/** Only the /compact Orca sent; an auto-compaction from a queued prompt reports in the same drain. */
+const compactionUpdate = (update: SessionUpdate): CompactionUpdate | undefined =>
+  markedCompaction(update, true)
+
+const autoCompaction = (update: SessionUpdate): CompactionUpdate | undefined =>
+  markedCompaction(update, false)
+
 // Mirrors OpenCode's own `compaction_update`, which hides a defect's multi-line cause.
-function compactionUpdate(update: SessionUpdate): CompactionUpdate | undefined {
+function markedCompaction(update: SessionUpdate, manual: boolean): CompactionUpdate | undefined {
   const marker =
     update.sessionUpdate === 'session_info_update'
       ? compactionMarkerSchema.safeParse(update._meta?.['opencode/compaction']).data
       : undefined
-  if (!marker) {
+  if (!marker || (marker.reason === 'manual') !== manual) {
     return undefined
   }
   const { status, messageId: compactionId, error } = marker
@@ -266,6 +272,7 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },
   compactionUpdate,
+  autoCompaction,
   diffNullOldTextIsNewFile: true,
   effortChangesModel: true,
   interactionModes: { default: 'build', plan: 'plan' },
