@@ -47,6 +47,9 @@ function isReadingOf(
   return isSameUsageSlot(metadata?.readingAccount ?? metadata?.attemptedAccount, account)
 }
 
+const planRefusalTime = (reading: ProviderRateLimits | null): number =>
+  (reading && claudePlanRefusedAt(reading)) ?? -Infinity
+
 /** Pairs paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset. */
 function statusLineReporterKey({ paneKey, sessionId }: ClaudeStatusLineRateLimits): string | null {
   if (!sessionId) {
@@ -180,27 +183,17 @@ export class LiveClaudeUsage {
         previous && { window: previous[kind], updatedAt: previous.updatedAt }
       )
     const fresh = { session: admit('session'), weekly: admit('weekly') }
-    const differsFromLastReport = (kind: ClaudeLiveUsageWindowKind) => {
-      const last = this.claudeSessionReports.lastWindow(report.reporterKey, report.home, kind)
-      return Boolean(fresh[kind] && last && !isSameClaudeUsageWindow(last, incoming[kind]))
-    }
-    // An idle status line repeats old numbers, which prove nothing about the plan now.
-    const usedAt =
-      event.turnEndedAt ??
-      (differsFromLastReport('session') || differsFromLastReport('weekly') ? now : undefined)
+    const usedAt = this.lastProvenUse(report, fresh)
     if (report.reporterKey !== null) {
       this.claudeSessionReports.remember(report.reporterKey, report.home, incoming, now)
     }
     if (!fresh.session && !fresh.weekly) {
       return
     }
-    const planRefusedAt = previous ? claudePlanRefusedAt(previous) : undefined
-    if (planRefusedAt !== undefined && (usedAt ?? -Infinity) <= planRefusedAt) {
+    if (usedAt <= planRefusalTime(previous)) {
       return
     }
-    if (usedAt !== undefined) {
-      clearOutdatedNoPlanHolds(login.holdKey, usedAt)
-    }
+    clearOutdatedNoPlanHolds(login.holdKey, usedAt)
     // Kept snapshots can outlive a reset; never relabel a past-reset window as live.
     const inherited = previous ? withoutResetWindows(previous, now) : null
     // Partial statusline payloads leave unreported windows unchanged.
@@ -230,6 +223,19 @@ export class LiveClaudeUsage {
       cacheId,
       !slot
     )
+  }
+
+  /** When this login last ran, or 0: an idle status line repeats old numbers, which prove nothing. */
+  private lastProvenUse(
+    { reporterKey, home, now, turnEndedAt }: ClaudeStatusLineReport,
+    fresh: Record<ClaudeLiveUsageWindowKind, RateLimitWindow | null>
+  ): number {
+    const differsFromLastReport = (kind: ClaudeLiveUsageWindowKind) => {
+      const last = this.claudeSessionReports.lastWindow(reporterKey, home, kind)
+      return Boolean(fresh[kind] && last && !isSameClaudeUsageWindow(last, fresh[kind]))
+    }
+    const differs = differsFromLastReport('session') || differsFromLastReport('weekly')
+    return turnEndedAt ?? (differs ? now : 0)
   }
 
   /** The login a post speaks for, or null when it may not update usage now. */
