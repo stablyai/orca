@@ -68,6 +68,8 @@ export function MobileTasksItemDetailPush({
     <OptionPager
       fill
       pager={pager}
+      // Back from a sub-issue swaps its parent in, not the list under them both.
+      swipeable={trail.length === 0}
       main={children}
       page={
         page !== null && shown ? (
