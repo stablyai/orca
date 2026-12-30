@@ -92,7 +92,8 @@ export function useAccountsPaneResetActions(
     liveCodexLimits ?? EMPTY_CODEX_LIMITS,
     scopeEnvironmentId,
     remoteHostSnapshot,
-    codexSectionShown && hostResetAllowed && localSelectionMatchesLive && liveCodexLimits !== null
+    codexSectionShown && hostResetAllowed && localSelectionMatchesLive && liveCodexLimits !== null,
+    'settings'
   )
 
   const activeResetAccountId =
