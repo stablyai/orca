@@ -1,4 +1,7 @@
-import { recoverConfirmedMacPrimaries } from '../../executable-host/macos/macos-retired-primary'
+import {
+  recoverConfirmedMacPrimaries,
+  withoutEndedKeptMacPrimaries
+} from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import * as localProviderListeners from '../../../providers/pty/local-provider-listeners'
 import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
@@ -26,7 +29,7 @@ export const restartDaemon = (
   restartState.runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
 
 async function runRestartDaemon(
-  options: restartState.RestartOptions
+  requested: restartState.RestartOptions
 ): Promise<restartState.RestartDaemonResult> {
   const startLifecycleEpoch = daemonState.getDaemonLifecycleEpoch()
   const startShutdownSeq = daemonState.getFullDaemonShutdownSeq()
@@ -38,6 +41,11 @@ async function runRestartDaemon(
     if (isRestartCanceled()) {
       throw new Error('Daemon restart canceled during shutdown')
     }
+  }
+  const options = {
+    ...requested,
+    confirmedRetired:
+      requested.confirmedRetired && (await withoutEndedKeptMacPrimaries(requested.confirmedRetired))
   }
   if (options.relayOnly) {
     return deferred.retryRelayRestart(

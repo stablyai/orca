@@ -117,6 +117,32 @@ export async function discoverRetiredMacDaemon(
     : null
 }
 
+async function hasRetiredMacPrimaryEnded({
+  protocol,
+  suffix,
+  owner
+}: RetiredMacPrimary): Promise<boolean> {
+  if (inspectProcessLiveness(owner.pid).status !== 'exited') {
+    return false
+  }
+  const label = macDaemonJobLabel(getAppEnvironment().getPath('userData'), protocol, suffix)
+  const state = await readMacDaemonStartupJobState(`gui/${process.getuid?.()}/${label}`)
+  return state === 'stopped' || state === 'missing'
+}
+
+/** A service the user was told keeps running needs nothing once it ended, so it can't make their answer outdated. */
+export async function withoutEndedKeptMacPrimaries(
+  confirmed: readonly RetiredMacPrimary[]
+): Promise<readonly RetiredMacPrimary[] | undefined> {
+  const left: RetiredMacPrimary[] = []
+  for (const primary of confirmed) {
+    if (!primary.kept || !(await hasRetiredMacPrimaryEnded(primary))) {
+      left.push(primary)
+    }
+  }
+  return left.length ? left : undefined
+}
+
 async function isApprovedStandby(
   userDataPath: string,
   runtimeDir: string,
@@ -166,10 +192,8 @@ export async function recoverConfirmedMacPrimaries(
     if (recovered) {
       continue
     }
-    if (!blocksLaunch && inspectProcessLiveness(owner.pid).status === 'exited') {
-      const label = macDaemonJobLabel(userDataPath, protocol, suffix)
-      const state = await readMacDaemonStartupJobState(`gui/${process.getuid?.()}/${label}`)
-      if (state === 'stopped' || state === 'missing') {
+    if ((primary.kept || !blocksLaunch) && inspectProcessLiveness(owner.pid).status === 'exited') {
+      if (await hasRetiredMacPrimaryEnded(primary)) {
         continue
       }
     } else {
