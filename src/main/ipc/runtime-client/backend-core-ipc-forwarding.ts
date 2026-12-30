@@ -219,6 +219,10 @@ export function createBackendCoreIpcForwarder(
     if (channel === 'agentStatus:listVerdicts' && event.sender !== mainWindowWebContents()) {
       return
     }
+    // The Activity window never sees a terminal exit: its retirement must not fence a live agent for every window.
+    if (channel === 'agentStatus:dropByTabPrefix' && senderIs(event.sender, 'activity')) {
+      return
+    }
     options.trackSender(event.sender)
     const lifetime = channel === 'nativeChat:subscribe' ? abortWhenRendererGone(event.sender) : null
     void backend

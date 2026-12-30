@@ -19,7 +19,10 @@ const ACTIVITY_WINDOW_RUNTIME_METHODS: ReadonlySet<string> = new Set([
   'bots.items.owner.status',
   'bots.items.owner.reassign',
   'pairedServerAsks.list',
-  'pairedServerAsks.servers'
+  'pairedServerAsks.servers',
+  // A bot item's linked wait and worker offer Cancel and Stop in the list too.
+  'automation.delete',
+  'orchestration.workerStop'
 ])
 
 export function assertActivityWindowRuntimeMethod(sender: WebContents, method: unknown): void {

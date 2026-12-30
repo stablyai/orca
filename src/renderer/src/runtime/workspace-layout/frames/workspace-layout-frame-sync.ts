@@ -334,6 +334,7 @@ export function openWorkspaceLayoutFrameSync(
     close: () => {
       live = false
       localRetirements?.reset()
+      closedTabs?.dispose()
       stopWorkspaceReader()
       stopDraftRecovery()
       stopHeldWorkspacesListener()

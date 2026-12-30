@@ -1,4 +1,4 @@
-import type { IpcMainInvokeEvent } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import type {
   AgentStatusIpcPayload,
   MigrationUnsupportedPtyEntry
@@ -37,6 +37,8 @@ type AgentHookHandlerDependencies = {
     entries: AgentStatusIpcPayload[],
     event: IpcMainInvokeEvent
   ) => AgentStatusIpcPayload[]
+  /** A sender whose tab close must not drop main's status rows: it never sees the terminal exit. */
+  ignoresTabRetirement?: (event: IpcMainEvent) => boolean
 }
 
 /** A moved pane's row is under its owner's key; a row holding only a resume id is no status. */
@@ -61,7 +63,7 @@ export function registerAgentHookHandlers(
   ipc.removeHandler?.('agentStatus:hasVerifiableAgentProcess')
   ipc.removeHandler?.('agentStatus:getMigrationUnsupportedSnapshot')
   ipc.removeHandler?.('agentStatus:hasRestartOffers')
-  registerAgentStatusRowTeardownIpcHandlers(ipc)
+  registerAgentStatusRowTeardownIpcHandlers(ipc, dependencies.ignoresTabRetirement)
   registerAgentPaneAuthorityIpcHandlers(
     {
       ownsPty: createAgentPaneAuthorityOwnership({

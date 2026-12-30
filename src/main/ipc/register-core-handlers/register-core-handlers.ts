@@ -2,7 +2,7 @@ import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
+import { hasFullTrustWindow, senderIs, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
 import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
@@ -125,7 +125,8 @@ export async function registerCoreHandlers(
     registerAgentHookHandlers(ipcMain, runtime, {
       getPtyIdForPaneKey,
       restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers,
-      tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender)
+      tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender),
+      ignoresTabRetirement: (event) => senderIs(event.sender, 'activity')
     })
     registerLazyClaudeAccountHandlers(claudeAccounts, (change, held) =>
       runtime.parts.usageLimits.moveRunningClaudePanes(change, held)
