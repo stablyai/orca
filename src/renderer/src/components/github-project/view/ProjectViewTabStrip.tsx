@@ -27,7 +27,7 @@ import {
   type GitHubProjectViewSummary
 } from '#shared/github/projects/project-types'
 import type { ProjectViewDropPlacement } from '#shared/github/projects/project-view-order'
-import { useProjectViewTabDrag } from './useProjectViewTabDrag'
+import { useProjectViewTabDrag } from './use-project-view-tab-drag'
 
 const ORCA_FEATURE_REQUEST_URL = 'https://github.com/stablyai/orca/issues/new'
 
@@ -48,6 +48,10 @@ export function ProjectViewTabStrip({
 }): React.JSX.Element {
   const t = useTranslate()
   const drag = useProjectViewTabDrag({ views, onReorder })
+  const handleResetOrder = (): void => {
+    drag.clearPendingOrder()
+    onResetOrder()
+  }
   const resetLabel = t('projectViews.tabs.resetOrder', 'Reset to GitHub order')
   const modifierKey = getShortcutPlatform() === 'darwin' ? 'Option' : 'Alt'
   const reorderHint = t(
@@ -80,7 +84,7 @@ export function ProjectViewTabStrip({
             registerFocusElement={drag.registerTabFocusElement}
             onPick={onPick}
             onMoveByOffset={drag.moveTabByOffset}
-            onResetOrder={onResetOrder}
+            onResetOrder={handleResetOrder}
             onDragStart={drag.handleTabDragStart}
             onDragOver={drag.handleTabDragOver}
             onDrop={drag.handleTabDrop}
@@ -97,7 +101,7 @@ export function ProjectViewTabStrip({
                 variant="ghost-muted"
                 size="icon-xs"
                 aria-label={resetLabel}
-                onClick={onResetOrder}
+                onClick={handleResetOrder}
               >
                 <RotateCcw />
               </Button>

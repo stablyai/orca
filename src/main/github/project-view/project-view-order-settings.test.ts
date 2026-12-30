@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { getDefaultPersistedState, getDefaultSettings } from '#shared/orca-profiles/constants'
 import { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-params'
+import { buildRuntimeClientSettingsPatch } from '../../runtime/client/settings/runtime-client-settings-shape'
 import { updateSettings } from '../../persistence/applying-settings/settings-update'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 
@@ -8,12 +9,11 @@ function createState(overrides: Partial<PersistedState['settings']> = {}): {
   state: PersistedState
   operations: Parameters<typeof updateSettings>[0]
 } {
+  const baseState = getDefaultPersistedState('/tmp/orca-test')
   const state: PersistedState = {
-    schemaVersion: 1,
-    repos: [],
-    worktrees: {},
+    ...baseState,
     settings: {
-      ...getDefaultSettings('/tmp/orca-test'),
+      ...baseState.settings,
       ...overrides
     }
   }
@@ -48,26 +48,39 @@ describe('githubProjects.viewOrderByProject persistence updates', () => {
         activeProject: null
       }
     })
-    const saved = updateSettings(operations, first)
+    const saved = updateSettings(
+      operations,
+      buildRuntimeClientSettingsPatch(operations.state.settings, first, process.platform)
+    )
     expect(saved.githubProjects?.viewOrderByProject).toEqual({
       [projectA]: ['PVTV_1', 'PVTV_3', 'PVTV_12', 'PVTV_5', 'PVTV_21'],
       [projectB]: ['PVTV_b2', 'PVTV_b1']
     })
 
-    // A legacy client omitting viewOrderByProject must not wipe existing custom tab orders.
-    const legacyClientWrite = SettingsUpdate.parse({
+    // A legacy or mobile write omitting viewOrderByProject must not wipe desktop custom tab orders.
+    const mobileOrLegacyWrite = SettingsUpdate.parse({
       githubProjects: {
-        pinned: [],
+        pinned: [{ owner: 'github', ownerType: 'organization', number: 4247 }],
         recent: [],
         lastViewByProject: { [projectA]: { viewId: 'PVTV_12' } },
         activeProject: null
       }
     })
-    const afterLegacyWrite = updateSettings(operations, legacyClientWrite)
-    expect(afterLegacyWrite.githubProjects?.lastViewByProject).toEqual({
+    const afterOmittedOrderWrite = updateSettings(
+      operations,
+      buildRuntimeClientSettingsPatch(
+        operations.state.settings,
+        mobileOrLegacyWrite,
+        process.platform
+      )
+    )
+    expect(afterOmittedOrderWrite.githubProjects?.lastViewByProject).toEqual({
       [projectA]: { viewId: 'PVTV_12' }
     })
-    expect(afterLegacyWrite.githubProjects?.viewOrderByProject).toEqual({
+    expect(afterOmittedOrderWrite.githubProjects?.pinned).toEqual([
+      { owner: 'github', ownerType: 'organization', number: 4247 }
+    ])
+    expect(afterOmittedOrderWrite.githubProjects?.viewOrderByProject).toEqual({
       [projectA]: ['PVTV_1', 'PVTV_3', 'PVTV_12', 'PVTV_5', 'PVTV_21'],
       [projectB]: ['PVTV_b2', 'PVTV_b1']
     })
@@ -84,7 +97,10 @@ describe('githubProjects.viewOrderByProject persistence updates', () => {
         activeProject: null
       }
     })
-    const afterClearA = updateSettings(operations, clearedA)
+    const afterClearA = updateSettings(
+      operations,
+      buildRuntimeClientSettingsPatch(operations.state.settings, clearedA, process.platform)
+    )
     expect(afterClearA.githubProjects?.viewOrderByProject).toEqual({
       [projectB]: ['PVTV_b2', 'PVTV_b1']
     })

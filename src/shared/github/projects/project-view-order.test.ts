@@ -15,7 +15,10 @@ import {
   normalizeGitHubProjectSettings,
   normalizeProjectViewOrderByProject,
   orderProjectViews,
+  reconcilePendingProjectViewOrder,
   reorderProjectViewIds,
+  resolveActiveProjectViewOrder,
+  resolveProjectViewStripDropTarget,
   sameProjectViewOrderRecord,
   withProjectViewOrderUpdate
 } from './project-view-order'
@@ -198,6 +201,117 @@ describe('reorderProjectViewIds and moveProjectViewIdByOffset', () => {
       'PVTV_12',
       'PVTV_21'
     ])
+  })
+})
+
+describe('resolveProjectViewStripDropTarget', () => {
+  const slots = [
+    { viewId: 'A', left: 12, right: 92 }, // midpoint 52
+    { viewId: 'B', left: 96, right: 176 }, // midpoint 136
+    { viewId: 'C', left: 180, right: 260 }, // midpoint 220
+    { viewId: 'D', left: 264, right: 344 } // midpoint 304
+  ]
+  const order = ['A', 'B', 'C', 'D']
+
+  it('returns null when no tab slots exist', () => {
+    expect(resolveProjectViewStripDropTarget([], 50)).toBeNull()
+  })
+
+  it('targets before the first tab when dropping on left strip padding', () => {
+    const target = resolveProjectViewStripDropTarget(slots, 4)
+    expect(target).toEqual({ viewId: 'A', placement: 'before' })
+    expect(reorderProjectViewIds(order, 'B', target!.viewId, target!.placement)).toEqual([
+      'B',
+      'A',
+      'C',
+      'D'
+    ])
+  })
+
+  it('targets the inter-tab insertion slot when dropping in gaps between tabs', () => {
+    const gapAB = resolveProjectViewStripDropTarget(slots, 94)
+    expect(gapAB).toEqual({ viewId: 'B', placement: 'before' })
+    expect(reorderProjectViewIds(order, 'D', gapAB!.viewId, gapAB!.placement)).toEqual([
+      'A',
+      'D',
+      'B',
+      'C'
+    ])
+
+    const gapBC = resolveProjectViewStripDropTarget(slots, 178)
+    expect(gapBC).toEqual({ viewId: 'C', placement: 'before' })
+    expect(reorderProjectViewIds(order, 'A', gapBC!.viewId, gapBC!.placement)).toEqual([
+      'B',
+      'A',
+      'C',
+      'D'
+    ])
+
+    const gapCD = resolveProjectViewStripDropTarget(slots, 262)
+    expect(gapCD).toEqual({ viewId: 'D', placement: 'before' })
+    expect(reorderProjectViewIds(order, 'A', gapCD!.viewId, gapCD!.placement)).toEqual([
+      'B',
+      'C',
+      'A',
+      'D'
+    ])
+  })
+
+  it('targets after the last tab only when dropping past the last tab midpoint', () => {
+    const trailing = resolveProjectViewStripDropTarget(slots, 450)
+    expect(trailing).toEqual({ viewId: 'D', placement: 'after' })
+    expect(reorderProjectViewIds(order, 'B', trailing!.viewId, trailing!.placement)).toEqual([
+      'A',
+      'C',
+      'D',
+      'B'
+    ])
+  })
+})
+
+describe('pending project view order reconciliation for rapid keyboard moves', () => {
+  it('chains rapid consecutive moves before rendered props catch up', () => {
+    const rendered = ['A', 'B', 'C', 'D']
+    let pending: string[] | null = null
+
+    const first = moveProjectViewIdByOffset(
+      resolveActiveProjectViewOrder(rendered, pending),
+      'A',
+      1
+    )
+    pending = first
+    expect(first).toEqual(['B', 'A', 'C', 'D'])
+
+    // Second Alt+Right fires before async settings persistence updates rendered props.
+    const second = moveProjectViewIdByOffset(
+      resolveActiveProjectViewOrder(rendered, pending),
+      'A',
+      1
+    )
+    pending = second
+    expect(second).toEqual(['B', 'C', 'A', 'D'])
+
+    // Intermediate store update for the first write preserves the newer pending target.
+    pending = reconcilePendingProjectViewOrder(['B', 'A', 'C', 'D'], pending)
+    expect(pending).toEqual(['B', 'C', 'A', 'D'])
+
+    // Once rendered props match the final pending order, pending state clears.
+    pending = reconcilePendingProjectViewOrder(['B', 'C', 'A', 'D'], pending)
+    expect(pending).toBeNull()
+  })
+
+  it('clears pending order when switching projects or when the view set changes', () => {
+    const pending = ['B', 'C', 'A', 'D']
+    expect(resolveActiveProjectViewOrder(['X', 'Y'], pending)).toEqual(['X', 'Y'])
+    expect(reconcilePendingProjectViewOrder(['X', 'Y'], pending)).toBeNull()
+    expect(resolveActiveProjectViewOrder(['A', 'B', 'C', 'D', 'E'], pending)).toEqual([
+      'A',
+      'B',
+      'C',
+      'D',
+      'E'
+    ])
+    expect(reconcilePendingProjectViewOrder(['A', 'B', 'C', 'D', 'E'], pending)).toBeNull()
   })
 })
 

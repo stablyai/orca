@@ -7,6 +7,17 @@ export const MAX_PROJECT_VIEW_ORDER_ID_LENGTH = 512
 
 export type ProjectViewDropPlacement = 'before' | 'after'
 
+export type ProjectViewTabSlotBounds = {
+  viewId: string
+  left: number
+  right: number
+}
+
+export type ProjectViewTabDropTarget = {
+  viewId: string
+  placement: ProjectViewDropPlacement
+}
+
 const FORBIDDEN_RECORD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function isValidProjectOrderKey(key: string): boolean {
@@ -152,6 +163,60 @@ export function moveProjectViewIdByOffset(
     return [...orderedViewIds]
   }
   return reorderProjectViewIds(orderedViewIds, viewId, targetId, offset < 0 ? 'before' : 'after')
+}
+
+export function resolveProjectViewStripDropTarget(
+  tabSlots: readonly ProjectViewTabSlotBounds[],
+  clientX: number
+): ProjectViewTabDropTarget | null {
+  if (tabSlots.length === 0) {
+    return null
+  }
+  for (const slot of tabSlots) {
+    if (clientX < (slot.left + slot.right) / 2) {
+      return { viewId: slot.viewId, placement: 'before' }
+    }
+  }
+  const lastSlot = tabSlots.at(-1)
+  return lastSlot ? { viewId: lastSlot.viewId, placement: 'after' } : null
+}
+
+function sameViewIdOrder(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
+}
+
+function sameViewIdSet(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) {
+    return false
+  }
+  const rightSet = new Set(right)
+  return left.every((id) => rightSet.has(id))
+}
+
+/** Uses an in-flight local order only while it still describes the exact same set of views. */
+export function resolveActiveProjectViewOrder(
+  renderedViewIds: readonly string[],
+  pendingViewIds: readonly string[] | null
+): readonly string[] {
+  if (!pendingViewIds || !sameViewIdSet(renderedViewIds, pendingViewIds)) {
+    return renderedViewIds
+  }
+  return pendingViewIds
+}
+
+/** Clears a pending order once props catch up or the project/view set changes. */
+export function reconcilePendingProjectViewOrder(
+  renderedViewIds: readonly string[],
+  pendingViewIds: readonly string[] | null
+): string[] | null {
+  if (
+    !pendingViewIds ||
+    sameViewIdOrder(renderedViewIds, pendingViewIds) ||
+    !sameViewIdSet(renderedViewIds, pendingViewIds)
+  ) {
+    return null
+  }
+  return [...pendingViewIds]
 }
 
 export function withProjectViewOrderUpdate(
