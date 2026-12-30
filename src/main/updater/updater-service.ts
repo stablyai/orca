@@ -76,8 +76,8 @@ export function applyAutomaticUpdatesSetting(): void {
   updater.applyAutomaticUpdatesSetting()
 }
 
-export function downloadUpdate(): void {
-  updater.downloadUpdate()
+export function downloadUpdate(): void | Promise<void> {
+  return updater.downloadUpdate()
 }
 
 export function quitAndInstall(): QuitAndInstallAdmission {

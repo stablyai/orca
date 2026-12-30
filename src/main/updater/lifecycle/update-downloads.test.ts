@@ -138,7 +138,11 @@ it('re-checks the release feed on retry after a 404 so a newer release is offere
   await failDownload(missingFile('1.4.325'))
 
   feedState.tags = ['v1.4.326']
-  updater.downloadUpdate()
+  Object.defineProperty(process, 'platform', { value: 'linux' })
+  linuxExternallyManagedHandler = async () => false
+  await updater.downloadUpdate()
+  // The panel treats a reply with the old failure still current as a refused retry.
+  expect(updater.getUpdateStatus().state).not.toBe('error')
   await flushAsync()
 
   expect(downloadUrls).toEqual([releaseUrl('1.4.325')])

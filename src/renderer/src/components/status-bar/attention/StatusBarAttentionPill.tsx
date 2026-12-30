@@ -165,7 +165,8 @@ const NO_BUSY: ReadonlyMap<string, string> = new Map()
 /** When a row's control goes away under focus (a partial Resume all, a CLI that starts updating),
  *  focus moves to the first remaining row action, or the popover itself, instead of the page. */
 function keepFocusInside(content: HTMLElement | null, last: HTMLElement | null): void {
-  if (!content || document.activeElement !== document.body) {
+  const active = document.activeElement
+  if (!content || (active !== document.body && !(active === last && last?.matches(':disabled')))) {
     return
   }
   if (last && content.contains(last) && !last.matches(':disabled')) {
