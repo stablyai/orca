@@ -50,12 +50,12 @@ let consumers = 0
 let stopSources: (() => void) | null = null
 const listeners = new Set<() => void>()
 
-function isPageOnScreen(pageId: string): boolean {
-  return browserGuestActivity.get(pageId)?.visible === true
+function isPreviewPageShown(pageId: string): boolean {
+  return browserGuestActivity.get(pageId)?.visible !== true
 }
 
 function shownCardsFor(source: PreviewDeck): PreviewCard[] {
-  return source.cards.filter((c) => !isPageOnScreen(c.pageId))
+  return source.cards.filter((c) => isPreviewPageShown(c.pageId))
 }
 
 function sameCardOrder(a: readonly PreviewCard[], b: readonly PreviewCard[]): boolean {
@@ -133,7 +133,7 @@ function reconcilePendingPages(
     }
     if (findPage(pages, pageId)) {
       pendingActive.delete(pageId)
-      next = applyPreviewActivity(next, pageId, true, now)
+      next = applyPreviewActivity(next, pageId, true, now, isPreviewPageShown)
     }
   }
   if (pendingActive.size === 0) {
@@ -227,7 +227,7 @@ function startSources(): () => void {
     const now = Date.now()
     if (!active) {
       removePendingActive(browserPageId, now)
-      commit(applyPreviewActivity(deck, browserPageId, false, now), now)
+      commit(applyPreviewActivity(deck, browserPageId, false, now, isPreviewPageShown), now)
       return
     }
     const pages = useAppStore.getState().browserPagesByWorkspace
@@ -237,7 +237,7 @@ function startSources(): () => void {
       return
     }
     removePendingActive(browserPageId, now)
-    commit(applyPreviewActivity(deck, browserPageId, true, now), now)
+    commit(applyPreviewActivity(deck, browserPageId, true, now, isPreviewPageShown), now)
   })
   // A page the person brings on screen hides its card; leaving it shows the card again.
   const unsubscribeVisibility = onBrowserGuestActivity((pageId) => {
@@ -325,8 +325,7 @@ export function useBrowserAgentPreviewHasCards(): boolean {
 
 export const browserAgentPreviewActions = {
   bringToFront: (pageId: string): void => commit(bringPreviewCardToFront(deck, pageId, Date.now())),
-  cycle: (): void =>
-    commit(cyclePreviewDeck(deck, Date.now(), (pageId) => !isPageOnScreen(pageId))),
+  cycle: (): void => commit(cyclePreviewDeck(deck, Date.now(), isPreviewPageShown)),
   dismiss: (pageId: string): void => commit(dismissPreviewCard(deck, pageId)),
   forget: (pageId: string): void => {
     removePendingActive(pageId, Date.now())

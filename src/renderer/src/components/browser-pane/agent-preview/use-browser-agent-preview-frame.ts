@@ -1,6 +1,10 @@
 // Polls stills of one agent-driven page; frames are cached so a card flipped back shows its last view at once.
 import { useEffect, useRef, useState } from 'react'
 import {
+  getWindowParkVisible,
+  subscribeWindowParkVisibility
+} from '@/lib/window-activity/window-park-visibility'
+import {
   BROWSER_AGENT_PREVIEW_MAX_WIDTH,
   type BrowserAgentPreviewCaptureArgs,
   type BrowserAgentPreviewFrame
@@ -85,8 +89,7 @@ export function useBrowserAgentPreviewFrame(
       }
     }
 
-    const canCapture = (): boolean =>
-      !cancelled && document.visibilityState !== 'hidden' && ownsFrame(pageId)
+    const canCapture = (): boolean => !cancelled && getWindowParkVisible() && ownsFrame(pageId)
 
     const tick = async (): Promise<void> => {
       clearPending()
@@ -110,7 +113,7 @@ export function useBrowserAgentPreviewFrame(
       void tick()
     }
     const onVisibilityChange = (): void => {
-      if (document.visibilityState === 'hidden') {
+      if (!getWindowParkVisible()) {
         clearPending()
       } else {
         wake()
@@ -118,8 +121,8 @@ export function useBrowserAgentPreviewFrame(
     }
 
     wakeRef.current = wake
+    const unsubscribe = capture ? subscribeWindowParkVisibility(onVisibilityChange) : undefined
     if (capture) {
-      document.addEventListener('visibilitychange', onVisibilityChange)
       void tick()
     }
 
@@ -128,7 +131,7 @@ export function useBrowserAgentPreviewFrame(
       if (wakeRef.current === wake) {
         wakeRef.current = null
       }
-      document.removeEventListener('visibilitychange', onVisibilityChange)
+      unsubscribe?.()
       clearPending()
     }
   }, [pageId, live, cssWidth, ownsFrame])

@@ -23,11 +23,11 @@ function order(deck: PreviewDeck): string[] {
 }
 
 function activate(deck: PreviewDeck, pageId: string, now: number): PreviewDeck {
-  return applyPreviewActivity(deck, pageId, true, now)
+  return applyPreviewActivity(deck, pageId, true, now, () => true)
 }
 
 function idle(deck: PreviewDeck, pageId: string, now: number): PreviewDeck {
-  return applyPreviewActivity(deck, pageId, false, now)
+  return applyPreviewActivity(deck, pageId, false, now, () => true)
 }
 
 describe('applyPreviewActivity: new pages', () => {
@@ -36,7 +36,7 @@ describe('applyPreviewActivity: new pages', () => {
     expect(order(one)).toEqual(['a'])
     expect(one.cards[0]).toEqual({
       pageId: 'a',
-      addedAt: 0,
+      arrivalOrder: 0,
       active: true,
       lastActivityAt: 0,
       inactiveSince: null
@@ -193,15 +193,27 @@ describe('cycle, forget and busy', () => {
     expect(order(twice).findLast(shown)).toBe('y')
   })
 
-  it('numbers the front card by arrival order, whichever card is in front', () => {
-    let deck = activate(activate(activate(EMPTY_PREVIEW_DECK, 'a', 0), 'b', 1), 'c', 2)
+  it('holds and promotes the visible PiP card rather than the page already on screen', () => {
+    const shown = (id: string): boolean => id !== 'on-screen'
+    let deck = activate(activate(activate(EMPTY_PREVIEW_DECK, 'a', 0), 'b', 0), 'on-screen', 0)
+    deck = cyclePreviewDeck(deck, 100, shown)
+    deck = applyPreviewActivity(deck, 'new', true, 200, shown)
+    expect(order(deck).filter(shown)).toEqual(['b', 'new', 'a'])
+
+    deck = applyPreviewActivity(deck, 'on-screen', true, 6_200, shown)
+    deck = applyPreviewActivity(deck, 'b', true, 6_300, shown)
+    expect(order(deck).filter(shown)).toEqual(['new', 'a', 'b'])
+  })
+
+  it('numbers simultaneous arrivals distinctly even after a manual reorder', () => {
+    let deck = activate(activate(activate(EMPTY_PREVIEW_DECK, 'a', 0), 'b', 0), 'c', 0)
     expect(previewDeckPosition(deck.cards)).toBe('3/3')
     deck = bringPreviewCardToFront(deck, 'a', 10)
     expect(previewDeckPosition(deck.cards)).toBe('1/3')
     expect(previewDeckPosition(activate(EMPTY_PREVIEW_DECK, 'a', 0).cards)).toBeNull()
     // A returning card keeps its arrival rank.
     deck = activate(deck, 'b', 20_000)
-    expect(deck.cards.find((c) => c.pageId === 'b')?.addedAt).toBe(1)
+    expect(deck.cards.find((c) => c.pageId === 'b')?.arrivalOrder).toBe(1)
   })
 
   it('forgets a closed page: card and dismissal both go', () => {
@@ -219,7 +231,7 @@ describe('cycle, forget and busy', () => {
   it('counts a card busy only while active and within PREVIEW_BUSY_MS', () => {
     const card = {
       pageId: 'a',
-      addedAt: 0,
+      arrivalOrder: 0,
       active: true,
       lastActivityAt: 1_000,
       inactiveSince: null

@@ -194,7 +194,7 @@ describe('browser-agent-preview-ipc', () => {
 
     // Settling the hung capture later must not double-release the paint hold.
     settleCapture(createMockImage(400, 300))
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(0)
     expect(releasePaint).toHaveBeenCalledTimes(1)
   })
 

@@ -13,8 +13,7 @@ const MAX_DISMISSED = 64
 
 export type PreviewCard = {
   pageId: string
-  /** When the page joined the deck; orders the "2/3" position independently of which card is in front. */
-  addedAt: number
+  arrivalOrder: number
   active: boolean
   lastActivityAt: number
   inactiveSince: number | null
@@ -23,6 +22,7 @@ export type PreviewCard = {
 export type PreviewDeck = {
   /** Last is the front card. */
   cards: readonly PreviewCard[]
+  nextArrivalOrder: number
   pinned: boolean
   collapsed: boolean
   lastManualFlipAt: number
@@ -32,6 +32,7 @@ export type PreviewDeck = {
 
 export const EMPTY_PREVIEW_DECK: PreviewDeck = {
   cards: [],
+  nextArrivalOrder: 0,
   pinned: false,
   collapsed: false,
   lastManualFlipAt: Number.NEGATIVE_INFINITY,
@@ -46,10 +47,6 @@ function withFront(cards: readonly PreviewCard[], card: PreviewCard): PreviewCar
   return [...cards.filter((c) => c.pageId !== card.pageId), card]
 }
 
-function frontCard(deck: PreviewDeck): PreviewCard | undefined {
-  return deck.cards.at(-1)
-}
-
 function capCards(cards: PreviewCard[]): PreviewCard[] {
   return cards.length > PREVIEW_MAX_CARDS ? cards.slice(cards.length - PREVIEW_MAX_CARDS) : cards
 }
@@ -58,7 +55,8 @@ export function applyPreviewActivity(
   deck: PreviewDeck,
   pageId: string,
   active: boolean,
-  now: number
+  now: number,
+  isShown: (pageId: string) => boolean
 ): PreviewDeck {
   const existing = deck.cards.find((c) => c.pageId === pageId)
   if (!active) {
@@ -78,22 +76,28 @@ export function applyPreviewActivity(
   }
   const card: PreviewCard = {
     pageId,
-    addedAt: existing?.addedAt ?? now,
+    arrivalOrder: existing?.arrivalOrder ?? deck.nextArrivalOrder,
     active: true,
     lastActivityAt: now,
     inactiveSince: null
   }
-  const front = frontCard(deck)
+  const frontIndex = deck.cards.findLastIndex((c) => isShown(c.pageId))
+  const front = deck.cards[frontIndex]
   const flipHeld = now - deck.lastManualFlipAt < MANUAL_FLIP_HOLD_MS
   if (!existing) {
     // A new page goes behind a front card the person just chose, otherwise in front.
-    const cards =
-      flipHeld && front ? [...deck.cards.slice(0, -1), card, front] : [...deck.cards, card]
-    return { ...deck, cards: capCards(cards) }
+    const insertAt = flipHeld && front ? frontIndex : deck.cards.length
+    const cards = [...deck.cards.slice(0, insertAt), card, ...deck.cards.slice(insertAt)]
+    return { ...deck, nextArrivalOrder: deck.nextArrivalOrder + 1, cards: capCards(cards) }
   }
-  const isFront = front?.pageId === pageId
   // A working agent takes the front only from an idle front card the person did not just choose.
-  if (!isFront && front && !flipHeld && !isPreviewCardBusy(front, now)) {
+  if (
+    front &&
+    front.pageId !== pageId &&
+    isShown(pageId) &&
+    !flipHeld &&
+    !isPreviewCardBusy(front, now)
+  ) {
     return { ...deck, cards: withFront(deck.cards, card) }
   }
   return { ...deck, cards: deck.cards.map((c) => (c.pageId === pageId ? card : c)) }
@@ -161,7 +165,7 @@ export function previewDeckPosition(cards: readonly PreviewCard[]): string | nul
   if (!front || cards.length < 2) {
     return null
   }
-  const rank = cards.filter((c) => c.addedAt < front.addedAt).length + 1
+  const rank = cards.filter((c) => c.arrivalOrder < front.arrivalOrder).length + 1
   return `${rank}/${cards.length}`
 }
 
