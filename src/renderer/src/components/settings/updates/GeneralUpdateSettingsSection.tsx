@@ -152,7 +152,7 @@ export function GeneralUpdateSettingsSection({
       onHeaderClick={(event) => {
         // Only the title reveals channels; an Option-click on the header's Star must stay a star.
         const onAction = event.target instanceof Element && event.target.closest('button')
-        if (event.altKey && !onAction) {
+        if (event.altKey && !onAction && !isWebClientLocation()) {
           setChannelSwitcherRevealed((revealed) => !revealed)
         }
       }}
