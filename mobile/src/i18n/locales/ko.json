@@ -3543,7 +3543,9 @@
         "runningInstancesCheckFailed": "실행 중인 다른 Orca 인스턴스를 확인하지 못했습니다. Orca는 열려 있는 상태로 유지됩니다. 다시 시도하세요. 확인이 계속 실패하면 다른 Orca 인스턴스와 백그라운드 orca serve 서버를 모두 닫은 다음 Orca를 종료해 종료 시 업데이트가 설치되도록 하세요. 그 후 Orca를 다시 여세요.",
         "serveRestartPrepareFailed": "관리되는 서버 재시작을 준비하지 못했습니다. Orca는 계속 실행 중입니다.",
         "serveNotSupervised": "이 orca serve 프로세스는 업데이트를 지원하는 슈퍼바이저로 시작되지 않았습니다. 실행 상태를 유지하고 서비스 관리자를 통해 Orca를 업데이트하세요.",
-        "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}"
+        "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}",
+        "updateServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
+        "releaseNotReady": "이 기기에서는 아직 새 릴리스를 사용할 수 없습니다. 나중에 다시 확인하세요."
       }
     },
     "updateNotice": {
@@ -10793,5 +10795,9 @@
       "update": "업데이트 필요",
       "waking": "깨우는 중"
     }
+  },
+  "whatsNew": {
+    "title": "새로운 기능",
+    "page": "{{count}}페이지 중 {{number}}페이지"
   }
 }

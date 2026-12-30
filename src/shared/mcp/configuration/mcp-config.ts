@@ -6,9 +6,9 @@ import {
 } from './mcp-config-inspection-limits'
 import { summarizeMcpServer } from './mcp-server-inspection'
 
-export type McpConfigFormat = 'workspace' | 'cursor' | 'claude'
+type McpConfigFormat = 'workspace' | 'cursor' | 'claude'
 
-export type McpConfigCandidate = {
+type McpConfigCandidate = {
   format: McpConfigFormat
   label: string
   relativePath: string
@@ -21,7 +21,7 @@ export type McpConfigDirectoryEntry = {
 }
 
 export type McpServerTransport = 'stdio' | 'http' | 'unknown'
-export type McpServerStatus = 'enabled' | 'disabled' | 'invalid'
+type McpServerStatus = 'enabled' | 'disabled' | 'invalid'
 
 export type McpServerIssueCode =
   | 'entry-not-object'
@@ -32,10 +32,7 @@ export type McpServerIssueCode =
   | 'missing-url'
   | 'missing-command'
 
-export type McpConfigInspectionErrorCode =
-  | 'config-too-large'
-  | 'invalid-json'
-  | 'collection-too-large'
+type McpConfigInspectionErrorCode = 'config-too-large' | 'invalid-json' | 'collection-too-large'
 
 export type McpServerSummary = {
   name: string

@@ -1,5 +1,5 @@
 import type { ChatHostRuntime } from '../../../../../session-tabs/chat/structured-chat-host-contract'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import {
   chatAssigneeSessionId,
   observeChatAssignee

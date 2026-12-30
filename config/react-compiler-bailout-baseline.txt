@@ -288,7 +288,7 @@
 7 src/renderer/src/components/settings/accounts/AccountsPane.tsx
 1 src/renderer/src/components/settings/accounts/providers/CursorAccountsSection.tsx
 2 src/renderer/src/components/settings/accounts/providers/GrokAccountsSection.tsx
-2 src/renderer/src/components/settings/accounts/providers/ManagedDataAccountsSection.tsx
+1 src/renderer/src/components/settings/accounts/providers/ManagedDataAccountsSection.tsx
 1 src/renderer/src/components/settings/accounts/usage/ZcodePlanAccountsSection.tsx
 1 src/renderer/src/components/settings/accounts/usage/accounts-pane-opencode-credentials.tsx
 1 src/renderer/src/components/settings/accounts/usage/use-zcode-plan-credentials.ts

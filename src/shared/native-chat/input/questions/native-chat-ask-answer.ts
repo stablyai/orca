@@ -100,7 +100,7 @@ function answerLabels(question: AskQuestion, sel: AskAnswerSelection | undefined
 }
 
 /** The quote a message reply opens each answered question with. */
-export function askAnswerQuote(question: AskQuestion): string {
+function askAnswerQuote(question: AskQuestion): string {
   return `> ${question.question.replaceAll(/[\r\n]+/g, ' ')}\n\n`
 }
 

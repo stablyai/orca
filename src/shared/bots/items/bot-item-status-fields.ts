@@ -2,7 +2,7 @@
 import type { BotItemStatus } from './bot-items'
 
 /** What a host without reason-less cancel gets as the reason; it refuses a cancel with none. */
-export const BOT_ITEM_CANCEL_FALLBACK_REASON = 'Canceled'
+const BOT_ITEM_CANCEL_FALLBACK_REASON = 'Canceled'
 
 /** `note`: what Waiting waits on, or a cancel's reason. `cancelTakesNoReason`: the host advertises
  *  BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY. */
