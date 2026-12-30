@@ -64,7 +64,11 @@ export function SavedQuestionList({
     change,
     focusComposer
   )
-  const cap = useNativeChatQueueRoom(ref, unit, () => setExpanded(undefined))
+  const cap = useNativeChatQueueRoom(ref, unit, () => {
+    // Preserve an open editor or focused row, including when the list opened automatically.
+    const focused = ref.current?.querySelector('ul:focus-within')
+    setExpanded(expanded !== false && (editor || focused) ? true : undefined)
+  })
   const open = expanded ?? (cap > 1 && (cap > 3 || !queued))
   const count = rows.length
   const label = t('components.native-chat.savedQuestions.title', 'Saved drafts')

@@ -135,6 +135,8 @@ export function structuredLaunchCallersHavePendingWork(
 
 export type StructuredPromptDeliveryResult = {
   delivered: boolean
+  /** A caller retaining its text may need to check dispatch after a post-create send. */
+  clientMessageId?: string
   failureNotified: boolean
   /** Not sent, and waiting in the new chat's composer, which now owns the text. */
   inComposer?: true

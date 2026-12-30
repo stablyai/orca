@@ -157,7 +157,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     state.epoch
   )
 
-  const contextFloor = options.contextUsage?.contextFloor ?? options.threadGoal?.contextFloor
+  const contextFloor =
+    options.contextUsage?.contextFloor ??
+    options.threadGoal?.contextFloor ??
+    options.reportedThreadGoal?.contextFloor
   const railOutline = useStructuredAgentSessionRailOutline({
     sessionId,
     target,

@@ -133,14 +133,18 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         )
         // Not found: another delete got there first, so the chat is gone all the same.
         if (result.outcome === 'deleted' || result.reason === 'not-found') {
-          if (reviewed?.length) {
-            await savedQuestions(owner, { kind: 'deleteChat', reviewed }).catch(() =>
-              toast.error(
-                translate(
-                  'components.native-chat.savedQuestions.cleanup',
-                  'Chat deleted, but saved drafts could not be removed from this device.'
-                )
+          const reportCleanupFailure = () =>
+            toast.error(
+              translate(
+                'components.native-chat.savedQuestions.cleanup',
+                'Chat deleted, but saved drafts could not be removed from this device.'
               )
+            )
+          if (reviewed === null) {
+            reportCleanupFailure()
+          } else if (reviewed.length) {
+            await savedQuestions(owner, { kind: 'deleteChat', reviewed }).catch(
+              reportCleanupFailure
             )
           }
           return true

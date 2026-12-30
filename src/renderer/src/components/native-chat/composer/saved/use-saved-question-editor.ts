@@ -119,11 +119,8 @@ export function useSavedQuestionEditor(
         setSaving(true)
         void change({ kind: 'edit', item, text }).then((ok) => {
           pending.current = false
-          if (current.current !== edit) {
-            return
-          }
           setSaving(false)
-          if (ok) {
+          if (ok && current.current === edit) {
             close()
           }
         })

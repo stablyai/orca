@@ -183,8 +183,11 @@ export function settleStructuredAgentLaunchPrompt(args: {
     if (outcome.delivered) {
       args.options.onPromptDelivered?.()
     }
-    return prompt?.recipientDiscarded
-      ? { ...outcome, recipientOwned: true as const, failureNotified: true }
+    if (prompt?.recipientDiscarded) {
+      return { ...outcome, recipientOwned: true as const, failureNotified: true }
+    }
+    return outcome.delivered && prompt?.callerKeepsText && prompt.slot && !prompt.createOwned
+      ? { ...outcome, clientMessageId: prompt.slot.clientMessageId }
       : outcome
   })
 }

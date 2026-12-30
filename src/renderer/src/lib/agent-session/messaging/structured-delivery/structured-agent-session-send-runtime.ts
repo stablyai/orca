@@ -183,10 +183,11 @@ export function handBack(
   expiredUploadIds?: ReadonlySet<string>
 ): void {
   try {
-    if (entry.callerKeepsText) {
+    // A manual draft keeps its own text, but the chat must still explain a refusal.
+    if (entry.callerKeepsText && !entry.requireIdleContext) {
       return
     }
-    const saved = returnToComposer(entry, expiredUploadIds)
+    const saved = entry.callerKeepsText || returnToComposer(entry, expiredUploadIds)
     if (!saved && entry.returnOnPageHide && !entry.issued) {
       retryDraftJournal = true
     }
