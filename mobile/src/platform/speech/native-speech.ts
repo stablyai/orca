@@ -91,14 +91,14 @@ export function createNativeSpeechServer(engine: NativeSpeechEngine): NativeSpee
   }
 
   async function status(locale: string): Promise<unknown> {
-    // Answer the preference even when the recognizer can't say, so This phone never falls to the computer.
-    // A slow service is reported as busy, never unsupported, so the page asks again on its next dictation.
-    const [preference, available] = await Promise.all([
-      engine.readPreference(),
-      engine
-        .availability(locale)
-        .catch((error: unknown) => (isSpeechBusyError(error) ? ('busy' as const) : null))
-    ])
+    const preference = await engine.readPreference()
+    // Waiting for phone model discovery can outlast the entire press before the mic opens.
+    if (preference === 'computer') {
+      return { status: 'unsupported', locale: null, preference }
+    }
+    const available = await engine
+      .availability(locale)
+      .catch((error: unknown) => (isSpeechBusyError(error) ? ('busy' as const) : null))
     if (available === 'busy' || available === null) {
       return { status: available ?? 'unsupported', locale: null, preference }
     }
