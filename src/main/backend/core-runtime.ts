@@ -37,6 +37,7 @@ export type BackendCoreHost = {
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
   windowRestoresTerminals?: boolean
+  onRuntimeRpcStartFailure?(failure: { message: string; code: string | null }): void
   elevatedTerminalRestart?: { signal: AbortSignal; confirm: () => Promise<boolean> }
   relayNetwork?: () => RelayNetwork | undefined
   openBrowser?: OpenAccountBrowser

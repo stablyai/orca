@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import type { CoreDiagnostics } from '../../observability'
+import { RelayHistoryRecordSchema } from '../../observability/relay-history'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
@@ -35,6 +38,7 @@ export type BackendDesktopCoreClient = {
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
   prepareRestart(reason?: 'windows-administrator'): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
+  flushDiagnostics(cutoffMs: number, signal: AbortSignal): Promise<CoreDiagnostics>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
@@ -60,12 +64,21 @@ export function createBackendDesktopCoreCalls(
     }
     return call.call === 'restoreTerminals' && signal
       ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
-      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params)
+      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 
   return {
     async prestageBunAotRuntime(version) {
       await invoke({ call: 'prestageBunAotRuntime', args: { version } })
+    },
+    async flushDiagnostics(cutoffMs, signal) {
+      const result = await invoke({ call: 'flushDiagnostics', cutoffMs }, signal)
+      return z
+        .object({
+          history: RelayHistoryRecordSchema.nullable(),
+          traces: z.array(z.string())
+        })
+        .parse(result)
     },
     async trustFloatingDirectory(path) {
       if ((await invoke({ call: 'trustFloatingDirectory', args: { path } })) !== true) {

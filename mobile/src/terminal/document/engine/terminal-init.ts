@@ -306,7 +306,8 @@ export function write(scope: TerminalDocumentScope, data: string) {
     scope.firstDataPending = false
     const gen = scope.terminalGeneration
     afterWritesDrained(scope, function () {
-      if (gen !== scope.terminalGeneration) {
+      // Resized text waiting for the host's grid is fitted when that lands.
+      if (gen !== scope.terminalGeneration || scope.resizeHoldTimer !== null) {
         return
       }
       applyFitScale(scope, 'first-data')
