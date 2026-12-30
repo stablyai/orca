@@ -67,6 +67,9 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   if (view.advice) {
     lines.push(view.advice.tip)
   }
+  if (view.slackQuestion) {
+    lines.push(view.slackQuestion)
+  }
   if (view.intro) {
     lines.push(view.intro)
   }

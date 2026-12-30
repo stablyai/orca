@@ -262,6 +262,20 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   markAsUndelivered(ids: string[]): void {
+    this.clearDelivered(ids, '')
+  }
+
+  /** Mail its reader was only told about is to be announced again. Mail in a chat's card waits for that
+   *  card's own settlement, and a pointer being typed for its Enter. */
+  markUnheldAsUndelivered(ids: string[]): void {
+    this.clearDelivered(
+      ids,
+      `AND delivered_at IS NOT NULL AND pointer_enter_pending = 0
+         AND id NOT IN (SELECT message_id FROM structured_mail_sends)`
+    )
+  }
+
+  private clearDelivered(ids: string[], onlySql: string): void {
     runBatchedMessageMutation(
       this.orchestration,
       ids,
@@ -269,7 +283,7 @@ export class MessageInboxStore extends OrchestrationStore {
         `UPDATE messages
        SET delivered_at = NULL, pointer_enter_pending = 0, pointer_pty_id = NULL,
            pointer_process_incarnation = NULL
-       WHERE read = 0 AND id IN (${placeholders})`
+       WHERE read = 0 AND id IN (${placeholders}) ${onlySql}`
     )
   }
 
