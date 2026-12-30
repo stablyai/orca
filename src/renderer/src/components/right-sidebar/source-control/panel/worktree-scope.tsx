@@ -8,8 +8,8 @@ import {
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import { getRepoSshConnectionId } from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AttachedWorktreeOwner } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 
 export type SourceControlScopePresentation = 'card' | 'panel'

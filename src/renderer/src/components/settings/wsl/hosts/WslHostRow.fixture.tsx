@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { WslHostRow, type WslHostRowProps } from './WslHostRow'
 

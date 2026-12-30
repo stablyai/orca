@@ -3,15 +3,15 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   formatPoolGroupLabel,
   formatPoolWindowName,
   isGroupedUsagePool,
   type PoolGroupLabelContext
-} from '#shared/agent-usage/display/grouped-usage-pool'
-import { WEEKLY_WINDOW_MINUTES } from '#shared/agent-usage/display/usage-provider-windows'
+} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 
 // Mid-sentence name: the window word is lowercased, a pool's group name keeps its case.
