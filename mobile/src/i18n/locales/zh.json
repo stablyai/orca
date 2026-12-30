@@ -9368,8 +9368,6 @@
       "toolName": "Composio 应用"
     },
     "failures": {
-      "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}",
-      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体",
       "lookUnfinished": "上次巡视没有完成",
       "lookTimedOut": "上次巡视在 {{minutes}} 分钟后被停止",
       "lookInterrupted": "上次巡视期间 Orca 停止了",
@@ -9469,7 +9467,9 @@
       "composioKeyCantCreateSessions": "这个 Composio 密钥无法创建会话。它需要 {{permission}}",
       "composioKeyNeedsPermission": "这个 Composio 密钥缺少一项权限。它需要 {{permission}}",
       "composioKeyMissingPermission": "这个 Composio 密钥缺少 Orca 需要的一项权限",
-      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。"
+      "itemsReadOnly": "当前 Orca 的版本低于上次更改你的事项时所用的版本。请更新 Orca 后再编辑。",
+      "agentDisabledWithAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上可用的智能体：{{agents}}。",
+      "agentDisabledNoAlternatives": "为机器人选择的智能体“{{agent}}”已在此主机的智能体设置中关闭。此主机上目前没有可供机器人使用的智能体。"
     },
     "setup": {
       "for": "用于 {{name}}",
