@@ -153,8 +153,8 @@ describe('orca bot chats close', () => {
         commands: { automations: { list: () => automations, listRuns: () => [] } }
       }
     })
-    /** Runs the command from `from` (else the owner's own terminal): each chat's status or reason. */
-    const close = async (
+    /** Runs the command from `from` (else the owner's own terminal). */
+    const request = async (
       chatIds: string[],
       from?: OrcaSessionId,
       terminalHandle?: string,
@@ -174,8 +174,12 @@ describe('orca bot chats close', () => {
           ...(terminalHandle ? { orchestrationCompatibilityEvidence: { terminalHandle } } : {})
         })
       )
-      return chats.map((chat) => (chat.status === 'refused' ? chat.reason : chat.status))
+      return chats
     }
+    const close = async (...args: Parameters<typeof request>) =>
+      (await request(...args)).map((chat) =>
+        chat.status === 'refused' ? chat.reason : chat.status
+      )
     const place = (id: string) => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(id)
     return {
       r,
@@ -187,6 +191,7 @@ describe('orca bot chats close', () => {
       pinned,
       tabPeople,
       beforeTabGoes,
+      request,
       drop: () => close([TASK_CHAT], HOME, undefined, true),
       close,
       place
@@ -295,6 +300,50 @@ describe('orca bot chats close', () => {
     d.db.exec('DROP TRIGGER fail_second_outcome')
     expect(await drop()).toEqual(['closed'])
     expect(d.db.prepare('SELECT * FROM open_bot_requests').all()).toEqual([])
+  })
+
+  it('retries a closed chat after both handoff settlement and mail restoration fail', async () => {
+    const { r, d, store, request, close, drop, place } = await setup()
+    send(d, 'waiting')
+    d.db.exec(`CREATE TRIGGER fail_outcome BEFORE INSERT ON bot_request_outcomes
+      BEGIN SELECT RAISE(ABORT, 'write failed'); END`)
+    const setVisibility = r.store.setSessionTabVisibility.bind(r.store)
+    const visibility = vi
+      .spyOn(r.store, 'setSessionTabVisibility')
+      .mockImplementation((...args) => {
+        if (args[3]?.background) {
+          return Promise.reject(new Error('restore failed'))
+        }
+        return setVisibility(...args)
+      })
+    const results = await request([TASK_CHAT, HOME], HOME, undefined, true)
+    visibility.mockRestore()
+    d.db.exec('DROP TRIGGER fail_outcome')
+    expect(results).toMatchObject([{ status: 'refused' }, { status: 'refused' }])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(await close([TASK_CHAT])).toEqual(['already-closed'])
+    expect(d.db.prepare('SELECT message_id FROM open_bot_requests').all()).toEqual([
+      { message_id: 'waiting' }
+    ])
+
+    const readItems = store.openInChats.bind(store)
+    vi.spyOn(store, 'openInChats').mockImplementationOnce((...args) => {
+      send(d, 'arrived')
+      return readItems(...args)
+    })
+    expect(await request([TASK_CHAT], HOME, undefined, true)).toMatchObject([{ status: 'refused' }])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBeNull()
+    expect(d.botRequestOutcomes.getBotRequestOutcome('arrived')).toBeNull()
+    d.botRequestOutcomes.recordBotAnswer('arrived')
+
+    expect(await drop()).toEqual(['closed'])
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBe('unanswered')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('arrived')).toBe('answered')
+    expect(d.db.prepare('SELECT message_id FROM open_bot_requests').all()).toEqual([])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(await drop()).toEqual(['already-closed'])
+    expect(d.db.prepare('SELECT id FROM messages WHERE read = 0').all()).toEqual([])
   })
 
   it('only accepts a local Run belonging to the receiving bot and protects a late worker', async () => {

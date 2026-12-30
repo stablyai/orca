@@ -65,12 +65,15 @@ const CLOSED_AS = {
 } as const
 
 /** `orca bot chats close` as text: a line for each chat, then how a closed one opens again. */
-export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string {
+export function formatBotChatsClose(
+  { bot, chats }: BotChatsCloseResult,
+  dropHandoffs = false
+): string {
   const lines = chats.map((chat) => {
     const title = oneLine(chat.title)
     const name = `${BOT_CHAT_ID_PREFIX}${chat.chatId}${title ? `  ${JSON.stringify(title)}` : ''}`
     return chat.status === 'refused'
-      ? `Left open: ${name}  ${chat.reason}`
+      ? `${dropHandoffs ? 'Refused' : 'Left open'}: ${name}  ${chat.reason}`
       : `${CLOSED_AS[chat.status]}: ${name}`
   })
   const botFlag = `--bot=${quotePosixDoubleQuotedUnlessPlain(bot)}`
