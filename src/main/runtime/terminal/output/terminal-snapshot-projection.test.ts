@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import { readWholeAgentInputLine } from './agent-composer-draft-reader'
+import { readWholeAgentInputLine } from './terminal-snapshot-projection'
 
 it('keeps the indentation of code typed on an agent input line', async () => {
   const emulator = new HeadlessEmulator({ cols: 40, rows: 8, scrollback: 0 })

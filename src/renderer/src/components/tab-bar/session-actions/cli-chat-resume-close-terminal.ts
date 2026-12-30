@@ -149,12 +149,12 @@ export async function closeCliChatResumeTerminal(
         recheck = 'running'
         void hooks.recheck().then((holds) => {
           recheck = 'done'
-          if (!holds) {
+          if (holds) {
+            hooks.prepared()
+            close(true)
+          } else {
             cancel()
-            return
           }
-          hooks.prepared()
-          close()
         }, reject)
         return false
       }
@@ -167,12 +167,8 @@ export async function closeCliChatResumeTerminal(
           callRuntimeRpc(
             target,
             'terminal.wait',
-            {
-              terminal: terminal.handle,
-              for: 'exit',
-              // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
-              timeoutMs: 30_000
-            },
+            // Outlasts the host's explicit-close stop, so a slow stop isn't read as running.
+            { terminal: terminal.handle, for: 'exit', timeoutMs: 30_000 },
             { signal, timeoutMs: 31_000, skipCompatibilityCheck: true }
           )
         )
@@ -181,28 +177,7 @@ export async function closeCliChatResumeTerminal(
       void exited.then(() => resolve(!signal.aborted))
       return true
     }
-    const onCancel = (): void => {
-      if (recheck !== 'running') {
-        cancel()
-      }
-    }
-    const close = (): void => {
-      const isAnswered = recheck === 'done'
-      if (split) {
-        closeSplit(isAnswered)
-        return
-      }
-      closeTerminalTab(source.tabId, {
-        reason: 'user',
-        ...(isAnswered ? { force: true, skipRunningProcessConfirm: true } : {}),
-        // The person agreed to stop this pane's agent, so only another job in it asks.
-        ...(consents && bindings[leafId] ? { consentedPtyId: bindings[leafId] } : {}),
-        // The chat opens in this worktree, so emptying it must not leave it.
-        preserveWorktreeSelection: true,
-        onCancel,
-        beforeClose
-      })
-    }
+    const onCancel = (): void => (recheck === 'running' ? undefined : cancel())
     const closePane = (): void => {
       if (!beforeClose()) {
         onCancel()
@@ -215,19 +190,31 @@ export async function closeCliChatResumeTerminal(
         })
       }
     }
-    const closeSplit = (isAnswered: boolean): void => {
-      if (consents || isAnswered) {
+    const close = (isAnswered: boolean): void => {
+      if (split && (consents || isAnswered)) {
         closePane()
-        return
+      } else if (split) {
+        guardRunningTerminalClose({
+          terminalTabId: source.tabId,
+          leafId,
+          worktreeId: source.workspaceId,
+          onClose: closePane,
+          onCancel
+        })
+      } else {
+        closeTerminalTab(source.tabId, {
+          reason: 'user',
+          force: isAnswered,
+          skipRunningProcessConfirm: isAnswered,
+          // The person agreed to stop this pane's agent, so only another job in it asks.
+          ...(consents && bindings[leafId] ? { consentedPtyId: bindings[leafId] } : {}),
+          // The chat opens in this worktree, so emptying it must not leave it.
+          preserveWorktreeSelection: true,
+          onCancel,
+          beforeClose
+        })
       }
-      guardRunningTerminalClose({
-        terminalTabId: source.tabId,
-        leafId,
-        worktreeId: source.workspaceId,
-        onClose: closePane,
-        onCancel
-      })
     }
-    close()
+    close(false)
   })
 }

@@ -86,9 +86,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
               // Only explicit reasons prove confirmation; legacy reasonless closes do not.
               ...(params.force && params.reason !== undefined ? { force: true } : {}),
               ...(params.pinConfirmed && params.reason !== undefined ? { pinConfirmed: true } : {}),
-              ...(params.terminal
-                ? { expectedTerminalHandle: params.terminal, expectedTyped: params.typed }
-                : {}),
+              ...(params.terminal ? { expectedTerminalHandle: params.terminal } : {}),
               ...(tabTarget.clientNavigationId
                 ? { clientNavigationId: tabTarget.clientNavigationId }
                 : {})

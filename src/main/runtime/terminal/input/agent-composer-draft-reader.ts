@@ -26,7 +26,6 @@ import { readOpenCodeComposerDraft } from '../../../../shared/terminal/input/ope
 import { readPiComposerDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
   detectTerminalComposerDraft,
-  isFramedTerminalComposerEmpty,
   readTerminalComposerTypedText,
   type TerminalCursorContext
 } from '../../../../shared/terminal/input/terminal-composer-draft'
@@ -172,25 +171,6 @@ export function readRecognizedAgentComposerDraftFromContext(
     return standard
   }
   return agent === 'copilot' ? readCopilotBarPasteDraft(context) : null
-}
-
-/** All the user typed on the agent's input line, '' for none, null when it can't be read whole. */
-export function readWholeAgentInputLine(
-  context: TerminalCursorContext | null,
-  agent: TerminalAgent | null
-): string | null {
-  if (isFramedTerminalComposerEmpty(context)) {
-    return ''
-  }
-  const painted = detectTerminalComposerDraft(context)?.text
-  const typed = readTerminalComposerTypedText(context)
-  // A box scrolled out of view reads as painted text, but not as typed text.
-  if (painted !== undefined && typed === null) {
-    return null
-  }
-  const line = readRecognizedAgentComposerDraftFromContext(context, agent, agent === 'antigravity')
-  // The painted text drops the indentation of its lines.
-  return line === painted ? typed : line
 }
 
 /** Whether a caught-up cursor rests in a composer of the shape this agent draws, drafted or empty.

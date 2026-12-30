@@ -30,9 +30,8 @@ export type TerminalChatMove = {
 }
 
 export type TerminalChatMoveResult =
-  /** `holds` reads the terminal again: whether its input and turn are still the ones settled here,
-   *  and with `closes` has the host refuse typing from then on. `typed` is the host's count of it.
-   *  `mayClose` answers for the turn alone, at the moment of the close. */
+  /** `holds` reads again whether input and turn are the ones settled here; with `closes` the host
+   *  then refuses typing. `typed` is its count of it. `mayClose` answers for the turn alone. */
   | {
       kind: 'ready'
       typed: number

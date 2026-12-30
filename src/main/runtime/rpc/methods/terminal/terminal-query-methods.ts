@@ -25,7 +25,10 @@ import {
   TerminalResolvePane,
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import { readWholeAgentInputLine } from '../../../terminal/input/agent-composer-draft-reader'
+import {
+  readCurrentCursor,
+  readWholeAgentInputLine
+} from '../../../terminal/output/terminal-snapshot-projection'
 import { isClientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
@@ -184,7 +187,7 @@ export const TERMINAL_QUERY_METHODS = [
       if (params.closingAt !== undefined) {
         facts.claimClose(ptyId, params.closingAt)
       }
-      const cursor = await runtime.parts.screens.readCurrentCursor(ptyId)
+      const cursor = await readCurrentCursor(runtime.parts, ptyId)
       const line = readWholeAgentInputLine(cursor, runtime.parts.agents.getPaneTerminalAgent(ptyId))
       return { terminal: { ...terminal, composer: { line, typed } } }
     }
