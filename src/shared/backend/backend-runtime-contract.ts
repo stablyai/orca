@@ -297,6 +297,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
     z.object({
+      op: z.literal('openAccountSignInLink'),
+      provider: z.enum(['claude', 'codex']),
+      signInLink: z.string().min(1).max(16_384)
+    }),
+    z.object({
       op: z.literal('wslDistroMayHaveStopped'),
       distro: z.string().min(1).max(256),
       shellExit: z.boolean().optional(),

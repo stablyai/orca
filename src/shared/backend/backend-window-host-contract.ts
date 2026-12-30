@@ -73,6 +73,7 @@ const rowZ = () =>
     windowId: u(),
     crashed: z.boolean(),
     focused: z.boolean(),
+    visible: z.boolean().optional(),
     loading: z.boolean()
   })
 const relRespZ = () =>
