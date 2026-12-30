@@ -5,6 +5,7 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { BotRosterEntry } from '../../shared/bot-roster'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
@@ -53,8 +54,11 @@ export function ago(at: number | undefined, now: number): string | null {
   return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`
 }
 
-export function agentStateWords(state: string): string {
-  return AGENT_STATE_WORDS[state] ?? state
+/** `idle` alone reads as a finished job, so a turn that failed or was stopped says so. */
+export function agentStateWords(agent: RuntimeWorktreeAgentRow): string {
+  const words = AGENT_STATE_WORDS[agent.state] ?? agent.state
+  const mark = agentVerdictDisplayMark(agent)
+  return mark ? `${words} (${mark})` : words
 }
 
 /** Hosts up to v1.4.72 send rows without `agents`, which does not mean that none is open. */
@@ -125,10 +129,7 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
 
 function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: number): string[] {
   // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
-  const state =
-    !agent.address && agent.hasLivePty
-      ? 'open, no handle yet'
-      : (AGENT_STATE_WORDS[agent.state] ?? agent.state)
+  const state = !agent.address && agent.hasLivePty ? 'open, no handle yet' : agentStateWords(agent)
   const when = ago(agent.updatedAt, now)
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)

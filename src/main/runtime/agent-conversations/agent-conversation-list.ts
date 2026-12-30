@@ -3,6 +3,10 @@ import type {
   AgentListResult
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
+import {
+  agentMainAgentVerdict,
+  type AgentMainAgentVerdictSource
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type {
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsResult
@@ -41,7 +45,7 @@ export function projectAgentConversationList(
         kind,
         agent: row.agentType,
         state: row.state,
-        ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
+        ...leadAgentFields(row),
         ...(row.workingMode ? { workingMode: row.workingMode } : {}),
         worktreeId: worktree.worktreeId,
         workspace: worktree.displayName,
@@ -63,6 +67,17 @@ export function projectAgentConversationList(
     agents,
     truncated: ps.truncated,
     ...(ps.hostScope ? { hostScope: ps.hostScope } : {})
+  }
+}
+
+/** The lead agent's own state, and how its turn ended once it has. */
+function leadAgentFields(
+  row: AgentMainAgentVerdictSource
+): Pick<AgentConversationRow, 'mainAgentState' | 'mainAgentOutcome'> {
+  const outcome = agentMainAgentVerdict(row)
+  return {
+    ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
+    ...(outcome ? { mainAgentOutcome: outcome } : {})
   }
 }
 
@@ -133,7 +148,7 @@ export async function agentConversationPlaces(
       kind: resolved.kind,
       agent: status.agentType ?? null,
       state: status.state,
-      ...(status.mainAgent ? { mainAgentState: status.mainAgent.state } : {}),
+      ...leadAgentFields(status),
       ...(status.workingMode ? { workingMode: status.workingMode } : {}),
       worktreeId,
       ...(sessions.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),

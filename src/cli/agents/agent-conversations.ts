@@ -27,6 +27,7 @@ import {
   type AgentShowResult
 } from '#shared/agent-conversations/agent-conversation-contracts'
 import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   AGENT_SESSION_UNATTACHED_REFUSAL_CODE,
@@ -126,8 +127,11 @@ function address(row: { orcaSessionId: string | null }): string {
 }
 
 function formatAgentRow(row: AgentConversationRow): string {
+  const { state, mainAgentState = state, mainAgentOutcome: outcome } = row
+  // `done` alone reads as a finished job.
+  const mark = agentVerdictDisplayMark({ state, mainAgent: { state: mainAgentState, outcome } })
   return [
-    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${row.state}`,
+    `${row.repo ? `${row.repo} › ` : ''}${row.workspace} · ${row.agent ?? 'agent'} ${row.kind} · ${state}${mark ? ` (${mark})` : ''}`,
     `  id: ${address(row)}`,
     ...(row.title ? [`  title: ${row.title}`] : []),
     ...(row.lastAssistantMessage
