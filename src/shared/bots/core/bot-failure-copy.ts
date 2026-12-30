@@ -3,6 +3,10 @@
 import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
 
 export const BOT_FAILURE_COPY = {
+  agentDisabledWithAlternatives:
+    'Bot agent "{{agent}}" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.',
+  agentDisabledNoAlternatives:
+    'Bot agent "{{agent}}" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.',
   lookUnfinished: "The last look didn't finish.",
   lookTimedOut: 'The last look was stopped after {{minutes}} min.',
   lookInterrupted: 'Orca stopped during the last look.',

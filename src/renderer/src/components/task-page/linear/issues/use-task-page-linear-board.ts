@@ -130,7 +130,8 @@ export function useTaskPageLinearBoard(
         const nextState: LinearIssue['state'] = {
           name: workflowState.name,
           type: workflowState.type,
-          color: workflowState.color
+          color: workflowState.color,
+          position: workflowState.position
         }
         const scope = getLinearSourceScope(linearTaskSourceContext ?? defaultScopeSource(settings))
         const result = await writeLinearIssue(

@@ -118,8 +118,9 @@ function extensionRehypePlugins(
   return [
     rehypeRaw,
     [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
-    ...(extension?.rehypePlugins ?? []),
-    rehypeTaskCheckboxGap
+    // Split checkbox whitespace before extensions run so emoji word-fade offsets stay tied to the tail text node.
+    rehypeTaskCheckboxGap,
+    ...(extension?.rehypePlugins ?? [])
   ]
 }
 

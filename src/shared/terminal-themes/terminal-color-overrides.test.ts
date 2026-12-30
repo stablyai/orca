@@ -10,4 +10,12 @@ describe('withTerminalColorOverrides', () => {
       cursor: '#d8dee9'
     })
   })
+
+  // Why: xterm paints black for text it cannot parse, which hides the terminal's own text.
+  it('hands xterm only colors it can parse', () => {
+    const theme = { background: '#2e3440', foreground: '#d8dee9', cursor: '#ffffff' }
+    expect(
+      withTerminalColorOverrides(theme, { background: 'fdf6e3', foreground: '#f', cursor: 'red' })
+    ).toEqual({ background: '#fdf6e3', foreground: '#d8dee9', cursor: 'red' })
+  })
 })

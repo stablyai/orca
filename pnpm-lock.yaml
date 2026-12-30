@@ -551,6 +551,12 @@ importers:
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0
+      micromark-factory-title:
+        specifier: ^2.0.1
+        version: 2.0.1
+      micromark-factory-whitespace:
+        specifier: ^2.0.1
+        version: 2.0.1
       mime-types:
         specifier: 3.0.2
         version: 3.0.2

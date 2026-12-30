@@ -118,9 +118,12 @@ export async function sendTelegramFiles(
           replyToMessageId = undefined
           return post(chatId, await openFile(file.path, mime))
         })
-        await deps.stateStore
-          .addMessageToThread(target.telegramBotId, externalId, msg.message_id)
-          .catch(() => undefined)
+        // As with answers: the new chat numbers its messages itself.
+        if (chatId === target.chatId) {
+          await deps.stateStore
+            .addMessageToThread(target.telegramBotId, externalId, msg.message_id)
+            .catch(() => undefined)
+        }
         return null
       } catch (err: unknown) {
         return fileFailure(err)
