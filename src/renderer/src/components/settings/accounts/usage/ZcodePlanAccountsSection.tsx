@@ -217,7 +217,15 @@ export function ZcodePlanAccountsSection({
         {unreadableNotice ? (
           <p className="text-xs text-muted-foreground">{unreadableNotice}</p>
         ) : null}
-        <div className="flex gap-2">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (apiKeyField.validate()) {
+              void credentials.saveApiKey()
+            }
+          }}
+        >
           <Input
             id="zcode-plan-api-key"
             type="password"
@@ -233,12 +241,8 @@ export function ZcodePlanAccountsSection({
             className="flex-1"
           />
           <Button
+            type="submit"
             size="xs"
-            onClick={() => {
-              if (apiKeyField.validate()) {
-                void credentials.saveApiKey()
-              }
-            }}
             disabled={credentialBusy || !keyEditable}
             className="shrink-0"
           >
@@ -249,6 +253,7 @@ export function ZcodePlanAccountsSection({
           </Button>
           {apiKeyConfigured ? (
             <Button
+              type="button"
               variant="ghost"
               size="xs"
               onClick={() => void credentials.clearApiKey()}
@@ -258,7 +263,7 @@ export function ZcodePlanAccountsSection({
               {t('auto.components.settings.ZcodePlanAccountsSection.forgetKey', 'Forget key')}
             </Button>
           ) : null}
-        </div>
+        </form>
         {apiKeyField.hint}
         {credentials.statusRegion}
         <p className="text-xs text-muted-foreground">

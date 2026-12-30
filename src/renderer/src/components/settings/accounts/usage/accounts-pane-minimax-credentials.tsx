@@ -210,7 +210,15 @@ export function MiniMaxCredentials({
           )}
         />
         {cookieNotice ? <p className="text-xs text-muted-foreground">{cookieNotice}</p> : null}
-        <div className="flex gap-2">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (miniMaxCookieField.validate()) {
+              void saveMiniMaxCookie()
+            }
+          }}
+        >
           <Input
             id="minimax-cookie"
             type="password"
@@ -229,12 +237,8 @@ export function MiniMaxCredentials({
             className="flex-1 text-xs"
           />
           <Button
+            type="submit"
             size="xs"
-            onClick={() => {
-              if (miniMaxCookieField.validate()) {
-                void saveMiniMaxCookie()
-              }
-            }}
             disabled={miniMaxCredentialBusy || !cookieEditable}
             className="h-7 shrink-0 text-xs"
           >
@@ -245,6 +249,7 @@ export function MiniMaxCredentials({
           </Button>
           {miniMaxConfigured ? (
             <Button
+              type="button"
               variant="ghost"
               size="xs"
               onClick={() => void clearMiniMaxCookie()}
@@ -254,7 +259,7 @@ export function MiniMaxCredentials({
               {t('auto.components.settings.AccountsPane.316ca4e610', 'Forget cookie')}
             </Button>
           ) : null}
-        </div>
+        </form>
         {miniMaxCookieField.hint}
         {credentials.cookieSaved.statusRegion}
         {editable && !sessionCookieSupported ? (
@@ -346,7 +351,15 @@ export function MiniMaxCredentials({
           credentialName={t('auto.components.settings.AccountsPane.83b6a1f7c4', 'MiniMax API key')}
         />
         {apiKeyNotice ? <p className="text-xs text-muted-foreground">{apiKeyNotice}</p> : null}
-        <div className="flex gap-2">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (miniMaxApiKeyField.validate()) {
+              void saveMiniMaxApiKey()
+            }
+          }}
+        >
           <Input
             id="minimax-api-key"
             type="password"
@@ -365,12 +378,8 @@ export function MiniMaxCredentials({
             className="flex-1 text-xs"
           />
           <Button
+            type="submit"
             size="xs"
-            onClick={() => {
-              if (miniMaxApiKeyField.validate()) {
-                void saveMiniMaxApiKey()
-              }
-            }}
             disabled={apiKeyReplaceLocked}
             className="h-7 shrink-0 text-xs"
           >
@@ -381,6 +390,7 @@ export function MiniMaxCredentials({
           </Button>
           {miniMaxApiKeyConfigured ? (
             <Button
+              type="button"
               variant="ghost"
               size="xs"
               onClick={() => void clearMiniMaxApiKey()}
@@ -390,7 +400,7 @@ export function MiniMaxCredentials({
               {t('auto.components.settings.AccountsPane.a7b1e3c5d2', 'Forget key')}
             </Button>
           ) : null}
-        </div>
+        </form>
         {miniMaxApiKeyField.hint}
         {credentials.apiKeySaved.statusRegion}
         <p className="text-xs text-muted-foreground">
