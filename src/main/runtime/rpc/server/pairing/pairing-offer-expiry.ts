@@ -25,7 +25,8 @@ export function pendingPairingOffers(
   return devices.filter((d) => isPendingTokenRow(d) && d.scope === scope && !seen.has(d.deviceId))
 }
 
-/** Without a TTL only never-expiring offers are reused, so headless output never expires. */
+/** Without a TTL only never-expiring offers are reused, so headless output never expires. With one,
+ *  an offer that would outlive it is not reused: the caller asked for a link that dies sooner. */
 export function reusablePairingOffer<T extends DeviceEntry>(
   offers: readonly T[],
   grants: readonly RuntimeDeviceGrant[],
@@ -41,7 +42,8 @@ export function reusablePairingOffer<T extends DeviceEntry>(
         (offerTtlMs === undefined
           ? d.offerExpiresAt === undefined
           : d.offerExpiresAt !== undefined &&
-            d.offerExpiresAt - now > PAIRING_OFFER_REUSE_MARGIN_MS)
+            d.offerExpiresAt - now > PAIRING_OFFER_REUSE_MARGIN_MS &&
+            d.offerExpiresAt - now <= offerTtlMs)
     ) ?? null
   )
 }
