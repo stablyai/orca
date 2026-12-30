@@ -7,6 +7,7 @@ import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { SectionHeader } from '../../components/list/ListGroup'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../theme/mobile-theme'
@@ -163,6 +164,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   const heldNarrowedRows = useHeldListOrder(rows, botRowKey, narrowed ? holdOrder : null)
   const asking = useHeldListOrder(arranged.asking, botRowKey, narrowed ? null : holdOrder)
   const entries = useHeldListOrder(arranged.entries, botEntryKey, narrowed ? null : holdOrder)
+  const listed = useMemo(() => [asking, entries, pinsFolded], [asking, entries, pinsFolded])
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const setFolded = useCallback((id: string, folded: boolean) => {
     setFolds((prev) => new Map(prev).set(id, folded))
@@ -286,6 +288,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           first={!props.underInvites}
         />
       ) : null}
+      <ListMoves inline data={listed} />
       {Array.from({ length: shownPins.length + 1 + entries.length }, (_, at) => {
         const entry = shownPins[at] ?? entries[at - shownPins.length - 1]
         if (!entry) {
