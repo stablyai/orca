@@ -23,6 +23,7 @@ import type { PerfNoticeGlobalSettings } from '../perf-notices/perf-notice-setti
 import type { ClaudeAccountSwitchSettings } from '../agent-accounts/claude/claude-account-switch-settings'
 import type { AntigravityAccountSwitchSettings } from '../agent-accounts/antigravity/antigravity-account-switch-settings'
 import type { NativeChatGlobalSettings } from '../native-chat/settings/native-chat-appearance-settings'
+import type { PaneHeaderSettings } from '../workspace-layout/pane-header-buttons'
 import type { NativeChatIdleStopSettings } from '../native-chat/settings/native-chat-idle-stop'
 import type { SharedCodexServersSettings } from '../native-chat/settings/native-chat-shared-codex-servers'
 import type { NativeChatUsageLimitAutoContinueSettings } from '../native-chat/settings/native-chat-usage-limit-auto-continue'
@@ -98,6 +99,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   SshRemoteControlSettings &
   ClaudeAgentViewSettings &
   NativeChatGlobalSettings &
+  PaneHeaderSettings &
   NativeChatIdleStopSettings &
   SharedCodexServersSettings &
   NativeChatUsageLimitAutoContinueSettings &
@@ -158,8 +160,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental, macOS: the terminal host answers for its terminals, so they keep Local Network
      *  access. Unset means no choice, so a later default can still apply. */
     experimentalMacTerminalHostIdentity?: boolean
-    /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
-    experimentalSlackQuestionCards?: boolean
     /** Experimental: combine pack files in shallow clones too. Host-owned; default off. */
     experimentalShallowCloneRepack?: boolean
     /** Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a
