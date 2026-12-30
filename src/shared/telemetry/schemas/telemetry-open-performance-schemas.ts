@@ -10,6 +10,12 @@ export const OPEN_TIMING_BANDS = [
   'lt_10s'
 ] as const
 
+const WORKSPACE_LONG_TASK_BANDS = ['none', '50_199ms', '200ms_plus'] as const
+
+export function isSlowWorkspaceOpenBand(band: OpenTimingBand): boolean {
+  return band === 'lt_1s' || band === 'lt_3s' || band === 'lt_10s'
+}
+
 export const OPEN_WORKSPACE_COUNT_BUCKETS = ['1_5', '6_20', '21_plus'] as const
 
 export const CHAT_OPEN_FAILURE_REASONS = [
@@ -31,6 +37,7 @@ export const HOST_FOLDERS_FAILURE_REASONS = ['unreachable', 'timed_out', 'refuse
 /** How filling a short chat page with older messages ended. */
 export const CHAT_FILL_OUTCOMES = ['full', 'all_shown', 'cap'] as const
 
+export type WorkspaceLongTaskBand = (typeof WORKSPACE_LONG_TASK_BANDS)[number]
 export type OpenTimingBand = (typeof OPEN_TIMING_BANDS)[number]
 export type OpenWorkspaceCountBucket = (typeof OPEN_WORKSPACE_COUNT_BUCKETS)[number]
 export type ChatOpenFailureReason = (typeof CHAT_OPEN_FAILURE_REASONS)[number]
@@ -44,6 +51,8 @@ export type OpenPerformanceCountKey =
   | `chat_later_${OpenTimingBand}`
   | `workspace_first_${OpenTimingBand}`
   | `workspace_repeat_${OpenTimingBand}`
+  | `workspace_repeat_slow_long_task_${WorkspaceLongTaskBand}`
+  | 'workspace_repeat_slow_recent_focus'
   | `chat_failed_${ChatOpenFailureReason}`
   | 'chat_failed_recovered'
   | `chat_fill_${ChatFillOutcome}`
@@ -65,7 +74,9 @@ export const openPerformanceCountSchema = lazyZodSchema(() =>
         kind: z.literal('workspace'),
         first: z.boolean(),
         band: z.enum(OPEN_TIMING_BANDS),
-        workspaceCountBucket: z.enum(OPEN_WORKSPACE_COUNT_BUCKETS).optional()
+        workspaceCountBucket: z.enum(OPEN_WORKSPACE_COUNT_BUCKETS).optional(),
+        longTaskBand: z.enum(WORKSPACE_LONG_TASK_BANDS).optional(),
+        recentFocus: z.boolean().optional()
       })
       .strict(),
     z
@@ -117,6 +128,10 @@ export const openPerformanceSummarySchema = lazyZodSchema(() => {
       workspace_repeat_lt_1s: count,
       workspace_repeat_lt_3s: count,
       workspace_repeat_lt_10s: count,
+      workspace_repeat_slow_long_task_none: count,
+      workspace_repeat_slow_long_task_50_199ms: count,
+      workspace_repeat_slow_long_task_200ms_plus: count,
+      workspace_repeat_slow_recent_focus: count,
       chat_failed_unreadable: count,
       chat_failed_journal_unavailable: count,
       chat_failed_disk_full: count,

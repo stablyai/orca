@@ -3,7 +3,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../../claude/structured/claude-structured-agent-definition'
 import { MISTRAL_VIBE_LAUNCH_SPEC } from '../../../../mistral-vibe/mistral-vibe-acp-launch-spec'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
-import { agentSessionRefusalNotice } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import { agentSessionRefusalFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
+import {
+  agentSessionWriteNoticeEnglish,
+  agentSessionWriteNoticeParts
+} from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -109,7 +113,12 @@ it('refuses a pick that would drop the approvals the chat asks for, in words the
     ok: false,
     refusal: { details: { reason: 'pickDropsApprovals' } }
   })
-  expect(!result.ok && agentSessionRefusalNotice(result.refusal, 'send')).toBe(
+  expect(
+    !result.ok &&
+      agentSessionWriteNoticeEnglish(
+        agentSessionWriteNoticeParts(agentSessionRefusalFailure(result.refusal), 'send')
+      )
+  ).toBe(
     "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent. Your message was not sent."
   )
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
