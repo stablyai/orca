@@ -10,7 +10,7 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 export type AppliedSnapshotMarker = { epoch: string | null; version: number }
 
 // Reject only older versions in the same epoch; equal versions must reprocess tombstone expiry, and a new publisher resets the floor.
-export function acceptSessionSnapshot(
+function acceptSessionSnapshot(
   incoming: { publicationEpoch?: string; snapshotVersion: number },
   marker: AppliedSnapshotMarker,
   hostSettlesPlaceholders: boolean
