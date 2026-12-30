@@ -9,7 +9,7 @@ import {
   getPreviousRecentTab,
   type TypeCyclableTab
 } from '@/lib/workspace/tabs/tab-type-cycle'
-import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import { activateCycledTabOnOwner } from '@/lib/workspace/tabs/cycled-tab-owner-activation'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'

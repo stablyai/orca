@@ -1,6 +1,6 @@
 // Last list per scope, kept across restarts so History can paint it while the rescan runs.
 
-import { latestSessionConversationTurn } from '../../../../../shared/ai-vault/session-display/ai-vault-session-display'
+import { latestSessionConversationTurn } from '#shared/ai-vault/session-display/ai-vault-session-display'
 import { useAppStore } from '@/store/index'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
@@ -9,10 +9,7 @@ import {
   settledRequest
 } from '@/app-shell/storage/indexeddb-connection'
 import { catalogRowsEqual } from '@/lib/catalog-reconciliation/catalog-row-reconciliation'
-import type {
-  AiVaultListResult,
-  AiVaultSession
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultListResult, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultSessionLimit } from './ai-vault-session-limit'
 
 const DATABASE_NAME = 'orca-ai-vault-session-lists'

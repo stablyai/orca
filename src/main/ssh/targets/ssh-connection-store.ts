@@ -194,16 +194,23 @@ export class SshConnectionStore {
   importFromSshConfig(options?: {
     reAdopt?: boolean
   }): Promise<{ targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }> {
-    return this.enqueueRouteRun(async () => {
+    return this.enqueueRouteRun(async (configText) => {
       // Explicit Import clears tombstones; passive on-open sync preserves them.
       const restoredAliases = new Set<string>()
       if (options?.reAdopt) {
-        for (const alias of this.store.parts.sshTargets.getDeletedSshConfigAliases()) {
-          restoredAliases.add(normalizeSshConfigAlias(alias))
+        // An alias this config lacks stays removed, or a later sync would bring it back.
+        const configAliases = new Set(
+          parseUserSshConfig(configText).map(({ host }) => normalizeSshConfigAlias(host))
+        )
+        for (const stored of this.store.parts.sshTargets.getDeletedSshConfigAliases()) {
+          const alias = normalizeSshConfigAlias(stored)
+          if (configAliases.has(alias)) {
+            restoredAliases.add(alias)
+            this.store.parts.sshTargets.removeDeletedSshConfigAlias(stored)
+          }
         }
-        this.store.parts.sshTargets.clearDeletedSshConfigAliases()
       }
-      const snapshot = await this.buildSshRouteSnapshot()
+      const snapshot = await this.buildSshRouteSnapshot(configText)
       const routeDuplicates = new Set(snapshot.duplicateOf.keys())
       // Restore asked for these hosts by name, so it brings them back even when another target shares the route.
       for (const alias of restoredAliases) {
@@ -230,11 +237,12 @@ export class SshConnectionStore {
 
   /** Builds a fresh snapshot through the same queue imports use. */
   refreshSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    return this.enqueueRouteRun(() => this.buildSshRouteSnapshot())
+    return this.enqueueRouteRun((configText) => this.buildSshRouteSnapshot(configText))
   }
 
-  private enqueueRouteRun<T>(run: () => Promise<T>): Promise<T> {
-    const result = this.routeQueue.then(run, run)
+  private enqueueRouteRun<T>(run: (configText: string) => Promise<T>): Promise<T> {
+    const start = (): Promise<T> => run(loadUserSshConfigText())
+    const result = this.routeQueue.then(start, start)
     this.routeQueue = result.catch(() => {})
     return result
   }
@@ -247,8 +255,7 @@ export class SshConnectionStore {
     })
   }
 
-  private async buildSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    const configText = loadUserSshConfigText()
+  private async buildSshRouteSnapshot(configText: string): Promise<SshRouteSnapshot> {
     const fingerprint = this.routeSnapshotFingerprint(configText)
     const latest = this.latestRouteSnapshot
     if (

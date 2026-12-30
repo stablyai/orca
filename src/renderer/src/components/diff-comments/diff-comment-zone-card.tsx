@@ -5,7 +5,7 @@ import {
 } from '@/store/slices/diff-comments/diff-comment-owner'
 import type { RefObject } from 'react'
 import type { Root } from 'react-dom/client'
-import { formatDiffComments } from '../../../../shared/file-review/diff-comments-format'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { appStoreActions } from '@/store/actions'
 import { DiffCommentCard } from './DiffCommentCard'

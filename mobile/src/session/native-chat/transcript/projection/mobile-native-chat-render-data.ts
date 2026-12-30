@@ -57,7 +57,7 @@ function mobileNativeChatEmptyStateCopy(
 }
 
 /** An empty chat's copy, and the agent whose mark heads a new chat. */
-export type MobileNativeChatEmptyState = NativeChatEmptyStateCopy & { agent?: string }
+type MobileNativeChatEmptyState = NativeChatEmptyStateCopy & { agent?: string }
 
 export function mobileNativeChatEmptyState(
   status: MobileNativeChatStatus,
@@ -117,7 +117,7 @@ export function isMobileNativeChatSource(message: NativeChatMessage): boolean {
   return isRootAgentJournalItem(message) && !isUndrawnProviderFrameMessage(message)
 }
 
-export function prepareMobileNativeChatMessages(
+function prepareMobileNativeChatMessages(
   messages: readonly NativeChatMessage[],
   agent: AgentType,
   recordSource?: (message: NativeChatMessage, visible: boolean) => void
