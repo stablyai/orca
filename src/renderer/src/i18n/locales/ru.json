@@ -24671,6 +24671,7 @@
       },
       "notices": {
         "contextCleared": "Контекст очищен",
+        "hook": "Хук: {{reason}}",
         "compaction": "Контекст сокращён",
         "details": "Подробности",
         "plan": "План",
