@@ -49,6 +49,8 @@ export type AppPageScreenProps = {
   pathname: string
   params?: Record<string, string>
   generation: AppPageGeneration
+  /** Drawn behind the page in view, to take its place. */
+  waiting?: boolean
   /** The page drew its first frame. */
   onPainted: () => void
   /** The page cannot run; the caller shows the app's own screen instead. */
@@ -73,6 +75,7 @@ export function AppPageScreen({
   pathname,
   params,
   generation,
+  waiting = false,
   onPainted,
   onFailed,
   onSwapSafe,
@@ -88,7 +91,7 @@ export function AppPageScreen({
   const colorScheme = useMobileColorScheme()
   const uiLocale = useMobileUiLocale()
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
-  const fold = usePageFoldDivision()
+  const fold = usePageFoldDivision(generation.routeGrants)
   // The page stays mounted under a pushed screen, and only the app knows when it is back in view.
   // A launch that reopens a chat mounts Home already covered.
   const focused = useIsFocused()
@@ -102,6 +105,7 @@ export function AppPageScreen({
     sessionId,
     readFacts: () => latestRef.current.facts,
     rereadComputers,
+    isWaiting: () => latestRef.current.waiting,
     keepLaunchPicture: () => saveLaunchInit(true),
     filled: () => latestRef.current.onFilled?.()
   })
@@ -113,6 +117,7 @@ export function AppPageScreen({
     colorScheme,
     uiLocale,
     serveNativeVerb,
+    waiting,
     onPainted,
     onFailed,
     onSwapSafe,
