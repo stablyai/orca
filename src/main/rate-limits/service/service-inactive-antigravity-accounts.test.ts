@@ -282,7 +282,8 @@ describe.skipIf(skipInactiveAccountPass)(
 
     it("reads the computer's own login only while agy won't renew it, apart from a saved account", async () => {
       using _on = vi.spyOn(agySelection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
-      const harness = createHarness([makeAccount('active')], null, null, '/unused')
+      const saved = [makeAccount('active'), makeAccount('bob')]
+      const harness = createHarness(saved, null, null, '/unused')
       const read = vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(18))
       const account = { id: null, email: 'computer@example.com' }
       // An hour left, asleep during the pass, nine minutes, unknown: only the first starts agy.
@@ -293,7 +294,7 @@ describe.skipIf(skipInactiveAccountPass)(
           return dummyRunner
         })
         harness.setActiveCredential(fakeCred('computer').replace('expiry', key))
-        await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+        await harness.rateLimits.readAntigravityCliLoginUsage()
         const { antigravityCliLogin: own } = await harness.rateLimits.getState()
         expect(own).toMatchObject({ updatedAt: START, usageMetadata: { account } })
         expect(read).toHaveBeenCalledTimes(1)

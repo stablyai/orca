@@ -185,7 +185,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
         // The login just read can show its usage now, without another question.
         void ctx.runtime.parts.host.accounts
           .usageRateLimits()
-          ?.fetchInactiveAntigravityAccountsOnOpen()
+          ?.readAntigravityCliLoginUsage()
           .catch(() => {})
       }
       return state

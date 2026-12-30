@@ -109,7 +109,8 @@ export function probeInactiveAccount(
 /** Joins an in-flight inactive Antigravity fetch or starts one; explicit refresh queues one forced pass. */
 export function startInactiveAntigravityFetch(
   host: InactiveAntigravityQueueHost,
-  force: boolean
+  force: boolean,
+  onlyId?: string
 ): Promise<void> {
   if (!canRunPass(host, host.recorder())) {
     return Promise.resolve()
@@ -121,12 +122,13 @@ export function startInactiveAntigravityFetch(
     return host.state.inFlight
   }
   const run = (async () => {
-    for (let runForce = force; !host.isStopped(); runForce = true) {
+    let only = onlyId
+    for (let runForce = force; !host.isStopped(); runForce = true, only = undefined) {
       const currentRecorder = host.recorder()
       if (!canRunPass(host, currentRecorder)) {
         break
       }
-      await runInactiveAntigravityPass(host, currentRecorder, runForce)
+      await runInactiveAntigravityPass(host, currentRecorder, runForce, only)
       if (!host.state.forceQueued) {
         break
       }
@@ -142,10 +144,18 @@ export function startInactiveAntigravityFetch(
   return run
 }
 
+/** Reads only the computer's own login. A pass already running may have looked before the login could be
+ *  read, so this one follows it. */
+export async function readCliLoginUsage(host: InactiveAntigravityQueueHost): Promise<void> {
+  await host.state.inFlight?.catch(() => {})
+  await startInactiveAntigravityFetch(host, false, ANTIGRAVITY_CLI_LOGIN_ID)
+}
+
 async function runInactiveAntigravityPass(
   host: InactiveAntigravityQueueHost,
   recorder: AntigravityAccountUsageRecorder,
-  force: boolean
+  force: boolean,
+  onlyId?: string
 ): Promise<void> {
   const target = host.target()
   const targetKey = localAccountRuntimeTargetKey(target)
@@ -215,6 +225,9 @@ async function runInactiveAntigravityPass(
       }
       if (!account.profile && !isEligibleInactiveAntigravityCredential(account.credentials)) {
         unsupportedSignIns.push(account.id)
+        return false
+      }
+      if (onlyId && account.id !== onlyId) {
         return false
       }
       if (!force) {
