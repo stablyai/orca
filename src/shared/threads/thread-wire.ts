@@ -13,7 +13,7 @@ export type ThreadState = {
   /** When it last came back, by waking or because the person took Done back. Gone after a newer turn. */
   returnedAt?: number
   /** Its last activity and name before its tab closed, once reopened and until something is said: the row only
-   *  knows the reopening. */
+   *  knows the reopening. The name alone comes with a row that has no words of its own. */
   at?: number
   title?: string
 }
