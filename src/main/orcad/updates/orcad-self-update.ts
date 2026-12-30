@@ -40,6 +40,8 @@ export function createOrcadSelfUpdate(
 } {
   // Only what this server's own check found: a client may offer or stage a version it pinned.
   let chosen: OrcadReleaseTarget | null = null
+  /** What this server downloaded by itself. */
+  let downloaded: OrcadReleaseTarget | null = null
   let quietSince: number | null = null
   const publishedAt = new Map<string, number>()
 
@@ -61,13 +63,17 @@ export function createOrcadSelfUpdate(
       chosen = answer.release
       return true
     }
-    // A newer release replaces what this server got ready itself, never what a client pinned.
+    if (staged && !answer.release) {
+      // The release was withdrawn: a person may still install it, this server doesn't.
+      chosen = null
+      return true
+    }
+    // A newer release replaces what this server downloaded itself, never what a client did.
     const replaceable =
       !staged ||
-      (host.installsEnabled() &&
-        answer.release !== null &&
-        chosen !== null &&
-        isSameOrcadRelease(staged.release, chosen))
+      (downloaded !== null &&
+        isSameOrcadRelease(staged.release, downloaded) &&
+        host.installsEnabled())
     if (replaceable && updater.getStatus() === before) {
       chosen = answer.release
       updater.showCheckAnswer(answer)
@@ -112,6 +118,7 @@ export function createOrcadSelfUpdate(
         updater.setStatus({ state: 'available', version: release.version, changelog: null })
         return 'failed'
       }
+      downloaded = release
     }
     const staged = updater.getStaged()
     if (
@@ -146,9 +153,12 @@ export function createOrcadSelfUpdate(
       return 'none'
     } catch (error) {
       console.warn('[orcad] Could not install the update by itself:', errorMessage(error))
-      if (updater.getStaged() === staged) {
-        updater.setStatus({ state: 'downloaded', version: staged.appVersion })
-      }
+      // Clients keep what they saw before this server tried; a build that went missing is offered again.
+      updater.setStatus(
+        updater.getStaged() === staged
+          ? { state: 'downloaded', version: staged.appVersion }
+          : { state: 'available', version: release.version, changelog: null }
+      )
       return 'failed'
     }
   }
