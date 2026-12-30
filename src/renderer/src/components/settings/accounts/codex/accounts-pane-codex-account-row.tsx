@@ -140,7 +140,10 @@ export function renderCodexAccountRow(
             onCancel={clearRenameTarget}
             onSave={(displayName) => {
               clearRenameTarget()
-              void renameAccount(renameTargetFor('codex', account, accountRuntimeView), displayName)
+              return renameAccount(
+                renameTargetFor('codex', account, accountRuntimeView),
+                displayName
+              )
             }}
           />
         ) : (
@@ -209,10 +212,6 @@ export function renderCodexAccountRow(
           }}
           menu={{
             accountLabel: copy.menuLabel,
-            reapply:
-              isActive && selectAccount
-                ? { disabled: isBusy || isEditing, onSelect: selectAccount }
-                : undefined,
             rename: {
               disabled: isRemoving,
               pending: isRenaming,

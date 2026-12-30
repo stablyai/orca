@@ -1,6 +1,12 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useEffectEvent, type RefObject } from 'react'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { distanceFromBottom, geometryOf, type ScrollGeometry } from './native-chat-autoscroll'
+import {
+  distanceFromBottom,
+  geometryOf,
+  isNearBottom,
+  NATIVE_CHAT_FOLLOW_REARM_PX,
+  type ScrollGeometry
+} from './native-chat-autoscroll'
 
 // A typical image strip settles within a pixel in about 250 ms.
 const FOLLOW_TIME_MS = 36
@@ -12,8 +18,10 @@ export function useNativeChatTranscriptResize({
   observeResize,
   followingRef,
   followTo,
+  landing,
   animateGrowth,
-  syncScrollState
+  syncScrollState,
+  onShrinkToEnd
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
   contentRef: RefObject<HTMLDivElement | null>
@@ -21,15 +29,20 @@ export function useNativeChatTranscriptResize({
   observeResize: (geometry: ScrollGeometry) => void
   followingRef: RefObject<boolean>
   followTo: (offset?: number) => boolean
+  /** A new one starts the observer over, so its first resize pins instead of gliding. */
+  landing?: string
   animateGrowth: boolean
   syncScrollState: (knownGeometry?: ScrollGeometry) => ScrollGeometry | null
+  onShrinkToEnd: () => void
 }) {
+  const notifyShrinkToEnd = useEffectEvent(onShrinkToEnd)
   useEffect(() => {
     const element = scrollRef.current
     if (!element || typeof ResizeObserver === 'undefined') {
       return
     }
     let viewportHeight = 0
+    let contentHeight = 0
     let frame: number | undefined
     const stop = () => {
       if (frame !== undefined) {
@@ -81,6 +94,8 @@ export function useNativeChatTranscriptResize({
       observeResize(geometry)
       const stableViewport = viewportHeight === geometry.clientHeight && viewportHeight > 0
       viewportHeight = geometry.clientHeight
+      const shrank = stableViewport && geometry.scrollHeight < contentHeight
+      contentHeight = geometry.scrollHeight
       if (followingRef.current) {
         if (
           animateGrowth &&
@@ -95,6 +110,9 @@ export function useNativeChatTranscriptResize({
           stop()
           followTo()
         }
+      } else if (shrank && isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)) {
+        // Shrinking past the end clamps and scrolls; shrinking exactly onto it fires no scroll event.
+        notifyShrinkToEnd()
       }
       syncScrollState()
     })
@@ -113,6 +131,7 @@ export function useNativeChatTranscriptResize({
       stop()
     }
   }, [
+    landing,
     animateGrowth,
     contentRef,
     scrollRef,

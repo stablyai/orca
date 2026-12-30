@@ -3,7 +3,7 @@ import { deriveGitRemoteIdentity } from '../../git/remotes/git-remote-identity'
 import { githubAvatarIcon, sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
 import type { Repo } from '../../repository/repo-types'
 import { resolveImportedFolderProjectLink } from './imported-folder-project-identity'
-import { getProjectIdentityKey } from './project-host-setup-projection'
+import { getProjectIdentityKey, getProjectProviderIdentity } from './project-host-setup-projection'
 import { getRepoForkParent } from './repo-fork-parent'
 
 const provider = { provider: 'github' as const, owner: 'example-org', repo: 'sample' }
@@ -73,4 +73,17 @@ it('ignores a saved parent only when it is the folder itself', () => {
   for (const folder of [plain, parentRemote, { ...plain, gitRemoteIdentity: undefined }]) {
     expect(getRepoForkParent({ ...folder, upstream: parent })).toEqual(parent)
   }
+})
+
+it('derives the same GitHub project identity for ssh+git:// remotes', () => {
+  expect(
+    getProjectProviderIdentity({
+      upstream: null,
+      gitRemoteIdentity: {
+        canonicalKey: '',
+        remoteName: 'origin',
+        remoteUrl: 'ssh+git://git@github.com/example-org/sample.git'
+      }
+    })
+  ).toEqual(provider)
 })

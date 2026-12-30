@@ -1,3 +1,4 @@
+import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
@@ -8,11 +9,14 @@ import { registerBrowserSourceCookieImportHandlers } from './browser-source-cook
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { nextTabClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
-import { detectInstalledBrowsers } from '../../browser/cookies/sources/browser-cookie-detection'
+import {
+  detectAvailableFirefox,
+  detectInstalledBrowsers
+} from '../../browser/cookies/sources/installed-browser-detection'
 import { cookieFileImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookieFileIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type {
@@ -221,11 +225,11 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
 
   ipc.handle(
     'browser:session:detectBrowsers',
-    async (event): Promise<DetectedBrowserPickerEntry[]> => {
+    async (event, family?: 'firefox'): Promise<DetectedBrowserPickerEntry[]> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      return detectedBrowserPickerEntries()
+      return detectedBrowserPickerEntries(family)
     }
   )
 
@@ -239,7 +243,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      if (!getPairedRuntimeBrowserClientRouteIdentity(args.environmentId)) {
+      if (!(await nextTabClientRouteIdentity(args.environmentId))) {
         return null
       }
       return detectedBrowserPickerEntries()
@@ -263,13 +267,20 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 type DetectedBrowserPickerEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string; account?: string }[]
+  profiles: BrowserImportProfile[]
   selectedProfile: string
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
-async function detectedBrowserPickerEntries(): Promise<DetectedBrowserPickerEntry[]> {
-  return (await detectInstalledBrowsers()).map((browser) => ({
+async function detectedBrowserPickerEntries(
+  family?: 'firefox',
+  options?: { requireCookies: boolean }
+): Promise<DetectedBrowserPickerEntry[]> {
+  const browsers =
+    family === 'firefox'
+      ? [await detectAvailableFirefox(options)].filter((browser) => browser !== null)
+      : await detectInstalledBrowsers(options)
+  return browsers.map((browser) => ({
     family: browser.family,
     label: browser.label,
     profiles: browser.profiles,

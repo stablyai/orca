@@ -1,4 +1,10 @@
-import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import {
+  BrowserWindow,
+  ipcMain,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type WebContents
+} from 'electron'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
@@ -10,19 +16,19 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   type BackendCoreIpcInvokeChannel,
   type BackendCoreIpcNotifyChannel
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { coreIpcError } from '#shared/backend/backend-document-ipc'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
   windowOfSender
 } from '../../window/app-window-registry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 import { worktreeSenderWindow } from './backend-worktree-visibility'
@@ -40,7 +46,6 @@ export type BackendCoreIpcForwarder = {
   listRepos(event: IpcMainInvokeEvent): Promise<unknown>
 }
 
-const PORT_DISCONNECTED_MESSAGE = 'Orca disconnected. Try again after it reconnects.'
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
@@ -71,13 +76,7 @@ export function createBackendCoreIpcForwarder(
     noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
   }
 ): BackendCoreIpcForwarder {
-  const { disconnected, startFailed, unavailableTimeout } = backendRoleMessages('runtime')
-  const unavailableMessages = new Set([
-    disconnected,
-    startFailed,
-    unavailableTimeout,
-    PORT_DISCONNECTED_MESSAGE
-  ])
+  const threadViews = new WeakMap<WebContents, Promise<unknown>>()
   const activeControllers = new Set<AbortController>()
 
   const isCurrentRenderer = ({
@@ -93,6 +92,26 @@ export function createBackendCoreIpcForwarder(
   ): Promise<unknown> => {
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
+    }
+    if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
+      return
+    }
+    if (
+      channel === 'telemetry:assignBrowserExtensionsBanner' &&
+      !isTrustedBrowserRenderer(event.sender)
+    ) {
+      return { status: 'not_ready' }
+    }
+    const threadsViewed =
+      channel === 'telemetry:track' && args[0] === 'unified_sidebar_threads_viewed'
+    if (threadsViewed || (channel === 'telemetry:track' && args[0] === 'agent_dashboard_active')) {
+      if (threadsViewed && !isTrustedBrowserRenderer(event.sender)) {
+        return false
+      }
+      const window = BrowserWindow.fromWebContents(event.sender)
+      if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
+        return false
+      }
     }
     if (channel === 'workspacePorts:kill') {
       const request = args[0]
@@ -124,22 +143,74 @@ export function createBackendCoreIpcForwarder(
         return false
       }
     }
+    if (!threadsViewed) {
+      return sendInvoke(channel, event, args, UNINTERRUPTED_WRITE_CHANNELS.has(channel))
+    }
+    // A view belongs to the WebContents across navigations, including an outstanding reply.
+    let previous = threadViews.get(event.sender)
+    while (previous) {
+      if ((await previous.catch(() => false)) === true) {
+        return true
+      }
+      if (!isCurrentRenderer(event)) {
+        return false
+      }
+      previous = threadViews.get(event.sender)
+    }
+    const pending = sendInvoke(channel, event, args, true)
+    threadViews.set(event.sender, pending)
+    let recorded = false
+    try {
+      recorded = (await pending) === true
+      return recorded
+    } finally {
+      if (!recorded) {
+        threadViews.delete(event.sender)
+      }
+    }
+  }
+
+  const sendInvoke = async (
+    channel: BackendCoreIpcInvokeChannel,
+    event: IpcMainInvokeEvent,
+    args: unknown[],
+    surviveReload: boolean
+  ): Promise<unknown> => {
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
+    // A sender can outlive its window registration. Never reuse earlier trust for deletion.
+    if (
+      (channel === 'orcaProfiles:accountDeletionPreview' ||
+        channel === 'orcaProfiles:accountDeletionStart') &&
+      (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')
+    ) {
+      return {
+        status: 'failed',
+        error: 'unauthorized_sender',
+        ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
+      }
+    }
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)
-    // User file mutations must finish once accepted even if the issuing window closes or reloads.
-    const lifetime = UNINTERRUPTED_WRITE_CHANNELS.has(channel)
-      ? null
-      : abortWhenRendererGone(event.sender)
+    const lifetime = surviveReload ? null : abortWhenRendererGone(event.sender)
     const abortCall = (): void => controller.abort()
     lifetime?.signal.addEventListener('abort', abortCall, { once: true })
     try {
+      if (channel === 'runtimeEnvironments:retryConnectionsNow') {
+        const { reverifyStartedBrowserWebRtcPolicies } =
+          await import('../../browser/hub/browser-hub-loader')
+        reverifyStartedBrowserWebRtcPolicies()
+      }
       const result = await backend.callRuntimeControl(
         isBackendRuntimeControlInvokeChannel(channel)
           ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
           : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-        { channel, args, senderId: event.sender.id, ...(senderWindow && { senderWindow }) },
+        {
+          channel,
+          args,
+          senderId: event.sender.id,
+          ...(senderWindow && { senderWindow })
+        },
         controller.signal
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
@@ -151,12 +222,7 @@ export function createBackendCoreIpcForwarder(
       }
       return result
     } catch (error) {
-      if (error instanceof Error && unavailableMessages.has(error.message)) {
-        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
-          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
-        })
-      }
-      throw error
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)

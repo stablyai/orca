@@ -204,7 +204,10 @@ export class HermesChildRoster {
   }
 
   /** Settle tracked active children whose rows vanished from state.db so polling never pins. */
-  reconcileMissing(presentIds: ReadonlySet<string>): boolean {
+  reconcileMissing(presentIds: ReadonlySet<string>, activeTruncated = false): boolean {
+    if (activeTruncated) {
+      return false
+    }
     let changed = false
     for (const child of this.tracked.values()) {
       if (
@@ -231,6 +234,22 @@ export class HermesChildRoster {
       }
     }
     return ids
+  }
+
+  /** Active or still-draining child IDs plus their tracked ancestors so finished parents stay expandable. */
+  activeChildIds(): string[] {
+    const ids = new Set<string>()
+    for (const child of this.tracked.values()) {
+      if (isTerminalHermesChildState(child.state) && !child.hasMoreMessages) {
+        continue
+      }
+      let current: TrackedChild | undefined = child
+      while (current && !ids.has(current.id)) {
+        ids.add(current.id)
+        current = current.parentId ? this.tracked.get(current.parentId) : undefined
+      }
+    }
+    return [...ids]
   }
 
   hasActiveChildren(): boolean {

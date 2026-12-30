@@ -189,6 +189,8 @@ it('takes a token out of command line posts and edits, and out of file names', a
       source: 'lark',
       places: async () => [],
       capabilities: async () => null,
+      resultPlaces: async () => ({ places: [], state: 'complete' as const }),
+      resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
       act: async ({ args }) => {
         acted.push(args)
         return { ok: true, result: {} }
@@ -197,14 +199,20 @@ it('takes a token out of command line posts and edits, and out of file names', a
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a local action reads only the seam here.
   const context = {
-    runtime: { getExternalConversationSeam: () => null }
+    runtime: {
+      parts: {
+        bots: {
+          getExternalConversationSeam: () => null
+        }
+      }
+    }
   } as unknown as Parameters<typeof dispatchLocalConnectorAction>[1]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub adapter never reads its bot.
   const bot = { id: 'b-1' } as Parameters<typeof dispatchLocalConnectorAction>[0]['bot']
   for (const verb of ['edit', 'attach'] as const) {
     const args = { text: `See ${TOKEN}`, postId: 'post-1' }
     const input = { bot, sessionId: 's-1', source: 'lark' as const, verb, ref: 'lark:a:b', args }
-    await dispatchLocalConnectorAction(input, context)
+    await dispatchLocalConnectorAction(input, context, { verifiedSessionId: undefined })
   }
   expect(acted.map((args) => args.text)).toEqual([`See ${GONE}`, `See ${GONE}`])
 

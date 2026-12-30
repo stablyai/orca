@@ -19,7 +19,13 @@ export type JournalDomainInputItemObservation = Pick<
   'itemId' | 'seq' | 'fence' | 'executionOwner' | 'ownerFence' | 'agentId' | 'turnScope'
 >
 
-function* candidates(db: Database.Database, target: Target) {
+type InputCandidate = {
+  submission: AgentJournalSubmission
+  facts: JournalDomainSubmissionStoredFacts
+  sourceSequence: number | undefined
+}
+
+function* candidates(db: Database.Database, target: Target): Generator<InputCandidate, void> {
   let ordinal = -1
   let messageId = ''
   for (;;) {
@@ -88,6 +94,32 @@ function providerAttemptEnded(frame: AgentJournalStatusItem['providerFrame']) {
   }
 }
 
+const inputFence = ({ submission, facts }: InputCandidate) =>
+  facts.handover?.fence ?? facts.admission.fence ?? submission.fence
+
+/** Whether an ended turn answered this input, by its scope, its opening message, or else its order. */
+function inputBelongsToEndedTurn(
+  endedTurn: { sequence: number; turnItemId: string; userItemId: string | undefined },
+  { submission, facts, sourceSequence }: InputCandidate,
+  latestSequence: number
+): boolean {
+  const sentAt =
+    facts.handover?.sequence ??
+    (submission.handoverRecorded ? Infinity : (sourceSequence ?? Infinity))
+  const scope = facts.handover?.scope ?? facts.admission.scope
+  const endedAfterSend = endedTurn.sequence > sentAt
+  if (!endedAfterSend) {
+    return false
+  }
+  if (scope?.kind === 'turn') {
+    return scope.turnItemId === endedTurn.turnItemId
+  }
+  if (endedTurn.userItemId) {
+    return endedTurn.userItemId === agentJournalSubmissionKey(submission.clientMessageId)
+  }
+  return sentAt === latestSequence
+}
+
 /** Observe only admitted source items, never a placement change or a derived display rewrite. */
 export function observeJournalDomainInputItem(
   db: Database.Database,
@@ -110,32 +142,19 @@ export function observeJournalDomainInputItem(
   if (!terminal) {
     return
   }
-  let latest = 0
-  for (const { submission, facts } of candidates(db, target)) {
-    if ((facts.handover?.fence ?? facts.admission.fence ?? submission.fence) === fence) {
-      latest = Math.max(latest, facts.handover?.sequence ?? submission.submittedSequence ?? 0)
+  let latestSequence = 0
+  for (const input of candidates(db, target)) {
+    if (inputFence(input) === fence) {
+      const sentAt = input.facts.handover?.sequence ?? input.submission.submittedSequence ?? 0
+      latestSequence = Math.max(latestSequence, sentAt)
     }
   }
-  for (const { submission, facts, sourceSequence } of candidates(db, target)) {
-    if (
-      facts.ended ||
-      (facts.handover?.fence ?? facts.admission.fence ?? submission.fence) !== fence
-    ) {
-      continue
-    }
-    const after =
-      facts.handover?.sequence ??
-      (submission.handoverRecorded ? Infinity : (sourceSequence ?? Infinity))
-    const scope = facts.handover?.scope ?? facts.admission.scope
-    const matches =
-      scope?.kind === 'turn'
-        ? scope.turnItemId ===
-          (source.turnScope?.kind === 'turn' ? source.turnScope.turnItemId : source.itemId)
-        : turn?.userItemId
-          ? turn.userItemId === agentJournalSubmissionKey(submission.clientMessageId)
-          : after === latest
-    if (matches && source.seq > after) {
-      ended(db, target, submission.clientMessageId)
+  const turnItemId = source.turnScope?.kind === 'turn' ? source.turnScope.turnItemId : source.itemId
+  const endedTurn = { sequence: source.seq, turnItemId, userItemId: turn?.userItemId }
+  for (const input of candidates(db, target)) {
+    const isOpenInFence = !input.facts.ended && inputFence(input) === fence
+    if (isOpenInFence && inputBelongsToEndedTurn(endedTurn, input, latestSequence)) {
+      ended(db, target, input.submission.clientMessageId)
     }
   }
 }

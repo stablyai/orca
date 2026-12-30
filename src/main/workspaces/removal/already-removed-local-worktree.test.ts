@@ -119,26 +119,26 @@ async function deleteThroughDesktop(
   const context = {
     store: null,
     runtime: {
-      clearOptimisticReconcileToken: () => {},
       parts: {
         commands: { acquireFileWatcherRemoval: gate },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
       }
     }
   }
-  return removeRegisteredLocalWorktree(
+  return removeRegisteredLocalWorktree({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the already-removed path reads only these members.
-    context as unknown as WorktreeIpcContext,
-    { worktreeId: `repo::${worktreePath}` },
-    repo(),
-    'repo',
+    context: context as unknown as WorktreeIpcContext,
+    args: { worktreeId: `repo::${worktreePath}` },
+    repo: repo(),
+    repoId: 'repo',
     registeredWorktree,
-    'local',
-    undefined,
-    {},
-    false,
-    true
-  )
+    removalHostId: 'local',
+    removedMeta: undefined,
+    localWorktreeGitOptions: {},
+    hasLocalWorktreeGitOptions: false,
+    deleteBranch: true
+  })
 }
 
 const removeWorktreeInHook = () =>

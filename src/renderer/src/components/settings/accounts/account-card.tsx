@@ -1,4 +1,3 @@
-import { AccountRowMoreMenu } from './account-row-more-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
@@ -104,11 +103,6 @@ export function AccountCard({
   const pausedInUse =
     active && paused ? t('accounts.pause.inUse', 'In use, paused from automatic switching') : null
   const switchText = t('accounts.directory.switch', 'Switch')
-  const rowActions =
-    actions ??
-    (active && onSelect && !selectDisabled ? (
-      <AccountRowMoreMenu accountLabel={identity} reapply={{ disabled: !!selecting, onSelect }} />
-    ) : null)
   const name = (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <span className={cn('min-w-0 text-sm font-medium', renaming && 'opacity-60')}>{title}</span>
@@ -255,10 +249,8 @@ export function AccountCard({
                 )}
               </Button>
             ) : null}
-            {rowActions}
-            {onSelect && !rowActions ? (
-              <span className="size-7 shrink-0" aria-hidden="true" />
-            ) : null}
+            {actions}
+            {onSelect && !actions ? <span className="size-7 shrink-0" aria-hidden="true" /> : null}
           </div>
         </div>
       </div>
