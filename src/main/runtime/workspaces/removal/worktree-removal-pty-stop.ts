@@ -26,6 +26,7 @@ export class WorktreeRemovalPtyStop {
         allowUnverifiedStop: allow,
         beforePtyStop,
         afterPtyStop,
+        onStopped: options.onStopped,
         beforeCallerStop: bindCallerStop(beforeCallerStop, accepted)
       })
   }
@@ -37,6 +38,7 @@ export class WorktreeRemovalPtyStop {
       allowUnverifiedStop?: boolean
       beforePtyStop?: () => Promise<void>
       afterPtyStop?: () => Promise<void>
+      onStopped?: (count: number) => void
       beforeCallerStop?: () => Promise<void>
     } = {}
   ): Promise<void> {
@@ -69,6 +71,7 @@ export class WorktreeRemovalPtyStop {
       teardownResult.providerStopped +
       teardownResult.registryStopped +
       structuredStopped
+    options.onStopped?.(total)
     if (total > 0) {
       console.info(
         `[worktree-teardown] ${worktreeId} killed runtime=${teardownResult.runtimeStopped} provider=${teardownResult.providerStopped} registry=${teardownResult.registryStopped} structured=${structuredStopped}`

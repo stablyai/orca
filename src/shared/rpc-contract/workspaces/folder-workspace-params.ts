@@ -1,3 +1,4 @@
+import { CleanupPreconditions } from './cleanup-preconditions'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace-linked-item-schema'
@@ -131,6 +132,7 @@ export const FolderWorkspaceSelector = lazyZodSchema(() =>
 
 export const FolderWorkspaceDelete = lazyZodSchema(() =>
   FolderWorkspaceSelector.extend({
+    preconditions: CleanupPreconditions.optional(),
     requireUniqueId: RequireUniqueId,
     runHooks: z.boolean().optional(),
     allowFailedArchiveHook: z.boolean().optional(),

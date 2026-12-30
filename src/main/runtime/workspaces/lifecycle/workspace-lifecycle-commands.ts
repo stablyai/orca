@@ -1,3 +1,4 @@
+import type { CleanupConditions } from '#shared/rpc-contract/workspaces/cleanup-preconditions'
 import type { NestedWorktreeRemovalApproval } from '../../../../shared/worktree/removal/nested-removal'
 import type {
   RuntimeWorktreeTerminalCloseResult,
@@ -262,6 +263,7 @@ export function queueWorkspaceDelete<T>(
   hostId: string | undefined,
   requested: Partial<Record<RemovalFlag, boolean>> &
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
+      preconditions?: CleanupConditions
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
       replyBeforeCallerStop?: boolean
     },
@@ -284,9 +286,10 @@ export function queueWorkspaceDelete<T>(
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
     // A caller-first delete owns its own early-reply callback and must never coalesce with another.
-    key: requested.replyBeforeCallerStop
-      ? null
-      : `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
+    key:
+      requested.preconditions || requested.replyBeforeCallerStop
+        ? null
+        : `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
     force: removal.allowUnverifiedPtyStop,
     label: getExplicitWorktreeIdSelector(selector) ?? selector
   }
@@ -304,14 +307,15 @@ export function queueWorkspaceArchive<T>(
   run: (
     target: RuntimeWorktreeRemovalTarget,
     selectedHost: ExecutionHostId | undefined
-  ) => Promise<T>
+  ) => Promise<T>,
+  guarded = false
 ): Promise<T> {
   return submitResolvedCheckoutDelete(
     runtime,
     selector,
     hostId,
     {
-      key: 'archive',
+      key: guarded ? null : 'archive',
       force: false,
       label: getExplicitWorktreeIdSelector(selector) ?? selector
     },

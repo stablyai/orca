@@ -1,3 +1,8 @@
+import {
+  cleanupConditions,
+  requireCleanupCapability,
+  separateCleanupSocketRefusal
+} from './cleanup-conditions'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -157,6 +162,7 @@ async function removeFolderWorkspace(
   flags: Flags,
   folderId: string
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>> {
+  const preconditions = cleanupConditions(flags, 'folderWorkspace.delete')
   refuseFolderFlags(flags, [['delete-branch', 'does not apply: a folder workspace has no branch.']])
   const runHooks = flags.get('run-hooks') === true
   const allowFailedArchiveHook = flags.get('allow-failed-archive-hook') === true
@@ -181,17 +187,32 @@ async function removeFolderWorkspace(
   ) {
     throw callerStopUnsupportedError(caller, key)
   }
-  const removal = await client.call(
-    'folderWorkspace.delete',
-    {
-      folderWorkspaceId: folderId,
-      requireUniqueId: true,
-      ...(runHooks ? { runHooks, allowFailedArchiveHook } : {}),
-      // The host answers once every refusal passed, then stops the caller and forgets the row.
-      ...(caller ? { replyBeforeCallerStop: true } : {})
-    },
-    { timeoutMs: worktreeRemovalReplyTimeoutMs(runHooks) }
-  )
+  const params = {
+    ...(preconditions ? { preconditions } : {}),
+    folderWorkspaceId: folderId,
+    requireUniqueId: true,
+    ...(runHooks ? { runHooks, allowFailedArchiveHook } : {}),
+    // The host answers once every refusal passed, then stops the caller and forgets the row.
+    ...(caller ? { replyBeforeCallerStop: true } : {})
+  }
+  const removal = await client.call('folderWorkspace.delete', params, {
+    timeoutMs: worktreeRemovalReplyTimeoutMs(runHooks),
+    ...(preconditions
+      ? {
+          requestSelection: {
+            separateSocketRefusal: separateCleanupSocketRefusal,
+            paramsForStatus(raw: unknown) {
+              requireCleanupCapability(raw, [
+                FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+                ...(runHooks ? [PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY] : []),
+                ...(caller ? [WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY] : [])
+              ])
+              return params
+            }
+          }
+        }
+      : {})
+  })
   const { stopsCaller } = removal.result
   if (!removal.result.deleted && !stopsCaller) {
     throw folderGone(folderId, followUpServerFlag(flags))

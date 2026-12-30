@@ -21,6 +21,10 @@ export class PerServerJsonFile<Entry> {
   private readonly removedEnvs = new Set<string>()
   /** The disk's copy is not read yet, or could not be, so no save may replace it. */
   private unread = true
+  private damaged = false
+  get readable(): boolean {
+    return !this.unread && this.loaded && !this.damaged
+  }
   private reading: Promise<void> | null = null
   /** Copies from earlier runs whose content is in `entries`; they go once a save holds it. */
   private readCopies: string[] = []
@@ -246,6 +250,7 @@ export class PerServerJsonFile<Entry> {
     try {
       stored = this.parse(JSON.parse(raw))
     } catch {
+      this.damaged = true
       return false // Damaged content starts empty.
     }
     const loadedEnvIds: string[] = []

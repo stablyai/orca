@@ -1,3 +1,4 @@
+import { useDraftHold } from './use-draft-hold'
 import React, { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -74,6 +75,7 @@ function EditorPanelInner({
       ? (activeFile.markdownPreviewSourceFileId ?? activeFile.filePath)
       : activeFile.id
     : null
+  const writable = useDraftHold(activeFile)
   const activeWorktreeId = activeFile?.worktreeId
   const memberReason = useWorkspaceMemberReason(
     activeWorktreeId && activeFile?.runtimeEnvironmentId !== null ? activeWorktreeId : null
@@ -208,7 +210,7 @@ function EditorPanelInner({
   }
   // Why: a copy its source can't save back, such as a file larger than its grant saves, shows as read-only.
   const viewedFile =
-    (fileContents[activeFile.id]?.readOnly || memberReason) && !activeFile.readOnly
+    (!writable || fileContents[activeFile.id]?.readOnly || memberReason) && !activeFile.readOnly
       ? { ...activeFile, readOnly: true }
       : activeFile
   const model = getEditorPanelRenderModel({

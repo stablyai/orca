@@ -21,9 +21,21 @@ import {
 } from './workspace-layout-terminal-tab-params'
 import { buildWorkspaceLayoutPaneCommands } from './workspace-layout-pane-commands'
 
+export const LayoutDraftHoldParams = lazyZodSchema(() =>
+  z
+    .strictObject({
+      worktreeId: z.string().min(1),
+      proof: z.string().regex(/^[a-f0-9]{64}$/),
+      grant: z.string().uuid().optional(),
+      instance: z.string().min(1).optional()
+    })
+    .refine((p) => Boolean(p.grant) === Boolean(p.instance))
+)
+
 export const LayoutSubscribeParams = lazyZodSchema(() =>
   z
     .object({
+      draftHolds: z.literal(1).optional(),
       /** Workspace keys to receive; every workspace when absent or 'all'. */
       workspaces: z.union([z.literal('all'), z.array(z.string().min(1))]).optional(),
       /** Paired server environment to fan out from desktop main's single upstream stream. */

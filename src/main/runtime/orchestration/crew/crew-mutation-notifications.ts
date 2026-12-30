@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import { scopedCrewChange, type CrewInvalidation } from './crew-changes'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { MessageRow } from '../db/orchestration-records'
@@ -165,9 +166,13 @@ export function notifyCrewIfReleaseMoved<T>(
   settle: () => T,
   settledState: (result: T) => string | null
 ): T {
-  const before = db.workerTerminals.getWorkerTerminalResource(resourceId)?.release_state
+  const resource = db.workerTerminals.getWorkerTerminalResource(resourceId)
+  const before = resource?.release_state
   const result = settle()
   if (before !== settledState(result)) {
+    if (resource?.worktree_id) {
+      cleanupGate.changed(cleanupTarget(resource.worktree_id))
+    }
     db.crewChanges.notify(new Set(['topology']))
   }
   return result

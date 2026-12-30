@@ -114,7 +114,13 @@ export class RuntimeWorkspaceArchive {
         const removal = await this.host.removeManagedWorktree(`id:${target.id}`, {
           archive: {
             markArchived: (worktree) =>
-              markWorktreeCheckoutArchived(store, target.id, checkout, worktree)
+              markWorktreeCheckoutArchived(
+                store,
+                target.id,
+                checkout,
+                worktree,
+                options.beforePtyStop
+              )
           },
           runHooks: true,
           deleteBranch: false,
@@ -133,7 +139,9 @@ export class RuntimeWorkspaceArchive {
         }
         warning = removal.warning
       } catch (error) {
-        await unmarkArchiveIfCheckoutRemains(store, target, checkout)
+        await unmarkArchiveIfCheckoutRemains(store, target, checkout, {
+          recheck: options.beforePtyStop
+        })
         throw error
       }
       const archived = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout

@@ -63,12 +63,13 @@ export type RemoveManagedWorktreeOptions = {
   afterPtyStop?: () => Promise<void>
   /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
    * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
+  onStopped?: (count: number) => void
   beforeCallerStop?: BeforeCallerStop
 }
 
 export type RemovalPtyStopOptions = Pick<
   RemoveManagedWorktreeOptions,
-  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'afterPtyStop' | 'beforeCallerStop'
+  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'afterPtyStop' | 'beforeCallerStop' | 'onStopped'
 >
 
 export function localRemovalBranchPolicy(options: RemoveManagedWorktreeOptions) {

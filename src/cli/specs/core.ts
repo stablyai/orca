@@ -71,6 +71,9 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Show one worktree',
     rootHelp: { section: 'Worktrees' },
     usage: 'orca worktree show --worktree <selector> [--json]',
+    notes: [
+      'Use instanceId and stateRevision from one inspection for guarded cleanup. A Git checkout also has head. Inspect again if the workspace changes.'
+    ],
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
@@ -111,16 +114,24 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Remove a Git worktree or a folder workspace entry from Orca',
     rootHelp: { section: 'Worktrees', summary: 'Remove a worktree from Orca and git' },
     usage:
-      'orca worktree rm --worktree <selector> [--force] [--delete-branch] [--run-hooks] [--allow-failed-archive-hook] [--json]',
+      'orca worktree rm --worktree <selector> [--force] [--delete-branch] [--run-hooks] [--allow-failed-archive-hook] [--expect-instance <id>] [--expect-revision <token>] [--expect-head <oid>] [--expect-unpinned] [--require-no-live-sessions] [--expect-released-dispatch <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'worktree',
       'force',
+      'expect-instance',
+      'expect-revision',
+      'expect-head',
+      'expect-unpinned',
+      'require-no-live-sessions',
+      'expect-released-dispatch',
       'delete-branch',
       'run-hooks',
       'allow-failed-archive-hook'
     ],
     notes: [
+      'Any cleanup condition requires a verifiably idle workspace without unsaved edits. Do not combine conditions with --force or --allow-failed-archive-hook.',
+      'Use --expect-head only with a Git checkout. --expect-released-dispatch requires --expect-instance, an unpinned worker child and a retained branch. A refusal exits 1. Inspect again before retrying.',
       'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Orca entry and stops its sessions without deleting the folder or touching Git. But if the entry has its own Git checkouts (taskFolderMembers in orca worktree list --json), it deletes them; without --force it refuses over uncommitted changes there, but not over ignored files. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Orca forgets it and the folder stays on disk; --delete-branch is refused; --run-hooks runs its group Archive script on supported hosts.',
       'Use --worktree "id:<full-instance-id>" with the full id from orca worktree list --json to select one folder workspace; several entries can share the same path.',
       "For a Git worktree, once any archive hook and the Git checks pass, removal stops its terminals and agent sessions even without --force; without --force it then refuses if Orca cannot prove they exited, possibly after some have already stopped. A folder workspace's sessions are stopped best-effort with no exit check.",

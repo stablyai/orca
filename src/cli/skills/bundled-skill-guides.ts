@@ -1715,6 +1715,12 @@ const ORCA_CLI_WORKTREES_REFERENCE_MARKDOWN = [
   "- `active` is the innermost workspace around your folder, so inside a worktree in a folder workspace it is the worktree. For the folder, pass its `folder:<folderId>`.",
   "- `worktree rm` can stop the workspace's agents and terminals even without `--force`, and then still fail. With `--force`, or for a folder workspace, success does not prove that they stopped.",
   "",
+  "## Guarded cleanup",
+  "",
+  "Inspect the target with `ORCA worktree show --worktree <selector> --json`. Keep the same server and selector. Pass its `instanceId` and `stateRevision` to `worktree rm` or `terminal close --all` using `--expect-instance` and `--expect-revision`. Add `--expect-unpinned` to keep pinned workspaces. For a Git checkout, `worktree rm --expect-head <oid>` checks the inspected commit.",
+  "",
+  "Any of these conditions requires proof that the workspace is idle. Use `--require-no-live-sessions` alone for the idle check. If the host refuses or lacks support, keep the workspace and inspect it again. Never drop conditions or add force to retry.",
+  "",
   "## Folder workspaces",
   "",
   "A folder workspace is a plain folder, not a Git checkout. Pass `folder:<folderId>`; an older Orca can take `path:` or `name:` for a worktree there.",
@@ -5598,8 +5604,7 @@ const ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN = [
   "- No other worker, agent, terminal or worktree on that host uses the checkout or",
   "  the branch. `worker-list` with `scope.source: bound` shows only your own Run.",
   "",
-  "Check again right before removing, then remove only that worktree with",
-  "`ORCA worktree rm`. Delete its branch only when the user asked for that too.",
+  "After authorization, inspect the child with `ORCA worktree show --worktree <selector> --json`. On the same server use `ORCA worktree rm --worktree <selector> --expect-released-dispatch <dispatchId> --expect-instance <instanceId> --expect-revision <stateRevision> --expect-head <head>`. This keeps the branch. If the host refuses or cannot prove ownership, leave the workspace in place and report the reason.",
   "",
 ].join('\n')
 

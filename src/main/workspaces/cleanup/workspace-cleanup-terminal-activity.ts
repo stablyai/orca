@@ -62,10 +62,11 @@ function classifyInspection(
   return recognizeAgentProcess(processName) ? 'agent' : 'running'
 }
 
-async function listWorktreePtyIds(
+export async function listWorktreePtyIds(
   runtime: WorkspaceCleanupTerminalRuntime,
   provider: IPtyProvider,
-  worktreeId: string
+  worktreeId: string,
+  inspection?: (listed: RuntimeTerminalListResult) => void
 ): Promise<Map<string, string | null>> {
   const [listed, sessions] = await Promise.all([
     runtime.parts.queries.listTerminals(`id:${worktreeId}`, TERMINAL_LIST_LIMIT, {
@@ -76,6 +77,7 @@ async function listWorktreePtyIds(
   if (listed.truncated) {
     throw new Error('terminal_list_truncated')
   }
+  inspection?.(listed)
   // Pty id -> pane key; provider sessions the graph never bound have no pane.
   const ptyIds = new Map<string, string | null>()
   for (const terminal of listed.terminals) {

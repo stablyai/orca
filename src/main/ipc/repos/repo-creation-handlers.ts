@@ -213,6 +213,7 @@ export function registerRepoCreationHandlers(
       })
       const repo: Repo = {
         id: randomUUID(),
+        guardedDraftCoverage: true as const,
         path: repoPath,
         displayName: name,
         badgeColor: DEFAULT_REPO_BADGE_COLOR,

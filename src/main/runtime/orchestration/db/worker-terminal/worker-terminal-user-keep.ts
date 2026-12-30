@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../../workspaces/removal/cleanup-gate'
 import {
   isUserKeptWorkerTerminal,
   USER_KEPT_WORKER_TERMINAL_SQL,
@@ -69,6 +70,11 @@ export function allowWorkerTerminalAutoClose(
     let changed = 0
     for (const candidate of findPaneResources(db, paneKey, KEPT_RESOURCE_SQL)) {
       const resource = db.workerTerminals.getWorkerTerminalResource(candidate.id)
+      if (resource?.worktree_id) {
+        const target = cleanupTarget(resource.worktree_id)
+        cleanupGate.assertWritable(target)
+        cleanupGate.changed(target)
+      }
       const restMs = resource ? restAt(resource) : null
       const deadline =
         restMs === null ? null : toSqliteUtcTimestamp(restMs + WORKER_AUTO_CLOSE_GRACE_MS)

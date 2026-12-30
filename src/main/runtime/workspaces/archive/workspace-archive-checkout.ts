@@ -1,3 +1,4 @@
+import { cleanupGate } from '../../../workspaces/removal/cleanup-gate'
 import { lstat, mkdir, realpath, rmdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
@@ -98,7 +99,8 @@ export async function markWorktreeCheckoutArchived(
   store: RuntimeStore,
   worktreeId: string,
   attempt: ArchiveAttempt,
-  worktree: GitWorktreeInfo
+  worktree: GitWorktreeInfo,
+  recheck?: () => Promise<void>
 ): Promise<void> {
   const { hostId } = attempt
   const branch = normalizeLocalBranchRef(worktree.branch)
@@ -106,10 +108,17 @@ export async function markWorktreeCheckoutArchived(
     throw new Error('Only a workspace on a branch can be archived.')
   }
   const wasArchived = readWorktreeMetaForHost(store, worktreeId, hostId)?.isArchived === true
-  attempt.mark = { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
-  store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId }), {
-    isArchived: true,
-    archivedCheckout: attempt.mark
+  const mark: ArchivedCheckout = {
+    branch,
+    archivedAt: Date.now(),
+    ...(wasArchived ? { wasArchived } : {})
+  }
+  cleanupGate.commit(recheck, () => {
+    attempt.mark = mark
+    store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId }), {
+      isArchived: true,
+      archivedCheckout: mark
+    })
   })
   await flushArchiveChange(store)
 }
@@ -153,7 +162,8 @@ function sameArchive(
 export async function unmarkArchiveIfCheckoutRemains(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
-  attempt: ArchiveAttempt
+  attempt: ArchiveAttempt,
+  options?: { recheck?: () => Promise<void> }
 ): Promise<void> {
   const { hostId, mark } = attempt
   if (!mark) {
@@ -189,11 +199,13 @@ export async function unmarkArchiveIfCheckoutRemains(
     return
   }
   try {
-    store.setWorktreeMeta(
-      hostWorktreeTarget({ id: target.id, hostId }),
-      remains
-        ? { isArchived: mark.wasArchived === true, archivedCheckout: undefined }
-        : { archivedCheckout: { ...mark, restoreGuard: 'vacant' } }
+    cleanupGate.commit(options?.recheck, () =>
+      store.setWorktreeMeta(
+        hostWorktreeTarget({ id: target.id, hostId }),
+        remains
+          ? { isArchived: mark.wasArchived === true, archivedCheckout: undefined }
+          : { archivedCheckout: { ...mark, restoreGuard: 'vacant' } }
+      )
     )
     await flushArchiveChange(store).catch((error) => {
       console.warn('[archive] Failed to save rollback, retrying', error)

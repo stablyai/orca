@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import type { PtyExits, PtyExitsDeps } from './pty-exits-contract'
 
 export class PtyExitsPart implements PtyExits {
@@ -10,9 +11,13 @@ export class PtyExitsPart implements PtyExits {
     const activity = sidebar.sidebarFacts?.workspaceActivity
     // Read first: the exit may prune the PTY's record.
     const shownIn = activity?.workspacesOfPty(ptyId)
-    const worktreeId = records.ptysById.get(ptyId)?.worktreeId
+    const record = records.ptysById.get(ptyId)
+    const worktreeId = record?.worktreeId
     const ended = ending.endPty(...exit)
     if (worktreeId) {
+      cleanupGate.changed(
+        cleanupTarget(worktreeId, record.connectionId ? `ssh:${record.connectionId}` : 'local')
+      )
       hostMoves.orcadMigration.installDeferredShellHistory(worktreeId)
     }
     activity?.refreshWorkspaces(shownIn ?? [])

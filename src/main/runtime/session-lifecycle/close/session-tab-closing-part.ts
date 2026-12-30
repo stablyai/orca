@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import { HOST_STATE_PERSON, type TabPerson } from '../../../bots/team-share/teammate-rules'
 import type { RuntimeMobileSessionTabCloseResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
@@ -89,12 +90,29 @@ export class SessionTabClosingPart implements SessionTabClosing {
       : close()
   }
 
+  private async closeHandle(
+    handle: string,
+    close: () => Promise<RuntimeTerminalClose>
+  ): Promise<RuntimeTerminalClose> {
+    const pty = this.deps.records.getLivePtyForHandle(handle)?.pty
+    const leave =
+      pty &&
+      cleanupGate.admit(
+        cleanupTarget(pty.worktreeId, pty.connectionId ? `ssh:${pty.connectionId}` : 'local')
+      )
+    try {
+      return await close()
+    } finally {
+      leave?.()
+    }
+  }
+
   closeTerminal(handle: string): Promise<RuntimeTerminalClose> {
-    return this.handles.closeTerminal(handle)
+    return this.closeHandle(handle, () => this.handles.closeTerminal(handle))
   }
 
   closeTerminalTab(handle: string): Promise<RuntimeTerminalClose> {
-    return this.handles.closeTab(handle)
+    return this.closeHandle(handle, () => this.handles.closeTab(handle))
   }
 
   closeTerminalSurfaceFromRenderer(close: RendererTerminalClose): Promise<void> {

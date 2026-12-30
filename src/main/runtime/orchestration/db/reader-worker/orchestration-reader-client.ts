@@ -70,6 +70,9 @@ const IN_PLACE: {
   workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId),
   workerCreatedWorktrees: (connection, args) =>
     listWorkerCreatedWorktrees(connection, args.worktreeIds),
+  guardedCleanupRows: () => {
+    throw new Error('Guarded cleanup requires a read-only database snapshot')
+  },
   botOrchestrationRows: (connection, args) =>
     queryBotOrchestrationRows(connection, args.worktreeIds),
   dispatchesCreatedByAny: (connection, args) =>

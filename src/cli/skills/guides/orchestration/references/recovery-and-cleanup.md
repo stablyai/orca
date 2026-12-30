@@ -116,5 +116,4 @@ when all of this is proven; otherwise keep it and report what is missing:
 - No other worker, agent, terminal or worktree on that host uses the checkout or
   the branch. `worker-list` with `scope.source: bound` shows only your own Run.
 
-Check again right before removing, then remove only that worktree with
-`ORCA worktree rm`. Delete its branch only when the user asked for that too.
+After authorization, inspect the child with `ORCA worktree show --worktree <selector> --json`. On the same server use `ORCA worktree rm --worktree <selector> --expect-released-dispatch <dispatchId> --expect-instance <instanceId> --expect-revision <stateRevision> --expect-head <head>`. This keeps the branch. If the host refuses or cannot prove ownership, leave the workspace in place and report the reason.

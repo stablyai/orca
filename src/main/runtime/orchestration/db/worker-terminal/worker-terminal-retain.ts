@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../../workspaces/removal/cleanup-gate'
 import {
   USER_KEPT_WORKER_TERMINAL_SQL,
   type WorkerKeepOpenReason
@@ -13,6 +14,10 @@ export function retainTerminalResourceInTransaction(
   retainableSql = "release_state IN ('not_requested', 'retained', 'requested')",
   reason: WorkerKeepOpenReason = 'user_requested'
 ): boolean {
+  const worktree = database.workerTerminals.getWorkerTerminalResource(resourceId)?.worktree_id
+  if (worktree) {
+    cleanupGate.assertWritable(cleanupTarget(worktree))
+  }
   const { changes } = database.db
     .prepare(
       `UPDATE worker_terminal_resources
@@ -22,6 +27,9 @@ export function retainTerminalResourceInTransaction(
     )
     .run(reason, resourceId)
   if (changes > 0) {
+    if (worktree) {
+      cleanupGate.changed(cleanupTarget(worktree))
+    }
     // A release whose exit proof was awaiting sees this keep-open even when it rewrote the same state.
     bumpWorkerTerminalReleaseAttempt(database, resourceId)
     // A stopped worker's terminal is closed; the reference taken before stop is its only pointer to output.

@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import { watchEmptyChatRows } from './structured-agent-session-empty-chat-rows'
 import { structuredQuestionStatusObserver } from './structured-agent-session-question-status-observer'
@@ -193,6 +194,7 @@ export async function installOnJournal(
     }
   }
   host = new StructuredAgentSessionHost({
+    admitWorkspaceSend: (id, hostId) => cleanupGate.admit(cleanupTarget(id, hostId)),
     store,
     adapter,
     sidecarPromptSuggestions: createHostSidecarPromptSuggestions(deps, store, adapter, () => host),

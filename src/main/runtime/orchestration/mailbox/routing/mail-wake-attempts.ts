@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../../workspaces/removal/cleanup-gate'
 import { randomUUID } from 'node:crypto'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
@@ -50,6 +51,11 @@ export class MailWakeAttempts {
 
   /** Null when the pane already has an attempt or there is no database. */
   claim(record: SleptMailRecord): SleptMailRecord | null {
+    const target = cleanupTarget(
+      record.worktreeId,
+      record.connectionId ? `ssh:${record.connectionId}` : 'local'
+    )
+    cleanupGate.assertWritable(target)
     const db = this.deps.db()
     this.load()
     const id = randomUUID()
@@ -58,6 +64,7 @@ export class MailWakeAttempts {
       return null
     }
     const claimed = { ...record, mailWake: { id, startedAt } }
+    cleanupGate.changed(target)
     this.byPane.set(record.paneKey, claimed)
     return claimed
   }
@@ -101,6 +108,9 @@ export class MailWakeAttempts {
     }
     this.byPane.delete(record.paneKey)
     this.deps.db()?.mailWakeAttempts.settleMailWake(record.paneKey, marker.id)
+    cleanupGate.changed(
+      cleanupTarget(record.worktreeId, record.connectionId ? `ssh:${record.connectionId}` : 'local')
+    )
     return true
   }
 }

@@ -1,3 +1,4 @@
+import { cleanupGate, cleanupTarget } from '../../../workspaces/removal/cleanup-gate'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
@@ -172,7 +173,16 @@ export function registerWorktreeRemovalHandlers(
               workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
               {
                 kind: 'delete',
-                run: () => remove(args),
+                run: async () => {
+                  const leave = cleanupGate.admit(
+                    cleanupTarget(args.worktreeId, getRepoExecutionHostId(repo))
+                  )
+                  try {
+                    return await remove(args)
+                  } finally {
+                    leave()
+                  }
+                },
                 lostContact: deleteLostContact,
                 observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
                 delete: {

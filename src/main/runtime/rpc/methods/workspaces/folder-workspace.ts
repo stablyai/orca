@@ -1,3 +1,4 @@
+import { guardedCleanup } from '../../../../workspaces/removal/cleanup-preflight'
 import { isAgentCommand } from '../../callers/agent-command'
 import { folderArchivePlaces, refuseStartInStoppedDistro } from './agent-start-stopped-distro'
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
@@ -150,6 +151,22 @@ export const FOLDER_WORKSPACE_METHODS = [
           allowFailedArchiveHook: params.allowFailedArchiveHook,
           ...(beforeCallerStop ? { beforeCallerStop } : {})
         })
+      if (params.preconditions) {
+        return guardedCleanup(
+          runtime,
+          'folderWorkspace.delete',
+          `folder:${params.folderWorkspaceId}`,
+          params.preconditions,
+          (_id, recheckCleanup) =>
+            runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
+              recheckCleanup,
+              requireUniqueId: true,
+              runHooks: params.runHooks
+            }),
+          params.replyBeforeCallerStop,
+          context
+        )
+      }
       const outcome = await removeAnsweringCallerFirst(params, params.folderWorkspaceId, remove)
       return outcome.kind === 'accepted'
         ? { ...outcome.fields, deleted: false, removing: true as const, stopsCaller: true as const }

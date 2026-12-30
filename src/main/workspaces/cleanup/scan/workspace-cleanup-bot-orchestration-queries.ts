@@ -49,7 +49,10 @@ export type DispatchMetaRow = {
 export type BotOrchestrationRawRows = {
   localDispatches: LocalDispatchRow[]
   remoteAttachments: RemoteAttachmentRow[]
-  worktreeTerminals: WorkerTerminalHoldRow[]
+  worktreeTerminals: (WorkerTerminalHoldRow & {
+    terminal_handle: string
+    pane_key: string | null
+  })[]
   dispatchTerminals: WorkerTerminalHoldRow[]
   dispatchMetaById: Map<string, DispatchMetaRow>
   dispatchIdsByWorktree: Map<string, Set<string>>
@@ -91,12 +94,12 @@ export function queryBotOrchestrationRows(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects these exact columns.
   const worktreeTerminals = db.db
     .prepare(
-      `SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}
+      `SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}, t.terminal_handle, t.pane_key
          FROM json_each(?) AS target
          CROSS JOIN worker_terminal_resources AS t
            ON t.worktree_id = target.value`
     )
-    .all(worktreeJson) as WorkerTerminalHoldRow[]
+    .all(worktreeJson) as BotOrchestrationRawRows['worktreeTerminals']
 
   if (
     localDispatches.length === 0 &&

@@ -1042,6 +1042,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'jira.testConnection': CALLERS_0,
   'jira.updateIssue': CALLERS_0,
   'layout.apply': CALLERS_0,
+  'layout.draftHold': CALLERS_0,
   'layout.getRemoteSnapshots': CALLERS_0,
   'layout.reopenHeldPanes': CALLERS_0,
   'layout.reportView': CALLERS_0,

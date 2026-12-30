@@ -273,6 +273,7 @@ export function registerRepoCloneHandlers(
             })
             const repo: Repo = {
               id: randomUUID(),
+              guardedDraftCoverage: true as const,
               path: repoPath,
               displayName: args.displayName?.trim() || getRepoName(clonePath),
               badgeColor: DEFAULT_REPO_BADGE_COLOR,

@@ -116,6 +116,7 @@ export class RuntimeRepositoryRegistrationController {
     }
     const repo: Repo = {
       id: randomUUID(),
+      guardedDraftCoverage: true as const,
       path: repoPath,
       displayName: displayName?.trim() || getRepoName(repoPath),
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
@@ -278,6 +279,7 @@ export class RuntimeRepositoryRegistrationController {
     })
     const repo: Repo = {
       id: randomUUID(),
+      guardedDraftCoverage: true,
       path: repoPath,
       displayName: trimmedName,
       badgeColor: DEFAULT_REPO_BADGE_COLOR,

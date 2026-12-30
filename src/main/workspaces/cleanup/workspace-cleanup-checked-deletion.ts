@@ -1,3 +1,7 @@
+import { cleanupGate, cleanupTarget } from '../removal/cleanup-gate'
+import { profileDraftHolds } from '../removal/guarded-cleanup'
+import { backgroundRemovalSettlement } from '../removal/worktree-background-removal'
+import { pendingWorktreeRemovals } from '../removal/worktree-removal-table'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -123,7 +127,12 @@ export async function deleteCheckedWorkspace(args: {
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
-  const run = async (): Promise<RemovalOutcome> => {
+  const { target, checkOwner } = cleanupOwnership(runtime, store, workspace.ref)
+  const runReserved = async (): Promise<RemovalOutcome> => {
+    if (pendingWorktreeRemovals.ownsCheckout(worktreeId)) {
+      throw new WorkspaceCleanupHold('removing')
+    }
+    await checkOwner()
     assertCleanupRunning(signal)
     const held = args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))
     if (held) {
@@ -192,6 +201,7 @@ export async function deleteCheckedWorkspace(args: {
       )
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
+      await checkOwner()
       const members = readWorktreeMetaForHost(store, worktreeId, hostId)?.taskFolderMembers
       const companions = listCompanionCheckouts({ path, taskFolderMembers: members })
       const checkouts = companions.map(({ member }) => member.checkoutPath)
@@ -235,6 +245,7 @@ export async function deleteCheckedWorkspace(args: {
       // An open dispatch can keep an idle terminal alive without changing its process evidence.
       assertNoOrchestrationHold(readOrchestration(), worktreeId)
     }
+    cleanupGate.bindRecheck(target, beforePtyStop)
     // A tab moved away during the stops was not stopped with the rest.
     const afterPtyStop = async (): Promise<void> => {
       const blocker = await readOpenWorkBlocker()
@@ -289,12 +300,34 @@ export async function deleteCheckedWorkspace(args: {
       workspaceLifecycleKey(hostId, worktreeId),
       {
         kind: 'delete',
-        run,
+        run: async () => {
+          let release: () => void
+          try {
+            release = cleanupGate.reserve(target)
+          } catch (error) {
+            if (
+              error instanceof Error &&
+              (error.message === 'workspace_busy' || error.message === 'removal_in_progress')
+            ) {
+              throw new WorkspaceCleanupHold('active-workspace')
+            }
+            throw error
+          }
+          try {
+            return await runReserved()
+          } finally {
+            try {
+              await backgroundRemovalSettlement(worktreeId)
+            } finally {
+              release()
+            }
+          }
+        },
         lostContact: deleteLostContact,
         observe: observeTerminals(runtime, selector),
         // A manual removal must not join a cleanup that can be vetoed.
         delete: {
-          key: `cleanup:${recheck.action}${workspace.input.git.missingCheckout ? ':missing' : ''}`,
+          key: null,
           force: false,
           label: worktreeId
         }
@@ -313,4 +346,42 @@ export async function deleteCheckedWorkspace(args: {
       signal?.aborted ? 'aborted' : 'removal_failed'
     )
   }
+}
+
+function cleanupOwnership(
+  runtime: OrcaRuntimeService,
+  store: RuntimeStore,
+  { worktreeId, path, executionHostId }: WorkspaceCleanupWorkspace['ref']
+) {
+  const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  const currentMeta = () => store.peekWorktreeMetaForHost?.(worktreeId, hostId)
+  const instance = currentMeta()?.instanceId
+  const target = cleanupTarget(worktreeId, hostId, instance, path)
+  const checkOwner = async () => {
+    const meta = currentMeta()
+    if (meta?.isPinned) {
+      throw new WorkspaceCleanupHold('pinned')
+    }
+    if (instance !== meta?.instanceId) {
+      throw new WorkspaceCleanupHold('git-unknown')
+    }
+    const directory = store.getProfileStorageDirectory?.()
+    if (directory) {
+      const proof = await profileDraftHolds(directory).inspect(target)
+      if (proof !== 'clear') {
+        throw new WorkspaceCleanupHold(
+          proof === 'held' ? 'unsaved-editor-changes' : 'bot-storage-unverified'
+        )
+      }
+    }
+    if (
+      runtime.parts.orchestration
+        .getExistingOrchestrationDb()
+        ?.mailWakeAttempts.listMailWakeAttempts('inspect')
+        .some((record) => record.worktreeId === worktreeId && !record.connectionId)
+    ) {
+      throw new WorkspaceCleanupHold('agent-running')
+    }
+  }
+  return { target, checkOwner }
 }

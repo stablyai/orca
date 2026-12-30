@@ -1,3 +1,4 @@
+import type { createEditorHolds } from './editor-draft-holds'
 import type { IpcMainInvokeEvent } from 'electron'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
@@ -123,6 +124,25 @@ export function registerSessionReadAndFlushHandlers(
   const { remoteServerLayouts } = runtime.parts.layout
   const { partitions } = remoteServerLayouts
   const { windowOwnership } = runtime.parts.window
+  let editorHolds: ReturnType<typeof createEditorHolds> | undefined
+  const loadHolds = async () => {
+    const { createEditorHolds } = await import('./editor-draft-holds')
+    return (editorHolds ??= createEditorHolds(runtime, store.getProfileStorageDirectory()))
+  }
+  ipc.handle('session:begin-edit', async (event, environment: string | null, id: string) => {
+    const sender = resolveSender(event)
+    if (!sender) {
+      throw new Error('forbidden')
+    }
+    return (await loadHolds()).acquire(sender.windowKey, environment, id)
+  })
+  ipc.handle('session:end-edit', async (event, ticket: string) => {
+    const sender = resolveSender(event)
+    if (!sender || !editorHolds) {
+      return false
+    }
+    return editorHolds.release(sender.windowKey, ticket)
+  })
   // Optional hostId preserves local-partition behavior for older renderers.
   ipc.handle(
     'session:get',
@@ -199,6 +219,9 @@ export function registerSessionReadAndFlushHandlers(
       }
       await partitions.ready()
       const hostId = toRuntimeExecutionHostId(environmentId)
+      if (frozen && store.getProfileStorageDirectory?.()) {
+        await loadHolds()
+      }
       return remoteServerLayouts.setHandoverSettled(
         environmentId,
         Boolean(frozen),

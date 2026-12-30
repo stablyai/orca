@@ -1,3 +1,4 @@
+import { guardedCleanup } from '../../../../workspaces/removal/cleanup-preflight'
 import { notPendingMessage } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
@@ -264,6 +265,57 @@ export const WORKTREE_METHODS = [
           request.force && (context.clientKind === 'mobile' || request.keepCompanionChanges)
       }
       assertCanAnswerCallerFirst(params)
+      if (params.preconditions) {
+        const conditions = params.preconditions
+        if (
+          params.destroyHost ||
+          params.approvedNestedWorktrees ||
+          runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)
+        ) {
+          throw new Error('invalid_argument')
+        }
+        const host = resolvePairedCallerHostId(
+          () => runtime.parts.catalog.listRepos(),
+          selector,
+          params.hostId
+        )
+        if (host && host !== 'local') {
+          throw new Error('invalid_argument')
+        }
+        let stopped: number | undefined
+        const outcome = queueWorkspaceDelete(
+          runtime,
+          selector,
+          host,
+          params,
+          () => runtime.parts.workspaces.resolveWorktreeRemovalTarget(selector, host),
+          (target, removal) =>
+            guardedCleanup(
+              runtime,
+              'worktree.rm',
+              `id:${target.id}`,
+              conditions,
+              (id, beforePtyStop) =>
+                runtime.parts.workspaces.removeManagedWorktree(`id:${id}`, {
+                  ...removal,
+                  resolvedTarget: target,
+                  waitForBackgroundRemoval: true,
+                  deleteBranch: conditions.expectReleasedDispatch ? false : params.deleteBranch,
+                  onStopped: (count) => {
+                    stopped = (stopped ?? 0) + count
+                  },
+                  beforePtyStop
+                }),
+              params.replyBeforeCallerStop,
+              context,
+              target.instanceId ?? target.registered?.instanceId
+            )
+        ).then((result) => ({
+          kind: 'finished' as const,
+          result: { ...result, ...(stopped !== undefined ? { stopped } : {}) }
+        }))
+        return worktreeRemovalReply(context, worktree, request.hostId, outcome)
+      }
       if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {
         return runtime.parts.workspaces.removeRecipeWorkspace(params)
       }
