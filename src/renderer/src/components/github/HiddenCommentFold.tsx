@@ -4,7 +4,7 @@ import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { hiddenCommentLabel } from '../../../../shared/github/comments/hidden-comment-label'
+import { hiddenCommentLabel } from '#shared/github/comments/hidden-comment-label'
 
 /** Folds a comment hidden on GitHub; a visible one needs it too, so hiding it mid-reply keeps the text. */
 export function HiddenCommentFold({

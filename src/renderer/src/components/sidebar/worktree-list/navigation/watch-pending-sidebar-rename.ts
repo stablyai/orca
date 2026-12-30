@@ -2,7 +2,7 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { useAppStore } from '@/store'
 import { focusedTabSelectionKey } from '@/store/slices/tabs/focused-tab-selection-key'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 
 const retryButton = () => document.querySelector('[data-chunk-recovery="sidebar.worktree-list"]')
 

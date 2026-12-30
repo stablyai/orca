@@ -41,6 +41,8 @@ export type AgentListWindowSection = Readonly<{
   data: readonly AgentListWindowItem[]
   /** Top-level rows still behind "Show more"; 0 while closed. */
   remaining: number
+  /** Where the next page counts from, so that it ends with a full page of hidden rows. */
+  paged: number
   /** Where a header tap records its explicit choice; absent for headers with nothing to fold. */
   disclosureKey?: string
 }>
@@ -137,6 +139,8 @@ function windowSection(
   const total = section.rows.length
   const count = open ? Math.min(total, ownCount(state.shown, section.key, first)) : 0
   const rows = cutRows(section, count, first, grouped)
+  const kept = new Set(rows)
+  const pageEnd = section.rows.filter((row) => !kept.has(row))[AGENT_LIST_PAGE - 1]
   const data: AgentListWindowItem[] = []
   for (const row of rows) {
     const workersOpen =
@@ -164,6 +168,7 @@ function windowSection(
     needsYou: grouped ? section.rows.filter(rowNeedsYou).length : 0,
     data,
     remaining: open ? total - rows.length : 0,
+    paged: (pageEnd ? section.rows.indexOf(pageEnd) + 1 : total) - AGENT_LIST_PAGE,
     disclosureKey: foldable ? disclosureKey : undefined
   }
 }
