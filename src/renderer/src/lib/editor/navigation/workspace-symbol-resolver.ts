@@ -43,14 +43,14 @@ export type WorkspaceSymbolSearchHost = {
 export type SearchWorkspaceSymbolsRequest = {
   worktreePath: string
   query: string
-  /** Applies to each search, so the final hits always include the first ones. */
+  /** Applies to each search, separately to object functions, so the final hits always include the first ones. */
   maxResults?: number
   signal?: AbortSignal
   /** Receives the hits found so far when a slower search for more declarations follows. */
   onFirstHits?: (hits: WorkspaceSymbolHit[]) => void
 }
 
-type ScoredSymbolHit = WorkspaceSymbolHit & { score: number }
+type ScoredSymbolHit = WorkspaceSymbolHit & { score: number; isObjectFunction: boolean }
 
 const ALL_CODE_EXTENSIONS_PATTERN = `*{${Array.from(
   new Set(GRAMMAR_SPECS.flatMap((spec) => spec.extensions))
@@ -63,6 +63,9 @@ const DEFAULT_MAX_RESULTS = 50
 const DECLARATION_LINE_HINT = new RegExp(
   `\\b(?:${DECLARATION_KEYWORDS}|impl)\\b|\\w+\\s*\\([^)\\n]{0,160}\\)\\s*\\{`
 )
+const FUNCTION_VALUE = '(?::.{0,160}?)?=\\s*(?:async\\b|function\\b|class\\b|[(<]|[\\w$]+\\s*=>)'
+const OBJECT_START = '^(?:export\\s+)?(?:(?:const|let)\\s+[^;=\\n]{1,160}=|default)\\s*\\{\\s*'
+const ONLY_OBJECT_START = new RegExp(`${OBJECT_START}$`)
 const TEST_FILE_PENALTY =
   /(?:^|\/)(?:__tests__|__mocks__|tests?|specs?|fixtures?|mocks?)\/|\.(?:test|spec)\.[^/]+$/i
 
@@ -232,16 +235,27 @@ export async function searchWorkspaceSymbols(
 }
 
 function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
-  return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
+  return (
+    b.score - a.score ||
+    Number(a.isObjectFunction) - Number(b.isObjectFunction) ||
+    a.relativePath.localeCompare(b.relativePath) ||
+    a.line - b.line
+  )
 }
 
 function buildObjectFunctionPattern(name: string): string {
   const arrow = '(?:[\\w$]+\\s*=>|[(<][^;\\n]{0,160}(?:=>|[(,]\\s*$)|(?:\\(\\s*)?$)'
   const property = `\\s*:\\s*(?:async\\s*)?(?:function[\\s*(]|${arrow})`
-  const object = '^(?:export\\s+)?(?:(?:const|let)\\s+[^;=\\n]{1,160}=|default)\\s*\\{\\s*'
   const method = '\\s*\\([^)\\n]{0,160}\\)\\s*\\{'
   // The first capture can also match an options callback. The second starts on the declaration line.
-  return `(?:^|,)\\s*(${name})${property}|${object}(${name})(?:${property}|${method})`
+  return `(?:^|,)\\s*(${name})${property}|${OBJECT_START}(${name})(?:${property}|${method})`
+}
+
+/** For ranking only: writes and calls that look the same would fill the declaration search. */
+function buildMemberRankingPattern(name: string): string {
+  const classFunction = `^\\s+(${name})\\s*(?:${FUNCTION_VALUE}|\\(\\s*$)`
+  const destructuredExport = `^export\\s+(?:const|let|var)\\s*[{[](?:[^=\\n]{0,160}?[^\\w$=])?(${name})(?![\\w$])`
+  return `${buildObjectFunctionPattern(name)}|${classFunction}|${destructuredExport}`
 }
 
 function buildPythonAssignmentPattern(name: string): string {
@@ -256,9 +270,8 @@ function buildIndentedVariablePattern(name: string, family: LanguageFamilyId): s
   if (family !== 'ecmascript') {
     return null
   }
-  const functionValue = '(?::.{0,160}?)?=\\s*(?:async\\b|function\\b|class\\b|[(<]|[\\w$]+\\s*=>)'
   // Ambient variables have a type and no value, but a `let` like that is mostly a local.
-  return `^\\s*(?:(?:const|let|var)\\s+(${name})\\s*${functionValue}|(?:const|var)\\s+(${name})\\s*:(?:[^=\\n]|=>)*$)`
+  return `^\\s*(?:(?:const|let|var)\\s+(${name})\\s*${FUNCTION_VALUE}|(?:const|var)\\s+(${name})\\s*:(?:[^=\\n]|=>)*$)`
 }
 
 /** Parses the best-ranked files not in `parsedFiles`, adds them to it, and returns their best hits. */
@@ -272,7 +285,7 @@ async function findSymbolsInFiles(
   const escapedQuery = escapeRegex(query)
   const name = `[\\w$]*${escapedQuery}[\\w$]*`
   const canMatchPythonAssignment = /^\p{XID_Continue}+$/u.test(query)
-  const objectFunction = new RegExp(buildObjectFunctionPattern(name), 'i')
+  const memberPattern = new RegExp(buildMemberRankingPattern(name), 'i')
   const patterns = new Map<LanguageFamilyId, RegExp>()
   const getPattern = (family: LanguageFamilyId): RegExp => {
     let pattern = patterns.get(family)
@@ -303,11 +316,16 @@ async function findSymbolsInFiles(
       }
       let fileScore = 0
       for (const m of file.matches) {
-        const property = grammar.family === 'ecmascript' && objectFunction.exec(m.lineContent)
-        if (property) {
-          const matchScore = scoreWorkspaceSymbolMatch(property[1] ?? property[2], query)
-          // Rank loose callbacks below Python assignments but above calls in const initializers.
-          fileScore = Math.max(fileScore, property[1] ? matchScore / 20 : matchScore)
+        const member = grammar.family === 'ecmascript' && memberPattern.exec(m.lineContent)
+        if (member) {
+          const [, callback, objectMember, classFunction, exported] = member
+          const declaredName = objectMember ?? exported
+          const matchScore = scoreWorkspaceSymbolMatch(
+            declaredName ?? callback ?? classFunction,
+            query
+          )
+          // Rank these below named declarations but above calls in const initializers.
+          fileScore = Math.max(fileScore, matchScore / (declaredName ? 10 : 20))
         }
         const declaration = getPattern(grammar.family).exec(m.lineContent)
         if (declaration) {
@@ -359,6 +377,13 @@ async function findSymbolsInFiles(
         if (matchScore <= 0) {
           continue
         }
+        const lineContent = readLine(sym.line)
+        // An object function starts at its name, unlike `exports.name = () => {}`.
+        const isObjectFunction =
+          candidate.grammar.family === 'ecmascript' &&
+          (sym.kind === 'method'
+            ? ONLY_OBJECT_START.test(lineContent.slice(0, sym.column - 1))
+            : sym.kind === 'function' && sym.outlineOnly && sym.rangeStartColumn === sym.column)
         matched.push({
           name: sym.name,
           kind: sym.kind,
@@ -367,16 +392,22 @@ async function findSymbolsInFiles(
           line: sym.line,
           column: sym.column,
           endColumn: sym.endColumn,
-          lineContent: readLine(sym.line),
-          score: matchScore + testPenalty
+          lineContent,
+          score: matchScore + testPenalty,
+          isObjectFunction
         })
       }
       return matched
     }
   )
 
-  return perFileHits
-    .flat()
+  const hits = perFileHits.flat().sort(compareHits)
+  // Many object functions can share a name, so they must not push out other declarations.
+  return [false, true]
+    .flatMap((isObjectFunction) =>
+      hits
+        .filter((hit) => hit.isObjectFunction === isObjectFunction)
+        .slice(0, request.maxResults ?? DEFAULT_MAX_RESULTS)
+    )
     .sort(compareHits)
-    .slice(0, request.maxResults ?? DEFAULT_MAX_RESULTS)
 }

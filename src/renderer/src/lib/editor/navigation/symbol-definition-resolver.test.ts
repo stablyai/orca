@@ -570,6 +570,20 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   const method = { name: 'loadOrder', relativePath: 'orders.ts', line: 2, column: 3 }
   expect(objectHits).toMatchObject([[method], [method]])
 
+  // Stories with the same object function must not push out the declaration they use.
+  for (let index = 0; index < 16; index++) {
+    files[`/repo/a${index}.stories.ts`] = [0, 1, 2, 3]
+      .map((story) => `export const S${story} = { renderChart: () => null }\n`)
+      .join('')
+  }
+  files['/repo/render-chart.ts'] =
+    `export function renderChart() {}\n${'renderChart()\n'.repeat(160)}`
+  const chartHits = await searchWorkspaceSymbols(
+    { worktreePath: '/repo', query: 'renderChart' },
+    host
+  )
+  expect(chartHits[0]).toMatchObject({ relativePath: 'render-chart.ts', line: 1 })
+
   // Why: Python module constants have no declaration keyword, so imports used to outrank them at the cap.
   const pythonHits = []
   for (const usesPerImporter of [0, 9]) {
