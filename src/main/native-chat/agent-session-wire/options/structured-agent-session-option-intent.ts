@@ -52,11 +52,7 @@ export function structuredAgentSessionOptionOverridesRefusal(
   options: Readonly<Record<string, string>>
 ) {
   const definition = agents.definition(provider)
-  const savablePermissions =
-    savableChatPermissionModes(provider) ??
-    (definition?.permissionModes && definition.permissionModes.length > 0
-      ? { modes: definition.permissionModes }
-      : null)
+  const savablePermissions = savableChatPermissionModes(provider, definition?.permissionModes)
   const key = Object.keys(options).find(
     (key) => !acceptsOptionPick(agents, provider, key, options[key] ?? '', savablePermissions)
   )

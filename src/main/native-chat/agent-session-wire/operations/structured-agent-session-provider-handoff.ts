@@ -184,9 +184,18 @@ export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
   current: AgentSessionRecord,
-  configuredMode?: ConfiguredPermissionModeReader
+  deps: {
+    agents: Pick<StructuredAgentRegistry, 'definition'>
+    configuredPermissionMode?: ConfiguredPermissionModeReader
+  }
 ): string | undefined {
-  return switchedChatPermissionMode(agent, pickedMode, current, configuredMode?.(agent, current))
+  return switchedChatPermissionMode(
+    agent,
+    pickedMode,
+    current,
+    deps.configuredPermissionMode?.(agent, current),
+    deps.agents.definition(agent)?.permissionModes
+  )
 }
 
 export async function resolveSwitchModelDisplayLabel(

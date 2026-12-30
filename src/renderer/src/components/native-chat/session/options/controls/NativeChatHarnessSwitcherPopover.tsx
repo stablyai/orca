@@ -39,7 +39,7 @@ import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
 import { NativeChatModelCliUpdatePrompt } from './NativeChatModelCliUpdatePrompt'
 import { resolveModelCliUpdatePrompt } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
 import { useHarnessSwitcherEntries, type HarnessChatRow } from './use-harness-switcher-entries'
-import { DynamicAgentIcon } from '../../../../agent/icons/AgentIcon'
+import { DynamicAgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,

@@ -56,7 +56,7 @@ function PopoverChoices({
   const label = t('agentPicker.searchAgents', 'Search agents…')
   const rows = choices.filter((choice) => choiceMatches(choice, query))
   return (
-    <Command surface="inline" density="switcher" shouldFilter={false}>
+    <Command label={label} surface="inline" density="switcher" shouldFilter={false}>
       <CommandInput
         ref={focusLoadedSearch}
         variant="switcher"

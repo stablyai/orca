@@ -196,6 +196,12 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
       hasGlobalSearch={Boolean(search)}
     />
   )
+  const choiceGroup =
+    !searching && listChoices.length ? (
+      <CommandGroup>
+        <AgentPickerCommandChoices choices={listChoices} disabled={disabled} />
+      </CommandGroup>
+    ) : null
   const catalogBannerOutsideList = Boolean(isSwitcher && catalogMessage && !searching && hasModels)
   const catalogStatus = !catalogMessage ? null : isSwitcher && catalogPending ? (
     <AgentPickerModelSkeleton label={catalogMessage} />
@@ -278,7 +284,14 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
             <div className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1'}>{searchInput}</div>
           )}
           {!installed && !searching ? (
-            <AgentLaunchInstallPrompt entry={entry} />
+            <>
+              <AgentLaunchInstallPrompt entry={entry} />
+              {choiceGroup ? (
+                <CommandList {...listScrollReveal} className="max-h-56 min-h-0 scroll-py-0">
+                  {choiceGroup}
+                </CommandList>
+              ) : null}
+            </>
           ) : (
             <CommandList
               {...listScrollReveal}
@@ -359,14 +372,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                     </>
                   )}
                 </CommandGroup>
-                {!searching && listChoices.length > 0 ? (
-                  <>
-                    <CommandSeparator />
-                    <CommandGroup>
-                      <AgentPickerCommandChoices choices={listChoices} disabled={disabled} />
-                    </CommandGroup>
-                  </>
-                ) : null}
+                {choiceGroup ? <CommandSeparator /> : null}
+                {choiceGroup}
               </NativeChatSessionOptionWriteGroup>
             </CommandList>
           )}

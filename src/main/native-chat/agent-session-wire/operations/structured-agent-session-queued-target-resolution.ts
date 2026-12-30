@@ -73,12 +73,7 @@ export async function resolveQueuedStructuredAgentSessionTarget(
     throw new QueuedSwitchFailure('noAccount')
   }
   try {
-    const mode = queuedPickPermissionMode(
-      target.agent,
-      target.permissionMode,
-      record,
-      context.deps.configuredPermissionMode
-    )
+    const mode = queuedPickPermissionMode(target.agent, target.permissionMode, record, context.deps)
     return await resolveHome(target.agent, record, mode, target.options?.model)
   } catch (error) {
     throw new QueuedSwitchFailure(switchLookupFailureCause(error))
