@@ -257,7 +257,6 @@ async function readRefGitEvidence(
   const missingCheckout = local.missingCheckout === true
   const effectiveWorktree =
     local.branch !== undefined ? { ...worktree, branch: local.branch } : worktree
-  let headOid: string | undefined
   const merge = await readWorkspaceCleanupMergeEvidence(
     effectiveWorktree,
     repo,
@@ -265,12 +264,7 @@ async function readRefGitEvidence(
     repoRefs,
     signal,
     coordinatorBranch,
-    {
-      ...(missingCheckout ? { missingCheckout: true } : {}),
-      onHeadOid: (oid) => {
-        headOid = oid
-      }
-    }
+    missingCheckout ? { missingCheckout: true } : undefined
   )
   const mergeField = merge ? { merge } : {}
   // Commits already in the base, a merged review or the coordinator's branch are not at risk, even after a squash rewrote them.
@@ -289,8 +283,7 @@ async function readRefGitEvidence(
     repo,
     repoRefs,
     missingCheckout,
-    signal,
-    headOid
+    signal
   )
   return {
     ...mergeField,

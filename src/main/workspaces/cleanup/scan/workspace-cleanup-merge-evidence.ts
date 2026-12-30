@@ -76,7 +76,7 @@ export async function readWorkspaceCleanupMergeEvidence(
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
   coordinatorBranch?: string | null,
-  options?: { missingCheckout?: boolean; onHeadOid?: (headOid: string) => void }
+  options?: { missingCheckout?: boolean }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   try {
     return await withWorkspaceCleanupTimeout(
@@ -120,7 +120,7 @@ async function readMergeEvidence(
   prCache: PRCacheView<PRInfo>,
   signal: AbortSignal,
   coordinatorBranch: string | null | undefined,
-  options?: { missingCheckout?: boolean; onHeadOid?: (headOid: string) => void }
+  options?: { missingCheckout?: boolean }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   const missingCheckout = options?.missingCheckout === true
   const gitCwd = missingCheckout ? repo.path : worktree.path
@@ -130,9 +130,6 @@ async function readMergeEvidence(
   const headOid = missingCheckout
     ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
     : await resolveCommitOid(git, 'HEAD')
-  if (headOid) {
-    options?.onHeadOid?.(headOid)
-  }
   if (!baseOid || !headOid) {
     return undefined
   }
@@ -278,14 +275,19 @@ async function resolveCommitOid(git: CleanupGit, ref: string): Promise<string | 
   }
 }
 
+const MAX_LIVE_REMOTE_TIP_PROBES = 4
+
 async function isCommitAncestor(
   git: CleanupGit,
   ancestorOid: string,
-  descendantOid: string,
+  descendantRef: string,
   signal: AbortSignal
 ): Promise<boolean> {
+  if (descendantRef.startsWith('-')) {
+    return false
+  }
   try {
-    await git(['merge-base', '--is-ancestor', ancestorOid, descendantOid])
+    await git(['merge-base', '--is-ancestor', ancestorOid, descendantRef])
     return true
   } catch (error) {
     if (signal.aborted) {
@@ -300,8 +302,7 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
   repo: Repo,
   repoRefs: WorkspaceCleanupRepoRefs,
   missingCheckout: boolean,
-  signal?: AbortSignal,
-  knownHeadOid?: string
+  signal?: AbortSignal
 ): Promise<number | null> {
   try {
     const cwd = missingCheckout ? repo.path : worktree.path
@@ -310,23 +311,29 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
         const git = cleanupGit(cwd, timeoutSignal)
         const commitOid = missingCheckout
           ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
-          : (knownHeadOid ?? (await resolveCommitOid(git, 'HEAD')))
+          : await resolveCommitOid(git, 'HEAD')
         if (!commitOid) {
           return null
         }
-        // Avoid `--not --remotes` (which loads every remote ref in Git) when HEAD is a remote tip
-        // or an ancestor of its own same-named remote tracking branch.
+        // Use the shared remote-ref snapshot only as a hint, then live-verify the matching
+        // remote ref so a concurrent `git fetch --prune` cannot mask unpushed commits.
         const remotes = await repoRefs.remoteRefs()
         if (remotes) {
           const normalizedHead = commitOid.toLowerCase()
-          if (remotes.tipOids.has(normalizedHead)) {
-            return 0
+          const tipRefs = remotes.tipRefsByOid.get(normalizedHead)
+          if (tipRefs && tipRefs.length > 0) {
+            for (const remoteRef of tipRefs.slice(0, MAX_LIVE_REMOTE_TIP_PROBES)) {
+              const liveOid = await resolveCommitOid(git, remoteRef)
+              if (liveOid?.toLowerCase() === normalizedHead) {
+                return 0
+              }
+            }
           }
           const branchName = worktree.branch.replace(/^refs\/heads\//, '').trim()
-          const branchRemoteOids = branchName ? remotes.oidsByBranch.get(branchName) : undefined
-          if (branchRemoteOids && branchRemoteOids.length > 0) {
-            for (const remoteOid of new Set(branchRemoteOids)) {
-              if (await isCommitAncestor(git, commitOid, remoteOid, timeoutSignal)) {
+          const branchRemoteRefs = branchName ? remotes.refsByBranch.get(branchName) : undefined
+          if (branchRemoteRefs && branchRemoteRefs.length > 0) {
+            for (const remoteRef of branchRemoteRefs.slice(0, MAX_LIVE_REMOTE_TIP_PROBES)) {
+              if (await isCommitAncestor(git, commitOid, remoteRef, timeoutSignal)) {
                 return 0
               }
             }
