@@ -54,12 +54,12 @@ export async function stageGitWorktreeScope(
   )
   if (unresolved.length === 0) {
     if (excluded.length === 0) {
-      await runGit(['add', scope === 'all' ? '--all' : '--update', '--', '.'])
+      await runGit(['add', '--ignore-errors', scope === 'all' ? '--all' : '--update', '--', '.'])
       return { stagedScope: scope }
     }
     // Why: the exclude must only hide the untracked link; tracked changes at that path still stage.
     await runGit(['add', '--update', '--', '.'])
-    await runGit(['add', '--all', ...untrackedPathspecs])
+    await runGit(['add', '--ignore-errors', '--all', ...untrackedPathspecs])
     return { stagedScope: scope }
   }
   // Why: `git add` resolves an unmerged path even under an exclude pathspec, so name the rest instead.
@@ -72,7 +72,7 @@ export async function stageGitWorktreeScope(
   const paths = [...new Set([...tracked, ...untracked])]
   if (paths.length > 0) {
     await runGit(
-      ['add', '--pathspec-from-file=-', '--pathspec-file-nul'],
+      ['add', '--ignore-errors', '--pathspec-from-file=-', '--pathspec-file-nul'],
       encodeGitPathspecs(paths.map((path) => `:(literal)${path}`))
     )
   }
