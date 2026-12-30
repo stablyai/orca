@@ -169,14 +169,15 @@ export function MobileBotGroupTranscript({
             contentContainerStyle={styles.transcript}
             onContentSizeChange={tail.pinToTailAfterContentResize}
             onLayout={tail.pinToTail}
-            onScroll={(event) =>
-              Platform.OS === 'web'
-                ? tail.pageListProps.onEndDistance(
-                    distanceFromTail(event.nativeEvent),
-                    Date.now() - readerAt.current < READER_SCROLL_MS
-                  )
-                : tail.recordScrollMetrics(event.nativeEvent)
-            }
+            onScroll={(event) => {
+              tail.recordScrollMetrics(event.nativeEvent)
+              if (Platform.OS === 'web') {
+                tail.pageListProps.onEndDistance(
+                  distanceFromTail(event.nativeEvent),
+                  Date.now() - readerAt.current < READER_SCROLL_MS
+                )
+              }
+            }}
             onTouchMove={noteReader}
             onScrollBeginDrag={byReader(tail.beginUserScroll)}
             onScrollEndDrag={tail.endUserDrag}

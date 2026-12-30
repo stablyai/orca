@@ -162,11 +162,19 @@ export function useMobileNativeChatTailFollow(args: {
   const pinToTailAfterContentResize = useCallback(
     (_width: number, height: number) => {
       viewport.contentResized(height)
-      if (followingRef.current && hasItems) {
-        listRef.current?.scrollToOffset({ animated: false, offset: height })
+      if (followingRef.current) {
+        if (hasItems) {
+          listRef.current?.scrollToOffset({ animated: false, offset: height })
+        }
+        return
+      }
+      // Growth below a reader who left the end sends no scroll event.
+      const fromEnd = viewport.fromEnd()
+      if (fromEnd !== null) {
+        setAtTail(fromEnd <= AT_TAIL_SLOP)
       }
     },
-    [hasItems, viewport]
+    [hasItems, setAtTail, viewport]
   )
 
   const clearUserScrollSettle = useCallback(() => {
