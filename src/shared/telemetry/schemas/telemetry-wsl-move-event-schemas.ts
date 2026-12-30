@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { WSL_HOST_FAILURE_REASON_VALUES } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import {
+  WSL_HOST_FAILED_STEP_VALUES,
+  WSL_HOST_FAILURE_REASON_VALUES
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import {
   WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES,
   WSL_MOVE_PAUSE_REASON_VALUES
@@ -266,6 +269,9 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
       missing_workspace_reason: z.enum(WSL_MOVE_MISSING_WORKSPACE_REASON_VALUES).optional(),
       // Only with a `host_unavailable` refusal, or the `host_failed` transition.
       host_failure: z.enum(WSL_HOST_FAILURE_REASON_VALUES).optional(),
+      // Both only with the `host_failed` transition.
+      host_failed_step: z.enum(WSL_HOST_FAILED_STEP_VALUES).optional(),
+      host_failed_again: z.boolean().optional(),
       // Only with a `manifest_too_large` refusal.
       manifest_largest_part: z.enum(WSL_MOVE_MANIFEST_PART_VALUES).optional(),
       // Only with a `scope_changed` refusal after the pause.

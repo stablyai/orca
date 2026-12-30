@@ -3,6 +3,7 @@ import {
   SKILL_INSTALL_CAPABILITY,
   SKILL_MANAGEMENT_CAPABILITY
 } from '#shared/skills/capabilities/skill-install-capability'
+import { evaluateRuntimeStatusCompat } from '#shared/remote-runtime/protocol/protocol-compat'
 import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
 
 export async function getSkillRuntimeCapabilities(userDataPath: string, environmentId: string) {
@@ -10,7 +11,11 @@ export async function getSkillRuntimeCapabilities(userDataPath: string, environm
   if (status.ok !== true) {
     throw new Error(status.error.message.trim() || `skill-runtime-status-${status.error.code}`)
   }
-  return status.result.capabilities ?? []
+  // A server that is too old is asked for nothing: callers then say it needs an update.
+  const compat = evaluateRuntimeStatusCompat(status.result)
+  return compat.kind === 'blocked' && compat.reason === 'server-too-old'
+    ? []
+    : (status.result.capabilities ?? [])
 }
 
 export async function supportsSkillRuntimeManagement(
