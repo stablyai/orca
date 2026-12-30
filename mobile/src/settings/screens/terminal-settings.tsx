@@ -147,7 +147,8 @@ export default function TerminalSettingsScreen() {
   // Keep host values/picker at screen root: row-nested PickerModal clips drawer backdrop to ScrollView content.
   const [hostMs, setHostMs] = useState<Record<string, number | null | undefined>>({})
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
-  const [unsavedHostIds, setUnsavedHostIds] = useState<readonly string[]>([])
+  // What was asked for when a save failed; the note goes once the row shows it after all.
+  const [unsavedMs, setUnsavedMs] = useState<Record<string, number | null | undefined>>({})
   const latestPicks = useRef(new Map<string, number>())
   // What each computer last said, which a choice still on its way may not match.
   const confirmedMs = useRef(new Map<string, number | null>())
@@ -187,18 +188,18 @@ export default function TerminalSettingsScreen() {
     }
   }, [hosts, hostClientsById, readConfirmed])
 
-  const markSaved = (hostId: string, saved: boolean) =>
-    setUnsavedHostIds((ids) => [...ids.filter((id) => id !== hostId), ...(saved ? [] : [hostId])])
-
   async function selectValue(hostId: string, value: RestoreValue) {
     const client = hostClientsById.get(hostId) ?? null
-    if (!client) {
-      triggerError()
-      markSaved(hostId, false)
-      return
-    }
     const opt = autoRestoreFitOptions(t).find((o) => o.value === value)
     if (!opt) {
+      return
+    }
+    const failed = () => {
+      triggerError()
+      setUnsavedMs((prev) => ({ ...prev, [hostId]: opt.ms }))
+    }
+    if (!client) {
+      failed()
       return
     }
     const pick = (latestPicks.current.get(hostId) ?? 0) + 1
@@ -209,29 +210,27 @@ export default function TerminalSettingsScreen() {
         setHostMs((prev) => setTerminalAutoRestoreFitMsForHost(prev, hostId, ms))
       }
     }
-    markSaved(hostId, true)
+    setUnsavedMs((prev) => ({ ...prev, [hostId]: undefined }))
     show(opt.ms)
     try {
       const saved = await saveTerminalAutoRestoreFitMs(client, opt.ms)
       confirmedMs.current.set(hostId, saved)
       show(saved)
     } catch {
-      if (isLatest()) {
-        triggerError()
-        markSaved(hostId, false)
-      }
+      // A lost reply may still have saved it.
       const current = await readConfirmed(hostId, client).catch(() =>
         confirmedMs.current.get(hostId)
       )
       show(current)
-      // A lost reply may still have saved it.
-      if (isLatest() && current === opt.ms) {
-        markSaved(hostId, true)
+      if (isLatest() && current !== opt.ms) {
+        failed()
       }
     }
   }
 
-  const unsavedHosts = hosts.filter((host) => unsavedHostIds.includes(host.id))
+  const unsavedHosts = hosts.filter(
+    ({ id }) => unsavedMs[id] !== undefined && unsavedMs[id] !== hostMs[id]
+  )
   const pickerHost = pickerHostId ? hosts.find((h) => h.id === pickerHostId) : null
 
   return (
