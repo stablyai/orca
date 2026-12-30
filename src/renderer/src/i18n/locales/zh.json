@@ -26990,14 +26990,26 @@
       "importing": "正在导入…",
       "submit": "导入",
       "result": {
-        "passwordsCount_one": "已添加 {{count}} 个密码",
-        "passwordsCount_other": "已添加 {{count}} 个密码",
         "cookiesCount_one": "已导入 {{count}} 个 Cookie",
         "cookiesCount_other": "已导入 {{count}} 个 Cookie",
         "historyCount_one": "已导入 {{count}} 个页面",
         "historyCount_other": "已导入 {{count}} 个页面",
         "extensionsCount": "已安装 {{count}} 个",
-        "extensionsAlready": "已安装过 {{count}} 个"
+        "extensionsAlready": "已安装过 {{count}} 个",
+        "sitesAdded_one": "已添加 {{count, number}} 个网站",
+        "sitesAdded_other": "已添加 {{count, number}} 个网站",
+        "pagesAdded_one": "已添加 {{count, number}} 个页面",
+        "pagesAdded_other": "已添加 {{count, number}} 个页面",
+        "cookiesFailed": "未能导入 Cookie",
+        "passwordsFailed": "未能导入密码",
+        "historyFailed": "未能导入历史记录",
+        "extensionsFailed": "未能安装扩展程序",
+        "partial": "部分项目未能导入",
+        "notImported": "未导入",
+        "retryLabel": "重试 · {{category}}",
+        "again": "重试",
+        "added_other": "已添加 {{count, number}} 个",
+        "added_one": "已添加 {{count, number}} 个"
       },
       "cookieWarning": {
         "undecryptable": "无法解密 {{count}} 个 Cookie。请尝试关闭浏览器或导入 Cookie 文件。",
@@ -27133,6 +27145,8 @@
       "historyShared": "所有 Orca 浏览器配置文件共享此记录",
       "cookieDescription": "网站登录信息和偏好设置",
       "another": "其他浏览器",
+      "running": "正在从 {{browser}} 导入",
+      "stopped": "导入已停止",
       "kinds": {
         "passwords": "密码",
         "cookies": "Cookie",
