@@ -268,7 +268,8 @@ async function queryRepoStatus(
       relativePath: root.relativePath,
       displayName: root.displayName,
       ...(root.memberId ? { memberId: root.memberId } : {}),
-      statusToken: await statusToken(root.rootPath, result.stdout, changes),
+      // A capped list is no proof for a review, so it skips the cost per changed file and nested checkout.
+      statusToken: await statusToken(root.rootPath, result.stdout, statusLimit > 0 ? [] : changes),
       gitState,
       ...parsed,
       changes,

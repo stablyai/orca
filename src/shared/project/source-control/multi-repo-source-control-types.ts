@@ -46,7 +46,7 @@ export type MultiRepoStatusSelection = {
   /** Discovered repositories the caller lists besides `onlyRepositories`; they count towards the discovery limit. */
   unnamedCount?: number
   skipRootPaths?: string[]
-  /** Most changes returned per repository; every change without it. */
+  /** Most changes returned per repository; every change without it. With it, `statusToken` covers the listed rows, not file contents. */
   statusLimit?: number
 }
 
