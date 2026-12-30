@@ -208,9 +208,11 @@ export function getActivityThreadStatusPreview(
   if (toolPreview) {
     return toolPreview
   }
-  const assistant = entry.lastAssistantMessageIsToolOutput
-    ? ''
-    : usefulAssistantReply(entry.lastAssistantMessage ?? '', entry)
+  // A turn that ended on tool output has no reply; an older turn's must not stand in for it.
+  if (entry.lastAssistantMessage && entry.lastAssistantMessageIsToolOutput) {
+    return ''
+  }
+  const assistant = usefulAssistantReply(entry.lastAssistantMessage ?? '', entry)
   if (assistant) {
     return assistant
   }
