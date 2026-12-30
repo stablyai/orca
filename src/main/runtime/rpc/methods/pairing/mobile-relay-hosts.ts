@@ -1,3 +1,4 @@
+import { withSnoozesAged } from '../../../mobile-desktop-relay/relayed-snooze-countdowns'
 import { defineMethod, type RpcContext } from '../../core'
 import {
   resolveWorktreeCatalogSnapshot,
@@ -70,14 +71,15 @@ export const MOBILE_RELAY_HOSTS_METHODS = [
         ...(snapshotPoll ? { coarseActivity: true as const } : {}),
         ...(params.retryTooLarge ? { retryTooLarge: true as const } : {})
       }
-      const result = (await (snapshotPoll || params.retryTooLarge
+      const read = (await (snapshotPoll || params.retryTooLarge
         ? ctx.mobileRelayHosts?.worktrees(params.hostId, reader, options)
         : ctx.mobileRelayHosts?.worktrees(params.hostId, reader))) ?? { worktrees: null }
       // Why: a server without rows yet gets the plain reply.
-      if (!result.worktrees) {
+      if (!read.worktrees) {
         rowHashesByServer.delete(params.hostId)
-        return result
+        return read
       }
+      const result = { ...read, worktrees: read.worktrees.map(withSnoozesAged) }
       if (!snapshotPoll) {
         return result
       }
