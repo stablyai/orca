@@ -15,7 +15,6 @@ import {
   nativeChatLiveTurnAnswered,
   nativeChatUnansweredPrompt
 } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
-import { nativeChatReplyMayEndQuiet } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import {
@@ -131,7 +130,7 @@ export function useNativeChatTranscriptTail(
     agent: AgentType
     turnStatuses: TurnStatuses
   }
-): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses; keepsLineSpace: boolean } {
+): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses } {
   const { messages: rows, structureMessages, turnKeys } = input.shown
   const liveTurnAnswered = useNativeChatLiveTurnAnswered(
     structureMessages ?? rows,
@@ -151,12 +150,7 @@ export function useNativeChatTranscriptTail(
     () => (lacksBar ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
     [lacksBar, turnStatuses]
   )
-  const newest = rows.at(-1)
-  // A turn that may end silent with its first words never drew a line below its bar.
-  const silentAtOnce =
-    newest !== undefined && rows.at(-2)?.role === 'user' && nativeChatReplyMayEndQuiet(newest, true)
-  const keepsLineSpace = tail.tailRow === 'activity' && !silentAtOnce
-  return { ...tail, waitingFor, turnBars, keepsLineSpace }
+  return { ...tail, waitingFor, turnBars }
 }
 
 const COMMAND_DELAY_MS = 200

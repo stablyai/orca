@@ -473,7 +473,9 @@ export function NativeChatMessageList({
                   <NativeChatSwitchingAccountsLine
                     agent={subagentId === null ? session.agent : null}
                   >
-                    {tail.keepsLineSpace ? <NativeChatLiveLineSpace above={slots.at(-1)} /> : null}
+                    {transcript.keepsLineSpace ? (
+                      <NativeChatLiveLineSpace above={slots.at(-1)} />
+                    ) : null}
                   </NativeChatSwitchingAccountsLine>
                 )}
                 <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />

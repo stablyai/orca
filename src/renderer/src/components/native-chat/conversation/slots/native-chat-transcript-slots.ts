@@ -152,6 +152,8 @@ export function buildNativeChatTranscript(
 ): {
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
+  /** The live turn's newest answer draws nothing: it may still end silent, or has. */
+  answerUndrawn: boolean
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
   /** The closed turn that hides this loaded message, if one does. */
@@ -415,6 +417,7 @@ export function buildNativeChatTranscript(
       const index = messages.findIndex(({ id }) => id === messageId)
       return !input.unfoldBotUpdates && foldedRows.has(index) ? turnKeys[index] : undefined
     },
-    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
+    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null,
+    answerUndrawn: undrawn.rows.has(frontier) && workingRows[frontier]!
   }
 }

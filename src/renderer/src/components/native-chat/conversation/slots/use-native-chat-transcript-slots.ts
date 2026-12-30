@@ -21,6 +21,7 @@ import {
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
@@ -55,6 +56,19 @@ const NO_THOUGHT_IDS: readonly string[] = []
 
 const ALWAYS_DRAW_USAGE_LIMIT = (): boolean => true
 
+/** Whether the turn's last drawn row is one its live line stands under. The line stands in the bar until
+ *  the first output, and a thought that has become a row took the line's place. */
+function nativeChatLineStoodUnder(
+  slots: readonly NativeChatTranscriptSlot[],
+  liveTurnKey: string | undefined
+): boolean {
+  const last = slots.findLast((slot) => slot.kind === 'message' && slot.turnKey === liveTurnKey)
+  return (
+    last?.kind === 'message' &&
+    (last.workRun ?? [last.message]).some(({ role }) => role !== 'user' && role !== 'reasoning')
+  )
+}
+
 export function useNativeChatTranscriptSlots(
   input: Omit<
     NativeChatTranscriptSlotsInput & Parameters<typeof useNativeChatLiveStep>[1],
@@ -68,8 +82,6 @@ export function useNativeChatTranscriptSlots(
     line: {
       /** The row drawn under the transcript, if any. */
       tailRow: 'awaiting-input' | 'activity' | null
-      /** Room for the line stays while none is drawn. */
-      keepsLineSpace: boolean
       stopping?: boolean
       activityText?: string | null
       retry?: AgentSessionTurnRetryActivity | null
@@ -254,8 +266,6 @@ export function useNativeChatTranscriptSlots(
   )
   // An ended turn's bar says how it ended, so its line goes at once; one that fades out takes it along.
   const held = input.turnEnded ? turnWatch.read() : null
-  const standing = stepLine ?? (line.keepsLineSpace ? NATIVE_CHAT_LIVE_LINE_SPACE : null)
-  const lastLine = !input.turnEnded ? standing : held && held.key === liveTurnKey ? held.line : null
   const liveLine = input.turnEnded ? null : stepLine
   const liveThoughtIds = useShallow(
     (shown: NativeChatLiveLine | null) => shown?.reasoning?.rowIds ?? NO_THOUGHT_IDS
@@ -328,10 +338,16 @@ export function useNativeChatTranscriptSlots(
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys, foldedTurnOf } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, foldedTurnOf, answerUndrawn } = useMemo(
     () => streamedTranscript(buildInput, structureRows, messages),
     [streamedTranscript, buildInput, structureRows, messages]
   )
+  // Room for the line stays while a working turn draws none. An undrawn answer takes no line's place,
+  // so there the room is owed only under a row the line stood under.
+  const keepsLineSpace =
+    tailRow === 'activity' && (!answerUndrawn || nativeChatLineStoodUnder(slots, liveTurnKey))
+  const standing = stepLine ?? (keepsLineSpace ? NATIVE_CHAT_LIVE_LINE_SPACE : null)
+  const lastLine = !input.turnEnded ? standing : held && held.key === liveTurnKey ? held.line : null
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
@@ -346,6 +362,7 @@ export function useNativeChatTranscriptSlots(
     foldedTurnOf,
     forkPoint,
     liveLine,
+    keepsLineSpace,
     liveStep,
     botChat,
     unfoldedForFind,
