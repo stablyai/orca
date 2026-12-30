@@ -67,7 +67,7 @@ function windowsHomeParts(home: string): { HOMEDRIVE: string; HOMEPATH: string }
   return { HOMEDRIVE: root.replace(/[\\/]+$/, ''), HOMEPATH: home.slice(root.length - 1) }
 }
 
-export type PluginChildEnv = {
+type PluginChildEnv = {
   /** The parent's environment, with every home and temp folder pointed at a throwaway folder. */
   env: NodeJS.ProcessEnv
   /** Removes the throwaway folder; call after the child exits. Never rejects. */
