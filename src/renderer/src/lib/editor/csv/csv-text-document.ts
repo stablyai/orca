@@ -6,6 +6,8 @@ import { editCsvTextCells } from './csv-text-cell-edits'
 import { csvRecordTokens } from './csv-source-record'
 import { serializeCsvRecord } from './csv-serialization'
 import { CsvPreviewError } from './csv-preview-error'
+import { detectCsvDelimiter, isBlankCsvSniffText } from './csv-delimiter-detection'
+import { CSV_PAGED_PREVIEW_BYTES } from './csv-file-limits'
 
 export type CsvTextDocument = {
   source: string
@@ -213,5 +215,50 @@ export function mutateCsvTextDocument(
       }
     }
   })
-  return result
+  return preserveStructuralAutoDelimiter(document, result, bytes)
+}
+
+function preserveStructuralAutoDelimiter(
+  document: CsvTextDocument,
+  result: string,
+  bytes: number
+): string {
+  if (
+    bytes >= CSV_PAGED_PREVIEW_BYTES ||
+    detectCsvDelimiter(document.filePath, result) === document.delimiter ||
+    detectCsvDelimiter(document.filePath, document.source) !== document.delimiter
+  ) {
+    return result
+  }
+
+  const mutated = parseCsvTextDocument(result, document.delimiter, document.filePath)
+  const otherDelimiters = [',', ';', '\t'].filter((delimiter) => delimiter !== document.delimiter)
+  const quoteRow = (row: number): string =>
+    serializeCsvRecord(mutated.rows[row]!, document.delimiter, [], [], {
+      atDocumentStart: row === 0 && !mutated.bom,
+      quoteIfContains: otherDelimiters
+    })
+  const rewrite = (shouldQuote: (row: number, record: string) => boolean): string => {
+    const next = [mutated.bom]
+    for (let row = 0; row < mutated.rows.length; row += 1) {
+      const record = mutated.source.slice(mutated.starts[row], mutated.contentEnds[row])
+      next.push(shouldQuote(row, record) ? quoteRow(row) : record)
+      next.push(mutated.source.slice(mutated.contentEnds[row], mutated.ends[row]))
+    }
+    return next.join('')
+  }
+
+  let headerQuoted = false
+  const headerOnly = rewrite((_, record) => {
+    if (headerQuoted || isBlankCsvSniffText(record)) {
+      return false
+    }
+    headerQuoted = true
+    return true
+  })
+  if (detectCsvDelimiter(document.filePath, headerOnly) === document.delimiter) {
+    return headerOnly
+  }
+  const quoted = rewrite(() => true)
+  return detectCsvDelimiter(document.filePath, quoted) === document.delimiter ? quoted : result
 }

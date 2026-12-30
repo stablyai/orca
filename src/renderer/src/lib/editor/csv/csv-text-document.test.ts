@@ -129,6 +129,43 @@ describe('CSV text mutations', () => {
       ['a;b']
     ])
   })
+  it('keeps decimal-comma prices in their cells after deleting an unrelated column', () => {
+    const source = 'Item;Price, EUR;Qty\nTea;1,50;1\nCoffee;2,75;2\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'delete-columns', columns: [2] }
+    )
+    expect(result).toBe('Item;"Price, EUR"\nTea;1,50\nCoffee;2,75\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+      ['Item', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
+  it('keeps decimal-comma prices in their cells after deleting the header row', () => {
+    const source = 'Item;Price\nTea;1,50\nCoffee;2,75\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'delete-rows', rows: [0] }
+    )
+    expect(result).toBe('Tea;"1,50"\nCoffee;2,75\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
+  it('leaves a comma CSV unchanged after deleting an unrelated column', () => {
+    const source = 'Item,Price,Qty\nTea,1.50,1\nCoffee,2.75,2\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'delete-columns', columns: [2] }
+    )
+    expect(result).toBe('Item,Price\nTea,1.50\nCoffee,2.75\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows[1]).toEqual(['Tea', '1.50'])
+  })
   it('retains other tokens, BOM, mixed record endings and absent final newline', () => {
     const source = '\ufeff"name",note\r\n"Ada","a""b"\nBob,"two\r\nlines"\rEnd,last'
     const document = parseCsvTextDocument(source, ',')
