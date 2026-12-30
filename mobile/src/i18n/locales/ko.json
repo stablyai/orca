@@ -6351,7 +6351,6 @@
       "mergeMergeRequest": "MR 병합",
       "mergePullRequest": "PR 병합",
       "addCommentFailed": "댓글을 추가하지 못했습니다",
-      "addLinearCommentFailed": "Linear 댓글을 추가하지 못했습니다",
       "copyLinkFailed": "링크를 복사하지 못했습니다",
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",

@@ -6247,7 +6247,6 @@
       "mergeMergeRequest": "MR をマージ",
       "mergePullRequest": "PR をマージ",
       "addCommentFailed": "コメントの追加に失敗しました",
-      "addLinearCommentFailed": "Linear コメントの追加に失敗しました",
       "copyLinkFailed": "リンクのコピーに失敗しました",
       "copyTextFailed": "テキストのコピーに失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",

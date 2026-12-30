@@ -6405,7 +6405,6 @@
       "startWorkspace": "Iniciar espaço de trabalho",
       "moreActions": "Mais ações",
       "addCommentFailed": "Falha ao adicionar comentário",
-      "addLinearCommentFailed": "Falha ao adicionar comentário no Linear",
       "copyLinkFailed": "Falha ao copiar link",
       "copyTextFailed": "Falha ao copiar texto",
       "githubMergeConflicts": "O GitHub informa conflitos de merge. Abra no GitHub para continuar.",

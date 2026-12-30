@@ -6186,7 +6186,6 @@
       "startWorkspace": "Çalışma alanını başlat",
       "moreActions": "Diğer işlemler",
       "addCommentFailed": "Yorum eklenemedi",
-      "addLinearCommentFailed": "Linear yorumu eklenemedi",
       "copyLinkFailed": "Bağlantı kopyalanamadı",
       "copyTextFailed": "Metin kopyalanamadı",
       "githubMergeConflicts": "GitHub birleştirme çakışmaları bildiriyor. Devam etmek için GitHub’da açın.",
