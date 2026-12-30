@@ -80,15 +80,13 @@ export function ProjectPickerRow({
 
 export function ProjectViewPickStep({
   loading,
-  error,
-  host,
+  loadFailed,
   views,
   onPick,
   onBack
 }: {
   loading: boolean
-  error?: GitHubProjectViewError | null
-  host?: string
+  loadFailed: boolean
   views: GitHubProjectViewSummary[]
   onPick: (view: GitHubProjectViewSummary) => void | Promise<void>
   onBack: () => void
@@ -109,24 +107,22 @@ export function ProjectViewPickStep({
         </span>
         <span />
       </div>
-      {error ? (
-        <ProjectPickerError error={error} host={host ?? error.host} />
-      ) : (
-        <div className="max-h-[340px] overflow-y-auto p-1 scrollbar-sleek">
-          {loading ? (
-            <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
-              <Loader className="size-3 animate-spin" />
-              {t('auto.components.github.project.ProjectPicker.72a05c04a6', 'Loading views…')}
-            </div>
-          ) : views.length === 0 ? (
+      <div className="max-h-[340px] overflow-y-auto p-1 scrollbar-sleek">
+        {loading ? (
+          <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
+            <Loader className="size-3 animate-spin" />
+            {t('auto.components.github.project.ProjectPicker.72a05c04a6', 'Loading views…')}
+          </div>
+        ) : views.length === 0 ? (
+          loadFailed ? null : (
             <div className="px-2 py-2 text-xs text-muted-foreground">
               {t('auto.components.github.project.ProjectPicker.9b36829267', 'No views found.')}
             </div>
-          ) : (
-            views.map((view) => <ProjectViewPickerRow key={view.id} view={view} onPick={onPick} />)
-          )}
-        </div>
-      )}
+          )
+        ) : (
+          views.map((view) => <ProjectViewPickerRow key={view.id} view={view} onPick={onPick} />)
+        )}
+      </div>
     </div>
   )
 }

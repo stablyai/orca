@@ -1,6 +1,7 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -12,7 +13,6 @@ import type {
   GitHubProjectSettings,
   GitHubProjectViewSummary
 } from '../../../../../shared/github/projects/project-types'
-import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 import {
   GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR,
   hasBoundedGitHubProjectRefInputText,
@@ -78,7 +78,7 @@ export default function ProjectPicker({
   const [viewPickFor, setViewPickFor] = useState<ResolvedProjectSelection | null>(null)
   const [viewList, setViewList] = useState<GitHubProjectViewSummary[]>([])
   const [viewLoading, setViewLoading] = useState(false)
-  const [viewError, setViewError] = useState<GitHubProjectViewError | null>(null)
+  const [viewLoadFailed, setViewLoadFailed] = useState(false)
   // Only the newest view list may be shown.
   const viewRequestRef = useRef(0)
   const pasteRequestRef = useRef(0)
@@ -94,8 +94,6 @@ export default function ProjectPicker({
     viewRequestRef.current += 1
     cancelPendingPaste()
     setViewPickFor(null)
-    setViewError(null)
-    setViewLoading(false)
   }
 
   useEffect(() => {
@@ -151,7 +149,6 @@ export default function ProjectPicker({
       setOpen(false)
       setQuery('')
       setViewPickFor(null)
-      setViewError(null)
     },
     [mountedRef, onSelect, updateProjectSettings]
   )
@@ -168,7 +165,7 @@ export default function ProjectPicker({
       const request = ++viewRequestRef.current
       setViewPickFor(selection)
       setViewList([])
-      setViewError(null)
+      setViewLoadFailed(false)
       setViewLoading(true)
       try {
         const result = await listProjectViewsForRuntime(
@@ -185,7 +182,10 @@ export default function ProjectPicker({
           return
         }
         if (!result.ok) {
-          setViewError(result.error)
+          setViewLoadFailed(true)
+          toast.error(
+            projectViewErrorMessage(result.error, { host: githubProjectHost(choice.host) })
+          )
           return
         }
         setViewList(result.views)
@@ -195,14 +195,14 @@ export default function ProjectPicker({
         }
       } catch (error) {
         if (mountedRef.current && request === viewRequestRef.current) {
-          setViewError({
-            type: 'unknown',
-            message: translate(
+          setViewLoadFailed(true)
+          toast.error(
+            translate(
               'auto.components.github.project.ProjectPicker.44b2c6326b',
               'Failed to load views: {{value0}}',
               { value0: readIpcErrorDetail(error) ?? errorMessage(error) }
             )
-          })
+          )
         }
       } finally {
         if (mountedRef.current && request === viewRequestRef.current) {
@@ -304,8 +304,7 @@ export default function ProjectPicker({
         {viewPickFor ? (
           <ProjectViewPickStep
             loading={viewLoading}
-            error={viewError}
-            host={viewPickFor.host}
+            loadFailed={viewLoadFailed}
             views={viewList}
             onPick={(view) => commitSelection({ ...viewPickFor, viewId: view.id })}
             onBack={resetPendingRequests}
