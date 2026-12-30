@@ -21248,10 +21248,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Administrar agentes",
           "986f946354": "Terminal en blanco",
           "579c768bde": "Ningún agente coincide con tu búsqueda.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Establecer como predeterminado",
           "1b0d6965fa": "Valor predeterminado actual"
         },
@@ -25352,7 +25350,6 @@
       "handOffToAnotherAgent": "Delegar a agente",
       "untitledSession": "Sesión actual",
       "agent": "Agente",
-      "selectAgent": "Selecciona un agente",
       "detectingAgents": "Detectando agentes en el host de este espacio de trabajo…",
       "detectionFailed": "No se pudieron detectar agentes en el host de este espacio de trabajo.",
       "noAgents": "No se detectaron agentes habilitados en este host del espacio de trabajo.",
@@ -26417,10 +26414,6 @@
       "hostUpdateRequired": "Generar títulos de Jira requiere un servidor de Orca más reciente. Actualiza el host de la conexión de Jira e inténtalo de nuevo.",
       "generating": "Generando título. Haz clic para detener.",
       "failed": "No se pudo generar un resumen a partir de la descripción."
-    },
-    "agentCombobox": {
-      "clearSelection": "Borrar selección de agente",
-      "startInTerminal": "Iniciar {{value0}} en una terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",

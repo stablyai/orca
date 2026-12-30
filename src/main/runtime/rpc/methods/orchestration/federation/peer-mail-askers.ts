@@ -15,7 +15,10 @@ const CarriedPerson = lazyZodSchema(() =>
     name: z.string().min(1).max(200).optional().catch(undefined),
     workspaceId: z.string().min(1).max(128).nullable().catch(null),
     role: z.enum(['owner', 'member']).nullable().catch(null),
-    placeKind: z.enum(CONNECTOR_ASKER_PLACE_KINDS).optional().catch(undefined)
+    placeKind: z.enum(CONNECTOR_ASKER_PLACE_KINDS).optional().catch(undefined),
+    // One it can't read still brings no permission of theirs.
+    relayed: z.literal(true).optional().catch(true),
+    asked: z.literal(true).optional().catch(undefined)
   })
 )
 
@@ -36,7 +39,7 @@ function readAsker(carried: unknown): BotRequestAsker[] {
   if (!person) {
     return []
   }
-  const { name, placeKind, ...identity } = person
+  const { name, placeKind, relayed, asked, ...identity } = person
   return [
     {
       ...identity,
@@ -44,7 +47,9 @@ function readAsker(carried: unknown): BotRequestAsker[] {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a source a newer Orca added keeps the person; its label falls back to the raw source.
       source: identity.source as ConnectorSource,
       ...(name ? { name } : {}),
-      ...(placeKind ? { placeKind } : {})
+      ...(placeKind ? { placeKind } : {}),
+      ...(relayed ? { relayed } : {}),
+      ...(asked ? { asked } : {})
     }
   ]
 }
