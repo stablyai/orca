@@ -4,6 +4,7 @@ import {
 } from '#shared/app-lifecycle/identity/app-version'
 import { readFetchResponseBytesWithinLimit } from '#shared/network/fetch-response-body'
 import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '#shared/updater/release-channel'
+import { updaterFailureText } from '#shared/updater/updater-failure-copy'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../updater/releases/github-release-storage-hosts'
 
 export const ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV = 'ORCA_TEST_ORCAD_UPDATE_RELEASE_BASE_URL'
@@ -99,6 +100,12 @@ export function resolveOrcadReleaseBaseUrl(override?: string): {
   return { baseUrl: DEFAULT_RELEASES_BASE_URL }
 }
 
+/** A dropped connection says "terminated" or "fetch failed"; the person updating gets words, the log the cause. */
+export function releaseConnectionLost(cause: unknown): Error {
+  console.warn('[orcad] Lost the connection to the release server:', cause)
+  return new Error(updaterFailureText('updateServerUnreachable'), { cause })
+}
+
 export async function fetchWithVerifiedRedirects(
   initialUrl: string,
   options: {
@@ -134,6 +141,9 @@ export async function fetchWithVerifiedRedirects(
         redirect: 'manual',
         signal
       })
+    } catch (error) {
+      options.signal?.throwIfAborted()
+      throw releaseConnectionLost(error)
     } finally {
       if (hopTimer) {
         clearTimeout(hopTimer)
