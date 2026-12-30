@@ -27,7 +27,7 @@ import {
   isManagedOrcadSshTarget
 } from './ssh-target-runtime-ownership'
 import { fingerprintRuntimeSshTarget } from '../runtime-access/runtime-ssh-target-fingerprint'
-import { forgetSshHostPlatform } from '../remote-host/ssh-host-platform-memo'
+import { forgetSshHostPlatformForEndpointEdit } from '../remote-host/ssh-host-platform-memo'
 
 // Reuse a snapshot while nothing it was built from changed, but re-resolve now and then: /etc/ssh_config and Match exec can change too.
 const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
@@ -154,7 +154,7 @@ export class SshConnectionStore {
       updated &&
       fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated)
     ) {
-      forgetSshHostPlatform(id)
+      forgetSshHostPlatformForEndpointEdit(id)
     }
     return updated
   }
