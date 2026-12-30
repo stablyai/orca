@@ -56,6 +56,19 @@ describe('telegram-format', () => {
     expect(stripTelegramHtml(html)).toContain('const ok = a < b && c > d')
   })
 
+  it('folds long Telegram quotes and keeps each chunk balanced without changing plain quotes', () => {
+    const lines = '> line\n'.repeat(11).trimEnd()
+    expect(markdownToTelegramHtml(lines)).toMatch(/^<blockquote expandable>/)
+    expect(markdownToTelegramHtml('> short')).toBe('<blockquote>short</blockquote>')
+    expect(markdownToTelegramHtml(lines, 'plain')).toMatch(/^<blockquote>/)
+
+    const chunks = chunkTelegramHtml(markdownToTelegramHtml(`> ${'x'.repeat(5000)}`))
+    expect(chunks).toHaveLength(2)
+    for (const chunk of chunks) {
+      expect(chunk).toMatch(/^<blockquote expandable>x+<\/blockquote>$/)
+    }
+  })
+
   it('splits long HTML under 4,096 chars and balances open <pre><code> tags across chunks', () => {
     const codeLines = Array.from({ length: 120 }, (_, i) => `line_${i} = "value_${i}_abcdef"`).join(
       '\n'

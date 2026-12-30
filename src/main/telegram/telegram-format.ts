@@ -16,6 +16,8 @@ export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
+const TELEGRAM_FOLDED_QUOTE_MIN_CHARS = 600
+const TELEGRAM_FOLDED_QUOTE_MIN_LINES = 10
 
 /** `plain` is for an app that draws no Markdown and gets this as bare text. */
 type ReplyLayout = 'telegram' | 'plain'
@@ -189,8 +191,16 @@ function formatQuote(quoted: string, layout: ReplyLayout): string {
     .split(/(<pre>.*?<\/pre>)/s)
     .map((part) => part.trim())
     .filter(Boolean)
-    .map((part) => (part.startsWith('<pre>') ? part : `<blockquote>${part}</blockquote>`))
+    .map((part) => (part.startsWith('<pre>') ? part : `<${quoteTag(part)}>${part}</blockquote>`))
     .join('\n')
+}
+
+function quoteTag(html: string): string {
+  const text = stripTelegramHtml(html)
+  const long =
+    text.length > TELEGRAM_FOLDED_QUOTE_MIN_CHARS ||
+    text.split('\n').length > TELEGRAM_FOLDED_QUOTE_MIN_LINES
+  return long ? 'blockquote expandable' : 'blockquote'
 }
 
 export function markdownToTelegramHtml(
