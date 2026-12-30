@@ -138,7 +138,11 @@ export function LinearProjectOverviewContent({
                     )}
                   >
                     {latestUpdate ? (
-                      <CommentMarkdown content={latestUpdate} className="mt-2 text-sm" />
+                      <CommentMarkdown
+                        content={latestUpdate}
+                        variant="document"
+                        className="mt-2 text-sm"
+                      />
                     ) : null}
                   </LinearProjectMetadataList>
                 </div>
