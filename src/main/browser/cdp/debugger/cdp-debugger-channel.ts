@@ -3,6 +3,7 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
+import { invalidSelectorError } from './cdp-invalid-selector'
 import { capPageTextInEvent } from './cdp-page-text-cap'
 import { readSettingsEpoch } from './guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
@@ -209,7 +210,13 @@ export class CdpDebuggerChannel {
         : pending
       reply
         .then((result) => {
-          if (this.responder.isActiveClient(client)) {
+          if (!this.responder.isActiveClient(client)) {
+            return
+          }
+          const selectorError = invalidSelectorError(method, result)
+          if (selectorError) {
+            this.responder.sendError(clientId, selectorError, client)
+          } else {
             this.responder.sendResult(clientId, result, client)
           }
         })
