@@ -47,6 +47,23 @@ function outputText(update: ToolCallUpdate): string | undefined {
   return JSON.stringify(update.rawOutput) ?? ''
 }
 
+/** A call's state, output and exit code; some agents report a failed command as completed. */
+function reportedResult(
+  dialect: AcpDialect,
+  name: string,
+  state: AgentJournalToolCallItem['state'],
+  output: string | undefined,
+  rawOutput: unknown
+) {
+  const failed =
+    state === 'completed' && output !== undefined
+      ? dialect.failedCommand?.(name, output)
+      : undefined
+  return failed
+    ? { state: 'failed' as const, output: failed.output, exitCode: { exitCode: failed.exitCode } }
+    : { state, output, exitCode: toolCallExitCode(rawOutput) }
+}
+
 // Keep partial-update context until completion or the owning turn ends.
 export class AcpToolTimeline {
   private readonly tools = new Map<string, ToolSnapshot>()
@@ -193,14 +210,13 @@ export class AcpToolTimeline {
       update.title ??
       update.kind ??
       'tool'
-    const reported = toolCallState(update.status, previous)
-    const wholeOutput = suppliedOutput ?? held?.output
-    const failed =
-      reported === 'completed' && wholeOutput !== undefined
-        ? dialect.failedCommand?.(name, wholeOutput)
-        : undefined
-    const output = failed ? failed.output : wholeOutput
-    const state = failed ? 'failed' : reported
+    const { state, output, exitCode } = reportedResult(
+      dialect,
+      name,
+      toolCallState(update.status, previous),
+      suppliedOutput ?? held?.output,
+      update.rawOutput
+    )
     if (state === 'running' && retain) {
       this.whole.set(update.toolCallId, { input, output })
     } else {
@@ -212,7 +228,7 @@ export class AcpToolTimeline {
       name,
       input: toolCallInput(input, update.rawInput !== undefined, state, previous),
       state,
-      ...(failed ? { exitCode: failed.exitCode } : toolCallExitCode(update.rawOutput)),
+      ...exitCode,
       ...toolCallOutput(output, suppliedOutput !== undefined, state, previous)
     }
     // Content replaces the call's snapshot; an update without it keeps the images it had.
