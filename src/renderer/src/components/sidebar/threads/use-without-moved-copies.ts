@@ -27,21 +27,20 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
       }),
     [threads, doneThreads, closed]
   )
-  const moved = useSyncExternalStore(subscribe, readMovedChats)
-  const computers = useMemo(() => [...new Set(moved.computers.values())], [moved])
+  const { installations, computerOf } = useSyncExternalStore(subscribe, readMovedChats)
   const unpaired = useAppStoreFieldsWhen(
-    computers.length > 0,
+    installations.length > 0,
     COMPUTER_FIELDS,
-    (state) => computers.filter((id) => environmentOfComputer(state, id) === null).join(' '),
+    (state) => installations.filter((id) => environmentOfComputer(state, id) === null).join(' '),
     ''
   )
   const lists = useMemo(() => {
-    if (moved.computers.size === 0) {
+    if (installations.length === 0) {
       return null
     }
     const keep = (rows: SidebarThread[]) => {
       const kept = rows.filter((row) => {
-        const computer = moved.computers.get(chatOf(row))
+        const computer = computerOf(chatOf(row))
         return !computer || unpaired.includes(computer)
       })
       return kept.length === rows.length ? rows : kept
@@ -51,6 +50,6 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
       doneThreads: keep(doneThreads),
       closed: { ...closed, threads: keep(closed.threads), doneThreads: keep(closed.doneThreads) }
     }
-  }, [moved, unpaired, threads, doneThreads, closed])
+  }, [installations, computerOf, unpaired, threads, doneThreads, closed])
   return lists ? { ...history, ...lists } : history
 }

@@ -5,14 +5,20 @@ import type { AppState } from '@/store/types'
 type Chats = ReadonlySet<string>
 /** The computer each moved chat went on to, by session id, from every host that said so. */
 const computers = new Map<string, string>()
-// Around the map that is updated in place, so a change is one entry's work.
-let snapshot: { computers: ReadonlyMap<string, string> } = { computers }
+const installations = new Set<string>()
+// The map changes in place, so memoized readers need a new function after each change.
+const readComputers = () => ({
+  installations: [...installations],
+  computerOf: (sessionId: string) => computers.get(sessionId)
+})
+let snapshot = readComputers()
 let noted = new Set<string>()
 const listeners = new Set<(sessionIds: Chats) => void>()
 
 export function noteMovedChat({ sessionId, movedTo }: AgentSessionConversationName): void {
   if (movedTo?.state === 'moved' && computers.get(sessionId) !== movedTo.installationId) {
     computers.set(sessionId, movedTo.installationId)
+    installations.add(movedTo.installationId)
     noted.add(sessionId)
   }
 }
@@ -22,7 +28,7 @@ export function publishMovedChats(): void {
   if (noted.size > 0) {
     const sessionIds = noted
     noted = new Set()
-    snapshot = { computers }
+    snapshot = readComputers()
     listeners.forEach((listener) => listener(sessionIds))
   }
 }
