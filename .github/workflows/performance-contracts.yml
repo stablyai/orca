@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare history searches with inherited submodule recursion
+run-name: Compare runner decisions and the cost of loading unit discovery
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: History grep on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Test discovery on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,7 +24,7 @@ jobs:
             order: head-first
           - os: windows-2022
             order: parent-first
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,185 +39,154 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 2f7b1e4382dcbb8de17ba890e9e7fa3633cb18f1
+          ref: 54feca68ebad2be7ea26d82de45c1ad7e3b198e6
           fetch-depth: 2
-
-      - name: Verify every revision against Git and measure a full source search
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: node
+          node-version: '24'
+      - name: Compare installed Vitest rules and all test selection decisions
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 2f7b1e4382dcbb8de17ba890e9e7fa3633cb18f1
-          test "$(git rev-parse HEAD~1)" = b15eceb2973ada372baf59661e0456f626a52cc0
+          test "$(git rev-parse HEAD)" = 54feca68ebad2be7ea26d82de45c1ad7e3b198e6
+          test "$(git rev-parse HEAD~1)" = 35229a43939ab289852752ee80d8c53d0fba41c5
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/ci_fixture.py" <<'PROBE'
+          cat > "$RUNDIR/check.mjs" <<'PROBE'
+          import { fileURLToPath, pathToFileURL } from 'node:url'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {execFileSync,spawnSync} from 'node:child_process'
+          import {strict as assert} from 'node:assert'
+          import {createHash} from 'node:crypto'
+          import {performance} from 'node:perf_hooks'
+          const root=process.cwd()
+          const d=path.dirname(fileURLToPath(import.meta.url))
+          const relative='config/scripts/ci/unit-selection/check-test-file-runners.mjs'
+          const entry=path.join(root,relative)
+          const original=path.join(path.dirname(entry),'.runner-reference-'+process.pid+'.mjs')
+          const local=process.argv.includes('local')
+          const fixture=process.argv.includes('fixture')
+          const {createTreeSnapshot}=await import(pathToFileURL(path.join(root,'config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs')))
+          const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',maxBuffer:32*1024*1024,timeout:18000})
+          const tools={parent:original,head:entry}
+          const log=(kind,v)=>console.log(kind,JSON.stringify(v))
+          const envNoSnapshot={...process.env}
+          delete envNoSnapshot.ORCA_RATCHET_TREE_SNAPSHOT
+          const call=(kind,cwd,env,profile=false)=>{
+           const start=performance.now()
+           const wrapper=process.platform==='linux'&&profile
+           const metrics=path.join(d,'resource-'+process.pid)
+           const args=[process.execPath,tools[kind]]
+           const result=spawnSync(wrapper?'python3':args.shift(),wrapper?[path.join(d,'measure.py'),metrics,...args]:args,{cwd,env:{...env,ORCA_BACKGROUND_LAUNCH:'1',ORCA_TEST_RUNNER_IMPORTS_CACHE:'0'},encoding:'utf8',windowsHide:true,timeout:95000,maxBuffer:2**20})
+           const cost={wall:(performance.now()-start)/1000}
+           if(wrapper){
+            Object.assign(cost,JSON.parse(fs.readFileSync(metrics,'utf8')))
+            fs.unlinkSync(metrics)
+           }
+           assert.ifError(result.error)
+           assert.equal(result.signal,null)
+           return {cost,code:result.status,out:result.stdout,err:result.stderr}
+          }
+          const compare=(a,b)=>{
+           assert.equal(a.code,b.code)
+           assert.equal(a.out,b.out)
+           assert.equal(a.err,b.err)
+          }
+          const ci='config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs'
+          const sqlite='config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs'
+          const save=(file,originalName)=>{
+           const ref=path.join(path.dirname(path.join(root,file)),'.runner-parent-'+process.pid+'-'+path.basename(file))
+           let old=local ? fs.readFileSync(path.join(d,originalName),'utf8') : git(root,'show','HEAD^:'+file)
+           if(file!==ci)old=old.replace('/dependency-graph/ci-unit-files.mjs', '/dependency-graph/'+path.basename(ciRef))
+           fs.writeFileSync(ref,old,{flag:'wx'})
+           return ref
+          }
+          let refs=[]
+          const include=abs=>import(pathToFileURL(abs))
+          const runParity=async(ciRef,sqlRef)=>{
+           const a=await include(ciRef)
+           const b=await include(path.resolve(ci))
+           for(const name of Object.keys(a)) assert.deepEqual(b[name],a[name],name)
+           const prior=await include(original)
+           const current=await include(entry)
+           assert.deepEqual(current.TEST_RUNNERS,prior.TEST_RUNNERS)
+           const former=await include(sqlRef)
+           const next=await include(path.resolve(sqlite))
+           const old=former.listUnitTestFiles()
+           const now=next.listUnitTestFiles()
+           assert.deepEqual(now,old)
+           assert(now.length>100)
+           const uses=(file,runner)=>{
+            const matches=g=>path.matchesGlob(file,g)
+            return runner.include.some(matches)&&(!runner.within||runner.within.some(matches))&&!runner.exclude?.some(matches)
+           }
+           const list=git(root,'ls-files','-z').split('\0').filter(Boolean).concat([
+            'src/node_modules/test/test-name.test.ts','src/.git/foo.test.ts','tests/e2e/cross-version-wire/x.unit.test.ts',
+            'src/packages/xterm/fixture.test.ts','src/one.test.ts','src/nested/config/node_modules/test.test.tsx'
+           ])
+           const count=new Map()
+           for(const file of list){
+            let x=prior.TEST_RUNNERS.filter(t=>uses(file,t)).map(x=>x.name)
+            let y=current.TEST_RUNNERS.filter(t=>uses(file,t)).map(x=>x.name)
+            assert.deepEqual(y,x,file)
+            for(const v of y)count.set(v,(count.get(v)||0)+1)
+           }
+           const f=new Map([['src/foo.test.ts',"import './helper'"],['src/helper.ts',"import './other.case.spec'"],['src/other.case.spec.ts',"test('works',()=>{})"],['src/absent.bench.ts',"bench('never',()=>{})"]])
+           const missing=current.findUncollectedTestFiles(f,current.TEST_RUNNERS)
+           assert.deepEqual(missing,['src/absent.bench.ts'])
+           assert.deepEqual(missing,prior.findUncollectedTestFiles(f,prior.TEST_RUNNERS))
+           const results=JSON.stringify({old,count:[...count]})
+           console.log('PASS exports, runner definitions, missing helper fixture, all',list.length,'path decisions and',old.length,'walked unit tests match',createHash('sha256').update(results).digest('hex'))
+          }
+          let ciRef
+          try{
+           ciRef=save(ci,'old-ci.mjs');refs.push(ciRef)
+           const sqlRef=save(sqlite,'old-sqlite.mjs');refs.push(sqlRef)
+           const previous=save(relative,'before.mjs');refs.push(previous)
+           fs.renameSync(previous,original)
+           refs.pop();refs.push(original)
+           await runParity(ciRef,sqlRef)
+           let baseline
+           let steps=local?2:process.platform==='linux'?6:2
+           let order=process.env.PAIR==='head-first'?['head','parent']:['parent','head']
+           if(process.argv.includes('verify-only'))steps=0
+           for(let i=0;i<steps;i++){
+            for(const kind of order){
+             const result=call(kind,root,envNoSnapshot,true)
+             assert.equal(result.code,0,(result.err||result.out).slice(0,400))
+             assert(result.out.includes('Every checked-in test file is collected'))
+             baseline??=result
+             compare(baseline,result)
+             log('METRIC',{kind,step:i,...result.cost})
+            }
+            order.reverse()
+           }
+           if(steps)console.log('PASS identical exit codes and full output',createHash('sha256').update(baseline.out).digest('hex'))
+          }finally{
+           for(const file of refs)fs.rmSync(file,{force:true})
+          }
+          PROBE
+          cat > "$RUNDIR/measure.py" <<'PROBE'
+          import sys,subprocess,os,time,json
           from pathlib import Path
-          import os,sys,json,time,hashlib,subprocess as sp,tempfile,platform
-          d=Path(__file__).resolve().parent
-          entry=Path('config/scripts/git/history/grep-commits.mjs').resolve()
-          root=Path.cwd()
-          order=os.environ.get('PAIR','head-first')
-          linux=sys.platform=='linux'
-          os.environ.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull,GIT_TERMINAL_PROMPT='0',GIT_AUTHOR_NAME='Fixture',GIT_AUTHOR_EMAIL='fixture@localhost',GIT_COMMITTER_NAME='Fixture',GIT_COMMITTER_EMAIL='fixture@localhost',GIT_CONFIG_COUNT='2',GIT_CONFIG_KEY_0='grep.threads',GIT_CONFIG_VALUE_0='2',GIT_CONFIG_KEY_1='index.threads',GIT_CONFIG_VALUE_1='2')
-          for k in ('GIT_DIR','GIT_WORK_TREE','GIT_OBJECT_DIRECTORY','GIT_INDEX_FILE','GIT_ALTERNATE_OBJECT_DIRECTORIES'):os.environ.pop(k,None)
-          def git(*args,where=None,data=None,binary=False):
-           b=sp.check_output(['git','-c','pack.threads=2','-c','gc.auto=0',*args],cwd=where,input=data,timeout=65)
-           return b if binary else b.decode().strip()
-          def gitgrep(refs,pattern,paths):
-           return ['git','--literal-pathspecs','grep','--no-recurse-submodules','-ElaHz','--no-color','--full-name','--no-textconv','-e',pattern,*refs,'--',*paths]
-          def truth(result,refs):
-           by_ref={r:set()for r in refs}
-           for name in result.decode().split('\0'):
-            if not name:continue
-            ref,file=name.split(':',1)
-            by_ref[ref].add(file)
-           return [{'commit':r,'files':sorted(by_ref[r])}for r in refs]
-          def compare(repo,refs,pattern,paths,mode,metric=False):
-           inp=('\r\n'.join(refs)+'\r\n').encode()
-           grouped=[gitgrep(refs,pattern,paths)]if mode=='batch'else [gitgrep([r],pattern,paths)for r in refs] if mode=='separate'else [['node',str(entry),pattern,*paths]]
-           wall0=time.monotonic()
-           costs={'wall':0,'cpu':0,'rss':0}
-           output=[]
-           for cmd in grouped:
-            with tempfile.TemporaryFile(dir=d) as f:
-             p=sp.Popen(cmd,cwd=repo,stdin=sp.PIPE,stdout=f,stderr=None)
-             p.stdin.write(inp if mode=='incremental' else b'');p.stdin.close()
-             if linux:
-              _,status,account=os.wait4(p.pid,0)
-              p.returncode=os.waitstatus_to_exitcode(status)
-              costs['cpu']+=account.ru_utime+account.ru_stime
-              costs['rss']=max(costs['rss'],account.ru_maxrss/1024)
-             else:p.wait(timeout=128)
-             f.seek(0);payload=f.read()
-             assert p.returncode==0 or (mode!='incremental' and p.returncode==1 and not payload),(mode,p.returncode)
-             output.append(payload)
-           costs['wall']=time.monotonic()-wall0
-           raw=b''.join(output)
-           val=[json.loads(i)for i in raw.splitlines()]if mode=='incremental'else truth(raw,refs)
-           if metric:
-            print('METRIC',json.dumps(dict(mode=mode,order=order,refs=len(refs),hits=sum(len(x['files'])for x in val),**{k:round(v,4)for k,v in costs.items()})),flush=True)
-           return val
-          def fixtures(repo):
-           stream=bytearray()
-           def blob(i,raw):
-            stream.extend(f'blob\nmark :{i}\ndata {len(raw)}\n'.encode()+raw+b'\n')
-           blob(1,b'alpha\n');blob(2,b'gamma\n');blob(3,b'\0alpha\n')
-           def change(i,parent,edits):
-            stream.extend(f'commit refs/heads/b{i}\nmark :{i}\ncommitter Fixture <fixture@localhost> {1723456700+i} +0000\ndata 1\nx\n'.encode())
-            if parent:stream.extend(f'from :{parent}\n'.encode())
-            for file,version in edits.items():
-             if sys.platform=='win32' and any(x in file for x in (':','...','\n')):continue
-             escaped='"'+''.join(chr(n)if 32<=n<127 and n not in [34,92]else '\\%03o'%n for n in file.encode())+'"'
-             prefix='D' if not version else 'M 100644 :'+str(version)
-             stream.extend((prefix+' '+escaped+'\n').encode())
-            stream.extend(b'\n')
-           change(10,None,{'src/normal.ts':1,'src/-x':2,'src/rename me':1,'other/a':1,'src/nested/text':2,'src/text01':1,'src/A[b]':2,'src/Ab':1,'src/Q:Q':1,'src/Ü empty':1,'src/日本語':1,'src/...':1,'src/target':1,'src/a\nb':1})
-           change(11,10,{'src/normal.ts':2,'src/-x':3,'src/rename me':None,'other/rename me':1,'other/a':None,'src/text01':None,'src/text02':1,'src/target':None,'src/target/m':1,'src/nested/text':1,'src/A[b]':1,'src/a\nb':None})
-           change(12,11,{'src/nested':1,'src/target':1,'src/Q:Q':None,'src/Ü empty':None,'src/-x':None})
-           change(13,11,{'other/moved':2})
-           change(14,None,{'other/outside':1,'src/normal.ts':2})
-           change(15,10,{f'src/big/long-name-{n:05d}-capture-fixture':1 if n%3==0 else 2 for n in range(620)})
-           stream.extend(b'done\n')
-           git('fast-import','--quiet',where=repo,data=stream)
-           names=[git('rev-parse',f'refs/heads/b{i}',where=repo)for i in [10,11,12,13,13,14,15,10]]
-           for pattern,paths in [('alpha|delta',['src']),('^gamma',['src','other']),('beta',['.']),('alpha',['src/A[b]']),('alpha',['src/target']),('alpha',['src/nested/text']),('alpha',['other','src/text02'])]:
-            a=compare(repo,names,pattern,paths,'batch')
-            b=compare(repo,names,pattern,paths,'incremental')
-            assert a==b,(pattern,paths,[(i,len(x['files']),len(y['files']))for i,(x,y)in enumerate(zip(a,b))if x!=y])
-           for inp,pattern,path in [('foo','alpha','src'),('0'*40,'alpha','src'),(names[0],'[','src'),(names[0],'alpha','../src'),(git('rev-parse',names[0]+':src/normal.ts',where=repo),'alpha','src')]:
-            p=sp.run(['node',str(entry),pattern,path],cwd=repo,input=(inp+'\n').encode(),capture_output=True,timeout=8)
-            assert p.returncode and p.stderr and not p.stdout
-           print('PASS 56 file lists across edits, deletes, moves, unrelated roots, repeated tips, literal paths, UTF-8, blobs with NUL, full rescan and 5 invalid queries',flush=True)
-          def exercise(repo,mode):
-           base=git('rev-parse','HEAD')
-           obj=Path(git('rev-parse','--git-path','objects')).resolve()
-           (repo/'objects/info/alternates').write_bytes((obj.as_posix()+'\n').encode('utf-8'))
-           n=6 if mode=='local' else 6 if linux else 4
-           if mode=='local':
-            refs=(d/'refs').read_text().splitlines()[:n]
-           else:
-            refs=[]
-            for j in range(n):
-             git('read-tree',base,where=repo)
-             blob=git('hash-object','-w','--stdin',where=repo,data=(f'const flag{j} = '+('false'if j%2 else 'true')+'\n').encode())
-             git('update-index','--add','--cacheinfo','100644,'+blob+',src/dev fixture '+str(j)+'.ts',where=repo)
-             tree=git('write-tree',where=repo)
-             refs.append(git('commit-tree',tree,'-p',base,'-m','sibling',where=repo))
-           pattern=r'onResolve\(|collectBundledElectronImporters|staticAnalysisBase|GitBlameStatusSegment|const flag[0-9]+ = true'
-           paths=['src','config']
-           modes=['separate','batch','incremental']
-           if order=='head-first':modes.reverse()
-           rounds=1
-           reference=None
-           for _ in range(rounds):
-            for name in modes:
-             v=compare(repo,refs,pattern,paths,name,True)
-             if reference is None:reference=v
-             assert v==reference and 0<len(v[0]['files'])<500
-             if mode!='local':
-              for j,item in enumerate(v):assert (f'src/dev fixture {j}.ts'in item['files'])==(j%2==0)
-            modes.reverse()
-           print('PASS every sorted file list matches Git across',len(refs),'revisions',rounds,'rounds',flush=True)
-          def submodule_test(sess):
-           def invoke(where,*args,**kw):return git(*args,where=where,**kw)
-           sub=sess/'module'
-           client=sess/'client'
-           for checkout in [sub,client]:
-            checkout.mkdir()
-            invoke(checkout,'init','-q','--initial-branch=main')
-           def commit(where):
-            invoke(where,'add','-A')
-            invoke(where,'commit','-qm','fixture')
-            return invoke(where,'rev-parse','HEAD')
-           (sub/'a').write_bytes(b'needle\n')
-           (sub/'b').write_bytes(b'needle\n')
-           first=commit(sub)
-           (sub/'b').write_bytes(b'other\n')
-           second=commit(sub)
-           invoke(client,'-c','protocol.file.allow=always','submodule','add','--quiet',sub.as_uri(),'module')
-           invoke(client/'module','checkout','--quiet',first)
-           (client/'keep').write_bytes(b'needle\n')
-           head1=commit(client)
-           invoke(client/'module','checkout','--quiet',second)
-           (client/'late').write_bytes(b'needle\n')
-           head2=commit(client)
-           invoke(client,'config','submodule.recurse','true')
-           refs=[head1,head2,head1]
-           expected=[['keep'],['keep','late'],['keep']]
-           for commit_id,paths in zip(refs,expected):
-            found=invoke(client,'grep','--no-recurse-submodules','-Elaz','-e','needle',commit_id,'--','.',binary=True)
-            assert sorted(truth(found,[commit_id])[0]['files'])==paths
-           actual=compare(client,refs,'needle',['.'],'incremental')
-           values=[item['files']for item in actual]
-           if mode=='prior':
-            assert 'module/b'in values[1] and 'module/b'not in invoke(client,'grep','--recurse-submodules','-lE','needle',head2,'--','.')
-            print('REPRO inherited recursion retains a stale child',flush=True)
-           else:
-            assert values==expected,values
-            print('PASS inherited recursion ignored across two submodule pointer changes',flush=True)
-
-          print(platform.machine(),git('--version'),entry.name,flush=True)
-          mode=sys.argv[1]if len(sys.argv)>1 else 'ci'
-          with tempfile.TemporaryDirectory(dir=d) as tmp:
-           submodule_test(Path(tmp))
-           if mode in ("prior","module"):sys.exit(0)
-           repo=Path(tmp)/'repo.git'
-           git('init','-q','--bare',str(repo))
-           if mode not in ['local','perf']:fixtures(repo)
-           if mode!='fixture':exercise(repo,mode)
+          t=time.monotonic()
+          p=subprocess.Popen(sys.argv[2:])
+          _,status,u=os.wait4(p.pid,0)
+          p.returncode=os.waitstatus_to_exitcode(status)
+          Path(sys.argv[1]).write_text(json.dumps(dict(wall=time.monotonic()-t,cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/1024,writes=u.ru_oublock/2048)))
+          sys.exit(p.returncode)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
-          set -euo pipefail
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            python -u "$RUNDIR/ci_fixture.py"
-          else
-            python3 -u "$RUNDIR/ci_fixture.py"
-          fi
+          set -eu
+          node "$RUNDIR/check.mjs"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 680s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 980s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
