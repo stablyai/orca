@@ -1,5 +1,5 @@
-import { resolveResumeLaunchRecipe } from '#shared/agent-launch/choices/resume-launch-recipe'
-import { repeatsSleptReport } from '#shared/workspace-layout/commands/workspace-layout-process-commands'
+import { resolveResumeLaunchRecipe } from '../../../agent-launch/choices/resume-launch-recipe'
+import { repeatsSleptReport } from '../../../workspace-layout/commands/workspace-layout-process-commands'
 import { describe, expect, it } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../agent-session-resume'
 import {
