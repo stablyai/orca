@@ -14,13 +14,15 @@ import { type BotHomeFile, useBotHomeFile } from './use-bot-home-file'
 import type { BotHome } from './bot-home-files'
 
 const host = vi.hoisted(() => ({ disk: '', unreachable: false }))
-vi.mock('./bot-home-files', async (original) => ({
-  ...(await original<object>()),
-  readBotHomeFile: async () => host.disk,
-  writeBotHomeFile: async (
-    _home: BotHome,
+vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
+  readRuntimeFileContent: async () => ({ content: host.disk })
+}))
+vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
+  writeRuntimeFile: async (
+    _context: unknown,
     _path: string,
     next: string,
+    _encoding: undefined,
     { expectedSignature }: Extract<FileWriteDiskPrecondition, { expectedSignature: unknown }>
   ) => {
     if (host.unreachable) {

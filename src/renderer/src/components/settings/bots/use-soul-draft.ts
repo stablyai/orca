@@ -31,6 +31,7 @@ type SoulDraft = {
 export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome): SoulDraft {
   const t = useTranslate()
   const [kept] = useState(() => keptSoulDraft(home))
+  const [landing] = useState(() => kept?.landing ?? null)
   // Kept by this editor's own close, which StrictMode runs once on opening too.
   const keptOnClose = useRef<KeptSoulDraft | null>(null)
   useEffect(() => {
@@ -41,9 +42,9 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
   const [base, setBase] = useState(kept?.base ?? file.disk)
   const [draft, setDraft] = useState(kept?.draft ?? file.disk)
   // The text being written, whose arrival on disk is ours, not someone else's.
-  const [saving, setSaving] = useState(kept?.landing ? kept.draft : null)
-  // The closed editor's save still runs, and its texts reach the disk without this editor writing them.
-  const [adopting, setAdopting] = useState(Boolean(kept?.landing))
+  const [saving, setSaving] = useState(landing && kept ? kept.draft : null)
+  // The closed editor's saves still run, so the disk may hold a text of the owner's that this editor never had.
+  const [adopting, setAdopting] = useState(landing !== null)
   const dirty = draft !== base
   const diskMoved = !adopting && file.disk !== base && file.disk !== saving
   const sameEdit = saving === null && file.disk === draft
@@ -55,7 +56,7 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
 
   // A save made while another is in flight builds on that one's text, and is needed only if the draft differs from it.
   const unsaved = draft !== (saving ?? base)
-  const lastWrite = useRef(kept?.landing ?? null)
+  const lastWrite = useRef(landing)
   const write = (next: string, expected?: string): Promise<SoulWrite> => {
     const writeOver = async (over: string): Promise<SoulWrite> => {
       const outcome = await file.write(next, over)
@@ -82,22 +83,17 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
   }
   const { refresh } = file
   useEffect(() => {
-    const landing = kept?.landing
-    void landing?.then(async ({ own }) => {
+    void landing?.then(({ outcome, own }) => {
       setBase(own)
+      setAdopting(false)
       if (lastWrite.current === landing) {
         setSaving(null)
       }
-      // A save drops a read it overtakes, so only a read no save followed tells what the disk holds.
-      let settled: Promise<SoulWrite> | null
-      do {
-        settled = lastWrite.current
-        await settled
-        await refresh()
-      } while (lastWrite.current !== settled)
-      setAdopting(false)
+      if (outcome === 'changed-on-disk') {
+        void refresh()
+      }
     })
-  }, [kept, refresh])
+  }, [landing, refresh])
   // The draft the owner's answer to the leave question settled, before a render could show it.
   const settledDraft = useRef<string | null>(null)
   useSaveOnClose(() => {
