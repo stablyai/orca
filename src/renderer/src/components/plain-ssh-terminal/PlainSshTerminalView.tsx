@@ -40,7 +40,7 @@ export type PlainSshTerminalPhase =
 const EARLY_DATA_CHAR_LIMIT = 256 * 1024
 const SCROLLBACK_ROWS = 5_000
 
-export function plainSshOpenFailureText(
+function plainSshOpenFailureText(
   result: Extract<PlainSshTerminalOpenResult, { ok: false }>
 ): string {
   switch (result.reason) {

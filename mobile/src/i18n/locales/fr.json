@@ -95,7 +95,6 @@
       "antigravityChanged": "Le compte natif a changé. Sélectionnez à nouveau un compte enregistré avant de lancer agy.",
       "antigravitySwitched": "Passé à {{account}}. Les nouveaux chats l'utilisent dès maintenant. Les chats avec un tour en cours changeront de compte à leur prochain message.",
       "antigravitySwitchFailed": "Échec de la mise à jour du compte Antigravity.",
-      "pairingInvalidMessage": "Appairez de nouveau ce téléphone avec votre ordinateur pour voir ses comptes.",
       "weeklyWindow": "7 j",
       "signedOut": "Déconnecté",
       "addAccount": "Ajouter un compte",
@@ -326,17 +325,17 @@
       "doneReordering": "Terminer la réorganisation",
       "title": "Terminal",
       "predictiveEchoOff": "Désactivé",
-      "predictiveEchoOffDetail": "Attend que l’hôte renvoie l’écho de chaque frappe.",
+      "predictiveEchoOffDetail": "Les lettres s’affichent quand votre ordinateur répond.",
       "predictiveEchoAuto": "Automatique",
-      "predictiveEchoAutoDetail": "Prédit automatiquement la saisie sur les connexions à forte latence.",
+      "predictiveEchoAutoDetail": "Seulement sur les connexions lentes.",
       "predictiveEchoAlways": "Toujours",
-      "predictiveEchoAlwaysDetail": "Prédit la saisie dès que l’invite confirme l’écho.",
+      "predictiveEchoAlwaysDetail": "Sur toutes les connexions, dès que l’invite affiche votre saisie.",
       "predictiveEchoStyleUnderline": "Souligné",
       "predictiveEchoStyleDim": "Atténué",
       "predictiveEchoStyleNone": "Aucun",
       "typingHeading": "Saisie",
-      "predictiveEchoFooter": "Affiche la saisie sans attendre l’hôte.",
-      "predictiveEcho": "Écho local prédictif",
+      "predictiveEchoFooter": "Les lettres s’affichent avant la réponse de votre ordinateur.",
+      "predictiveEcho": "Afficher la saisie aussitôt",
       "predictiveEchoStyle": "Style du texte prédit"
     },
     "pairing": {
@@ -377,9 +376,6 @@
       "openOn": "Affichée sur un autre ordinateur",
       "offlineNamed": "{{device}} est hors ligne",
       "offline": "L'ordinateur qui affiche cette page est hors ligne"
-    },
-    "addressField": {
-      "urlPlaceholder": "URL"
     },
     "bottomBar": {
       "typeOnPage": "Saisir sur la page",
@@ -2011,8 +2007,7 @@
     },
     "offline": {
       "waitingFor": "En attente de {{host}}",
-      "waiting": "En attente de l'hôte",
-      "message": "Vérifiez que l'hôte n'est pas en veille et qu'Orca est en cours d'exécution.",
+      "waiting": "En attente de votre ordinateur",
       "reconnect": "Reconnecter"
     },
     "noMatch": {
@@ -2950,7 +2945,7 @@
       "connected": "Connecté",
       "hostDataFailed": "Impossible de lire les données des hôtes",
       "hostTestFailed": "Test impossible",
-      "hosts": "Hôtes",
+      "hosts": "Ordinateurs",
       "internet": "Internet",
       "noConnection": "Aucune connexion",
       "noPairedHosts": "Aucun — scannez un QR code pour appairer",
@@ -3063,7 +3058,7 @@
       "openAiCompatibleLabel": "Compatible OpenAI",
       "inUseNeedsUpdate": "La dictée est déjà utilisée sur un autre appareil. Pour dicter depuis les deux, mettez à jour Orca ({{update}}).",
       "deleteFailed": "Impossible de supprimer le modèle",
-      "desktopUpdateRequired": "Mettez à jour l'application Orca sur l'ordinateur appairé pour utiliser les paramètres vocaux du mobile.",
+      "desktopUpdateRequired": "Mettez à jour Orca sur votre ordinateur pour modifier les paramètres vocaux depuis ce téléphone.",
       "downloadFailed": "Impossible de démarrer le téléchargement",
       "loadFailed": "Impossible de charger les modèles de dictée",
       "modelBusy": "Un autre appareil dicte avec un modèle vocal différent. Réessayez quand il aura terminé.",
@@ -3617,6 +3612,10 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminaux",
       "upToDate": "À jour",
+      "automatic": "Mettre à jour automatiquement",
+      "automaticOnNote": "Redémarre uniquement quand rien n’y est en cours.",
+      "automaticOffNote": "Les nouvelles versions s’affichent ici pour que vous les installiez.",
+      "automaticNotSaved": "Impossible d’enregistrer le réglage",
       "alreadyCurrent": "Orca est à jour",
       "olderThanClient": "Plus ancien que cette app",
       "olderThanHost": "Plus ancien que {{host}}",
@@ -4750,7 +4749,6 @@
     "header": {
       "backToChat": "Retour au chat",
       "moreActions": "Autres actions de la session",
-      "reconnectToDesktop": "Se reconnecter à l'ordinateur",
       "showSidebar": "Afficher la barre latérale",
       "terminalTitle": "Terminal",
       "terminalLayout": "Disposition du terminal",
@@ -5488,7 +5486,7 @@
       "lastCheckedMinutes_many": "Dernière vérification il y a {{count}} min",
       "lastCheckedMinutes_one": "Dernière vérification il y a {{count}} min",
       "lastCheckedMinutes_other": "Dernière vérification il y a {{count}} min",
-      "neverChecked": "Jamais",
+      "neverChecked": "Jamais vérifié",
       "upToDate": "À jour",
       "updateToVersion": "Mettre à jour vers Orca {{version}}"
     },
@@ -5520,7 +5518,7 @@
     },
     "browserSettingsScreen": {
       "askEachTime": "Demander à chaque fois",
-      "desktopBrowser": "Navigateur Orca sur l'ordinateur",
+      "desktopBrowser": "Navigateur Orca sur votre ordinateur",
       "loadFailed": "Impossible de charger les préférences du navigateur. Réessayez.",
       "openLinks": "Ouvrir les liens",
       "askHint": "Choisir un navigateur ou copier le lien",
@@ -5544,7 +5542,7 @@
     "defaultAgentView": {
       "title": "Vue par défaut de l’agent",
       "chat": "Chat",
-      "tui": "TUI",
+      "tui": "Terminal",
       "chatDescription": "Lisez les messages et le code formatés.",
       "tuiDescription": "Pilotez l’agent dans le terminal."
     },
@@ -5574,15 +5572,15 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Impossible de charger les paramètres de réception. Rouvrez cet écran pour réessayer.",
       "saveFailed": "Impossible d'enregistrer les paramètres de réception. Réessayez.",
-      "updateDesktopHint": "Appairez un hôte sur lequel Orca est à jour pour recevoir des notifications sur ce téléphone.",
+      "updateDesktopHint": "Appairez un ordinateur avec la dernière version d’Orca pour recevoir des notifications sur ce téléphone.",
       "needsNewerOrca": "Les notifications sur ce téléphone nécessitent une version plus récente."
     },
     "notificationDisplayTest": {
       "accepted": "Test accepté par le service de notifications push d'Orca. Vérifiez si vous avez reçu la notification.",
       "connectDesktop": "Connectez-vous à un ordinateur, puis réessayez.",
       "description": "Testez la réception push, ou une notification locale si le push est indisponible.",
-      "desktopUnreachable": "Impossible de joindre l'ordinateur. Réessayez.",
-      "loadFailed": "Impossible de charger les ordinateurs appairés.",
+      "desktopUnreachable": "Impossible de joindre l’ordinateur. Réessayez.",
+      "loadFailed": "Impossible de charger vos ordinateurs.",
       "pairDesktop": "Appairez un ordinateur, puis réessayez.",
       "pushServiceFailed": "Impossible d'envoyer le test via le service de notifications push d'Orca. Réessayez.",
       "hostClockSkew": "L’horloge de {{host}} est décalée de {{seconds}} secondes, le service push d’Orca l’a donc refusé. Réglez l’heure correcte et réessayez.",
@@ -5599,7 +5597,7 @@
       "disabled": "Les notifications sont désactivées dans Orca. Activez-les et réessayez.",
       "osDisabled": "Les notifications sont désactivées dans les réglages système. Autorisez-les et réessayez.",
       "noToken": "Aucun jeton push n’est disponible sur ce téléphone.",
-      "registrationPending": "L’inscription push n’est pas encore prête sur cet ordinateur. Réessayez dans un instant.",
+      "registrationPending": "Les notifications push ne sont pas encore prêtes sur cet ordinateur. Réessayez dans un instant.",
       "liveFallbackScheduled": "{{reason}} Test local programmé. Vérifiez la notification. Les alertes en direct sont disponibles tant qu’Orca est en cours d’exécution et connecté.",
       "needsNewerOrca": "Les notifications push nécessitent une version plus récente."
     },
@@ -5620,7 +5618,7 @@
       "retryCleanup": "Réessayer de supprimer les identifiants d'appairage",
       "retryFailed": "La suppression n'a toujours pas pu être confirmée. Réessayez plus tard.",
       "statusCheckFailed": "Impossible de vérifier l'état de la suppression sur cet appareil. Réessayez par précaution.",
-      "title": "Suppression des identifiants d'appairage"
+      "title": "D’anciennes clés d’appairage sont peut-être encore sur ce téléphone"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "Pseudo-langue (en-XA)"
@@ -6517,8 +6515,6 @@
       "copyLinkFailed": "Échec de la copie du lien",
       "copyTextFailed": "Échec de la copie du texte",
       "githubMergeConflicts": "GitHub signale des conflits de merge. Ouvrez dans GitHub pour continuer.",
-      "linearSubIssueNotFound": "Sous-issue introuvable",
-      "loadLinearSubIssueFailed": "Échec du chargement de la sous-issue Linear",
       "mergeFailed": "Échec du merge",
       "updateGitLabItemFailed": "Échec de la mise à jour de l'élément GitLab",
       "updateLinearIssueFailed": "Échec de la mise à jour de l'issue Linear",

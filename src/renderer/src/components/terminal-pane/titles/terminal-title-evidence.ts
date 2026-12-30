@@ -21,7 +21,7 @@ export type PaneTitleDecision = {
   rawTitle: string
 }
 
-export type ResolvePaneTitleDecisionInput = {
+type ResolvePaneTitleDecisionInput = {
   /** Normalized title from the transport (may already be display-shaped). */
   normalizedTitle: string
   rawTitle: string

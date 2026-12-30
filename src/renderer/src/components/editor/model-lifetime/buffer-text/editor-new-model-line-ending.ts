@@ -63,7 +63,7 @@ type LineEndingModel = Pick<
  * Sets the ending of a model that has at most one line. A model with line breaks is never
  * converted: its text and undo history already carry its ending.
  */
-export function applyNewModelLineEnding(
+function applyNewModelLineEnding(
   model: LineEndingModel,
   lineEnding: EditorLineEnding | null,
   modelKey: string

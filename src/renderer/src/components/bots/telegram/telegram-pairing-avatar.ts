@@ -12,7 +12,7 @@ const PHOTO_PREP_TIMEOUT_MS = 2_000
 const JPEG_QUALITIES = [0.85, 0.72, 0.58] as const
 
 /** Draws a PNG data URL onto a white-filled 512 px canvas and encodes a bounded base64 JPEG. */
-export async function pngDataUrlToBoundedJpegBase64(
+async function pngDataUrlToBoundedJpegBase64(
   dataUrl: string,
   maxBytes = TELEGRAM_INITIAL_PHOTO_MAX_BYTES
 ): Promise<string | undefined> {
