@@ -137,6 +137,10 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   })
   registerSshBrowseHandler(registrar, () => connectionManager)
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
+  // #90610 replaces server placement with desktop hosting in the core.
+  registrar.handle('runtimeEnvironments:prepareBrowserClientHostPlacement', () => ({
+    kind: 'server'
+  }))
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
       .catch(() => {})

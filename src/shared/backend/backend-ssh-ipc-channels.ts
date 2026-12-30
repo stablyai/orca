@@ -36,6 +36,7 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   'runtimeEnvironments:remove',
   'runtimeEnvironments:disconnect',
   'runtimeEnvironments:connect',
+  'runtimeEnvironments:prepareBrowserClientHostPlacement',
   'runtimeEnvironments:listPortForwards',
   'runtimeEnvironments:addPortForward',
   'runtimeEnvironments:updatePortForward',
