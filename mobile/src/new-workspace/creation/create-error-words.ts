@@ -1,4 +1,4 @@
-import { isGitAccessFailure } from '../../../../src/shared/git/remotes/git-access-failure'
+import { isGitAccessFailure } from '#shared/git/remotes/git-access-failure'
 import {
   describeLoadError,
   type LoadErrorDescription
