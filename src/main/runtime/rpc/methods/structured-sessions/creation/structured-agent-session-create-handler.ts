@@ -267,12 +267,18 @@ export async function handleStructuredAgentSessionCreateSupport(
         params.agent,
         params.resumeFrom.providerSessionId
       ),
-      params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
-        ? ctx.runtime.parts.chatHost.structuredResumeCheck.assertAntigravityTranscript(
-            params.worktree,
-            params.resumeFrom.providerSessionId,
-            ctx.signal
-          )
+      params.resumeFrom.closingPaneKeys?.length
+        ? params.agent === 'antigravity'
+          ? ctx.runtime.parts.chatHost.structuredResumeCheck.assertAntigravityTranscript(
+              params.worktree,
+              params.resumeFrom.providerSessionId,
+              ctx.signal
+            )
+          : ctx.runtime.parts.chatHost.structuredResumeCheck.assertSavedConversationFound(
+              params.worktree,
+              params.agent,
+              params.resumeFrom.providerSessionId
+            )
         : undefined
     ])
     ctx.runtime.parts.stops.coordinatorPanes.expectReplacementChat(

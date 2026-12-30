@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import type { StructuredSessionLocations } from './structured-session-locations'
 import type { StructuredChatHost } from './structured-chat-host-contract'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -14,7 +15,15 @@ import {
   LEGACY_IMPORT_BLOCK_LIMITS,
   MAX_LEGACY_IMPORT_RETAINED_BYTES
 } from '../../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
-import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  agentSessionRefusalError,
+  isAgentSessionRefusalError
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { namesCliConversation } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { needsWslHostResolution } from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
+import { parseSshTranscriptPath } from '../../../native-chat/transcript-filesystem/ssh-transcript-path'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentAccountHomes } from './structured-session-account-home'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -26,6 +35,7 @@ export type StructuredSessionResumeCheckHost = {
   getLaunchEnv: StructuredChatHost['structuredAgentLaunchEnv']
   resolveLocation: StructuredSessionLocations['resolve']
   getAccountHomeResolver: StructuredAgentAccountHomes['resolverFor']
+  getAgentProviderSessionRows(): AgentStatusIpcPayload[]
 }
 
 /** Whether a chat can take over a terminal's conversation, asked before a client closes that terminal. */
@@ -84,17 +94,83 @@ export class StructuredSessionResumeCheck {
     }
   }
 
-  private async findTranscript(
+  /** Refuses a saved conversation create cannot find: with its terminal closed, clients replace it
+   *  with a blank chat. One never saved still passes. */
+  async assertSavedConversationFound(
     worktreeSelector: string,
     agent: StructuredAgentId,
     providerSessionId: string
+  ): Promise<void> {
+    const savedPath = await this.savedTranscriptPath(agent, providerSessionId)
+    if (!savedPath) {
+      return
+    }
+    // The reported file usually settles it without searching the store.
+    const reported = await this.findTranscript(
+      worktreeSelector,
+      agent,
+      providerSessionId,
+      savedPath
+    ).catch(() => null)
+    if (reported) {
+      return
+    }
+    await this.findTranscript(worktreeSelector, agent, providerSessionId).catch(
+      (error: unknown) => {
+        if (
+          isAgentSessionRefusalError(error) &&
+          error.refusal.details?.reason === 'transcriptNotFound'
+        ) {
+          throw agentSessionRefusalError('agent_session_identity_required', {
+            reason: 'transcriptUnreadable'
+          })
+        }
+      }
+    )
+  }
+
+  /** The transcript the terminal's agent reported, when it is a file on this host. */
+  private async savedTranscriptPath(
+    agent: StructuredAgentId,
+    providerSessionId: string
+  ): Promise<string | null> {
+    const path = this.host
+      .getAgentProviderSessionRows()
+      .find((row) => !row.structuredHost && namesCliConversation(row, agent, providerSessionId))
+      ?.providerSession?.transcriptPath?.trim()
+    if (
+      !path ||
+      isWslUncPath(path) ||
+      needsWslHostResolution(path) ||
+      parseSshTranscriptPath(path)
+    ) {
+      return null
+    }
+    return stat(path).then(
+      (stats) => (stats.isFile() ? path : null),
+      () => null
+    )
+  }
+
+  private async findTranscript(
+    worktreeSelector: string,
+    agent: StructuredAgentId,
+    providerSessionId: string,
+    /** Checks this file alone, without preparing the account for a launch. */
+    reportedPath?: string
   ): Promise<{ transcriptPath: string; workspaceCwd: string } | null> {
     const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
-    const resolveAccountHome = this.host.getAccountHomeResolver(agent, worktreeSelector, 'launch')
+    const resolveAccountHome = this.host.getAccountHomeResolver(
+      agent,
+      worktreeSelector,
+      reportedPath ? 'read' : 'launch'
+    )
     if (!transcriptImport || !resolveAccountHome) {
       return null
     }
-    await this.host.prepareHostAgentLaunch(agent)
+    if (!reportedPath) {
+      await this.host.prepareHostAgentLaunch(agent)
+    }
     const settings = this.host.requireStore().getSettings()
     const launchEnv = this.host.getLaunchEnv(agent, settings)
     const location = await this.host.resolveLocation(worktreeSelector)
@@ -108,6 +184,14 @@ export class StructuredSessionResumeCheck {
       agent,
       transcriptImport,
       providerSessionId,
+      ...(reportedPath
+        ? {
+            resolveTranscriptSource: () => ({
+              kind: 'matched' as const,
+              transcriptPath: reportedPath
+            })
+          }
+        : {}),
       selectedAccountHome: await resolveAccountHome({ launchEnv, location }, permissionMode),
       launchEnv: await resolveHostStructuredAgentLaunchEnvironment(agent, settings),
       workspaceCwd
