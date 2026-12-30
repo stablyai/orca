@@ -32,6 +32,6 @@ export function MobileBotGroupRoomWait({
       onRetry={onRetry}
     />
   ) : (
-    <MobileStateView loading title={t('common.loading', 'Loading…')} />
+    <MobileStateView loading title={t('common.loading', 'Loading…')} onRetry={onRetry} />
   )
 }

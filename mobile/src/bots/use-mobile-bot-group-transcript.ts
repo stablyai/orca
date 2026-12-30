@@ -101,6 +101,7 @@ export function useMobileBotGroupTranscript(
   const [failure, setFailure] = useState<{ threadId: string | undefined; error: unknown } | null>(
     null
   )
+  const [attempt, setAttempt] = useState(0)
   const { earlierPhase, loadEarlier, startEarlier } = useEarlierBotGroupPosts(data)
   // Undefined until the computer has answered: no bots is an answer too.
   const [listedBots, setBots] = useState<PhoneBot[]>()
@@ -259,11 +260,14 @@ export function useMobileBotGroupTranscript(
     relayed,
     visible,
     setTranscriptReadError,
-    startEarlier
+    startEarlier,
+    attempt
   ])
-  const refresh = useCallback(() => {
+  const refresh = useCallback(() => refreshRef.current(), [])
+  // Starts over, so a read that never answers is not waited for.
+  const retry = useCallback(() => {
     setFailure(null)
-    refreshRef.current()
+    setAttempt((count) => count + 1)
   }, [])
   const saved = useMemo(
     () => botGroupRoomTimeline(data?.messages ?? [], data?.replies, data?.hasEarlier),
@@ -323,6 +327,7 @@ export function useMobileBotGroupTranscript(
     earlierPhase,
     timeline,
     refresh,
+    retry,
     readers
   }
 }
