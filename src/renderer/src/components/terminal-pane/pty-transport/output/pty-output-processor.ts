@@ -69,7 +69,16 @@ export function createPtyOutputProcessor({
   let partialEscapeTail = ''
   /** The last text was an image, or came in place of output that one shows: no output before the next has its escape. */
   let followsImage = false
+  let imageSeq: number | undefined
   const imageStatusRecord = new ImageStatusRecord()
+  let outputSeq: number | undefined
+  /** Where the output before the last images ended, and in what: an older host goes on there behind its image. */
+  let outputBeforeImage: {
+    seq: number
+    processAgentStatusChunk: typeof processAgentStatusChunk
+    partialEscapeTail: string
+    titleScanTail: string
+  } | null = null
   // Unterminated OSC title prefix from earlier chunks, so titles split across chunks are still read.
   let titleScanTail = ''
   const titleObserver = createPtyOutputTitleObserver({
@@ -188,6 +197,22 @@ export function createPtyOutputProcessor({
     sideEffects.scheduleDrain()
   }
 
+  /** Returns whether output that starts at `startSeq` continues the image rather than the output before it. */
+  function continueBehindImage(startSeq: number): boolean {
+    const before = outputBeforeImage
+    outputBeforeImage = null
+    const continuesImage = imageSeq === undefined || startSeq === imageSeq
+    if (before?.seq === startSeq && !(continuesImage && partialEscapeTail)) {
+      ;({ processAgentStatusChunk, partialEscapeTail, titleScanTail } = before)
+      return false
+    }
+    if (!continuesImage) {
+      partialEscapeTail = ''
+      titleScanTail = ''
+    }
+    return continuesImage
+  }
+
   function processData(
     data: string,
     callbacks: PtyOutputCallbacks,
@@ -196,10 +221,24 @@ export function createPtyOutputProcessor({
   ): void {
     const rawLength = meta?.rawLength ?? data.length
     const suppressAttentionEvents = options.suppressAttentionEvents === true
+    const continuesImage =
+      followsImage && (meta?.seq === undefined || continueBehindImage(meta.seq - rawLength))
     const escapeBefore = partialEscapeTail
-    const continuesImageEscape = followsImage && escapeBefore !== ''
+    const continuesImageEscape = continuesImage && escapeBefore !== ''
     followsImage =
       options.snapshotSeq !== undefined || (meta !== undefined && meta.seq === undefined)
+    if (options.snapshotSeq !== undefined && outputSeq !== undefined) {
+      outputBeforeImage ??= {
+        seq: outputSeq,
+        processAgentStatusChunk,
+        partialEscapeTail,
+        titleScanTail
+      }
+    }
+    if (followsImage) {
+      imageSeq = options.snapshotSeq
+    }
+    outputSeq = meta?.seq ?? (followsImage ? outputSeq : undefined)
     partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
