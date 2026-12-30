@@ -130,7 +130,7 @@ export function createClaudeJournalTranslator(
   const commandOutput = new ClaudeCommandOutputTails({
     sink: deps.sink,
     tools,
-    root: deps.commandOutputRoot ?? (() => null),
+    place: deps.commandOutputPlace ?? (() => null),
     stampFor: (toolUseId) => corrections.stampFor(toolOrigins.childOwnerRef(toolUseId))
   })
 

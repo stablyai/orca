@@ -1,6 +1,6 @@
 import { MAX_TOOL_DETAIL_LENGTH } from '#shared/native-chat/tools/native-chat-tool-summary'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { digestPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS } from '../../../native-chat/agent-session-wire/journal-ingress/streamed-text-checkpoint-gate'
 import type { ClaudeRowStamp } from '../../subagents/claude-provisional-row-corrections'
 import { isClaudeCommandTool } from './claude-command-outcome'
@@ -14,11 +14,13 @@ import {
 
 const MAX_TAILS = 8
 const MAX_LOCATE_ATTEMPTS = 5
+/** One less than a row shows, for the mark that its start is missing. */
+const TAIL_BYTES = MAX_TOOL_DETAIL_LENGTH - 1
 
 type Tail = { timer?: ReturnType<typeof setTimeout>; stopped: boolean }
 
 /** Shows a running command's newest output from the file Claude keeps for it, and its final time.
- *  Claude itself sends output only once the command ended. */
+ *  Claude itself sends output only once the command ended. Nothing is read while no one looks. */
 export class ClaudeCommandOutputTails {
   private readonly tails = new Map<string, Tail>()
   private readonly durations = new Map<string, number>()
@@ -27,7 +29,7 @@ export class ClaudeCommandOutputTails {
     private readonly deps: {
       sink: StructuredAgentSessionEventSink
       tools: ReadonlyMap<string, ClaudeToolUse>
-      root: () => string | null
+      place: () => { root: string; cwd: string } | null
       stampFor: (toolUseId: string) => ClaudeRowStamp
     }
   ) {}
@@ -43,17 +45,17 @@ export class ClaudeCommandOutputTails {
     } else if (message.subtype === 'task_started' && message.is_backgrounded !== true) {
       const taskId = claudeText(message.task_id)
       const sessionId = claudeText(message.session_id)
-      const root = this.deps.root()
+      const place = this.deps.place()
       if (
         taskId &&
         sessionId &&
-        root &&
+        place &&
         this.tails.size < MAX_TAILS &&
         !this.tails.has(toolUseId)
       ) {
         const tail: Tail = { stopped: false }
         this.tails.set(toolUseId, tail)
-        void this.follow(tail, tool, { root, taskId, sessionId })
+        void this.follow(tail, tool, { place, taskId, sessionId })
       }
     }
   }
@@ -85,22 +87,31 @@ export class ClaudeCommandOutputTails {
   private async follow(
     tail: Tail,
     tool: ClaudeToolUse,
-    task: { root: string; taskId: string; sessionId: string }
+    task: { place: { root: string; cwd: string }; taskId: string; sessionId: string }
   ): Promise<void> {
     let file: string | null = null
-    let shown = -1
-    for (let attempt = 0; !tail.stopped; attempt += 1) {
-      file ??= await locateClaudeTaskOutput(task.root, task.sessionId, task.taskId)
-      if (!file && attempt + 1 >= MAX_LOCATE_ATTEMPTS) {
-        break
-      }
-      const read = file ? await readClaudeTaskOutputTail(file, MAX_TOOL_DETAIL_LENGTH) : null
-      if (tail.stopped) {
-        return
-      }
-      if (read && read.size !== shown && read.size > 0) {
-        shown = read.size
-        this.write(tool, task.sessionId, read)
+    let seen: string | undefined
+    for (let attempts = 0; !tail.stopped;) {
+      if (this.deps.sink.shown?.()) {
+        file ??= await locateClaudeTaskOutput(
+          task.place,
+          task.sessionId,
+          task.taskId,
+          () => tail.stopped
+        )
+        if (!file && ++attempts >= MAX_LOCATE_ATTEMPTS) {
+          break
+        }
+        const read = file ? await readClaudeTaskOutputTail(file, TAIL_BYTES, seen) : null
+        if (tail.stopped) {
+          return
+        }
+        if (read) {
+          seen = read.seen
+          if (read.text) {
+            this.write(tool, task.sessionId, read)
+          }
+        }
       }
       await new Promise<void>((resolve) => {
         tail.timer = setTimeout(resolve, STREAMED_TEXT_CHECKPOINT_MIN_INTERVAL_MS)
@@ -113,18 +124,12 @@ export class ClaudeCommandOutputTails {
   private write(
     tool: ClaudeToolUse,
     sessionId: string,
-    read: { text: string; size: number }
+    read: { text: string; cut: boolean }
   ): void {
     const identity = claudeToolIdentity(sessionId, tool.id)
-    const body = {
-      ...claudeToolBody({ tool }),
-      output: {
-        head: read.text,
-        byteLength: read.size,
-        digest: digestPayload(read.text),
-        truncated: read.size > Buffer.byteLength(read.text)
-      }
-    }
+    // Whole as it stands: there is no fuller text to fetch before the command ends.
+    const output = journalPayload(read.cut ? `…${read.text}` : read.text)
+    const body = { ...claudeToolBody({ tool }), output }
     this.deps.sink.appendItem(identity, body, this.deps.stampFor(tool.id)(identity, body))
     this.deps.sink.publish()
   }

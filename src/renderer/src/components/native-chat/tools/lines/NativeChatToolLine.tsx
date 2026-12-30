@@ -73,14 +73,7 @@ function ToolLineDetail({
           )}
         </pre>
       ) : null}
-      {body && isCommand ? (
-        <NativeChatToolOutput
-          body={body}
-          command={isToolCallBlock(block) && block.state === 'running' ? 'running' : 'ended'}
-        />
-      ) : body ? (
-        <NativeChatToolOutput body={body} />
-      ) : null}
+      {body ? <NativeChatToolOutput body={body} command={isCommand} /> : null}
     </div>
   )
 }

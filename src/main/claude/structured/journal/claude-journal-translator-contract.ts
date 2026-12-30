@@ -38,7 +38,7 @@ export type ClaudeJournalTranslatorDeps = {
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
   /** Where the launched Claude keeps its commands' output, when this host can read it. */
-  commandOutputRoot?: () => string | null
+  commandOutputPlace?: () => { root: string; cwd: string } | null
   model?: () => string | undefined
   /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
   externalAuth?: () => boolean

@@ -28,7 +28,7 @@ export function NativeChatToolOutput({
 }: {
   body: NativeChatToolResultBlock
   /** A command's output shows its end, and follows it while the reader stays there. */
-  command?: 'running' | 'ended'
+  command?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
@@ -125,7 +125,7 @@ export function NativeChatToolOutput({
           )}
         </p>
       ) : null}
-      {clipped && command !== 'running' ? (
+      {clipped ? (
         <div className="flex items-center gap-2">
           <Button
             type="button"

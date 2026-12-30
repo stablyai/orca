@@ -35,8 +35,11 @@ export function createClaudeSessionJournalTranslator(
         sink,
         delivery: attempt.delivery,
         account: () => attempt.launch?.account,
-        commandOutputRoot: () =>
-          attempt.launch ? claudeTaskOutputRoot(attempt.launch.env ?? process.env) : null,
+        commandOutputPlace: () => {
+          const { launch } = attempt
+          const root = launch ? claudeTaskOutputRoot(launch.env ?? process.env) : null
+          return launch && root ? { root, cwd: launch.cwd } : null
+        },
         externalAuth: () => currentSession()?.usesExternalAuth === true,
         model: () => {
           const session = currentSession()
