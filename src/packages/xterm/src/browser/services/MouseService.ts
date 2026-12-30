@@ -546,11 +546,15 @@ export class MouseService implements IMouseService {
     // encode report and send
     const report = this._mouseStateService.encodeMouseEvent(e);
     if (report) {
+      // Orca: a left press or wheel clears the selection like typing; hover and right-click keep it for copy.
+      const clearsSelection = e.button === CoreMouseButton.WHEEL || (e.button === CoreMouseButton.LEFT && e.action === CoreMouseAction.DOWN);
       if (this._mouseStateService.isDefaultEncoding) {
+        // Orca: not via onUserInput, whose listeners expect a matching onData that binary reports never send.
+        if (clearsSelection && !this._optionsService.rawOptions.disableStdin && this._selectionService.hasSelection) {
+          this._selectionService.clearSelection();
+        }
         this._coreService.triggerBinaryEvent(report);
       } else {
-        // Orca: a left press or wheel clears the selection like typing; hover and right-click keep it for copy.
-        const clearsSelection = e.button === CoreMouseButton.WHEEL || (e.button === CoreMouseButton.LEFT && e.action === CoreMouseAction.DOWN);
         this._coreService.triggerDataEvent(report, true, !clearsSelection);
       }
     }

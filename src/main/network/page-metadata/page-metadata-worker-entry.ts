@@ -1,6 +1,6 @@
 import { parentPort } from 'node:worker_threads'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
-import { readLinkPreviewMetadata } from '../../link-preview/link-preview-page-metadata'
+import { readLinkPreviewMetadata } from './link-preview-page-metadata'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { readHeadTags } from './head-parser'
 import type { PageMetadataRequest, PageMetadataResponse } from './page-metadata-client'

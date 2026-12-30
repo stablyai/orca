@@ -73,7 +73,7 @@ export type GitBufferExecOptions = {
 }
 
 /** Result of a streamed git command; `stoppedEarly` is true when onStdout asked to stop before the child exited. */
-export type GitStreamResult = { stoppedEarly: boolean }
+export type GitStreamResult = { stoppedEarly: boolean; stderr: string }
 
 export type GitStreamOptions = {
   cwd: string

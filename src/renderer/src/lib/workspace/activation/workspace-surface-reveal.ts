@@ -52,7 +52,10 @@ export function revealWorkspaceSurface(
   state.setActiveView('terminal')
   markVisited(state, worktreeId, previousActive, executionHostId)
   if (!state.isNavigatingHistory) {
-    state.recordWorktreeVisit(worktreeId)
+    state.recordWorktreeVisit(
+      worktreeId,
+      executionHostId ?? getActiveWorkspaceExecutionHostId(state, worktreeId) ?? undefined
+    )
   }
   state.revealWorktreeInSidebar(worktreeId)
 }

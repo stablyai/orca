@@ -289,6 +289,20 @@ function newestAnswerSubmission(
   )
 }
 
+// Only for a visible question. A queued reply still quoting it would hide it, but edits keep the ID.
+export function nativeChatAnswerEditedAway(
+  { clientMessageId, inFlight }: NativeChatAnswerOperation,
+  queuedCards: NativeChatAnswerSource['queuedCards'],
+  submissions: NativeChatAnswerSource['submissions']
+): boolean {
+  return (
+    !inFlight &&
+    clientMessageId !== undefined &&
+    nativeChatAnswerQueued(clientMessageId, queuedCards) &&
+    !newestAnswerSubmission(clientMessageId, submissions)
+  )
+}
+
 /** The host's journal holds the answer, so its message row alone shows the delivery. A send's
  *  'recorded' reply is not enough: a held or queued one can still end with no submission. */
 export function nativeChatAnswerRecorded(

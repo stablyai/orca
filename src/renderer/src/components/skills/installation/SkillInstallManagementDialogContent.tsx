@@ -24,6 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type SkillInstallManagementDialogContentProps = {
   bundleResult: SkillBundleInstallResult | null
   busy: boolean
+  closingDisabled: boolean
   confirmRemove: boolean
   copy: ReturnType<typeof skillInstallManagementCopy>
   details: SkillCloudPackageDetails | null
@@ -32,6 +33,8 @@ type SkillInstallManagementDialogContentProps = {
   groups: SkillManagedInstallGroup[]
   installs: ManagedSkillInstall[]
   installActive: boolean
+  loading: boolean
+  machineSelectDisabled: boolean
   notice: string | null
   result: SkillInstallResult | null
   progressLabel: string | null
@@ -51,6 +54,7 @@ type SkillInstallManagementDialogContentProps = {
 export function SkillInstallManagementDialogContent({
   bundleResult,
   busy,
+  closingDisabled,
   confirmRemove,
   copy,
   details,
@@ -59,6 +63,8 @@ export function SkillInstallManagementDialogContent({
   groups,
   installs,
   installActive,
+  loading,
+  machineSelectDisabled,
   notice,
   progressLabel,
   result,
@@ -94,9 +100,13 @@ export function SkillInstallManagementDialogContent({
         onChange={onEnvironmentChange}
         localLabel={copy.localMachine}
         environments={runtimeEnvironments}
+        // Cancel and post-mutation reloads target the active machine, so keep it fixed while mutating.
+        disabled={machineSelectDisabled}
       />
-      {busy && installs.length === 0 ? <Loader2 className="mx-auto size-5 animate-spin" /> : null}
-      {!busy && installs.length === 0 ? (
+      {loading && installs.length === 0 ? (
+        <Loader2 className="mx-auto size-5 animate-spin" />
+      ) : null}
+      {!loading && !error && installs.length === 0 ? (
         <p className="rounded-md border border-border p-4 text-sm text-muted-foreground">
           {copy.noInstalls}
         </p>
@@ -112,7 +122,7 @@ export function SkillInstallManagementDialogContent({
               versionId={selectedKey === group.key ? versionId : ''}
               busy={busy}
               confirmRemove={selectedKey === group.key && confirmRemove}
-              installActive={installActive}
+              installActive={selectedKey === group.key && installActive}
               editedWarning={selectedKey === group.key && destructiveConflict}
               bundleResult={selectedKey === group.key ? bundleResult : null}
               result={selectedKey === group.key ? result : null}
@@ -133,7 +143,7 @@ export function SkillInstallManagementDialogContent({
         notice={notice}
       />
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
+        <Button type="button" variant="ghost" onClick={onClose} disabled={closingDisabled}>
           {copy.close}
         </Button>
       </DialogFooter>

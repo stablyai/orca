@@ -26,6 +26,7 @@ import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-
 import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { usePickedFolderHostSelection } from '../host-selection/use-picked-folder-host-selection'
 import { appStoreActions } from '@/store/actions'
+import { hasUnsavedAddRepoDraft } from './add-repo-unsaved-draft'
 
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
   const isOpen = useAppStoreKey('activeModal', (activeModal) =>
@@ -284,15 +285,23 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   const directEntry = modalPaths.entryRequest !== null
   const chromeOpen = isOpen && (!suppressStartStep || step !== 'add' || startStepNotice !== null)
 
-  const hasUnsavedManageHostsDraft =
-    (Boolean(serverPath.trim()) && prefilledServerPath !== serverPath) ||
-    Boolean(
-      cloneUrl.trim() || remotePath.trim() || createRepo.createName.trim() || nestedGroupName.trim()
-    ) ||
-    nestedSelectedPaths.size > 0
+  const hasUnsavedDraft = hasUnsavedAddRepoDraft({
+    step,
+    serverPath,
+    prefilledServerPath,
+    cloneUrl,
+    cloneDestination,
+    selectedRuntimeEnvironmentId,
+    workspaceDir: settings?.workspaceDir,
+    remotePath,
+    createName: createRepo.createName,
+    createParent: createRepo.createParent,
+    createDefaultParent,
+    createKindChoice: createRepo.createKindChoice
+  })
   const serverBusy = isAddingServerPath || windowsDrive.busy
   const isBusy = isAdding || isCloning || serverBusy || isAddingRemote || createRepo.isCreating
-  const openManageHosts = useManageHostsSettingsAction(hasUnsavedManageHostsDraft, resetState)
+  const openManageHosts = useManageHostsSettingsAction(hasUnsavedDraft, resetState)
   // Refused before the discard question, so an add in flight never asks and then stays.
   const handleManageHosts = (): void => {
     if (!isBusy) {
@@ -309,6 +318,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
       isOpen={chromeOpen}
       step={step}
       hideBack={directEntry}
+      hasUnsavedDraft={hasUnsavedDraft}
       isAdding={isAdding}
       isCloning={isCloning}
       onBack={handleBack}

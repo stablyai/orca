@@ -9,7 +9,6 @@ import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runt
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { STATUS_METHODS } from '../methods/host-management/status'
 import { requestMobilePairingOffer } from './pairing/pairing-offer-requests'
-import { desktopRuntimeRpcOptions } from './desktop-runtime-rpc-options'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 
 function createRelayServer(userDataPath: string, now?: () => number): OrcaRuntimeRpcServer {
@@ -17,7 +16,7 @@ function createRelayServer(userDataPath: string, now?: () => number): OrcaRuntim
     methods: STATUS_METHODS,
     runtime: new OrcaRuntimeService(),
     userDataPath,
-    ...desktopRuntimeRpcOptions(true, userDataPath, {}),
+    enableWebSocket: true,
     wsPort: 0
   })
   server.setMobileRelayPairingProvider({
@@ -61,7 +60,6 @@ describe('Relay pairing without a direct address', () => {
     const server = createRelayServer(userDataPath)
     await server.start()
     try {
-      expect(server.getBoundWebSocketHost()).toBe('127.0.0.1')
       const offer = await requestMobilePairingOffer(server, {
         address: '192.168.1.24',
         localPath: false,

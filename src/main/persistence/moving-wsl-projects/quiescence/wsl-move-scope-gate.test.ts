@@ -55,7 +55,8 @@ describe("a planned move's terminal gate", () => {
         {
           kind: 'unverifiable',
           ids: [WSL_MOVE_TERMINAL_CENSUS_ID],
-          actions: ['wait', 'skip-project']
+          actions: ['wait', 'skip-project'],
+          causes: { [WSL_MOVE_TERMINAL_CENSUS_ID]: 'list_silent' }
         }
       ]
     })

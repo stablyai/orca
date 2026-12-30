@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Fleet-scale perf gate: OLD vs NEW on a ~1,900-workspace synthetic profile. Usage: docs/readme/fleet-perf-gate.md.
 import { _electron as electron } from '@stablyai/playwright-test'
+import { startClocks, startReading } from './fleet-gate-clocks.mjs'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import os from 'node:os'
+import { startMachineWatcher } from './fleet-gate-orca-process-census.mjs'
 import path from 'node:path'
 import { buildCounterbalancedSchedule } from '../measurement/counterbalanced-benchmark-schedule.mjs'
 import { CACHE_ROOT, ensureBuild, git, pruneCache, resolveCommit } from './fleet-gate-builds.mjs'
@@ -20,12 +21,12 @@ import {
   removeRunDir
 } from './fleet-gate-run-dirs.mjs'
 import { startVirtualDisplay } from './fleet-gate-display.mjs'
-import { waitForAppWindow } from './fleet-gate-app-ready.mjs'
+import { launchArgs, waitForAppWindow } from './fleet-gate-app-ready.mjs'
 import { NEW_ONLY_SCENARIOS, parseArgs } from './fleet-gate-args.mjs'
 import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
 import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
-import { burstRows, compareRuns, formatTable } from './fleet-gate-report.mjs'
+import { burstRows, pairedRows, compareRuns, formatTable } from './fleet-gate-report.mjs'
 import { appMemorySoakIfAsked, appMemorySoakRows } from './fleet-gate-app-memory-soak.mjs'
 import { chatMemoryOnce, chatMemoryRows } from './fleet-gate-chat-memory.mjs'
 import {
@@ -53,6 +54,7 @@ import {
   readSeedReceipt,
   SEED_SHAPE
 } from './fleet-gate-synthetic-seed.mjs'
+import { detachedDesktopSession } from '../../test-runtime/environment/detached-desktop-session.mjs'
 
 const KEEP_SEEDS = 2
 // Idle agents spread over this many workspaces; the #42104 report had ~500 keyed statuses on ~1,900 workspaces.
@@ -68,26 +70,6 @@ const STOP_BUDGET_MS = 60_000
 let virtualDisplay = null
 // This gate's folder under the cache: every copy, temp file and helper record lives here (see fleet-gate-run-dirs.mjs).
 let gateRunDir = null
-
-function launchArgs(buildDir) {
-  const keychain = ['--password-store=basic', '--use-mock-keychain']
-  if (process.platform !== 'linux') {
-    return [...keychain, buildDir]
-  }
-  // Pin X11 on Xvfb: Electron otherwise follows the session's Wayland hints and fails without a compositor.
-  const display = virtualDisplay ? ['--ozone-platform=x11'] : ['--ozone-platform=headless']
-  return [
-    '--no-sandbox',
-    '--disable-gpu',
-    '--disable-gpu-compositing',
-    '--disable-gpu-sandbox',
-    '--disable-dev-shm-usage',
-    '--in-process-gpu',
-    ...display,
-    ...keychain,
-    buildDir
-  ]
-}
 
 function isolatedEnv(runDir, userDataDir) {
   const home = path.join(runDir, 'home')
@@ -125,6 +107,7 @@ function isolatedEnv(runDir, userDataDir) {
   )
   return {
     ...env,
+    ...detachedDesktopSession(env),
     ...(virtualDisplay
       ? { DISPLAY: virtualDisplay.display, ORCA_E2E_HEADFUL: '1' }
       : { ORCA_E2E_HEADLESS: '1' }),
@@ -156,7 +139,9 @@ async function daemonsStopped(userDataDir) {
 }
 
 /** Launches one hidden copy on userDataDir; close() quits it (gracefully first) and is safe to call twice. */
-async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraEnv = {} }) {
+async function launchCopy(opts) {
+  const { buildDir, runDir, userDataDir, label, outDir, extraEnv = {} } = opts
+  let cdp
   if (stopping) {
     throw new Error('gate is stopping')
   }
@@ -164,12 +149,14 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
   // Counted until its close is registered, so a stop signal waits for a copy that is still starting.
   launchesInFlight += 1
   const launchRecord = recordCopyLaunch(runDir, userDataDir)
+  const env = { ...isolatedEnv(runDir, userDataDir), ...extraEnv }
+  const spawn = performance.timeOrigin + performance.now()
   let app
   try {
     app = await electron.launch({
       executablePath,
-      args: [launchRecord.arg, ...launchArgs(buildDir)],
-      env: { ...isolatedEnv(runDir, userDataDir), ...extraEnv },
+      args: [launchRecord.arg, ...launchArgs(buildDir, virtualDisplay)],
+      env,
       timeout: 180_000
     })
   } catch (error) {
@@ -201,6 +188,7 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
     return closing
   }
   const closeOnce = async () => {
+    await cdp?.detach().catch(() => {})
     await Promise.race([
       app.close().catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 30_000))
@@ -217,7 +205,15 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
   liveCleanups.add(close)
   launchesInFlight -= 1
   try {
+    if (opts.result) {
+      opts.result.probeState = await installMainProbeIn(app)
+      cdp = await startClocks(app)
+    }
     const page = await waitForAppWindow(app, { label, userDataDir, outDir, stderrTail })
+    if (opts.result?.mode) {
+      await startReading(app, page, cdp, opts.result, spawn)
+      opts.result.startBlock = (await snapshotMainProbe(app)).stallMaxMs
+    }
     return { app, page, close, ownershipText: () => ownershipText }
   } catch (error) {
     await close()
@@ -346,25 +342,24 @@ async function seedUnderLock({ seedsDir, seedDir, oldSha, oldBuild, outDir }) {
 async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDir, repoRoot }) {
   const userDataDir = path.join(runDir, 'user-data')
   copyProfile(seedDir, userDataDir)
-  const stub = options.scenarios.includes('combined-load')
+  const stub = options.scenarios.some((n) => ['combined-load', 'chat-open'].includes(n))
     ? writeClaudeStub(path.join(runDir, 'stub'), repoRoot)
     : null
   const extraEnv = stub
     ? { PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter) }
     : {}
-  const result = { arm, sha, windows: {}, census: null, notes: [], incomplete: [] }
+  const mode = options[`${arm}Mode`]
+  if (mode) {
+    extraEnv.ORCA_DESKTOP_CORE_OWNER = mode
+  }
+  const result = { arm, sha, mode, windows: {}, census: null, notes: [], incomplete: [] }
   const label = `${arm}-${sha.slice(0, 11)}`
-  const { app, page, close } = await launchCopy({
-    buildDir,
-    runDir,
-    userDataDir,
-    label,
-    outDir,
-    extraEnv
-  })
+  const copy = { buildDir, runDir, userDataDir, label, outDir, extraEnv, result }
+  const { app, page, close } = await launchCopy(copy)
+  let stopMachine
   try {
-    const probeState = await installMainProbeIn(app)
-    if (probeState === 'installed-without-invoke') {
+    stopMachine = mode ? startMachineWatcher() : undefined
+    if (result.probeState === 'installed-without-invoke') {
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
     const renderer = await installRendererProbe(page)
@@ -426,8 +421,11 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
       )
     }
   } finally {
-    await close()
-    removeRunDir(runDir)
+    try {
+      result.machine = stopMachine?.()
+    } finally {
+      await close().finally(() => removeRunDir(runDir))
+    }
   }
   return result
 }
@@ -438,10 +436,15 @@ async function main() {
   const newSha = resolveCommit(repoRoot, options.new)
   const oldSha = options.old
     ? resolveCommit(repoRoot, options.old)
-    : git(repoRoot, ['merge-base', 'origin/main', newSha])
+    : options.oldMode
+      ? newSha
+      : git(repoRoot, ['merge-base', 'origin/main', newSha])
+  if (options.oldMode && oldSha !== newSha) {
+    throw new Error('Mode comparisons require the same commit')
+  }
   // The two builds' trees, not merge-base semantics: release tags often sit on sibling branches.
   const hot = hotPathChanges(oldSha, newSha, repoRoot, isHotPath, true)
-  if (hot.length === 0 && !options.force) {
+  if (hot.length === 0 && !options.force && !options.oldMode) {
     console.log('skipped: no hot-path changes')
     return
   }
@@ -466,15 +469,17 @@ async function main() {
   // Its bound is calibrated on Linux only; elsewhere ask for it with --scenarios and read the number.
   const chatMemoryDefault = process.platform === 'linux' ? ['chat-memory'] : []
   // Without a private display copies stay hidden and unpainted, so clicks and focus can't be driven.
-  options.scenarios ??= virtualDisplay
-    ? [...Object.keys(SCENARIOS), 'burst', ...chatMemoryDefault]
-    : ['idle', 'streaming', 'burst', ...chatMemoryDefault]
+  const paired = virtualDisplay ? Object.keys(SCENARIOS) : ['idle', 'streaming']
+  options.scenarios ??= options.oldMode
+    ? Object.keys(SCENARIOS)
+    : [...paired.filter((n) => n !== 'chat-open'), 'burst', ...chatMemoryDefault]
   const seed = options.seed
     ? { seedDir: options.seed, receipt: null }
     : await ensureSeed({ oldSha, oldBuild: builds.old, outDir })
   const shas = { old: oldSha, new: newSha }
   const runs = []
-  const schedule = buildCounterbalancedSchedule(options.runs, 'old', 'new')
+  const schedule =
+    options.runs === 1 ? [['old', 'new']] : buildCounterbalancedSchedule(options.runs, 'old', 'new')
   const runsRoot = gateRunDir
   const windowScenarios = options.scenarios.filter((name) => !NEW_ONLY_SCENARIOS.includes(name))
   const bursts = []
@@ -552,12 +557,6 @@ async function main() {
     runsRoot
   })
   const census = runs.find((entry) => entry.census)?.census
-  const rows = [
-    ...compareRuns(runs, windowScenarios),
-    ...burstRows(bursts),
-    ...chatMemoryRows(chatMemory),
-    ...appMemorySoakRows(soak)
-  ]
   const notes = [...new Set(runs.flatMap((entry) => entry.notes))]
   const incomplete = [
     ...new Set(
@@ -572,9 +571,17 @@ async function main() {
     ]
     notes.push(`${name}: ${drivenNotes.join(' / ')}`)
   }
+  const rows = options.oldMode
+    ? pairedRows(runs, windowScenarios, options, notes, incomplete)
+    : [
+        ...compareRuns(runs, windowScenarios),
+        ...burstRows(bursts),
+        ...chatMemoryRows(chatMemory),
+        ...appMemorySoakRows(soak)
+      ]
   const header = [
-    `FLEET GATE  OLD ${oldSha.slice(0, 11)}  NEW ${newSha.slice(0, 11)}  ${windowScenarios.length > 0 ? `${String(options.runs)} runs each (alternating)` : 'NEW-only checks'}  ${os.hostname()} ${process.platform} ${virtualDisplay ? 'Xvfb' : 'hidden window, no paint'}`,
-    `census (read back after settle): ${census ? `${String(census.workspaces)} workspaces, ${String(census.chatTabs)} chat tabs, ${String(census.terminalTabs)} terminal tabs, ${String(census.agentPanes)} agent panes` : 'n/a'}; seed ${seed.receipt ? `synthetic, built by ${String(seed.receipt.builtBy).slice(0, 11)}` : String(options.seed)}`,
+    `FLEET GATE  OLD ${oldSha.slice(0, 11)}  NEW ${newSha.slice(0, 11)}  ${windowScenarios.length > 0 ? `${String(options.runs)} runs each (alternating)` : 'NEW-only checks'}  ${process.platform} ${virtualDisplay ? 'Xvfb' : 'hidden window, no paint'}`,
+    `census (read back after settle): ${census ? `${String(census.workspaces)} workspaces, ${String(census.chatTabs)} chat tabs, ${String(census.terminalTabs)} terminal tabs, ${String(census.agentPanes)} agent panes` : 'n/a'}; seed ${seed.receipt ? `synthetic, built by ${String(seed.receipt.builtBy).slice(0, 11)}` : 'custom'}`,
     `hot-path files: ${hot.length}${options.force && hot.length === 0 ? ' (forced)' : ''}`
   ].join('\n')
   const { text, result } = formatTable({ rows, header, notes, incomplete })

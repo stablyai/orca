@@ -40,7 +40,7 @@ export function onDocumentGates(
   compat: MobileWebBundleCompatManifest,
   reenter: Reenter
 ): MobileWebShellStep {
-  const verdict = gateVerdict(gates)
+  const verdict = gateVerdict(gates, compat)
   if (verdict.kind === 'wall') {
     return step(session, { gates, state: { kind: 'wall', verdict: verdict.verdict } })
   }

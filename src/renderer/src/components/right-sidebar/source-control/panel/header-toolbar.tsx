@@ -122,7 +122,7 @@ export function SourceControlHeaderToolbar({
             )
           : null}
         <SourceControlHeaderBlock>
-          <Collapse open={filterExpanded}>
+          <Collapse open={filterExpanded} liveExit>
             <div className="mb-1.5 flex min-w-0 items-center">
               <SourceControlFilterRow {...filterProps} onCollapsed={onCollapsed} />
             </div>
@@ -165,7 +165,7 @@ export function SourceControlHeaderToolbar({
 function SourceControlHeaderBlock({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <div
-      className="flex flex-col px-3 py-1 empty:hidden [&:not(:has(>:not([data-slot='collapsible']:empty)))]:hidden"
+      className="flex flex-col px-3 py-1 empty:hidden [&:not(:has(>:not([data-slot='collapsible']),>[data-slot='collapsible']>:not([hidden])))]:hidden"
       data-testid="source-control-header"
     >
       {children}

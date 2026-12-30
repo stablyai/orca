@@ -98,13 +98,15 @@ export class SignedInPhones {
     )
   }
 
-  /** Count the notice once per sign-in, only when a desktop listener received it. */
-  async announceOnce({ sessionId }: AccountPhone, tell: () => boolean): Promise<void> {
+  /** Whether to show a notice of this phone: once per sign-in, though it may open this computer again. */
+  async announceOnce({ sessionId }: AccountPhone): Promise<boolean> {
     const { store } = this.deps
     await store.load()
-    if (!store.wasTold('announced', sessionId) && tell()) {
+    const first = !store.wasTold('announced', sessionId)
+    if (first) {
       store.noteTold('announced', sessionId)
     }
+    return first
   }
 
   /** The sign-in service emails the person once per phone. Asked when the phone is let in, at most

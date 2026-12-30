@@ -279,7 +279,7 @@ describe('agents here messaging agents on a paired computer', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
     runtime.parts.host.botShareDevices = {
       isPairingGone: gone
-    } as unknown as typeof runtime.botShareDevices
+    } as unknown as typeof runtime.parts.host.botShareDevices
     await settleOffline()
     expect(await reply(answer)).toMatchObject(REFUSED)
     expect(repliesQueued()).toBe(0)

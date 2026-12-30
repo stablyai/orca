@@ -91,24 +91,16 @@ export class BotsDbWorkerClient {
   private writerWriteInFlight = 0
   private readerReady = false
   private readonly writerOpenedInodes = new Map<string, string>()
-  private readSlackIntentsEnabled?: () => boolean
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
     private readonly timeoutMs = OPERATION_TIMEOUT_MS,
-    readSlackIntentsEnabled?: () => boolean,
     readFactory: WorkerThreadFactory | null | undefined = factory === spawnBotsDbWorker
       ? spawnBotsDbReadOnlyWorker
       : null
   ) {
-    this.readSlackIntentsEnabled = readSlackIntentsEnabled
     this.queue = createBotsDbQueue(factory)
     this.readQueue = readFactory ? createBotsDbQueue(readFactory) : null
-  }
-
-  /** Binds the live host toggle reader carried on every items request (survives worker restarts). */
-  setSlackIntentsEnabledReader(read: () => boolean): void {
-    this.readSlackIntentsEnabled = read
   }
 
   /** One store call in the worker; a store's refusal comes back as the same error. */
@@ -119,14 +111,12 @@ export class BotsDbWorkerClient {
     args: unknown[],
     signal?: AbortSignal
   ): Promise<unknown> {
-    const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
     const buildRequest = (id: number): BotsDbWorkerRequest => ({
       id,
       store,
       path,
       op,
-      args,
-      ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
+      args
     })
     const display = store === 'items' && isBotItemsReadOnlyOp(op)
     const writerWrite = store !== 'items' || isBotItemsWriteOp(op)
@@ -160,10 +150,10 @@ export class BotsDbWorkerClient {
             response = read
           }
         } catch (error) {
-          this.readerReady = false
           if (signal?.aborted) {
             throw error
           }
+          this.readerReady = false
           // A failed reader is optional. Retry once in write order.
         }
       }
@@ -236,7 +226,12 @@ export class BotsDbWorkerClient {
     const remote = Object.fromEntries(
       BOT_ITEMS_OPS.map((op) => [
         op,
-        (...args: unknown[]) => around(op, () => this.call('items', path, op, args), args)
+        (...args: unknown[]) => {
+          const signal =
+            op === 'ownerShowRows' && args[1] instanceof AbortSignal ? args[1] : undefined
+          const opArgs = op === 'ownerShowRows' ? args.slice(0, 1) : args
+          return around(op, () => this.call('items', path, op, opArgs, signal), opArgs)
+        }
       ])
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each op forwards its own arguments to the store method of that name, whose return value the worker answers unchanged.

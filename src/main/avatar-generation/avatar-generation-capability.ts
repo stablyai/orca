@@ -55,6 +55,8 @@ async function quickOutput(
     child.stdout?.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf-8')
     })
+    // Unread stderr keeps a Windows job child from closing; `codex login status` answers there.
+    child.stderr?.resume()
     child.on('error', () => {
       clearTimeout(timer)
       resolve(null)

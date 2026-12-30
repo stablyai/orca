@@ -238,13 +238,14 @@ function sectionProjectOptions(
   matches: readonly ScoredProjectOption[],
   query: string,
   recentIds: readonly string[],
+  recentLimit: number,
   t: Translate = translate
 ): ProjectOptionSection[] {
   if (query.trim() !== '' || matches.length < SECTION_THRESHOLD) {
     return [{ key: 'results', heading: null, items: [...matches] }]
   }
   const recentSet = new Set(
-    recentIds.filter((id) => matches.some((m) => m.option.id === id)).slice(0, RECENT_LIMIT)
+    recentIds.filter((id) => matches.some((m) => m.option.id === id)).slice(0, recentLimit)
   )
   const recent = recentIds.flatMap((id) =>
     recentSet.has(id) ? matches.filter((m) => m.option.id === id) : []
@@ -274,9 +275,15 @@ function sectionProjectOptions(
 export function projectComboboxSections(
   options: readonly NewWorkspaceProjectOption[],
   query: string,
-  recentIds: readonly string[]
+  recentIds: readonly string[],
+  recentLimit = RECENT_LIMIT
 ): ProjectOptionSection[] {
-  return sectionProjectOptions(rankProjectOptions(options, query, recentIds), query, recentIds)
+  return sectionProjectOptions(
+    rankProjectOptions(options, query, recentIds),
+    query,
+    recentIds,
+    recentLimit
+  )
 }
 
 /** Ids whose displayName repeats — those rows can't be read by name alone. */

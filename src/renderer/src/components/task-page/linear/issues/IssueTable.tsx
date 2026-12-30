@@ -365,7 +365,7 @@ const LinearIssueRow = memo(function LinearIssueRow({
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
               {attachedWorkspace
-                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.606a85c774', 'Open'))
+                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.openAction', 'Open'))
                 : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
             </TooltipContent>
           </Tooltip>

@@ -15,7 +15,6 @@ import { agentSessionAttachmentStoreRoot } from '../../../../../native-chat/agen
 import {
   claimAgentSessionAttachmentsInTransaction,
   finishUploadSweep,
-  listUploadsBeingSwept,
   markUnclaimedUploadForSweep,
   pruneAgentSessionAttachmentClaims
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
@@ -142,6 +141,22 @@ it('claims an item answer for the chat it actually mails and replays the same an
     pairedDeviceId: 'owner-phone',
     runtime: {
       parts: {
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          botItems: {
+            store: () => items,
+            openedStore: () => items,
+            changed: () => {},
+            sendOwedMail: async () => {}
+          },
+          records: {
+            list: () => [bot],
+            assertEnabled: () => {},
+            setHome: async () => bot,
+            workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+          }
+        },
+        host: { pairedDeviceAccount: () => undefined },
         orchestration: {
           getOrchestrationDb: () => mail,
           getExistingOrchestrationDb: () => mail
@@ -149,19 +164,6 @@ it('claims an item answer for the chat it actually mails and replays the same an
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
         mail: { notifyMessageArrived: () => {} }
-      },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: {
-        list: () => [bot],
-        assertEnabled: () => {},
-        setHome: async () => bot,
-        workChoices: () => BOT_WORK_CHOICE_DEFAULTS
-      },
-      botItems: {
-        store: () => items,
-        openedStore: () => items,
-        changed: () => {},
-        sendOwedMail: async () => {}
       }
     }
   } as unknown as RpcContext
@@ -230,7 +232,11 @@ it('claims an item answer for the chat it actually mails and replays the same an
               .get(id)
               ? 'protected'
               : 'unclaimed',
-          listBeingSwept: () => listUploadsBeingSwept(journal.db),
+          listBeingSwept: () =>
+            journal.db
+              .prepare('SELECT upload_id FROM agent_session_attachment_sweeps')
+              .all()
+              .map((row) => String(row.upload_id)),
           finishSweep: (id) => journal.writeAutocommit((db) => finishUploadSweep(db, id)),
           pruneClaims: () => {
             journal.writeAutocommit((db) =>

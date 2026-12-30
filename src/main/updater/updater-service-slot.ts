@@ -12,7 +12,6 @@ export type RegisteredUpdaterService = {
 }
 
 export const deferredMacQuitCancelled = createListenerSet()
-export const updateInstallAborted = createListenerSet()
 
 let registered: RegisteredUpdaterService | null = null
 let startupUpdateInstallInProgress = false
@@ -23,9 +22,6 @@ export function registerUpdaterService(service: RegisteredUpdaterService): void 
 
 export function setStartupUpdateInstallInProgress(active: boolean): void {
   startupUpdateInstallInProgress = active
-  if (!active) {
-    updateInstallAborted.notify()
-  }
 }
 
 export const loadUpdaterService = memoizeSuccessfulLoad(() => import('./updater-service'))

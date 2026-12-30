@@ -31,7 +31,7 @@ export type SharedHostRegistry = {
   ready: () => Promise<void>
 }
 
-/** A process that never holds shares (a headless host's own profile). */
+/** A process that never holds shares (the desktop's backend: its window's process owns them). */
 export const NO_SHARED_HOSTS: SharedHostRegistry = {
   host: () => null,
   environmentIds: () => [],
@@ -47,7 +47,7 @@ let registered = new Promise<void>((resolve) => (markRegistered = resolve))
 // fenced on it, and a host that restarted answers from a new one.
 const answeredRuntimeIds = new Map<string, string>()
 
-/** Set once by each process: the desktop's and `orca serve`'s kept shares, or NO_SHARED_HOSTS. Null
+/** Set once by each process: the desktop's and a server's kept shares, or NO_SHARED_HOSTS. Null
  *  only in tests that end. */
 export function setSharedHosts(registry: SharedHostRegistry | null) {
   hosts = registry

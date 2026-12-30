@@ -1,14 +1,16 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import {
   buildEcmascriptCandidatesForBase,
+  buildEcmascriptIndexCandidates,
   joinWorktreePath,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
 import {
   joinBaseAndTarget,
   resolveTsconfigBaseUrl,
-  resolveTsconfigRuleTarget
+  expandTsconfigRuleTarget
 } from './tsconfig-config-dir'
 
 export type TsconfigPathRule = {
@@ -59,7 +61,9 @@ export function parseTsconfigPathsJson(
   templateConfigDirRel = configDirRel
 ): ParsedTsconfig {
   const errors: ParseError[] = []
-  const raw: unknown = parseJsonc(jsonText, errors, { allowTrailingComma: true })
+  const raw: unknown = parseJsonc(withoutByteOrderMark(jsonText), errors, {
+    allowTrailingComma: true
+  })
   if (errors.length > 0 || typeof raw !== 'object' || raw === null) {
     return { config: EMPTY_CONFIG, extendsPaths: [], referencePaths: [] }
   }
@@ -190,14 +194,7 @@ export function buildTsconfigAliasCandidates(
   ) {
     return []
   }
-  const bases: string[] = []
-  const seenBase = new Set<string>()
-  const addBase = (candidate: string | null): void => {
-    if (candidate && !seenBase.has(candidate)) {
-      seenBase.add(candidate)
-      bases.push(candidate)
-    }
-  }
+  const targets = new Set<string>()
 
   let matchedRule = false
   for (const rule of config.rules) {
@@ -214,20 +211,31 @@ export function buildTsconfigAliasCandidates(
       ? specifier.slice(rule.prefix.length, specifier.length - rule.suffix.length)
       : undefined
     for (const target of rule.targets) {
-      addBase(resolveTsconfigRuleTarget(rule.baseUrl, rule.configDir, target, capture))
+      const expanded = expandTsconfigRuleTarget(rule.baseUrl, rule.configDir, target, capture)
+      if (expanded !== null) {
+        targets.add(expanded)
+      }
     }
     if (rule.isExclusive) {
       break
     }
   }
 
-  if (!matchedRule && bases.length === 0 && config.hasExplicitBaseUrl) {
-    addBase(normalizePosixUnderRoot(joinBaseAndTarget(config.baseUrl, specifier)))
+  if (!matchedRule && config.hasExplicitBaseUrl) {
+    targets.add(joinBaseAndTarget(config.baseUrl, specifier))
   }
   const candidates: string[] = []
   const seen = new Set<string>()
-  for (const base of bases) {
-    for (const candidate of buildEcmascriptCandidatesForBase(base)) {
+  for (const target of targets) {
+    const base = normalizePosixUnderRoot(target, { allowRoot: true })
+    if (base === null) {
+      continue
+    }
+    const paths =
+      base === '' || /[\\/]$/.test(target)
+        ? buildEcmascriptIndexCandidates(base)
+        : buildEcmascriptCandidatesForBase(base)
+    for (const candidate of paths) {
       if (!seen.has(candidate)) {
         seen.add(candidate)
         candidates.push(candidate)
