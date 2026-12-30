@@ -443,23 +443,25 @@ describe('Telegram connector offline E2E', () => {
     const created = { forum_topic_created: { name: 'New chat', is_name_implicit: true as const } }
     const refusal = { status: 400, errorCode: 400, description: 'Bad Request: not enough rights' }
     fake.injectNextError(SCOUT_TOKEN, 'editForumTopic', refusal)
-    // Two at once; the first is refused, and still answered.
     say(11, created)
     say(12, created)
-    say(11, { text: '!stop' })
+    say(11, { text: '/start hello' })
     say(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
-    say(12, { text: '🎉 1️⃣ ℹ️' })
+    say(12, { text: '!stop' })
+    say(12, { text: '🎉 1️⃣ ℹ️ 1⃣' })
     say(12, { text: `Book ${'a table '.repeat(12)}` })
     say(11, { text: 'and the cake' })
-    // The person's own names: from the start, before any words, and waiting behind the first words.
+    // The person's own names: from the start, before any words, and still waiting at Telegram.
     say(13, { forum_topic_created: { name: 'Taxes' } })
     say(13, { text: 'sort receipts' })
     say(14, created)
     say(14, { forum_topic_edited: { name: 'Trip' } })
     say(14, { text: 'find a train' })
     say(15, created)
-    say(15, { text: 'water the plants' })
+    say(15, { text: 'water the plants', date: FIXED_NOW_SEC - 60 })
     say(15, { forum_topic_edited: { name: 'Plants' } })
+    say(18, created) // The next one is outside it.
+    say(18, { text: 'buy milk', is_topic_message: undefined, message_thread_id: undefined })
     say(16, created, 6002)
     say(16, { text: 'let me in' }, 6002)
     say(17, created, 5001, -1001234)
@@ -468,15 +470,10 @@ describe('Telegram connector offline E2E', () => {
       expect(seamStarts.map((s) => s.externalId)).toContain('telegram:800101:-1001234:topic:17')
     )
     expect(seamSends.map((s) => s.text)).toContain('and the cake')
-    expect(
-      fake.recordedCalls.filter((c) => c.method === 'editForumTopic').map((c) => c.body)
-    ).toEqual([
-      { chat_id: 5001, message_thread_id: 11, name: 'plan the garden party' },
-      {
-        chat_id: 5001,
-        message_thread_id: 12,
-        name: 'Book a table a table a table a table a table a table a table a table a table a…'
-      }
+    const renames = fake.recordedCalls.filter((c) => c.method === 'editForumTopic')
+    expect(renames.map(({ body }) => [body.chat_id, body.message_thread_id, body.name])).toEqual([
+      [5001, 11, 'plan the garden party'],
+      [5001, 12, 'Book a table a table a table a table a table a table a table a table a table a…']
     ])
   })
 

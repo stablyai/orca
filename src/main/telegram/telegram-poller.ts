@@ -62,13 +62,7 @@ type ActivePoller = {
 
 export type TelegramPollerManagerOptions = {
   stateStore: TelegramStateStore
-  /** `batch`: every update that came with this one, later ones included. */
-  onUpdate: (
-    t: TelegramPollerTarget,
-    u: TelegramUpdate,
-    signal: AbortSignal,
-    batch: readonly TelegramUpdate[]
-  ) => Promise<void>
+  onUpdate: (t: TelegramPollerTarget, u: TelegramUpdate, signal: AbortSignal) => Promise<void>
   onStateChange?: (telegramBotId: string, state: TelegramPollState, lastError?: string) => void
   pollTimeoutSec?: number
   baseBackoffMs?: number
@@ -209,7 +203,7 @@ export class TelegramPollerManager {
               break
             }
             try {
-              await this.onUpdate(entry.target, update, entry.controller.signal, fresh)
+              await this.onUpdate(entry.target, update, entry.controller.signal)
             } catch (handlerError) {
               if (entry.controller.signal.aborted) {
                 break

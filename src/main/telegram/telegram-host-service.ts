@@ -10,11 +10,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
-import {
-  redactTelegramTokenFromText,
-  type TelegramUser,
-  type TelegramUpdate
-} from './telegram-api-types'
+import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
 import {
   displayNameOf,
   resolveTelegramOwnerPlace,
@@ -122,7 +118,7 @@ export class TelegramHostService {
         }
         deps.onStateChanged?.()
       },
-      onUpdate: async ({ telegramBotId }, received, signal, batch) => {
+      onUpdate: async ({ telegramBotId }, received, signal) => {
         const cred = this.botsCache.get(telegramBotId)
         const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)
         if (!cred || !update) {
@@ -137,7 +133,7 @@ export class TelegramHostService {
             await claimTelegramUpdate(this.stateStore, telegramBotId, update, deps.now?.())
           } else {
             d = await this.router.routeUpdate(cred, update)
-            this.nameTopic(d, batch)
+            this.nameTopic(d)
           }
           this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
@@ -226,17 +222,9 @@ export class TelegramHostService {
     Boolean(this.deps.seam()?.linkedChat({ source: 'telegram', externalId }))
 
   /** Never awaited: the answer doesn't depend on it. */
-  private nameTopic(d: TelegramRouteDecision, batch: readonly TelegramUpdate[]): void {
-    if (d.kind !== 'message' || !d.topicName || !d.target.threadId) {
-      return
-    }
-    const { telegramBotId, chatId, threadId } = d.target
-    // The person's own name may already wait behind this message.
-    const isNamed = batch.some(
-      ({ message: m }) =>
-        m?.forum_topic_edited?.name && m.chat.id === chatId && m.message_thread_id === threadId
-    )
-    if (!isNamed) {
+  private nameTopic(d: TelegramRouteDecision): void {
+    if (d.kind === 'message' && d.topicName && d.target.threadId) {
+      const { telegramBotId, chatId, threadId } = d.target
       void this.clients
         .get(telegramBotId)
         ?.editForumTopic({ chatId, messageThreadId: threadId, name: d.topicName })

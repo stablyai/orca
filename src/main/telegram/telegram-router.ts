@@ -37,6 +37,7 @@ import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const ANDROID_TOPIC_WINDOW_MS = 10_000
+const TOPIC_NAMING_WINDOW_MS = 30_000
 const MAX_TOPIC_NAME = 80 // as for Slack and Discord threads
 const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
@@ -204,7 +205,7 @@ export class TelegramRouter {
       }
       return (await this.deps.answeredByTyping?.(routed))
         ? IGNORE
-        : { ...routed, topicName: this.takeTopicName(`${topicKey}:${threadId}`, routed, rawText) }
+        : { ...routed, topicName: this.takeTopicName(msg, botRef, now) }
     }
 
     if (!isGroup) {
@@ -339,14 +340,22 @@ export class TelegramRouter {
     }
   }
 
-  private takeTopicName(topic: string, { message, botRef }: TelegramRoutedMessage, text: string) {
-    const name = clipAtWord(stripMention(text, botRef.botUsername), MAX_TOPIC_NAME)
+  /** The name for the topic a message is in, given once. */
+  private takeTopicName(msg: TelegramMessage, botRef: TelegramBotRef, now: number) {
+    // One that waited may have the person's own name for the topic waiting behind it. Someone
+    // else's words name nothing, and a message without its topic's number may be from outside it.
+    const waited = now - msg.date * 1_000 > TOPIC_NAMING_WINDOW_MS
+    if (waited || msg.forward_origin || msg.via_bot || !msg.is_topic_message) {
+      return undefined
+    }
+    const entities = msg.entities ?? msg.caption_entities
+    const own = stripMention(msg.text ?? msg.caption ?? '', botRef.botUsername, entities)
+    const name = clipAtWord(own, MAX_TOPIC_NAME)
     // Only a file, an emoji or a bare command says nothing: the next message names the topic.
-    const plain = name.replace(/\p{Emoji}\uFE0F\u20E3?/gu, '')
-    const hasWords = /[\p{L}\p{N}]/u.test(plain) && !/^[/!]\S*$/.test(name)
-    return hasWords && !message.forward_origin && this.unnamedTopics.delete(topic)
-      ? name
-      : undefined
+    const plain = name.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
+    const hasWords = /[\p{L}\p{N}]/u.test(plain) && !/^(?:[/!]\S*$|\/start\s)/.test(name)
+    const topic = `${botRef.telegramBotId}:${msg.chat.id}:${msg.message_thread_id}`
+    return hasWords && this.unnamedTopics.delete(topic) ? name : undefined
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */
