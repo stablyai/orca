@@ -17,7 +17,8 @@ import {
 import {
   continueBehindImage,
   holdOutputLostAfterSnapshot,
-  takeImageNotBehind
+  isBehindSentOutput,
+  MAX_IMAGE_RETRIES
 } from './terminal-multiplex-recovery-image'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
@@ -56,8 +57,21 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           stream.ptyId,
           carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
         )
-      // The viewer drops output that the answer shows, so an older image now would lose it.
-      const serialized = await takeImageNotBehind(takeImage, () => stream.answeredImage, numbering)
+      let serialized = await takeImage()
+      const isReplaced = (): boolean =>
+        stream.recoveryImage !== null &&
+        (stream.recoveryImage !== imageBefore || !stream.ackRecoveryHistoryOwed) &&
+        stream.recoveryImage.numbering === numbering &&
+        (serialized?.seq ?? Infinity) < stream.recoveryImage.seq
+      for (
+        let retry = 0;
+        retry < MAX_IMAGE_RETRIES &&
+        !isReplaced() &&
+        isBehindSentOutput(stream, numbering, serialized);
+        retry += 1
+      ) {
+        serialized = await takeImage()
+      }
       if (
         !isMultiplexStreamAttached(state, stream) ||
         stream.outputPaused ||
@@ -70,16 +84,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       // Overflow still queues, so batched covered output reaches the cutoff below instead of settling queries the viewer drops.
       stream.outputBatcher.flush()
-      const shown = stream.recoveryImage
-      if (
-        shown &&
-        (shown !== imageBefore || !stream.ackRecoveryHistoryOwed) &&
-        shown.numbering === numbering &&
-        (serialized.seq ?? shown.seq) < shown.seq
-      ) {
+      if (isReplaced()) {
         // The viewer has a newer image, and what that shows is no longer queued.
         stream.ackPendingOutputOverflowed =
-          stream.ackRecoveryImageOutdated || holdOutputLostAfterSnapshot(state, stream, shown.seq)
+          stream.ackRecoveryImageOutdated ||
+          holdOutputLostAfterSnapshot(state, stream, stream.recoveryImage!.seq)
         return
       }
       const displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)

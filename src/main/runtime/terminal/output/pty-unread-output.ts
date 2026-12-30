@@ -2,8 +2,8 @@ import { advanceWholeEscapeTail } from '#shared/terminal/protocol/escape/termina
 import { CoveredOutputSignals } from '#shared/terminal/output/terminal-covered-output-signals'
 import type { TerminalDataListener } from './runtime-terminal-stream-consumers'
 
-// Main loses all that a full queue drops; this is more than most floods, and short enough to read at once.
-const MAX_CHARS = 512 * 1024
+// More than a viewer queues, and short enough to read at once.
+const MAX_CHARS = 320 * 1024
 const BLOCK_CHARS = 32
 
 /** How far a viewer has the output, or at least its signals. */
@@ -23,7 +23,7 @@ export class PtyUnreadOutput {
   /** The first one starts outside of any escape. */
   private blocks: Block[] = []
   private chars = 0
-  private endsInEscape = false
+  private openEscape = ''
   private numbering: number
   readonly readers = new Set<UnreadOutputReader>()
 
@@ -55,10 +55,10 @@ export class PtyUnreadOutput {
       startSeq,
       seq: meta.seq,
       data,
-      startsInEscape: this.endsInEscape,
+      startsInEscape: this.openEscape !== '',
       isRewritten: meta.transformed === true || rawLength !== data.length
     })
-    this.endsInEscape = escapeTail?.after !== ''
+    this.openEscape = escapeTail?.after ?? ''
     this.chars += data.length + BLOCK_CHARS
     if (this.chars > MAX_CHARS) {
       this.trim()
@@ -89,7 +89,7 @@ export class PtyUnreadOutput {
       ? [{ startSeq: seq, seq, data: openEscape, startsInEscape: false, isRewritten: true }]
       : []
     this.chars = openEscape.length
-    this.endsInEscape = openEscape !== ''
+    this.openEscape = openEscape
   }
 
   private trim(): void {
@@ -99,7 +99,7 @@ export class PtyUnreadOutput {
     for (const reader of this.readers) {
       settledSeq = Math.min(settledSeq, reader.settledSeq)
     }
-    if (!last || (settledSeq >= last.seq && !this.endsInEscape)) {
+    if (!last || (settledSeq >= last.seq && !this.openEscape)) {
       this.startIn('', 0)
       return
     }
@@ -119,10 +119,8 @@ export class PtyUnreadOutput {
     }
     blocks.splice(0, count)
     if (this.chars > MAX_CHARS) {
-      // One endless escape: what follows it only needs to know that it is open.
-      const scan = new UnreadOutputScan(blocks)
-      scan.readTo(last.seq)
-      this.startIn(scan.openEscape, last.seq)
+      // One endless escape or block: what follows only needs to know whether an escape is open.
+      this.startIn(this.openEscape, last.seq)
     }
   }
 }

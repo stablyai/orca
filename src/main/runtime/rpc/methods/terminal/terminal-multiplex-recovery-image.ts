@@ -15,6 +15,7 @@ import {
   takeOwedQueries
 } from './terminal-multiplex-yielded-queries'
 
+export const MAX_IMAGE_RETRIES = 2
 const RECOVERY_REPEAT_MAX_DELAY_MS = 1_600
 // A frame larger than the viewer's window would never go out, and a control character takes six bytes as JSON.
 const SIGNAL_FRAME_CHARS = 16 * 1024
@@ -34,21 +35,24 @@ export type SentRecoveryImage = {
   isFirst?: boolean
 }
 
-/** Images can come from sources that are not equally far, and one behind what the viewer has would leave a hole. */
-export async function takeImageNotBehind<T extends { seq?: number } | null | undefined>(
-  take: () => Promise<T>,
-  readSent: () => { seq: number; numbering: number } | null | undefined,
-  numbering: number
-): Promise<T> {
-  let image = await take()
-  for (let retry = 0; retry < 2; retry += 1) {
-    const sent = readSent()
-    if (sent?.numbering !== numbering || (image?.seq ?? sent.seq) >= sent.seq) {
-      break
-    }
-    image = await take()
-  }
-  return image
+/**
+ * Images can come from sources that are not equally far, and one behind what the viewer has would leave a hole. Check
+ * right before sending, as another image or output can go out meanwhile.
+ */
+export function isBehindSentOutput(
+  stream: TerminalMultiplexStream,
+  numbering: number,
+  image: { seq?: number } | null | undefined,
+  /** The viewer keeps the output behind an answer by itself. */
+  isAnswer = false
+): boolean {
+  const { recoveryImage, answeredImage, unreadOutput } = stream
+  const sentImages = isAnswer ? [recoveryImage] : [recoveryImage, answeredImage]
+  const seq = image?.seq ?? Infinity
+  return (
+    sentImages.some((sent) => sent?.numbering === numbering && sent.seq > seq) ||
+    (!isAnswer && unreadOutput !== null && unreadOutput.reader.settledSeq > seq)
+  )
 }
 
 /** An image replaces the output still queued up to its end. What that output says besides its text goes out behind it. */

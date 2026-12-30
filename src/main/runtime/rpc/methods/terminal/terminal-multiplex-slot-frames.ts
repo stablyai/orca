@@ -24,7 +24,8 @@ import {
   continueBehindAnswer,
   continueBehindImage,
   requestedImageEscapeTail,
-  takeImageNotBehind
+  isBehindSentOutput,
+  MAX_IMAGE_RETRIES
 } from './terminal-multiplex-recovery-image'
 import {
   answerUndeliveredYieldedQueries,
@@ -197,7 +198,15 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
       const takeImage = () =>
         serializeBudgetedRequestedSnapshot(runtime.parts.screens, stream.ptyId, scrollbackRows)
-      let serialized = await takeImageNotBehind(takeImage, () => stream.recoveryImage, numbering)
+      const isAnswer = typeof requestId === 'number'
+      let serialized = await takeImage()
+      for (
+        let retry = 0;
+        retry < MAX_IMAGE_RETRIES && isBehindSentOutput(stream, numbering, serialized, isAnswer);
+        retry += 1
+      ) {
+        serialized = await takeImage()
+      }
       if (!isLive(stream)) {
         return
       }
@@ -207,7 +216,14 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
         stream.canDrainSnapshotOutput = false
         discardPendingMultiplexOutput(stream)
-        serialized = await takeImageNotBehind(takeImage, () => stream.recoveryImage, numbering)
+        serialized = await takeImage()
+        for (
+          let retry = 0;
+          retry < MAX_IMAGE_RETRIES && isBehindSentOutput(stream, numbering, serialized, isAnswer);
+          retry += 1
+        ) {
+          serialized = await takeImage()
+        }
         if (!isLive(stream)) {
           return
         }
@@ -230,6 +246,12 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
           )
           return
         }
+      }
+      if (!isAnswer && isBehindSentOutput(stream, numbering, serialized)) {
+        // Output went out during every try. A recovery image holds it back until one is out.
+        stream.ackPendingOutputOverflowed = true
+        void state.sendAckRecoverySnapshot(stream)
+        return
       }
       sentSnapshotOutputSeq = serialized?.seq
       sentSnapshotEscapeTail = serialized?.pendingEscapeTailAnsi

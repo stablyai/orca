@@ -514,7 +514,7 @@ it('sends the signals of output that a full queue dropped', async () => {
   for (const block of [
     FULL_WINDOW,
     SIGNALS,
-    ...Array.from({ length: 8 }, () => 'y'.repeat(50_000))
+    ...Array.from({ length: 6 }, () => 'y'.repeat(50_000))
   ]) {
     ingestion.onPtyData(stream.ptyId, block, NOW)
     stream.outputBatcher.flush()

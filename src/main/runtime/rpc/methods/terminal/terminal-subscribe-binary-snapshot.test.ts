@@ -15,6 +15,7 @@ import {
 import { createTerminalOutputCredit } from './terminal-output-credit'
 import { buildResumeGapChunk } from './terminal-stream-replay'
 import { TerminalStreamResumeLedger } from './terminal-stream-resume-ledger'
+import { PtyEscapeTails } from '../../../terminal/output/pty-escape-tails'
 import { PtyUnreadOutput } from '../../../terminal/output/pty-unread-output'
 import { TerminalPublishedOutputRing } from '../../../terminal/output/terminal-published-output-ring'
 import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
@@ -94,12 +95,13 @@ async function publishToPhone({
   const everything = beforeCut + afterCut
   let received = 0
   const reader = { settledSeq: 0 }
+  const escapeTails = new PtyEscapeTails()
   const unreadOutput = new PtyUnreadOutput('', 0, () => 0)
   unreadOutput.readers.add(reader)
   const receive = (end: number): void => {
     if (end > received) {
       const data = everything.slice(received, end)
-      unreadOutput.append(data, { seq: end, rawLength: data.length })
+      unreadOutput.append(data, { seq: end, rawLength: data.length }, escapeTails.advance('', data))
       received = end
     }
   }
