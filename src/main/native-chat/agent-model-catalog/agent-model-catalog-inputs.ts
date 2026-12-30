@@ -298,15 +298,28 @@ export class AgentModelCatalogInputs {
       this.state.entries.set(fingerprint, next)
       this.state.save(next)
     }
-    const listingEquivalent =
-      stamp !== undefined &&
-      sameStamp(previous?.current, stamp, alternate) &&
-      this.state.refreshes.get(fingerprint)?.current() === true
-    if (previous?.current !== current && !listingEquivalent && (previous || entry)) {
+    if (
+      previous?.current !== current &&
+      (previous || entry) &&
+      !this.sharesRunningListing(fingerprint, previous?.current, stamp, alternate)
+    ) {
       // Another folder's command is no change to this one: re-asking would end listings in turn.
       this.expireScope(fingerprint, previous?.folder === folder)
     }
     return true
+  }
+
+  private sharesRunningListing(
+    fingerprint: string,
+    listed: string | null | undefined,
+    stamp: string | undefined,
+    alternate?: string
+  ): boolean {
+    return (
+      stamp !== undefined &&
+      sameStamp(listed, stamp, alternate) &&
+      this.state.refreshes.get(fingerprint)?.current() === true
+    )
   }
 
   lastStampFor(fingerprint: string): string | undefined {
