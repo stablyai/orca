@@ -44,7 +44,12 @@ import { SignInAgainButton } from '../account-problem'
 import { AccountRowActionButton } from '../provider-account-list'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
+import {
+  agyExpiredOn,
+  agyAccountSearchText,
+  agyAccountView,
+  agyCurrentLabel
+} from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -256,9 +261,7 @@ export function AntigravityAccountsSection({
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
-  const expiredText = t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
-    date: new Date(view.currentExpiredAt ?? 0).toLocaleDateString(locale)
-  })
+  const expiredText = agyExpiredOn(view.currentExpiredAt, locale, t)
   const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
