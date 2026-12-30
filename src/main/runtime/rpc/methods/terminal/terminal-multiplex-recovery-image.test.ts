@@ -250,6 +250,38 @@ it('keeps a clipboard write whose end is cut by one image and covered by the nex
   expect(events).toContainEqual([1, `\x18\x1b^\x1b\\${CLIPBOARD}`])
 })
 
+it('sends a clipboard write that was still queued when an image cut its end in half', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { ingestion, screens } = runtime.parts
+  const start = CLIPBOARD.slice(0, -1)
+  ingestion.onPtyData(stream.ptyId, 'one', NOW)
+  stream.outputBatcher.flush()
+  stream.ackWindowBytes = 1
+  ingestion.onPtyData(stream.ptyId, start, NOW)
+  stream.outputBatcher.flush()
+  expect(stream.ackPendingOutput).toHaveLength(1)
+  stream.ackWindowBytes = 1024
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'one',
+    cols: 80,
+    rows: 24,
+    seq: start.length + 3,
+    pendingEscapeTailAnsi: '\x1b',
+    source: 'headless'
+  })
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  events.length = 0
+  ingestion.onPtyData(stream.ptyId, '\\two', NOW)
+  stream.outputBatcher.flush()
+  expect(events).toEqual([
+    [1, `\x18\x1b^\x1b\\${CLIPBOARD}\x1b`],
+    [1, '\\two']
+  ])
+})
+
 it('sends a clipboard write again when output passes the image that cuts its end in half', async () => {
   const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
   state.ackTotalWindowBytes = 8 * 1024 * 1024

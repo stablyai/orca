@@ -74,7 +74,7 @@ export function noteSentImage(
     ...image,
     signals: new CoveredOutputSignals(received),
     // The image makes the viewer drop the start of a string whose end it cuts in half.
-    needsResume: image.seq === receivedSeq && received.length > 1 && received.endsWith('\x1b')
+    needsResume: image.seq === receivedSeq && isHalfEndedString(received)
   }
   if (image.isFirst) {
     noteImageBeforeQueue(stream, stream.recoveryImage)
@@ -193,6 +193,10 @@ function escapeTailAt(stream: TerminalMultiplexStream, seq: number): string {
   return outputBeforeQueue?.seq === seq ? outputBeforeQueue.escapeTail : ''
 }
 
+function isHalfEndedString(tail: string): boolean {
+  return tail.length > 1 && tail.endsWith('\x1b')
+}
+
 /** A scan of the screen or of one block keeps only an ESC of a string that is about to end. */
 function withOpenString(stream: TerminalMultiplexStream, tail: string, seq: number): string {
   return tail === '\x1b' ? escapeTailAt(stream, seq) || tail : tail
@@ -292,13 +296,13 @@ export function dropQueuedOutputShownBySnapshot(
     }
   }
   const { outputSequences } = connection.runtime.parts.output
-  // Showing the image makes the viewer drop the start of a string whose end it cuts in half.
-  const cutsString = !!before && before.length > 1 && before.endsWith('\x1b')
+  const cutsString = !!before && isHalfEndedString(before)
   const isOutputNext = (lastCovered !== undefined || cutsString) && retained.length > 0
   const { isInSequence, openSequence } = scan
   if (isOutputNext || lastCovered?.seq === outputSequences.of(stream.ptyId)) {
     // The output after the queue continues where this scan ends.
     image.signals = scan
+    image.needsResume ||= retained.length === 0 && isHalfEndedString(openSequence)
   }
   if (signals || (isOutputNext && (isInSequence || before))) {
     kept.push(...signalFrames(`${LEAVE_SEQUENCE}${signals}`))
