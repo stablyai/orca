@@ -8,7 +8,12 @@ import { rm } from '../../../filesystem/asar-transparent-fs'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
-import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
+import {
+  inspectMacProcessCodeIdentity,
+  inspectOwnMacCodeIdentityPatiently,
+  MacCheckTimeoutError,
+  type PatientProbe
+} from './daemon-mac-code-identity'
 import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 
 /** Both helpers share this name; only the Node one ships inside the app. */
@@ -125,9 +130,6 @@ function appBundleForMainExecutable(executable: string): string {
   return bundle
 }
 
-/** Says nothing about the signature. */
-export class MacCheckTimeoutError extends Error {}
-
 async function runCodesign(
   args: string[],
   signal: AbortSignal,
@@ -174,9 +176,11 @@ async function readCodesignField(
 
 export class MacDaemonSignatureError extends Error {}
 
-export async function resolveRunningMacAppBundle(patientTimeoutMs?: number): Promise<string> {
+export async function resolveRunningMacAppBundle(patient?: PatientProbe): Promise<string> {
   // After an update, process.execPath may name the new bundle instead of the running one.
-  const running = await inspectMacProcessCodeIdentity(process.pid, patientTimeoutMs)
+  const running = await (patient
+    ? inspectOwnMacCodeIdentityPatiently(patient)
+    : inspectMacProcessCodeIdentity(process.pid))
   if (!running.executablePath) {
     throw new Error('Could not resolve the running macOS app bundle')
   }

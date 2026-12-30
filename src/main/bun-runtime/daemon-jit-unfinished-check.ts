@@ -73,15 +73,23 @@ export async function removeStaleKeptDownloads(
     ...new Set(names.map((name) => name.replace(/\.(?:zst|zst\.sha256|checks)$/, '')))
   ]
   const isFresh = async (version: string): Promise<boolean> => {
-    const { mtimeMs } = await stat(keptDownloadIn(folder, version).checksPath)
-    return Date.now() - mtimeMs < UNUSED_NEXT_VERSION_MS
+    // Any of its files: a download being kept right now has no count yet.
+    const times = await Promise.all(
+      Object.values(keptDownloadIn(folder, version)).map((path) =>
+        stat(path).then(
+          ({ mtimeMs }) => mtimeMs,
+          () => 0
+        )
+      )
+    )
+    return Date.now() - Math.max(...times) < UNUSED_NEXT_VERSION_MS
   }
   let next: string | null = null
   for (const version of versions) {
     if (
       isValidAppVersion(version) &&
       compareAppVersions(version, next ?? current) > 0 &&
-      (await isFresh(version).catch(() => false))
+      (await isFresh(version))
     ) {
       next = version
     }

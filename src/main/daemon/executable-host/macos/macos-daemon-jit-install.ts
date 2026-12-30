@@ -20,7 +20,6 @@ import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private
 import {
   describeMacDaemonCopy,
   MAC_DAEMON_COPY_PREFIX,
-  MacCheckTimeoutError,
   MacDaemonSignatureError,
   macDaemonCopyBundlePath,
   publishMacDaemonCopy,
@@ -28,6 +27,7 @@ import {
   resolveRunningMacAppBundle,
   verifyMacDaemonCopy
 } from './macos-daemon-bundle'
+import { MacCheckTimeoutError } from './daemon-mac-code-identity'
 import { retireUnusedMacDaemonCopy } from './macos-daemon-bundle-retirement'
 import {
   listReadyMacDaemonJitCopies,
@@ -99,7 +99,8 @@ async function unpackAndCheckSignature(
       throw signal.aborted ? error : new BunAotDownloadError('unpack_failed', String(error))
     })
     await rm(tarPath, { force: true })
-    await verifyMacDaemonCopy(bundle, await resolveRunningMacAppBundle(CHECK_TIMEOUT_MS), signal, {
+    const appBundle = await resolveRunningMacAppBundle({ timeoutMs: CHECK_TIMEOUT_MS, signal })
+    await verifyMacDaemonCopy(bundle, appBundle, signal, {
       notarized: true,
       timeoutMs: CHECK_TIMEOUT_MS
     })

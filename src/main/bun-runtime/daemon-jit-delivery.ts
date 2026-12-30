@@ -155,7 +155,7 @@ export function startDaemonJitDelivery(): void {
         isPermanent = await wasLastCheck(userDataPath, version, error)
         code = isPermanent ? `${code}_gave_up` : code
       }
-      if (!failures.has(version)) {
+      if (!failures.has(version) || isPermanent || waitingForNextStart.has(version)) {
         console.warn(`[daemon-jit] ${version} not installed: ${code}`)
         trackBunAotLifecycle('download_failed', {
           component: 'daemon_jit',
