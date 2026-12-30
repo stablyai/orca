@@ -18,3 +18,6 @@ DECISION OF THE COORDINATOR, recorded 2026-12-30T03:11:51Z, while run 5266883067
   main's crash in the server does NOT count for the terminal process. A run with a fully proven crash of the terminal process stays HELD, not passed.
   If HELD: the counted run is not repeated. First either main gets enough rounds to show the crash in the terminal process, or the crash is shown with full proof on a program without our code (plain Node, same load, same nested machine). Either settles it. The number of rounds is written down before the start.
   A fully proven crash of the server (table whole in memory, the address is that same function in another process) voids its round, at most 2 a run. An address that can't be matched, like 75c56678f220, is not full proof.
+
+VERDICT (run 52668830671), judged once by judge_mac.py: MET. 14 of 14 forced rounds with a real loss, 5 natural ones, 0 wrong lines in all 19, the next command worked in each, the same server at both ends, both self-tests found their fault. No crash of any process on the host, no round voided.
+  In 5 of the 7 rounds that stand still over the end the app could show only the last 1,054 lines, as the rule allows (at least 1,000). 19 rounds without a crash say nothing about its cause.
