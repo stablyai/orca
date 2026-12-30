@@ -4,7 +4,8 @@
 export type QuestionEdge =
   /** Questions were taken by this taker key; `inTurn` when the taker took them in its own turn. */
   | { kind: 'take'; taker: string; ids: readonly string[]; inTurn: boolean }
-  /** A Run changed coordinators after the question was taken. */
+  /** Whoever was to answer changed after the question was taken: the Run's coordinator, or a settled
+   *  worker whose helper asked it. */
   | { kind: 'coordinator'; taker: string; messageId: string }
   /** These messages were read, delivered, or ended a handover. */
   | { kind: 'mail'; ids: readonly string[] }

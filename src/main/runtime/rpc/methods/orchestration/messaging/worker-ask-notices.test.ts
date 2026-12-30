@@ -366,91 +366,56 @@ it("asks the chat whose mail started a finished worker's turn once no one reads 
   await expect(answer).resolves.toMatchObject({ answer: 'Slot B' })
 })
 
-it('lets a parent worker hold its child question while the parent Dispatch is open', () => {
-  const harness = createOrchestrationRpcHarness()
-  const { db, runtime } = harness.setup(false)
-  onTestFinished(() => harness.cleanup())
-  const coordinator = caller(DOCS_CHAT)
-  const run = db.runs.createRun({
-    objective: 'Nested review',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null,
-    coordinatorOrcaSessionId: coordinator.orcaSessionId
-  })
-  const parentHandle = 'structworker_parent'
-  const childHandle = 'structworker_child'
-  const parentTask = db.tasks.createTask({ spec: 'Parent', runId: run.id })
-  const childTask = db.tasks.createTask({ spec: 'Child', runId: run.id })
-  const parentDispatch = createRootDispatch(db, parentTask.id, parentHandle)
-  const childDispatch = createRootDispatch(db, childTask.id, childHandle)
-  const { message } = db.questions.createQuestion({
-    runId: run.id,
-    dispatchId: childDispatch.id,
-    askerHandle: childHandle,
-    question: 'Ship it?',
-    to: `dispatch:${parentDispatch.id}`
-  })
-  db.messages.insertMessage({
-    from: parentHandle,
-    to: `dispatch:${childDispatch.id}`,
-    subject: 'Asking the owner',
-    body: 'Waiting for the owner',
-    type: 'handoff',
-    threadId: message.id,
-    runId: run.id
-  })
-  const writer = workerAskNotices(runtime, 'session:parent')
-  expect(writer({ messageId: message.id })).toBe('held')
-  expect(db.questions.getQuestion(message.id)?.told).toBeNull()
-})
-
-it('re-decides a parent-held child question when the parent Dispatch completes', async () => {
-  const harness = createOrchestrationRpcHarness()
-  const { db, runtime } = harness.setup(false)
-  const { reconciler, stop } = startRestingQuestionReconciler(
+it.each([
+  { hold: "the worker's handle", from: 'structworker_parent' },
+  { hold: 'its chat address', from: caller(WORKER).address }
+])('rests a helper on the worker it asked, held from $hold, until that ends', async ({ from }) => {
+  const { db, run, reconciler, endTurn } = setupCoordinator()
+  await endTurn()
+  const parent = createRootDispatch(
     db,
-    async (taker) => workerAskNotices(runtime, taker),
-    { chatRunning: async () => false }
+    db.tasks.createTask({ spec: 'Parent', runId: run.id }).id,
+    'structworker_parent'
   )
-  onTestFinished(() => {
-    stop()
-    harness.cleanup()
-  })
-  const coordinator = caller(DOCS_CHAT)
-  const run = db.runs.createRun({
-    objective: 'Nested review',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null,
-    coordinatorOrcaSessionId: coordinator.orcaSessionId
-  })
-  const parentHandle = 'structworker_parent'
-  const childHandle = 'structworker_child'
-  const parentTask = db.tasks.createTask({ spec: 'Parent', runId: run.id })
-  const childTask = db.tasks.createTask({ spec: 'Child', runId: run.id })
-  const parentDispatch = createRootDispatch(db, parentTask.id, parentHandle)
-  const childDispatch = createRootDispatch(db, childTask.id, childHandle)
+  db.db
+    .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+    .run(caller(WORKER).orcaSessionId, parent.id)
+  const helper = createRootDispatch(
+    db,
+    db.tasks.createTask({ spec: 'Helper', runId: run.id }).id,
+    'structworker_helper'
+  )
+  db.db
+    .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = ? WHERE id = ?')
+    .run(parent.id, helper.id)
   const { message } = db.questions.createQuestion({
     runId: run.id,
-    dispatchId: childDispatch.id,
-    askerHandle: childHandle,
+    dispatchId: helper.id,
+    askerHandle: 'structworker_helper',
     question: 'Ship it?',
-    to: `dispatch:${parentDispatch.id}`
+    to: `dispatch:${parent.id}`
   })
   db.messages.insertMessage({
-    from: parentHandle,
-    to: `dispatch:${childDispatch.id}`,
+    from,
+    to: `dispatch:${helper.id}`,
     subject: 'Asking the owner',
-    body: 'Waiting for the owner',
     type: 'handoff',
     threadId: message.id,
     runId: run.id
   })
-  db.inbox.markAsRead([message.id], { kind: 'terminal', handle: parentHandle })
+  db.inbox.markAsRead([message.id], { kind: 'session', sessionId: WORKER })
   await Promise.resolve()
   await reconciler.settled()
-  expect(db.questions.getQuestion(message.id)?.told).toBeNull()
-  db.dispatches.completeDispatch(parentDispatch.id)
+  expect(db.questions.getQuestion(message.id)?.told).toBe(null)
+  expect(db.questions.awaitsAnswerToLatestQuestion(helper.id)).toBe(true)
+
+  db.dispatchCompletion.completeDispatch(parent.id)
   await Promise.resolve()
   await reconciler.settled()
-  expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
+  expect(db.questions.getQuestion(message.id)).toMatchObject({
+    status: 'pending',
+    told: 'unanswered'
+  })
+  expect(db.inbox.getMessageById(message.id)).toMatchObject({ to_handle: `run:${run.id}`, read: 0 })
+  expect(db.questions.awaitsAnswerToLatestQuestion(helper.id)).toBe(false)
 })

@@ -10,8 +10,26 @@ import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/que
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { armStrandedDispatchMailCheck } from './send-delivery-hold'
+import { fromQuestionHolderSql } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { COORDINATOR_HOLDS } from './worker-ask-holds'
+
+// An ask is held only by mail to the asker threaded to that question, here or relayed to a paired
+// computer, from its Run's current coordinator or the worker it was asked of. A reply ends the hold, as
+// does the Run losing that coordinator or that worker's Dispatch ending (the asker is told then); a
+// waiting ask still returns at its timeout, left pending.
+// A `question` back never holds: an asker waiting in `ask --wait` can't read it until told.
+const QUESTION_HOLDS = `SELECT 1 FROM question_threads q
+  JOIN messages asked ON asked.id = q.message_id
+  WHERE q.message_id = ?1 AND (
+    EXISTS (SELECT 1 FROM messages sent
+      WHERE sent.thread_id = q.message_id AND sent.to_handle = 'dispatch:' || q.dispatch_id
+        AND sent.type <> 'question' AND ${fromQuestionHolderSql('sent.from_handle')})
+    OR EXISTS (SELECT 1 FROM federation_relay_items sent
+      WHERE sent.dispatch_id = q.dispatch_id AND sent.direction = 'to_worker'
+        AND sent.kind = 'control_message' AND json_valid(sent.payload)
+        AND json_extract(sent.payload, '$.threadId') = q.message_id
+        AND json_extract(sent.payload, '$.type') <> 'question'
+        AND ${fromQuestionHolderSql("json_extract(sent.payload, '$.from')")}))`
 
 export function workerAskNoticeText(runId: string, why: string): string {
   if (why === 'withdrawn') {
@@ -51,7 +69,7 @@ export function workerAskNotices(
     if (question?.status !== 'pending' || question.told !== null) {
       return 'told'
     }
-    if (dropped === null && db.db.prepare(COORDINATOR_HOLDS).get(messageId)) {
+    if (dropped === null && db.db.prepare(QUESTION_HOLDS).get(messageId)) {
       return 'held'
     }
     db.db
