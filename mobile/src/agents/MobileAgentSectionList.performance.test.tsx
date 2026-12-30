@@ -192,7 +192,7 @@ const rowNodes = () =>
   )
 const spokenLabels = () => rowNodes().map((node) => String(node.props.accessibilityLabel))
 
-it('hands the list 50 rows and 25 with news, more per tap, and redraws no row on clock ticks', () => {
+it('hands the list 50 rows and 25 with news, at least 25 more per tap, and redraws no row on clock ticks', () => {
   vi.useFakeTimers()
   vi.setSystemTime(LARGE_LIST_NOW)
   act(() => {
@@ -206,7 +206,7 @@ it('hands the list 50 rows and 25 with news, more per tap, and redraws no row on
     (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 2684 remaining'
   )
   act(() => showMoreRecent.props.onPress())
-  expect(rowNodes().length).toBe(125)
+  expect(rowNodes().length).toBe(107)
   expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const rowRenders = vi.mocked(agentListPreview).mock.calls.length

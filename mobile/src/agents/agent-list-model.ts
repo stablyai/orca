@@ -252,7 +252,8 @@ export function buildAgentList(
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
-  const nameDesktop = hosts.filter((host) => everyRow(host.roots).some(inProject)).length > 1
+  const listsAny = (root: AgentListRow) => inProject(root) || root.workers.some(inProject)
+  const nameDesktop = hosts.filter((host) => host.roots.some(listsAny)).length > 1
   const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them

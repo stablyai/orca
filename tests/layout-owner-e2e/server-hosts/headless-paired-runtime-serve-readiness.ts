@@ -1,5 +1,5 @@
 import type { ElectronApplication } from '@stablyai/playwright-test'
-import type { RuntimeDesktopPairingOffer } from './paired-electron-client'
+import type { RuntimeDesktopPairingOffer } from '../paired-clients/paired-electron-client'
 
 type ServeReady = {
   type?: unknown
