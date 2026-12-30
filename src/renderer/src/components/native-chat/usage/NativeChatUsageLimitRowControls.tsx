@@ -26,7 +26,7 @@ import {
 } from './native-chat-usage-limit-auto-continue-setting'
 
 /** A 24px icon tool whose tooltip and accessible name are the same words. */
-export function UsageLimitToolButton({
+function UsageLimitToolButton({
   label,
   disabled,
   busy,

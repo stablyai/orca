@@ -22,7 +22,7 @@ type FolderGitMarker = { key: string; path: string; runtimeEnvironmentId: string
 const folderGitMarkerStore = createStore<Readonly<Record<string, boolean>>>(() => ({}))
 
 /** The tab's Changes root, with its trailing separator, when it belongs to a folder workspace. */
-export function folderGitRoot(file: OpenFile): string | null {
+function folderGitRoot(file: OpenFile): string | null {
   if (parseWorkspaceKey(file.worktreeId)?.type !== 'folder' || !canUseChangesModeForFile(file)) {
     return null
   }
