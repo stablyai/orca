@@ -11,6 +11,7 @@ const SEEN_MS = 7 * 24 * 60 * 60 * 1_000
 const MAX_SEEN = 10_000
 const MAX_CHAINED = 10_000
 const MAX_PEOPLE = 5_000
+const MAX_MEMBERS = 10_000
 const MAX_GROUPS = 5_000
 const MAX_LAST = 5_000
 /** One of a chat that was deleted meanwhile stays behind. */
@@ -52,6 +53,8 @@ const accountSchema = lazyZodSchema(() =>
     seen: z.array(z.tuple([z.string(), z.number()])),
     chained: z.array(z.tuple([z.string(), z.string()])),
     people: z.array(personSchema),
+    /** Who was seen in which chat, with the name used there. */
+    members: z.array(z.tuple([z.string(), z.string()])).default([]),
     groups: z.array(z.string()),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
@@ -78,6 +81,7 @@ class AccountState {
   /** Messages of a chain of replies, and its conversation. Kept for longer: people answer old posts. */
   readonly chained: Map<string, string>
   readonly people: Map<string, Person>
+  readonly members: Map<string, string>
   readonly groups: Set<string>
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
   readonly threads: Map<string, string>
@@ -96,6 +100,7 @@ class AccountState {
     this.seen = new Map(saved?.seen)
     this.chained = new Map(saved?.chained)
     this.people = new Map(saved?.people.map((person) => [person.id, person]))
+    this.members = new Map(saved?.members)
     this.groups = new Set(saved?.groups)
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
@@ -111,6 +116,7 @@ class AccountState {
       seen: [...this.seen],
       chained: [...this.chained],
       people: [...this.people.values()],
+      members: [...this.members],
       groups: [...this.groups],
       threads: [...this.threads],
       plans: [...this.plans],
@@ -311,13 +317,31 @@ export class ChatAppStateStore {
     this.file.changed()
   }
 
-  met(account: string, { id, name, bot }: Person): void {
+  met(account: string, person: Person, chat: string): void {
+    const { id, name, bot } = person
+    this.metIn(account, chat, person)
     const { people } = this.of(account)
     const known = people.get(id)
     keep(people, id, { id, name: name ?? known?.name, bot }, MAX_PEOPLE)
     if (!known || (name && known.name !== name) || known.bot !== bot) {
       this.file.changed()
     }
+  }
+
+  /** Somebody who wrote in a chat or was tagged there. */
+  metIn(account: string, chat: string, { id, name = '' }: Person): void {
+    const { members } = this.of(account)
+    const key = messageKey(chat, id)
+    const known = members.get(key)
+    keep(members, key, name || known || '', MAX_MEMBERS)
+    if (members.get(key) !== known) {
+      this.file.changed()
+    }
+  }
+
+  /** Undefined for somebody who was never seen in that chat. */
+  nameIn(account: string, chat: string, person: string): string | undefined {
+    return this.accounts.get(account)?.members.get(messageKey(chat, person))
   }
 
   /** Whoever wrote last comes first. */
