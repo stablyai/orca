@@ -5,7 +5,7 @@ import { providerRelayChannelBound } from '../../../provider-relay/provider-rela
 import {
   writeRefused,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import {
   heldNewerDaemonGenerations,
   installNewerDaemonRelayingCheck,

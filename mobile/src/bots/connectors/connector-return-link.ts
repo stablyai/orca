@@ -93,15 +93,5 @@ export function deliverConnectorReturn(link: ConnectorLinkDeepLink): boolean {
   return true
 }
 
-/** True for a connector link, which is then handed on (or dropped) and never routed. */
-export function takeConnectorReturn(url: string): boolean {
-  const link = parseConnectorLinkUrl(url)
-  if (!link) {
-    return false
-  }
-  deliverConnectorReturn(link)
-  return true
-}
-
 /** Whether expo-router should leave this URL alone: the trip's own screen stays where it is. */
 export const isConnectorReturnLink = (url: string): boolean => parseConnectorLinkUrl(url) !== null

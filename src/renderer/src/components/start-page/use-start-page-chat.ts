@@ -1,6 +1,11 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useMemo, useState } from 'react'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
 import { sayStartPageSessionOption as say } from '@/components/native-chat/session/options/controls/native-chat-session-option-labels-text'
+import { usePickedAgentModel } from '@/components/agent/agent-launch-setup-state'
+import { agentUnavailableLabel } from '@/components/agent/agent-model-start-detail'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -9,16 +14,12 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { StructuredAgentCreateSupportReply } from '#shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  nativeChatModelPillLabel,
-  nativeChatOptionValuesLabel
-} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
-import { sortNativeChatSessionOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+import { startPageModelPill, unlistedModelName } from './start-page-model-pill'
 import type { StartPagePlacementArgs } from './use-start-page-placement'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
@@ -44,10 +45,14 @@ function useHostLaunchSeed(
       return
     }
     let current = true
-    callStructuredAgentSession<StructuredAgentCreateSupportReply & { seedOptions?: unknown }>(
+    // `key` is only set with a selector and an agent, which their types cannot say.
+    callStructuredAgentSession<RpcResultByMethod['agentSession.createSupport']>(
       target,
       'agentSession.createSupport',
-      { worktree: selector, agent }
+      {
+        worktree: selector,
+        agent
+      } satisfies RpcSendParamsExcept<'agentSession.createSupport', 'worktree' | 'agent'>
     ).then(
       ({ supported, seedOptions }) => {
         if (current) {
@@ -80,8 +85,9 @@ export function useStartPageChat({
   readPickerInputs: StartPagePlacementArgs['readPickerInputs']
   worktreeId: string | undefined
   repoPath: string | undefined
-}): { takesImages: boolean; modelPill: { model: string; options: string } | undefined } {
+}): Pick<StartPageComposerProps, 'modelPill'> & { takesImages: boolean } {
   useUiLanguageRevision(!!scope)
+  const t = useTranslate()
   const chatAgent = scope && choice?.route === 'structured-native-chat' ? agent : null
   const picks = useMemo(() => {
     if (!chatAgent) {
@@ -100,30 +106,41 @@ export function useStartPageChat({
     worktreeId ? toRuntimeWorktreeSelector(worktreeId) : repoPath && `path:${repoPath}`,
     chatAgent
   )
-  const { snapshot } = useNewChatOptionSnapshot({
-    scope,
-    agent: chatAgent,
-    picks,
-    executionHostId,
-    worktreeId,
-    hostSeed: host.seed
-  })
+  const { snapshot, catalog, launchSeed, chosenModel, listed, unavailable } =
+    useNewChatOptionSnapshot({
+      scope,
+      agent: chatAgent,
+      picks,
+      executionHostId,
+      worktreeId,
+      hostSeed: host.seed
+    })
+  const pickedModel = usePickedAgentModel(chatAgent ?? undefined, executionHostId, chosenModel)
   const hostAgent = useHostStructuredAgent(target ?? LOCAL, chatAgent ?? '')
-  const model = snapshot.find(({ category }) => category === 'model')
   const agentLabel = chatAgent ? structuredAgentLabel(chatAgent) : ''
+  const status = agentUnavailableLabel(unavailable, t)
+  const hasModel = snapshot.some(({ category }) => category === 'model')
+  // Until that server answers, only what was picked here is known.
+  const seedUnknown = host.unknown && picks?.model === undefined
   return {
     takesImages: chatAgent !== null && structuredAgentAcceptsImages(hostAgent, chatAgent),
     modelPill:
-      !chatAgent || !model
+      !chatAgent || (!hasModel && !status)
         ? undefined
-        : host.unknown && picks?.model === undefined
-          ? { model: agentLabel, options: '' }
-          : {
-              model: nativeChatModelPillLabel(model, say, agentLabel),
-              options: nativeChatOptionValuesLabel(
-                sortNativeChatSessionOptions(snapshot).filter(({ id }) => id !== 'interactionMode'),
-                say
-              )
-            }
+        : status
+          ? { model: [agentLabel, status].filter(Boolean).join(' · '), options: '' }
+          : startPageModelPill({
+              agent: chatAgent,
+              agentLabel,
+              snapshot: seedUnknown ? [] : snapshot,
+              catalog,
+              chosen: picks?.model ? picks : { ...launchSeed, ...picks },
+              listed,
+              modelName:
+                listed || seedUnknown || !chosenModel
+                  ? undefined
+                  : unlistedModelName(chatAgent, agentLabel, chosenModel, pickedModel?.label),
+              say
+            })
   }
 }

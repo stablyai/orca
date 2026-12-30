@@ -1,5 +1,5 @@
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { desktopRuntimeDispatchOptions } from '../runtime/client/desktop-renderer-runtime-capabilities'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import type { RpcDispatcher } from '../runtime/rpc/dispatcher'

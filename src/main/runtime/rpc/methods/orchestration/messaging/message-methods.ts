@@ -64,8 +64,9 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       let otherMailboxes: string[] = []
       if (party && messages.length === 0 && !params.pendingQuestions) {
         const paneKey =
-          (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
-          party.paneKey
+          (party.terminalHandle
+            ? runtime.parts.records.getTerminalPaneKey(party.terminalHandle)
+            : null) ?? party.paneKey
         const mailboxes = roleMailboxesOf(db, { ...party, paneKey })
         if (mailboxes.length > 0) {
           otherMailboxes = await orchestrationReader().read(

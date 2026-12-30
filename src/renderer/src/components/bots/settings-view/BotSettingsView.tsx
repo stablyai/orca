@@ -11,8 +11,8 @@ import { useBotHostOffline } from '@/lib/bot-host-views'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
 import { updateBotReporting } from './bot-update-reporting'
 import {
@@ -272,7 +272,8 @@ export function BotSettingsView({
         // A new screen starts at its top, with focus on it.
         key={page ?? 'root'}
         ref={showScreen}
-        onPaste={onPaste}
+        // Beside the chat, a paste here may be meant for the composer; the open picture picker takes its own.
+        onPaste={host === 'page' ? onPaste : undefined}
         onKeyDown={(event) => {
           // The panel takes Escape only from inside itself; dialogs and menus are portaled outside it.
           if (

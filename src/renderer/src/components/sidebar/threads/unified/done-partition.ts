@@ -1,4 +1,5 @@
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
+import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import type { SidebarThread } from '../thread-record'
 import { isThreadRunning } from './thread-archive-rule'
 
@@ -57,6 +58,14 @@ export function createDonePartition(projection: AgentStatusProjection) {
       } else {
         const dirty = new Set<string>()
         for (const key of changes) {
+          const tabId = parseAgentStatusPaneIdentity(key)?.tabId
+          if (tabId) {
+            for (const tabKey of [`shell-${tabId}`, `launch-${tabId}`]) {
+              if (busy.has(tabKey)) {
+                dirty.add(tabKey)
+              }
+            }
+          }
           // Check both the old walk and the new ancestry when a worker moves.
           owners.get(key)?.forEach((root) => dirty.add(root))
           let current: string | undefined = key

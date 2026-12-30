@@ -4,7 +4,6 @@ import {
   APP_MENU_SELECTION_ACTION_METHODS,
   isAppMenuSelectionAction
 } from '../../shared/ui-chrome/app-menu-selection-action'
-import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
   hasSharedPersistedUIChange,
@@ -32,7 +31,11 @@ import {
   type FullTrustRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
-import { applyMainWindowUIUpdate, registerSharedUiHandlers } from './shared-ui-handlers'
+import {
+  applyMainWindowUIUpdate,
+  onlyHostUIChanged,
+  registerSharedUiHandlers
+} from './shared-ui-handlers'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import {
   onCommittedStoreTrustedOrcaHooks,
@@ -82,11 +85,7 @@ export function registerUIHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const previousUI = lastBroadcastUI
     lastBroadcastUI = ui
-    // No window reads the phone's folder copy, and each send makes a window rebuild its repo state.
-    if (
-      previousUI.botSidebarFolders !== ui.botSidebarFolders &&
-      persistedUIValuesEqual({ ...previousUI, botSidebarFolders: ui.botSidebarFolders }, ui)
-    ) {
+    if (onlyHostUIChanged(previousUI, ui)) {
       return
     }
     sendToMainWindow('ui:stateChanged', ui)

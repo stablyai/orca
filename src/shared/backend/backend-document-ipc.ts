@@ -46,10 +46,6 @@ const invokes = new Set<string>([
   'git:remoteFileUrl',
   'git:remoteCommitUrl',
   'git:setStatusUpstreamRefWatch',
-  'fs:watchWorktree',
-  'fs:unwatchWorktree',
-  'fs:watchFile',
-  'fs:unwatchFile',
   'fs:readDir',
   'fs:listMarkdownDocuments',
   'fs:stat',
@@ -72,11 +68,9 @@ const invokes = new Set<string>([
   | (typeof BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS)[number]
 )[])
 
+// Keep file and folder watches with their replies on main so a port change cannot reorder deletions.
 const pushes = new Set<string>([
   ...BACKEND_EMULATOR_PUSHES,
-  'fs:changed',
-  'fs:watchPaused',
-  'fs:fileChanged',
   'fs:localLogTailChanged',
   'nativeChat:appended'
 ] satisfies (

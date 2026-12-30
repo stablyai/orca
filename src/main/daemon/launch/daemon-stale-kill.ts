@@ -7,6 +7,8 @@ import {
   stopIdentifiedDaemon,
   trackOwnerAbsence
 } from './daemon-identified-stop'
+import { waitForDaemonEndpointAndProcessDead } from './daemon-endpoint-exit-wait'
+import { daemonHostsWork } from './daemon-hosted-work'
 import { getDaemonPidPath } from './daemon-spawner'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import * as probe from '../endpoint/publication/daemon-endpoint-probe'
@@ -26,6 +28,8 @@ export type StaleDaemonKillOptions = {
   requiredLaunchNonce?: string
   isCanceled?: () => boolean
   maySignal?: () => boolean
+  /** Spare a reachable daemon that still runs terminals or chat agents, or may; for stops nobody asked for. */
+  preserveHostedWork?: boolean
   probeEndpoint?: (socketPath: string) => Promise<probe.SocketProbeOutcome>
   /** Override how long missing-pidPath exit-drain polling waits on a proven-dead endpoint (tests). */
   exitDrainWaitMs?: number
@@ -40,6 +44,35 @@ export type StaleDaemonKillOutcome = {
   liveOwnerSurvived: boolean
   /** Still-live PID owner discovered on mismatch so callers can guard it if pidPath later vanishes. */
   observedLiveOwner?: incarnation.DaemonPidOwner
+}
+
+async function mayHostWork(runtimeDir: string, daemonPid: number): Promise<boolean> {
+  const hostsWork = await daemonHostsWork(runtimeDir, daemonPid)
+  if (hostsWork === false) {
+    return false
+  }
+  safeCallback(() =>
+    console.warn(
+      `[daemon] Preserving unresponsive daemon: reason=${hostsWork ? 'hosts_running_work' : 'hosted_work_unverifiable'}`
+    )
+  )
+  return true
+}
+
+async function probeEndpointAfterStop(
+  probeEndpoint: (socketPath: string) => Promise<probe.SocketProbeOutcome>,
+  socketPath: string,
+  pidPath: string,
+  stoppedPid: number | undefined
+): Promise<probe.SocketProbeOutcome> {
+  if (process.platform === 'win32' && stoppedPid !== undefined) {
+    // A busy Windows still accepts connections to an exited daemon's pipe for a moment.
+    await waitForDaemonEndpointAndProcessDead(socketPath, pidPath, stoppedPid, KILL_WAIT_MS, {
+      acceptUnlinkedAfterRetire: true,
+      listenerDrainMs: KILL_WAIT_MS
+    })
+  }
+  return probeEndpoint(socketPath)
 }
 
 export async function killStaleDaemon(
@@ -94,7 +127,7 @@ export async function killStaleDaemon(
       expectedLaunchNonce: owner.launchNonce ?? undefined
     })
   let killedDaemon = false
-  let confirmedAbsent = false
+  let stoppedPid: number | undefined
   // Capture the inspected owner so cleanup cannot remove a later incarnation's record.
   let record: string | undefined
   let malformedRecord = false
@@ -142,6 +175,15 @@ export async function killStaleDaemon(
         return survived()
       }
       if (parsedPid && identity === 'match') {
+        // Behind a dead endpoint nobody can reach the work again, so keeping the daemon saves nothing.
+        if (
+          options?.preserveHostedWork &&
+          (await unprovableOwnerBlocks()) &&
+          (await mayHostWork(runtimeDir, parsedPid.pid))
+        ) {
+          absence.notifyIfExited(parsedPid.pid)
+          return survived()
+        }
         const stop = await stopIdentifiedDaemon(
           { owner: parsedPid, pidPath, inspect: () => inspectOwner(parsedPid), absence },
           options ?? {}
@@ -154,7 +196,7 @@ export async function killStaleDaemon(
           return survived()
         }
         killedDaemon = stop.killed
-        confirmedAbsent = true
+        stoppedPid = parsedPid.pid
       }
     } catch {
       // Any unexpected error after reading a PID record must preserve the PID claim.
@@ -168,10 +210,15 @@ export async function killStaleDaemon(
     await claimAndUnlinkDaemonPidFile(pidPath, matches)
   }
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
-  const endpointOutcome = await probeEndpoint(socketPath)
+  const endpointOutcome = await probeEndpointAfterStop(
+    probeEndpoint,
+    socketPath,
+    pidPath,
+    stoppedPid
+  )
   // Without a confirmed exit — or on any owned/targeted preflight — an inconclusive probe leaves a possible live owner.
   const strictProbe =
-    !confirmedAbsent || options?.requiredLaunchNonce !== undefined || expected !== undefined
+    stoppedPid === undefined || options?.requiredLaunchNonce !== undefined || expected !== undefined
   if (endpointOutcome === 'connected' || (strictProbe && endpointOutcome === 'unknown')) {
     return survived(killedDaemon)
   }

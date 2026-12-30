@@ -14,9 +14,11 @@ it('skips storage for pinned bots and reads group records once for Default bots'
     let bots = [pinned]
     let opens = 0
     const runtime = {
-      bots: { list: () => bots, setHomePermissionFollowed: async () => {} },
-      requireStore: () => ({ getSettings: () => ({}) }),
       parts: {
+        bots: { records: { list: () => bots, setHomePermissionFollowed: async () => {} } },
+        host: {
+          requireStore: () => ({ getSettings: () => ({}) })
+        },
         orchestration: {
           getExistingOrchestrationDbForReceipts: () => {
             opens++

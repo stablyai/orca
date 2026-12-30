@@ -4,7 +4,10 @@
  * only while the distro runs.
  */
 import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type {
+  WslMoveRefusal,
+  WslMoveResult
+} from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
@@ -19,6 +22,8 @@ import type {
   WslMoveOrchestratorStepContext,
   WslMoveOrchestratorStepEnd
 } from './wsl-move-orchestrator-step'
+import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
+import { isWslMoveInFlight } from './wsl-move-orchestrator-record-compare'
 import { settleWslMoveOrchestratorRecord } from './wsl-move-orchestrator-external-transitions'
 import {
   turnOnDroppedWslMoveRetake,
@@ -41,7 +46,11 @@ export type WslMoveSettleStep = Pick<
   WslMoveOrchestratorStepContext,
   'ports' | 'record' | 'changedUnder' | 'commit'
 > & {
-  apply: (record: WslMoveOrchestratorRecord, cause: WslMoveRefusal) => WslMoveOrchestratorRecord
+  apply: (
+    record: WslMoveOrchestratorRecord,
+    cause: WslMoveResult,
+    paused?: boolean
+  ) => WslMoveOrchestratorRecord
   /** Asked before the host is reached; false when the step ends here, its record stored. */
   isSameDistro: () => Promise<boolean>
 }
@@ -92,6 +101,32 @@ export function adoptWslMoveRecord(
   return turnOnDroppedWslMoveRetake(ports, record, withWslMoveOwnWaitDropped(ports, settled))
 }
 
+/** A park is the user's choice or theirs to end, so settling leaves it, except one that only waited for this. */
+function waitedForSettling({ state }: WslMoveOrchestratorRecord): boolean {
+  return (
+    state.kind === 'parked' && (state.reason === 'stuck' || state.reason === 'host-update-required')
+  )
+}
+
+/** The record once Orca's own lost move is settled: finished, or a failed try. Null without one. */
+function settledLostMove(
+  { ports, commit, apply }: WslMoveSettleStep,
+  record: WslMoveOrchestratorRecord,
+  distro: string
+): WslMoveOrchestratorRecord | null {
+  const { lostMove, ...rest } = record
+  if (!lostMove || !(isWslMoveInFlight(record) || waitedForSettling(record))) {
+    return null
+  }
+  const finished = readWslMoveFinishedMove(ports, distro)
+  if (finished !== 'unknown' && finished?.migrationId === lostMove) {
+    const fresh = { attempts: 0, oneMoreTryUsed: undefined }
+    return commit(withWslMoveOrchestratorState(rest, { kind: 'pending' }, ports.now(), fresh))
+  }
+  const reset = { outcome: 'reset', migrationId: lostMove, detail: 'host_lost' } as const
+  return commit(apply(rest, reset, true), reset)
+}
+
 /** Null ends the step; `held`: a timer step that learned nothing. */
 async function settleInDoubtMove(
   step: WslMoveSettleStep,
@@ -110,6 +145,10 @@ async function settleInDoubtMove(
   const { state } = record
   if (unsettled !== 'in-doubt') {
     // Settled since by a restart or the user's own move.
+    const lost = unsettled ? null : settledLostMove(step, record, distro)
+    if (lost) {
+      return lost
+    }
     return state.kind !== 'waiting-for-host'
       ? record
       : moveTo(unsettled ? { kind: 'parked', reason: 'finish-pending' } : { kind: 'pending' })
@@ -169,11 +208,13 @@ async function settleInDoubtMove(
   if (changedUnder(record)) {
     return null
   }
-  // A park is the user's choice or theirs to end, so settling leaves it, except one that only waited for this.
-  const waitedForThis =
-    state.kind === 'parked' && (state.reason === 'stuck' || state.reason === 'host-update-required')
+  const waitedForThis = waitedForSettling(record)
   if (!refused) {
-    const met = withoutWslMoveFailedTries(record, ports.now())
+    const met = withoutWslMoveFailedTries(record, ports.now(), 'answer')
+    const lost = settledLostMove(step, met, distro)
+    if (lost) {
+      return lost
+    }
     if (waitedForThis || state.kind === 'waiting-for-host') {
       return commit(withWslMoveOrchestratorState(met, { kind: 'pending' }, ports.now()))
     }

@@ -9,13 +9,13 @@ import { connectWslHostsAtLaunch, isFinalLaunchFailure } from './wsl-host-launch
 import { ensureWslHostForRuntimeCall } from './wsl-host-runtime-call'
 import { forgetWslHostSwitchOffStateRead, wslHostFocusRefused } from './wsl-host-switch-off-gate'
 import { closeWslHostsOnSwitchOff } from './wsl-host-switch-off-disconnect'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type {
   WslHostAddResult,
   WslHostDistro,
   WslHostServerStop,
   WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { WslHostRequestedReconnects } from './wsl-host-requested-reconnect'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
@@ -25,7 +25,7 @@ import {
   toWslHostStatus
 } from './wsl-host-connection-record'
 import { sameWslDistro, wslHostRunRefusal } from './wsl-host-add-admission'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { WslHostAdds } from './wsl-host-adds'
 import type { WslHostAddRequest } from './wsl-host-registration'
 import { connectWslHostForUser, mayRunAsPairedWslAccount } from './wsl-host-user-connect'
@@ -40,7 +40,7 @@ import {
   noteWslHostSetUp,
   noteWslHostSetupError
 } from './wsl-host-setup-failures'
-import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
+import type { WslOrcadConnectionStatus } from '../orcad/connection/wsl-orcad-connection-status'
 
 export class WslHostService {
   private connector: WslHostConnector | null = null

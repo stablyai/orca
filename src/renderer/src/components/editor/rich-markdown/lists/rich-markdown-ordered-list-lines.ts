@@ -1,7 +1,7 @@
 // Upstream also reads letters and roman numerals as markers, which turns prose like "A. Smith" into a list.
 export const ORDERED_LIST_MARKER_PATTERN = String.raw`\d+`
 
-export const listCodeFence = /^(?:```|~~~)/
+export const listCodeFence = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})/
 export const listThematicBreak = /^(?:(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})$/
 const heading = /^#{1,6}(?:\s|$)/
 const bulletItem = /^[-+*]\s+/

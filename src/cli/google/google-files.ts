@@ -53,11 +53,38 @@ async function body(flags: Flags, cwd: string): Promise<string> {
   return (await readTextOrFileFlag(flags, cwd, 'body', true)) ?? ''
 }
 
+/** The plain digits of a whole number typed with a fraction or exponent and over 15 significant digits. */
+function wholeNumberDigits(source: string): string | undefined {
+  const parts = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(source)
+  if (!parts) {
+    return undefined
+  }
+  const [, sign, whole, fraction = '', exponent = '0'] = parts
+  const digits = `${whole}${fraction}`.replace(/^0+/, '')
+  const point = digits.length - fraction.length + Number(exponent)
+  const isLong = /[1-9]/.test(digits.slice(15))
+  const isWhole = !/[1-9]/.test(digits.slice(point))
+  return isLong && isWhole ? sign + digits.slice(0, point).padEnd(point, '0') : undefined
+}
+
+/** JSON numbers round past 2^53, so a longer ID keeps its typed digits as text. */
+function exactInteger(_key: string, value: unknown, context?: { source?: string }): unknown {
+  const source = context?.source ?? ''
+  if (typeof value !== 'number' || Math.abs(value) <= Number.MAX_SAFE_INTEGER) {
+    return value
+  }
+  if (/^-?\d+$/.test(source)) {
+    return source
+  }
+  // A finite value also bounds the expansion to 309 digits.
+  return Number.isFinite(value) ? (wholeNumberDigits(source) ?? value) : value
+}
+
 async function values(flags: Flags, cwd: string): Promise<unknown[][]> {
   const text = (await readTextOrFileFlag(flags, cwd, 'values', true)) ?? ''
   const parsed: unknown = (() => {
     try {
-      return JSON.parse(text)
+      return JSON.parse(text, exactInteger)
     } catch {
       return invalid('--values must be JSON: an array of rows, e.g. [["Ada",42]].')
     }

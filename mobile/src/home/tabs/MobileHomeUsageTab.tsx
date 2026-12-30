@@ -38,6 +38,7 @@ import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
+import { cliLoginLabel } from '../../../../src/shared/agent-accounts/cli-login-label'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import { usageAfterReset } from '../../../../src/shared/agent-usage/display/usage-after-reset'
 import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
@@ -276,13 +277,15 @@ function UsageCard(props: {
   const title = !card.managedProvider
     ? getProviderDisplayName(card.provider)
     : card.email == null
-      ? t('accounts.screen.default', 'System default')
+      ? cliLoginLabel(card.provider === 'claude' ? 'claude' : 'codex', t)
       : getManagedAccountPrimaryLabel({ email: card.email, displayName: card.displayName })
   // A named card keeps its email on the second line, as desktop rows do; other providers carry their own update time.
   const subtitle = !card.managedProvider
     ? (formatUpdatedLabel(card.updatedAt, props.now, t) ?? null)
     : card.email == null
-      ? t('accounts.screen.agentLogin', "Use the agent's own login")
+      ? [t('accounts.screen.agentLogin', "Use the agent's own login"), card.subtitle]
+          .filter(Boolean)
+          .join(' · ')
       : title === card.email
         ? card.subtitle
         : [card.email, card.subtitle].filter(Boolean).join(' · ')

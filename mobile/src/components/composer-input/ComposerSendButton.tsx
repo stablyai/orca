@@ -14,7 +14,8 @@ export function ComposerSendButton({
   canSend,
   sending = false,
   label = 'Send',
-  size = 'default'
+  size = 'default',
+  onCard = false
 }: {
   onPress: () => void
   /** A hold offers more ways to send; absent, a hold is a plain press. */
@@ -24,6 +25,8 @@ export function ComposerSendButton({
   label?: string
   /** `compact` fits a one-line box's text row. */
   size?: 'default' | 'compact'
+  /** On a raised card, where the composer's own empty fill would read as a hole. */
+  onCard?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
@@ -45,7 +48,7 @@ export function ComposerSendButton({
       onLongPress={onLongPress}
       style={[styles.sendButton, compact && styles.compactSendButton]}
       // Nothing to send is Send's own empty look, not the locked-control dim.
-      disabledStyle={styles.sendButtonDisabled}
+      disabledStyle={onCard ? styles.sendButtonDisabledOnCard : styles.sendButtonDisabled}
       spinnerColor={colors.bgBase}
       hitSlop={compact ? COMPOSER_COMPACT_CONTROL_HIT_SLOP : COMPOSER_CONTROL_HIT_SLOP}
     />

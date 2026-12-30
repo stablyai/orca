@@ -1,5 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
-import type { PredictiveEchoStyle } from '../../../../../../shared/terminal/predictive-echo/contracts'
+import type { PredictiveEchoStyle } from '#shared/terminal/predictive-echo/contracts'
 
 export type OverlayThemeColors = {
   fg: string

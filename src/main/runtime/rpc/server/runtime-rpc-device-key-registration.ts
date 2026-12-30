@@ -1,11 +1,11 @@
 import type {
   RegisterDeviceKeyParams,
   RegisterDeviceKeyResult
-} from '../../../../shared/remote-runtime/pairing/device-key-registration-contract'
+} from '#shared/remote-runtime/pairing/device-key-registration-contract'
 import {
   sanitizeDeviceLabel,
   verifyDeviceProof
-} from '../../../../shared/remote-runtime/pairing/device-key-proof'
+} from '#shared/remote-runtime/pairing/device-key-proof'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 

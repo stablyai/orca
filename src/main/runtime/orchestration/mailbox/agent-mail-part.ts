@@ -92,7 +92,7 @@ export class AgentMailPart implements AgentMail {
 
   /** A paired computer handed back replies to asks: the asking chats' cards read them again. */
   notifyPeerMailReturned(): void {
-    this.deps.window.notifier?.peerMailReturned?.()
+    this.deps.window.notifier?.peerMailReturned()
     this.deps.events.emitClientEvent({ type: 'peerMailReturned' })
   }
 

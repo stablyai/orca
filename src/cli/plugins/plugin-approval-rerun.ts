@@ -85,7 +85,7 @@ function stringRecords<Field extends string>(
     : []
 }
 
-export type PendingApproval = { pluginKey: string; approvalFingerprint: string }
+type PendingApproval = { pluginKey: string; approvalFingerprint: string }
 
 export function pendingApprovalsOf(data: unknown): PendingApproval[] {
   const approvals =

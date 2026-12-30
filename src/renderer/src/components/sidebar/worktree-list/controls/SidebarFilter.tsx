@@ -15,6 +15,7 @@ import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-cli
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import {
   Command,
   CommandEmpty,
@@ -205,7 +206,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
           shortcutLabel={isUnassignedShortcutLabel(sleepingShortcut) ? undefined : sleepingShortcut}
         />
         {/* Show the exemption only while its parent sleeping-workspace filter can use it. */}
-        {!showSleepingWorkspaces && (
+        <Collapse open={!showSleepingWorkspaces}>
           <FilterToggleRow
             indented
             icon={<GitBranch className="size-3.5" />}
@@ -220,7 +221,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
             checked={alwaysShowDefaultBranchWorkspace}
             onChange={setAlwaysShowDefaultBranchWorkspace}
           />
-        )}
+        </Collapse>
         <FilterToggleRow
           icon={<GitBranch className="size-3.5" />}
           label={t('auto.components.sidebar.SidebarFilter.e5cb32a898', 'Hide default branch')}
@@ -308,9 +309,21 @@ const SidebarFilter = React.memo(function SidebarFilter({
                   setQuery(nextQuery)
                 }}
                 onKeyDown={(event) => {
+                  const { selectionStart, selectionEnd, value } = event.currentTarget
+                  const atStart = selectionEnd === 0
+                  const atEnd = selectionStart === value.length
+                  const up = isPlainKey(event, 'ArrowUp')
+                  const hasPrevious = commandValue !== (filteredRepos[0]?.id ?? '')
+                  // Let cmdk handle the results. Up above the first row still reaches the switches.
+                  if (
+                    isPlainKey(event, 'Enter') ||
+                    (isPlainKey(event, 'ArrowDown') && atEnd) ||
+                    (up && hasPrevious && (atStart || atEnd))
+                  ) {
+                    return
+                  }
                   event.stopPropagation()
-                  // The only keyboard way to the switches above; elsewhere in the text Arrow Up moves the caret.
-                  if (isPlainKey(event, 'ArrowUp') && event.currentTarget.selectionEnd === 0) {
+                  if (up && atStart) {
                     event.preventDefault()
                     lastSwitchIn(event.currentTarget.closest('[role="menu"]'))?.focus()
                   }

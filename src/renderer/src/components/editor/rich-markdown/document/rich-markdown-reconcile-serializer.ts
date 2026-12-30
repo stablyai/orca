@@ -1,6 +1,7 @@
 import { Editor } from '@tiptap/core'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
+import { keepLoadedCodeEmphasis } from './rich-markdown-code-emphasis'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import {
   createRichMarkdownHtmlSuperscriptLinkContext,
@@ -48,6 +49,7 @@ export function serializeRichMarkdownForReconcile(
     })
     try {
       normalizeEmptyListItems(editor)
+      keepLoadedCodeEmphasis(editor.state.doc)
       return editor.getMarkdown()
     } finally {
       editor.destroy()

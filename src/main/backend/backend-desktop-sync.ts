@@ -1,4 +1,3 @@
-import type { RelayNetwork } from '../orcad/orcad-relay'
 import { createSavedProxyApplication } from '../network/bounded-proxy-application'
 import { API_RESPONSE_MAX_BYTES } from '#shared/network/fetch-response-body'
 import {
@@ -64,12 +63,12 @@ export function installBackendHttpClient(
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>,
   request: ElectronRequestFactory | undefined,
   lifetime: AbortSignal
-): { dispose: () => void; relayNetwork?: RelayNetwork } {
+): () => void {
   const proxy = createSavedProxyApplication(
     async ({ httpProxyUrl, httpProxyBypassRules }) =>
       (await callHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })) === true
   )
-  const whenNetworkReady = proxy.apply(store.getSettings())
+  void proxy.apply(store.getSettings())
   const unsubscribe = store.onSettingsChanged((updates, next) => {
     if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
       void proxy.apply(next)
@@ -109,22 +108,6 @@ export function installBackendHttpClient(
       fetch: (url, init) =>
         send(url, init, { maxBytes: API_RESPONSE_MAX_BYTES, proxyTimeoutMs: 9_500 })
     })
-    return {
-      dispose: unsubscribe,
-      relayNetwork: {
-        whenNetworkReady,
-        proxySession: {
-          async resolveProxy(url) {
-            await proxy.wait(lifetime)
-            const rule = await callHost({ op: 'resolveProxy', url })
-            if (typeof rule !== 'string') {
-              throw new Error('Proxy resolution failed')
-            }
-            return rule
-          }
-        }
-      }
-    }
   }
-  return { dispose: unsubscribe }
+  return unsubscribe
 }

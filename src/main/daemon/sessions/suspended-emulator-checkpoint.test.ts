@@ -1,4 +1,3 @@
-import '../emulation/xterm-env-polyfill'
 import { describe, expect, it } from 'vitest'
 import { SessionOutputPlane } from './session-output-plane'
 import { hydrateOutputPlaneHandoverState } from './session-handover-state'

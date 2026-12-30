@@ -11,8 +11,17 @@ type PathNode = {
   best?: IndexedProbe
 }
 
-function isAsciiWhitespace(code: number): boolean {
-  return code === 32 || (code >= 9 && code <= 13)
+/** Linux command lines separate their arguments with NUL. */
+function isAsciiArgumentBreak(code: number): boolean {
+  return code === 32 || code === 0 || (code >= 9 && code <= 13)
+}
+
+const argumentPathPrefix = /(?:(?:-[^=\s\0/]*|[A-Za-z_]\w*)=)?(?=\/)/y
+
+/** Length of the `--flag=` or `NAME=` before an argument's leading path; Infinity when it has no such path. */
+function argumentPathOffset(command: string, argumentStart: number): number {
+  argumentPathPrefix.lastIndex = argumentStart
+  return argumentPathPrefix.test(command) ? argumentPathPrefix.lastIndex - argumentStart : Infinity
 }
 
 function isSeparator(code: number, windows: boolean): boolean {
@@ -33,7 +42,7 @@ function isPathStartBoundary(text: string, index: number): boolean {
   }
   const code = text.charCodeAt(index - 1)
   if (code < 128) {
-    return isAsciiWhitespace(code) || code === 34 || code === 39 || code === 61
+    return isAsciiArgumentBreak(code) || code === 34 || code === 39 || code === 61
   }
   return /\s/.test(text[index - 1])
 }
@@ -56,7 +65,7 @@ function isCommandEndBoundary(
     return inNestedSingleQuotes && code === 39
   }
   if (code < 128) {
-    return isAsciiWhitespace(code) || code === 39
+    return isAsciiArgumentBreak(code) || code === 39
   }
   return /\s/.test(text[index])
 }
@@ -173,6 +182,9 @@ export class WorkspacePortPathIndex {
     let inDoubleQuotes = false
     // Inline code (`-c "chdir('C:\\app')"`) quotes a path again inside the argument.
     let inNestedSingleQuotes = false
+    const separatedArguments = command.includes('\0')
+    let symbolCount = 0
+    let argumentPathStart = Infinity
     let node = this.root
     let best: IndexedProbe | undefined
     for (let i = 0; i < command.length; i++) {
@@ -183,6 +195,10 @@ export class WorkspacePortPathIndex {
       } else if (inDoubleQuotes && code === 39) {
         inNestedSingleQuotes = !inNestedSingleQuotes
       }
+      if (separatedArguments && (i === 0 || command.charCodeAt(i - 1) === 0)) {
+        argumentPathStart = symbolCount + argumentPathOffset(command, i)
+      }
+      symbolCount++
       const separator = isSeparator(code, windows)
       const symbol = pathSymbolAt(command, i, separator ? 47 : code)
       // A run of separators counts as one, like in the indexed paths.
@@ -195,7 +211,15 @@ export class WorkspacePortPathIndex {
         next = getChild(node, symbol)
       }
       node = next ?? this.root
-      if (node.best && isCommandEndBoundary(command, i + 1, inDoubleQuotes, inNestedSingleQuotes)) {
+      if (
+        node.best &&
+        isCommandEndBoundary(command, i + 1, inDoubleQuotes, inNestedSingleQuotes) &&
+        // `/work/demo copy` as one argument names another folder, not /work/demo.
+        !(
+          argumentPathStart + node.best.probe.normalizedPath.length === symbolCount &&
+          /\s/.test(command.charAt(i + 1))
+        )
+      ) {
         best = preferredProbe(best, node.best)
       }
     }

@@ -2,7 +2,7 @@ import {
   normalizeLinearIssueViewResumeState,
   resolveLinearIssueViewResumeState,
   type LinearIssueViewResumeState
-} from '../../../../../../shared/linear/issue-view-resume-state'
+} from '#shared/linear/issue-view-resume-state'
 
 // Keep per-device layout local; older hosts’ strict ui.set schemas can discard all taskResumeState when this field is unknown.
 const STORAGE_KEY = 'orca.linear.issue-view.v1'

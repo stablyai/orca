@@ -1,6 +1,12 @@
 import type { Terminal } from '@xterm/xterm'
-import { readTerminalCursorLineContext } from '../../../../../shared/terminal/input/terminal-cursor-line-context'
-import { readTerminalComposerTypedText } from '../../../../../shared/terminal/input/terminal-composer-draft'
+import { readTerminalCursorLineContext } from '#shared/terminal/input/terminal-cursor-line-context'
+import {
+  isFramedTerminalComposerEmpty,
+  readTerminalComposerTypedText
+} from '#shared/terminal/input/terminal-composer-draft'
+
+/** `detectEmptyFrame` also reports '' for empty Grok and Muse boxes, which sends treat as unreadable. */
+export type ReadTerminalDraft = (options?: { detectEmptyFrame?: boolean }) => string | null
 
 type DraftReadCache = { revision: number; key: string; value: string | null | undefined }
 
@@ -40,4 +46,8 @@ export function readTerminalComposerDraft(terminal: Terminal): string | null {
   )
   cache.set(terminal, { revision, key, value })
   return value
+}
+
+export function isTerminalComposerFrameEmpty(terminal: Terminal): boolean {
+  return isFramedTerminalComposerEmpty(readTerminalCursorLineContext(terminal, terminal.rows))
 }

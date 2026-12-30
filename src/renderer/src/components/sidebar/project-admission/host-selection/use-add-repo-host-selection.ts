@@ -7,17 +7,17 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { SshConnectionState } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/execution-host/execution-host'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
 import { canSelectAddRepoHost } from './add-repo-host-availability'
 import {
   indexExecutionHostsById,
   pickerExecutionHosts
-} from '../../../../../../shared/execution-host/managed-orcad-execution-host'
+} from '#shared/execution-host/managed-orcad-execution-host'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -175,7 +175,8 @@ export function useAddRepoHostSelection({
           const response = await window.api.runtimeEnvironments.connect({
             selector: parsed.environmentId
           })
-          assertRuntimeStatusCompatible(unwrapRuntimeRpcResult<RuntimeStatus>(response))
+          const status = unwrapRuntimeRpcResult<RuntimeStatus>(response)
+          assertRuntimeStatusCompatible(status, parsed.environmentId)
           setSelectedAddProjectHostId(hostId)
           return true
         } catch (err) {

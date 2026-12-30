@@ -65,7 +65,9 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
     hostRemovalPending: vi.fn(() => false),
     hasHost: vi.fn(() => true),
     mayHaveWork: vi.fn(async () => true),
+    leavesProjects: (_distro, result) => 'later' in result && Boolean(result.later?.length),
     isDistroInUse: vi.fn(() => true),
+    hasUnmovedProject: vi.fn(() => true),
     preview: vi.fn(async (distro: string) => ready(distro)),
     start: vi.fn(
       async (

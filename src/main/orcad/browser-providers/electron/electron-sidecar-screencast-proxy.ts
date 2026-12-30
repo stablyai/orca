@@ -5,8 +5,9 @@ import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-b
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { BrowserError } from '../../../browser/browser-error'
 import type { BrowserScreencastStartResult } from '../../../runtime/browser/screencast/browser-screencast-contracts'
-import { createScreencastProxy } from '../../../runtime/browser/screencast/browser-screencast-proxy'
+import { registerBrowserScreencastFrameCredit } from '../../../runtime/browser/screencast/browser-screencast-frame-credit'
 import { mintBrowserScreencastSubscriptionId } from '../../../runtime/browser/screencast/browser-screencast-subscription-id'
+import { SCREENCAST_PENDING_FRAME_RETRY_MS } from '../../../runtime/browser/screencast/browser-screencast-subscriber-frame-delivery'
 import type { RpcBinarySender } from '../../../runtime/rpc/transports/rpc-binary-sender'
 import {
   openOrcadSidecarStream,
@@ -19,6 +20,7 @@ import type {
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 const READY_TIMEOUT_MS = 30_000
+const MAX_PRE_READY_BUFFERED_EVENTS = 64
 
 const SidecarReadyResult = lazyZodSchema(() =>
   z
@@ -70,10 +72,14 @@ export async function proxyElectronSidecarScreencast(input: {
     randomUUID()
   )
 
-  let sidecarSubscriptionId = ''
   let readySettled = false
-  const proxy = createScreencastProxy(stream)
+  let framesOpen = false
+  let eventsOpen = false
   let stopped = false
+  let pendingFrame: Uint8Array | null = null
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  const bufferedEvents: BrowserScreencastResult[] = []
+  let releaseFrameCredit: (() => void) | null = null
   let handle: OrcadSidecarStreamHandle | null = null
   let resolveReady!: (ready: BrowserScreencastStartResult['ready']) => void
   let rejectReady!: (error: Error) => void
@@ -81,6 +87,46 @@ export async function proxyElectronSidecarScreencast(input: {
     resolveReady = resolve
     rejectReady = reject
   })
+
+  const clearRetryTimer = (): void => {
+    if (retryTimer) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+  }
+
+  const scheduleFrameRetry = (): void => {
+    if (stopped || retryTimer) {
+      return
+    }
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      if (!stopped && framesOpen && pendingFrame) {
+        const bytes = pendingFrame
+        pendingFrame = null
+        deliverFrame(bytes)
+      }
+    }, SCREENCAST_PENDING_FRAME_RETRY_MS)
+    retryTimer.unref?.()
+  }
+
+  const deliverFrame = (bytes: Uint8Array): void => {
+    if (stopped) {
+      return
+    }
+    if (!framesOpen) {
+      pendingFrame = bytes
+      return
+    }
+    const result = stream.sendBinary(bytes, { dropWhenBacklogged: true })
+    if (result === 'backlogged' || result === false) {
+      pendingFrame = bytes
+      scheduleFrameRetry()
+    } else {
+      pendingFrame = null
+      clearRetryTimer()
+    }
+  }
 
   const emitRewritten = (raw: Record<string, unknown>): void => {
     const rewrittenRaw = tabs.rewriteResult(raw)
@@ -93,7 +139,11 @@ export async function proxyElectronSidecarScreencast(input: {
         ? { ...rewrittenRaw, subscriptionId: publicSubscriptionId }
         : rewrittenRaw
     ) as BrowserScreencastResult
-    proxy.emit(event)
+    if (eventsOpen) {
+      stream.emit?.(event)
+    } else if (bufferedEvents.length < MAX_PRE_READY_BUFFERED_EVENTS) {
+      bufferedEvents.push(event)
+    }
   }
 
   const forwardAck = (sidecarSubId: string, seq: number): void => {
@@ -118,7 +168,7 @@ export async function proxyElectronSidecarScreencast(input: {
         : {})
     },
     {
-      onBinary: proxy.deliverFrame,
+      onBinary: deliverFrame,
       onEvent: (raw) => {
         const parsedEvent = SidecarStreamEvent.safeParse(raw)
         if (!parsedEvent.success) {
@@ -137,7 +187,19 @@ export async function proxyElectronSidecarScreencast(input: {
           const sidecarReady = parsedReady.data
           const rewrittenRaw = tabs.rewriteResult(sidecarReady)
           const rewrittenReady = isPlainRecord(rewrittenRaw) ? rewrittenRaw : sidecarReady
-          sidecarSubscriptionId = sidecarReady.subscriptionId
+          if (sidecarReady.frameAck === true) {
+            const sidecarSubId = sidecarReady.subscriptionId
+            releaseFrameCredit = registerBrowserScreencastFrameCredit(
+              publicSubscriptionId,
+              stream.pairedDeviceId,
+              {
+                canSend: () => true,
+                recordSent: () => {},
+                acknowledge: (seq) => forwardAck(sidecarSubId, seq),
+                dispose: () => {}
+              }
+            )
+          }
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SidecarReadyResult validates the required ready fields and rewriteResult preserves their shape.
           resolveReady({
             ...rewrittenReady,
@@ -186,7 +248,10 @@ export async function proxyElectronSidecarScreencast(input: {
 
   const cleanup = (): void => {
     stopped = true
-    proxy.stop()
+    pendingFrame = null
+    clearRetryTimer()
+    releaseFrameCredit?.()
+    releaseFrameCredit = null
     handle?.close()
   }
 
@@ -226,5 +291,23 @@ export async function proxyElectronSidecarScreencast(input: {
   }
   clearTimeout(readyTimer)
 
-  return proxy.start(ready, done, cleanup, (seq) => forwardAck(sidecarSubscriptionId, seq))
+  return {
+    subscriptionId: publicSubscriptionId,
+    ready,
+    flushPendingFrame: () => {
+      framesOpen = true
+      if (pendingFrame) {
+        const frame = pendingFrame
+        pendingFrame = null
+        deliverFrame(frame)
+      }
+    },
+    startViewerEvents: () => {
+      eventsOpen = true
+      while (bufferedEvents.length > 0) {
+        stream.emit?.(bufferedEvents.shift()!)
+      }
+    },
+    session: { done, stop: cleanup, updateViewport: async () => {} }
+  }
 }
