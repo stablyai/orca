@@ -9,7 +9,10 @@ import type {
 } from '#shared/browser/import/browser-data-import-types'
 import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
 import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
-import { releaseImportSelection } from '../../browser/import/browser-import-selection'
+import {
+  beginImportChoice,
+  releaseImportSelection
+} from '../../browser/import/browser-import-selection'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
@@ -40,6 +43,7 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         ),
         properties: ['openDirectory', 'showHiddenFiles', 'dontAddToRecent']
       }
+      const choice = beginImportChoice(sender)
       try {
         if (path !== undefined) {
           if (typeof path !== 'string') {
@@ -55,13 +59,14 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
             return { status: 'invalid-path' }
           }
           const { selectImportFolder } = await import('../../browser/import/browser-import-folder')
-          return await selectImportFolder(sender, profileId, directory)
+          return await selectImportFolder(sender, profileId, directory, choice.signal)
         }
         const parent = BrowserWindow.fromWebContents(sender)
         const result = parent
           ? await dialog.showOpenDialog(parent, options)
           : await dialog.showOpenDialog(options)
         if (
+          choice.signal.aborted ||
           result.canceled ||
           !result.filePaths[0] ||
           sender.isDestroyed() ||
@@ -70,9 +75,11 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
           return { status: 'canceled' }
         }
         const { selectImportFolder } = await import('../../browser/import/browser-import-folder')
-        return await selectImportFolder(sender, profileId, result.filePaths[0])
+        return await selectImportFolder(sender, profileId, result.filePaths[0], choice.signal)
       } catch {
-        return { status: 'unreadable' }
+        return { status: choice.signal.aborted ? 'canceled' : 'unreadable' }
+      } finally {
+        choice.finish()
       }
     }
   )
