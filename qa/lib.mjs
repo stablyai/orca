@@ -153,7 +153,7 @@ export async function picker() {
 export const snap = (...ds) => ds.map((d) => running().split(',').includes(d) ? guest(d, 'guest-snap.sh', d) : `${d} not running`).join('\n')
 export const agentTail = (k = 8) => existsSync(agentLog) ? readFileSync(agentLog, 'utf8').trim().split('\n').slice(-k).join('\n') : '(no stand-in log)'
 
-export const removeProject = (name) => js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/').endsWith('/'+A.name));if(!r)return 'none';const v=await (g().removeProject||g().removeRepo)(r.id);return [r.path,v,g().repos.map(x=>x.path)]`, { name })
+export const removeProject = (name) => js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/').endsWith('/'+A.name));if(!r)return 'none';const v=await (g().removeProject||g().removeRepo)(r.id,{hostId:r.executionHostId??'local',errorFeedback:'toast'});return [r.path,v,g().repos.map(x=>x.path)]`, { name })
 export const setBridge = (on) => js(`await g().updateSettings({experimentalWslHosts:A.on});await zz(2500);return g().settings.experimentalWslHosts`, { on })
 export async function stopDistro(d) { const r = wsl('--terminate', d); for (let i = 0; i < 20; i++) { await sleep(1000) } return `${r} | 20 s later running=[${running()}]` }
 export const unmap = (l) => cmd(`subst ${l}: /d & net use ${l}: /delete /y`)
