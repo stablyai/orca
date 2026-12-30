@@ -148,9 +148,20 @@ export function registerHostCatalogHandlers(
     'worktrees:listKnownForExecutionHosts',
     (_event, args: ListKnownWorktreesForExecutionHostsArgs): HostQualifiedKnownWorktreeResult[] => {
       const requests = Array.isArray(args?.requests) ? args.requests : []
+      const admittedRequests = requests.slice(0, MAX_KNOWN_WORKTREE_BATCH_REQUESTS)
+      const repoIdsByHost = new Map<string, Set<string>>()
+      for (const request of admittedRequests) {
+        const hostId = request?.executionHostId ?? 'ssh:'
+        const repoIds = repoIdsByHost.get(hostId) ?? new Set<string>()
+        repoIdsByHost.set(hostId, repoIds.add(request?.repoId ?? ''))
+      }
       // One metadata pass per host and per refresh, not per repo; reads stay lazy so rejected requests cost nothing.
       const hostMetaByRepo = new Map<string, Map<string, Record<string, WorktreeMeta>>>()
       const hostMetaFor: HostMetaReader = (hostId, repoId) => {
+        // A lone repo gains nothing from a host pass; its scoped read uses the warm index.
+        if (repoIdsByHost.get(hostId)?.size === 1) {
+          return readAllWorktreeMetaForHost(store, hostId, repoId)
+        }
         let byRepo = hostMetaByRepo.get(hostId)
         if (!byRepo) {
           byRepo = groupWorktreeMetaByRepoPrefix(readAllWorktreeMetaForHost(store, hostId))
@@ -175,7 +186,7 @@ export function registerHostCatalogHandlers(
       }
       // Listing can write identities the snapshot lacks, so a repeated pair must reuse its first result.
       const resultByRequest = new Map<string, HostQualifiedKnownWorktreeResult>()
-      const results = requests.slice(0, MAX_KNOWN_WORKTREE_BATCH_REQUESTS).map((request) => {
+      const results = admittedRequests.map((request) => {
         const key = `${request?.repoId ?? ''}\0${request?.executionHostId ?? 'ssh:'}`
         const result = resultByRequest.get(key) ?? list(request)
         resultByRequest.set(key, result)
