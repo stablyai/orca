@@ -18,6 +18,19 @@ export function readGitHubCalloutKind(value: unknown): GitHubCalloutKind | null 
   return GITHUB_CALLOUT_KINDS.find((kind) => kind === value) ?? null
 }
 
+/** Whether source line `index` is the marker of an alert: alone on the first line of an unindented
+ *  quote that a blank line precedes. In a list item or later in a quote, GitHub shows the marker as
+ *  text. The next line must hold a word: under `---` or `|---|` the marker is a heading or a table
+ *  header, and an alert with no words would leave nothing to show. */
+export function isGitHubCalloutMarker(lines: readonly string[], index: number): boolean {
+  const kind = /^>(?:\t| {1,4})\[!([a-z]+)\][ \t]*$/i.exec(lines[index])?.[1].toLowerCase()
+  return (
+    readGitHubCalloutKind(kind) !== null &&
+    /^[ \t]*$/.test(lines[index - 1] ?? '') &&
+    /^ {0,3}>[^\p{L}\p{N}]*[\p{L}\p{N}]/u.test(lines[index + 1] ?? '')
+  )
+}
+
 /** Strips a callout marker from a blockquote and returns its kind, or null when it has none. */
 function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
   const markerIndex = node.children.findIndex(

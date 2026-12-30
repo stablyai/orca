@@ -73,3 +73,29 @@ describe('markdownPlainText HTML entities', () => {
     expect(decodeHtmlEntities(text)).toBe('A B € \ue0000\ue001')
   })
 })
+
+describe('markdownPlainText GitHub alerts', () => {
+  it.each([
+    ['> [!WARNING]\n> Do not merge yet.', 'Do not merge yet.'],
+    ['Summary\r\n\r\n> [!note]  \r\n> Tests **pass**.\r\n\r\nDone', 'Summary Tests pass. Done'],
+    ['```sh\nls\n```\n\n> [!TIP]\n> one\n\n> [!CAUTION]\n> two', 'ls one two']
+  ])('drops the marker of an alert from %j', (markdown, expected) => {
+    expect(markdownPlainText(markdown)).toBe(expected)
+  })
+
+  it.each([
+    ['> [!TIP] Try the flag', '[!TIP] Try the flag'],
+    ['> [!FOO]\n> body', '[!FOO] body'],
+    ['> [!WARNING]', '[!WARNING]'],
+    ['- item\n\n  > [!NOTE]\n  > body', 'item [!NOTE] body'],
+    ['> text\n>\n> [!NOTE]\n> body', 'text [!NOTE] body'],
+    ['> > [!NOTE]\n> > body', '[!NOTE] body'],
+    ['```md\n\n> [!NOTE]\n> body\n```', '> [!NOTE] > body'],
+    ['<pre>\n\n> [!NOTE]\n> body\n</pre>', '<pre> [!NOTE] body </pre>'],
+    ['>     [!NOTE]\n> body', '[!NOTE] body'],
+    ['> [!NOTE]\n> ---', '[!NOTE]'],
+    ['> [!NOTE]\n>', '[!NOTE]']
+  ])('keeps a marker that GitHub shows as text in %j', (markdown, expected) => {
+    expect(markdownPlainText(markdown)).toBe(expected)
+  })
+})

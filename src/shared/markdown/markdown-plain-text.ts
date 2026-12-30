@@ -1,3 +1,4 @@
+import { isGitHubCalloutMarker } from '../github/markdown/github-callouts'
 import { createHtmlBlockTracker } from './markdown-html-block'
 import { INDENTED_CODE } from './markdown-code-span-scanner'
 import {
@@ -169,7 +170,8 @@ function collectBlockLines(markdown: string): BlockLine[] {
       blocks.push({ text: '', isCode: false })
       quoteDepth = depth
     }
-    const unquoted = line.trim()
+    // An alert's marker names its kind; the alert draws it as a title, so it is not one of the words.
+    const unquoted = !isHtmlBlock && isGitHubCalloutMarker(rawLines, lineIndex) ? '' : line.trim()
     const commentStart = unquoted.replace(/^(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/, '')
     if (
       lineIndex < lastCommentLine &&
