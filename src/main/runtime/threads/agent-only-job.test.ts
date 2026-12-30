@@ -35,6 +35,12 @@ describe('whether closing a terminal ends only its agent', () => {
   it('looks through a shell inside the shell, at the jobs of both', () => {
     const nested = [row(SHELL, 1, '-zsh'), row(15, SHELL, 'bash'), row(20, 15, 'claude')]
     expect(runsOnlyAgent(nested, SHELL, 'claude')).toBe(true)
+    const nix = [
+      row(SHELL, 1, '-zsh'),
+      row(15, SHELL, 'bash --rcfile /tmp/rc'),
+      row(20, 15, 'claude')
+    ]
+    expect(runsOnlyAgent(nix, SHELL, 'claude')).toBe(true)
     expect(runsOnlyAgent([...nested, row(30, 15, 'npm run dev')], SHELL, 'claude')).toBe(false)
   })
 
@@ -52,6 +58,13 @@ describe('whether closing a terminal ends only its agent', () => {
   it('does not close an editor over the agent in its shell', () => {
     const editor = [row(SHELL, 1, '-zsh'), row(12, SHELL, 'vim notes.md'), row(13, 12, 'zsh')]
     expect(runsOnlyAgent([...editor, row(20, 13, 'claude')], SHELL, 'claude')).toBe(false)
+    // Started from the editor itself, in its own group.
+    const inside = [
+      row(SHELL, 1, '-zsh'),
+      row(12, SHELL, 'vim notes.md', 20),
+      row(20, 12, 'claude')
+    ]
+    expect(runsOnlyAgent(inside, SHELL, 'claude')).toBe(false)
   })
 
   it('knows the helpers that zsh prompts keep running', () => {
