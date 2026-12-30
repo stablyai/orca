@@ -44,8 +44,8 @@ const SETUP: AwaitingWorkerStart['setup'] = {
 function promptPane(cleared: () => boolean) {
   let repaint: (() => void) | undefined
   const runtime = {
-    getTerminalPtyIdForHandle: () => 'pty-1',
     parts: {
+      records: { getTerminalPtyIdForHandle: () => 'pty-1' },
       mail: { notifyMessageArrived: () => {} },
       output: {
         subscribeToTerminalData: (_pty: string, listener: () => void) => {

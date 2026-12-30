@@ -30,6 +30,8 @@ export type RuntimeNotifierBroadcastChannel = BackendWindowRelayBroadcastChannel
 export type RuntimeNotifierWindowChannel =
   | BackendWindowRelayWindowSendChannel
   | 'runtime:clientHostedBrowserRowsChanged'
+  | 'runtime:browserDriverChanged'
+  | 'runtime:browserRemoteViewersChanged'
 
 type Info =
   | {

@@ -97,6 +97,9 @@ function loadLeaf(
     ...(stored.lastGridsByLeafId?.[leafId] !== undefined
       ? { lastGrid: stored.lastGridsByLeafId[leafId] }
       : {}),
+    ...(stored.movedPtyIdsByLeafId?.[leafId] !== undefined
+      ? { movedPtyId: stored.movedPtyIdsByLeafId[leafId] }
+      : {}),
     ...(record && (isPaneSleepRecord(record) ? { sleeping: record } : { resume: record }))
   }
   delete records.sleeping[paneKey]

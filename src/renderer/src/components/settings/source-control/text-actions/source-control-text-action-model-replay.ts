@@ -1,20 +1,20 @@
 import { useAppStore } from '@/store/index'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import { getRepoCommitMessageModelDiscoveryHostKey } from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
+import { getRepoCommitMessageModelDiscoveryHostKey } from '#shared/source-control/ai/generation/commit-message-host-key'
 import {
   replaySourceControlAiModelEdits,
   type SourceControlAiModelEdits
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-action-model-edits'
+} from '#shared/source-control/ai/settings/source-control-ai-action-model-edits'
 import {
   SOURCE_CONTROL_TEXT_ACTION_IDS,
   type SourceControlActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type {
   AiTextOperation,
   RepoSourceControlAiOverrides,
   SourceControlAiModelChoice,
   SourceControlAiSettings
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 
 /** The hosts a global text pick covers: every registered repository's, read when called. */
 export function registeredRepoTextModelHostKeys(): string[] {

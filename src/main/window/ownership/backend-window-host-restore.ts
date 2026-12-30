@@ -59,7 +59,7 @@ export function createBackendWindowHostRestore(deps: {
   let connected = false
   let currentIncarnation: string | undefined
   let lastSyncedIncarnation: string | undefined
-  let sawBackendRestart = false
+  let needsStartupFinish = false
   let startupCtx: StartupRestoreContext | null = null
   let startupRestoreDone = false
   let startupRestoreInFlight = false
@@ -76,13 +76,18 @@ export function createBackendWindowHostRestore(deps: {
 
   const readWindowRestore = (): BackendWindowRestore | undefined => {
     postedKeys = []
-    if (!startupCtx || disposed) {
+    if (disposed) {
       return undefined
     }
-    const records = currentRecords()
-    if (!hasSecondaryRecord(records)) {
+    // The asynchronous list read can finish before the primary window opens.
+    const records = startupCtx ? currentRecords() : appWindowList.pendingLaunchRecords()
+    const hasRestore = startupCtx
+      ? hasSecondaryRecord(records)
+      : records.some((record) => record.kind === 'tab')
+    if (!hasRestore) {
       return undefined
     }
+    needsStartupFinish = true
     postedKeys = records
       .filter((record) => record.kind !== 'main')
       .map((record) => record.windowKey)
@@ -166,7 +171,7 @@ export function createBackendWindowHostRestore(deps: {
     const { primaryWindow, windowListReady } = startupCtx
     const finishDestroyedPrimary = () => {
       startupRestoreDone = true
-      return sawBackendRestart ? finish() : undefined
+      return needsStartupFinish ? finish() : undefined
     }
     if (primaryWindow.isDestroyed()) {
       return finishDestroyedPrimary()
@@ -180,7 +185,7 @@ export function createBackendWindowHostRestore(deps: {
     }
     if (!hasSecondaryRecord(records)) {
       startupRestoreDone = true
-      if (!sawBackendRestart) {
+      if (!needsStartupFinish) {
         lastSyncedIncarnation = currentIncarnation
       } else {
         await finish()
@@ -281,9 +286,9 @@ export function createBackendWindowHostRestore(deps: {
       const incarnation = rawIncarnation ?? undefined
       const changed = incarnation === undefined || incarnation !== currentIncarnation
       if (currentIncarnation !== undefined && changed) {
-        sawBackendRestart = true
+        needsStartupFinish = true
       }
-      if (currentIncarnation === undefined && startupRestoreDone) {
+      if (currentIncarnation === undefined && startupRestoreDone && !needsStartupFinish) {
         lastSyncedIncarnation = incarnation
       }
       currentIncarnation = incarnation

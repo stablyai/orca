@@ -9,7 +9,7 @@ import {
 } from './renderer-shutdown-events'
 import type { UpdateStatus } from '../../updater/update-status-types'
 
-export type AppRestartPrepOptions = {
+type AppRestartPrepOptions = {
   startedEventName: string
   abortedEventName: string
   /** Joins the durable write of the state the checkpoint staged; rejects if it failed. */

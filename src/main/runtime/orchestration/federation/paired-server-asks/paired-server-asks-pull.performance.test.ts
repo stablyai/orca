@@ -30,9 +30,14 @@ function makeRig(count: number) {
   const stats = { active: 0, peak: 0, started: 0 }
   const stmt = { get: () => undefined, all: () => [], run: () => undefined }
   const runtime = {
-    getRuntimeId: () => 'rt-local',
-    readMachineName: () => 'Local Mac',
     parts: {
+      bots: {
+        notifyBotsChanged: () => undefined
+      },
+      host: {
+        getRuntimeId: () => 'rt-local',
+        readMachineName: () => 'Local Mac'
+      },
       orchestration: {
         getOrchestrationDb: () => ({ db: { prepare: () => stmt } }),
         listOrchestrationWorkerServers: async () => [...servers.values()],
@@ -52,8 +57,7 @@ function makeRig(count: number) {
           )
         }
       }
-    },
-    notifyBotsChanged: () => undefined
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies only methods pairedServerAsks calls
   const ctx = { runtime } as unknown as RpcContext

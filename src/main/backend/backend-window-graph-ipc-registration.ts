@@ -193,11 +193,11 @@ export function registerBackendWindowGraphIpcHandlers({
   registrar.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
     warmBundledMobileWebBundle()
     await Promise.all([
-      runtime.machineNameReady(),
+      runtime.parts.host.machineNameReady(),
       warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
     await ensureBundledMobileWebBundleCheckedAsync()
-    return runtime.getStatus()
+    return runtime.parts.host.getStatus()
   })
 
   registrar.handle('runtime:getBrowserDrivers', () =>

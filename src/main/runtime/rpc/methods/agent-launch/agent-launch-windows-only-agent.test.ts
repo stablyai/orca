@@ -79,6 +79,7 @@ it.each<
   const runtime = {
     showRepo: async () => ({ id: 'repo', path: '/home/dev/app', kind: 'git' }),
     parts: {
+      commands: { automations: {} },
       workspaceCreation: {
         createManagedWorktree: async (args: RuntimeManagedWorktreeCreateArgs) => {
           for (const report of reported) {

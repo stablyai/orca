@@ -57,7 +57,7 @@ function startTerminals(
   })
   const terminals = Array.from({ length: count }, (_, index) => {
     const ptyId = `provider-buffer-${index}`
-    const handle = runtime.preAllocateHandleForPty(ptyId)
+    const handle = runtime.parts.records.preAllocateHandleForPty(ptyId)
     runtime.parts.registry.registerPty(ptyId, 'repo::/worktree')
     runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(ptyId, {
       value: 900,

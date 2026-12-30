@@ -1,23 +1,21 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import { webContents } from 'electron'
 import { sendToAllFullWindows } from '../window/app-window-routing'
 import { isDeepStrictEqual } from 'node:util'
 import { BACKEND_BROWSER_ROWS } from '#shared/backend/backend-runtime-contract'
-import type { BrowserRowBridge } from '../runtime/browser/runtime-browser-contract'
-import { browserPopupPageWebContentsId } from '../browser/guest-lifecycle/popups/browser-popup-page-id'
-import type { ServerPagePopupPresentation } from '../browser/guest-lifecycle/popups/browser-popup-ownership'
-import type { BrowserPageRow, BrowserRowChanges } from '../backend/backend-browser-rows'
+import type { BrowserRowChanges } from '../backend/backend-browser-rows'
 import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { whenBrowserHubLoaded, type BrowserHub } from '../browser/hub/browser-hub-loader'
 import type { BackendSupervisor } from './backend-supervisor'
 
-type Rows = { pages: Map<string, BrowserPageRow>; tabs: Map<string, BrowserTabLiveRowFields> }
+type Rows = Map<string, BrowserTabLiveRowFields>
 let notify: ((id?: string) => void) | undefined
 
 export function notifyBackendBrowserTabsChanged(id?: string): void {
   notify?.(id)
 }
 
-function readRows(hub: BrowserHub, changed: Set<string> | null, bridge: BrowserRowBridge | null) {
+function readRows(hub: BrowserHub, changed: Set<string> | null) {
   const manager = hub.browserManager
   const groups = new Map<string, { worktree: string; pages: string[] }>()
   for (const page of manager.getWebContentsIdByTabId().keys()) {
@@ -35,7 +33,7 @@ function readRows(hub: BrowserHub, changed: Set<string> | null, bridge: BrowserR
       groups.set(tab, { worktree: id, pages: [] })
     }
   }
-  const result = new Map<string, Rows>()
+  const result = new Map<string, { pages: Rows; tabs: Rows }>()
   const guest = (page: string) => {
     const id = manager.getGuestWebContentsId(page)
     return id === null ? null : (webContents.fromId(id) ?? null)
@@ -54,36 +52,11 @@ function readRows(hub: BrowserHub, changed: Set<string> | null, bridge: BrowserR
       rows.pages.set(page, hub.readBrowserTabLiveRowFields(manager, guest, tab, page, audio))
     }
   }
-  if (bridge?.hasListedServerPopupPages()) {
-    for (const [worktreeId, rows] of result) {
-      if (!bridge.hasListedServerPopupPages(worktreeId)) {
-        continue
-      }
-      for (const popup of bridge.tabList(worktreeId).tabs) {
-        const id = popup.browserPageId
-        const webContentsId = browserPopupPageWebContentsId(id)
-        if (
-          webContentsId !== null &&
-          popup.openerBrowserPageId &&
-          bridge.isListedServerPopupPage(id)
-        ) {
-          rows.pages.set(id, {
-            popup,
-            worktreeId,
-            webContentsId,
-            navigation: bridge.getPageNavigationState(id),
-            favicon: bridge.getRemoteTabFaviconUrl(id),
-            fields: bridge.getPageRowFields(id)
-          })
-        }
-      }
-    }
-  }
   return result
 }
 
-function difference<T>(before?: Map<string, T>, after?: Map<string, T>) {
-  const delta: [string, T | null][] = []
+function difference(before?: Rows, after?: Rows): BrowserRowChanges['pages'] {
+  const delta: BrowserRowChanges['pages'] = []
   for (const [id, row] of after ?? []) {
     if (!isDeepStrictEqual(before?.get(id), row)) {
       delta.push([id, row])
@@ -97,20 +70,17 @@ function difference<T>(before?: Map<string, T>, after?: Map<string, T>) {
   return delta
 }
 
-export function installBackendBrowserRows(
-  backend: Pick<BackendSupervisor, 'callRuntimeControl'>,
-  getBridge: () => BrowserRowBridge | null
-) {
+export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'callRuntimeControl'>) {
   let hub: BrowserHub | undefined
   let connected = false
   let queued = false
+  let sending: Promise<unknown> | undefined
   let replay = true
   const dirty = new Set<string>()
   const notices = new Set<string | undefined>()
-  const presentations: ServerPagePopupPresentation[] = []
   const sent: ReturnType<typeof readRows> = new Map()
 
-  function publishProfiles(loaded: BrowserHub, profilesChanged: boolean) {
+  function publishProfiles(loaded: BrowserHub, profilesChanged?: BrowserSessionProfileChange) {
     // A deletion can finish after its backend has gone. Notify local windows at commit.
     if (profilesChanged) {
       sendToAllFullWindows('browser:session:profilesChanged')
@@ -131,7 +101,7 @@ export function installBackendBrowserRows(
     void backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes).catch(() => {})
   }
 
-  function flush() {
+  function flush(recovering: boolean) {
     queued = false
     if (!hub || !connected) {
       return
@@ -140,14 +110,13 @@ export function installBackendBrowserRows(
       pages: [],
       tabs: [],
       worktrees: [],
-      presentations: presentations.splice(0),
       notifications: [...notices]
     }
     notices.clear()
-    if (replay || dirty.size) {
-      const rows = readRows(hub, replay ? null : dirty, getBridge())
+    const rows = replay || dirty.size ? readRows(hub, replay ? null : dirty) : undefined
+    if (rows) {
       if (replay) {
-        publishProfiles(hub, false)
+        publishProfiles(hub)
         for (const id of rows.keys()) {
           dirty.add(id)
         }
@@ -164,52 +133,65 @@ export function installBackendBrowserRows(
         changes.pages.push(...pages)
         changes.tabs.push(...tabs)
         changes.worktrees.push(id)
-        if (next) {
+      }
+      dirty.clear()
+    }
+    if (!changes.worktrees.length && !changes.notifications.length) {
+      return
+    }
+    // Only one batch uses the reserved row channel. New edits coalesce until its reply.
+    const pending = backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes)
+    sending = pending
+    const settle = (accepted: boolean) => {
+      if (sending !== pending) {
+        return
+      }
+      sending = undefined
+      const changed = dirty.size || notices.size
+      for (const id of changes.worktrees) {
+        const next = rows?.get(id)
+        if (!accepted) {
+          dirty.add(id)
+        } else if (next) {
           sent.set(id, next)
         } else {
           sent.delete(id)
         }
       }
-      dirty.clear()
-    }
-    if (changes.presentations?.length || changes.worktrees.length || changes.notifications.length) {
-      void backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes).catch(() => {
-        if (changes.presentations?.length) {
-          console.warn('[browser] Could not present a browser popup')
+      if (!accepted) {
+        for (const id of changes.notifications) {
+          notices.add(id)
         }
-      })
+      }
+      // Reconcile a rejected batch once even if the last page closed silently.
+      if (changed || (!accepted && !recovering)) {
+        schedule(!changed)
+      }
     }
+    void pending.then(
+      () => settle(true),
+      () => settle(false)
+    )
   }
-  function schedule() {
-    if (connected && hub && !queued) {
+  function schedule(recovering = false) {
+    if (connected && hub && !queued && !sending) {
       queued = true
-      queueMicrotask(flush)
+      queueMicrotask(() => flush(recovering))
     }
   }
   const unsubscribe = whenBrowserHubLoaded((loaded) => {
     hub = loaded
-    loaded.browserSessionRegistry.onProfilesChanged = () => publishProfiles(loaded, true)
+    loaded.browserSessionRegistry.onProfilesChanged = (change) =>
+      publishProfiles(loaded, change ?? {})
     hub.browserManager.setWindowPageRowChangedListener((id) => {
       dirty.add(id)
       schedule()
-    })
-    hub.browserManager.setServerPagePopupPresenter((popup) => {
-      // Present in the same update as the row so the core can select it immediately.
-      if (connected) {
-        presentations.push(popup)
-        dirty.add(popup.worktreeId)
-        schedule()
-      }
     })
     notify = (id) => {
       notices.add(id)
       schedule()
     }
-    hub.browserManager.setBrowserGuestStateChangedListener((id) => {
-      dirty.add(id)
-      notices.add(id)
-      schedule()
-    })
+    hub.browserManager.setBrowserGuestStateChangedListener(notify)
     schedule()
   })
   return {
@@ -218,20 +200,20 @@ export function installBackendBrowserRows(
         return
       }
       connected = next
+      sending = undefined
       sent.clear()
       dirty.clear()
       notices.clear()
-      presentations.length = 0
       replay = true
       schedule()
     },
     dispose() {
       connected = false
+      sending = undefined
       unsubscribe()
       notify = undefined
       hub?.browserManager.setWindowPageRowChangedListener(null)
       hub?.browserManager.setBrowserGuestStateChangedListener(null)
-      hub?.browserManager.setServerPagePopupPresenter(null)
       if (hub) {
         hub.browserSessionRegistry.onProfilesChanged = null
       }

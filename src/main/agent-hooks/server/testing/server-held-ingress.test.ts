@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hook-server'
-import { buildBody, postHookEvent } from './server.test-fixtures'
+import { retireRestoredStatusesWithDeadTerminals } from '../../observations/restored-status-dead-terminal-sweep'
+import { buildBody, PANE, postHookEvent } from './server.test-fixtures'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -60,5 +61,35 @@ describe('a hook server started with its ingress held', () => {
     server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
     expect(server.getStatusSnapshot()).toMatchObject([{ paneKey: saved[0].paneKey }])
+  })
+
+  it('keeps work replayed from the spool as reported, until its terminal proves lost with the old host', async () => {
+    const userDataPath = join(root, 'orca')
+    await server.start({ env: 'production', userDataPath })
+    expect((await postHookEvent(server, WORKING)).status).toBe(204)
+    server.stop()
+
+    const spool = join(userDataPath, 'agent-hooks', 'spool')
+    mkdirSync(spool, { recursive: true })
+    const tool = buildBody({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: {} })
+    // ast-grep-ignore: test-no-wall-clock -- the spool drops records older than a week by the real clock
+    const record = { ...tool, source: 'claude', receivedAt: Date.now() }
+    writeFileSync(join(spool, 'pane-1.jsonl'), `${JSON.stringify(record)}\n`)
+
+    server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath, holdIngress: true })
+    await server.openHeldIngress()
+    expect(server.getStatusSnapshot()).toMatchObject([{ paneKey: PANE, state: 'working' }])
+    expect(server.getStatusSnapshot()[0].restoredUnconfirmed).toBeUndefined()
+
+    const retired = await retireRestoredStatusesWithDeadTerminals({
+      server,
+      probePtyLiveness: async () => false,
+      isLocalExecutionHost: () => true,
+      getBoundPtyIdForPaneKey: () => undefined,
+      getPersistedPtyIdForPaneKey: () => 'pty-lost-with-old-host'
+    })
+    expect(retired).toBe(1)
+    expect(server.getStatusSnapshot().filter((row) => row.state !== 'done')).toEqual([])
   })
 })

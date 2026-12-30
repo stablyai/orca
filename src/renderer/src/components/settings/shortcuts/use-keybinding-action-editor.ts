@@ -22,6 +22,7 @@ import type {
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
+import { getUnavailableKeybindingActionIds } from '#shared/keybindings/keybinding-feature-gates'
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -59,6 +60,7 @@ export function useKeybindingActionEditor() {
   const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
     isWorkspaceBoardAvailable(settings)
   )
+  const unavailableActionIds = useAppStoreKey('settings', getUnavailableKeybindingActionIds)
   const disabledTuiAgents = useAppStoreKey(
     'settings',
     (settings) => settings?.disabledTuiAgents ?? EMPTY_DISABLED_TUI_AGENTS
@@ -85,7 +87,8 @@ export function useKeybindingActionEditor() {
           macCapturedDigitChords,
           missionControlConflictMessage,
           floatingWorkspaceShortcutsActive,
-          workspaceBoardAvailable
+          workspaceBoardAvailable,
+          unavailableActionIds
         },
         t
       ),
@@ -93,6 +96,7 @@ export function useKeybindingActionEditor() {
       disabledTuiAgents,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
+      unavailableActionIds,
       keybindings,
       macCapturedDigitChords,
       missionControlConflictMessage,
@@ -164,9 +168,12 @@ export function useKeybindingActionEditor() {
       ),
       {
         ignoredActionIds: ignoredConflictActionIds,
-        includeMainProcessInterception: true
+        includeMainProcessInterception: true,
+        includeWorkspaceCapture: true
       }
-    ).find((conflict) => keybindingConflictBlocksSave(conflict, actionId, platform, keybindings))
+    ).find((conflict) =>
+      keybindingConflictBlocksSave(conflict, actionId, platform, keybindings, unavailableActionIds)
+    )
     if (blockingConflict) {
       const labels = blockingConflict.actionIds
         .filter((id) => id !== actionId)

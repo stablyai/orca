@@ -13,7 +13,7 @@ import {
   botPersonPick,
   sameBotPersonPick,
   type BotChatPersonPick
-} from '../../../../../shared/bots/chats/bot-chat-people'
+} from '#shared/bots/chats/bot-chat-people'
 import {
   BotPersonPickItems,
   botPersonPickName,

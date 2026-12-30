@@ -15,9 +15,10 @@ import { WslMovedChatRow } from './WslMovedChatRow'
 import { selectStableWslMovedTabs } from './wsl-moved-section-tabs'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -118,7 +119,7 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
           aria-hidden="true"
         />
       </button>
-      <div id={listId} hidden={collapsed}>
+      <Collapse open={!collapsed} keepMounted id={listId}>
         {groups.map(({ project, workspaces, canHide }) => (
           <div key={`${project.kind}:${project.id}`} data-testid="wsl-moved-project">
             <div className="flex h-7 min-w-0 items-center gap-1 px-1">
@@ -165,7 +166,7 @@ const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSecti
             </ul>
           </div>
         ))}
-      </div>
+      </Collapse>
     </section>
   )
 })

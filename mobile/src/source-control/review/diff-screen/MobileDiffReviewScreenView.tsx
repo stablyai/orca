@@ -3,6 +3,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
+import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
 import {
   useMobilePrCommentActions,
@@ -67,6 +68,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
   const partialBranchError =
     controller.filter === 'all' && item && controller.screenState.kind === 'ready'
       ? controller.screenState.branchError
+      : undefined
+  // Files listed from an earlier read stay up, so Git's message shows here as in Changes.
+  const staleReadError =
+    controller.filter !== 'branch' && item && controller.screenState.kind === 'ready'
+      ? mobileStatusReadError(controller.screenState.status)
       : undefined
   const github = controller.github
   const threadCommentActions = useMobilePrCommentActions({
@@ -168,6 +174,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
             {controller.actionError ? (
               <View style={styles.actionError}>
                 <Text style={styles.actionErrorText}>{controller.actionError}</Text>
+              </View>
+            ) : null}
+            {staleReadError ? (
+              <View style={styles.actionError}>
+                <Text style={styles.actionErrorText}>{staleReadError}</Text>
               </View>
             ) : null}
             {partialBranchError ? (

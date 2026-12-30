@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
-import { agentChatPermissionModes } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { newChatPermissionModeForSettings } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { newChatPermissionModeForSettings } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   chatPermissionHostVerdict,
   hostSettingsApplyChatPermissionModes,
   legacyHostChatPermissionMode,
   type ChatPermissionHostVerdict
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-host-support'
-import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/options/permissions/agent-session-permission-modes-capability'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-launch/permissions/agent-chat-permission-host-support'
+import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '#shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -75,7 +75,7 @@ export async function readStructuredChatHostPermissionVerdict(
   }
   let settings: unknown
   try {
-    const result = await callRuntimeRpc<{ settings?: unknown }>(target, 'settings.get', undefined, {
+    const result = await callRuntimeRpc(target, 'settings.get', undefined, {
       timeoutMs: HOST_PERMISSION_READ_TIMEOUT_MS
     })
     settings = result.settings

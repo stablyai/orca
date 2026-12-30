@@ -1,15 +1,15 @@
-import { parseAgentSessionOperationTimestamp } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   agentSessionLedgerRefusal,
   refuseUnlessWriterAdmitted
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+} from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   agentSessionRefusalFromReference,
   isAgentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
-import type { AgentSessionOperationOutcome } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import type { AgentSessionMutationResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionOperationOutcome } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import type { AgentSessionMutationResult } from '#shared/agent-session/agent-session-wire'
 import {
   commandReceiptScope,
   type CommandReceipt

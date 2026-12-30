@@ -68,6 +68,7 @@ export function TerminalWindowsShellSection({
         <SettingsRow
           className="flex-col items-stretch @lg:flex-row @lg:items-center"
           label={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
+          setting="terminalWindowsShell"
           description={t(
             'auto.components.settings.TerminalPane.09bf02de9a',
             'Applies to new terminal panes.'

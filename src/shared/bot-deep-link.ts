@@ -22,6 +22,9 @@ export { parseConnectorLinkUrl, type ConnectorLinkDeepLink, type ConnectorLinkSo
 /** `orca://bot/access-request?t=<token>`, the owner's "Review in Orca" on a request for access to a bot. */
 export type BotAccessRequestDeepLink = { token: string }
 
+/** `orca://<slack|teams>/connect?p=<sealed>`, "Link Orca account" there: whom it was made for, which only the cloud reads. */
+export type AccountLinkDeepLink = { source: 'slack' | 'teams'; pressed: string }
+
 /** A pulled bot link: main focused its terminal, the renderer opens its chat, or it is gone. */
 export type BotDeepLinkOutcome =
   | { kind: 'chat'; workspaceId: string; sessionId: string; itemId?: string }
@@ -30,6 +33,7 @@ export type BotDeepLinkOutcome =
   | { kind: 'missing' }
   | ({ kind: 'connector-link' } & ConnectorLinkDeepLink)
   | ({ kind: 'access-request' } & BotAccessRequestDeepLink)
+  | ({ kind: 'account-link' } & AccountLinkDeepLink)
   | { kind: 'bot-share'; shareId: string }
   | { kind: 'bot-item'; botId: string; botItem: number }
 
@@ -133,4 +137,23 @@ export function parseBotAccessRequestDeepLink(value: string): BotAccessRequestDe
 
 export function formatBotAccessRequestDeepLink({ token }: BotAccessRequestDeepLink): string {
   return `orca://bot/${ACCESS_REQUEST_PATH}?t=${encodeURIComponent(token)}`
+}
+
+const PRESSED_PATTERN = /^[A-Za-z0-9_-]{1,1024}$/
+
+export function parseAccountLinkDeepLink(value: string): AccountLinkDeepLink | null {
+  const url = URL.parse(value.trim())
+  const source = url?.host
+  const pressed = url?.searchParams.get('p')
+  return url?.protocol === 'orca:' &&
+    (source === 'slack' || source === 'teams') &&
+    /^\/connect\/?$/.test(url.pathname) &&
+    pressed &&
+    PRESSED_PATTERN.test(pressed)
+    ? { source, pressed }
+    : null
+}
+
+export function formatAccountLinkDeepLink({ source, pressed }: AccountLinkDeepLink): string {
+  return `orca://${source}/connect?p=${pressed}`
 }

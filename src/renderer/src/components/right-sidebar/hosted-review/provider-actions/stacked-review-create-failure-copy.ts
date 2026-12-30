@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   STACKED_REVIEW_FAILURE_COPY as EN,
   type StackedReviewFailureReason
-} from '../../../../../../shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
+} from '#shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
 
 // undefined = the branch name the sentence needs is missing; callers fall back to `error`.
 export function stackedFailureMessage(
