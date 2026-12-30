@@ -10,6 +10,7 @@ const BOT_TEMP_CLEANUP_INTERVAL_MS = 6 * 60 * 60_000
 
 type BotTempCleanupSchedulerDeps = {
   listBots: () => readonly Bot[]
+  getBot?: (botId: string) => Bot | undefined
   botsEnabled: () => boolean
   homeDirOf: (bot: Bot) => string
   tempDirOf: (botId: string) => string
@@ -101,6 +102,13 @@ export class BotTempCleanupScheduler {
     }
   }
 
+  private resolveCurrentBot(botId: string): Bot | undefined {
+    if (this.deps.getBot) {
+      return this.deps.getBot(botId)
+    }
+    return this.deps.listBots().find((bot) => bot.id === botId)
+  }
+
   private async executeSweep(isStopped: () => boolean): Promise<BotTempCleanupSweepSummary> {
     const summary: BotTempCleanupSweepSummary = {
       botsSwept: 0,
@@ -111,20 +119,29 @@ export class BotTempCleanupScheduler {
     if (!this.deps.botsEnabled()) {
       return summary
     }
-    const candidates = this.deps
+    const candidateIds = this.deps
       .listBots()
       .filter((bot) => typeof bot.tempRetentionDays === 'number' && bot.tempRetentionDays >= 1)
-    for (const bot of candidates) {
-      if (isStopped()) {
+      .map((bot) => bot.id)
+    for (const botId of candidateIds) {
+      if (isStopped() || !this.deps.botsEnabled()) {
         break
+      }
+      const currentBot = this.resolveCurrentBot(botId)
+      if (
+        !currentBot ||
+        typeof currentBot.tempRetentionDays !== 'number' ||
+        currentBot.tempRetentionDays < 1
+      ) {
+        continue
       }
       try {
         const result = await runBotTempCleanup({
-          botId: bot.id,
-          homeDir: this.deps.homeDirOf(bot),
-          tempDir: this.deps.tempDirOf(bot.id),
-          retentionDays: bot.tempRetentionDays,
-          pinnedHomeFiles: bot.pinnedHomeFiles,
+          botId: currentBot.id,
+          homeDir: this.deps.homeDirOf(currentBot),
+          tempDir: this.deps.tempDirOf(currentBot.id),
+          retentionDays: currentBot.tempRetentionDays,
+          pinnedHomeFiles: currentBot.pinnedHomeFiles,
           dryRun: false,
           moveHomeClutter: false,
           cleanExpiredTemp: true,
@@ -135,7 +152,7 @@ export class BotTempCleanupScheduler {
         summary.skippedEntries += result.skipped.length
       } catch (error) {
         summary.failedBots += 1
-        this.deps.onBotError?.(bot.id, error)
+        this.deps.onBotError?.(botId, error)
       }
     }
     return summary

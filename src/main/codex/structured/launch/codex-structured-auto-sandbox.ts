@@ -24,7 +24,7 @@ const requirements = lazyZodSchema(() =>
 /** Only the legacy path with observable inputs is projected; managed/backend compilation stays Codex's. */
 export async function readCodexAutoSandbox(
   connection: Pick<CodexAppServerConnection, 'request'>,
-  input: { cwd: string; visualsFolder?: string },
+  input: { cwd: string; visualsFolder?: string; botTempFolder?: string },
   platform: NodeJS.Platform = process.platform
 ): Promise<CodexSandboxPolicy | undefined> {
   // Windows backend availability and managed selection are not exposed by config/read.
@@ -48,7 +48,8 @@ export async function readCodexAutoSandbox(
       writableRoots: [
         ...new Set([
           ...(workspace?.writable_roots ?? []),
-          ...(input.visualsFolder ? [input.visualsFolder] : [])
+          ...(input.visualsFolder ? [input.visualsFolder] : []),
+          ...(input.botTempFolder ? [input.botTempFolder] : [])
         ])
       ],
       networkAccess: workspace?.network_access ?? false,

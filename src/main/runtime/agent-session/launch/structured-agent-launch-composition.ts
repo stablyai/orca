@@ -71,6 +71,8 @@ export type StructuredAgentLaunchSources = {
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** A bot's own skill folders (skills/<name> in its home), for an agent to load directly; absent: none. */
   resolveOwnSkills?: (record: AgentSessionRecord) => Promise<readonly string[]>
+  /** A bot's dedicated temporary folder granted write access in sandboxed modes; absent or null: none. */
+  resolveBotTempFolder?: (record: AgentSessionRecord) => Promise<string | null>
   /** The agent loaded fewer linked skills than its instructions said; this section replaces it. */
   reportLinkedSkills?: (sessionId: string, linkedSkills: string | null) => void
 }
@@ -91,6 +93,8 @@ export type StructuredAgentLaunchBasis = Pick<
   environment(): Promise<Record<string, string>>
   /** Null when the chat gets no visuals. */
   visuals(): Promise<visuals.NativeChatVisualsLaunch | null>
+  /** The bot's dedicated temporary folder granted write access; null for non-bot or read-only sessions. */
+  botTempFolder?: () => Promise<string | null>
   /** Null when there are none. A resumed conversation keeps the ones it started with, in both agents. */
   instructions(linkedSkills?: string | null): Promise<string | null>
   /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session.
@@ -204,6 +208,10 @@ async function composedPart<L>(
     // A read-only session gets no visuals folder, which is a place it could write.
     visuals: once(async () =>
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
+    ),
+    // A read-only session gets no bot temp folder, which is a place it could write.
+    botTempFolder: once(async () =>
+      readOnly ? null : ((await sources.resolveBotTempFolder?.(record)) ?? null)
     ),
     // A launch asks once; the section is the first call's.
     instructions: (() => {
@@ -361,6 +369,9 @@ export function structuredAgentLaunchSources(
       ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
       : {}),
     ...(deps.resolveSessionOwnSkills ? { resolveOwnSkills: deps.resolveSessionOwnSkills } : {}),
+    ...(deps.resolveSessionBotTempFolder
+      ? { resolveBotTempFolder: deps.resolveSessionBotTempFolder }
+      : {}),
     ...(deps.reportSessionLinkedSkills
       ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
       : {}),

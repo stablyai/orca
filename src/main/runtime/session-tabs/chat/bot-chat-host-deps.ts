@@ -33,6 +33,20 @@ export function botChatHostDeps(
     ...wired,
     suggestFromLook: (sessionId: string, input: SuggestInput) =>
       suggestFromLook(bots.lookAround, sessionId, input),
+    resolveSessionBotTempFolder: async (record: AgentSessionRecord) => {
+      if (wired.readOnlySession(record.sessionId)) {
+        return null
+      }
+      if (wired.isBotHome(record.location.workspaceId)) {
+        return wired.resolveSessionBotTempFolder(record)
+      }
+      const ownerBotId =
+        bots.botOfWorkspace(record.location.workspaceId) ??
+        bots.botChatTreeIndex?.botOfSession(record.sessionId) ??
+        null
+      const tempRoot = ownerBotId ? tryBotTempRoot() : null
+      return ownerBotId && tempRoot ? ensureBotTempFolder(ownerBotId, tempRoot) : null
+    },
     resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
       if (wired.isBotHome(record.location.workspaceId) || wired.readOnlySession(record.sessionId)) {
         return wired.resolveSessionEnv(record, launch)
