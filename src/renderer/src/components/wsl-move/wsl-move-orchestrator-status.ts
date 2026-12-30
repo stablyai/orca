@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
+import { wslMoveMovedNothing, wslMoveNotFoundText } from './WslMoveNotFoundLine'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
 import {
   showWslAutoMoveNotices,
@@ -84,7 +85,12 @@ function announce(
     if (wslMoveVisibleNotice(record)) {
       continue
     }
-    if (record.state.kind === 'done') {
+    if (wslMoveMovedNothing(record)) {
+      const message = wslMoveNotFoundText(translate, record)
+      if (message) {
+        toast(message)
+      }
+    } else if (record.state.kind === 'done') {
       toast.success(
         translate('wslMove.orchestrator.doneToast', 'Projects moved to the {{distro}} host', {
           distro: record.distro

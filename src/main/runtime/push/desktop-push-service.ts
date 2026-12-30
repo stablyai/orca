@@ -146,6 +146,20 @@ export class DesktopPushService {
     const result = await runKeyedSerializedOperation(this.deviceOperations, input.deviceId, () =>
       this.registerAfterCleanup(input)
     )
+    if (!result.registered && result.reason === 'gateway_unreachable') {
+      const now = Date.now()
+      const digest = mobilePushTokenDigest(input)
+      // Re-pairing can leave another live row for this phone. Older rows may lack a digest.
+      const hasActivePushRoute = this.registry
+        .listDevices()
+        .some(
+          ({ deviceId, pushRegistration: route }) =>
+            route &&
+            route.expiresAt > now &&
+            (deviceId === input.deviceId || !route.tokenDigest || route.tokenDigest === digest)
+        )
+      return { ...result, hasActivePushRoute }
+    }
     if (result.registered) {
       await this.cleanLinkedAnchor(
         input.deviceId,

@@ -80,7 +80,8 @@ export function buildShortcutDefinitionCatalog(
       // Plugin defaults can conflict with the static registry before any user customization.
       relevantActionIds: pluginDefinitions.map((definition) => definition.id),
       // Warn when main intercepts a custom chord before the renderer receives it.
-      includeMainProcessInterception: true
+      includeMainProcessInterception: true,
+      includeWorkspaceCapture: true
     }
   )
   for (const conflict of conflicts) {
