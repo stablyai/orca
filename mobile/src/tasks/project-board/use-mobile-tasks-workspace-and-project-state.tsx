@@ -18,7 +18,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [linearCommentDraft, setLinearCommentDraft] = useTaskCommentDraft(
     model.actionItem?.provider === 'linear' ? model.actionItem : null
   )
-  const [linearSubIssueTitle, setLinearSubIssueTitle] = useState('')
   const [taskStateHydrated, setTaskStateHydrated] = useState(false)
   const [runtimeTaskSettings, setRuntimeTaskSettings] = useState<RuntimeTaskSettings>({})
   const [trustedOrcaHooks, setTrustedOrcaHooks] = useState<PersistedTrustedOrcaHooks>({})
@@ -37,8 +36,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setLinearStatesError,
     linearCommentDraft,
     setLinearCommentDraft,
-    linearSubIssueTitle,
-    setLinearSubIssueTitle,
     taskStateHydrated,
     setTaskStateHydrated,
     runtimeTaskSettings,

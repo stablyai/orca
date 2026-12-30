@@ -1,7 +1,7 @@
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { readOpenCodeDatabase } from '../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
-import { columnExists, tableExists } from '../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../sqlite/sqlite-schema-probes'
 import {
   parseOpenCodePromptFailure,
   type OpenCodePromptFailureQuery,

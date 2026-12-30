@@ -12,6 +12,53 @@ export type BrowserImportCategory = 'passwords' | 'cookies' | 'history' | 'exten
 
 export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
 
+export type BrowserImportProfile = {
+  name: string
+  directory: string
+  account?: string
+  /** Local desktop discovery reports which files are present per profile. */
+  available?: BrowserDataImportSelection
+}
+
+/** The selected path is for display. Only the opaque ID can be used to import. */
+export type BrowserImportFolderProfile = {
+  id: string
+  name: string
+  directoryLabel: string
+  format: 'chromium' | 'firefox' | 'safari'
+}
+
+export type BrowserImportFolderChoice =
+  | {
+      status: 'selected'
+      path: string
+      browserLabel: string
+      profiles: BrowserImportFolderProfile[]
+    }
+  | { status: 'canceled' | 'unrecognized' | 'unreadable' | 'too-many' | 'invalid-path' | 'address' }
+
+export type BrowserImportExtension = { id: string; name: string }
+
+export type BrowserImportPreview = {
+  passwordCount?: number
+  siteCount?: number
+  historyCount?: number
+  extensions?: BrowserImportExtension[]
+}
+
+export type BrowserImportFolderPreview = {
+  historyCount: number
+  extensions: BrowserImportExtension[]
+  issue?:
+    | 'empty'
+    | 'locked'
+    | 'unreadable'
+    | 'expired'
+    | 'extensions-off'
+    | 'too-many-extensions'
+    | 'history-too-large'
+}
+
 export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'
 
 export type BrowserCookiesImportCategoryResult = {
@@ -74,6 +121,8 @@ export type BrowserDataImportRequest = {
   browserFamily: string
   browserProfile?: string
   categories: BrowserDataImportSelection
+  runId?: string
+  extensionIds?: string[]
   sshTargetId?: string
   /** Registrable domains to import cookies for; omitted imports every site. */
   sites?: string[]

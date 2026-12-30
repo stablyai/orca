@@ -53,6 +53,7 @@ export function useBotPanelAutomations(
         <BotAutomationEditor
           key={automationId}
           client={props.client}
+          hostKey={props.hostKey}
           automationId={automationId}
           bots={hostBots?.bots ?? [bot]}
           threadReplies={hostBots?.threadReplies ?? false}
