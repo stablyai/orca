@@ -7,8 +7,7 @@ import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useRailPageRoot } from '@/components/rail-page/RailPage'
-import { useIsNarrowerThan } from '@/components/rail-page/use-is-narrower-than'
+import { isLabelCutOff } from './is-label-cut-off'
 import {
   Command,
   CommandInput,
@@ -24,9 +23,8 @@ export function TaskPageJiraFavouriteFilters({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const noRailPage = useRef<HTMLElement>(null)
-  // The label below hides at the same 60rem; an active favourite's name can also be cut short.
-  const iconOnly = useIsNarrowerThan(useRailPageRoot() ?? noRailPage, 960)
+  const labelRef = useRef<HTMLSpanElement>(null)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const { jiraSavedFiltersLoading, jiraSavedFiltersPending, jiraSavedFiltersReady } =
     groups.jiraSavedFilterState
   const {
@@ -63,7 +61,10 @@ export function TaskPageJiraFavouriteFilters({
         }
       }}
     >
-      <Tooltip>
+      <Tooltip
+        open={tooltipOpen}
+        onOpenChange={(next) => setTooltipOpen(next && isLabelCutOff(labelRef.current))}
+      >
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <Button
@@ -80,6 +81,7 @@ export function TaskPageJiraFavouriteFilters({
             >
               <Star className={active ? 'fill-current' : undefined} />
               <span
+                ref={labelRef}
                 className={cn(
                   'truncate @max-[48rem]/rail-page:hidden',
                   !active && '@max-[60rem]/rail-page:hidden'
@@ -90,11 +92,9 @@ export function TaskPageJiraFavouriteFilters({
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        {active || iconOnly ? (
-          <TooltipContent sideOffset={4}>
-            {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
-          </TooltipContent>
-        ) : null}
+        <TooltipContent sideOffset={4}>
+          {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
+        </TooltipContent>
       </Tooltip>
       <PopoverContent
         aria-label={t('jira.favourites.label', 'Jira favourites')}
