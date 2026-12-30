@@ -1,3 +1,4 @@
+import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-install'
 import type { ClaudeAccountOverrideNotice } from '../startup/claude-account-override-notice'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
@@ -40,6 +41,8 @@ export type ClaudeJournalTranslatorDeps = {
   model?: () => string | undefined
   /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
   externalAuth?: () => boolean
+  /** Whose Claude Code the running process is; absent for an imported transcript. */
+  cliOwner?: () => AgentCliOwner
   goalBackgroundWork?: () => ClaudeGoalBackgroundWork
   /** The agent was handed to the terminal host at quit: its open tasks aren't settled. */
   handedOff?: () => boolean

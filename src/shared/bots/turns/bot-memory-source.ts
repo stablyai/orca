@@ -4,7 +4,7 @@ import type { AgentJournalCursor } from '../../agent-session/journal/agent-sessi
 import type { AgentJournalItemBody } from '../../agent-session/journal/agent-session-journal-types'
 import { isOwnerSourcedBotItemMail } from '../items/bot-item-owner'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
-import { CONNECTOR_SOURCE_NAMES } from '../../connectors/external-conversation-link'
+import { connectorSourceName } from '../../connectors/external-conversation-link'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** After a sequence, or after a saved position while the chat is still in its epoch. */
@@ -57,7 +57,7 @@ function shown(raw: string): string {
 const shownUrl = (url: string): string => url.slice(0, MAX_URL_LENGTH + 1)
 
 function askerSource(asker: ConnectorMessageAsker): OutsideSource {
-  const app = CONNECTOR_SOURCE_NAMES[asker.source]
+  const app = connectorSourceName(asker)
   // A Slack channel id reads as noise; the link names the place.
   const place = asker.source === 'slack' ? app : `${app} ${asker.place.id}`
   return { place, person: asker.name ?? asker.userId, ...(asker.url ? { url: asker.url } : {}) }

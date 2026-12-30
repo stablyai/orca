@@ -158,7 +158,12 @@ export async function prepareAcpMessageOptions(
           continue
         }
         await modelCommand(value)
-      } else if (write && session.options.adoptSatisfiedWrite(key, value, write)) {
+      } else if (
+        write &&
+        // A pick of the answering model must notify the chat even if no agent write is needed.
+        !(key === 'model' && session.options.answering) &&
+        session.options.adoptSatisfiedWrite(key, value, write)
+      ) {
         continue
       } else {
         await setOption(key, value).catch((error: unknown) =>
