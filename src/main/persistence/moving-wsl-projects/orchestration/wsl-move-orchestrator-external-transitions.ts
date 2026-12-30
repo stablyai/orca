@@ -28,6 +28,7 @@ import {
   withWslMoveNotice,
   wslMoveNeedsAttention
 } from './wsl-move-orchestrator-notice'
+import { withoutWslMoveFailedTries } from './wsl-move-orchestrator-failing'
 import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 import {
   wslMoveOrchestratorAnsweredState,
@@ -169,6 +170,31 @@ export function applyWslMoveMenuMove(
   }
   const answer = wslMoveOrchestratorAnswerOf(record) ?? { choice: 'not-asked' as const }
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { answer })
+}
+
+/** What the user's own finished move took. `all`: nothing is left that a move could take. */
+export type WslMoveUsersFinished = { migrationId: string; all: boolean }
+
+/** Orca's own failures end with it: the next launch would read them as a move that still fails. */
+export function withWslMoveOwnFailuresOver(
+  record: WslMoveOrchestratorRecord,
+  { migrationId, all }: WslMoveUsersFinished,
+  now: number
+): WslMoveOrchestratorRecord {
+  const { state } = record
+  const counted = withoutWslMoveFailedTries(record, now, all ? 'move' : 'part')
+  const stopped =
+    state.kind === 'backoff' ||
+    state.kind === 'deferred' ||
+    (state.kind === 'parked' &&
+      state.reason !== 'removal-pending' &&
+      state.reason !== 'finish-pending')
+  return all && stopped
+    ? withWslMoveOrchestratorState(counted, { kind: 'done', migrationId }, now, {
+        attempts: 0,
+        oneMoreTryUsed: undefined
+      })
+    : counted
 }
 
 /** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */

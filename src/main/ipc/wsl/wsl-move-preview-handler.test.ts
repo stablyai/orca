@@ -1,7 +1,12 @@
-import { expect, it, type Mock, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, type Mock, vi } from 'vitest'
 import type { WslMovePreview } from '#shared/wsl-move/wsl-move-driver-types'
 import type * as PreviewDriver from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
+import type * as Driver from '../../persistence/moving-wsl-projects/wsl-move-driver'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type * as OrchestratorStart from './wsl-move-orchestrator-start'
 
 type State = {
@@ -41,6 +46,10 @@ vi.mock(
     }
   }
 )
+vi.mock('../../persistence/moving-wsl-projects/wsl-move-driver', async (importOriginal) => ({
+  ...(await importOriginal<typeof Driver>()),
+  moveProjectsToWslHost: async () => finished
+}))
 vi.mock('./wsl-move-orchestrator-start', async (importOriginal) => ({
   ...(await importOriginal<typeof OrchestratorStart>()),
   currentWslMoveOrchestrator: () => state.orchestrator
@@ -49,10 +58,41 @@ vi.mock('../../telemetry/client', () => ({ track: state.track }))
 
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
+import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
+import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
+import {
+  loadWslHostSetupFailures,
+  wslBridgeHoldReasons
+} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+import { holdOnlineForStoppedMoves, noteSavedStoppedMoves } from './wsl-move-stopped-hold-online'
 import {
   fakePorts,
+  moved as finished,
   ready
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support'
+
+const repo = (id: string) => ({
+  id,
+  path: `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`,
+  displayName: id,
+  badgeColor: '#000',
+  addedAt: 0
+})
+const readCatalog = () => ({
+  repos: [repo('r1'), repo('r2')],
+  folderWorkspaces: [],
+  projectGroups: []
+})
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the driver is replaced, so only these are used.
+const catalogOnly = () => ({ readCatalog, now: () => new Date(0) }) as unknown as WslMoveDriverDeps
+
+let userData: string
+beforeEach(() => {
+  userData = mkdtempSync(join(tmpdir(), 'orca-move-handlers-'))
+})
+afterEach(() => rmSync(userData, { recursive: true, force: true }))
 
 it("reports a failed preview in the dialog as the user's", async () => {
   const driverDeps = (): never => {
@@ -85,23 +125,10 @@ it('counts failed tries from zero only after a check of everything left', async 
   const orchestrator = new WslMoveOrchestrator(ports)
   state.orchestrator = orchestrator
   await orchestrator.trigger('Ubuntu', 'connect')
-  const repo = (id: string) => ({
-    id,
-    path: `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`,
-    displayName: id,
-    badgeColor: '#000',
-    addedAt: 0
-  })
-  const readCatalog = () => ({
-    repos: [repo('r1'), repo('r2')],
-    folderWorkspaces: [],
-    projectGroups: []
-  })
   registerWslMoveHandlers(
     () => '/nowhere',
     () => true,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the driver is replaced, so only the catalog is read.
-    () => ({ readCatalog }) as unknown as WslMoveDriverDeps
+    catalogOnly
   )
   const triesAfter = async (preview: WslMovePreview, repoIds?: string[]) => {
     state.preview = preview
@@ -115,4 +142,53 @@ it('counts failed tries from zero only after a check of everything left', async 
   ).toBe(1)
   expect(await triesAfter(ready('Ubuntu'), ['r1', 'r2'])).toBe(0)
   orchestrator.dispose()
+})
+
+const DAY = 24 * 60 * 60_000
+
+// Kept, the next launch would bring the bridge back for projects a move now takes.
+it.each<[string, string[], Partial<WslMoveOrchestratorRecord>, string[]]>([
+  ['all projects, after failed starts', ['r1', 'r2'], {}, []],
+  [
+    'all projects, after Orca gave up',
+    ['r1', 'r2'],
+    { state: { kind: 'parked', reason: 'attempts-exhausted' }, failing: undefined },
+    []
+  ],
+  ['one of two projects', ['r1'], {}, ['keeps_failing']]
+])('a finished move of %s, then a new launch', async (_name, repoIds, saved, reasons) => {
+  const store = createWslMoveOrchestratorStore(userData)
+  const record: WslMoveOrchestratorRecord = {
+    distro: 'Ubuntu',
+    state: { kind: 'backoff', nextAttemptAt: DAY * 9, reason: 'x', retries: 4 },
+    attempts: 0,
+    appVersion: '1.0.0',
+    updatedAt: 0,
+    failing: { tries: 4, since: 0, last: DAY },
+    ...saved
+  }
+  store.save(new Map([['local-wsl:ubuntu', record]]))
+  let here = ['r1', 'r2']
+  const launch = async () => {
+    loadWslHostSetupFailures(userData, () => here.map((id) => repo(id).path))
+    await noteSavedStoppedMoves(userData)
+    return await wslBridgeHoldReasons()
+  }
+  expect(await launch()).toHaveLength(1)
+  const held = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  const orchestrator = new WslMoveOrchestrator(fakePorts({ ...held, now: () => DAY * 2 }))
+  state.orchestrator = orchestrator
+  registerWslMoveHandlers(
+    () => userData,
+    () => true,
+    catalogOnly
+  )
+  seedWslMoveCutover(userData, wslMoveCutoverFixture('m1', 'retained', {}, { repoIds }))
+  here = here.filter((id) => !repoIds.includes(id))
+  const request = { distro: 'Ubuntu', repoIds, folderWorkspaceIds: [] }
+  await state.handlers.get('wslMove:start')?.({ sender: { id: 1 } }, request)
+  orchestrator.dispose()
+  await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toEqual(reasons))
+  here.push('new')
+  await vi.waitFor(async () => expect(await launch()).toEqual(reasons))
 })

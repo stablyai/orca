@@ -46,6 +46,8 @@ import {
   applyWslMoveReleasedByUser,
   applyWslMoveUserAction,
   applyWslMoveMenuMove,
+  withWslMoveOwnFailuresOver,
+  type WslMoveUsersFinished,
   settleWslMoveOrchestratorRecord
 } from './orchestration/wsl-move-orchestrator-external-transitions'
 import { WslMoveOrchestratorSidecar } from './orchestration/wsl-move-orchestrator-sidecar'
@@ -376,8 +378,13 @@ export class WslMoveOrchestrator {
   }
 
   /** The user's own move from a project's menu ended: a parked choice no longer hides the replaced-distro check. */
-  userMoveEnded(distro: string, result: 'moved' | 'distro-replaced'): void {
-    this.choose(distro, (record) => applyWslMoveMenuMove(record, this.ports.now(), result))
+  userMoveEnded(distro: string, result: WslMoveUsersFinished | 'distro-replaced'): void {
+    this.choose(distro, (record) => {
+      const now = this.ports.now()
+      return result === 'distro-replaced'
+        ? applyWslMoveMenuMove(record, now, result)
+        : withWslMoveOwnFailuresOver(applyWslMoveMenuMove(record, now), result, now)
+    })
   }
 
   /** After any move, the user's own too: the notice names them until dismissed. */
