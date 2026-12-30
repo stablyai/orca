@@ -2,7 +2,7 @@ import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
 import { usesLegacyE2EE } from './device-sighting'
 
 export type PairedDevicesChange = {
-  /** True when only paired mobile display names changed; skips browser-row and relay-roster rebuilds. */
+  /** Only names or a link's first use changed; skips browser-row and relay-roster rebuilds. */
   labelOnly: boolean
 }
 
@@ -57,7 +57,7 @@ function pairedDevicesStructuralKeyOf(devices: readonly DeviceEntry[]): string {
 function pairedDevicesLabelsKeyOf(devices: readonly DeviceEntry[]): string {
   return JSON.stringify(
     devices
-      .filter((device) => isPairedMobileDevice(device))
+      .filter((device) => device.lastSeenAt > 0)
       .map((device) => [device.deviceId, device.name])
   )
 }

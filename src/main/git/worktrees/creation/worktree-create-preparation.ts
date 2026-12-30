@@ -172,18 +172,31 @@ export class PreparedWorktreeFinalizationPendingError extends Error {
   }
 }
 
-export async function finalizePreparedWorktree(
-  repoPath: string,
-  preparedPath: string,
-  worktreePath: string,
-  branch: string,
-  baseBranch: string,
-  refreshLocalBaseRef = false,
-  options: AddWorktreeOptions = {},
-  expectedLockReason: string,
-  operation?: WorktreePreparationOperation,
+type FinalizePreparedWorktreeArgs = {
+  repoPath: string
+  preparedPath: string
+  worktreePath: string
+  branch: string
+  baseBranch: string
+  refreshLocalBaseRef?: boolean
+  options?: AddWorktreeOptions
+  expectedLockReason: string
+  operation?: WorktreePreparationOperation
   knownLockPath?: string
-): Promise<FinalizedPreparedWorktree> {
+}
+
+export async function finalizePreparedWorktree({
+  repoPath,
+  preparedPath,
+  worktreePath,
+  branch,
+  baseBranch,
+  refreshLocalBaseRef = false,
+  options = {},
+  expectedLockReason,
+  operation,
+  knownLockPath
+}: FinalizePreparedWorktreeArgs): Promise<FinalizedPreparedWorktree> {
   const owner = operation ?? new WorktreePreparationOperation(options)
   let pendingTarget = false
   const captured: { lockPath?: string; targetWriter: boolean } = { targetWriter: false }
