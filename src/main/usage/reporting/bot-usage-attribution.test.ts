@@ -8,6 +8,7 @@ import { serializeClaudeUsageReport } from '../../claude-usage/persisted-usage-r
 import { codexUsageAggregation } from '../../codex-usage/codex-usage-aggregation'
 import { ClaudeUsageStore } from '../../claude-usage/store'
 import { CodexUsageStore } from '../../codex-usage/store'
+import { CODEX_USAGE_SCHEMA_VERSION } from '../../codex-usage/codex-usage-provider'
 import type { UsageStoreHost } from '../usage-store-host'
 import { queryBotUsage } from './bot-usage-query'
 import { BotUsageQuery } from '#shared/agent-usage/analytics/bot-usage'
@@ -179,7 +180,7 @@ it('counts Codex cache and reasoning once, retaining unpriced and legacy usage o
     await writeFile(
       join(directory, 'orca-codex-usage.json'),
       JSON.stringify({
-        schemaVersion: 8,
+        schemaVersion: CODEX_USAGE_SCHEMA_VERSION,
         worktreeFingerprint: '[]',
         processedFiles: [],
         ...rollup,
