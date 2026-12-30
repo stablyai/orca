@@ -12,8 +12,9 @@ import {
   chatTranscriptStoreKey,
   storedTabChatTranscriptIdentity
 } from './native-chat/transcript/persistence/mobile-native-chat-transcript-store'
+import { TerminalResumeState } from '../terminal/session/streaming/terminal-stream-resume'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-tab'
+import { useMobileSessionStoredTab } from './use-mobile-session-stored-tab'
 
 type Route = { params: Record<string, string> }
 
@@ -112,8 +113,8 @@ function mountSession(hostId: string, sessionTabs: MobileSessionTab[]) {
   const Session = (): null => {
     const [activeSessionTabId, setActiveSessionTabId] = useState<string | null>(null)
     shown.push(activeSessionTabId)
-    useMobileSessionStoredChatTab(
-      mountFixture<Parameters<typeof useMobileSessionStoredChatTab>[0]>({
+    useMobileSessionStoredTab(
+      mountFixture<Parameters<typeof useMobileSessionStoredTab>[0]>({
         route: { hostId, worktreeId: 'wt' },
         tabState: {
           sessionTabs,
@@ -121,9 +122,17 @@ function mountSession(hostId: string, sessionTabs: MobileSessionTab[]) {
           activeSessionTabIdRef: useRef(null),
           selectedSessionTabIdRef: selected,
           appliedSnapshotMarkerRef: useRef({ epoch: null, version: -1 }),
-          setActiveSessionTabId
+          setActiveSessionTabId,
+          setActiveHandle: () => {}
         },
-        selection: { activeSessionTabTypeRef: useRef(null), pendingSelectionRef: useRef(null) },
+        terminalState: { terminalsRef: useRef([]), setTerminals: () => {} },
+        streams: { terminalResume: new TerminalResumeState() },
+        tabReconciliation: { terminalLastRows: [] },
+        selection: {
+          activeHandleRef: useRef(null),
+          activeSessionTabTypeRef: useRef(null),
+          pendingSelectionRef: useRef(null)
+        },
         nativeChat: {
           nativeChatTranscriptIsLocalReadable: true,
           nativeChatController: { sessionViewReady: true, isTabChatView: () => true }

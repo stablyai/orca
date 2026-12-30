@@ -26,6 +26,9 @@ import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
+import { storedSessionTabForPane } from './tabs/notification-pane-tab'
+import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
+import { useSessionRouteRequest } from './use-session-route-request'
 import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import {
@@ -205,7 +208,14 @@ export function MobileSessionHeader({
     controller.nativeChat.nativeChatController.nativeChatPreWorkAgent
   )
   usePublishTabSummaries(summaries, tabs)
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
+  // The remembered strip already names the tab this opens on; its actions wait for the computer.
+  const opening =
+    active || controller.terminalState.terminalsLoaded
+      ? null
+      : storedSessionTabForPane(controller.bulkClose.visibleTabs, paneRequest?.value)
+  const titled = active ?? tabs.find((row) => row.tab.id === opening?.id)
   const workerLabel = useMobileWorkerLabelPlace(active?.tab)
   const swipe = useMobileSessionTabSwipe(
     motion,
@@ -253,23 +263,23 @@ export function MobileSessionHeader({
     </>
   )
   // The tab is the title; with none open, the workspace is.
-  const title = active ? (
+  const title = titled ? (
     <MobileSessionTitleBlock
       ref={titleRef}
-      title={active.title}
-      forked={isForkedChatTab(active.tab)}
-      leading={sessionTitleTabMark(active, routeBot?.avatar)}
+      title={titled.title}
+      forked={isForkedChatTab(titled.tab)}
+      leading={sessionTitleTabMark(titled, routeBot?.avatar)}
       swipeBotAvatar={routeBot?.avatar}
       subtitle={tabSubtitle}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={[
-        isForkedChatTab(active.tab) ? mobileForkAccessibleName(active.title, t) : active.title,
+        isForkedChatTab(titled.tab) ? mobileForkAccessibleName(titled.title, t) : titled.title,
         ...(workerLabel ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
       ].join(', ')}
-      onPress={press(openMenu)}
+      onPress={active ? press(openMenu) : undefined}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
-      swipe={swipe}
+      swipe={active ? swipe : undefined}
     />
   ) : (
     <MobileSessionTitleBlock

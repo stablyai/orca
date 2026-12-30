@@ -6,6 +6,12 @@ import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-
 import { hostQueryKey } from '../../query/host-query-key'
 import type { PersistedHostFamily } from '../../query/host-query-persistence'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import {
+  terminalLastRowsFamily,
+  terminalLastRowsKey,
+  withTerminalLastRows,
+  type TerminalLastRows
+} from './terminal-last-rows'
 
 const storedTabSchema = z.looseObject({ type: z.string(), id: z.string(), title: z.string() })
 
@@ -44,6 +50,12 @@ export function sessionTabsKey(hostId: string, exec: ExecutionHostId, worktreeId
 }
 
 const LAST_TABS_META = { streamBacked: true, persist: sessionTabsFamily.persist }
+const LAST_ROWS_META = { streamBacked: true, persist: terminalLastRowsFamily.persist }
+const NO_LAST_ROWS: readonly TerminalLastRows[] = []
+
+function listsTerminal(tabs: readonly MobileSessionTab[] | undefined, handle: string): boolean {
+  return tabs?.some((tab) => tab.type === 'terminal' && tab.terminal === handle) === true
+}
 
 /** When the remembered strip was last accepted, possibly at an earlier launch; null with none. */
 export function useLastSessionTabsAt(hostId: string, worktreeId: string): number | null {
@@ -66,7 +78,39 @@ export function useMobileSessionLastTabs(hostId: string, worktreeId: string) {
   const key = useMemo(() => sessionTabsKey(hostId, exec, worktreeId), [hostId, exec, worktreeId])
   // Never fetched: observing the entry holds it until 10 min after leaving, without re-rendering.
   useQuery({ queryKey: key, queryFn: skipToken, meta: LAST_TABS_META, notifyOnChangeProps: [] })
+  const rowsKey = useMemo(
+    () => terminalLastRowsKey(hostId, exec, worktreeId),
+    [hostId, exec, worktreeId]
+  )
+  const { data: terminalLastRows = NO_LAST_ROWS } = useQuery<TerminalLastRows[]>({
+    queryKey: rowsKey,
+    queryFn: skipToken,
+    meta: LAST_ROWS_META,
+    notifyOnChangeProps: ['data']
+  })
+  // Rows of a terminal the remembered strip no longer lists leave the phone with it.
+  const forgetClosedTerminalRows = useCallback(() => {
+    const tabs = queryClient.getQueryData<MobileSessionTab[]>(key)
+    const kept = queryClient.getQueryData<TerminalLastRows[]>(rowsKey)
+    const listed = kept?.filter((rows) => listsTerminal(tabs, rows.handle))
+    if (kept && listed && listed.length < kept.length) {
+      queryClient.setQueryData<TerminalLastRows[]>(rowsKey, listed)
+    }
+  }, [queryClient, key, rowsKey])
   return {
+    terminalLastRows,
+    // Only for a terminal the strip still lists, so one just closed is not kept as its pane goes.
+    rememberTerminalLastRows: useCallback(
+      (rows: TerminalLastRows): void => {
+        if (listsTerminal(queryClient.getQueryData<MobileSessionTab[]>(key), rows.handle)) {
+          queryClient.setQueryData<TerminalLastRows[]>(rowsKey, (kept) =>
+            withTerminalLastRows(kept ?? [], rows)
+          )
+        }
+      },
+      [queryClient, key, rowsKey]
+    ),
+    forgetClosedTerminalRows,
     readLastSessionTabs: useCallback(
       () => queryClient.getQueryData<MobileSessionTab[]>(key),
       [queryClient, key]
@@ -96,11 +140,13 @@ export function useMobileSessionLastTabs(hostId: string, worktreeId: string) {
     ),
     // A tab closed on the phone stays gone on reopen even if the page leaves before the host's next snapshot.
     forgetLastSessionTab: useCallback(
-      (tabId: string) =>
+      (tabId: string) => {
         queryClient.setQueryData<MobileSessionTab[]>(key, (cached) =>
           cached?.filter((tab) => tab.id !== tabId)
-        ),
-      [queryClient, key]
+        )
+        forgetClosedTerminalRows()
+      },
+      [forgetClosedTerminalRows, queryClient, key]
     )
   }
 }

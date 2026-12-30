@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { DictationSetupPollController } from '../dictation/dictation-setup-poll-controller'
+import { useLastDictationMic } from '../dictation/last-dictation-mic'
 import { usePhoneDictationReady } from '../dictation/recording/use-phone-dictation-ready'
 import {
   DictationHostUpdateError,
@@ -22,6 +23,7 @@ import {
 export function useMobileSessionDictationSetup(
   scope: Pick<
     MobileScreenDictationScope,
+    | 'hostId'
     | 'client'
     | 'connState'
     | 'worktreeId'
@@ -32,14 +34,22 @@ export function useMobileSessionDictationSetup(
   >,
   inFront: boolean
 ) {
-  const { client, connState, worktreeId, setShowDictationSetup, setDictationMode } = scope
+  const { hostId, client, connState, worktreeId, setShowDictationSetup, setDictationMode } = scope
   const { setDictationEnabled, showDictationSetup } = scope
   // The phone's own recognizer needs no computer setup, and chat inserts its words on the phone.
   const phoneDictation = usePhoneDictationReady()
-  const [hostMicHidden, setHostMicHidden] = useState(false)
-  useEffect(() => {
-    setDictationEnabled(phoneDictation.phoneKeepsMic || !hostMicHidden)
-  }, [hostMicHidden, phoneDictation.phoneKeepsMic, setDictationEnabled])
+  // What this computer said, null when it answered without saying (an older one): the mic shows then.
+  const [hostMic, setHostMic] = useState<{ hostId: string; shown: boolean | null } | null>(null)
+  const { lastShown, rememberShown } = useLastDictationMic(hostId)
+  const hostMicShown = hostMic?.hostId === hostId ? hostMic.shown : undefined
+  const micShown = phoneDictation.phoneKeepsMic || hostMicShown
+  // Before paint, so a mic this computer keeps off never shows for a frame.
+  useLayoutEffect(() => {
+    setDictationEnabled(micShown ?? lastShown ?? micShown === null)
+    if (typeof micShown === 'boolean') {
+      rememberShown(micShown)
+    }
+  }, [lastShown, micShown, rememberShown, setDictationEnabled])
 
   // The host's filler switch and this worktree's terms, kept from its last setup read; fillers on until one says otherwise.
   const [removeFillerWords, setRemoveFillerWords] = useState(true)
@@ -79,7 +89,7 @@ export function useMobileSessionDictationSetup(
             : terms
         )
         setSilenceSeconds(stopAfterSilenceSeconds(setup))
-        setHostMicHidden(dictationMicHidden(setup))
+        setHostMic({ hostId, shown: !dictationMicHidden(setup) })
         dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
         // Refresh the mic gate until the selected import or download finishes.
         const polling = preparingModel(setup)
@@ -87,12 +97,15 @@ export function useMobileSessionDictationSetup(
         return polling
       }
     } catch (error) {
+      if (read === dictationSettingsReadRef.current) {
+        setHostMic((said) => (said?.hostId === hostId ? said : { hostId, shown: null }))
+      }
       if (error instanceof DictationHostUpdateError) {
         return false
       }
     }
     return undefined
-  }, [client, connState, setDictationMode, worktreeId])
+  }, [client, connState, hostId, setDictationMode, worktreeId])
 
   // The drawer's last answer can be stale. Let the host judge taps until the next read.
   const closeDictationSetup = useCallback(() => {

@@ -1,5 +1,12 @@
 import type { TerminalFontStyle } from '../../preferences/terminal-font-style'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { AppState, StyleSheet, View, Pressable } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -44,6 +51,8 @@ type TerminalPaneViewProps = {
   onRef: (handle: string, ref: TerminalWebViewHandle | null) => void
   // Must keep one identity: the pane reports its document gone when it unmounts.
   onDocumentReleased: (handle: string) => void
+  // The pane is about to go, with its terminal still there to read.
+  onLeave: (handle: string) => void
   onWebReady: (handle: string) => void
   onSelectionMode: (handle: string, active: boolean) => void
   onSelectionCopy: (handle: string, text: string) => void
@@ -86,6 +95,7 @@ export function TerminalPaneView({
   fontStyle,
   onRef,
   onDocumentReleased,
+  onLeave,
   onWebReady,
   onSelectionMode,
   onSelectionCopy,
@@ -109,6 +119,12 @@ export function TerminalPaneView({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   useEffect(() => () => onDocumentReleased(handle), [handle, onDocumentReleased])
+  useLayoutEffect(() => () => onLeave(handle), [handle, onLeave])
+  // Rows from an earlier visit: dimmed, and no touch reaches them.
+  const showsLastRows = useSyncExternalStore(
+    terminalResume.subscribe,
+    useCallback(() => terminalResume.showsLastRows(handle), [terminalResume, handle])
+  )
   const [routeFocused, setRouteFocused] = useState(false)
   useFocusEffect(
     useCallback(() => {
@@ -194,6 +210,7 @@ export function TerminalPaneView({
         ]}
       >
         <View
+          pointerEvents={showsLastRows ? 'none' : 'auto'}
           style={[
             splitLayout
               ? { height: Math.max(0, splitLayout.originalHeight - headingHeight) }
@@ -207,6 +224,7 @@ export function TerminalPaneView({
             ref={setRef}
             style={[
               styles.terminalWebView,
+              showsLastRows && styles.lastRows,
               keyboardLift > 0 && { transform: [{ translateY: -keyboardLift }] }
             ]}
             terminalTheme={terminalTheme}
@@ -214,7 +232,7 @@ export function TerminalPaneView({
             textScale={textScale}
             fontStyle={fontStyle}
             shownAtMount={visible}
-            interactionActive={visible && appActive && routeFocused}
+            interactionActive={visible && appActive && routeFocused && !showsLastRows}
             onWebReady={() => onWebReady(handle)}
             onSelectionMode={(a) => onSelectionMode(handle, a)}
             onSelectionCopy={(t) => onSelectionCopy(handle, t)}
@@ -287,6 +305,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   terminalWebView: {
     flex: 1
   },
+  lastRows: { opacity: 0.6 },
   gutter: {
     marginHorizontal: spacing.sm
   }
