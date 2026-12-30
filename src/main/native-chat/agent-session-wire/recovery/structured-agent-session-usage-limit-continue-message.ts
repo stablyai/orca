@@ -12,13 +12,16 @@ import {
 /** An automatic continue of a usage-limit cut; it claims the connector requests the cut owes. */
 export async function usageLimitContinueMutation(input: {
   sessionId: string
-  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'> & SwitchReset
   at: number
   expectedRuntimeFence: number
   stopsCommands?: boolean
 }) {
   const { sessionId, cut } = input
-  const claim = await connectorClaimFor(sessionId, { turnId: cut.turnItemId, kind: 'usage_limit' })
+  // The walk keeps its original turn, but the latest spent turn holds the reply.
+  const turnId =
+    cut.signedOut?.cause === 'quota' ? (cut.signedOut.turnItemId ?? cut.turnItemId) : cut.turnItemId
+  const claim = await connectorClaimFor(sessionId, { turnId, kind: 'usage_limit' })
   return structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: usageLimitContinueMessageId(

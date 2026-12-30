@@ -248,7 +248,11 @@ export function readUsageLimitCutDispositionForController(
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
-    if (active?.signedOut && active.turnItemId === turnItemId && switching(id, active)) {
+    if (
+      active?.signedOut &&
+      (active.turnItemId === turnItemId || active.signedOut.turnItemId === turnItemId) &&
+      switching(id, active)
+    ) {
       return 'pending'
     }
     const cut = active && !active.signedOut ? active : null
