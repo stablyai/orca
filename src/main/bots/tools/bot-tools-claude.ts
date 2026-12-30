@@ -17,6 +17,7 @@ import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
 import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { isRecord } from '../../../shared/validation/record'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -163,6 +164,21 @@ export async function readClaudeMirror(
   folder: string
 ): Promise<Record<string, unknown>> {
   return claudeMirrorIn(await readJson(await claudeAccountConfigFile(configDir)), folder)
+}
+
+/** True as well when Claude's config can't be read. */
+export async function claudeMayKnowServer(
+  configDir: string | null,
+  folder: string,
+  name: string
+): Promise<boolean> {
+  try {
+    const file = await claudeAccountConfigFile(configDir)
+    const config: unknown = JSON.parse(withoutByteOrderMark(await readFile(file, 'utf8')))
+    return !isRecord(config) || Object.hasOwn(claudeMirrorIn(config, folder), name)
+  } catch {
+    return true
+  }
 }
 
 function claudeMirrorIn(config: Record<string, unknown>, folder: string): Record<string, unknown> {

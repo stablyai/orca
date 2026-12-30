@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Text } from 'react-native'
 import { KeyRound, Wrench } from 'lucide-react-native'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import type { BotToolSignInLeft } from '../../../../../../src/shared/bot-tools'
 import { botToolAddedCardView } from '../../../../../../src/shared/bots/tools/bot-tool-added-card-view'
 import {
   botToolSubtitle,
@@ -88,7 +89,7 @@ export function MobileBotToolAddedCard({
   const [own, setOwn] = useState<readonly PhoneOwnTool[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [signInLeft, setSignInLeft] = useState<string | null>(null)
+  const [signInLeft, setSignInLeft] = useState<BotToolSignInLeft | null>(null)
   const [address, setAddress] = useState('')
   const read = useCallback(async () => {
     if (!client) {
@@ -134,7 +135,7 @@ export function MobileBotToolAddedCard({
         // The host took it off, so the row says so now rather than after another read.
         setOwn((tools) => (tools ?? []).filter((entry) => entry.name !== tool.name))
         if (removed.signInLeft) {
-          setSignInLeft(botToolSignInLeftText(title, removed.signInLeft, t))
+          setSignInLeft(removed.signInLeft)
           sheet.show()
         } else {
           sheet.close()
@@ -174,7 +175,7 @@ export function MobileBotToolAddedCard({
       ) : null}
       {signInLeft ? (
         <Text accessibilityLiveRegion="polite" style={[styles.signInLeft, chatMetaType(fontScale)]}>
-          {signInLeft}
+          {botToolSignInLeftText(title, signInLeft, t)}
         </Text>
       ) : null}
       {view.present ? (

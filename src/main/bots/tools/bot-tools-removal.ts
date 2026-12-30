@@ -4,7 +4,7 @@ import { access, rm } from 'node:fs/promises'
 import type { BotToolServer, BotToolSignInLeft } from '#shared/bot-tools'
 import { isRecord } from '#shared/validation/record'
 import { assertBotHomePresent } from '../workspaces/bot-home'
-import { claudeUnmirrorArgs, readClaudeMirror } from './bot-tools-claude'
+import { claudeMayKnowServer, claudeUnmirrorArgs } from './bot-tools-claude'
 import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
 import {
   hasBotToolsCli,
@@ -74,7 +74,7 @@ async function signOut(
       )
     ) {
       // Claude refuses a name it was never given, which had nothing to sign out of.
-      const known = Object.hasOwn(await readClaudeMirror(cli.accountHome, cli.signInFolder), name)
+      const known = await claudeMayKnowServer(cli.accountHome, cli.signInFolder, name)
       // Signing out while Claude still knows the server drops its stored token.
       const signedOut =
         keepSignIn || (await runs(cli, ['mcp', 'logout', name], cli.signInFolder)) || !known
