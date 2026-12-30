@@ -16,7 +16,7 @@ export async function resolveCallerDistroPathSelector(
   // A /mnt path needs no distro proof; a Linux selector needs the caller's, which the bridge keeps
   // even when the cwd is a drive path rather than a UNC one.
   const callerDistro = getWslCallerDistro(cwd)
-  const linuxPath = selector.startsWith('path:') ? selector.slice(5) : ''
+  const linuxPath = selector.startsWith('path:') ? selector.slice(5) : callerDistro ? selector : ''
   const isLinuxMountedPath = /^\/mnt\/[A-Za-z](?:\/|$)/.test(linuxPath)
   if (
     (!callerDistro && !isLinuxMountedPath) ||
@@ -32,10 +32,16 @@ export async function resolveCallerDistroPathSelector(
     client.call('worktree.list', { limit: 10_000 }),
     client.call('folderWorkspace.list')
   ])
+  const storedPaths = worktrees.result.worktrees.map((worktree) => worktree.path)
+  for (const { taskFolderRoot } of worktrees.result.worktrees) {
+    if (taskFolderRoot) {
+      storedPaths.push(taskFolderRoot)
+    }
+  }
   const matches = [
     ...new Set(
       [
-        ...worktrees.result.worktrees.map((worktree) => worktree.path),
+        ...storedPaths,
         ...folders.result.folderWorkspaces.map((folder) => folder.folderPath)
       ].filter((path) =>
         isLinuxMountedPath
