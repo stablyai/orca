@@ -73,29 +73,49 @@ export type NameBinding = { node: Node; scope: Node }
 
 /** TypeScript, JavaScript and Python nodes that bind `name` where `user` stands; imports are left out. */
 export function findNameBindings(sourceText: string, name: string, user: Node): NameBinding[] {
+  const { rootNode } = user.tree
   const bindings: NameBinding[] = []
+  // An assignment after `global name` sets the module's; after `nonlocal name` an outer function's, found by itself.
   const declaredScopes = new Map<number, Node | null>()
+  let globalReader: Node | null = null
   for (const node of matchingNames(sourceText, name, user.tree)) {
-    const binder = findBinder(node)
-    const scope = binder && findBindingScope(binder)
-    // The index check is cheap; `isInScope` climbs the tree for every use of the name.
+    const declaration = /^(global|nonlocal)_statement$/.exec(node.parent?.type ?? '')?.[1]
+    const binder = declaration ? null : findBinder(node)
+    const scope = declaration ? findScope(node) : binder && findBindingScope(binder)
+    // The index checks are cheap; `isInScope` climbs the tree for every use of the name.
     if (
       !scope ||
       scope.startIndex > user.startIndex ||
       scope.endIndex < user.endIndex ||
+      isInBodyAfter(scope, node, user) ||
       !isInScope(scope, user)
     ) {
       continue
     }
-    if (!declaredScopes.has(scope.id)) {
-      declaredScopes.set(scope.id, findDeclaredScope(scope, name))
+    if (!declaration) {
+      bindings.push({ node, scope })
+      continue
     }
-    const declaredScope = declaredScopes.get(scope.id)
-    if (declaredScope) {
-      bindings.push({ node, scope: declaredScope })
+    declaredScopes.set(scope.id, declaration === 'global' ? rootNode : null)
+    if (declaration === 'global' && scope.startIndex > (globalReader ?? rootNode).startIndex) {
+      globalReader = scope
     }
   }
-  return bindings
+  return bindings.flatMap(({ node, scope }) => {
+    const declaredScope = declaredScopes.has(scope.id) ? declaredScopes.get(scope.id) : scope
+    // Where `user` reads the module's name, the functions around that `global` do not bind it.
+    const isSkipped =
+      globalReader &&
+      declaredScope?.id !== rootNode.id &&
+      scope.startIndex <= globalReader.startIndex
+    return declaredScope && !isSkipped ? [{ node, scope: declaredScope }] : []
+  })
+}
+
+/** In `function run(first = opts) { var opts }`, the default cannot read the body's `opts`. */
+function isInBodyAfter(scope: Node, node: Node, user: Node): boolean {
+  const body = scope.childForFieldName('body')
+  return body !== null && node.startIndex >= body.startIndex && user.endIndex <= body.startIndex
 }
 
 /** The bindings in the nearest scope around `user`, which hide those further out. */
@@ -108,25 +128,6 @@ export function pickInnermostBindings(bindings: NameBinding[], user: Node): Name
     }
   }
   return []
-}
-
-/** The scope that an assignment to `name` in a Python function sets: with `global name` the module, and with
- * `nonlocal name` an outer function, whose own assignment is found by itself. */
-function findDeclaredScope(scope: Node, name: string): Node | null {
-  if (scope.type !== 'function_definition') {
-    return scope
-  }
-  const declaration = scope
-    .descendantsOfType(['global_statement', 'nonlocal_statement'])
-    .find(
-      (statement) =>
-        statement?.namedChildren.some((child) => child?.text === name) &&
-        findScope(statement)?.id === scope.id
-    )
-  if (!declaration) {
-    return scope
-  }
-  return declaration.type === 'global_statement' ? scope.tree.rootNode : null
 }
 
 function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): Generator<Node> {

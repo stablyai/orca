@@ -757,7 +757,20 @@ it('opens the parameter or local variable that a plain name means, not a same-na
     ['a.py', '^opts = 1\nclass A:\n    opts = 2\n    x = [|opts for _ in y]'],
     ['a.py', 'def run(^opts):\n    return [opts for opts in |opts.all]'],
     ['a.py', '^opts = 1\ndef run(opts=|opts):\n    pass'],
-    ['a.py', '^opts = 1\ndef run():\n    global opts\n    opts = 2\n    return |opts']
+    ['a.py', '^opts = 1\ndef run():\n    global opts\n    opts = 2\n    return |opts'],
+    [
+      'a.py',
+      '^opts = 1\ndef outer(opts):\n    def inner():\n        global opts\n        return |opts'
+    ],
+    [
+      'a.py',
+      'def outer():\n    def ^opts(): pass\n    class C:\n        nonlocal opts\n        opts = None\n        x = |opts'
+    ],
+    ['a.ts', 'const ^opts = 1\nfunction run(first = |opts) {\n  var opts = 2\n}'],
+    [
+      'a.py',
+      'def outer(^opts):\n    class C:\n        global opts\n        def f(self):\n            return |opts'
+    ]
   ]
   const positionOf = (text: string, index: number) => {
     const lines = text.slice(0, index).split('\n')

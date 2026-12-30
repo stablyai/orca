@@ -399,7 +399,10 @@ function isLocalToFunctionOutside(
   // Start above the declaring node: a function's own name binds in its enclosing scope.
   for (let node = nameNode.parent?.parent ?? null; node; node = node.parent) {
     if (scopeTypes.has(node.type)) {
-      return !isCursorInsideSite(lineNumber, column, nodeToSite(node))
+      // Parameter defaults cannot read what the body declares.
+      const body = node.childForFieldName('body')
+      const visibleIn = body && nameNode.startIndex >= body.startIndex ? body : node
+      return !isCursorInsideSite(lineNumber, column, nodeToSite(visibleIn))
     }
   }
   return false
