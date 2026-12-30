@@ -27733,6 +27733,10 @@
         "close": "關閉",
         "closeAgent": "關閉 Agent"
       }
+    },
+    "paneHeader": {
+      "split": "分割窗格",
+      "buttons": "窗格標題列按鈕"
     }
   },
   "dashboardPopout": {
