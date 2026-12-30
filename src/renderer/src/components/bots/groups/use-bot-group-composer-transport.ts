@@ -27,10 +27,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatHostOutageTexts } from '../../native-chat/host-access/use-native-chat-host-send-gate'
-import {
-  appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft
-} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { botErrorText } from '../core/bot-presentation'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -121,12 +118,6 @@ export function useBotGroupComposerTransport(props: {
     images: readonly string[],
     draft?: ReturnType<typeof readNativeChatComposerDraft>
   ): Promise<BotGroupMessage | null> => {
-    // The window leaves before the answer: the words return to the box, and only the person sends again.
-    const handBack = (): void => {
-      if (draft) {
-        appendToNativeChatComposerDraft(draftScope, draft, draft.owner, undefined, true)
-      }
-    }
     try {
       const post = {
         groupId: sendGroup.id,
@@ -137,7 +128,11 @@ export function useBotGroupComposerTransport(props: {
         text,
         ...(images.length > 0 ? { images } : {})
       }
-      const message = await sendBotGroupMessage(sendGroup, post, handBack)
+      const message = await sendBotGroupMessage(
+        sendGroup,
+        post,
+        draft && { scope: draftScope, draft }
+      )
       onSent(message)
       onError(null)
       return message
