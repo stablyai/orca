@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { MobileNativeChatUnsentNoticeUpdate } from './MobileNativeChatUnsentNoticeUpdate'
-import { Text, View } from 'react-native'
+import { Text, View, type GestureResponderEvent } from 'react-native'
 import { MobileNativeChatLongPressContent as Content } from '../message-content/MobileNativeChatLongPressContent'
 import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { nativeChatToolRunViewedImages } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
@@ -19,7 +19,15 @@ import { mobileNativeChatBotCardRow } from '../bot-cards/mobile-native-chat-bot-
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
-import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import {
+  MobileNativeChatRowOverlaysContext,
+  type MobileNativeChatRowActionsOptions
+} from '../message-actions/mobile-native-chat-row-overlays'
+import {
+  isOwnUserMessage,
+  userTextBlockOffsets
+} from '../message-actions/mobile-native-chat-message-quote'
+import { readMobileNativeChatPressQuoteTarget } from '../message-actions/mobile-native-chat-press-target'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
 import { MobileNativeChatMessageMeta } from './MobileNativeChatMessageMeta'
@@ -55,6 +63,32 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import { slackMirrorPostMarked } from '../../slack-mirror/MobileSlackMirrorPost'
 
 const ASK_PROMPT_TARGET = { kind: 'ask' } as const
+
+function longPressActionOptions(
+  message: Chat.NativeChatMessage,
+  rewindable: true | undefined,
+  event?: GestureResponderEvent,
+  containerHeight?: number
+): MobileNativeChatRowActionsOptions | undefined {
+  const quoteTarget = isOwnUserMessage(message)
+    ? readMobileNativeChatPressQuoteTarget(event, containerHeight)
+    : undefined
+  return rewindable || quoteTarget
+    ? { ...(rewindable ? { rewindable } : {}), ...(quoteTarget ? { quoteTarget } : {}) }
+    : undefined
+}
+
+function userBlockSourceOffset(
+  message: Chat.NativeChatMessage,
+  groupPostText: string | undefined,
+  rawText: string,
+  drawnText: string,
+  sourceOffset?: number
+): number | undefined {
+  return groupPostText === undefined && message.drawnMarkdown === undefined && drawnText === rawText
+    ? sourceOffset
+    : undefined
+}
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -158,7 +192,12 @@ function MobileNativeChatMessageImpl({
     pressedMessage.current = message
   }, [message])
   const openActions = useCallback(
-    () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
+    (event?: GestureResponderEvent, containerHeight?: number) =>
+      openSheet(
+        pressedMessage.current,
+        'longPress',
+        longPressActionOptions(pressedMessage.current, rewindable, event, containerHeight)
+      ),
     [openSheet, rewindable]
   )
   // Long-press opens the message's actions everywhere; Select text is one of them.
@@ -260,22 +299,36 @@ function MobileNativeChatMessageImpl({
   const isChatTurn = message.role === 'user' || message.role === 'assistant'
   const parts = mobileNativeChatRowParts(rowMessage, workRun)
   // Paced prose calls this from its own renders too, so the key must not depend on earlier calls.
-  const proseRow = (block: Chat.NativeChatBlock, key: number, text: string, revealing = false) => {
+  const proseRow = (
+    block: Chat.NativeChatBlock,
+    key: number,
+    text: string,
+    revealing = false,
+    sourceOffset?: number
+  ) => {
     const textKey = `${message.id}:text:${key}`
+    const drawn =
+      isUser && structuredActivityUi && Chat.isTextBlock(block)
+        ? userProseText(message, groupPostText ?? text)
+        : null
+    const offset = isUser
+      ? userBlockSourceOffset(message, groupPostText, text, drawn?.text ?? text, sourceOffset)
+      : undefined
     return Chat.isSubagentGroupBlock(block) ? (
       <MobileNativeChatSubagentGroup
         key={`subagent-group:${block.groupId}`}
         block={block}
         fontScale={fontScale}
       />
-    ) : isSystem ? null : isUser && structuredActivityUi && Chat.isTextBlock(block) ? (
+    ) : isSystem ? null : drawn ? (
       <View key={textKey}>
         <Prose
           block={block}
           userMessage
+          sourceOffset={offset}
           fontScale={fontScale}
           onLongPress={onLongPress}
-          {...userProseText(message, groupPostText ?? text)}
+          {...drawn}
         />
         <TextAttachmentActions
           text={text}
@@ -288,6 +341,7 @@ function MobileNativeChatMessageImpl({
           rowKey={textKey}
           block={block}
           userMessage={isUser}
+          sourceOffset={offset}
           fontScale={fontScale}
           onLongPress={onLongPress}
           renderVisual={message.role === 'assistant' ? renderVisual : undefined}
@@ -298,8 +352,12 @@ function MobileNativeChatMessageImpl({
       </View>
     )
   }
-  const proseRows = (blocks: Chat.NativeChatBlock[]) =>
-    blocks.map((block, index) => proseRow(block, index, Chat.isTextBlock(block) ? block.text : ''))
+  const proseRows = (blocks: Chat.NativeChatBlock[]) => {
+    const offsets = isUser ? userTextBlockOffsets(message, blocks) : undefined
+    return blocks.map((block, index) =>
+      proseRow(block, index, Chat.isTextBlock(block) ? block.text : '', false, offsets?.[index])
+    )
+  }
   return (
     <>
       {tookOver ? (

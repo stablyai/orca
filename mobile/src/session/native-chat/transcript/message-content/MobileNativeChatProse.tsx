@@ -43,6 +43,7 @@ export function Prose({
   text,
   slackMentions = false,
   userMessage,
+  sourceOffset,
   fontScale,
   onLongPress,
   renderVisual,
@@ -56,6 +57,8 @@ export function Prose({
   /** `text` is a Slack message's drawn form: its mention links draw as mentions. */
   slackMentions?: boolean
   userMessage?: boolean
+  /** Character offset of this text block within the flattened message text (user messages only). */
+  sourceOffset?: number
   fontScale: number
   /** Assistant prose of a structured chat only. */
   renderVisual?: MobileNativeChatVisualRender
@@ -126,6 +129,7 @@ export function Prose({
           content={text}
           tone="userMessage"
           slackMentions={slackMentions}
+          sourceOffset={sourceOffset}
           // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
           rangeSelectable={!(INLINE_TEXT_SELECTION && onLongPress)}
           {...prose}

@@ -18,6 +18,7 @@ import {
   type MobileNativeChatImageSet
 } from './mobile-native-chat-image-set'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
+import type { MobileNativeChatQuoteTarget } from './mobile-native-chat-message-quote'
 import { MobileLinkActionSheet } from '../../../../browser/link-open/MobileLinkActionSheet'
 import { openMobileWebLink } from '../../../../browser/link-open/mobile-web-link-open'
 import type { MobileLinkOpenMode } from '../../../../storage/preferences'
@@ -82,7 +83,11 @@ export function MobileNativeChatRowOverlaysHost({
   // Keep pressed message text with its conversation so streaming cannot rewrite an open sheet.
   const [shown, setShown] = useMobileNativeChatConversationState<{
     image?: MobileNativeChatViewedImage
-    actionsFor?: { message: NativeChatMessage; rewindable?: true }
+    actionsFor?: {
+      message: NativeChatMessage
+      rewindable?: true
+      quoteTarget?: MobileNativeChatQuoteTarget
+    }
     link?: string
   }>(conversation)
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
@@ -110,7 +115,13 @@ export function MobileNativeChatRowOverlaysHost({
         if (via === 'longPress') {
           triggerMediumImpact()
         }
-        setShown({ actionsFor: { message, ...(options?.rewindable ? { rewindable: true } : {}) } })
+        setShown({
+          actionsFor: {
+            message,
+            ...(options?.rewindable ? { rewindable: true } : {}),
+            ...(options?.quoteTarget ? { quoteTarget: options.quoteTarget } : {})
+          }
+        })
       },
       openRewind,
       imageSource,
@@ -138,6 +149,7 @@ export function MobileNativeChatRowOverlaysHost({
       <MobileNativeChatMessageActionsSheet
         message={shown.actionsFor.message}
         rewindable={shown.actionsFor.rewindable}
+        quoteTarget={shown.actionsFor.quoteTarget}
         rewindUnavailableMessage={unavailableLine}
         editDraft={composerPresent ? editDraft : undefined}
         onClose={close}

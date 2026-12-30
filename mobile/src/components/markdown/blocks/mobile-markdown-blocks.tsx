@@ -41,6 +41,7 @@ import { MobileMarkdownCodeBlock } from './MobileMarkdownCodeBlock'
 import { MobileMarkdownDetails } from './MobileMarkdownDetails'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { drawnBlock } from './mobile-markdown-drawn-blocks'
+import { mobileMarkdownSourceLinesDataSet } from '../mobile-markdown-blocks-marker'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { pressedStyle, type MobilePalette } from '../../../theme/mobile-theme'
 
@@ -74,6 +75,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   mermaidOccurrences: Map<string, number>
   /** Keeps a drawn heading's view, so an in-page link can scroll to it. */
   headingRef?: (node: Heading) => RefCallback<HostInstance>
+  /** Annotates rendered blocks with parser source line ranges for user-message paragraph quoting. */
+  markSourceLines?: boolean
 }
 
 /** How a document draws an image: `inline` beside others in a row (its own width, no caption),
@@ -89,10 +92,33 @@ export type MarkdownImageRender = (
 /** How a paragraph draws in the container holding it. */
 export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
 
+function sourceLinesProps(
+  ctx: MarkdownBlockContext,
+  node: RootContent
+): { dataSet: Record<string, string> } | undefined {
+  return ctx.markSourceLines ? mobileMarkdownSourceLinesDataSet(node.position) : undefined
+}
+
+function withSourceLinesWrapper(
+  key: number,
+  ctx: MarkdownBlockContext,
+  node: RootContent,
+  element: ReactNode
+): ReactNode {
+  const props = sourceLinesProps(ctx, node)
+  return props ? (
+    <View key={key} {...props}>
+      {element}
+    </View>
+  ) : (
+    element
+  )
+}
+
 function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
   const closed = codeFenceClosed(node)
   if (!isMobileMermaidLanguage(node.lang ?? undefined)) {
-    return renderCodeBlock(node, key, ctx, closed)
+    return withSourceLinesWrapper(key, ctx, node, renderCodeBlock(node, key, ctx, closed))
   }
   const draw = closed && !ctx.growing
   let blockKey: number | string = key
@@ -103,7 +129,11 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
   }
   // Keep code mounted as the fence closes. The block path spans the later swap, including its margin.
   return (
-    <View key={blockKey} testID={closed ? 'mermaid-block' : undefined}>
+    <View
+      key={blockKey}
+      testID={closed ? 'mermaid-block' : undefined}
+      {...sourceLinesProps(ctx, node)}
+    >
       {draw ? (
         <MermaidDiagram source={node.value} base={MERMAID_BASE} />
       ) : (
@@ -148,9 +178,13 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
     <View key={key} style={styles.list}>
       {node.children.map((item, itemIndex) => {
         const rtl = listItemReadsRtl(nested[itemIndex]!, ctx.renderImage)
+        const itemSourceLines = ctx.markSourceLines
+          ? mobileMarkdownSourceLinesDataSet(item.position)
+          : undefined
         return (
           <View
             key={itemIndex}
+            {...itemSourceLines}
             style={[
               styles.listItem,
               !node.ordered && item.checked == null && styles.listItemBullet,
@@ -192,7 +226,7 @@ function renderBlock(
     )
   }
   if (node.type === 'table') {
-    return renderTable(node, key, ctx, depth)
+    return withSourceLinesWrapper(key, ctx, node, renderTable(node, key, ctx, depth))
   }
   const nested = mobileMarkdownNestedBlocks(node, depth)[0]
   switch (node.type) {
@@ -246,7 +280,12 @@ function renderBlock(
         )
       }
       return (
-        <MarkdownText key={key} selectable={text.selectable} style={text.style}>
+        <MarkdownText
+          key={key}
+          selectable={text.selectable}
+          style={text.style}
+          {...sourceLinesProps(ctx, node)}
+        >
           {renderInline(node.children, ctx)}
         </MarkdownText>
       )
@@ -270,7 +309,13 @@ function renderBlock(
       ]
       return (
         renderImageHeading(node, key, ctx, style) ?? (
-          <MarkdownText key={key} ref={ctx.headingRef?.(node)} selectable style={style}>
+          <MarkdownText
+            key={key}
+            ref={ctx.headingRef?.(node)}
+            selectable
+            style={style}
+            {...sourceLinesProps(ctx, node)}
+          >
             {renderInline(node.children, ctx)}
           </MarkdownText>
         )
@@ -309,7 +354,10 @@ function renderBlock(
     case 'code':
       return renderCode(node, key, ctx)
     case 'math':
-      return (
+      return withSourceLinesWrapper(
+        key,
+        ctx,
+        node,
         <MobileMarkdownMath
           key={key}
           value={node.value}
@@ -358,7 +406,12 @@ function renderBlock(
     }
     case 'html':
       return (
-        <MarkdownText key={key} selectable={text.selectable} style={text.style}>
+        <MarkdownText
+          key={key}
+          selectable={text.selectable}
+          style={text.style}
+          {...sourceLinesProps(ctx, node)}
+        >
           {node.value}
         </MarkdownText>
       )

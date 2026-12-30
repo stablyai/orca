@@ -34,6 +34,7 @@ import type { NativeChatVisualDirective } from '../../../../src/shared/native-ch
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { mobileMarkdownRootDataSet } from './mobile-markdown-blocks-marker'
 
 type Props = {
   content?: string
@@ -80,6 +81,8 @@ type Props = {
   /** The scroll view the text is drawn in: in-page links (`#install`) scroll it to their heading. */
   scrollView?: RefObject<ScrollViewInstance | null>
   initialAnchor?: RefObject<PendingHeading | undefined>
+  /** Character offset of this markdown block within the flattened message text (for user-message paragraph quoting). */
+  sourceOffset?: number
 }
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
@@ -134,7 +137,8 @@ function MobileMarkdownContent({
   tone: toneName = 'default',
   slackMentions = false,
   scrollView,
-  initialAnchor
+  initialAnchor,
+  sourceOffset
 }: Props) {
   const styles = useThemedStyles(ramp === 'chat' ? chatStylesSheet : stylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
@@ -155,8 +159,12 @@ function MobileMarkdownContent({
     onOpenFile !== undefined,
     streaming
   )
+  const rawContent = content ?? ''
   // Keep the first line's indentation: it can be an indented code block.
-  const text = content?.replace(/^\uFEFF?(?:[^\S\n]*\n)*/, '').trimEnd() ?? ''
+  const leadingTrimmed = rawContent.replace(/^\uFEFF?(?:[^\S\n]*\n)*/, '')
+  const text = leadingTrimmed.trimEnd()
+  const leadingTrim = rawContent.length - leadingTrimmed.length
+  const effectiveSourceOffset = sourceOffset !== undefined ? sourceOffset + leadingTrim : undefined
   const { root, directives, cards } = useMobileMarkdownTree(
     text,
     renderVisual !== undefined,
@@ -218,12 +226,19 @@ function MobileMarkdownContent({
     renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
     documentImages,
     mermaidOccurrences: new Map(),
+    markSourceLines: toneName === 'userMessage' && effectiveSourceOffset !== undefined,
     headingRef: anchors.headingRef,
     onOpenAnchor: anchors.onOpenAnchor
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (
-    <View style={styles.root} onLayout={anchors.onLayout}>
+    <View
+      style={styles.root}
+      onLayout={anchors.onLayout}
+      {...(toneName === 'userMessage'
+        ? { dataSet: mobileMarkdownRootDataSet(effectiveSourceOffset) }
+        : undefined)}
+    >
       {renderBlocks(root.children, ctx, {
         style: [
           styles.paragraph,
