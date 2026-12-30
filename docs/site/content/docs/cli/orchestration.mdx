@@ -102,8 +102,8 @@ Inspect / recover:
 orca orchestration worker-show --dispatch <dispatchId>
 orca orchestration worker-read --dispatch <dispatchId> --limit 50
 orca orchestration worker-stop --dispatch <dispatchId>
-# After an accepted worker_done, reuse the terminal for a follow-up Dispatch or release it.
-# Read any terminal output you need before release.
+# After an accepted worker_done: reuse the same terminal for a follow-up Dispatch, or release it
+# (closes only that coordinator-owned agent terminal):
 orca orchestration worker-release --dispatch <dispatchId>
 # Keep a worker open after it finishes (or start it with worker-start --keep-open):
 orca orchestration worker-keep-open --dispatch <dispatchId>
@@ -123,7 +123,7 @@ If the user turns on **Let coordinators approve worker permission prompts** in O
 orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reason "<reason>"
 ```
 
-After release, `worker-read` depends on the original transcript or chat history unless an older release saved a copy. To [check whether the worker exited](#check-a-released-terminal-worker), use `worker-show`. If release returns `release_pending` or `release_unknown`, follow the receipt's recovery action. Avoid a broad `terminal close`.
+Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
 
 ## Federated workers (optional)
 
@@ -231,37 +231,6 @@ orca orchestration reset --all
 - **Destroyed** requires proof the process is gone. `worker-stop` settles an unsettled worker only on confirmed stop or exit; otherwise it exits 1 with `stop_unknown` (inspect `worker-show` before acting again). A worker attached with `worker-start --terminal` to a terminal that start did not create (for example one from `orca terminal create`) is fenced with `processAction: none` and its terminal stays open; to stop it, run `orca terminal close --terminal <handle>` with the handle from `worker-show`. `worker-release` performs post-completion cleanup for a settled worker (and reclaims a live terminal left by a failed start): `release_pending` retries after inventory or reconnect, while `release_unknown` exits 1 — inspect `worker-show` and retry without `--retry-request` (a fresh request ID). The settled-worker sweep releases only proven exits.
 
 Silence, a timeout, or `unverifiable` liveness supplies no proof of exit; a settled Task can still have live or unverifiable resources. `worker-abandon` fences the assignment without killing the process or proving exit. For the full state glossary, run `orca skills get orchestration --reference references/worker-teardown.md`.
-
-### Check a released terminal worker
-
-After a restart, a local worker's Dispatch can still exist even if Orca can no longer find its terminal. Inspect the original Dispatch and any direct follow-up separately. If you saved the release request ID, look it up as the same caller.
-
-```bash
-orca orchestration worker-show --dispatch <originalDispatchId> --full --json
-orca orchestration worker-show --dispatch <followUpDispatchId> --full --json
-orca orchestration request-show --request <releaseRequestId> --full --json
-```
-
-In each `worker-show` response, compare `id`, `runId` and `taskId` under `result.dispatch` with your records. The follow-up's `dispatch.followUpOf` names its predecessor.
-
-Check `result.terminalResource` for `originDispatchId` (first owner) and `ownerDispatchId` (owner at release). In 1.4.277 the original Dispatch can show `terminalResource: null` after a handoff, so check the follow-up.
-
-For example, a released worker can have both of these fields under `result`.
-
-```json
-{
-  "observation": { "status": "missing", "exactWorker": false },
-  "projection": { "liveness": { "verdict": "exited", "source": "resource_release" } }
-}
-```
-
-- `observation` describes this inspection. `status: "exited"` with `exactWorker: true` means Orca matched the worker and observed its exit. `missing` alone leaves the process status unknown.
-- Here `projection.liveness` reports exit because Orca recorded the terminal resource as released. Check `terminalResource.releaseState` for `released`. A completed Task or readable follow-up transcript alone cannot establish exit.
-- In `request-show`, `completed` means Orca recorded a request outcome. Check `result.method` and `result.receipt` to see what happened. For example, release can return `retained` and leave the terminal open.
-
-Neither command reconstructs a past exact observation or its time. `terminalResource.releaseCompletedAt` records when release finished. Keep the original full responses with their capture times, `worker.runtimeEpoch` and `dispatch.processIncarnation` when available.
-
-If `worker-read` reports `worker_identity_changed` for the original Dispatch, reading its follow-up cannot resolve that mismatch. Record any remaining uncertainty and confirm the original process has exited before assigning another worker to the same files.
 
 ## Choosing the right command
 
