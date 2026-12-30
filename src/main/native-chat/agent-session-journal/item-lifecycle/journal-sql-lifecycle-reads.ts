@@ -1,4 +1,4 @@
-import { refusedClaudeSwitchPrefix } from '../writing/journal-start-failure-settlement'
+import { askedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -132,22 +132,31 @@ export function readJournalDomainLifecycle(
     limitedTurnItem &&
     readAgentJournalTurnOutcome(readAgentJournalTurn(limitedTurnItem.body)) === 'failure' &&
     db
-      .prepare(`SELECT json_extract(payload_json,'$.body.failure.kind') AS kind FROM journal_items INDEXED BY journal_items_stop_turn
+      .prepare(`SELECT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model,
+          (SELECT json_extract(payload_json,'$.options.model') FROM journal_submission_attempts WHERE session_id=?
+            AND epoch=? AND dispatch_state='accepted' ORDER BY accepted_sequence DESC LIMIT 1) AS asked
+        FROM journal_items INDEXED BY journal_items_stop_turn
         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
           AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
           AND (json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
             OR json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude')
         LIMIT 1`)
-      .get(...prefix, limitedTurnItem.itemId, launchFence, fence)
-  // A live switch marks its child directly. Only a reattachment needs its earlier fences.
-  const modelTooOld = Boolean(
-    (failure && failure.kind === 'modelUnavailable') ||
-    (launchFence < fence &&
-      db
-        .prepare(`SELECT 1 FROM journal_settlements
-      WHERE session_id=? AND epoch=? AND settlement_id>=? AND settlement_id<? LIMIT 1`)
-        .get(...prefix, refusedClaudeSwitchPrefix(launchFence), refusedClaudeSwitchPrefix(fence)))
-  )
+      .get(...prefix, ...prefix, limitedTurnItem.itemId, launchFence, fence)
+  const refusedModels =
+    failure && typeof failure.model === 'string'
+      ? [failure.model, askedModelLabel('claude', failure.asked?.toString())]
+      : []
+  // A live child keeps its own marks. Only a reattachment needs what earlier fences saved.
+  const saved =
+    launchFence < fence
+      ? db
+          .prepare(`SELECT DISTINCT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model
+      FROM journal_items INDEXED BY journal_items_kind
+      WHERE session_id=? AND epoch=? AND hidden=0 AND kind='status' AND root=1
+        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
+        AND json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude'`)
+          .all(...prefix, launchFence, fence)
+      : []
   const next =
     nextClientMessageId === undefined
       ? undefined
@@ -163,8 +172,8 @@ export function readJournalDomainLifecycle(
     kind: 'outgrown-child',
     child: {
       signedOut,
-      usageLimited: Boolean(failure && failure.kind === 'usageLimitReached'),
-      modelTooOld,
+      usageLimited: Boolean(failure && failure.model === null),
+      refusedModels: [...refusedModels, ...saved.map((row) => String(row.model))],
       newestTurnCompletedAt: newestTurn?.completedAt,
       nextMessage: body?.kind === 'message' ? body : null
     }

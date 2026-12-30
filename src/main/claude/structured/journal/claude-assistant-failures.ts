@@ -23,8 +23,8 @@ import {
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
 import {
-  savedModelLabel,
-  withoutWindowSuffix
+  askedModelLabel,
+  savedModelLabel
 } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-install'
@@ -336,18 +336,8 @@ export class ClaudeAssistantFailures {
   }
 
   refusedModel(text: string, model: string) {
-    const prefix = 'API error: 400 '
-    if (text.startsWith(prefix)) {
-      text = text.slice(prefix.length)
-    }
-    if (text.startsWith('{')) {
-      try {
-        text = JSON.parse(text)?.error?.message
-      } catch {
-        return
-      }
-    }
-    const minimum = typeof text === 'string' && CLI_TOO_OLD.exec(text)?.[1]
+    const words = text.replace(/^API error: 400 (?:\{.*?"message":\s*")?/, '')
+    const minimum = CLI_TOO_OLD.exec(words)?.[1]
     const cliTooOld = minimum && this.cliTooOld(minimum, model)
     return cliTooOld
       ? agentSessionFailureFact('modelUnavailable', { cliTooOld, account: this.account?.() })
@@ -364,7 +354,7 @@ export class ClaudeAssistantFailures {
     // Claude's own name for the model it ran: a pick can be an alias such as `opus`.
     const model = picked ?? this.initModel ?? this.model?.()
     return {
-      model: model ? savedModelLabel('claude', withoutWindowSuffix(model)) : 'this model',
+      model: askedModelLabel('claude', model) || 'this model',
       ...(own ? { agent: 'claude' as const, minVersion, cliVersion: cli.version ?? undefined } : {})
     }
   }

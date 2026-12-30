@@ -30,6 +30,14 @@ type OutgrownChildReading = Pick<
   journal: Pick<AgentSessionJournal, 'reads' | 'cursor' | 'physicalCursor'>
 }
 
+/** The saved refusals join the agent's own marks, which outlast the turn that was refused. */
+export function noteRefusedModels(
+  child: NonNullable<OutgrownChildReading['child']>,
+  refused: readonly string[] = []
+): void {
+  child.refusedModels = [...new Set([...(child.refusedModels ?? []), ...refused])]
+}
+
 /** Wait for the lead’s wake-up after child completion; unlike idle sweep, immediate restart has no window. */
 export function structuredAgentSessionChildOwesWakeUp(
   ended: number | undefined,
@@ -151,7 +159,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
-    cliReplayReady?: () => Promise<boolean>
+    refusedCliRefresh?: () => Promise<'due' | 'not-due' | 'pending'>
     launchCliOutdated?: () => Promise<boolean>
     runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
@@ -223,42 +231,41 @@ export async function retireOutgrownStructuredAgentSessionChild(
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
   })
   const running = child.phase !== 'starting' && !child.close
-  const tooOld = running && (child.cliTooOld || facts.modelTooOld)
-  if (tooOld) {
-    child.cliTooOld = true
-    if (deps.cliReplayReady && !(await deps.cliReplayReady())) {
-      return 'deferred'
-    }
+  noteRefusedModels(child, facts.refusedModels)
+  const refusedCli = running ? await deps.refusedCliRefresh?.() : 'not-due'
+  if (refusedCli === 'pending') {
+    return 'deferred'
   }
-  const reason = tooOld
-    ? 'cli-upgrade'
-    : running && facts.signedOut
-      ? 'signed-out'
-      : running && facts.usageLimited
-        ? 'usage-limit'
-        : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
-          ? 'model'
-          : childHasResetLaunchOptions(child)
-            ? 'options-reset'
-            : (await launchedWithOtherPermissionMode(
-                  session.child,
-                  deps.launchPermission,
-                  deps.permissionRequiresAcquisition
-                ))
-              ? 'permission-mode'
-              : (await launchedUnderOtherAccount(
+  const reason =
+    refusedCli === 'due'
+      ? 'cli-upgrade'
+      : running && facts.signedOut
+        ? 'signed-out'
+        : running && facts.usageLimited
+          ? 'usage-limit'
+          : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
+            ? 'model'
+            : childHasResetLaunchOptions(child)
+              ? 'options-reset'
+              : (await launchedWithOtherPermissionMode(
                     session.child,
-                    deps.launchAccountHome,
-                    deps.launchAccountKey,
-                    deps.launchAuthRetired,
-                    deps.keepChild
+                    deps.launchPermission,
+                    deps.permissionRequiresAcquisition
                   ))
-                ? 'account'
-                : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
-                  ? 'tools'
-                  : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
-                    ? 'cli-upgrade'
-                    : null
+                ? 'permission-mode'
+                : (await launchedUnderOtherAccount(
+                      session.child,
+                      deps.launchAccountHome,
+                      deps.launchAccountKey,
+                      deps.launchAuthRetired,
+                      deps.keepChild
+                    ))
+                  ? 'account'
+                  : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
+                    ? 'tools'
+                    : (await launchedWithOutdatedCli(session.child, deps.launchCliOutdated))
+                      ? 'cli-upgrade'
+                      : null
   if (reason === null) {
     return 'current'
   }
