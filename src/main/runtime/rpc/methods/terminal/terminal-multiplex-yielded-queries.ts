@@ -3,6 +3,7 @@ import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
 } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
+import type { UnreadTerminalOutput } from '#shared/terminal/output/unread-terminal-output'
 import type { RuntimeTerminalDataMeta } from '../../../terminal/output/runtime-terminal-stream-consumers'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
@@ -25,6 +26,8 @@ export type YieldedTerminalQuery = {
   at: number
   discarded?: true
   stateful?: true
+  /** Another view had it coming as well, so whichever gets it first answers it, and main never does. */
+  shared?: true
 }
 
 type ReplayedTerminalQuery = { seq: number; data: string }
@@ -41,10 +44,11 @@ export function recordYieldedTerminalQueries(
   data: string,
   meta: RuntimeTerminalDataMeta | undefined
 ): boolean {
+  const isSole = runtime.parts.views.isSoleRemoteTerminalQueryOwner(stream.ptyId)
   if (
     stream.isMobile ||
     typeof meta?.seq !== 'number' ||
-    !runtime.parts.views.isSoleRemoteTerminalQueryOwner(stream.ptyId)
+    !(isSole || (stream.unreadOutput && stream.unreadOutput.output.readers.size > 1))
   ) {
     stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
     return false
@@ -63,7 +67,11 @@ export function recordYieldedTerminalQueries(
   const at = Date.now()
   for (const query of queries) {
     const seq = mapsToSeq ? query.endSeq : meta.seq
-    if (isStatelessRendererReplyCsiQuery(query.data)) {
+    if (!isSole) {
+      if (!isMode2031Change(query.data)) {
+        stream.yieldedQueries.push({ seq, data: query.data, at, shared: true })
+      }
+    } else if (isStatelessRendererReplyCsiQuery(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at })
     } else if ((stream.buffering || isBehindImage) && !isMode2031Change(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
@@ -78,7 +86,24 @@ export function recordYieldedTerminalQueries(
     )
     stream.yieldedQueries.splice(0, stream.yieldedQueries.length - maxEntries)
   }
-  return queries.length > 0
+  return isSole && queries.length > 0
+}
+
+/** Where the shared queries are that some view got, so another one behind an image leaves them to it. */
+const sentSharedQueries = new WeakMap<UnreadTerminalOutput, Set<number>>()
+
+function noteSharedQueriesSent(
+  { unreadOutput }: TerminalMultiplexStream,
+  queries: readonly YieldedTerminalQuery[]
+): void {
+  const shared = queries.filter((query) => query.shared)
+  if (!unreadOutput || shared.length === 0) {
+    return
+  }
+  const { output } = unreadOutput
+  const oldest = Math.min(...[...output.readers].map(({ settledSeq }) => settledSeq))
+  const open = [...(sentSharedQueries.get(output) ?? [])].filter((seq) => seq > oldest)
+  sentSharedQueries.set(output, new Set([...open, ...shared.map(({ seq }) => seq)]))
 }
 
 export function settleDeliveredYieldedQueries(
@@ -86,6 +111,10 @@ export function settleDeliveredYieldedQueries(
   deliveredSeq: number | undefined
 ): void {
   if (typeof deliveredSeq === 'number' && stream.yieldedQueries.length > 0) {
+    noteSharedQueriesSent(
+      stream,
+      stream.yieldedQueries.filter((query) => query.seq <= deliveredSeq)
+    )
     stream.yieldedQueries = stream.yieldedQueries.filter((query) => query.seq > deliveredSeq)
   }
 }
@@ -96,7 +125,7 @@ export function settleReplayedYieldedQuery(
 ): void {
   const index = findYieldedQuery(stream, replayedQuery)
   if (index !== -1) {
-    stream.yieldedQueries.splice(index, 1)
+    noteSharedQueriesSent(stream, stream.yieldedQueries.splice(index, 1))
   }
 }
 
@@ -132,7 +161,10 @@ export function takeOwedQueries(
   stream.yieldedQueries = stream.yieldedQueries.filter(
     (query) => !isReplaced(query) || (query.at >= cutoff && !(query.stateful && query.discarded))
   )
-  return stream.yieldedQueries.filter(isReplaced).map(({ seq, data }) => ({ seq, data }))
+  const sent = stream.unreadOutput && sentSharedQueries.get(stream.unreadOutput.output)
+  return stream.yieldedQueries
+    .filter((query) => isReplaced(query) && !(query.shared && sent?.has(query.seq)))
+    .map(({ seq, data }) => ({ seq, data }))
 }
 
 /** Drop snapshot-buffered output unsent; its owed queries replay after the next covering snapshot. */
@@ -283,7 +315,7 @@ export function answerUndeliveredYieldedQueries(
 ): void {
   const cutoff = Date.now() - YIELDED_QUERY_MAX_AGE_MS
   const data = stream.yieldedQueries
-    .filter((query) => !query.stateful && query.at >= cutoff)
+    .filter((query) => !query.stateful && !query.shared && query.at >= cutoff)
     .map((query) => query.data)
     .join('')
   stream.yieldedQueries = []
