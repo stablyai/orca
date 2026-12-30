@@ -1381,6 +1381,8 @@
         "unavailable": "L'identité du navigateur n'est pas disponible."
       },
       "sitePermissions": {
+        "unsaved": "Cette modification s'applique maintenant, mais n'a pas pu être enregistrée. Elle peut être perdue lorsque vous quitterez Orca.",
+        "changeFailed": "Impossible de modifier cette autorisation. Réessayez.",
         "allow": "Autoriser",
         "block": "Bloquer",
         "search": {
