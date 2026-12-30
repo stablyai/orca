@@ -1,5 +1,5 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { LinearIssueLinkedPullRequest } from '../../../../../../shared/linear/issue-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { LinearIssueLinkedPullRequest } from '#shared/linear/issue-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import {
   LinearIssueLinkedPullRequestRow,

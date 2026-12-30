@@ -1,4 +1,4 @@
-import type { LinearIssueLinkedPullRequest } from '../../../shared/linear/issue-types'
+import type { LinearIssueLinkedPullRequest } from '#shared/linear/issue-types'
 
 const PULL_REQUEST_URL_PATTERN =
   /^https:\/\/(?:github\.com\/[^/]+\/[^/]+\/pull|gitlab\.com\/.+\/-\/merge_requests)\/\d+(?:[/?#]|$)/

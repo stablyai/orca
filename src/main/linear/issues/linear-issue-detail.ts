@@ -6,7 +6,11 @@ import type {
 } from '#shared/linear/issue-types'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { isAuthError } from '../accounts/linear-account-client'
-import { ATTACHMENTS_QUERY, DRAWER_CHILDREN_QUERY, ISSUE_QUERY } from './context/issue-context-graphql'
+import {
+  ATTACHMENTS_QUERY,
+  DRAWER_CHILDREN_QUERY,
+  ISSUE_QUERY
+} from './context/issue-context-graphql'
 import { readConnectionPages, type LinearConnection } from './context/linear-connection-pages'
 import type { LinearIssueNode, LinearRawVariables } from './linear-issue-query-documents'
 import { mapRawIssueForWorkspace } from './linear-issue-query-support'

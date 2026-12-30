@@ -4,12 +4,12 @@ import { githubLinkPreviewKey } from '@/components/native-chat/links/previews/na
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { useAppStore } from '@/store'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import { isDefaultGitHubHost } from '../../../../../../shared/github/repositories/repository-identity-key'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { LinearIssueLinkedPullRequest } from '../../../../../../shared/linear/issue-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { LinearIssueLinkedPullRequest } from '#shared/linear/issue-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 // Reopening an issue within a minute reuses the answer instead of asking GitHub again.
 const linkedPullRequestReads = createHoverPreviewCache<GitHubWorkItem>({

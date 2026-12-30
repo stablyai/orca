@@ -11,15 +11,12 @@ import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import {
   parseGitHubIssueOrPRLink,
   type GitHubIssueOrPRLink
-} from '../../../../../../shared/github/repositories/links'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type {
-  LinearIssue,
-  LinearIssueLinkedPullRequest
-} from '../../../../../../shared/linear/issue-types'
-import { parseGitLabIssueOrMRLink } from '../../../../../../shared/new-workspace/gitlab-links'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/github/repositories/links'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { LinearIssue, LinearIssueLinkedPullRequest } from '#shared/linear/issue-types'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   linkedPullRequestReadKey,
   loadLinkedPullRequest,
