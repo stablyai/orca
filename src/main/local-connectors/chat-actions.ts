@@ -9,6 +9,7 @@ import type {
   ConnectorActionResponse,
   ConnectorActionVerb
 } from '#shared/connector-action-contract'
+import type { BotResultPlace } from '#shared/bots/connectors/bot-result-places'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
@@ -44,6 +45,11 @@ export type LocalResultPlace = {
   hasPerson(person: { workspaceId: string | null; userId: string }): Promise<boolean>
 }
 
+export type LocalResultPlaces = {
+  places: Omit<BotResultPlace, 'app'>[]
+  state: 'complete' | 'more' | 'failed'
+}
+
 export type LocalChatActions = {
   readonly source: LocalConnectorSource
   /** Workspaces/accounts connected for this bot without calling Orca Cloud. */
@@ -59,6 +65,8 @@ export type LocalChatActions = {
   ): Promise<LocalTriggerRef>
   /** The group a name or ref means, once the bot may post there; throws, in words, when it may not. */
   resultPlace(runtime: LocalChatActionRuntime, bot: Bot, written: string): Promise<LocalResultPlace>
+  /** Every group results may go to now. */
+  resultPlaces(runtime: LocalChatActionRuntime, bot: Bot): Promise<LocalResultPlaces>
   /** Why the app may keep these places' messages from the bot, or null; no places means anywhere. */
   hearingNote?(
     runtime: LocalChatActionRuntime,
@@ -115,7 +123,8 @@ export function createLazyLocalChatActions(
       }
       return find(runtime, bot, role, written)
     },
-    resultPlace: async (...asked) => (await load()).resultPlace(...asked)
+    resultPlace: async (...asked) => (await load()).resultPlace(...asked),
+    resultPlaces: async (...asked) => (await load()).resultPlaces(...asked)
   }
 }
 

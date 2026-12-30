@@ -78,9 +78,6 @@ function failureKey(sessionId: string, clientMessageId: string): string {
   return `${sessionId}:${clientMessageId}`
 }
 
-// Catch-ups whose carrier settled (accepted, or refused after a write); both are final, so no more reads.
-const deliveredCatchUps = new BoundedMap<string, true>({ maxEntries: MAX_TRACKED_FAILED_LINKS })
-
 /** Leaves out messages sent after the one carrying the history: each reaches the agent itself. */
 function withoutLaterSends(context: JournalContinuationContext): JournalContinuationContext {
   const later = new Set(
@@ -107,7 +104,7 @@ function withoutLaterSends(context: JournalContinuationContext): JournalContinua
 }
 
 export async function readReplacementCatchUp(
-  journal: Pick<AgentSessionJournal, 'reads' | 'stateDirectory'>,
+  journal: Pick<AgentSessionJournal, 'reads' | 'stateDirectory' | 'retainedHandoffs'>,
   input: {
     sessionId: string
     wslDistro: string | null
@@ -124,7 +121,8 @@ export async function readReplacementCatchUp(
   }
   const clientMessageId = `history-catch-up:${input.linkId}`
   const key = failureKey(input.sessionId, clientMessageId)
-  if ((failedAttempts.get(key) ?? 0) >= MAX_CATCH_UP_FAILURES || deliveredCatchUps.get(key)) {
+  const retained = journal.retainedHandoffs
+  if ((failedAttempts.get(key) ?? 0) >= MAX_CATCH_UP_FAILURES || retained.catchUp === key) {
     return null
   }
   try {
@@ -137,14 +135,16 @@ export async function readReplacementCatchUp(
       'readWith' in receipt &&
       typeof receipt.readWith === 'string'
     ) {
-      const previous = await journal.reads.submission(receipt.readWith)
+      const { retained: present, submission: previous } = await journal.reads.handoffCarrier(
+        receipt.readWith
+      )
       if (input.signal?.aborted) {
         return null
       }
-      if (!previous || !refusedBeforeWrite(previous)) {
+      if (present && (!previous || !refusedBeforeWrite(previous))) {
         failedAttempts.delete(key)
         if (!previous || ['accepted', 'rejected'].includes(previous.dispatchState)) {
-          deliveredCatchUps.set(key, true)
+          retained.catchUp = key
         }
         return null
       }
