@@ -10,9 +10,9 @@ import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-mes
 import { gitHistoryRead } from '../git/mobile-git-read-operations'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 
-export const MOBILE_GIT_HISTORY_PAGE_SIZE = 50
+const MOBILE_GIT_HISTORY_PAGE_SIZE = 50
 
-export type MobileCommitRow = {
+type MobileCommitRow = {
   id: string
   shortId: string
   subject: string
@@ -21,7 +21,7 @@ export type MobileCommitRow = {
   timestamp: number | null
 }
 
-export function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): MobileCommitRow {
+function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): MobileCommitRow {
   return {
     id: item.id,
     shortId: item.displayId ?? item.id.slice(0, 7),
@@ -32,7 +32,7 @@ export function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): Mob
   }
 }
 
-export type MobileGitHistoryPageRequest = {
+type MobileGitHistoryPageRequest = {
   // Null lists HEAD's whole history, as hosts without a base do.
   baseRef: string | null
   skip: number
@@ -120,12 +120,12 @@ export async function readNextMobileGitHistoryPage(
     : appendMobileGitHistoryPage(null, first)
 }
 
-export type MobileCommitListRow = MobileCommitRow & {
+type MobileCommitListRow = MobileCommitRow & {
   insertions: number
   deletions: number
 }
 
-export type MobileCommitsView =
+type MobileCommitsView =
   | {
       kind: 'branch'
       notPushed: MobileCommitListRow[]
@@ -177,7 +177,7 @@ export function buildMobileCommitsView(
 
 const CO_AUTHOR_TRAILER = /^co-authored-by:\s*(.+?)\s*(?:<[^>]*>)?\s*$/i
 
-export type MobileCommitDetail = {
+type MobileCommitDetail = {
   subject: string
   body: string
   author: string
