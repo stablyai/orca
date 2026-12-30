@@ -162,7 +162,7 @@ privateTest('a computer login is current without a selection and Save persists a
   const service = new AntigravityAccountService(
     h.store,
     { ...h.backend, readForImport: h.backend.read },
-    Date.now,
+    () => 1000,
     undefined,
     () => true,
     dir
@@ -240,7 +240,7 @@ privateTest('an interrupted shared switch does not hide private backups', async 
   using _enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
   const { readAgySwitchBackups } = await import('./agy-quota-group')
   const candidates = await reopen().runPromptFreeUsageOp(async ({ store, parseCredential }) =>
-    readAgySwitchBackups(await store.read(), parseCredential, new Set(), Date.now())
+    readAgySwitchBackups(await store.read(), parseCredential, new Set(), 0)
   )
   expect(candidates?.backups.map(({ account }) => account.id)).toEqual([b])
 })
