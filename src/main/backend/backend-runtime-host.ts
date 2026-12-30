@@ -190,12 +190,14 @@ export async function startDesktopBackendRuntimeHost(args: {
     backendBrowserServices(control, abortSignal)
   )
   registerCleanup(() => setManagedBrowserProfileDeleter(null))
+  let httpClient: ReturnType<typeof installBackendHttpClient> | undefined
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      relayNetwork: () => httpClient?.relayNetwork,
       openBrowser: async (url, consoleOrigin) => {
         await callHost({ op: 'openExternal', url, consoleOrigin })
       },
@@ -232,8 +234,11 @@ export async function startDesktopBackendRuntimeHost(args: {
       prepareFirstRunEducation: async (store, profileStateAuthority) => {
         backendBrowser.bindStore(store)
         registerCleanup(installCookieLimitReader(control, abortSignal))
+        setNetworkProxySettingsSource(() => store.getSettings())
+        registerCleanup(() => setNetworkProxySettingsSource(null))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
-        registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
+        httpClient = installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal)
+        registerCleanup(httpClient.dispose)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
@@ -277,8 +282,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   const store = activatedStore
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
-  setNetworkProxySettingsSource(() => store.getSettings())
-  registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
