@@ -27,6 +27,37 @@ async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
 
 const running = new WeakMap<Electron.WebContents, Map<string, AbortController>>()
 
+function importStepError(
+  { runId, sourceStep, browserFamily, categories, extensionIds }: BrowserDataImportRequest,
+  tasks: ReadonlyMap<string, AbortController>
+): string | undefined {
+  if (
+    runId !== undefined &&
+    (typeof runId !== 'string' || !runId || runId.length > 128 || tasks.has(runId))
+  ) {
+    return 'Invalid import ID.'
+  }
+  if (
+    sourceStep !== undefined &&
+    (!runId ||
+      (sourceStep !== 'first' && sourceStep !== 'next' && sourceStep !== 'last') ||
+      browserFamily === 'folder' ||
+      browserFamily === 'file')
+  ) {
+    return 'Invalid browser import step.'
+  }
+  if (
+    extensionIds !== undefined &&
+    (!categories.extensions ||
+      !Array.isArray(extensionIds) ||
+      !extensionIds.length ||
+      !extensionIds.every(isChromeExtensionId))
+  ) {
+    return 'Invalid extension selection.'
+  }
+  return undefined
+}
+
 function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'browser:session:chooseImportFolder',
@@ -282,29 +313,9 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
 
       const { runId, extensionIds, sourceStep } = args
       const tasks = running.get(event.sender) ?? new Map<string, AbortController>()
-      if (
-        runId !== undefined &&
-        (typeof runId !== 'string' || !runId || runId.length > 128 || tasks.has(runId))
-      ) {
-        return { ok: false, reason: 'Invalid import ID.' }
-      }
-      if (
-        sourceStep !== undefined &&
-        (!runId ||
-          (sourceStep !== 'first' && sourceStep !== 'next' && sourceStep !== 'last') ||
-          args.browserFamily === 'folder' ||
-          args.browserFamily === 'file')
-      ) {
-        return { ok: false, reason: 'Invalid browser import step.' }
-      }
-      if (
-        extensionIds !== undefined &&
-        (!categories.extensions ||
-          !Array.isArray(extensionIds) ||
-          !extensionIds.length ||
-          !extensionIds.every(isChromeExtensionId))
-      ) {
-        return { ok: false, reason: 'Invalid extension selection.' }
+      const stepError = importStepError(args, tasks)
+      if (stepError) {
+        return { ok: false, reason: stepError }
       }
       const controller = new AbortController()
       if (runId) {

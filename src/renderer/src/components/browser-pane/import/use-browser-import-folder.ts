@@ -13,7 +13,8 @@ type FolderError = Exclude<BrowserImportFolderChoice['status'], 'selected' | 'ca
 
 export function useBrowserImportFolder(
   api: BrowserImportSourcesApi | undefined,
-  profileId: string
+  profileId: string,
+  onBrowse?: () => void
 ) {
   const mounted = useMountedRef()
   const [choice, setChoice] = useState<Choice | null>(null)
@@ -57,6 +58,9 @@ export function useBrowserImportFolder(
     }
     const request = createNonSecureContextUuid()
     requestId.current = request
+    if (value === undefined) {
+      onBrowse?.()
+    }
     setPending(value === undefined ? 'browse' : 'path')
     setError(null)
     const result = await api

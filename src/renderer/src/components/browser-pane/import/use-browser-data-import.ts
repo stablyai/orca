@@ -77,11 +77,13 @@ function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): St
   return plan
 }
 
+type ImportFailure = { message: string; expired: boolean }
+
 export type ImportProgress = RunBrowserDataImportResult & {
   run: BrowserImportRun
   active: BrowserDataImportSelection | null
   preparing: boolean
-  errors: Partial<Record<BrowserImportCategory, { message: string; expired: boolean }>>
+  errors: Partial<Record<BrowserImportCategory, ImportFailure>>
   stopped: boolean
   retrying: boolean
 }
@@ -188,18 +190,26 @@ export function useBrowserDataImport(
           setApproval(request)
         })
       : undefined
+    function recordFailure(categories: BrowserDataImportSelection, failure: ImportFailure) {
+      for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
+        if (categories[category]) {
+          errors[category] = failure
+        }
+      }
+    }
     async function runSteps() {
-      let sourceFailure: Error | undefined
+      let sourceFailure: ImportFailure | undefined
       for (const { source, categories, sourceStep } of plan) {
         if (op.cancel || !mounted.current) {
           break
         }
+        // A whole-source failure ends the installed run. Independent files can still import.
+        if (sourceStep && sourceFailure) {
+          recordFailure(categories, sourceFailure)
+          continue
+        }
         paint(categories)
         try {
-          // A whole-source failure ends the installed run. Independent files can still import.
-          if (sourceStep && sourceFailure) {
-            throw sourceFailure
-          }
           const next = await runBrowserDataImport({
             profileId,
             option: source,
@@ -243,13 +253,10 @@ export function useBrowserDataImport(
             sourceChanged(message)
             return
           }
+          const failure = { message, expired: error instanceof ImportSourceExpiredError }
+          recordFailure(categories, failure)
           if (sourceStep) {
-            sourceFailure = error instanceof Error ? error : new Error(message)
-          }
-          for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
-            if (categories[category]) {
-              errors[category] = { message, expired: error instanceof ImportSourceExpiredError }
-            }
+            sourceFailure = failure
           }
         }
       }
