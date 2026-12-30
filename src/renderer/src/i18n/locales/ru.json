@@ -1312,7 +1312,15 @@
     },
     "richMarkdown": {
       "tooLarge": "Размер файла превышает лимит визуального редактирования {{limit}}. Открыт режим исходного текста.",
-      "openAnyway": "Всё равно открыть"
+      "openAnyway": "Всё равно открыть",
+      "tableCellCheckbox": {
+        "label": "Переключить флажок"
+      },
+      "toolbar": {
+        "insert": "Вставить",
+        "codeBlock": "Блок кода",
+        "math": "Формула"
+      }
     },
     "markdownPreview": {
       "tooLarge": "Размер файла превышает лимит предпросмотра {{limit}}. Откройте файл, чтобы просмотреть исходный текст.",
@@ -1379,6 +1387,11 @@
         "stoppedBySignal": "Остановлено сигналом {{signal}}.",
         "timedOut": "Время ожидания истекло."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Markdown скопирован",
+      "copyAsMarkdownFailed": "Не удалось скопировать Markdown.",
+      "copyAsMarkdown": "Копировать как Markdown"
     }
   },
   "githubChecks": {
