@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useAppStateView } from '@/store/retained-views/app-state-view'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { startPageSidebarOrder } from '@/lib/workspace/creation/start-page-sidebar-order'
 import { startPageProjectOrder } from '@/lib/workspace/creation/start-page-project-order'
 import {
   getRepoHostIdentity,
@@ -57,14 +58,29 @@ export function useComposerProjectOptions(
       eligibleRepos: listedRepos,
       projectHostSetups: getProjectRowHostSetups(listed, listedSetups)
     }
-    return { projectRows, listed, forSelection }
+    const sidebarOrder = () =>
+      startPageSidebarOrder(listed, eligibleRepos, {
+        projectGroups,
+        projectHostSetups: projectRows.projectHostSetups
+      })
+    return { projectRows, listed, forSelection, sidebarOrder }
   }, [eligibleRepos, groupingSettings, hosts, projectGroups, projectHostSetups, projects])
+}
+
+const FOLLOW_SIDEBAR_KEY = 'orca.startPage.followSidebarProjectOrder'
+
+function readFollowSidebar() {
+  try {
+    return localStorage.getItem(FOLLOW_SIDEBAR_KEY) === 'true'
+  } catch {
+    return false
+  }
 }
 
 /** Finish ranking once startup history arrives. Later workspace visits wait for the next opening. */
 export function useStartPageProjects(
   enabled: boolean,
-  listed: readonly NewWorkspaceProjectOption[],
+  { listed, sidebarOrder }: ReturnType<typeof useComposerProjectOptions>,
   seedRepoId: string | null
 ) {
   const view = useAppStateView()
@@ -90,7 +106,26 @@ export function useStartPageProjects(
     () => (ready && opening?.refresh ? opening.refresh() : opening?.order),
     [opening, ready]
   )
-  return useMemo(() => order?.(listed), [order, listed])
+  const [followSidebar, setFollowSidebar] = useState(() => enabled && readFollowSidebar())
+  const changeOrder = useCallback((checked: boolean) => {
+    setFollowSidebar(checked)
+    try {
+      localStorage.setItem(FOLLOW_SIDEBAR_KEY, String(checked))
+    } catch {
+      // Keep the choice for this launcher when storage is unavailable.
+    }
+  }, [])
+  const manual = useAppStoreKeyWhen(enabled, 'projectOrderBy', (value) => value === 'manual', false)
+  return useMemo(() => {
+    if (!order) {
+      return undefined
+    }
+    if (!manual) {
+      return order(listed)
+    }
+    const projects = followSidebar ? { ranked: sidebarOrder(), recentIds: [] } : order(listed)
+    return { ...projects, followSidebar, onFollowSidebarChange: changeOrder }
+  }, [order, listed, manual, sidebarOrder, followSidebar, changeOrder])
 }
 
 /** The composer's Run on rows, keeping one row per combined checkout on a host. */

@@ -204,11 +204,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     hosts: hostOptions,
     settings
   })
-  const projectChips = useStartPageProjects(
-    Boolean(draftScopeKey),
-    projectPicker.listed,
-    seedActiveRepoId
-  )
+  const projectChips = useStartPageProjects(Boolean(draftScopeKey), projectPicker, seedActiveRepoId)
 
   const resolvedInitialWorkspaceTarget = useMemo(() => {
     if (initialWorkspaceTarget || initialRepoId || !projectWindowClaim) {
