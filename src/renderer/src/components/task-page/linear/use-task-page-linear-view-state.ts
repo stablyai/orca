@@ -265,4 +265,4 @@ export function useTaskPageLinearViewState(
   }
 }
 
-export type LinearProjectTab = 'overview' | 'issues'
+type LinearProjectTab = 'overview' | 'issues'
