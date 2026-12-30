@@ -10,7 +10,7 @@ import { captureRuntimeEnvironmentCall } from '../../web-session-tabs-sync/ident
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 
 /** The host's answer to a move; `unknown` when the reply was lost, so the host may have committed. */
-export type HostPaneMoveOutcome = 'moved' | 'refused' | 'unknown'
+type HostPaneMoveOutcome = 'moved' | 'refused' | 'unknown'
 
 // Why: leaf-to-tab membership is host-authoritative for remote tabs; a local-only move reverts on the next snapshot.
 export async function moveWebRuntimeLeafToNewTab(
