@@ -177,6 +177,8 @@ function makeFakeWindow(
   return { win, webContents, event: { sender: webContents, senderFrame: mainFrame } }
 }
 
+const idleControl = { readRuntimeControl: async () => null, callRuntimeControl: async () => null }
+
 function createHarness(initialRuntime = createRealRuntime()) {
   let runtime = initialRuntime
   let coreHost = createBackendCoreIpcHost()
@@ -184,25 +186,24 @@ function createHarness(initialRuntime = createRealRuntime()) {
     registrar: coreHost.registrar,
     runtime
   })
-  const control = {
-    callRuntimeControl: async (method: string, params: unknown, signal?: AbortSignal) => {
-      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
-        coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
-        return null
-      }
-      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
-        return coreHost.invoke(
-          BackendRuntimeControlInvokeParamsSchema.parse(params),
-          signal ?? new AbortController().signal
-        )
-      }
-      expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
+  const callRuntimeControl = async (method: string, params: unknown, signal?: AbortSignal) => {
+    if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+      coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
+      return null
+    }
+    if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
       return coreHost.invoke(
-        BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
+        BackendRuntimeControlInvokeParamsSchema.parse(params),
         signal ?? new AbortController().signal
       )
     }
+    expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
+    return coreHost.invoke(
+      BackendRuntimeCoreIpcInvokeParamsSchema.parse(params),
+      signal ?? new AbortController().signal
+    )
   }
+  const control = { callRuntimeControl, readRuntimeControl: callRuntimeControl }
   const runtimeForwarder = createBackendRuntimeForwarder(control)
   const coreForwarder = createBackendCoreIpcForwarder(control, {
     trackSender: () => {},
@@ -473,9 +474,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const coreHost = createBackendCoreIpcHost()
     const terminalHost = createBackendTerminalIpcHost()
     terminalHost.attachRuntime(runtime)
-    const runtimeForwarder = createBackendRuntimeForwarder({
-      callRuntimeControl: async () => null
-    })
+    const runtimeForwarder = createBackendRuntimeForwarder(idleControl)
     const callHost = (params: unknown) =>
       runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)
     const notifyHost = async (params: unknown) => {
@@ -652,9 +651,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const coreHost = createBackendCoreIpcHost()
     const terminalHost = createBackendTerminalIpcHost()
     terminalHost.attachRuntime(runtime)
-    const runtimeForwarder = createBackendRuntimeForwarder({
-      callRuntimeControl: async () => null
-    })
+    const runtimeForwarder = createBackendRuntimeForwarder(idleControl)
     const nodePort = (p: MessageChannel['port1']): BackendPort => ({
       postMessage: (m) => p.postMessage(m),
       onMessage: (fn) => (p.on('message', fn), () => p.off('message', fn)),
@@ -688,8 +685,8 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       { limits: BACKEND_RUNTIME_RPC_LIMITS }
     )
     const control = {
-      callRuntimeControl: (method: string, params: unknown, signal?: AbortSignal) =>
-        mainRpc.call(method, params, signal)
+      readRuntimeControl: mainRpc.call.bind(mainRpc),
+      callRuntimeControl: mainRpc.call.bind(mainRpc)
     }
     const callHost = (params: unknown) =>
       backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)

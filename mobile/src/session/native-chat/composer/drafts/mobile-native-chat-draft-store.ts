@@ -1,4 +1,3 @@
-import { agentStillStarting } from './mobile-native-chat-draft-tab-ownership'
 import { useSyncExternalStore, type SetStateAction } from 'react'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
@@ -43,10 +42,10 @@ import {
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
   closeSavedMobileNativeChatDraft,
-  mobileNativeChatTabsSeen,
   moveReopenedMobileNativeChatDrafts,
   retainSavedMobileNativeChatDrafts,
-  saveMobileNativeChatDraft
+  saveMobileNativeChatDraft,
+  giveUpSavedMobileNativeChatDraft
 } from './mobile-native-chat-draft-persistence'
 import {
   isMobileNativeChatDraftUnsaved,
@@ -223,12 +222,15 @@ export function clearMobileNativeChatDraftForSend(
 }
 
 function retireTabText(scope: string): boolean {
-  const text = userDraft(readMobileNativeChatDraft(scope, null))?.text
+  const typed = userDraft(readMobileNativeChatDraft(scope, null))
   const changed = dropMobileNativeChatDrafts(scope)
   mobileNativeChatLaunchDraftSeeds.delete(scope)
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
-  if (text) {
+  if (typed) {
+    giveUpSavedMobileNativeChatDraft(scope)
+  }
+  if (typed?.text) {
     saveMobileNativeChatDraft(scope, 'immediate', true, true)
   }
   return changed
@@ -278,8 +280,7 @@ export function pruneMobileNativeChatTabDrafts(
   const retained = [
     ...listedTabs.map((tab) => tab.id),
     ...keptTabIds,
-    ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, listedTabs),
-    ...(agentStillStarting(listedTabs) ? mobileNativeChatTabsSeen(hostId, worktreeId) : [])
+    ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, listedTabs, keptTabIds)
   ]
   let changed = false
   for (const scope of pruneMobileNativeChatTabInputs(hostId, worktreeId, retained)) {

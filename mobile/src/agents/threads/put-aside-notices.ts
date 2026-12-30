@@ -7,9 +7,10 @@ let latest: PutAsideHere | null = null
 const listeners = new Set<() => void>()
 
 /** Leaves the message for the screen its own one goes back to. */
-export function announceThreadPutAside(notice: Omit<PutAsideHere, 'at'>): void {
+export function announceThreadPutAside(notice: Omit<PutAsideHere, 'at'>): true {
   latest = { ...notice, at: Date.now() }
   listeners.forEach((listener) => listener())
+  return true
 }
 
 /** It has been shown, so no other screen shows it. */

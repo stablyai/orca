@@ -14,14 +14,6 @@ import { largeAgentListInput, LARGE_LIST_NOW } from './test-support/large-agent-
 import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { MobileHomeAgentsTab } from '../home/tabs/MobileHomeAgentsTab'
 
-vi.mock('../home/workspaces/MobileHomeWorkspaces', () => ({ MobileHomeWorkspaces: () => null }))
-vi.mock('../home/workspaces/use-home-workspace-sheets', () => ({
-  useHomeWorkspaceSheets: () => ({ sheets: null })
-}))
-vi.mock('../components/controls/MobileSegmentedControl', () => ({
-  MobileSegmentedControl: () => null
-}))
-
 vi.mock('react-native', async () => {
   // Hoisted above the file's imports, so the factory loads React itself.
   const { createElement, Fragment } = await import('react')
@@ -200,8 +192,6 @@ const tab = (data: MobileHomeData, active = true) =>
         data,
         handlers,
         active,
-        segment: 'sessions',
-        onSegmentChange: () => {},
         onBarHeightChange: () => {}
       })
     )
@@ -224,21 +214,21 @@ const rowNodes = () =>
   )
 const spokenLabels = () => rowNodes().map((node) => String(node.props.accessibilityLabel))
 
-it('hands the list 50 rows, 25 more per tap, and redraws no row on clock ticks', () => {
+it('hands the list 50 rows and 25 with news, more per tap, and redraws no row on clock ticks', () => {
   vi.useFakeTimers()
   vi.setSystemTime(LARGE_LIST_NOW)
   act(() => {
     renderer = create(tab(homeData(LARGE_LIST_NOW)))
   })
-  expect(rowNodes().length).toBe(50)
+  expect(rowNodes().length).toBe(75)
   // Idle unfolded rows must not attach FoldRow onLayout listeners while scrolling (#77479 / STA-32674).
   expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const showMoreRecent = root().find(
-    (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 2709 remaining'
+    (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 2684 remaining'
   )
   act(() => showMoreRecent.props.onPress())
-  expect(rowNodes().length).toBe(75)
+  expect(rowNodes().length).toBe(125)
   expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const rowRenders = vi.mocked(agentListPreview).mock.calls.length

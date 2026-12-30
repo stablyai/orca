@@ -2,7 +2,6 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { useRouter } from 'expo-router'
 import { readPageComputers } from '../../mobile-web-shell/bridge/app-page/page-computers'
 import type { ThreadPutAsideNotice } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-thread-put-aside'
-import { servedHere } from '../../navigation/route-handoff.web'
 import { usePageBridgeClientIfPresent } from '../../transport/connection/client-context.web'
 import {
   announceThreadPutAside,
@@ -35,11 +34,9 @@ export function useTellScreenBeneath(): TellBeneath {
   const router = useRouter()
   const client = usePageBridgeClientIfPresent()
   return useCallback(
-    (notice, standalone) => {
-      const listHere = client !== null && servedHere(client, `/h/${notice.hostId}`)
-      if (router.canGoBack() || (!standalone && listHere)) {
-        announceThreadPutAside(notice)
-        return true
+    (notice) => {
+      if (router.canGoBack()) {
+        return announceThreadPutAside(notice)
       }
       const { hostId: _hostId, from: _from, ...thread } = notice
       // An app from before this can't show it. With no Undo to offer there, the session stays.

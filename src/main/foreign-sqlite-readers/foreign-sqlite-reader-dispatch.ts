@@ -2,7 +2,8 @@ import type {
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
-import { readBrowserHistorySqlite } from './readers/browser-history'
+import { browserHistoryCountResult } from './browser-history-result'
+import { readHistoryForImport } from './readers/browser-history-preview'
 import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
@@ -87,12 +88,12 @@ export function handleForeignSqliteReaderRequest(
               error: errorMessage(err)
             })
           )
-      case 'browserHistory':
-        return {
-          id,
-          ok: true,
-          value: readBrowserHistorySqlite(request.dbPath, request.format, request.fileIdentity)
-        }
+      case 'browserHistory': {
+        const result = readHistoryForImport(request)
+        const value =
+          request.installed?.purpose === 'preview' ? browserHistoryCountResult(result) : result
+        return { id, ok: true, value }
+      }
       case 'hermesSubagents':
         return {
           id,

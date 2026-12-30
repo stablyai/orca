@@ -58,6 +58,7 @@ import {
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
 import { ShellPageCover, shellOpeningLabel } from './presentation/ShellWaitingFrame'
+import type { BridgeNavigateBackOutcome } from './host-bridge/bridge-host-contract'
 import { ShellStateScreen } from './presentation/ShellStateScreen'
 import {
   useReportedShellOverlayLoad,
@@ -247,6 +248,15 @@ export function MobileWebShellScreen({
       ? router.replace(href)
       : router.push(href))
   }
+  // A cold link or a first pairing can leave this screen with nothing beneath it.
+  const backOrHome = (): BridgeNavigateBackOutcome => {
+    const outcome = popShellStack()
+    if (outcome !== 'nothing-to-pop') {
+      return outcome
+    }
+    openPageRoute('/', true)
+    return 'popped'
+  }
   useOfferPageCrashOnFailure(state)
   const openTarget = usePageOpenTarget({
     route,
@@ -330,7 +340,7 @@ export function MobileWebShellScreen({
     onHaptic: playPageHaptic,
     // The page has one history entry; only the native stack can handle Back.
     // A page under another screen may still be finishing something; only the one in front goes back.
-    onNavigateBack: () => (navigation.isFocused() ? popShellStack() : 'nothing-to-pop'),
+    onNavigateBack: () => (navigation.isFocused() ? backOrHome() : 'nothing-to-pop'),
     // The stream survives dropped frames; keep a count because diagnostics print only once per host.
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
@@ -389,10 +399,7 @@ export function MobileWebShellScreen({
           retry()
         }}
         onDiagnostics={() => router.push({ pathname: '/connection-log', params: { hostId } })}
-        // Pop one level when possible; fall back to Home on cold deep-link entry.
-        onBackToHosts={() =>
-          void (popShellStack() === 'nothing-to-pop' && openPageRoute('/', true))
-        }
+        onBackToHosts={backOrHome}
         downloadProgress={downloadProgress}
         host={snapshot?.host ?? null}
       />

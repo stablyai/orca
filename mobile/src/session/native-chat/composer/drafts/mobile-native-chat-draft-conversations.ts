@@ -8,7 +8,11 @@ import {
   sharedTerminals,
   type MobileNativeChatListedChat
 } from './mobile-native-chat-draft-tab-ownership'
+import { hasUnsavedComposerContent } from './mobile-native-chat-saved-draft-fit'
 import type { MobileNativeChatSavedDraft } from './mobile-native-chat-saved-drafts'
+
+const KEPT_AFTER_CLOSING_MS = 30 * 24 * 60 * 60 * 1000
+const KEPT_CLOSED_TABS = 20
 
 /** Which conversation each tab of a workspace shows, so its unsent text follows it to a new tab. */
 export type DraftConversations = {
@@ -17,15 +21,18 @@ export type DraftConversations = {
   openTabs: ReadonlySet<string>
   // By tab id, tabs no longer listed included.
   sessions: Map<string, string>
-  // By tab id, how long the text of one closed by Mark as done waits for its thread to be opened again.
-  keptUntil: Map<string, number>
+  // By tab id, when it was first missing with something unsent, which waits for its conversation to be opened again.
+  closedAt: Map<string, number>
+  // Tabs the user closed here, whose text goes with them.
+  closedHere: Set<string>
 }
 
 export const newDraftConversations = (): DraftConversations => ({
   listedChats: [],
   openTabs: new Set(),
   sessions: new Map(),
-  keptUntil: new Map()
+  closedAt: new Map(),
+  closedHere: new Set()
 })
 
 export function setOpenDraftTabs(
@@ -34,6 +41,7 @@ export function setOpenDraftTabs(
 ): void {
   conversations.listedChats = listedChatsOf(tabs)
   conversations.openTabs = new Set(tabs.map((tab) => tab.id))
+  conversations.openTabs.forEach((id) => conversations.closedAt.delete(id))
 }
 
 export function recordDraftConversations(
@@ -72,16 +80,33 @@ export function reopenedTabs(
   return reopened
 }
 
-export const tabsKeptAfterClosing = ({ keptUntil }: DraftConversations): string[] =>
-  [...keptUntil].flatMap(([tabId, until]) => (until > Date.now() ? [tabId] : []))
+/** Of the closed tabs `holding` something unsent, the last ones whose conversation can come back in another tab. */
+export function closedTabsToKeep(
+  { sessions, closedAt, closedHere }: DraftConversations,
+  holding: readonly string[]
+): string[] {
+  const now = Date.now()
+  const closed = holding.filter((id) => sessions.get(id) && !closedHere.has(id))
+  closed.forEach((id) => closedAt.set(id, closedAt.get(id) ?? now))
+  const since = (id: string) => closedAt.get(id)!
+  return closed
+    .filter((id) => now - since(id) < KEPT_AFTER_CLOSING_MS)
+    .sort((a, b) => since(b) - since(a))
+    .slice(0, KEPT_CLOSED_TABS)
+}
+
+export const tabsWithContent = (
+  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): string[] =>
+  [...drafts].flatMap(([tabId, draft]) => (hasUnsavedComposerContent(draft) ? [tabId] : []))
 
 export function rememberSavedConversations(
-  { sessions, keptUntil }: DraftConversations,
+  { sessions, openTabs, closedAt }: DraftConversations,
   saved: ReadonlyMap<string, MobileNativeChatSavedDraft>
 ): void {
   for (const [tabId, draft] of saved) {
-    if (draft.keptUntil && !keptUntil.has(tabId)) {
-      keptUntil.set(tabId, draft.keptUntil)
+    if (draft.closedAt && !closedAt.has(tabId) && !openTabs.has(tabId)) {
+      closedAt.set(tabId, draft.closedAt)
     }
     // Drafts saved before sessions were kept still name theirs in the host's first tab id.
     const session =
@@ -96,13 +121,13 @@ export function rememberSavedConversations(
 }
 
 export function withDraftConversation(
-  { sessions, keptUntil }: DraftConversations,
+  { sessions, closedAt }: DraftConversations,
   tabId: string,
   draft: MobileNativeChatSavedDraft
 ): MobileNativeChatSavedDraft {
   const sessionId = sessions.get(tabId)
-  const until = keptUntil.get(tabId)
-  return sessionId || until
-    ? { ...(sessionId ? { sessionId } : {}), ...(until ? { keptUntil: until } : {}), ...draft }
+  const closed = closedAt.get(tabId)
+  return sessionId
+    ? { sessionId, ...(closed === undefined ? {} : { closedAt: closed }), ...draft }
     : draft
 }
