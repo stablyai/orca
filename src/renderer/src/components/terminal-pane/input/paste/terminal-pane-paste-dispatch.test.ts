@@ -10,7 +10,10 @@ import {
   takeOwnershipHeldInput
 } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { withEarlyPasteQueue } from './early-paste-queue'
-import { TERMINAL_PASTE_DIRECT_MAX_BYTES } from './terminal-paste-limits'
+import {
+  TERMINAL_PASTE_DIRECT_MAX_BYTES,
+  TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS
+} from './terminal-paste-limits'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 
 const PTY_ID = 'remote:env-1:pty-1'
@@ -103,6 +106,7 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
     connected,
     refusing: false,
     refusingChunks: false,
+    silent: false,
     holding: !bound,
     ptyId: bound ? asked : null
   }
@@ -123,8 +127,15 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
     },
     disconnect: () => {},
     sendInput: (data) => !state.refusing && sent.push(data) > 0,
-    sendInputAccepted: async (data) =>
-      !state.refusing && !state.refusingChunks && sent.push(data) > 0,
+    sendInputAccepted: async (data, _inputKind, options) => {
+      const accepted = !state.refusing && !state.refusingChunks && sent.push(data) > 0
+      // As the remote input journal: with no ack, only a withdrawal settles the write.
+      return state.silent
+        ? new Promise((resolve) =>
+            options?.signal?.addEventListener('abort', () => resolve(false), { once: true })
+          )
+        : accepted
+    },
     sendInputImmediate: () => true,
     resize: () => true,
     isConnected: () => state.connected,
@@ -271,6 +282,32 @@ describe('a paste made before the shell is ready', () => {
     expect(pane.sent.slice(1)).toEqual([BRACKETED_PASTE_END, '\x03', '\x1a', 'y'])
   })
 
+  it('lets Ctrl+C out at once when the host never confirms a chunk', async () => {
+    const pane = createStartingPane()
+    await pane.paste(`${'a'.repeat(100_000)}\n`)
+    pane.print(PASTE_MODE_ON)
+    pane.state.silent = true
+    await vi.advanceTimersByTimeAsync(1)
+    pane.type('\x03')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(pane.sent.map((data) => data.slice(0, 6))).toEqual([
+      BRACKETED_PASTE_START,
+      'aaaaaa',
+      BRACKETED_PASTE_END,
+      '\x03'
+    ])
+  })
+
+  it('does not hold keys for good when the host never confirms a chunk', async () => {
+    const pane = createStartingPane()
+    await pane.paste(`${'a'.repeat(100_000)}\n`)
+    pane.print(PASTE_MODE_ON)
+    pane.state.silent = true
+    await vi.advanceTimersByTimeAsync(TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS + 1)
+    pane.type('y')
+    expect(pane.sent.slice(2)).toEqual([BRACKETED_PASTE_END, 'y'])
+  })
+
   it('goes out in order as is when the shell stays silent, and a second paste does not wait', async () => {
     const pane = createStartingPane()
     await pane.paste('echo demo\n')
@@ -365,7 +402,7 @@ describe('a paste made before the shell is ready', () => {
       pane.state.refusing = false
       pane.type('y')
       // Enter after half a paste would run it, so an ordinary key goes with the rest.
-      expect(pane.sent.join('')).toBe(`${key === 'x' ? '' : key}y`)
+      expect(pane.sent.join('')).toBe(key === 'x' ? 'y' : `${BRACKETED_PASTE_END}${key}y`)
     }
   )
 

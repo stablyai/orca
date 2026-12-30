@@ -15,8 +15,11 @@ import type { PtyCallbacks, PtyTransport } from '../../pty-transport/pty-transpo
 import { createStartingShell, type StartingShellDeps } from './early-paste-starting-shell'
 import {
   TERMINAL_PASTE_CHUNK_MAX_BYTES,
-  TERMINAL_PASTE_DIRECT_MAX_BYTES
+  TERMINAL_PASTE_DIRECT_MAX_BYTES,
+  TERMINAL_PASTE_OPERATION_TIMEOUT_MS,
+  TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS
 } from './terminal-paste-limits'
+import { runTerminalPasteOperationWithTimeout } from './terminal-paste-operation-timeout'
 
 const QUEUE_CLEARING_KEYS = new Set(['\x03', '\x1a', '\x1c'])
 const PASTE_MARKERS = new Set([BRACKETED_PASTE_START, BRACKETED_PASTE_END])
@@ -96,6 +99,35 @@ function createInputOwner(inner: PtyTransport, followsWake: EarlyPasteDeps['foll
   }
 }
 
+function isAttaching(inner: PtyTransport, holding: boolean, painted?: boolean): boolean {
+  return painted === false || (!inner.isConnected() && (!holding || painted === undefined))
+}
+
+/** Sends one chunk at a time and waits for its ack, as long as a paste at a ready prompt would. */
+function createChunkSender(inner: PtyTransport) {
+  let current = new AbortController()
+  return {
+    async send(data: string): Promise<boolean> {
+      const chunk = new AbortController()
+      current = chunk
+      const sent = inner.sendInputAccepted?.(data, 'driving', { signal: chunk.signal }) ?? false
+      const result = await runTerminalPasteOperationWithTimeout(
+        () => sent,
+        isRemoteRuntimePtyId(inner.getPtyId())
+          ? TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS
+          : TERMINAL_PASTE_OPERATION_TIMEOUT_MS
+      )
+      const wasCut = chunk.signal.aborted
+      if (result.timedOut) {
+        chunk.abort()
+      }
+      return wasCut || (!result.timedOut && result.value)
+    },
+    /** Withdraws the chunk but still waits for its answer, so the end marker cannot overtake it. */
+    cut: (): void => current.abort()
+  }
+}
+
 /** The local transport drops its queued writes on detach, so go past that queue. */
 function writeBeforeDetach(inner: PtyTransport, held: HeldInput[], markers: boolean): void {
   const ptyId = inner.getPtyId()
@@ -115,6 +147,7 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
   let held: HeldInput[] = []
   const owner = createInputOwner(inner, deps.followsWake)
   let sending = false
+  const chunks = createChunkSender(inner)
   let attachCount = 0
   let connecting: Promise<unknown> = Promise.resolve()
   const isOpen = (): boolean => sending || held.length > 0
@@ -154,7 +187,7 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
       const [input] = batch.splice(0, 1)
       accepted =
         input.isChunk && inner.sendInputAccepted
-          ? await inner.sendInputAccepted(input.data, 'driving')
+          ? await chunks.send(input.data)
           : inner.sendInput(input.data, 'driving')
       batch.unshift(...(accepted ? [] : [input]))
       // A remote pane can get another terminal while a chunk is on its way.
@@ -186,9 +219,10 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
       return false
     }
     dropIf(owner.isReplaced())
-    if (held.length > 0 && QUEUE_CLEARING_KEYS.has(data)) {
+    if (isOpen() && QUEUE_CLEARING_KEYS.has(data)) {
       shell.stopWaiting()
       cutHeld(held)
+      chunks.cut()
     }
     if (!isOpen()) {
       shell.noteTyped(data)
@@ -234,10 +268,7 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
       if (opening) {
         shell.noteState()
         const holding = inner.isHoldingInput?.() === true
-        const attaching =
-          ptyId !== null &&
-          (shell.painted === false ||
-            (!inner.isConnected() && (!holding || shell.painted === undefined)))
+        const attaching = ptyId !== null && isAttaching(inner, holding, shell.painted)
         const shellUnknown =
           needsShell &&
           !shell.ready &&
