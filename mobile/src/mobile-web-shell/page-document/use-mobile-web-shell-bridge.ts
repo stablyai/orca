@@ -73,7 +73,7 @@ type MobileWebShellBridgeView = {
   readonly publishStorage: () => void
   readonly publishRoute: (route: BridgeInitRoute) => void
   readonly publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) => void
-  readonly publishKeyboardInset: (height: number) => void
+  readonly publishKeyboardInset: BridgeHost['publishKeyboardInset']
   /** Hands the mounted host a moved fold; dropped with no host, as the insets are. */
   readonly publishFoldDivision: (division: BridgeFoldDivision | null) => void
   /** Tells the mounted host the key rail shows or hides; dropped with no host. */
@@ -279,7 +279,8 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           publishRoute: (route: BridgeInitRoute) => current()?.publishRoute(route),
           publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) =>
             current()?.publishSafeAreaInsets(insets),
-          publishKeyboardInset: (height: number) => current()?.publishKeyboardInset(height),
+          publishKeyboardInset: (height: number, motionMs?: number) =>
+            current()?.publishKeyboardInset(height, motionMs),
           publishFoldDivision: (division: BridgeFoldDivision | null) =>
             current()?.publishFoldDivision(division),
           publishTerminalKeyRail: (keys: BridgeTerminalKeyRail) =>

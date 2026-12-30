@@ -23,7 +23,14 @@ export function useTransientToast() {
   const queuedMessage = useRef<ToastContent | null>(null)
   const announce = useToastAnnouncer()
   const generation = useRef(0)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const onScreen = useRef(true)
+  useEffect(() => {
+    onScreen.current = true
+    return () => {
+      onScreen.current = false
+      clearTimeout(timer.current)
+    }
+  }, [])
   const present = useCallback(
     (toast: ToastContent) => {
       const { message: text, action: next } = toast
@@ -94,14 +101,16 @@ export function useTransientToast() {
     setMessage(null)
     setAction(null)
   }, [present])
+  /** False when nobody sees it, since its screen has gone. */
   const showToast = useCallback(
-    (toast: string | ToastContent) => {
+    (toast: string | ToastContent): boolean => {
       const content = toastContent(toast)
       if (!content.action && activeAction.current) {
         queuedMessage.current = content
-        return
+      } else {
+        present(content)
       }
-      present(content)
+      return onScreen.current
     },
     [present]
   )

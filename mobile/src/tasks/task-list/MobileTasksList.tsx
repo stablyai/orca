@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from 'react-native'
+import { FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import type { ListRows } from '../../components/motion/list-moves'
@@ -15,6 +15,8 @@ import { TaskListRow } from './TaskListRow'
 import { useListTouched } from './use-list-touched'
 import { useSteadyEntries } from './use-steady-entries'
 import { newTaskTabLists, useTaskListPlace, type TaskTabLists } from './use-task-list-place'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 const entryKey = (entry: TaskListEntry) => entry.key
 
@@ -297,7 +299,7 @@ function TaskRows({
         !loading &&
         !refreshing)
   return (
-    <View
+    <LoadedContent
       style={styles.list}
       {...touchProps}
       onTouchStart={() => {
@@ -337,9 +339,7 @@ function TaskRows({
         onEndReachedThreshold={0.5}
         ListFooterComponent={
           paginationLoading ? (
-            <View style={styles.footer}>
-              <ActivityIndicator size="small" color={colors.textMuted} />
-            </View>
+            <WaitSpinner color={colors.textMuted} style={styles.footer} />
           ) : canRetryPage ? (
             <View style={styles.footer}>
               <MobileStateButton
@@ -359,7 +359,7 @@ function TaskRows({
         renderItem={renderEntry}
       />
       <ListMoves rows={rows} data={displayedEntries} still={place.restoring} />
-    </View>
+    </LoadedContent>
   )
 }
 
