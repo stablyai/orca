@@ -161,7 +161,7 @@ export function botShareScopedView(
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId, scope.member !== true),
-    'bots.plugin.state': (state) => botSharePluginState(state, scope.botId),
+    'bots.plugin.state': (state) => botSharePluginState(state, scope.botId, scope.member !== true),
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
