@@ -1,6 +1,6 @@
 // @protected-copy: this copy fills the native "Orca CLI unavailable" message box.
-import type { RuntimeRpcStartErrorClass } from '../../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { RuntimeRpcStartErrorClass } from '#shared/telemetry/schemas/telemetry-daemon-event-schemas'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { translateMain } from '../../../i18n/main-i18n'
 import { classifyRuntimeRpcStartFailure } from './runtime-rpc-startup-failure'
 
