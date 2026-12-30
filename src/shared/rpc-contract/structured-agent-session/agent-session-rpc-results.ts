@@ -1,3 +1,4 @@
+import type { ChatMoveFile } from '../chat-move/chat-move-params'
 import type {
   AgentSessionAttachResult,
   AgentSessionCancelResult,
@@ -81,6 +82,16 @@ export type AgentSessionRestartOffersReply = {
 }
 
 export type AgentSessionRpcResults = {
+  'chatMove.pack': {
+    file: ChatMoveFile
+    epoch: string
+    sequence: number
+    cleared: boolean
+    installationId: string
+  }
+  'chatMove.readChunk': { data: string }
+  'chatMove.stageChunk': { size: number }
+  'chatMove.discard': Record<string, never>
   'agentSession.accountUsage': AgentSessionAccountUsage
   'agentSession.acknowledgeAttention': { acknowledged: boolean }
   'agentSession.adoptCodexThreadNames': Record<string, never>

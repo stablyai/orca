@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AUTOMATIC_UPDATE_MODES } from '../../updater/automatic-update-mode'
 import { appStarSourceSchema } from '../../github/repositories/gh-star-source'
 import {
   FEATURE_INTERACTION_CATEGORIES,
@@ -21,7 +22,6 @@ import {
   requestKindSchema,
   workspaceSourceSchema
 } from './telemetry-property-schemas'
-import { animationOffloadStateSchema } from './telemetry-animation-offload-event-schemas'
 import {
   agentHookProfileSchema,
   agentHookSetupSchema,
@@ -98,24 +98,29 @@ export const usageMachineSwitchOutcomeSchema = lazyZodSchema(() =>
   z.object({ outcome: z.enum(USAGE_MACHINE_SWITCH_OUTCOMES) }).strict()
 )
 
+const unifiedSidebarModeSchema = lazyZodSchema(() =>
+  z.enum(['off', 'preview', 'workspaces', 'threads'])
+)
+
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
       nth_repo_added: nthRepoAddedSchema,
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
+      automatic_update_mode: z.enum(AUTOMATIC_UPDATE_MODES).optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
-      animation_offload: animationOffloadStateSchema.optional(),
+      opencode_saved_accounts: z.enum(['0', '1', '2+', 'unreadable']).optional(),
       automatic_account_switching: z.boolean().optional(),
       signing_provider: signingProviderSchema.optional(),
       linux_package_type: linuxPackageTypeSchema.optional(),
       linux_distro_id: linuxDistroIdSchema.optional(),
       linux_repo_configured: z.boolean().optional(),
+      unified_sidebar_mode: unifiedSidebarModeSchema.optional(),
       // App rail adoption at launch, whichever way a profile turned it on.
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
       app_rail_auto_hide: z.boolean().optional(),
-      slack_question_cards_enabled: z.boolean().optional(),
       bot_workspace_cleanup_enabled: z.boolean().optional(),
       hook_profile: agentHookProfileSchema.optional(),
       hooks: agentHookStateSchema.optional(),
@@ -146,8 +151,58 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const appUpdateOutcomeSchema = lazyZodSchema(() =>
+  z
+    .object({
+      stage: z.enum(['download', 'install']),
+      trigger: z.enum(['background', 'manual', 'quit', 'team']),
+      result: z.enum(['succeeded', 'handoff', 'failed', 'deferred']),
+      reason: z.enum([
+        'none',
+        'download_stalled',
+        'download_error',
+        'externally_managed',
+        'signature_check_blocked',
+        'blocked_by_process',
+        'install_dir_unwritable',
+        'running_instances',
+        'prepare_failed',
+        'mac_staging_slow',
+        'native_install_failed',
+        'serve_unsupervised',
+        'serve_handoff_failed'
+      ])
+    })
+    .strict()
+)
+
+export type AppUpdateOutcome = z.infer<typeof appUpdateOutcomeSchema>
+
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  app_update_outcome: appUpdateOutcomeSchema,
+  opencode_account_removed_continued: lazyZodSchema(() =>
+    z
+      .object({
+        result: z.enum([
+          'answered',
+          'no_account',
+          'sign_in_failed',
+          'start_failed',
+          'context_missing',
+          'turn_failed',
+          'cancelled',
+          'unconfirmed'
+        ]),
+        destination: z.enum(['saved', 'system']).optional()
+      })
+      .strict()
+  ),
+  unified_sidebar_changed: lazyZodSchema(() =>
+    z.object({ previous_mode: unifiedSidebarModeSchema, mode: unifiedSidebarModeSchema }).strict()
+  ),
+  new_agent_loader_changed: lazyZodSchema(() => z.object({ enabled: z.boolean() }).strict()),
+  unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const

@@ -1,5 +1,6 @@
 // A bot turn's item notes draw as one Items card where its first note sat, each item once as it ended:
 // In progress then Done reads Done. The later notes draw nothing.
+import type { BotItemNoteView } from '../../../../../../src/shared/bots/items/bot-item-note'
 import { foldBotItemNotes } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 
@@ -46,12 +47,18 @@ function isPersonMessage(row: NativeChatMessage): boolean {
   return row.role === 'user' && !row.from && !row.automationRun
 }
 
+// Unmatched worker links keep their own line even when this turn also changes the same item.
+export function groupsWithBotTurn(note: BotItemNoteView): boolean {
+  return note.by === 'bot' && !note.run && note.entries.some((entry) => entry.event !== 'linked')
+}
+
 /** The shared fold, then each turn's notes as one; same length and order as `messages`. */
 export function foldBotTurnNotes<T extends readonly NativeChatMessage[]>(
   messages: T,
-  turnKeys: readonly (string | undefined)[]
+  turnKeys: readonly (string | undefined)[],
+  workingTurnKey?: string
 ): T | NativeChatMessage[] {
-  const rows = foldBotItemNotes(messages, turnKeys)
+  const rows = foldBotItemNotes(messages, turnKeys, workingTurnKey)
   // foldBotItemNotes returns messages unchanged only when no row carries a botItemNote or item mail.
   if (rows === messages || rows.length < 2) {
     return rows
@@ -65,7 +72,7 @@ export function foldBotTurnNotes<T extends readonly NativeChatMessage[]>(
       segment += 1
     }
     const note = row.botItemNote
-    if (note?.by !== 'bot' || note.run) {
+    if (!note || !groupsWithBotTurn(note)) {
       continue
     }
     // Notes for different owning bots keep their own cards.

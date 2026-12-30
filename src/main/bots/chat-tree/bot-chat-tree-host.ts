@@ -102,10 +102,12 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
 export async function openEmptyBotChat(
   host: BotChatTreeHost & ReusableBotChatOptions,
   bot: Bot,
-  reusable: (chatId: string) => boolean = () => true
+  reusable: (chatId: string) => boolean = () => true,
+  groupId?: string
 ): Promise<string | null> {
   const { store, inputs, build } = await readBotChatBase(host, bot)
-  const tabbed = new Set((await host.chatTabs(inputs.workspaceId)).map((tab) => tab.sessionId))
+  const tabs = await host.chatTabs(inputs.workspaceId, groupId)
+  const tabbed = new Set(tabs.map((tab) => tab.sessionId))
   const chats = orderedBaseChats(build.chats.values())
   return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host)
 }
@@ -301,10 +303,10 @@ export function runtimeBotChatTreeHost(
         await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
       return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
     },
-    backgroundRuns: runtime.lookAround,
+    backgroundRuns: runtime.parts.bots.lookAround,
     unreadForTree: () => botChatUnreadForTree(runtime.parts.events),
-    ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
-    workerCache: runtime.botChatTreeWorkers,
+    ...(runtime.parts.bots.botChatTreeIndex ? { index: runtime.parts.bots.botChatTreeIndex } : {}),
+    workerCache: runtime.parts.bots.botChatTreeWorkers,
     pairedServerCards: (botId) =>
       hasPairedServerCards(runtime.parts.orchestration.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
@@ -324,9 +326,9 @@ export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTre
     bots: () => runtime.parts.bots.records.list(),
     records: readAgentSessionRecordStore,
     db: () => runtime.parts.orchestration.getOrchestrationDb(),
-    backgroundRuns: runtime.lookAround,
+    backgroundRuns: runtime.parts.bots.lookAround,
     inputs: (bot) => readBotChatInputs(activity, bot),
-    changed: (scope) => runtime.notifyBotsChanged(scope),
+    changed: (scope) => runtime.parts.bots.notifyBotsChanged(scope),
     // Full checks wait for a host with nothing working.
     idle: () =>
       !(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? []).some(
