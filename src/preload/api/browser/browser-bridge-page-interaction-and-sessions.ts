@@ -276,6 +276,8 @@ export const browserPageInteractionAndSessionsApi = {
   sessionImportSources: {
     chooseFolder: (profileId: string, path?: string) =>
       ipcRenderer.invoke('browser:session:chooseImportFolder', profileId, path),
+    previewFolderCounts: (id: string) =>
+      ipcRenderer.invoke('browser:session:previewImportFolder', id, 'counts'),
     previewFolder: (id: string) => ipcRenderer.invoke('browser:session:previewImportFolder', id),
     previewBrowser: (family: string, directory: string) =>
       ipcRenderer.invoke('browser:session:previewImportBrowser', family, directory),

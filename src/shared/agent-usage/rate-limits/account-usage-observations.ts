@@ -36,7 +36,7 @@ export function isSameUsageSlot(
 
 // Windows and plan kept from an unnamed reading through a failed attempt belong to no one;
 // the failure itself is still the tried account's state.
-function readingSlot<T extends StampedReading>(
+export function readingSlot<T extends StampedReading>(
   reading: T
 ): { account: UsageReadingAccount; reading: T } | undefined {
   const metadata = reading.usageMetadata
@@ -58,6 +58,8 @@ function readingSlot<T extends StampedReading>(
       buckets: [],
       planType: null,
       extraUsage: null,
+      prepaidBalance: null,
+      apiSpend: null,
       rateLimitResetCredits: null
     }
   }
