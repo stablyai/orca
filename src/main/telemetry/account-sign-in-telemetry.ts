@@ -102,9 +102,6 @@ export function createSignInTracker(
     }
     function setCancel(fn: (() => boolean) | null) {
       stop = fn
-      if (cancelled) {
-        fn?.()
-      }
     }
     async function watch<T>(
       way: Props['way'],
