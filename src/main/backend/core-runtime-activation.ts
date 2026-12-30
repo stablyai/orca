@@ -209,6 +209,16 @@ export async function activateBackendRuntime(
 
   // Install the daemon provider before PTY handlers can route their first call.
   await daemonStartup
+  if (host.elevatedTerminalRestart && getDaemonProvider()) {
+    const { signal, confirm } = host.elevatedTerminalRestart
+    await timed('administrator-terminals', async () => {
+      const { restartLocalTerminalsAfterElevation } =
+        await import('../startup/quit/restart-local-terminals-after-elevation')
+      await restartLocalTerminalsAfterElevation(signal, confirm, () =>
+        host.onProgress?.('administrator-daemon-start')
+      )
+    }).catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
+  }
 
   // Runtime constructor callbacks use this index only after it is installed.
   let sessionSearch: { apply(settings: AiVaultSearchSettings): void; dispose(): void } | null = null
@@ -429,6 +439,9 @@ export async function activateBackendRuntime(
       (await runtime.parts.browser.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup
   })
+  const { startOrcadUpdateSchedule } =
+    await import('../orcad/host-runtime/orcad-update-schedule-host')
+  startOrcadUpdateSchedule(runtime, profileStore, () => agentHookServer.getStatusSnapshot())
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
   const accountServices = accountLaunch?.services ?? null
   const fenceCloudForRelaunch = (): void => {

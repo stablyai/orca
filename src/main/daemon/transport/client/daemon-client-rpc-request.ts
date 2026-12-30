@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net'
-import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
+import { errorMessage } from '#shared/errors/error-message'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import {
   DaemonConnectionLostError,

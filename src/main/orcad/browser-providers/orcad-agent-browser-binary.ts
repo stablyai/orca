@@ -4,8 +4,8 @@ import { dirname, join } from 'node:path'
 import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
-import { installSiblingDir } from '../../../shared/runtime/install-sibling-require'
+} from '#shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import { installSiblingDir } from '#shared/runtime/install-sibling-require'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot,
