@@ -305,15 +305,19 @@ export function dropQueuedOutputShownBySnapshot(
   }
   const { outputSequences } = connection.runtime.parts.output
   const cutsString = !!before && isHalfEndedString(before)
-  const isOutputNext = (lastCovered !== undefined || cutsString) && retained.length > 0
+  // Replayed queries have no position.
+  const hasOutputNext = retained.some(({ seq }) => seq !== undefined)
+  const isOutputNext = (lastCovered !== undefined || cutsString) && hasOutputNext
   const { isInSequence, openSequence } = scan
   if (isOutputNext || lastCovered?.seq === outputSequences.of(stream.ptyId)) {
     // The output after the queue continues where this scan ends.
     image.signals = scan
-    image.needsResume ||= retained.length === 0 && isHalfEndedString(openSequence)
+    image.needsResume ||= !hasOutputNext && isHalfEndedString(openSequence)
   }
-  if (lastCovered || retained.length > 0) {
-    image.unsent = retained.length > 0 ? undefined : { seq: lastCovered!.seq!, signals: scan }
+  if (hasOutputNext) {
+    image.unsent = undefined
+  } else if (lastCovered) {
+    image.unsent = { seq: lastCovered.seq!, signals: scan }
   } else if (!image.unsent && stream.outputBeforeQueue) {
     const { seq, escapeTail } = stream.outputBeforeQueue
     image.unsent = { seq, signals: new CoveredOutputSignals(escapeTail) }
