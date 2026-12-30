@@ -29,3 +29,4 @@ the same in both, so arm B is not built again.
 
 TRAFFIC, arm C (run 52635496590): all ten rounds were read, but the traffic step ended with an error after its 5 minutes: the list of commands was larger than my reader takes. The bytes were kept (10.15 MB on main, 60 tries, nothing installed). The step has no limit and says nothing about lines, so the rounds stand.
 The step alone runs again for A and C with a larger reader (parts 8 and 9).
+TRAFFIC, the step alone (run 52646792330), 5 minutes with the files missing: #93699 13.8 MB, 5,318 commands, 58 starts; main 13.2 MB, 5,100 commands, 59 starts. The same commands. Seven in eight of them look up the server's port each time the app dials the dead tunnel again. It is old behaviour; #93699 adds none.

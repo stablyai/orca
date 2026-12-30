@@ -17,3 +17,6 @@ They look up the server's port each time the app dials the dead tunnel again. Ca
 THE FIX, commit 110cb073bfd7918f42efdc1d31016cb1fe9e3d82: once the files are given up on a connection, that lookup ends too. The price is the case named above under NOT COVERED: a server that another desktop starts on another port is found only by Connect. On the same port it is still found, because
 the app goes on dialling the tunnel, which runs no command on the host.
 THIRD RUN: that commit, version 1.4.328-hourly.202612291900, all cases again, the same limits, x64 and arm64, judged once.
+
+THIRD RUN (52646792330, commit 110cb073bfd), judged once: every case met on x64 and arm64. After the second loss the card showed the error after 12 s and stayed so; 0 commands came over SSH in the 2 minutes behind it (390 and 444 before it, on the way to the third failed start). Connect: one new login, one reinstall, Connected.
+Put back by someone else on the same port: Connected after 38 s without a click.
