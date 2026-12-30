@@ -205,7 +205,7 @@ export function RepositoryWorktreeDefaultsSection({
             editedLocationRepoRef.current = repo.id
           }}
           onBlur={(e) => void saveLocation(e.currentTarget.value)}
-          onClose={saveLocation}
+          onWindowClose={saveLocation}
           className="h-9 text-sm"
         />
         <p className="text-xs text-muted-foreground">
