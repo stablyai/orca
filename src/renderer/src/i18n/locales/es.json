@@ -28608,6 +28608,10 @@
     },
     "usage": {
       "otherAccount": "Otra cuenta"
+    },
+    "cliLogin": {
+      "add": "Añadir a Orca",
+      "addHint": "Inicia sesión una vez más para que el cambio automático pueda usar esta cuenta."
     }
   },
   "osDocumentOpen": {

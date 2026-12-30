@@ -29336,6 +29336,10 @@
     },
     "usage": {
       "otherAccount": "Başka bir hesap"
+    },
+    "cliLogin": {
+      "add": "Orca'ya ekle",
+      "addHint": "Otomatik geçişin bu hesabı kullanabilmesi için bir kez daha oturum açın."
     }
   },
   "fileSearch": {

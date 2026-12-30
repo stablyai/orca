@@ -29892,6 +29892,10 @@
     },
     "usage": {
       "otherAccount": "Outra conta"
+    },
+    "cliLogin": {
+      "add": "Adicionar ao Orca",
+      "addHint": "Entre mais uma vez para que a troca automática possa usar esta conta."
     }
   },
   "fileSearch": {

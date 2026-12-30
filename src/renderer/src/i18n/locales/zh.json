@@ -29078,6 +29078,10 @@
     },
     "usage": {
       "otherAccount": "其他账户"
+    },
+    "cliLogin": {
+      "add": "添加到 Orca",
+      "addHint": "再登录一次，自动切换即可使用此账户。"
     }
   },
   "osDocumentOpen": {

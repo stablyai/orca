@@ -13,7 +13,7 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
-import { AccountCard, AccountCardPlaceholder, AccountNameNote } from '../account-card'
+import { AccountCard, AccountCardPlaceholder } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { SignInStepsButton } from '../account-problem'
 import { systemDefaultLabel } from '../system-default-label'
@@ -23,12 +23,16 @@ import {
   claudeSystemDefaultProblem
 } from './claude-sign-in-again'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
+import { AddCliLoginButton, cliLoginIsSaved } from '../add-cli-login'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
-import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
+import {
+  claudeCliLoginIsSignedOut,
+  getClaudeSystemDefaultAuthWarning
+} from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
 
 export function renderClaudeAccountsSection(
   model: AccountsPaneSectionModel,
@@ -96,12 +100,13 @@ function ClaudeAccounts({
   // System default belongs to the host home, never a WSL distro.
   const systemDefaultEmail =
     accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
+  const systemLogin = {
+    runtime: accountRuntime.runtime,
+    systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
+    reading: summary.systemUsage
+  }
   const systemDefaultAuthWarning = summary.systemActive
-    ? getClaudeSystemDefaultAuthWarning({
-        runtime: accountRuntime.runtime,
-        systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
-        reading: summary.systemUsage
-      })
+    ? getClaudeSystemDefaultAuthWarning(systemLogin)
     : null
   const systemProblem = claudeSystemDefaultProblem(
     skipsWslLanes || shownLaneBlocked ? null : systemDefaultAuthWarning,
@@ -123,6 +128,10 @@ function ClaudeAccounts({
     systemDefaultEmail,
     accountRuntime.label
   ])
+  const canAdd =
+    Boolean(systemDefaultEmail) &&
+    !claudeCliLoginIsSignedOut(systemLogin) &&
+    !cliLoginIsSaved('claude', model)
   const systemSignIn = systemProblem && (
     <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
   )
@@ -205,10 +214,11 @@ function ClaudeAccounts({
                 info={<AccountUsageDetails limits={summary.systemUsage} />}
                 usage={<AccountUsageSummary limits={summary.systemUsage} provider="claude" />}
                 title={systemDefaultEmail ?? systemLabel}
-                tags={systemDefaultEmail ? <AccountNameNote>{systemLabel}</AccountNameNote> : null}
+                offer={canAdd && <AddCliLoginButton provider="claude" identity={systemIdentity} />}
                 active={summary.systemActive}
                 problem={systemProblem}
                 action={systemSignIn}
+                facts={systemDefaultEmail ? [systemLabel] : undefined}
                 detail={
                   shownLaneBlocked
                     ? t(
