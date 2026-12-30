@@ -17,7 +17,6 @@ import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { BotItemOrcaWrites } from './bot-item-orca-writes'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import { BotItemSlackIntentQueue } from './bot-item-slack-intent-queue'
 import { BotItemSteps } from './bot-item-steps'
 import { BotItemTransactions } from './bot-item-transactions'
@@ -53,7 +52,6 @@ export class BotItemsStore {
     /** A newer Orca changed this file in a way this one can't follow, or a WAL reader handle: reads only. */
     readonly readOnly: boolean,
     private readonly canMutateSchema = !readOnly,
-    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED,
     readonly readerReady = false
   ) {
     if (readOnly && canMutateSchema) {
@@ -74,30 +72,21 @@ export class BotItemsStore {
     this.mail = new BotItemMailOutbox(db, canMutateSchema, tables, transactions)
     this.needsYouCounts = new BotItemNeedsYouCounts(db)
     this.prWatches = new BotPrWatchTables(db, readOnly, (write) => transactions.run(write))
-    this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, slackIntentsEnabled, transactions)
+    this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, transactions)
   }
 
-  static open(path: string, options?: { slackIntentsEnabled?: boolean }): BotItemsStore {
+  static open(path: string): BotItemsStore {
     const { db, access, readerReady } = openBotItemsFile(path)
-    return new BotItemsStore(
-      db,
-      access === 'read-only',
-      access === 'current',
-      options?.slackIntentsEnabled,
-      readerReady
-    )
+    return new BotItemsStore(db, access === 'read-only', access === 'current', readerReady)
   }
 
   /** Opens a read-only WAL handle on an already-migrated file; null tells the caller to use the writer. */
-  static openReadOnly(
-    path: string,
-    options?: { slackIntentsEnabled?: boolean }
-  ): BotItemsStore | null {
+  static openReadOnly(path: string): BotItemsStore | null {
     const opened = openBotItemsFileReadOnly(path)
     if (opened.fallbackToWriter) {
       return null
     }
-    return new BotItemsStore(opened.db, true, true, options?.slackIntentsEnabled)
+    return new BotItemsStore(opened.db, true, true)
   }
 
   takePendingWaitingAsks(): PendingWaitingAsk[] {
@@ -160,6 +149,7 @@ export class BotItemsStore {
     this.reads.nextWaitingCheckBackAt(...args)
   itemsLinking: BotItemsReads['itemsLinking'] = (...args) => this.reads.itemsLinking(...args)
   reportFact: BotItemsReads['reportFact'] = (...args) => this.reads.reportFact(...args)
+  titleWhen: BotItemsReads['titleWhen'] = (...args) => this.reads.titleWhen(...args)
   itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
     this.reads.itemSlackOrigin(...args)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
@@ -258,10 +248,6 @@ export class BotItemsStore {
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
 
   // Slack posts for questions
-  setSlackIntentsEnabled(enabled: boolean): void {
-    this.slackIntents.setEnabled(enabled)
-  }
-
   slackIntentsDirty: BotItemSlackIntentQueue['dirty'] = (...args) =>
     this.slackIntents.dirty(...args)
   slackIntentsDirtyPage: BotItemSlackIntentQueue['dirtyPage'] = (...args) =>
