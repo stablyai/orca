@@ -3,6 +3,7 @@ import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import {
   countMcpServers,
+  isOwnMcpServer,
   MCP_SERVERS_FRAME_KIND,
   MCP_SERVERS_PRESENTATION,
   mcpServersBroken,
@@ -34,9 +35,10 @@ export class McpServersLine {
     private readonly provider: string
   ) {}
 
-  report(servers: Parameters<typeof countMcpServers>[0]): void {
-    const starting = servers.some((server) => server.status === 'pending')
-    this.reportCounts(countMcpServers(servers), starting)
+  report(servers: readonly { name: string; status: string; source?: string | null }[]): void {
+    const own = servers.filter(isOwnMcpServer)
+    const starting = own.some((server) => server.status === 'pending')
+    this.reportCounts(countMcpServers(own), starting)
   }
 
   reportCounts(counts: McpServerCounts, starting: boolean): void {

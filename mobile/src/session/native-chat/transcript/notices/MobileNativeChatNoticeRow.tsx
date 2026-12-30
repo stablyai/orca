@@ -284,11 +284,14 @@ export function MobileNativeChatNoticeRow({
     case 'mcp-servers': {
       const { counts } = look
       const shown = mcpServersBroken(counts) ? { ...counts, connected: 0 } : counts
+      const parts = mobileMcpCountParts(shown, t).map((part) => part.text)
       return (
         <MobileNativeChatQuietNotice {...quiet}>
           {[
             t('chat.mcp.title', 'MCP servers'),
-            ...mobileMcpCountParts(shown, t).map((p) => p.text)
+            ...(parts.length > 0
+              ? parts
+              : [t('chat.mcp.summary.connected', '{{count}} connected', { count: 0 })])
           ].join(' · ')}
         </MobileNativeChatQuietNotice>
       )

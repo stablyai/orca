@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { NativeChatMcpTrayOpenContext } from '../../mcp/native-chat-mcp-tray-open-context'
 import { NativeChatMcpServersRow } from './NativeChatMcpServersRow'
 

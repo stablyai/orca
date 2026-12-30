@@ -7,15 +7,15 @@ export const MCP_SERVERS_FRAME_KIND = 'mcp-servers'
 /** How many of a chat's MCP servers work, need a sign-in, or failed to start. */
 export type McpServerCounts = { connected: number; needsAuth: number; failed: number }
 
-/** Servers the person switched off never count. Neither do claude.ai connectors: Claude lists ones
- *  nobody ever connected as needing a sign-in. */
-export function countMcpServers(
-  servers: readonly { name: string; status: string; source?: string | null }[]
-): McpServerCounts {
-  const own = servers.filter(
-    ({ name, source }) => source !== 'claudeai' && !name.startsWith('claude.ai ')
-  )
-  const count = (status: string): number => own.filter((server) => server.status === status).length
+/** claude.ai connectors never count: Claude lists ones nobody ever connected as needing a sign-in. */
+export function isOwnMcpServer(server: { name: string; source?: string | null }): boolean {
+  return server.source !== 'claudeai' && !server.name.startsWith('claude.ai ')
+}
+
+/** Servers the person switched off never count. */
+export function countMcpServers(servers: readonly { status: string }[]): McpServerCounts {
+  const count = (status: string): number =>
+    servers.filter((server) => server.status === status).length
   return {
     connected: count('connected'),
     needsAuth: count('needs-auth'),

@@ -23,7 +23,9 @@ export function NativeChatMcpServersRow({
   const parts = mcpCountParts(broken ? { ...counts, connected: 0 } : counts, t)
   const words = [
     t('components.native-chat.mcp.title', 'MCP servers'),
-    ...parts.map((part) => part.text)
+    ...(parts.length > 0
+      ? parts.map((part) => part.text)
+      : [t('components.native-chat.mcp.summary.connected', '{{count}} connected', { count: 0 })])
   ].join(' · ')
   const Icon = broken ? AlertCircle : Wrench
   return (

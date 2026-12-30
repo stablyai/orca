@@ -249,9 +249,7 @@ export function createClaudeJournalTranslator(
           corrections.stampFor(claudeFrameParentRef(event.message))
         )
       }
-      if (turn.isOpen) {
-        mcpLine.flush(turnScope(), true)
-      }
+      mcpLine.flush(turnScope(), turn.isOpen)
       context.observeResponse(event.message, at)
       turnActivity.publish(event)
       // Idle also closes faults without a result; the live cause decides failed reopening.
