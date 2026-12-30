@@ -123,14 +123,13 @@ export function useMobileSessionMarkdownActions(
   const ignoredBack = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(ignoredBack.current), [])
   const leaveSession = useCallback(() => {
-    const s = scopeRef.current
-    // A standalone session has no list beneath; the page's Back hands the exit to the shell.
-    if (s.route.router.canGoBack() || s.route.standalone) {
-      s.route.router.back()
+    const { router: leaving } = scopeRef.current.route
+    const alone = !leaving.canGoBack()
+    leaving.back()
+    if (!alone) {
       return
     }
-    // Older apps don't mark a session that is its own entry, and ignore Back when nothing is beneath it.
-    s.route.router.back()
+    // The page's Back hands the exit to the app, and older apps ignore it when nothing is beneath the page.
     clearTimeout(ignoredBack.current)
     ignoredBack.current = setTimeout(() => {
       const { hostId, router } = scopeRef.current.route

@@ -30,9 +30,10 @@ export function usePairingLinks(): void {
       const over = container.isReady() ? currentRoute()?.name : undefined
       const code = extractPairingCodeFromUrl(url)
       if (code) {
-        // Back returns to the screen the link opened over; a link's own /pair, an earlier confirm or the launcher is not one.
-        const open =
-          over && !/^(pair(-confirm)?|new-workspace)$/.test(over) ? router.push : router.replace
+        // Back returns to the screen the link opened over. Pairing screens are not one, and Home's or the launcher's
+        // open sheet is a native modal that would cover the confirm screen.
+        const replaces = !over || /^(index|pair(-confirm|-scan)?|new-workspace)$/.test(over)
+        const open = replaces ? router.replace : router.push
         open({ pathname: '/pair-confirm', params: { code } })
         return
       }
