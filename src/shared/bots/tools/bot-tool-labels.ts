@@ -1,7 +1,10 @@
 import type { BotOwnTool } from '../../bot-tools'
 
-/** notion → Notion, globex-metrics → Globex metrics. */
+/** notion → Notion, globex-metrics → Globex metrics; a claude.ai connector keeps its own name. */
 export function botToolTitle(name: string): string {
+  if (name.startsWith('claude.ai ')) {
+    return name
+  }
   const words = name.replace(/[-_]+/g, ' ').trim()
   return words ? `${words[0]!.toUpperCase()}${words.slice(1)}` : name
 }

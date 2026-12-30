@@ -18,6 +18,7 @@ import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
 import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
+import { observeClaudeAiConnectors } from './claude-ai-connector-reports'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
@@ -87,6 +88,7 @@ export async function acquireClaudeSession(
   const recordTurnEnd = claudeTurnResumePointWriter(sessionId, sessions, deps)
   const observedOptions: sessionState.ClaudeSession['reportedOptions'] = {}
   const handlePluginUi = ui.claudePluginUiRecovery(delivery, () => liveSession)
+  const observeConnectors = observeClaudeAiConnectors()
   const deliver = (payload: unknown, run: () => void): void =>
     callbacks.deliver(attempt, sessionId, run, payload)
   const onMessage = (message: Record<string, unknown>): void => {
@@ -101,6 +103,10 @@ export async function acquireClaudeSession(
       return
     }
     launched?.reportUsage?.(message)
+    // A kept agent may still run on another account than this launch names.
+    if (attempt.connection && !keptClaudeAgentRelay(attempt.connection)) {
+      observeConnectors(message, launched, attempt.connection.mcp)
+    }
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
