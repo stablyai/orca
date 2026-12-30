@@ -1,5 +1,5 @@
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,7 +7,10 @@ import { readStructuredAgentSessionItem } from '@/runtime/native-chat/journal/st
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import type { AgentJournalBoundedPayload } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatToolResultBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
+import {
+  MAX_TOOL_DETAIL_LENGTH,
+  truncateToolDetail
+} from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import {
   isNativeChatToolOutputClipped,
   NATIVE_CHAT_TOOL_OUTPUT_COPY,
@@ -15,13 +18,17 @@ import {
   nativeChatToolOutputText,
   nativeChatToolOutputPartialSizes
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 /** Read full output from its owning host on request; keep expansion state independent of live revisions. */
 export function NativeChatToolOutput({
-  body
+  body,
+  command
 }: {
   body: NativeChatToolResultBlock
+  /** A command's output shows its end, and follows it while the reader stays there. */
+  command?: 'running' | 'ended'
 }): React.JSX.Element {
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
@@ -49,6 +56,19 @@ export function NativeChatToolOutput({
     { ...body, output },
     { expanded, fullLoaded: Boolean(full) }
   )
+  const whole = Boolean(full) || expanded
+  const shown = whole
+    ? output
+    : command && output.length > MAX_TOOL_DETAIL_LENGTH
+      ? `…${sliceTailAtCodeUnitLimit(output, MAX_TOOL_DETAIL_LENGTH)}`
+      : truncateToolDetail(output)
+  const box = useRef<HTMLPreElement>(null)
+  const atEnd = useRef(true)
+  useLayoutEffect(() => {
+    if (command && !whole && atEnd.current && box.current) {
+      box.current.scrollTop = box.current.scrollHeight
+    }
+  }, [command, whole, shown])
   const partial = useMemo(() => (full ? nativeChatToolOutputPartialSizes(full) : null), [full])
 
   const showFull = async (): Promise<void> => {
@@ -84,13 +104,17 @@ export function NativeChatToolOutput({
   return (
     <div className="space-y-1">
       <pre
+        ref={box}
+        onScroll={({ currentTarget: at }) => {
+          atEnd.current = at.scrollHeight - at.scrollTop - at.clientHeight < 8
+        }}
         data-native-chat-code-content
         className={cn(
           'max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-chat-code-border bg-chat-code-surface p-2 font-mono text-chat-code scrollbar-sleek',
-          body.isError ? 'text-destructive' : 'text-chat-foreground'
+          body.isError && !command ? 'text-destructive' : 'text-chat-foreground'
         )}
       >
-        {full || expanded ? output : truncateToolDetail(output)}
+        {shown}
       </pre>
       {partial ? (
         <p className="text-xs text-chat-foreground-faint">
@@ -101,7 +125,7 @@ export function NativeChatToolOutput({
           )}
         </p>
       ) : null}
-      {clipped ? (
+      {clipped && command !== 'running' ? (
         <div className="flex items-center gap-2">
           <Button
             type="button"
