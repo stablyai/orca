@@ -13,8 +13,54 @@ import {
 } from '../../../../../shared/browser/extensions/browser-extension-side-panel-types'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { AppStoreGet, AppStoreSet } from '../../types'
-export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
+
+function createUpdateRetryActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   let installRequestPending = false
+  return {
+    updateInstallFailure: null,
+    requestUpdateInstall: () => {
+      if (installRequestPending) {
+        return
+      }
+      installRequestPending = true
+      const target = get().retainedUpdateTarget
+      set({ updateInstallFailure: null })
+      void requestUpdateRestart()
+        .catch((error: unknown) => {
+          if (target && get().retainedUpdateTarget === target) {
+            set({ updateInstallFailure: { message: readIpcErrorDetail(error) ?? String(error) } })
+          }
+        })
+        .finally(() => {
+          installRequestPending = false
+        })
+    },
+    updateRetryVersion: null,
+    retryUpdateDownload: (version) => {
+      const { updateStatus, updateRetryVersion } = get()
+      if (
+        updateRetryVersion ||
+        updateStatus.state !== 'error' ||
+        updateStatus.version !== version
+      ) {
+        return
+      }
+      set({ updateRetryVersion: version, updateSettingsRun: null })
+      void window.api.updater
+        .download()
+        .catch(console.error)
+        .finally(() => {
+          // Main didn't take it, so Retry must work again.
+          if (get().updateStatus === updateStatus) {
+            set({ updateRetryVersion: null })
+          }
+        })
+    },
+    endUpdateRetry: () => set({ updateRetryVersion: null })
+  }
+}
+
+export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     updateStatus: { state: 'idle' },
     retainedUpdateTarget: null,
@@ -109,46 +155,7 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
       }
       set(update)
     },
-    updateInstallFailure: null,
-    requestUpdateInstall: () => {
-      if (installRequestPending) {
-        return
-      }
-      installRequestPending = true
-      const target = get().retainedUpdateTarget
-      set({ updateInstallFailure: null })
-      void requestUpdateRestart()
-        .catch((error: unknown) => {
-          if (target && get().retainedUpdateTarget === target) {
-            set({ updateInstallFailure: { message: readIpcErrorDetail(error) ?? String(error) } })
-          }
-        })
-        .finally(() => {
-          installRequestPending = false
-        })
-    },
-    updateRetryVersion: null,
-    retryUpdateDownload: (version) => {
-      const { updateStatus, updateRetryVersion } = get()
-      if (
-        updateRetryVersion ||
-        updateStatus.state !== 'error' ||
-        updateStatus.version !== version
-      ) {
-        return
-      }
-      set({ updateRetryVersion: version, updateSettingsRun: null })
-      void window.api.updater
-        .download()
-        .catch(console.error)
-        .finally(() => {
-          // Main didn't take it, so Retry must work again.
-          if (get().updateStatus === updateStatus) {
-            set({ updateRetryVersion: null })
-          }
-        })
-    },
-    endUpdateRetry: () => set({ updateRetryVersion: null }),
+    ...createUpdateRetryActions(set, get),
     updateChangelog: null,
     updateUserInitiatedCycle: false,
     updateSettingsRun: null,
