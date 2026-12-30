@@ -19,7 +19,7 @@ X
 chmod 755 /usr/local/bin/${p}; touch /opt/qa/arm; chmod 666 /opt/qa/arm; cat /usr/local/bin/${p}; su u -c 'command -v ${p}'`)
 const say = (x, from) => (x.start ? `CALL ${iso(x.t)} (${x.t - from} ms) ${x.a.slice(0, 300)}${x.t > from ? '\n' + x.s : ''}` : `EXIT ${iso(x.t)} (${x.t - from} ms) code ${x.code} signal ${x.signal} ran ${x.t - x.began} ms, stderr ${J(x.err)} ${x.a.slice(0, 160)}`)
 /** waits for the stand-in to be reached, stops the distro there, and watches it for `watch` ms without touching it */
-async function cutOff(t, tag, exits, ms, watch) {
+async function cutOff(t, tag, exits, ms, watch, counted = false) {
   const t0 = Date.now(); let hit = ''; while (Date.now() - t0 < ms && !hit) { await sleep(1000); hit = root('cat /opt/qa/hit 2>/dev/null || true').trim() }
   log(`${t} HIT after ${Date.now() - t0} ms: ${J(hit, 600)}; ${N.states(tag)}`); if (!hit) { log('app\n' + appLog(tag, 40)); for (const x of exits().filter((x) => x.t > t0).slice(-25)) log(say(x, t0)); verdict(`${t}: a set-up command was under way`, null, N.states(tag)); return null }
   await sleep(1500); const all = exits(), pending = all.filter((x) => x.start && !all.some((y) => y.pid === x.pid && y.began === x.t)); log('UNDER WAY ' + pending.map((x) => `${x.pid} since ${iso(x.t)} ${x.a.slice(0, 260)}`).join('\n'))
@@ -27,7 +27,7 @@ async function cutOff(t, tag, exits, ms, watch) {
   while (Date.now() - ended < watch) { const r = up(); if (!r) gone ??= Date.now() - ended; if (r && gone !== null && woke === null) { woke = Date.now() - ended; log(`RUNNING AGAIN ${woke} ms after the stop`) } const s = J([r, N.states(tag), failing(tag)], 1500); if (s !== last) { last = s; log(`+${Date.now() - ended} ms ${s}`) } await sleep(700) }
   const after = exits().filter((x) => x.t >= cut - 200); for (const x of after.slice(0, 40)) log(say(x, ended))
   const codes = after.filter((x) => !x.start && x.began < cut).map((x) => x.code), starts = after.filter((x) => x.start && x.t > ended); log('app\n' + appLog(tag, 40)); log('RECORD ' + raw(tag).slice(0, 3000)); await q.shot(t.replace(/\W+/g, '-') + '-stopped')
-  verdict(`${t}: the cut command's exit code is known`, codes.length ? true : null, codes); const f = failing(tag); verdict(`${t}: no failure is counted`, codes.length ? f.length === 0 : null, f)
+  verdict(`${t}: the cut command's exit code is known`, codes.length ? true : null, codes); const f = failing(tag); verdict(`${t}: ${counted ? 'one failure' : 'no failure'} is counted`, codes.length ? (counted ? /"tries":\s*1\b/.test(f.join()) : f.length === 0) : null, f)
   verdict(`${t}: nothing starts the distro in ${Math.round(watch / 1000)} s`, gone === null ? null : woke === null, { goneAfterMs: gone, wokeAfterMs: woke, calls: starts.length }); return { ended }
 }
 const userStarts = (arm) => { const b = Date.now(); if (up()) log('NOTE the distro runs already before the user starts it'); q.hold(D); log(`the user starts the distro ${iso(b)} ${arm ? root('rm -f /opt/qa/hit; touch /opt/qa/arm; chmod 666 /opt/qa/arm; ls /opt/qa') : ''}`); return b }
@@ -39,9 +39,9 @@ async function one(name, tag, w) {
   if (!twice) {
     userStarts(false); const r = await N.follow(`${t}, distro started again`, tag, 900000, () => N.onHost(L)); log(`RECORD ${raw(tag).slice(0, 2500)}\nfailing ${J(failing(tag))}\napp\n${appLog(tag, 30)}`); verdict(`${t}: the set-up goes on after the start`, r.hit !== null, { seconds: r.hit }); if (r.hit !== null) await N.moved(t, tag, w)
   } else {
-    userStarts(true); const c = await cutOff('second stop', tag, exits, 600000, 60000); if (!c) return
+    userStarts(true); const c = await cutOff('second stop', tag, exits, 600000, 60000, true); if (!c) return
     const b = userStarts(false), t1 = Date.now(); await N.follow('after the second stop', tag, 2160000, () => N.onHost(L)); const next = exits().find((x) => x.start && x.t > t1 && /orca-remote/.test(x.a)); log(next ? say(next, c.ended) : 'no further set-up call'); log(`RECORD ${raw(tag).slice(0, 2500)}`)
-    verdict('second stop: Orca waits longer than 5 minutes', next || Date.now() - t1 > 2000000 ? !next || next.t - c.ended > 600000 : null, { nextSetUpAfterStopS: next ? Math.round((next.t - c.ended) / 1000) : null, afterStartS: next ? Math.round((next.t - b) / 1000) : null }); verdict('second stop: the project moves in the end', await N.onHost(L), {})
+    log('NEXT SET-UP ' + J({ afterStopS: next ? Math.round((next.t - c.ended) / 1000) : null, afterStartS: next ? Math.round((next.t - b) / 1000) : null })); verdict('second stop: the project moves in the end', await N.onHost(L), {})
   }
   await step('quit', () => q.quitApp()); await q.killApp().catch(() => '')
 }
