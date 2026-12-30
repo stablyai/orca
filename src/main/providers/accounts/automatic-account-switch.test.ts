@@ -226,6 +226,45 @@ it.each(['token', 'gateway', 'shared', 'standard'])(
   }
 )
 
+it.each(['folder', 'gateway', 'shared', 'standard'])(
+  'only clears a guessed cooldown after a turn on that login (%s)',
+  async (kind) => {
+    const system = kind === 'folder' || kind === 'standard'
+    const key = system ? 'v1:s:all' : 'v1:m:a:all'
+    const guess = { [key]: NOW + 5 * HOUR }
+    const t = await startLateChat('claude', ['a', 'b'], 'a', guess)
+    const agentCopy = kind === 'standard' ? undefined : 'claude.work'
+    t.updateSettings({
+      accountFallbackCooldowns: { claude: guess },
+      agentCopies: [
+        {
+          id: 'claude.work',
+          name: 'Work',
+          agent: 'claude',
+          env: kind === 'gateway' ? { ANTHROPIC_BASE_URL: 'https://gateway.example' } : {}
+        }
+      ]
+    })
+    const accountHome = t.launchHome()
+    const record = agentSessionRecordFixture({
+      sessionId: SESSION,
+      provider: 'claude',
+      agentCopy,
+      accountHome,
+      launchedAccount: {
+        fence: 1,
+        accountHome,
+        ...(system ? { route: 'system' as const } : { route: 'managed' as const, accountId: 'a' }),
+        ...(kind === 'folder' ? { copyHome: true as const } : {})
+      }
+    })
+    t.host.deps.usageLimitAutoContinue!.noteTurnSucceeded!(record, t.now())
+    const expected = kind === 'folder' || kind === 'gateway' ? NOW + 5 * HOUR : undefined
+    expect(t.marks()?.[key]).toBe(expected)
+    expect(t.settings().accountFallbackCooldowns?.claude?.[key]).toBe(expected)
+  }
+)
+
 it.each(['folder', 'gateway', 'standard'])(
   'applies an early System Default refill only to its own chat (%s)',
   async (kind) => {

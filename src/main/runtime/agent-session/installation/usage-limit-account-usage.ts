@@ -1,13 +1,9 @@
-import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
-import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import {
-  claudeCopyHasOwnLogin,
+  chatCopyHasOwnLogin,
   claudeNonSubscriptionEnv
 } from '../../../providers/accounts/agent-copy-login'
-import {
-  agentSessionAccountHomePath,
-  isLegacyAgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -134,27 +130,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   return {
     accountWitness: (provider) =>
       `${idOf(deps.settings())}:${deps.shellEnvironmentRevision()}:${idOf(readingSource(provider))}`,
-    copyHasOwnLogin: ({ provider, agentCopy }, home) => {
-      if (!agentCopy || (provider !== 'claude' && provider !== 'codex')) {
-        return false
-      }
-      const copy = findAgentCopy(deps.settings(), agentCopy)
-      if (copy?.agent !== provider || !copy.env) {
-        return false
-      }
-      if (provider === 'claude') {
-        return claudeCopyHasOwnLogin(copy.env)
-      }
-      // Codex's managed launch can override the copy's configured home.
-      if (!isLegacyAgentSessionAccountHome(home)) {
-        return false
-      }
-      const path = readEnvironmentVariable(copy.env, home.variable)?.trim()
-      return (
-        !!path &&
-        normalizeRuntimePathForComparison(path) === normalizeRuntimePathForComparison(home.path)
-      )
-    },
+    copyHasOwnLogin: (record, home) => chatCopyHasOwnLogin(deps.settings, record, home),
     accountUsage: async (provider, accountHome, agentCopy) => {
       const path = agentSessionAccountHomePath(accountHome)
       const service = deps.rateLimits()

@@ -104,6 +104,8 @@ export class UsageLimitAccountHolds {
     )
     const auto = host.usageLimitAutoContinue
     this.auto = auto
+    const copyHasOwnLogin = (home: AgentSessionAccountHome | null) =>
+      record && home && auto?.copyHasOwnLogin?.(record, home)
     const adapter = record && auto?.automaticSwitchAdapters?.get(record.provider)
     const binding = {
       witness: record ? auto?.accountWitness?.(record.provider) : undefined,
@@ -154,7 +156,7 @@ export class UsageLimitAccountHolds {
           !movedTo &&
           !limited.signedOut &&
           !hit.copyHome &&
-          !auto?.copyHasOwnLogin?.(record, home) &&
+          !copyHasOwnLogin(home) &&
           adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null
         movedTo =
@@ -203,9 +205,7 @@ export class UsageLimitAccountHolds {
       selected,
       group: demand ?? group,
       targetHold:
-        scope?.nonSubscription || (record && movedTo && auto?.copyHasOwnLogin?.(record, movedTo))
-          ? undefined
-          : adapter?.targetHold,
+        scope?.nonSubscription || copyHasOwnLogin(movedTo) ? undefined : adapter?.targetHold,
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)

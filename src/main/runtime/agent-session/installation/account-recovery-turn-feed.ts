@@ -1,3 +1,4 @@
+import { chatCopyHasOwnLogin } from '../../../providers/accounts/agent-copy-login'
 import type { OrderedAccountProvider as MP } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -20,7 +21,9 @@ import {
 } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-type Cooldowns = Partial<Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>>
+type Cooldowns = Partial<
+  Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns' | 'agentCopies'>
+>
 type UsageReader = Pick<RateLimitService, 'cachedAccountUsage'> &
   Partial<Pick<RateLimitService, 'onUsageRevision'>>
 export type AccountRecoveryOptions = {
@@ -103,7 +106,7 @@ export function createAccountRecoveryDeps(
   }
   return {
     noteTurnSucceeded: (
-      rec: Pick<AgentSessionRecord, 'provider' | 'launchedAccount'> & {
+      rec: Pick<AgentSessionRecord, 'provider' | 'launchedAccount' | 'agentCopy'> & {
         location: { wslDistro: string | null }
         options?: { model?: string }
       },
@@ -114,6 +117,8 @@ export function createAccountRecoveryDeps(
         if (
           (p !== 'claude' && p !== 'codex') ||
           rec.location.wslDistro !== null ||
+          acc?.copyHome ||
+          (acc && chatCopyHasOwnLogin(settings, rec, acc.accountHome)) ||
           options?.isNonSubscription?.(p)
         ) {
           return
