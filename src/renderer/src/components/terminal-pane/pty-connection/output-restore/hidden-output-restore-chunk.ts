@@ -385,7 +385,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
         const arrived = { data, ...meta }
         const cut = session.getLastCopyAfterSnapshot(arrived, snapshotSeq)
         if (cut.delivered === arrived) {
-          return null
+          // An image that ends inside the first character leaves it whole.
+          const isWhole = session.getChunkDataAfterSnapshot(arrived, snapshotSeq) === data
+          return data && isWhole && meta ? { data, meta } : null
         }
         const { seq, rawLength, unstrippedData } = cut.delivered
         return {

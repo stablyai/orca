@@ -93,3 +93,20 @@ it('makes a clipboard write that began in an earlier block when an answer cuts i
   await vi.advanceTimersByTimeAsync(100)
   expect(written).toBe(`${CLIPBOARD}\x1b\\two`)
 })
+
+it('writes a block whose first character an answer cuts in half', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session } = createRemotePane(getMainBufferSnapshot)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  session.markHiddenOutputRestoreNeeded()
+  answer(0, { seq: 4 })
+  await vi.advanceTimersByTimeAsync(100)
+  const output = `😀${CLIPBOARD}`
+  session.dataCallback(output, { seq: 3 + output.length, rawLength: output.length })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe(output)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
+})
