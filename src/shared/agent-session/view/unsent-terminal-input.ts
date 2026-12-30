@@ -2,7 +2,7 @@ import type { RuntimeTerminalRead } from '../../terminal/runtime/runtime-termina
 
 export type UnsentTerminalLoss = 'picture' | 'paste' | 'picture-and-paste' | 'text'
 
-type UnsentTerminalInput = { words: string; loss: UnsentTerminalLoss | null; draft: string }
+export type UnsentTerminalInput = { words: string; loss: UnsentTerminalLoss | null; draft: string }
 
 const PICTURE_LABEL = /\[Image\s+#\d+\]/g
 const PASTE_LABEL =
