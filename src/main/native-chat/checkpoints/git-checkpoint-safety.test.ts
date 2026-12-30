@@ -370,6 +370,27 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     ).toEqual(['lfs', 'custom'])
   })
 
+  it('captures an edited file that Git tracks inside an ignored folder when LFS is installed', async () => {
+    const repo = await createTempRepo()
+    await installMockLfsFilter(repo)
+    await mkdir(path.join(repo, 'release'))
+    await writeFile(path.join(repo, 'release', 'steps.ts'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await writeFile(path.join(repo, '.gitignore'), 'release/\n', 'utf8')
+    await git(repo, ['add', '.gitignore'])
+    await git(repo, ['commit', '-m', 'init'])
+    await writeFile(path.join(repo, 'release', 'steps.ts'), 'draft\n', 'utf8')
+    await writeFile(path.join(repo, 'release', 'app.zip'), 'ignored\n', 'utf8')
+    await writeFile(path.join(repo, 'notes.md'), 'new\n', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/ignored/t1'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    expect(await git(repo, ['show', `${ref}:release/steps.ts`])).toBe('draft')
+    expect(await git(repo, ['show', `${ref}:notes.md`])).toBe('new')
+    expect(await git(repo, ['ls-tree', '--name-only', `${ref}:release`])).toBe('steps.ts')
+  })
+
   it('STA-23200: captures .gitattributes raw even under `* filter=lfs` so capture and restore agree', async () => {
     const repo = await createTempRepo()
     const { filterLogPath, lfsObjectsDir } = await installMockLfsFilter(repo)
