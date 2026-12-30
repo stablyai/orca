@@ -1,5 +1,5 @@
 import type { TaskPageGroups } from '../../task-page-groups'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,6 +7,8 @@ import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useRailPageRoot } from '@/components/rail-page/RailPage'
+import { useIsNarrowerThan } from '@/components/rail-page/use-is-narrower-than'
 import {
   Command,
   CommandInput,
@@ -22,6 +24,9 @@ export function TaskPageJiraFavouriteFilters({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const noRailPage = useRef<HTMLElement>(null)
+  // The label below hides at the same 60rem; an active favourite's name can also be cut short.
+  const iconOnly = useIsNarrowerThan(useRailPageRoot() ?? noRailPage, 960)
   const { jiraSavedFiltersLoading, jiraSavedFiltersPending, jiraSavedFiltersReady } =
     groups.jiraSavedFilterState
   const {
@@ -85,9 +90,11 @@ export function TaskPageJiraFavouriteFilters({
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>
-          {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
-        </TooltipContent>
+        {active || iconOnly ? (
+          <TooltipContent sideOffset={4}>
+            {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
+          </TooltipContent>
+        ) : null}
       </Tooltip>
       <PopoverContent
         aria-label={t('jira.favourites.label', 'Jira favourites')}

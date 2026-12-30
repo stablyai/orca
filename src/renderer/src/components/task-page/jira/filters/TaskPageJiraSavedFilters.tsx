@@ -1,6 +1,6 @@
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { isUtf8ByteLengthWithinLimit } from '../../../../../../shared/text/utf8-byte-limits'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Check, ListFilter, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   MAX_JIRA_SAVED_FILTER_JQL_LENGTH,
@@ -32,6 +32,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useRailPageRoot } from '@/components/rail-page/RailPage'
+import { useIsNarrowerThan } from '@/components/rail-page/use-is-narrower-than'
 
 type SavedFilterDraft = {
   mode: 'create' | 'edit'
@@ -74,6 +76,9 @@ export function TaskPageJiraSavedFilters({
 }: TaskPageJiraSavedFiltersProps): React.JSX.Element {
   const t = useTranslate()
   const [popoverOpen, setPopoverOpen] = useState(false)
+  const noRailPage = useRef<HTMLElement>(null)
+  // The label below hides at the same 60rem.
+  const iconOnly = useIsNarrowerThan(useRailPageRoot() ?? noRailPage, 960)
   const [draft, setDraft] = useState<SavedFilterDraft | null>(null)
   const filterLimitReached = filters.length >= MAX_JIRA_SAVED_FILTERS
   const duplicateName = draft
@@ -141,7 +146,7 @@ export function TaskPageJiraSavedFilters({
               </Button>
             </PopoverTrigger>
           </TooltipTrigger>
-          <TooltipContent>{savedFiltersLabel}</TooltipContent>
+          {iconOnly ? <TooltipContent sideOffset={4}>{savedFiltersLabel}</TooltipContent> : null}
         </Tooltip>
         <PopoverContent align="start" sideOffset={6} className="w-72">
           <div className="border-b border-border/50 px-3 py-2">
