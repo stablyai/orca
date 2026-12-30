@@ -35334,7 +35334,9 @@
       "composioKeyCantCreateSessions": "Cette clé Composio ne peut pas créer de sessions. Elle a besoin de {{permission}}.",
       "composioKeyNeedsPermission": "Il manque une autorisation à cette clé Composio. Elle a besoin de {{permission}}.",
       "composioKeyMissingPermission": "Il manque à cette clé Composio une autorisation dont Orca a besoin.",
-      "itemsReadOnly": "Cette version d’Orca est plus ancienne que celle qui a modifié vos éléments en dernier. Mettez Orca à jour pour les modifier."
+      "itemsReadOnly": "Cette version d’Orca est plus ancienne que celle qui a modifié vos éléments en dernier. Mettez Orca à jour pour les modifier.",
+      "agentDisabledWithAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Agents disponibles sur cet hôte : {{agents}}.",
+      "agentDisabledNoAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Aucun agent de bot exécutable n’est disponible sur cet hôte pour le moment."
     },
     "google": {
       "turnOn": {
@@ -38025,6 +38027,7 @@
     "workspacePortHostMismatch": "Ce port a été trouvé sur un autre hôte que celui où l’espace de travail s’exécute. Relancez d’abord l’analyse.",
     "workspacePortSshStopUnsupported": "L’arrêt des processus sur un hôte SSH n’est pas encore pris en charge.",
     "workspacePortNotOnServer": "Cet espace de travail ne s’exécute pas sur ce serveur.",
+    "gitLabJobTraceHeadOmitted": "[Sortie de journal précédente omise : le journal de ce job est trop volumineux pour être chargé en entier.]",
     "branchNoLongerAvailable": "Cette branche n’est plus disponible. Actualisez la liste des branches et choisissez-en une autre.",
     "branchRemotesUnreadable": "Orca n’a pas pu lire les remotes de ce dépôt. Vérifiez leur configuration dans un terminal, puis réessayez.",
     "branchRemoteNotConfigured": "Ce remote n’est plus configuré. Faites un fetch depuis un remote configuré, puis réessayez.",

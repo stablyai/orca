@@ -35947,7 +35947,9 @@
       "toolsChanged": "Las herramientas han cambiado desde que abriste este editor. Ciérralo y vuelve a abrirlo antes de guardar.",
       "mcpServerGone": "Este servidor ya no está en este host.",
       "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
-      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar."
+      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
+      "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
+      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
     },
     "lookAroundEvery": {
       "every4h": "Cada 4 horas, de 8:00 a 20:00",
@@ -38025,6 +38027,7 @@
     "workspacePortHostMismatch": "Este puerto se encontró en un host distinto al que ejecuta el espacio de trabajo. Vuelve a analizar primero.",
     "workspacePortSshStopUnsupported": "Todavía no se admite detener procesos en un host SSH.",
     "workspacePortNotOnServer": "Este espacio de trabajo no se ejecuta en este servidor.",
+    "gitLabJobTraceHeadOmitted": "[Salida de registro anterior omitida: el registro de este job es demasiado grande para cargarse por completo.]",
     "branchNoLongerAvailable": "Esta rama ya no está disponible. Actualiza la lista de ramas y elige otra.",
     "branchRemotesUnreadable": "Orca no pudo leer los remotos de este repositorio. Revisa su configuración de remotos en una terminal e inténtalo de nuevo.",
     "branchRemoteNotConfigured": "Este remoto ya no está configurado. Haz fetch desde un remoto configurado e inténtalo de nuevo.",
