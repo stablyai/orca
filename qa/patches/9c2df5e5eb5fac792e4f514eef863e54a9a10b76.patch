@@ -1,0 +1,12 @@
+diff --git a/package.json b/package.json
+index 5b939e14d9e..435c8d5e380 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "orca",
+-  "version": "1.4.214",
++  "version": "1.4.329",
+   "description": "Next-gen IDE for parallel agentic development",
+   "homepage": "https://github.com/stablyai/orca",
+   "author": "stablyai",
