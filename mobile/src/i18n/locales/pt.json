@@ -592,7 +592,7 @@
       "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
       "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
       "historyRepaired": "Não foi possível carregar parte do histórico deste chat.",
-      "dshSandboxKept": "Este chat foi salvo com o sandbox do DeepSeek Harness ativado, então comandos e alterações de arquivos começam no sandbox. Com Acesso total, o Orca aprova automaticamente solicitações para executar fora dele. Para trabalhar sem o sandbox, inicie um novo chat."
+      "dshSandboxKept": "Este chat foi salvo com o sandbox do DeepSeek Harness ativado, então comandos e alterações de arquivos começam no sandbox. Com Acesso total, solicitações para executar fora dele são aprovadas automaticamente. Para trabalhar sem o sandbox, inicie um novo chat."
     },
     "message": {
       "copyMessage": "Copiar mensagem",
@@ -745,23 +745,23 @@
     },
     "orcaStop": {
       "canContinue": "Você pode continuar nesta conversa.",
-      "crash": "O Orca ({{machine}}) parou inesperadamente enquanto esta resposta estava em andamento.",
-      "quit": "O Orca ({{machine}}) foi fechado enquanto esta resposta estava em andamento.",
+      "crash": "O aplicativo ({{machine}}) reiniciou enquanto esta resposta estava em andamento.",
+      "quit": "O aplicativo ({{machine}}) foi fechado enquanto esta resposta estava em andamento.",
       "reboot": "{{machine}} reiniciou enquanto esta resposta estava em andamento.",
       "rebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
-      "remote": "O Orca ({{machine}}) parou enquanto esta resposta estava em andamento.",
+      "remote": "O aplicativo ({{machine}}) parou enquanto esta resposta estava em andamento.",
       "unnamedServer": "o servidor remoto",
-      "update": "O Orca ({{machine}}) reiniciou para uma atualização enquanto esta resposta estava em andamento."
+      "update": "O aplicativo ({{machine}}) reiniciou para uma atualização enquanto esta resposta estava em andamento."
     },
     "interruptedContinue": {
       "failed": "Não foi possível continuar este chat. Tente novamente ou envie uma mensagem.",
       "explanation": "Ao continuar, o agente verifica primeiro se a última etapa foi concluída."
     },
     "restartNote": {
-      "continued": "O Orca pediu ao agente que continuasse após a reinicialização.",
-      "refused": "O Orca não conseguiu continuar este chat após a reinicialização. Envie uma mensagem para continuar.",
-      "unconfirmed": "O Orca pediu a este agente que continuasse após a reinicialização, mas não conseguiu confirmar que ele continuou. Confira a última resposta dele antes de enviar outra mensagem.",
-      "notConnected": "O Orca não conseguiu reconectar este chat após a reinicialização, por isso não pediu ao agente que continuasse."
+      "continued": "O agente recebeu o pedido para continuar após a reinicialização.",
+      "refused": "Este chat não pôde continuar após a reinicialização. Envie uma mensagem para continuar.",
+      "unconfirmed": "Este agente recebeu o pedido para continuar após a reinicialização, mas não há confirmação de que continuou. Confira a última resposta dele antes de enviar outra mensagem.",
+      "notConnected": "Este chat não pôde ser reconectado após a reinicialização, por isso o agente não recebeu o pedido para continuar."
     },
     "sendError": {
       "dismiss": "Descartar",
@@ -4598,7 +4598,7 @@
       "historyTooLarge": "O histórico desta conversa é grande demais para ser restaurado aqui.",
       "hostFault": "O Orca encontrou um problema, por isso isto não foi concluído.",
       "hostFaultTryAgain": "O Orca encontrou um problema, por isso isto não foi concluído. Tente novamente.",
-      "hostRestarted": "O Orca reiniciou antes de esta mensagem ser enviada.",
+      "hostRestarted": "O aplicativo reiniciou antes de esta mensagem ser enviada.",
       "hostStopped": "{{agent}} não terminou de iniciar, por isso o Orca o parou.",
       "interactiveAgentNotSignedIn": "Entre na conta de {{agent}} executando `{{loginCommand}}` e usando `{{slashCommand}}` no computador que executa este chat.",
       "launchFolderMissing": "A pasta em que este chat foi executado não existe mais. Restaure-a para continuar este chat.",
@@ -4623,6 +4623,8 @@
       "providerRateLimited": "{{agent}} atingiu o limite de requisições e está tentando novamente.",
       "providerUnavailable": "{{agent}} não conseguiu responder porque o serviço está ocupado. Escolha outro modelo ou aguarde um pouco e envie novamente.",
       "providerSafetyStopped": "{{agent}} interrompeu esta resposta após uma verificação de segurança. Revise sua solicitação e envie novamente.",
+      "providerSafetyStoppedInChat": "{{agent}} interrompeu esta resposta após uma verificação de segurança. Reformule sua mensagem. Se isso continuar acontecendo, envie /clear para começar do zero.",
+      "providerSafetyStoppedInGroup": "{{agent}} interrompeu esta resposta após uma verificação de segurança. Reformule sua mensagem. Se isso continuar acontecendo, inicie uma nova thread.",
       "providerResponseFailed": "{{agent}} não conseguiu concluir esta resposta. Abra os detalhes para obter mais informações.",
       "providerResponseFailedQuoted": "{{agent}} não conseguiu concluir esta resposta: {{detail}}.",
       "selectedModel": "o modelo selecionado",

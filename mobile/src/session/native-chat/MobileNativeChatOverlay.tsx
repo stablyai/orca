@@ -213,6 +213,7 @@ export function MobileNativeChatOverlayContent({
     () => ({
       hostName,
       connectorAsker,
+      view: 'chat' as const,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,

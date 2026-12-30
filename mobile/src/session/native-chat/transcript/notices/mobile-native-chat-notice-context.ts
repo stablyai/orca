@@ -11,6 +11,8 @@ export type MobileNativeChatNoticeView = {
   agentName?: string
   /** Who last wrote through a chat app, for the place of a message the bot sent there. */
   connectorAsker?: ConnectorMessageAsker
+  /** A group room has no /clear, so some notices say another way out there. */
+  view?: 'chat' | 'group'
   continuation?: Pick<
     MobileStructuredInterruptedContinue,
     'continueAvailable' | 'offeredTurnItemId' | 'continueNow'
