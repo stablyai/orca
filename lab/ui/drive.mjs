@@ -1,5 +1,8 @@
 /* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines, eslint/no-useless-escape, unicorn/prefer-array-find -- throwaway lab driver, never merged */
-import { inApp, inServer, meter, pictures, trace } from './inside.mjs'
+import * as plainMeter from './inside.mjs'
+import * as queryMeter from './inside-q.mjs'
+const KINDS4 = process.env.KINDS === '4'
+const { inApp, inServer, meter, pictures, trace } = KINDS4 ? queryMeter : plainMeter
 import fs from 'node:fs'
 import {
   MODE,
@@ -1200,7 +1203,7 @@ if (MODE.endsWith('-ab')) {
       }
       known = now.gaps
     }
-    if (FORCED) execFileSync('docker', ['cp', 'ask.py', 'h1:/usr/local/bin/ask.py'])
+    if (FORCED) for (const f of ['ask.py', 'ask4.py']) execFileSync('docker', ['cp', f, `h1:/usr/local/bin/${f}`])
     {
       // The checks themselves: a host program repeats eleven numbers, then leaves nine out.
       // More than the made-up fault is a finding: its record is kept, it counts, and the check is tried again, twice at most.
@@ -1234,8 +1237,9 @@ if (MODE.endsWith('-ab')) {
       await p().evaluate(() => globalThis.__meter.start())
       const ask = FORCED && i % 3 !== 0
       await outside(`before-${i}`)
+      if (KINDS4) await p().evaluate(() => { globalThis.__asks0 = structuredClone(__meter.asks4) })
       const at0 = await p().evaluate(() => { const { log, ...now } = __meter.at; log.length = 0; return now })
-      await ui.type(`${ask ? `python3 /usr/local/bin/ask.py /tmp/${id}.ask` : 'seq 1 1000000'}; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
+      await ui.type(`${ask ? `python3 /usr/local/bin/${KINDS4 ? 'ask4' : 'ask'}.py /tmp/${id}.ask` : 'seq 1 1000000'}; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
       let froze = false
       try {
         await ui.see(new RegExp(`done-${id}-42`), 25000)
@@ -1248,10 +1252,18 @@ if (MODE.endsWith('-ab')) {
       const wrong = await look(id)
       const r = await p().evaluate((id) => __meter.lines(id), id)
       n.lines.push([r.rows, r.repeats, r.missing, r.changed, r.top])
+      if (KINDS4) (n.prompts ??= []).push(r.after ?? null)
       n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks', 'near', 'nearRepeats', 'nearMissing', 'nearEvicted', 'evictions', 'acrossDrawn', 'acrossCovered', 'acrossEvicted', 'nearBehind'].map((k) => __meter.at[k] - a[k]), at0))
       known += n.pos.at(-1)[3]
       must(n.pos.at(-1)[4] > 0, 'positions are not recorded')
-      if (ask) {
+      if (ask && KINDS4) {
+        n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))
+        const { got, back, log } = await p().evaluate((a) => { const less = (x, y) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v - (y?.[k] ?? 0)])); const q = __meter.asks4, was = globalThis.__asks0; return { got: less(q.got, was?.got), back: less(q.back, was?.back), log: __meter.at.log } })
+        const at = log.filter((x) => x[1] === 'query4' && x[3] !== null).map((x) => log.indexOf(x)), pics = log.map((x, i) => (x[1] === 'picture' ? i : -1)).filter((i) => i >= 0)
+        n.queries.push({ got, back, pictures: pics.length, before: pics.length ? at.filter((i) => i < pics[0]).length : 0, after: pics.length ? at.filter((i) => i > pics[0]).length : 0 })
+        const total = Object.values(got).concat(Object.values(back)).reduce((x, y) => x + y, 0)
+        if (total !== 32) fs.writeFileSync(`${OUT}/asks-${i}.json`, JSON.stringify({ id, queries: n.queries.at(-1), asked: n.asked.at(-1), log }))
+      } else if (ask) {
         n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))
         n.queries.push(await p().evaluate((a) => ['status', 'attributes', 'statusOut', 'attributesOut', 'statusCovered', 'attributesCovered', 'statusEvicted', 'attributesEvicted', 'statusGiven', 'attributesGiven', 'statusMade', 'attributesMade'].map((k) => __meter.at[k] - a[k]), at0))
         const [s, a, so, ao] = n.queries.at(-1)

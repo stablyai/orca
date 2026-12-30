@@ -34,7 +34,7 @@ jobs:
             if [ $b = 324 ]; then
               gh release download v1.4.324 -R "$R" -p 'orca-ide_1.4.324_amd64.deb' -D ~/b/$b/deb; gh release download v1.4.324 -R "$R" -p 'orca-server-bun-linux-x64.tar.zst*' -D ~/b/$b/bun
             else
-              gh run download "$(j .appRun)" -R "$R" -n app-$b -D ~/b/$b/deb; gh run download "$(j .serverRun)" -R "$R" -n bun-server-$b -D ~/b/$b/bun
+              gh run download "$(j ".runs[\"$b\"].app // .appRun")" -R "$R" -n app-$b -D ~/b/$b/deb; gh run download "$(j ".runs[\"$b\"].server // .serverRun")" -R "$R" -n bun-server-$b -D ~/b/$b/bun
             fi
             (cd ~/b/$b/bun; head -n 1 *.sha256 | sha256sum --check --strict); dpkg-deb -x ~/b/$b/deb/*.deb ~/b/$b/x
             zstd -dq ~/b/$b/bun/*.zst -o ~/b/$b/server.tar
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t order < <(jq -r --argjson p "$PART" '.orders[($p-1) % (.orders|length)][]' lab/pairs.json)
-          export REPEATS=$(jq -r .floods lab/pairs.json) FORCED=$(jq -r '.forced // false' lab/pairs.json); cd lab/ui; i=0
+          export REPEATS=$(jq -r .floods lab/pairs.json) FORCED=$(jq -r '.forced // false' lab/pairs.json) KINDS=$(jq -r '.kinds // 0' lab/pairs.json); cd lab/ui; i=0
           for arm in "${order[@]}"; do
             i=$((i+1)); O="$HOME/out/$i-$arm"
             for phase in setup test; do

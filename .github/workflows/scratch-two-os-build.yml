@@ -9,12 +9,12 @@ env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', NODE_OPTIONS: 
 jobs:
   plan:
     runs-on: ubuntu-slim
-    outputs: { commit: '${{ steps.m.outputs.commit }}', version: '${{ steps.m.outputs.version }}' }
+    outputs: { commit: '${{ steps.m.outputs.commit }}', version: '${{ steps.m.outputs.version }}', os: '${{ steps.m.outputs.os }}' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
-        run: jq -r '"commit=\(.commit)", "version=\(.version)"' lab/two/os-builds.json >> "$GITHUB_OUTPUT"
+        run: jq -r '"commit=\(.commit)", "version=\(.version)", "os=\(.os|tojson)"' lab/two/os-builds.json >> "$GITHUB_OUTPUT"
   template:
     needs: plan
     runs-on: ubuntu-24.04
@@ -45,6 +45,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: os-template, path: template.tar, if-no-files-found: error, retention-days: 14 }
   mac:
+    if: contains(fromJSON(needs.plan.outputs.os), 'mac')
     needs: [plan, template]
     runs-on: macos-15-intel
     timeout-minutes: 120
@@ -77,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: app-mac-both, path: mac.tgz, compression-level: 0, if-no-files-found: error, retention-days: 14 }
   win:
-    if: false # built in run 52615877626
+    if: contains(fromJSON(needs.plan.outputs.os), 'win')
     needs: [plan, template]
     runs-on: windows-2022
     timeout-minutes: 120

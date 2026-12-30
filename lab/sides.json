@@ -1,17 +1,17 @@
 {
   "commit": "c8f48c7bbe9a2557ec6bcf64a98cb702d411ea3e",
   "version": "1.4.327-hourly.202612290600",
-  "revision": 16,
+  "revision": 17,
   "sides": [
-    "main",
-    "both"
+    "bothslow"
   ],
   "appSides": [
-    "main",
-    "both"
+    "bothslow"
   ],
   "commits": {
     "main": "c8f48c7bbe9a2557ec6bcf64a98cb702d411ea3e",
-    "both": "21705260e0832b25d474dd4d157736ed5f64d18b"
+    "both": "21705260e0832b25d474dd4d157736ed5f64d18b",
+    "bothslow": "21705260e0832b25d474dd4d157736ed5f64d18b",
+    "mainslow": "c8f48c7bbe9a2557ec6bcf64a98cb702d411ea3e"
   }
 }

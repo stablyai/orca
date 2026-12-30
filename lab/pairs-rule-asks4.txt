@@ -1,0 +1,28 @@
+FORCED REPEAT ON THE FROZEN HEAD, with queries whose answer depends on the screen. Written before the builds with that head exist and before any run of it. One counted run, each part judged once.
+WHY. The forced part of pairs-rule-together.txt (run 52574631567) ran on an older head and asked only status (ESC[5n) and device attributes (ESC[c). The commits since then change what happens to other queries in output that a picture already shows.
+
+BUILDS. main = c8f48c7bbe9; both = main with #89021 (f35ce69bc12) and #91471 (997343053c9), merged as 21705260e08. "slow" servers as before: the server gets the daemon's output 40 ms late.
+
+PART 1, FORCED. 8 jobs, 4 with a Node and 4 with a Bun server. In each 4 sessions of 45 floods of a million lines, in the orders main both both main and both main main both; main = main's app and slow server, both = the new app and slow server.
+  720 floods a build, 480 of them with 32 queries: 8 each of status, attributes, cursor position (ESC[6n) and mode (ESC[?2004$p), one after every 30,000 lines, so they fall before, inside and after a lost part. 15,360 queries a build.
+  After the floods of each session the five events as before (resize, clear, reconnect, server killed, daemon killed).
+READ: every row the terminal holds and every joint in the stream, as before; per kind how often a query was sent, reached the app with its place in the output, was handed back by the server without a place, and was answered to the program; every byte the program got
+  that is no answer; every row under the end marker.
+LIMITS for both
+  lines        0 floods with a repeated, missing or changed line, 0 jumps after output that the app threw away, 0 blocks across a picture, 0 gaps, also none that a picture covered later; every flood finished
+  simple       (status, attributes) every query reaches the app exactly once
+  screen       (cursor, mode) none reaches the app twice. Main loses some, and so does both by design: a query inside output that is really lost isn't handed back, because the screen it asked about is gone. So: the share that never reaches the app
+               is no worse than main's: upper end of the difference at most 5 points (one-sided 95%, 8 jobs, exact t; the limit that answers had before), and the lower end not above 0
+  answers      no query of any kind answered twice; the share of all queries without an answer no worse than main's by the same two ends
+  stray text   the program gets nothing but answers; under the end marker stands only the prompt with nothing behind it
+  events       new output shows after every one
+WAS THE CASE THERE? Else I say that it isn't proven: on each kind of server, with both, at least 20 queries before the first picture of a flood, 20 after the last, and 20 that the server handed back; and at least one cursor or mode query handed back, which only the new
+  commit does. main: at least 20 floods with repeats.
+VOID: a session without the proof of its app and server at both ends, a missing flood, a self-test that doesn't find its two made-up faults.
+
+PART 2, OUTPUT TIME. Normal servers, no queries, main and both in the same orders, 4 sessions of 60 floods a job. 8 jobs with a Node server, 16 with a Bun server.
+LIMIT, for each kind of server: output time of both at most 5% more than main: the upper one-sided 95% end over the jobs (ratio of the two means of each job), with the exact t value. The size of the Bun half comes from the last counted run: there the true cost
+  was about 2.9%, and 16 jobs keep the chance of a false miss near 5%. Also 0 floods with missing or changed lines and 0 unfinished ones with both. Repeats are shown.
+
+TRIAL of part 1, not counted, on older builds (runs 52560112864 and 52560112890): 1 job for each kind of server with 9 floods a session, to see that the reading works. Its faults are reported.
+Judges: asks4.py for part 1, asktime.py for part 2. No change to builds, driver, rule or judge once a part's counted run has started.
