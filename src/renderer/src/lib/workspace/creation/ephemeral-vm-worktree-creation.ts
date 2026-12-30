@@ -1,3 +1,4 @@
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { prepareEphemeralVmWorkspaceTarget } from '@/runtime/ephemeral-vm/ephemeral-vm-workspace-target'
@@ -138,7 +139,7 @@ async function prepareEphemeralVmRecipeRequest(
       status: 'error',
       error: preparedTarget.error
     })
-    if (useAppStore.getState().activePendingCreationId !== creationId) {
+    if (!isPendingCreationInFront(useAppStore.getState(), creationId)) {
       toast.error(preparedTarget.error)
     }
     return null
@@ -154,6 +155,7 @@ async function prepareEphemeralVmRecipeRequest(
   }
   const preparedRequest: WorktreeCreationRequest = {
     ...request,
+    ephemeralVmRecipe: activeRecipe,
     repoId: preparedTarget.setup.repo.id,
     ...(preparedTarget.checkoutMode === 'provisioned-root'
       ? { baseBranch: request.baseBranch, compareBaseRef: request.compareBaseRef }

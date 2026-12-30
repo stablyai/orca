@@ -129,6 +129,7 @@ export function createStructuredAgentSessionConversationLifetime(
       if (!matches()) {
         return null
       }
+      // Sleep keeps the restart offer, so an open one does not refuse it.
       await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
@@ -216,6 +217,7 @@ export function createStructuredAgentSessionConversationLifetime(
 
   const stopStartingChild = createStructuredAgentSessionStopStartingChild(host)
   return {
+    closeConversation,
     closeForWorkspaceSleep,
     idleSweep,
     stopAgent,
@@ -315,14 +317,17 @@ export function createStructuredAgentSessionConversationLifetime(
       }
       return serialize(sessionId, async () => {
         if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+          await admitClosingStructuredAgentSession(host, sessionId, admit, {
+            keepPersonInputAfter,
+            keepRestartWork: true
+          })
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
         await holdStopClose(sessionId, () =>
-          stopClosedChat(host.context(), sessionId, cause, evictedBy)
+          stopClosedChat(host.context(), serialize, sessionId, cause, evictedBy)
         )
       })
     }

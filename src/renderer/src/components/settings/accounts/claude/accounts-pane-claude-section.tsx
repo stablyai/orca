@@ -278,7 +278,7 @@ function ClaudeAccounts({
                       : undefined
                 }
                 onSelect={
-                  // Reapplying this login cannot sign it in.
+                  // Choosing this login again cannot sign it in.
                   systemProblem || (summary.systemActive && !systemInUse)
                     ? undefined
                     : () =>

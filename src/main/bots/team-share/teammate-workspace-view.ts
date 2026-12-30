@@ -17,13 +17,15 @@ import {
 // `getWorktreePs`'s own default page.
 const DEFAULT_PS_LIMIT = 200
 
-/** A chats-only teammate's file reads stay in the agent's home folder; the workspace tier reads every
- *  workspace as the owner does, so it is never held to that folder. */
+/** A chats-only teammate's and a team Member's file reads stay in the agent's home folder; the rest of
+ *  the workspace tier reads every workspace as the owner does, so it is never held to that folder. */
 export function folderConfinedTeammateOf(
   context: Pick<RpcContext, 'callerScope'>
 ): BotShareCallerScope | null {
   const scope = context.callerScope
-  return scope?.kind === 'bot-share' && scope.workspaceTier !== true ? scope : null
+  return scope?.kind === 'bot-share' && (scope.member || scope.workspaceTier !== true)
+    ? scope
+    : null
 }
 
 /** One request's lists, each kept to the agent's workspaces; null for anyone but a workspace teammate. */
@@ -34,7 +36,7 @@ export async function teammateWorkspaceLists(
   if (!scope) {
     return null
   }
-  const set = await readTeammateWorkspaceSet(context.runtime, scope)
+  const set = await readTeammateWorkspaceSet(context.runtime.parts.catalog, scope)
   return teammateWorkspaceListsOf(set)
 }
 
@@ -80,14 +82,14 @@ export async function openTeammateTabStream(
   if (!tracker) {
     return null
   }
-  const onTabsChanged = context.runtime.onMobileSessionTabsChanged.bind(context.runtime)
+  const { tabs } = context.runtime.parts
   return {
     census: <I extends { snapshots: readonly { worktree: string }[] }>(inventory: I): I => ({
       ...inventory,
       snapshots: inventory.snapshots.filter((snapshot) => tracker.has(snapshot.worktree))
     }),
     onMobileSessionTabsChanged: ((listener, ...rest) =>
-      onTabsChanged(
+      tabs.onMobileSessionTabsChanged(
         (snapshot, ...args) =>
           tracker.after(() => {
             if (tracker.has(snapshot.worktree) || shown.has(snapshot.worktree)) {
@@ -95,7 +97,7 @@ export async function openTeammateTabStream(
             }
           }),
         ...rest
-      )) satisfies typeof onTabsChanged,
+      )) satisfies typeof tabs.onMobileSessionTabsChanged,
     dispose: () => tracker.dispose()
   }
 }

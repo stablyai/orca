@@ -20,6 +20,7 @@ import { resolveLoginShellEnvironment } from '../../shell-environment/login-shel
 import { readUserClaudeConfigDir } from '../profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
 import { claudeStateFileAsync } from '../sign-in/claude-account-folder'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 const CACHE_LIMIT = 16
 const parsedCredentialsCache = new Map<
@@ -245,7 +246,10 @@ export async function withClaudeSystemDefaultSignInStatus(
       state.systemDefaultEmail
     )
     return issue && (inUse || issue === 'missing')
-      ? { ...state, systemDefaultNeedsSignIn: issue }
+      ? ({ ...state, systemDefaultNeedsSignIn: issue } satisfies AddedReplyField<
+          ClaudeRateLimitAccountsState,
+          'systemDefaultNeedsSignIn'
+        >)
       : state
   } catch {
     return state

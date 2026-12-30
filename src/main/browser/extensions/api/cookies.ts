@@ -10,6 +10,7 @@ import {
 } from '../api-runtime/browser-extension-namespace-registry'
 import { hasBrowserExtensionHostPermission } from '../permissions/browser-extension-permission-grants'
 import { listBrowserExtensionTabs } from '../tabs-and-windows/browser-extension-tab-model'
+import { listBrowserExtensionDiscardedTabs } from '../tabs-and-windows/browser-extension-discarded-tab-model'
 import {
   browserExtensionHostPatternsForRequest,
   browserExtensionHostPatternsInSession
@@ -183,7 +184,10 @@ export function registerCookiesNamespace(): void {
       getAllCookieStores: defineBrowserExtensionMethod(z.tuple([]), (caller) => [
         {
           id: STORE_ID,
-          tabIds: listBrowserExtensionTabs(caller.session).map((entry) => entry.contents.id)
+          tabIds: [
+            ...listBrowserExtensionTabs(caller.session).map((entry) => entry.contents.id),
+            ...listBrowserExtensionDiscardedTabs(caller.session).map((entry) => entry.tab.tabId)
+          ]
         }
       ])
     },

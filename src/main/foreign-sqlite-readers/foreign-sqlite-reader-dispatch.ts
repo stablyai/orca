@@ -91,7 +91,7 @@ export function handleForeignSqliteReaderRequest(
         return {
           id,
           ok: true,
-          value: readBrowserHistorySqlite(request.dbPath, request.format)
+          value: readBrowserHistorySqlite(request.dbPath, request.format, request.fileIdentity)
         }
       case 'hermesSubagents':
         return {
