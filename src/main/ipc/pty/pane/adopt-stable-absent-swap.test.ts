@@ -18,6 +18,7 @@ import {
   getDaemonProvider,
   shutdownDaemon
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import * as legacyAdapters from '../../../daemon/providers/routing/daemon-legacy-adapters'
 import { DaemonPtyRouter } from '../../../daemon/providers/routing/daemon-pty-router'
 import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/degraded-daemon-pty-provider'
 import { createRecordingMockSubprocess } from '../../../daemon/providers/testing/daemon-pty-adapter-harness.test-fixture'
@@ -173,7 +174,9 @@ describe('a pane whose terminal the host no longer has', () => {
     async function serveDaemon(
       servers: DaemonServer[],
       protocolVersion: number,
-      launchNonce: string
+      launchNonce: string,
+      spawnSubprocess: () => ReturnType<typeof createRecordingMockSubprocess> = () =>
+        createRecordingMockSubprocess()
     ): Promise<void> {
       const dir = getDaemonRuntimeDir()
       const server = new DaemonServer({
@@ -183,7 +186,7 @@ describe('a pane whose terminal the host no longer has', () => {
         pidPath: getDaemonPidPath(dir, protocolVersion),
         launchNonce,
         hostTerminalLedgerDir: join(dir, `terminals-${protocolVersion}`),
-        spawnSubprocess: () => createRecordingMockSubprocess(),
+        spawnSubprocess,
         ptySpawnHealthCheck: async () => {}
       })
       servers.push(server)
@@ -332,6 +335,154 @@ describe('a pane whose terminal the host no longer has', () => {
       } finally {
         v2Client.disconnect()
         await rm(v2PidPath, { force: true })
+        await shutdownDaemon()
+        await Promise.all(servers.map((server) => server.shutdown()))
+      }
+    })
+
+    it('preserves established legacy routes when a newly rescanned daemon fails session listing', async () => {
+      const dir = getDaemonRuntimeDir()
+      const liveOlderVersion = PROTOCOL_VERSION - 1
+      const failingOlderVersion = PROTOCOL_VERSION - 2
+      const liveOlderPidPath = getDaemonPidPath(dir, liveOlderVersion)
+      const failingOlderPidPath = getDaemonPidPath(dir, failingOlderVersion)
+      const servers: DaemonServer[] = []
+      const liveOlderResizes: { cols: number; rows: number }[] = []
+      const liveOlderSubprocess = createRecordingMockSubprocess()
+      liveOlderSubprocess.resize = (cols, rows) => {
+        liveOlderResizes.push({ cols, rows })
+      }
+      using _launch = vi
+        .spyOn(launcher, 'createOutOfProcessLauncher')
+        .mockImplementation(() => async ({ launchNonce }) => {
+          await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+          return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
+        })
+      const liveOlderClient = new DaemonClient({
+        protocolVersion: liveOlderVersion,
+        socketPath: getDaemonSocketPath(dir, liveOlderVersion),
+        tokenPath: getDaemonTokenPath(dir, liveOlderVersion)
+      })
+      const failingOlderClient = new DaemonClient({
+        protocolVersion: failingOlderVersion,
+        socketPath: getDaemonSocketPath(dir, failingOlderVersion),
+        tokenPath: getDaemonTokenPath(dir, failingOlderVersion)
+      })
+      const liveOlderOwner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId: 'live-older-pty' }
+      const failingOlderOwner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId: 'failing-older-pty' }
+      const tryAttach = (owner: { tabId: string; leafId: string; ptyId: string }) =>
+        attemptStablePaneAttach({
+          runtime: undefined,
+          provider: getLocalPtyProvider(),
+          spawnOptions: { cols: 80, rows: 24 },
+          owner,
+          resolveOwner: () => owner
+        })
+      try {
+        await serveDaemon(servers, liveOlderVersion, 'older-live', () => liveOlderSubprocess)
+        await liveOlderClient.ensureConnected()
+        await liveOlderClient.request('createOrAttach', {
+          sessionId: liveOlderOwner.ptyId,
+          cols: 80,
+          rows: 24
+        })
+        await initDaemonPtyProvider()
+        const initialRouter = getDaemonProvider()
+        if (!(initialRouter instanceof DaemonPtyRouter)) {
+          throw new Error('expected DaemonPtyRouter')
+        }
+        await expect(tryAttach(liveOlderOwner)).resolves.toMatchObject({
+          attached: { result: { id: liveOlderOwner.ptyId, isReattach: true } }
+        })
+
+        const currentWriteSpy = vi.spyOn(initialRouter.getCurrentAdapter(), 'write')
+        const currentWriteSettlementSpy = vi.spyOn(
+          initialRouter.getCurrentAdapter(),
+          'writeWithSettlement'
+        )
+        const currentResizeSpy = vi.spyOn(initialRouter.getCurrentAdapter(), 'resize')
+        const disconnectedProtocols: number[] = []
+        const originalCreateLegacy = legacyAdapters.createLegacyDaemonAdapters
+        using _createLegacy = vi
+          .spyOn(legacyAdapters, 'createLegacyDaemonAdapters')
+          .mockImplementation(async (...args) => {
+            const created = await originalCreateLegacy(...args)
+            for (const adapter of created) {
+              const originalDisconnect = adapter.disconnectOnly
+              vi.spyOn(adapter, 'disconnectOnly').mockImplementation(async () => {
+                disconnectedProtocols.push(adapter.protocolVersion)
+                return await originalDisconnect()
+              })
+            }
+            return created
+          })
+
+        await serveDaemon(servers, failingOlderVersion, 'older-failing')
+        await writeFile(failingOlderPidPath, JSON.stringify({ pid: process.pid }))
+        await failingOlderClient.ensureConnected()
+        await failingOlderClient.request('createOrAttach', {
+          sessionId: failingOlderOwner.ptyId,
+          cols: 80,
+          rows: 24
+        })
+
+        let failListing = true
+        const originalRequest = DaemonClient.prototype.request
+        using _request = vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(function (
+          this: DaemonClient,
+          type,
+          payload,
+          timeoutMs,
+          signal
+        ) {
+          if (
+            failListing &&
+            this.protocolVersion === failingOlderVersion &&
+            type === 'listSessions'
+          ) {
+            return Promise.reject(new Error('older daemon listSessions failed'))
+          }
+          return originalRequest.call(this, type, payload, timeoutMs, signal)
+        })
+
+        await expect(tryAttach(failingOlderOwner)).rejects.toThrow(
+          'terminal_pane_owner_unverified_unasked_daemon'
+        )
+        expect(getDaemonProvider()).toBe(initialRouter)
+        expect(disconnectedProtocols).toContain(failingOlderVersion)
+
+        const providerAfterFailedRescan = getLocalPtyProvider()
+        expect(providerAfterFailedRescan.hasPty?.(liveOlderOwner.ptyId)).toBe(true)
+        expect(initialRouter.supportsFencedTermination(liveOlderOwner.ptyId)).toBe(true)
+        await providerAfterFailedRescan.writeWithSettlement(
+          liveOlderOwner.ptyId,
+          'input-after-incomplete-rescan'
+        )
+        providerAfterFailedRescan.resize(liveOlderOwner.ptyId, 120, 40)
+        await vi.waitFor(() => {
+          expect(liveOlderSubprocess.writes).toContain('input-after-incomplete-rescan')
+          expect(liveOlderResizes).toContainEqual({ cols: 120, rows: 40 })
+        })
+        expect(currentWriteSpy).not.toHaveBeenCalled()
+        expect(currentWriteSettlementSpy).not.toHaveBeenCalled()
+        expect(currentResizeSpy).not.toHaveBeenCalled()
+
+        failListing = false
+        await expect(tryAttach(failingOlderOwner)).resolves.toMatchObject({
+          attached: { result: { id: failingOlderOwner.ptyId, isReattach: true } }
+        })
+        await getLocalPtyProvider().writeWithSettlement(
+          liveOlderOwner.ptyId,
+          'input-after-recovered-rescan'
+        )
+        await vi.waitFor(() => {
+          expect(liveOlderSubprocess.writes).toContain('input-after-recovered-rescan')
+        })
+      } finally {
+        liveOlderClient.disconnect()
+        failingOlderClient.disconnect()
+        await rm(liveOlderPidPath, { force: true })
+        await rm(failingOlderPidPath, { force: true })
         await shutdownDaemon()
         await Promise.all(servers.map((server) => server.shutdown()))
       }

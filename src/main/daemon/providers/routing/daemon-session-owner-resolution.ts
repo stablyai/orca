@@ -162,12 +162,13 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     )
   }
 
-  async discoverRoutes(): Promise<void> {
+  async discoverRoutes(): Promise<boolean> {
     // Explicit discovery supersedes pending observations; ordinary readers share them.
     this.invalidateInventory()
-    await this.inventory(false, undefined, false, true)
+    const inventory = await this.inventory(false, undefined, false, true)
     this.failedProviderCooldowns.clear()
     this.cachedInventory = null
+    return inventory.complete && inventory.epoch === this.epoch
   }
 
   async listProcesses(

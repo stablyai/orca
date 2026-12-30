@@ -74,22 +74,39 @@ async function runOlderDaemonRescan(
       return start
     }
     const legacy = routing.getLegacyDaemonAdapters(start).filter((a) => !a.hasRetiredForIdle())
+    let installed = false
+    const pendingRetained: typeof found = []
     const router = new DaemonPtyRouter({
       current: routing.getCurrentDaemonAdapter(start),
       legacy: [...legacy, ...found],
-      onLegacyRetainedForChats: (a) => adoptRetainedRelay(dir, state.getRetainedRelayClients(), a)
+      onLegacyRetainedForChats: (a) => {
+        if (installed) {
+          adoptRetainedRelay(dir, state.getRetainedRelayClients(), a)
+        } else if (found.includes(a)) {
+          pendingRetained.push(a)
+        }
+      }
     })
-    await router.discoverLegacySessions()
-    if (isStale()) {
+    const discovered = await router.discoverLegacySessions()
+    if (!discovered || isStale()) {
+      if (!discovered && !isStale()) {
+        console.warn('[daemon] Older daemon rescan skipped: incomplete session discovery')
+      }
       router.disposeRouterOnly()
       const kept = routing.getAllDaemonAdapters(start)
-      kept.forEach((a) => a.shareSessionListingWith?.(() => [...kept]))
+      kept.forEach((a) =>
+        a.shareSessionListingWith?.(() => [...routing.getAllDaemonAdapters(start)])
+      )
       await Promise.allSettled(found.map((a) => a.disconnectOnly()))
       return null
     }
     listeners.unbindLocalProviderListeners()
     routing.disposeProviderSubscriptionsOnly(start)
     state.replaceDaemonProvider(router)
+    installed = true
+    for (const a of pendingRetained) {
+      adoptRetainedRelay(dir, state.getRetainedRelayClients(), a)
+    }
     upgradedProviders.set(start, router)
     rescanGeneration += 1
     listeners.rebindLocalProviderListeners()

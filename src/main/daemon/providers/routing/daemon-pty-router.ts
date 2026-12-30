@@ -80,12 +80,15 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
     this.legacyExitProof.record(this.legacy)
   }
 
-  async discoverLegacySessions(): Promise<void> {
+  async discoverLegacySessions(): Promise<boolean> {
     this.drainedLegacy.dropAlreadyRetired()
-    await this.ownerResolver.discoverRoutes()
+    const complete = await this.ownerResolver.discoverRoutes()
     this.drainedLegacy.dropAlreadyRetired()
     this.legacyExitProof.record(this.legacy)
-    this.drainedLegacy.retireAll()
+    if (complete) {
+      this.drainedLegacy.retireAll()
+    }
+    return complete
   }
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
