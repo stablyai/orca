@@ -48,8 +48,26 @@ describe('linux-repo-detection', () => {
       [d({ 'Architectures-Remove': 'amd64' }), false, 'x64'],
       [d({ 'Architectures-Remove': 'arm64' }), true, 'x64'],
       [d({ 'Architectures-Remove': 'arm64' }), false, 'arm64'],
-      [d({ 'Architectures-Remove': 'amd64', 'Architectures-Add': 'amd64' }), true, 'x64'],
+      [d({ 'Architectures-Remove': 'amd64', 'Architectures-Add': 'amd64' }), false, 'x64'],
       [d({ 'Architectures-Add': 'amd64', 'Architectures-Remove': 'amd64' }), false, 'x64'],
+      [
+        d({
+          Architectures: 'arm64',
+          'Architectures-Remove': 'amd64',
+          'Architectures-Add': 'amd64'
+        }),
+        false,
+        'x64'
+      ],
+      [
+        d({
+          Architectures: 'arm64',
+          'Architectures-Add': 'amd64',
+          'Architectures-Remove': 'amd64'
+        }),
+        false,
+        'x64'
+      ],
       [d({ Architectures: 'arm64', 'Architectures-Add': 'amd64' }), true, 'x64'],
       [d({ Architectures: 'amd64 arm64', 'Architectures-Remove': 'amd64' }), false, 'x64'],
       [d({ 'Architectures-Add': 'arm64' }), true, 'x64']
