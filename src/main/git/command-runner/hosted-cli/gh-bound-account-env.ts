@@ -1,3 +1,7 @@
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
 import { normalizeGhAccountBinding } from '#shared/github/accounts/account-binding'
 import type { GhExecOptions } from './gh-exec-file'
 import { collectGhArgvHostSignals } from './gh-host-args'
@@ -53,9 +57,13 @@ export async function resolveBoundGhExecEnv(
     }
   }
   const target = { cwd: options.cwd, wslDistro: resolved.wsl?.distro ?? options.wslDistro }
-  const token = hooks
-    ? await resolveGhAccountToken(normalized, target, undefined, hooks)
-    : await resolveGhAccountToken(normalized, target)
+  // The account probe can be shared. An expired preview must stop waiting without cancelling
+  // another caller's lookup or holding a GitHub operation slot until the probe finishes.
+  throwIfSignalAborted(options.signal)
+  const pending = hooks
+    ? resolveGhAccountToken(normalized, target, undefined, hooks)
+    : resolveGhAccountToken(normalized, target)
+  const token = await waitForPromiseWithSignal(pending, options.signal)
   return buildBoundGhChildEnv({
     baseEnv: options.env ?? process.env,
     binding: normalized,
