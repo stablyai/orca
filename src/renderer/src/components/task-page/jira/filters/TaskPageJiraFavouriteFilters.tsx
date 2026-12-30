@@ -7,7 +7,6 @@ import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { isLabelCutOff } from './is-label-cut-off'
 import {
   Command,
   CommandInput,
@@ -15,6 +14,11 @@ import {
   CommandItem,
   CommandEmpty
 } from '@/components/ui/command'
+
+/** Hidden or cut short, so the tooltip has something to add. */
+function isLabelCutOff(label: HTMLElement | null): boolean {
+  return !label || label.clientWidth === 0 || label.scrollWidth > label.clientWidth
+}
 
 export function TaskPageJiraFavouriteFilters({
   groups

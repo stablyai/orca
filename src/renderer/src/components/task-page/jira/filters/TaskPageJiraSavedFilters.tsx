@@ -1,6 +1,6 @@
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { isUtf8ByteLengthWithinLimit } from '../../../../../../shared/text/utf8-byte-limits'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Check, ListFilter, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   MAX_JIRA_SAVED_FILTER_JQL_LENGTH,
@@ -31,8 +31,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { isLabelCutOff } from './is-label-cut-off'
 
 type SavedFilterDraft = {
   mode: 'create' | 'edit'
@@ -75,8 +73,6 @@ export function TaskPageJiraSavedFilters({
 }: TaskPageJiraSavedFiltersProps): React.JSX.Element {
   const t = useTranslate()
   const [popoverOpen, setPopoverOpen] = useState(false)
-  const labelRef = useRef<HTMLSpanElement>(null)
-  const [tooltipOpen, setTooltipOpen] = useState(false)
   const [draft, setDraft] = useState<SavedFilterDraft | null>(null)
   const filterLimitReached = filters.length >= MAX_JIRA_SAVED_FILTERS
   const duplicateName = draft
@@ -135,22 +131,12 @@ export function TaskPageJiraSavedFilters({
   return (
     <>
       <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-        <Tooltip
-          open={tooltipOpen}
-          onOpenChange={(next) => setTooltipOpen(next && isLabelCutOff(labelRef.current))}
-        >
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="outline" size="toolbar" aria-label={savedFiltersLabel}>
-                <ListFilter />
-                <span ref={labelRef} className="@max-[60rem]/rail-page:hidden">
-                  {savedFiltersLabel}
-                </span>
-              </Button>
-            </PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent sideOffset={4}>{savedFiltersLabel}</TooltipContent>
-        </Tooltip>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" size="toolbar" aria-label={savedFiltersLabel}>
+            <ListFilter />
+            <span className="@max-[40rem]/rail-page:hidden">{savedFiltersLabel}</span>
+          </Button>
+        </PopoverTrigger>
         <PopoverContent align="start" sideOffset={6} className="w-72">
           <div className="border-b border-border/50 px-3 py-2">
             <p className="text-xs font-medium">
