@@ -1,7 +1,11 @@
 {
-  "note": "arm64 Mac: this build takes over live terminals, counted",
+  "note": "arm64 Mac: the rest of the takeover sessions and the comparison, counted",
   "jobs": [
-    { "os": "macos-15", "rounds": "6924", "kinds": "hand326", "control": "" },
-    { "os": "macos-15", "rounds": "6925 6926", "kinds": "hand327", "control": "" }
+    {
+      "os": "macos-15",
+      "rounds": "6927 6928",
+      "kinds": "takeover",
+      "control": ""
+    }
   ]
 }

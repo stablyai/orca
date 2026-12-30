@@ -77,7 +77,7 @@ jobs:
           cd "$LAB/tool"
           for r in $ROUNDS; do
             # The three kinds change places from round to round.
-            set -- $KINDS; case " $CONTROL " in *" $r "*) set -- "$@" control ;; esac; for _ in $(seq $((r % $#))); do x=$1; shift; set -- "$@" "$x"; done
+            set -- $KINDS; case $r in 6927) set -- hand326 handold ;; 6928) set -- hand327 handold ;; esac; case " $CONTROL " in *" $r "*) set -- "$@" control ;; esac; for _ in $(seq $((r % $#))); do x=$1; shift; set -- "$@" "$x"; done
             node run.mjs $r "$@" < /dev/null || true
           done
           node judge.mjs "$OUT"

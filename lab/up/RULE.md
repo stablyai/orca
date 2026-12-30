@@ -260,3 +260,10 @@ arm64 Mac, upgrade check (52628747095): not blocking. 20 upgrade, 20 up327 and 5
 
 arm64 Mac takeover, added before any of its sessions and before any result of 52647127471 was read: hand326 in round 6924, hand327 in 6925 and 6926, same rule as on
 Linux and Windows, scrollback count included. No handold there: if one of the three keeps fewer than 4,900 lines of the fast terminal, handold is run on the Mac before it is judged.
+
+arm64 Mac takeover, extended before any result of 52648242433 was read: 2 hand326 and 3 hand327 in all, and 2 handold to compare with. 52648242433 has rounds 6924 to 6926
+(1 and 2 of them); a second run adds hand326 in 6927, hand327 in 6928 and handold in 6927 and 6928, with the same script. The rule is the same, and in addition:
+
+- History: the kept lines of each terminal are reported. The slow and the steady one must keep every line from the first, and the 300 fixed lines must all be there;
+  the fast one at least 4,900. Fewer is BLOCKING as lost contents unless handold loses as much.
+- A session in which this build keeps the old service is counted apart. It is neither a pass nor a failure of the takeover.
