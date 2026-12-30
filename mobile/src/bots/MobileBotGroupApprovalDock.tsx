@@ -27,16 +27,6 @@ import { useThemedStyles } from '../theme/themed-styles'
 // Above the keyboard, less than this leaves a card no room over the message box.
 const MIN_CARD_ROOM = 300
 
-/** Its own card per request, so the next bot's can't take a tap meant for this one; a question keeps
- *  its card, and its picks, through a re-read. */
-function requestCardKey(
-  sessionId: string,
-  permission: unknown,
-  prompt: { id: string } | null
-): string {
-  return `${sessionId}:${permission ? prompt?.id : 'question'}`
-}
-
 /** The room's waiting permission or question, one member's at a time, as the desktop's approval dock;
  *  "· N pending" opens the others. */
 export function MobileBotGroupApprovalDock({
@@ -113,10 +103,8 @@ export function MobileBotGroupApprovalDock({
   const botName = bots.find((bot) => bot.id === requestMember?.botId)?.name
   // Folding only hides the card, so picks, a typed answer and a pending send stay.
   const card = request && requestMember && (
-    <RisenSheetRows
-      key={requestCardKey(requestMember.sessionId, request.permission, activePrompt)}
-      style={styles.dockCard}
-    >
+    // Its own card per request, so the next can't take a tap meant for this one.
+    <RisenSheetRows key={activePrompt?.id} style={styles.dockCard}>
       {/* The dock below caps it. */}
       <MobileNativeChatPromptCardSlot collapsed={folded} answering>
         <Pressable
