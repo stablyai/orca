@@ -1,4 +1,4 @@
-import type { BotResultPlaces } from '#shared/bots/connectors/bot-result-places'
+import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorDiscordDisconnectResponse,
   ConnectorDiscordGuildsResponse,
