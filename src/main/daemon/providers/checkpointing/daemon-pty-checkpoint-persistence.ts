@@ -238,22 +238,11 @@ export class DaemonPtyCheckpointPersistence {
     }
   ): Promise<SnapshotCheckpointResult> {
     const wasUnsaved = this.parts.historyManager?.hasUnsavedOutput(sessionId) === true
-    let files: ColdRestoreInfo | null = null
-    try {
-      files = wasUnsaved ? await this.readFilesForHeldScreen(sessionId) : null
-      this.parts.needs.unreadableFiles.delete(sessionId)
-    } catch (error) {
-      if (!(error instanceof TerminalHistoryLockedError)) {
-        throw error
-      }
-      const periodic = !opts.teardown && !opts.tryOnce
-      const tries = (this.parts.needs.unreadableFiles.get(sessionId) ?? 0) + (periodic ? 1 : 0)
-      this.parts.needs.unreadableFiles.set(sessionId, tries)
-      if (tries <= MAX_UNREADABLE_SAVES) {
-        this.parts.markSessionDirty(sessionId)
-        return { checkpoint: 'not-written', snapshot: null }
-      }
-      console.warn('[history] saved files stayed unreadable; replacing them:', sessionId)
+    const periodic = !opts.teardown && !opts.tryOnce
+    const files = wasUnsaved ? await this.readFilesOrGiveUp(sessionId, periodic) : null
+    if (files === 'locked') {
+      this.parts.markSessionDirty(sessionId)
+      return { checkpoint: 'not-written', snapshot: null }
     }
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',
@@ -393,6 +382,31 @@ export class DaemonPtyCheckpointPersistence {
       this.parts.needs.sleptScreens.delete(sessionId)
     }
     return this.parts.needs.sleptScreens.has(sessionId)
+  }
+
+  /** Null also once the files stayed unreadable for too long; the save then replaces them. */
+  private async readFilesOrGiveUp(
+    sessionId: string,
+    periodic: boolean
+  ): Promise<ColdRestoreInfo | null | 'locked'> {
+    const { unreadableFiles } = this.parts.needs
+    try {
+      const files = await this.readFilesForHeldScreen(sessionId)
+      unreadableFiles.delete(sessionId)
+      return files
+    } catch (error) {
+      if (!(error instanceof TerminalHistoryLockedError)) {
+        throw error
+      }
+      const saves = (unreadableFiles.get(sessionId) ?? 0) + (periodic ? 1 : 0)
+      unreadableFiles.set(sessionId, saves)
+      if (saves <= MAX_UNREADABLE_SAVES) {
+        return 'locked'
+      }
+      unreadableFiles.delete(sessionId)
+      console.warn('[history] saved files stayed unreadable; replacing them:', sessionId)
+      return null
+    }
   }
 
   private async readFilesForHeldScreen(sessionId: string): Promise<ColdRestoreInfo | null> {
