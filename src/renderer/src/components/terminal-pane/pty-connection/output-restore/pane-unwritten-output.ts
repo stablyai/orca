@@ -128,7 +128,9 @@ export class PaneUnwrittenOutput {
       const { standInEscape } = this
       const isStandIn = meta.escapeBefore === advanceWholeEscapeTail('', standInEscape)
       const escape = isStandIn ? standInEscape : (meta.escapeBefore ?? '')
-      this.output.noteEscapeAt(startSeq, image?.seq === startSeq ? image.escape : escape)
+      // An image can leave out the string that its escape ends.
+      const isShort = image?.seq !== startSeq || escape.endsWith(image.escape)
+      this.output.noteEscapeAt(startSeq, isShort ? escape : image.escape)
     }
     this.arrivedSeq = seq
     this.output.append(raw, { seq, rawLength })

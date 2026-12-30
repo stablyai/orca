@@ -140,7 +140,9 @@ export function createPtyOutputProcessor({
     const titleInput = carriedLength > 0 ? `${titleScanTail}${data}` : data
     const scannedForTitles = Boolean(onTitleChange && titleInput.includes('\x1b]'))
     // A bare trailing ESC is already held back by the agent status processor.
-    titleScanTail = scannedForTitles ? extractOpenOscTitleTail(titleInput) : ''
+    if (data) {
+      titleScanTail = scannedForTitles ? extractOpenOscTitleTail(titleInput) : ''
+    }
     // Why offsets only with activity: ordinary chunks keep the cheaper title-only scan.
     const titleEntries =
       scannedForTitles && programActivity.length > 0 ? extractAllOscTitleEntries(titleInput) : null
