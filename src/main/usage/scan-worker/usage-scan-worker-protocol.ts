@@ -1,4 +1,5 @@
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
+import type { SessionDailyProjection } from '../reporting/session-daily-projection'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
@@ -55,12 +56,14 @@ export type UsageScanWorkerScanValue =
       operation: 'scan'
       providerId: 'claude'
       sessions: ClaudeUsageSession[]
+      sessionDaily?: SessionDailyProjection
       dailyAggregates: ClaudeUsageDailyAggregate[]
     }
   | {
       operation: 'scan'
       providerId: 'codex'
       sessions: CodexUsageSession[]
+      sessionDaily?: SessionDailyProjection
       dailyAggregates: CodexUsageDailyAggregate[]
     }
   | {

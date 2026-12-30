@@ -4,6 +4,8 @@ import type {
   ClaudeUsagePersistedFile,
   ClaudeUsageSession
 } from './types'
+import { SessionDailyBuilder } from '../usage/reporting/session-daily-builder'
+import type { SessionDailyProjection } from '../usage/reporting/session-daily-projection'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
 import {
   getClaudeUsageProcessedFileStat,
@@ -18,7 +20,6 @@ import {
 } from './usage-aggregation'
 import {
   CLAUDE_USAGE_PROJECTION_VERSION,
-  CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION,
   projectClaudeUsageScanFile
 } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
@@ -58,8 +59,7 @@ async function planClaudeUsageFile(
     Array.isArray(previous.dailyAggregates) &&
     Array.isArray(previous.ownedDedupeKeys) &&
     typeof previous.hasDeferredClaims === 'boolean' &&
-    (previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION ||
-      previous.projectionVersion === CLAUDE_USAGE_UNSPLIT_PROJECTION_VERSION) &&
+    previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION &&
     previous.projectionTimeZone === timeZone
   const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
   const reusable = Boolean(
@@ -71,9 +71,8 @@ async function planClaudeUsageFile(
     (previous.ctimeMs === undefined || previous.ctimeMs === fileInfo.ctimeMs) &&
     (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
   )
-  const current = validProjection && previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
   const resume =
-    !reusable && current && fileInfo.size > previous.size && resumable.has(previous)
+    !reusable && validProjection && fileInfo.size > previous.size && resumable.has(previous)
       ? (previous.parseResumeState ?? null)
       : null
   return {
@@ -109,6 +108,7 @@ export async function scanClaudeUsageFiles(
   onCheckpoint?: UsageScanCheckpoint<ClaudeUsagePersistedFile>
 ): Promise<{
   processedFiles: ClaudeUsagePersistedFile[]
+  sessionDaily: SessionDailyProjection
   sessions: ClaudeUsageSession[]
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
@@ -321,19 +321,26 @@ export async function scanClaudeUsageFiles(
   const processedFiles: ClaudeUsagePersistedFile[] = []
   const sessionsById = new Map<string, ClaudeUsageSession>()
   const dailyByKey = new Map<string, ClaudeUsageDailyAggregate>()
+  const details = new SessionDailyBuilder('claude')
   for (const path of files) {
     const processed = projections.get(path)
     if (processed) {
       processedFiles.push(processed)
       mergeClaudeSessions(sessionsById, processed.sessions)
-      mergeClaudeDailyAggregates(dailyByKey, processed.dailyAggregates)
+      mergeClaudeDailyAggregates(dailyByKey, processed.dailyAggregates, false)
+      for (const row of processed.dailyAggregates) {
+        details.add(row)
+      }
     }
   }
+  const sessions = finalizeClaudeSessions(sessionsById)
+  const dailyAggregates = [...dailyByKey.values()].sort((a, b) =>
+    a.day === b.day ? a.projectLabel.localeCompare(b.projectLabel) : a.day.localeCompare(b.day)
+  )
   return {
     processedFiles,
-    sessions: finalizeClaudeSessions(sessionsById),
-    dailyAggregates: [...dailyByKey.values()].sort((a, b) =>
-      a.day === b.day ? a.projectLabel.localeCompare(b.projectLabel) : a.day.localeCompare(b.day)
-    )
+    sessions,
+    dailyAggregates,
+    sessionDaily: details.finish(sessions, dailyAggregates)
   }
 }

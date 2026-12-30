@@ -1,3 +1,4 @@
+import type { BotUsageReport } from '../agent-usage/analytics/bot-usage'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionCancelResult,
@@ -297,6 +298,7 @@ export type BotRpcResults = {
   'bots.upNext.seen': { seen: boolean }
   'bots.upNext.unseen': { unseen: Record<string, number> }
   'bots.update': { bot: Bot }
+  'bots.usage': BotUsageReport
   'bots.work.forget': { forgotten: boolean }
   'bots.work.list': BotWorkListResult
 }

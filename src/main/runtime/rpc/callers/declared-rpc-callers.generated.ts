@@ -544,6 +544,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.upNext.seen': CALLERS_1,
   'bots.upNext.unseen': CALLERS_1,
   'bots.update': CALLERS_8,
+  'bots.usage': CALLERS_0,
   'bots.work.forget': CALLERS_0,
   'bots.work.list': CALLERS_0,
   'browser.addWordToDictionary': CALLERS_17,

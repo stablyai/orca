@@ -10,6 +10,7 @@ import {
 import { UsageInlineCachePreservation } from '../cache/usage-inline-cache-preservation'
 import { usageSourceCachePath } from '../cache/usage-source-cache-file'
 import { readUsageCacheJson } from '../cache/usage-cache-json'
+import { sealSessionDailyProjection } from '../reporting/session-daily-projection'
 import type {
   UsageProviderStoreState,
   UsageProviderStoreLifecycleConfig,
@@ -33,6 +34,7 @@ export abstract class UsageProviderStoreLifecycle<
   private readonly schemaVersion: number
   private scanPromise: Promise<void> | null = null
   private stopping = false
+  private migrated = false
   private tokenReporter: AgentTokenUsageReporter | null = null
   private readonly writer: UsageCacheSnapshotWriter
   private readonly inlineCache = new UsageInlineCachePreservation()
@@ -60,12 +62,24 @@ export abstract class UsageProviderStoreLifecycle<
     return this.ensureLoaded()
   }
 
-  getScanState(): PublicUsageProviderScanState<DataPresenceKey> {
+  /** State for a query that must not write: a legacy cache is read but left for the next load to migrate. */
+  protected async readStateWithoutMigrating(): Promise<State> {
+    if (!this.loadPromise) {
+      const persisted = await this.readPersisted(true)
+      if (!this.loadPromise) {
+        return persisted ?? this.state
+      }
+    }
+    await this.loadPromise
+    return this.state
+  }
+
+  getScanState(state: State = this.state): PublicUsageProviderScanState<DataPresenceKey> {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the computed key is the provider's own DataPresenceKey; TypeScript widens it to string.
     return {
-      ...this.state.scanState,
+      ...state.scanState,
       isScanning: this.scanPromise !== null,
-      [this.config.dataPresenceKey]:
-        this.state.sessions.length > 0 || this.state.dailyAggregates.length > 0
+      [this.config.dataPresenceKey]: state.sessions.length > 0 || state.dailyAggregates.length > 0
     } as PublicUsageProviderScanState<DataPresenceKey>
   }
 
@@ -135,27 +149,28 @@ export abstract class UsageProviderStoreLifecycle<
     return JSON.stringify(report)
   }
 
-  private applyReport(text: string, parsed?: State, verified = false): void | Promise<void> {
-    const report = this.config.parseReport
-      ? this.config.parseReport(text, parsed, verified)
-      : (parsed ?? JSON.parse(text))
-    if (report instanceof Promise) {
-      return report.then((state) => {
-        this.state = this.normalizeReport(state)
-      })
-    }
-    this.state = this.normalizeReport(report)
+  private async parseReport(text: string, parsed: State, verified = false): Promise<State> {
+    return this.normalizeReport(
+      this.config.parseReport ? await this.config.parseReport(text, parsed, verified) : parsed
+    )
   }
 
   private async load(): Promise<void> {
+    this.state = (await this.readPersisted(false)) ?? this.state
+    if (this.migrated) {
+      // Future launches can read the compact report without the worker.
+      await this.writeToDisk().catch(() => {})
+    }
+  }
+
+  private async readPersisted(readOnly: boolean): Promise<State | null> {
     const cacheFile = this.config.resolveCacheFile()
     try {
       if (this.stopping) {
-        return
+        return null
       }
       if ((await stat(cacheFile)).size > MAIN_THREAD_PARSE_MAX_BYTES) {
-        await this.loadOnWorker(cacheFile)
-        return
+        return await this.readOnWorker(cacheFile, readOnly)
       }
       const text = await readFile(cacheFile, 'utf-8')
       const parsed: State = JSON.parse(text)
@@ -163,20 +178,20 @@ export abstract class UsageProviderStoreLifecycle<
         Array.isArray(parsed[this.config.sourceKey]) &&
         parsed[this.config.sourceKey].length > 0
       ) {
-        await this.loadOnWorker(cacheFile)
-        return
+        return await this.readOnWorker(cacheFile, readOnly)
       }
-      await this.applyReport(text, parsed)
+      return await this.parseReport(text, parsed)
     } catch (error) {
       if (!isFileMissing(error)) {
         console.error(`${this.config.logTag} Failed to load persisted state:`, error)
       }
+      return null
     }
   }
 
-  private async loadOnWorker(cacheFile: string): Promise<void> {
+  private async readOnWorker(cacheFile: string, readOnly: boolean): Promise<State | null> {
     if (this.stopping) {
-      return
+      return null
     }
     try {
       let fallback = false
@@ -186,6 +201,7 @@ export abstract class UsageProviderStoreLifecycle<
           this.config.splitCacheFile({
             cacheFile,
             sourceKey: this.config.sourceKey,
+            ...(readOnly ? { readOnly } : {}),
             ...(this.config.providerId ? { providerId: this.config.providerId } : {})
           })
         )
@@ -211,21 +227,22 @@ export abstract class UsageProviderStoreLifecycle<
           }
         })
       if (reportText === null) {
-        return
+        return null
       }
       const parsed: State = fallbackState ?? JSON.parse(reportText)
-      this.inlineCache.active =
-        fallback &&
-        !('usageIntegrity' in parsed) &&
-        Array.isArray(parsed[this.config.sourceKey]) &&
-        parsed[this.config.sourceKey].length > 0
-      await this.applyReport(reportText, parsed, reportIntegrityVerified === true)
-      if (migrated) {
-        // Future launches can read the compact report without the worker.
-        await this.writeToDisk().catch(() => {})
+      if (!readOnly) {
+        this.inlineCache.active =
+          fallback &&
+          !('usageIntegrity' in parsed) &&
+          Array.isArray(parsed[this.config.sourceKey]) &&
+          parsed[this.config.sourceKey].length > 0
       }
+      const state = await this.parseReport(reportText, parsed, reportIntegrityVerified === true)
+      this.migrated = migrated
+      return state
     } catch (error) {
       console.error(`${this.config.logTag} Failed to load persisted state, starting fresh:`, error)
+      return null
     }
   }
 
@@ -270,10 +287,17 @@ export abstract class UsageProviderStoreLifecycle<
         )
         this.state.sessions = result.sessions
         this.state.dailyAggregates = result.dailyAggregates
+        this.state.sessionDaily = result.sessionDaily
         this.state.worktreeFingerprint = worktreeFingerprint
         this.state.schemaVersion = this.schemaVersion
         this.inlineCache.active = false
         this.state.scanState.lastScanCompletedAt = Date.now()
+        if (this.state.sessionDaily) {
+          this.state.sessionDaily = sealSessionDailyProjection(
+            this.state.sessionDaily,
+            this.state.scanState
+          )
+        }
         this.state.scanState.lastScanError = null
         // Persistence failures do not turn a successful source scan into a scan failure.
         await this.writeToDisk().catch(() => {})

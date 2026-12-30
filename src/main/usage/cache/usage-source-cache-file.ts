@@ -27,7 +27,13 @@ export type UsageSourceCacheRef = {
   timeZone?: string
 }
 
-export type UsageCacheSplitRequest = { cacheFile: string; sourceKey: string; providerId?: 'claude' }
+export type UsageCacheSplitRequest = {
+  cacheFile: string
+  sourceKey: string
+  providerId?: 'claude'
+  /** Return the compact report without writing the sidecar. */
+  readOnly?: boolean
+}
 export type UsageCacheSplitResult = {
   reportText: string | null
   migrated: boolean
@@ -178,6 +184,9 @@ export async function splitUsageCacheFile(
     return { reportText: JSON.stringify(parsed), migrated: false }
   }
   const { [request.sourceKey]: _sources, ...report } = parsed
+  if (request.readOnly) {
+    return { reportText: JSON.stringify(report), migrated: false }
+  }
   await writeUsageSourceCache(
     {
       path: usageSourceCachePath(request.cacheFile),

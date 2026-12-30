@@ -139,6 +139,13 @@ export async function splitClaudeUsageCacheFile(
   const validated = await parseClaudeUsageReport('', parsed, loaded.integrityVerified)
   const protectedInline = parsed.processedFiles.some(hasClaudeUsageProtectedCheckpoint)
   const state = protectedInline ? { ...validated, schemaVersion: 7 } : validated
+  const split = {
+    reportText: serializeClaudeUsageReport(state),
+    reportIntegrityVerified: state.schemaVersion === 7
+  }
+  if (request.readOnly) {
+    return { ...split, migrated: false }
+  }
   const ref = {
     path: usageSourceCachePath(request.cacheFile),
     schemaVersion: state.schemaVersion,
@@ -149,9 +156,5 @@ export async function splitClaudeUsageCacheFile(
   if (!existing.verifiedSources) {
     await writeClaudeUsageSourceCache(ref, state.processedFiles)
   }
-  return {
-    reportText: serializeClaudeUsageReport(state),
-    migrated: true,
-    reportIntegrityVerified: state.schemaVersion === 7
-  }
+  return { ...split, migrated: true }
 }

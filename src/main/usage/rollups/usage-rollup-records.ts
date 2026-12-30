@@ -76,6 +76,7 @@ export type UsageSession<TMetric> = {
 } & TMetric
 
 export type UsageDailyAggregate<TMetric> = {
+  sessionId?: string
   day: string
   model: string | null
   projectKey: string
@@ -97,10 +98,19 @@ export type UsageMetricFold<TEvent, TMetric> = {
   fold(target: TMetric, source: TMetric): void
 }
 
-export function usageDailyAggregateKey(record: {
-  day: string
-  model: string | null
-  projectKey: string
-}): string {
-  return [record.day, record.model ?? 'unknown', record.projectKey].join('::')
+export function usageDailyAggregateKey(
+  record: {
+    sessionId?: string
+    day: string
+    model: string | null
+    projectKey: string
+  },
+  includeSessionId = true
+): string {
+  return JSON.stringify([
+    record.day,
+    record.model,
+    record.projectKey,
+    includeSessionId ? (record.sessionId ?? null) : null
+  ])
 }

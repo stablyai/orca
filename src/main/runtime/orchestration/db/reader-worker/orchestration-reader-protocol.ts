@@ -25,6 +25,7 @@ import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
+import type { readBotUsageOwnershipRows } from '../../../../bots/bot-usage-ownership-rows'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
 import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type {
@@ -103,6 +104,10 @@ export type OrchestrationReads = {
   botItemCommentMail: {
     args: { messageId: string }
     value: { to_handle: string; read: number } | null
+  }
+  botUsageOwnershipRows: {
+    args: Parameters<typeof readBotUsageOwnershipRows>[1]
+    value: ReturnType<typeof readBotUsageOwnershipRows>
   }
   inboxReply: {
     args: InboxReplyArgs
