@@ -16,6 +16,7 @@ import { wslMoveResetReason } from './wsl-move-reset-reason'
 import {
   wslMoveHostFailureProps,
   wslMoveExportReasonProps,
+  wslMoveChangedPartProps,
   wslMoveLargestPartProps,
   wslMoveLeftOutReasonProps,
   wslMovePathConflictProps,
@@ -137,6 +138,7 @@ export function wslMoveOrchestratorEventProps(
           ...wslMovePauseReasonProps(cause),
           ...wslMoveHostFailureProps(cause),
           ...wslMoveLargestPartProps(cause),
+          ...wslMoveChangedPartProps(cause),
           ...wslMoveExportReasonProps(cause)
         }
       : {}),
