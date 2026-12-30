@@ -124,18 +124,26 @@ export function useChangesBaseRefs({
   )
   const compareBranchScope = [workspaceScope, compareBranch].join('\0')
   const basesRead =
-    status?.readError === undefined && saved?.complete === true && !defaultRead?.unread
-  const compareBases = refs.compareBases
-    ? [refs.compareBases.compareBaseRef, refs.compareBases.missingReviewBaseFallback].join('\0')
-    : undefined
-  const knownBases = useLastShownData(basesRead ? compareBases : undefined, compareBranchScope)
-  // Until a read succeeds, a partial one names the bases compared with.
-  const partialBases = useLastShownData(compareBases, compareBranchScope)
+    status?.readError === undefined &&
+    saved?.complete === true &&
+    !(need === 'compare' && defaultRead?.unread)
+  const knownBases = useLastShownData(
+    basesRead ? (refs.compareBases ?? undefined) : undefined,
+    compareBranchScope
+  )
+  // A partial read cannot say the base moved, so it compares with the last known one.
+  const compareBases = refs.compareBases && (knownBases ?? refs.compareBases)
+  const shownBases = useLastShownData(compareBases ?? undefined, compareBranchScope)
   return {
     ...refs,
+    compareBases,
     effectiveBaseRef,
     baseReview: reviewMovesBase ? review : null,
-    compareScope: [compareBranchScope, knownBases ?? partialBases].join('\0')
+    compareScope: [
+      compareBranchScope,
+      shownBases?.compareBaseRef,
+      shownBases?.missingReviewBaseFallback
+    ].join('\0')
   }
 }
 
