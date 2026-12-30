@@ -232,7 +232,8 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationShe
           err instanceof Error
             ? err.message
             : translate('tasks.workspaceTrustDrawers.trustFailed', 'Failed to trust setup script.'),
-          prompt.request.item
+          prompt.request.item,
+          'create'
         )
       } finally {
         // The workspace exists either way; opening it ends the review and frees its item.

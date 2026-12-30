@@ -88,6 +88,7 @@ export function chatAppConnectorServices(
     const detail = entry.detail ?? formatCapabilityDetail(entry.verbs, entry.restrictions)
     return {
       source: entry.source,
+      ...(entry.name ? { name: entry.name } : {}),
       tool: entry.tool,
       actsAs: entry.actsAs,
       signedIn: entry.available,
@@ -106,7 +107,7 @@ export function chatAppConnectorServices(
           actsAs: 'bot',
           signedIn: true,
           wakes: true,
-          detail: 'posts in channels, replies in waking chats'
+          detail: 'reads and posts in channels, replies in waking chats'
         }
       ]
     : []

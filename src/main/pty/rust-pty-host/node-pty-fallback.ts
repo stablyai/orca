@@ -38,11 +38,16 @@ async function ensureNodePtySpawnHelperExecutableAsync(): Promise<void> {
   await ensureSpawnHelperPromise
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export async function spawnNodePtyFallback(
   file: string,
   args: string[],
   options: RustPtySpawnOptions & { name?: string }
 ): Promise<pty.IPty> {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('node-pty fallback is unavailable in Bun AOT builds')
+  }
   await ensureNodePtySpawnHelperExecutableAsync()
   const nodePty = await import('node-pty')
   return spawnWithSystemConptyFallback(
