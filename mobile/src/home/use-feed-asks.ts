@@ -18,6 +18,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import { feedAskLine } from './feed-ask-line'
+import { feedAskBotLookup } from './feed-ask-bot-lookup'
 
 /** One thing waiting on the owner, with the words that say what: never a bare count. */
 export type FeedAsk =
@@ -51,7 +52,7 @@ export function useFeedAsks(input: {
   maxItemBots?: number | null
 }): {
   asks: readonly FeedAsk[]
-  askingBotIds: ReadonlySet<string>
+  askingBotKeys: ReadonlySet<string>
   unfetchedAsks: number
   unfetchedBots: number
   unfetchedItemsByBot: ReadonlyMap<string, number>
@@ -72,7 +73,7 @@ export function useFeedAsks(input: {
     null,
     itemsOptions
   )
-  const { agents, now } = input
+  const { agents, bots, now } = input
   const listed = useMemo(() => {
     const asks: FeedAsk[] = []
     for (const row of agents) {
@@ -98,11 +99,14 @@ export function useFeedAsks(input: {
       }
     }
     asks.sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1))
-    const askingBotIds = new Set(
-      asks.flatMap((ask) =>
-        ask.kind === 'agent' ? (ask.row.entry.bot ? [ask.row.entry.bot.id] : []) : [ask.bot.bot.id]
-      )
-    )
+    const botForAsk = feedAskBotLookup(bots)
+    const askingBotKeys = new Set<string>()
+    for (const ask of asks) {
+      const bot = botForAsk(ask)
+      if (bot) {
+        askingBotKeys.add(bot.key)
+      }
+    }
     let unfetchedAsks = 0
     let unfetchedBots = 0
     let unfetchedItemsByBot: Map<string, number> | null = null
@@ -114,19 +118,19 @@ export function useFeedAsks(input: {
         unfetchedAsks += count
         unfetchedItemsByBot ??= new Map()
         unfetchedItemsByBot.set(bot.key, count)
-        if (!askingBotIds.has(bot.bot.id)) {
+        if (!askingBotKeys.has(bot.key)) {
           unfetchedBots += 1
         }
-        askingBotIds.add(bot.bot.id)
+        askingBotKeys.add(bot.key)
       }
     }
     return {
       asks,
-      askingBotIds,
+      askingBotKeys,
       unfetchedAsks,
       unfetchedBots,
       unfetchedItemsByBot: unfetchedItemsByBot ?? EMPTY_UNFETCHED_ITEMS
     }
-  }, [agents, askingBots, itemsByBot, clears, now, t])
+  }, [agents, askingBots, bots, itemsByBot, clears, now, t])
   return { ...listed, loading }
 }

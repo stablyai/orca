@@ -4,6 +4,7 @@ import type { ActivityBotRow } from '../activity/activity-entries'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import type { FeedAsk } from './use-feed-asks'
+import { feedAskBotLookup } from './feed-ask-bot-lookup'
 
 /** A Needs you line: a plain agent chat's ask, or a bot's newest ask with how many more it has. */
 export type FeedAskRow =
@@ -17,27 +18,18 @@ export function feedAskRows(
   bots: readonly HomeBotRow[],
   unfetchedItemsByBot?: ReadonlyMap<string, number>
 ): FeedAskRow[] {
-  const botById = new Map(
-    bots.flatMap((bot): [string, ActivityBotRow][] =>
-      bot.kind === 'bot' ? [[bot.bot.id, bot]] : []
-    )
-  )
+  const botForAsk = feedAskBotLookup(bots)
   const rows: FeedAskRow[] = []
   const byBot = new Map<string, Extract<FeedAskRow, { kind: 'bot' }>>()
   for (const ask of asks) {
-    const bot =
-      ask.kind === 'agent'
-        ? ask.row.entry.bot
-          ? botById.get(ask.row.entry.bot.id)
-          : undefined
-        : ask.bot
+    const bot = botForAsk(ask)
     if (!bot) {
       if (ask.kind === 'agent') {
         rows.push({ kind: 'agent', key: ask.key, at: ask.at, ask })
       }
       continue
     }
-    const group = byBot.get(bot.bot.id)
+    const group = byBot.get(bot.key)
     if (group) {
       group.more += 1
       continue
@@ -50,7 +42,7 @@ export function feedAskRows(
       first: ask,
       more: unfetchedItemsByBot?.get(bot.key) ?? 0
     }
-    byBot.set(bot.bot.id, row)
+    byBot.set(bot.key, row)
     rows.push(row)
   }
   return rows

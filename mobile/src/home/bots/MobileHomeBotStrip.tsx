@@ -130,7 +130,7 @@ function makeBotTileItem(
 function reconcileStripItems(
   previous: StripState,
   rows: readonly HomeBotRow[],
-  askingBotIds: ReadonlySet<string>,
+  askingBotKeys: ReadonlySet<string>,
   placeholders: number,
   placeholdersHidden: boolean
 ): StripState {
@@ -149,7 +149,7 @@ function reconcileStripItems(
   const next: StripItem[] = []
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]!
-    const state = botFaceState(row, askingBotIds)
+    const state = botFaceState(row, askingBotKeys)
     const offline = Boolean(row.offline)
     const hostLabel =
       duplicates !== null && duplicates.has(normalizeHomeBotTitle(row.title))
@@ -201,7 +201,7 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
   /** Keeps their room without drawing them, so a quick read never flashes them. */
   placeholdersHidden: boolean
   /** Bots with a row in Needs you: only these show the ask. */
-  askingBotIds: ReadonlySet<string>
+  askingBotKeys: ReadonlySet<string>
 }) {
   const styles = useThemedStyles(stylesSheet)
   const visibility = useAgentListViewability(Platform.OS !== 'web')
@@ -214,11 +214,11 @@ export const MobileHomeBotStrip = memo(function MobileHomeBotStrip(props: {
       reconcileStripItems(
         prevStateRef.current,
         props.rows,
-        props.askingBotIds,
+        props.askingBotKeys,
         props.placeholders,
         props.placeholdersHidden
       ),
-    [props.rows, props.askingBotIds, props.placeholders, props.placeholdersHidden]
+    [props.rows, props.askingBotKeys, props.placeholders, props.placeholdersHidden]
   )
 
   const orderHold = useOrderHold(props.active && strip.items.length > 0)

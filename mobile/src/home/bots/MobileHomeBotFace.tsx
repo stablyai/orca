@@ -9,14 +9,14 @@ import type { HomeBotRow } from './home-bot-row-views'
  *  finished, it sleeps. A room asks when one of its members' chats does. */
 export function botFaceState(
   row: HomeBotRow,
-  askingBotIds: ReadonlySet<string>,
+  askingBotKeys: ReadonlySet<string>,
   /** Its count says it asks, where the asks themselves aren't read. */
   counted = false
 ): BotFaceState {
   if (counted) {
     return 'ask'
   }
-  if (row.kind === 'bot' ? askingBotIds.has(row.bot.id) : row.dot === 'permission') {
+  if (row.kind === 'bot' ? askingBotKeys.has(row.key) : row.dot === 'permission') {
     return 'ask'
   }
   if (row.dot === 'working') {

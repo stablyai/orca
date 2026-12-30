@@ -230,7 +230,7 @@ describe('Home feed bot items operation-count contract (STA-32673 / #76593)', ()
           expect(state.latest?.asks).toHaveLength(6)
           expect(state.latest?.unfetchedAsks).toBe(expected.unfetchedAsks)
           expect(state.latest?.unfetchedBots).toBe(expected.unfetchedBots)
-          expect(state.latest?.askingBotIds.size).toBe(expected.askingBots)
+          expect(state.latest?.askingBotKeys.size).toBe(expected.askingBots)
           expect(state.activityCount).toBe(expected.totalCount)
         },
         {

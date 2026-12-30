@@ -295,10 +295,10 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const activityNeedsYou =
     agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
   const watching = useAppInForeground(homeFocused)
-  const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
+  const { asks, askingBotKeys, unfetchedItemsByBot } = needsYou
   const liveBotsList = useMemo(
-    () => ({ bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou }),
-    [bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou]
+    () => ({ bots, asks, askingBotKeys, unfetchedItemsByBot, now, botAsks, activityNeedsYou }),
+    [bots, asks, askingBotKeys, unfetchedItemsByBot, now, botAsks, activityNeedsYou]
   )
   const settledBotsList = useSettledBotsList({
     current: liveBotsList,

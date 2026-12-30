@@ -101,7 +101,7 @@ export function MobileHomeBotsTab(props: {
   const hostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
   const requests = useSharedAgentRequests(hostIds)
   const listed = requests.length > 0
-  const { bots, asks, askingBotIds: asking, unfetchedItemsByBot, now } = data.botsList
+  const { bots, asks, askingBotKeys: asking, unfetchedItemsByBot, now } = data.botsList
   // + keeps its place while the last list stands in; its sheet reads the live computers.
   const canCreate = useWhileActive(props.canCreateBot, bots === data.bots)
   const notice = useBotsTabNotice(data, query, listed, canCreate)
@@ -173,7 +173,7 @@ export function MobileHomeBotsTab(props: {
   const folderSource = useWhileActive(bots.folderSource, props.active)
   const activeAsks = useWhileActive(asks, props.active)
   const activeUnfetchedItemsByBot = useWhileActive(unfetchedItemsByBot, props.active)
-  const askingBotIds = useWhileActive(asking, props.active)
+  const askingBotKeys = useWhileActive(asking, props.active)
   const activeNow = useWhileActive(now, props.active)
   const { folders, overlay, ...pins } = useHomeBotPins(
     listedRows,
@@ -206,7 +206,7 @@ export function MobileHomeBotsTab(props: {
     folders,
     asks: askLines,
     askCount,
-    askingBotIds,
+    askingBotKeys,
     pins,
     barHeight,
     onBarHeight
@@ -395,7 +395,7 @@ export function MobileHomeBotsTab(props: {
             narrowed={narrowed}
             asks={askLines}
             askCount={askCount}
-            askingBotIds={askingBotIds}
+            askingBotKeys={askingBotKeys}
             underInvites={requests.length > 0}
             holdOrder={orderHold.holding}
             onOpen={onOpenBot}

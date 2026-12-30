@@ -55,7 +55,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   asks: ReadonlyMap<string, HomeBotAskLine>
   /** Every ask behind those lines, for the heading's badge. */
   askCount: number
-  askingBotIds: ReadonlySet<string>
+  askingBotKeys: ReadonlySet<string>
   /** Invites sit above the list. */
   underInvites: boolean
   holdOrder: ListOrderHold
@@ -187,7 +187,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     <MobileHomeBotListRow
       key={row.key}
       row={row}
-      state={botFaceState(row, props.askingBotIds)}
+      state={botFaceState(row, props.askingBotKeys)}
       ask={asks.get(row.key)}
       nameComputer={named.has(row.key)}
       place={places.get(row.key)}
@@ -202,7 +202,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   const { pinned, pinnedAsks } = arranged
   const shownPins = pinsFolded ? [] : pinned
   const askCount = props.askCount - pinnedAsks
-  const fresh = (row: HomeBotRow) => row.unread && botFaceState(row, props.askingBotIds) !== 'ask'
+  const fresh = (row: HomeBotRow) => row.unread && botFaceState(row, props.askingBotKeys) !== 'ask'
   const pinsUnread =
     pinsFolded &&
     pinned.some((entry) => (entry.kind === 'bot' ? [entry.row] : entry.folder.rows).some(fresh))
@@ -240,7 +240,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
             <CoveredNeedsYouPreview
               rows={needsYouPreview.visible}
               asks={asks}
-              askingBotIds={props.askingBotIds}
+              askingBotKeys={props.askingBotKeys}
               named={named}
             />
           ) : (
@@ -298,7 +298,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           ? null
           : folder.rows.map((row) => ({
               row,
-              state: botFaceState(row, props.askingBotIds),
+              state: botFaceState(row, props.askingBotKeys),
               nameComputer: named.has(row.key)
             }))
         return (
@@ -404,12 +404,12 @@ const NOOP = () => {}
 function CoveredNeedsYouPreview(props: {
   rows: readonly HomeBotRow[]
   asks: ReadonlyMap<string, HomeBotAskLine>
-  askingBotIds: ReadonlySet<string>
+  askingBotKeys: ReadonlySet<string>
   named: ReadonlySet<string>
 }) {
   return props.rows.map((row) => {
     const ask = props.asks.get(row.key)
-    const state = botFaceState(row, props.askingBotIds)
+    const state = botFaceState(row, props.askingBotKeys)
     const said = ask?.text ?? row.preview
     const line =
       (props.named.has(row.key) || row.offline) && row.kind !== 'shared'

@@ -73,7 +73,7 @@ export function MobileHomeFeedTab(
   // Each section settles once per launch; a later refresh or reconnect never brings placeholders back.
   const botsDone = useLatch(catalogIn && data.bots.firstListed)
   const activeDone = useLatch(catalogIn && !data.activePending)
-  const { asks, askingBotIds, unfetchedAsks, unfetchedBots, unfetchedItemsByBot, loading } =
+  const { asks, askingBotKeys, unfetchedAsks, unfetchedBots, unfetchedItemsByBot, loading } =
     data.needsYou
   const asksLoading = !botsDone || loading
   // Ready chats render immediately without waiting on bot item reads; FeedSection keeps its last
@@ -87,7 +87,7 @@ export function MobileHomeFeedTab(
   const preview = usePreviewLayout(revealed)
   const [peekedComputers] = useState(() => peekSettledHostList()?.catalog.length)
   const botsTotal = data.bots.rows.length
-  const faces = useHomeBotFaces(data.bots, askingBotIds)
+  const faces = useHomeBotFaces(data.bots, askingBotKeys)
   useEffect(() => {
     if (botsDone) {
       recordFeedPreviewLayout({ botsTotal })
@@ -173,7 +173,7 @@ export function MobileHomeFeedTab(
                 rows={faces}
                 placeholders={botPlaceholders}
                 placeholdersHidden={!revealed}
-                askingBotIds={askingBotIds}
+                askingBotKeys={askingBotKeys}
                 onOpen={props.onOpenBot}
               />
             </FeedSection>

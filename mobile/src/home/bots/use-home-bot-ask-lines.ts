@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import type { ActivityBotRow } from '../../activity/activity-entries'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import { sideChatPaneKey } from '../../bots/mobile-bot-row-line'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -24,13 +25,12 @@ export function useHomeBotAskLines(input: {
   const { asks, rows, unfetchedItemsByBot, now, onOpenBot } = input
   // A bot's chat asking: open the bot on that chat.
   const openChat = useCallback(
-    (agent: AgentListRow) => {
-      const bot = rows.find((row) => row.kind === 'bot' && row.bot.id === agent.entry.bot?.id)
-      if (bot?.kind === 'bot') {
+    (agent: AgentListRow, bot?: ActivityBotRow) => {
+      if (bot) {
         onOpenBot(bot, sideChatPaneKey(agent.entry.agent, bot.bot.chatSessionId))
       }
     },
-    [rows, onOpenBot]
+    [onOpenBot]
   )
   const { openBotLine } = useOpenFeedAsk(openChat)
   const { askLines, askCount } = useMemo(() => {

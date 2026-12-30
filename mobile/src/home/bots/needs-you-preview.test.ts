@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { phoneBotSchema } from '../../bots/core/host-bots-operations'
+import { feedAskRows } from '../feed-ask-rows'
+import type { FeedAsk } from '../use-feed-asks'
 import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBotPlaces } from './home-bot-pins'
 import type { HomeBotRow } from './home-bot-rows'
@@ -124,6 +127,88 @@ describe('Mobile Bots Needs you preview cap', () => {
     expect(keys('plat ops')).toEqual(['bot:2'])
     expect(keys('res dep')).toEqual(['bot:4'])
     expect(filterNeedsYouRows(asking, asks, 'nonexistent', NO_FOLDERS)).toEqual([])
+  })
+
+  it('keeps same-ID bots on two computers separate when grouping chat asks', () => {
+    const localBot = (host: string, name: string): HomeBotRow => ({
+      ...botRow(host, name),
+      kind: 'bot',
+      key: `${host}\nlocal\nbot:shared-id`,
+      placeKey: `${host}\nlocal`,
+      computerKey: `${host}\nlocal`,
+      pairedHostId: host,
+      bot: phoneBotSchema.parse({
+        id: 'shared-id',
+        name,
+        folder: 'shared-id',
+        folderWorkspaceId: 'bot-home',
+        agent: 'claude',
+        avatar: null,
+        paused: false,
+        notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+        members: [],
+        slack: null
+      }),
+      line: null,
+      asking: true
+    })
+    const ask = (host: string, paneKey: string, at: number): FeedAsk => ({
+      kind: 'agent',
+      key: paneKey,
+      at,
+      ask: 'Approve the change?',
+      row: {
+        key: paneKey,
+        hostId: host,
+        title: 'Home Chat',
+        entry: {
+          worktreeId: 'bot-home',
+          workspaceName: 'Bot',
+          repo: '',
+          branch: '',
+          bot: { id: 'shared-id', name: 'Bot', avatar: null, chatSessionId: null },
+          agent: {
+            paneKey,
+            parentPaneKey: null,
+            state: 'waiting',
+            agentType: 'claude',
+            prompt: '',
+            taskTitle: null,
+            displayName: null,
+            lastAssistantMessage: null,
+            toolName: null,
+            toolInput: null,
+            interrupted: false,
+            stateStartedAt: at,
+            updatedAt: at
+          }
+        },
+        forked: false,
+        dotState: 'waiting',
+        timeAt: at,
+        stale: false,
+        offline: false,
+        clearable: false,
+        depth: 0,
+        workers: []
+      }
+    })
+
+    const rows = feedAskRows(
+      [
+        ask('laptop', 'laptop-chat', 3),
+        ask('laptop', 'laptop-other-chat', 2),
+        ask('desktop', 'desktop-chat', 1)
+      ],
+      [localBot('laptop', 'Release bot'), localBot('desktop', 'Docs bot')]
+    )
+
+    expect(
+      rows.map((row) => row.kind === 'bot' && [row.bot.pairedHostId, row.first.key, row.more])
+    ).toEqual([
+      ['laptop', 'laptop-chat', 1],
+      ['desktop', 'desktop-chat', 0]
+    ])
   })
 
   it('restores return focus cleanly across live 4 -> 3 -> 1 -> 0 transitions', () => {

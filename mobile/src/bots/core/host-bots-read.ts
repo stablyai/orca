@@ -39,6 +39,8 @@ import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sid
 import type { BotListWaits } from '../../../../src/shared/bots/automations/bot-list-waits'
 import { translate } from '../../i18n/mobile-i18n'
 
+export { hostBotsKey } from './host-bots-key'
+
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
 export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'>
 
@@ -79,14 +81,6 @@ export type HostBotsRead =
     }
   | { kind: 'no-capability' }
   | { kind: 'unreadable' }
-
-/** Names one execution host as the phone reaches it: the paired host, or a server it relays. */
-export function hostBotsKey(
-  pairedHostId: string,
-  executionHostId: string = LOCAL_EXECUTION_HOST_ID
-): string {
-  return `${pairedHostId}\n${executionHostId}`
-}
 
 /** The paired host a `hostBotsKey` names; a bare id (one paired computer's own screen) is undefined. */
 export function pairedHostIdOfBotsKey(key: string): string | undefined {

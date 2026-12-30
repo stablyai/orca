@@ -45,7 +45,7 @@ type NeedsYouOpts = {
   folders: readonly HomeBotFolder[]
   asks: ReadonlyMap<string, HomeBotAskLine>
   askCount: number
-  askingBotIds: ReadonlySet<string>
+  askingBotKeys: ReadonlySet<string>
   pins: { places: HomeBotPlaces; onPin: HomeBotPinHandlers }
   barHeight: number
   onBarHeight: (height: number) => void
@@ -199,7 +199,7 @@ function NeedsYouFullPage({
   const backRef = useRef<HostInstance>(null)
   const swipeRef = useRef(false)
   const { active, bottomInset, onOpenBot } = tab
-  const { listedRows, folders, asks, askCount, askingBotIds, pins, barHeight, onBarHeight } = opts
+  const { listedRows, folders, asks, askCount, askingBotKeys, pins, barHeight, onBarHeight } = opts
   const { places, onPin } = pins
   const screenActive = active && tab.screenFocused !== false
   const clearQuery = useCallback(() => setQuery(''), [])
@@ -256,7 +256,7 @@ function NeedsYouFullPage({
     ({ item }: ListRenderItemInfo<HomeBotRow>) => (
       <MobileHomeBotListRow
         row={item}
-        state={botFaceState(item, askingBotIds)}
+        state={botFaceState(item, askingBotKeys)}
         ask={asks.get(item.key)}
         nameComputer={duplicateNames.has(item.key)}
         place={places.get(item.key)}
@@ -264,7 +264,7 @@ function NeedsYouFullPage({
         onOpen={onOpenBot}
       />
     ),
-    [askingBotIds, asks, duplicateNames, places, onPin, onOpenBot]
+    [askingBotKeys, asks, duplicateNames, places, onPin, onOpenBot]
   )
   const copy = needsYouCountLabels(unpinnedAskCount, asking.length, t)
   const headerLabel = unpinnedAskCount > 0 ? `${copy.title}, ${copy.summary}` : copy.title
