@@ -483,7 +483,7 @@
 1 src/renderer/src/lib/editor/appearance/use-editor-typography.ts:wildcard
 1 src/renderer/src/lib/editor/monaco/monaco-json-schemas.ts:wildcard
 2 src/renderer/src/lib/focused-chat-workers.ts:wildcard
-3 src/renderer/src/lib/keyboard/useShortcutLabel.ts:wildcard
+2 src/renderer/src/lib/keyboard/useShortcutLabel.ts:wildcard
 1 src/renderer/src/lib/keyboard/with-shortcut-hint.ts:wildcard
 1 src/renderer/src/lib/shared-bot-pending-open.ts:wildcard
 1 src/renderer/src/lib/source-control/graph/git-graph-tab.ts:wildcard

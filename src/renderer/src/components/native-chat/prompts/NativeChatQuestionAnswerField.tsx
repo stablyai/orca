@@ -1,5 +1,5 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { useId, type RefObject } from 'react'
+import { useId, useRef, type RefObject } from 'react'
 import { Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
@@ -14,8 +14,40 @@ import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt
 import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
 import { useNativeChatHiddenCharactersNotice } from '../composer/controls/use-native-chat-composer-notice'
 import { NativeChatComposerNotices } from '../composer/controls/NativeChatComposerNotices'
+import { NativeChatDictationButton } from '../composer/controls/NativeChatDictationButton'
+import { useBotItemOtherDictation } from '../../bots/items/questions/use-bot-item-other-dictation'
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
+
+function cleanTranscript(transcript: string, scopeKey: string, singleLine: boolean): string {
+  const { text, removed } = stripHiddenCharactersFromEdit('', transcript)
+  reportNativeChatHiddenCharacters(scopeKey, removed)
+  return singleLine ? text.replace(LINE_BREAKS, ' ') : text
+}
+
+function AnswerMic({
+  dictation,
+  disabled,
+  besideAttach
+}: {
+  dictation: ReturnType<typeof useBotItemOtherDictation>['dictation']
+  disabled: boolean
+  besideAttach: boolean
+}): React.JSX.Element {
+  return (
+    <span className={cn('shrink-0', besideAttach && '-ml-2')}>
+      <NativeChatDictationButton
+        compact
+        disabled={disabled}
+        isDictating={dictation.isDictating}
+        isHoldMode={dictation.isDictationHoldMode}
+        onToggle={dictation.toggleDictation}
+        onHoldStart={dictation.startHoldDictation}
+        onHoldEnd={dictation.stopHoldDictation}
+      />
+    </span>
+  )
+}
 
 /** The typed answer row; a pencil in the number column marks it, and single-question cards put Skip/Submit at its right end. */
 export function NativeChatQuestionAnswerField({
@@ -52,7 +84,7 @@ export function NativeChatQuestionAnswerField({
   /** The card has no options, so opening it focuses this field. */
   takesFocus: boolean
   placeholder: string
-  inputRef?: RefObject<HTMLTextAreaElement | null>
+  inputRef: RefObject<HTMLTextAreaElement | null>
   onChange: (value: string) => void
   onPointerChoose: () => void
   onEnter: () => void
@@ -63,6 +95,17 @@ export function NativeChatQuestionAnswerField({
   const scopeKey = `${useId()}:${step}`
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const notice = useNativeChatHiddenCharactersNotice(scopeKey, value)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const { dictation, showButton, recordSelection } = useBotItemOtherDictation({
+    rowRef,
+    fieldRef: inputRef,
+    value,
+    onChange,
+    active: !disabled,
+    answerCard: '[data-native-chat-question-card]',
+    step,
+    clean: (transcript) => cleanTranscript(transcript, scopeKey, singleLine)
+  })
   // Pasted or dropped text loses hidden characters as the composer's does; a declared
   // one-line field turns line breaks into spaces. Edits in place so a mid-draft paste keeps the caret.
   const take = (field: HTMLTextAreaElement): void => {
@@ -75,6 +118,7 @@ export function NativeChatQuestionAnswerField({
       field.value = next
       field.setSelectionRange(caret, caret)
     }
+    recordSelection(field, next)
     onChange(next)
   }
   const pinnedCap = inline ? 'max-h-36 overflow-y-auto scrollbar-sleek' : 'overflow-y-hidden'
@@ -85,6 +129,7 @@ export function NativeChatQuestionAnswerField({
   return (
     <>
       <div
+        ref={rowRef}
         onPointerDown={(e) => {
           const field =
             e.button === 0 && !disabled ? e.currentTarget.querySelector('textarea') : null
@@ -108,7 +153,7 @@ export function NativeChatQuestionAnswerField({
             ? 'mx-5 mt-1 shrink-0 border border-question-answer-border bg-question-answer-surface px-2.5 py-1.75 hover:border-foreground/24 hover:bg-foreground/6 has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-transparent has-[textarea:focus-visible]:ring-1'
             : cn(
                 'px-2 hover:bg-foreground/5 has-[textarea:focus-visible]:ring-2',
-                inline ? 'min-w-32 flex-1 py-1.5' : 'mx-3 mt-1.5 shrink-0 py-1.75'
+                inline ? 'min-w-[min(11rem,100%)] flex-1 py-1.5' : 'mx-3 mt-1.5 shrink-0 py-1.75'
               )
         )}
       >
@@ -130,6 +175,7 @@ export function NativeChatQuestionAnswerField({
             disabled={disabled}
             value={value}
             onChange={(e) => take(e.target)}
+            onSelect={(e) => recordSelection(e.currentTarget)}
             onClick={onPointerChoose}
             onPaste={attach?.paste}
             onKeyDown={(e) => {
@@ -159,6 +205,7 @@ export function NativeChatQuestionAnswerField({
             disabled={disabled}
             value={value}
             onChange={(e) => take(e.target)}
+            onSelect={(e) => recordSelection(e.currentTarget)}
             // Select typed text on click; tabbing toward Submit must not replace a picked option.
             onClick={onPointerChoose}
             onPaste={attach?.paste}
@@ -202,6 +249,9 @@ export function NativeChatQuestionAnswerField({
               attach.pick()
             }}
           />
+        ) : null}
+        {showButton ? (
+          <AnswerMic dictation={dictation} disabled={disabled} besideAttach={Boolean(attach)} />
         ) : null}
       </div>
       <NativeChatComposerNotices

@@ -5,28 +5,44 @@ import { useNativeChatDictation } from '../../../native-chat/composer/editor/use
 
 type TextSelection = { start: number; end: number; text: string }
 
-/** Dictation button state and target registration for the Needs-you "Other…" inline textarea. */
+const joinLines = (text: string): string => text.replace(/[\r\n\u2028\u2029]/g, ' ')
+
+/** Dictation button state and target registration for a question's inline textarea. */
 export function useBotItemOtherDictation({
   rowRef,
   fieldRef,
   value,
   onChange,
-  active
+  active,
+  answerCard,
+  step,
+  clean = joinLines
 }: {
   rowRef: RefObject<HTMLDivElement | null>
   fieldRef: RefObject<HTMLTextAreaElement | null>
   value: string
   onChange: (next: string) => void
   active: boolean
+  /** Selects the card around the row, which then takes the words for its open question only. */
+  answerCard?: string
+  /** The question shown, when one row serves several. */
+  step?: number
+  clean?: (transcript: string) => string
 }) {
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
+  const cleanRef = useRef(clean)
   const selectionRef = useRef<TextSelection | null>(null)
   const pendingCaretRef = useRef<{ caret: number; text: string } | null>(null)
   useLayoutEffect(() => {
     valueRef.current = value
     onChangeRef.current = onChange
+    cleanRef.current = clean
   })
+  useLayoutEffect(() => {
+    selectionRef.current = null
+    pendingCaretRef.current = null
+  }, [step])
   useLayoutEffect(() => {
     const pending = pendingCaretRef.current
     pendingCaretRef.current = null
@@ -41,17 +57,21 @@ export function useBotItemOtherDictation({
   const dictation = useNativeChatDictation(fieldRef, false)
 
   useLayoutEffect(() => {
-    const element = rowRef.current
-    if (!active || !element) {
+    const row = rowRef.current
+    const element = answerCard ? row?.closest<HTMLElement>(answerCard) : row
+    if (!active || !row || !element) {
       return
     }
-    return registerDictationComposerTarget(element, (raw) => {
+    const insert = (raw: string): boolean => {
       if (!element.isConnected || element.closest('fieldset')?.disabled) {
         return false
       }
-      const text = raw.replace(/[\r\n\u2028\u2029]/g, ' ')
+      const text = cleanRef.current(raw)
+      if (!text) {
+        return true
+      }
       const current = valueRef.current
-      const input = fieldRef.current
+      const input = row.querySelector('textarea')
       const hasDomSelection =
         input !== null &&
         input.value === current &&
@@ -79,8 +99,14 @@ export function useBotItemOtherDictation({
       pendingCaretRef.current = { caret, text: next }
       onChangeRef.current(next)
       return true
-    })
-  }, [active, fieldRef, rowRef])
+    }
+    return registerDictationComposerTarget(
+      element,
+      insert,
+      undefined,
+      answerCard ? () => row.querySelector('textarea')?.focus() : undefined
+    )
+  }, [active, answerCard, rowRef])
 
   return {
     dictation,

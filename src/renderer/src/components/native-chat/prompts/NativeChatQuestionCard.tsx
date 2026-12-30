@@ -28,6 +28,11 @@ import {
   type NativeChatQuestionCardProps
 } from './NativeChatQuestionCardParts'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
+import { useNativeChatQuestionConfirmAfterWords } from './use-native-chat-question-confirm-after-words'
+import {
+  pauseDictationAnswer,
+  retireDictationAnswer
+} from '@/store/slices/dictation/dictation-composer-registry'
 import {
   askAcceptsEmptyAnswer,
   askConfirmAction,
@@ -76,6 +81,8 @@ export function NativeChatQuestionCard({
   const blocked = isSubmitting || isCancelling
   // An upload still on its way holds the answer, as it holds a message.
   const waitsOnFiles = attachments?.pending === true
+  // Words still on their way belong to the question as it was.
+  const endDictation = (): void => retireDictationAnswer(cardRef.current)
   const autoAdvance = useNativeChatQuestionAutoAdvance(blocked)
   const { index, setIndex, selections, setSelections, otherText, setOtherText } =
     useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey, savedAnswer })
@@ -195,6 +202,7 @@ export function NativeChatQuestionCard({
     if (firstEmpty !== -1) {
       goTo(firstEmpty)
     } else if (answeredSteps.some(Boolean)) {
+      endDictation()
       latchRef.current = true
       // Queued before onAnswer, so even a throwing send commits and releases the latch.
       setAttempt((value) => value + 1)
@@ -224,6 +232,9 @@ export function NativeChatQuestionCard({
   ): void => {
     if (blocked) {
       return
+    }
+    if (!q.multiSelect) {
+      endDictation()
     }
     const cur = selections[index] ?? []
     // Focus first, so Enter after any digit acts on the row that digit named.
@@ -267,13 +278,25 @@ export function NativeChatQuestionCard({
     if (action === 'proceed') {
       advanceOrSubmit(selections, otherText)
     } else if (action === 'cancel') {
-      onCancel?.()
+      cancel?.()
     }
   }
+
+  const needsEvery = !onCancel || requiresEveryAnswer
+  const confirmAfterWords = useNativeChatQuestionConfirmAfterWords(
+    cardRef,
+    confirm,
+    () =>
+      isLast &&
+      !prompt.questions.some(
+        (question, i) => i !== index && (needsEvery || question.required) && !answeredAt(i)
+      )
+  )
 
   // Leaving the question by any other route drops a pending auto-advance.
   const goTo = (questionIndex: number): void => {
     autoAdvance.cancel()
+    endDictation()
     noteStepFocus()
     setIndex(Math.max(0, Math.min(questionIndex, total - 1)))
   }
@@ -291,8 +314,10 @@ export function NativeChatQuestionCard({
       return true
     }
   )
-  const cancel = onCancel ? () => (autoAdvance.cancel(), onCancel()) : undefined
-  const collapse = onCollapse ? () => (autoAdvance.cancel(), onCollapse()) : undefined
+  const cancel = onCancel ? () => (autoAdvance.cancel(), endDictation(), onCancel()) : undefined
+  const collapse = onCollapse
+    ? () => (autoAdvance.cancel(), pauseDictationAnswer(cardRef.current), onCollapse())
+    : undefined
   const answerField = questionAllowsOther ? (
     <NativeChatQuestionAnswerField
       step={index}
@@ -313,7 +338,7 @@ export function NativeChatQuestionCard({
           chooseTypedAnswer(index)
         }
       }}
-      onEnter={() => confirm(true)}
+      onEnter={() => confirmAfterWords()}
       attach={takesFiles ? attachments : undefined}
       onAttachStart={autoAdvance.cancel}
     />
@@ -354,7 +379,7 @@ export function NativeChatQuestionCard({
       )}
       aria-busy={isSubmitting}
       onKeyDown={(event) => {
-        if (!confirmNativeChatQuestionOnCardEnter(event, currentAnswered, () => confirm(true))) {
+        if (!confirmNativeChatQuestionOnCardEnter(event, currentAnswered, confirmAfterWords)) {
           foldNativeChatQuestionOnEscape(event, isSubmitting ? undefined : collapse, overlayRef)
         }
       }}
@@ -444,7 +469,9 @@ export function NativeChatQuestionCard({
                 }
                 tone={confirmLabel === 'skip' ? 'quiet' : outlinedConfirm ? 'outline' : 'primary'}
                 disabled={blocked || waitsOnFiles || nothingToSend || confirmBlocked}
-                onConfirm={() => confirm()}
+                onConfirm={() =>
+                  confirmLabel === 'skip' || skipAndSubmit ? confirm() : confirmAfterWords(false)
+                }
               />
             </div>
             <QuestionContextOverlay

@@ -1,4 +1,4 @@
-import { useRef, useCallback, useState } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
@@ -44,6 +44,10 @@ import {
   type DictationSessionEvent
 } from './dictation-session-machine'
 import { appStoreActions } from '@/store/actions'
+import {
+  dictationAnswerStopped,
+  subscribeDictationComposerTargets
+} from '@/store/slices/dictation/dictation-composer-registry'
 
 export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => void }) {
   const dictationState = useAppStoreKey('dictationState')
@@ -226,7 +230,12 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
 
     const insertionTarget = captureInsertionTarget()
     const context = captureDictationContext()
-    if (!(await readyToRecord(voice)) || !canStartDictation(sessionRef.current.phase)) {
+    if (
+      !(await readyToRecord(voice)) ||
+      !canStartDictation(sessionRef.current.phase) ||
+      // Its question was left or dismissed during the check.
+      dictationAnswerStopped(insertionTarget)
+    ) {
       return
     }
 
@@ -387,6 +396,20 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
     isHolding,
     () => void stopDictation()
   )
+
+  const underway = isDictationUnderway(dictationState)
+  useEffect(() => {
+    if (!underway) {
+      return
+    }
+    const stopIfAnswerEnded = (): void => {
+      if (dictationAnswerStopped(keptRef.current?.target)) {
+        void stopDictation()
+      }
+    }
+    stopIfAnswerEnded()
+    return subscribeDictationComposerTargets(stopIfAnswerEnded)
+  }, [underway, stopDictation])
 
   useDictationSpeechEvents({
     currentSessionId: () => sessionRef.current.sessionId,
