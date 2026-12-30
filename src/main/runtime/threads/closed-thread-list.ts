@@ -1,11 +1,27 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
-import { closedThreadDoneAt, threadKey, type ThreadRecord } from '#shared/threads/thread-record'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import {
+  closedThreadDoneAt,
+  threadKey,
+  type ThreadIdentity,
+  type ThreadRecord
+} from '#shared/threads/thread-record'
 import type { ClosedThread } from '#shared/threads/thread-wire'
 import type { ThreadSnoozeState } from '../push/notifications/thread-notification-snoozes'
 import { returnFields } from './open-thread-states'
 
-export function canReopen({ chat, provider, agent }: ThreadRecord): boolean {
+/** At least as loose as any host compares paths; the summary lookup decides. */
+export const loosePath = (workspace: string): string =>
+  workspace
+    .normalize('NFC')
+    .replaceAll('\\', '/')
+    .toLowerCase()
+    .replace('//wsl$/', '//wsl.localhost/')
+    .replace('::/private/', '::/')
+    .replace(/\/+$/, '')
+
+export function canReopen({ chat, provider, agent }: ThreadIdentity): boolean {
   return Boolean(chat || (provider && isAiVaultAgent(agent)))
 }
 
@@ -26,12 +42,15 @@ export function closedThreads(
     summaryOf,
     isOpen,
     titleOf,
+    paneOf,
     snoozeOf,
     now
   }: {
     summaryOf: (workspace: string) => RuntimeWorktreePsSummary | undefined
     isOpen: (record: ThreadRecord) => boolean
     titleOf: (record: ThreadRecord) => string
+    /** The pane of a tab that is still there and would resume it. */
+    paneOf: (record: ThreadRecord) => string | undefined
     snoozeOf: (record: ThreadRecord) => ThreadSnoozeState
     now: number
   }
@@ -44,6 +63,7 @@ export function closedThreads(
         return []
       }
       const snooze = snoozeOf(record)
+      const leaf = parsePaneKey(paneOf(record) ?? '')
       const {
         state,
         returnedAt = 0,
@@ -61,6 +81,7 @@ export function closedThreads(
           ...(summary.repo ? { projectName: summary.repo } : {}),
           agent,
           ...(chat ? { chatSessionId: chat } : { providerSessionId: provider }),
+          ...(leaf ? { tabId: `${leaf.tabId}::${leaf.leafId}` } : {}),
           title: titleOf(record),
           at: last.at,
           ...(summary.linkedPR
