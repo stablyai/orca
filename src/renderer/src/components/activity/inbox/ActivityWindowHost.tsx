@@ -3,11 +3,20 @@ import { createPortal } from 'react-dom'
 import { createListenerSet } from '#shared/collections/listener-set'
 import { ACTIVITY_WINDOW_FRAME_NAME } from '#shared/app-lifecycle/windows/activity-window-frame'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import {
+  SidebarLoadingBoundary,
+  SidebarLoadingStatus
+} from '@/components/sidebar/SidebarLoadingStatus'
 import { PortalContainerContext } from '@/components/ui/portal-container-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
-import { copyPageStyles, copyRootAttributes, openBlankWindow } from '@/lib/dom/blank-window'
+import {
+  copyPageStyles,
+  copyRootAttributes,
+  followPageStyles,
+  openBlankWindow
+} from '@/lib/dom/blank-window'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 
@@ -49,7 +58,11 @@ function ActivityWindow(): React.JSX.Element | null {
       return
     }
     const target = child.document
-    copyPageStyles(target).catch((error) => console.warn('[activity-window] styles:', error))
+    const copies = new Map<Node, HTMLElement>()
+    copyPageStyles(target, copies).catch((error) =>
+      console.warn('[activity-window] styles:', error)
+    )
+    const stopStyles = followPageStyles(target, copies)
     // Theme and appearance live on <html>: follow them while the window is open.
     const appearance = new MutationObserver(() =>
       copyRootAttributes(document.documentElement, target.documentElement)
@@ -62,6 +75,7 @@ function ActivityWindow(): React.JSX.Element | null {
     setBody(target.body)
     return () => {
       appearance.disconnect()
+      stopStyles()
       child.removeEventListener('pagehide', onClosed)
       child.close()
     }
@@ -79,11 +93,15 @@ function ActivityWindow(): React.JSX.Element | null {
   return createPortal(
     <PortalContainerContext value={body}>
       <div className="flex h-screen flex-col bg-worktree-sidebar text-foreground">
-        <ActivityInbox.WithFallback
-          fallback={<SidebarLoadingStatus section="activity" />}
-          readFilter={readFilter}
-          setReadFilter={appStoreActions.setAgentsReadFilter}
-        />
+        <RecoverableRenderErrorBoundary boundaryId="activity.window" surface="sidebar">
+          <SidebarLoadingBoundary section="activity">
+            <ActivityInbox.WithFallback
+              fallback={<SidebarLoadingStatus section="activity" />}
+              readFilter={readFilter}
+              setReadFilter={appStoreActions.setAgentsReadFilter}
+            />
+          </SidebarLoadingBoundary>
+        </RecoverableRenderErrorBoundary>
       </div>
     </PortalContainerContext>,
     body

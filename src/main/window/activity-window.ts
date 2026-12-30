@@ -46,7 +46,7 @@ export function activityWindowOpenResponse(
 export function adoptActivityWindow(opener: WebContents, window: BrowserWindow): void {
   const parent = BrowserWindow.fromWebContents(opener)
   if (!parent || window.isDestroyed()) {
-    window.destroy()
+    window.close()
     return
   }
   // A child window stays above Orca's window and goes behind other apps with it.
@@ -58,9 +58,10 @@ export function adoptActivityWindow(opener: WebContents, window: BrowserWindow):
   contents.on('will-navigate', (event) => event.preventDefault())
   contents.setZoomFactor(opener.getZoomFactor())
   // Its page lives in the opener's renderer, so a reload or crash there leaves it empty.
+  // close() runs the page's unload, so the opener's button learns the window is gone.
   const close = (): void => {
     if (!window.isDestroyed()) {
-      window.destroy()
+      window.close()
     }
   }
   const onNavigation = (details: { isMainFrame: boolean; isSameDocument: boolean }): void => {

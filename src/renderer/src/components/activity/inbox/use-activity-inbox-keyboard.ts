@@ -5,8 +5,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type React from 'react'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
+import { isDomElement, isDomNode } from '@/lib/dom/blank-window'
 
 const ROW_ATTRIBUTE = 'data-activity-inbox-key'
+
+// The list can render into the Activity window, whose document is not this one.
+function listDocument(listRef: React.RefObject<HTMLElement | null>): Document {
+  return listRef.current?.ownerDocument ?? document
+}
 
 // Compared raw, not through a selector: CSS.escape turns the NUL in a bot item's key into U+FFFD.
 function rowButton(list: HTMLElement, key: string): HTMLButtonElement | null {
@@ -39,10 +45,11 @@ function useOpenedRowFocusHandoff({
   useLayoutEffect(() => {
     const lastOrderedKeys = lastOrderedKeysRef.current
     lastOrderedKeysRef.current = orderedKeys
+    const doc = listDocument(listRef)
     if (
       openedKey === null ||
       focusedRowKeyRef.current !== openedKey ||
-      document.activeElement !== document.body ||
+      doc.activeElement !== doc.body ||
       orderedKeys.includes(openedKey)
     ) {
       return
@@ -61,7 +68,7 @@ function useOpenedRowFocusHandoff({
   }, [])
   // React sends no blur for a focused row it removes, so a blur means you moved on, or the whole window lost focus.
   const onBlur = useCallback((event: React.FocusEvent<HTMLElement>) => {
-    if (document.activeElement !== event.target) {
+    if (event.target.ownerDocument.activeElement !== event.target) {
       focusedRowKeyRef.current = null
     }
   }, [])
@@ -159,7 +166,8 @@ export function useActivityInboxKeyboard({
       return
     }
     requestAnimationFrame(() => {
-      if (document.activeElement !== document.body) {
+      const doc = listDocument(listRef)
+      if (doc.activeElement !== doc.body) {
         return
       }
       const button = listRef.current && rowButton(listRef.current, key)
@@ -174,16 +182,15 @@ export function useActivityInboxKeyboard({
   const onFocus = useCallback(
     (event: React.FocusEvent<HTMLElement>) => {
       const target = event.target
-      const key =
-        target instanceof Element
-          ? target.closest(`[${ROW_ATTRIBUTE}]`)?.getAttribute(ROW_ATTRIBUTE)
-          : null
+      const key = isDomElement(target)
+        ? target.closest(`[${ROW_ATTRIBUTE}]`)?.getAttribute(ROW_ATTRIBUTE)
+        : null
       if (!key) {
         return
       }
       holdFocusedRow(key)
       // A new active row scrolls into view, which on mouse-down would move a clipped row out from under the click.
-      const keyboardFocus = target instanceof Element && target.matches(':focus-visible')
+      const keyboardFocus = isDomElement(target) && target.matches(':focus-visible')
       setFocusedKey((current) => (keyboardFocus || current === key ? key : null))
     },
     [holdFocusedRow]
@@ -193,7 +200,7 @@ export function useActivityInboxKeyboard({
     (event: React.KeyboardEvent<HTMLElement>) => {
       const target = event.target
       if (
-        !(target instanceof Element) ||
+        !isDomElement(target) ||
         !listRef.current?.contains(target) ||
         event.metaKey ||
         event.ctrlKey ||
@@ -209,7 +216,8 @@ export function useActivityInboxKeyboard({
           onMarkAllRead()
           // Under Unreads the focused row can leave with the rest: keep focus in Activity.
           requestAnimationFrame(() => {
-            if (document.activeElement === document.body) {
+            const doc = listDocument(listRef)
+            if (doc.activeElement === doc.body) {
               fallbackFocusRef.current?.focus({ preventScroll: true })
             }
           })
@@ -290,7 +298,7 @@ export function useActivityInboxKeyboard({
     if (event.button !== 0) {
       return
     }
-    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
+    if (!isDomNode(event.target) || !event.currentTarget.contains(event.target)) {
       return
     }
     if (event.detail <= 1) {

@@ -13,6 +13,7 @@ import React, {
 import { ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { isDomElement, isDomNode } from '@/lib/dom/blank-window'
 import { overlayFocusContains } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
@@ -46,7 +47,7 @@ const KEEP_OPEN_OUTSIDE_SELECTOR =
 const NESTED_HOVER_CARD_SELECTOR = '[data-slot="hover-card-content"][data-inside-popover]'
 
 function eventTargetElement(target: EventTarget | null): Element | null {
-  return target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+  return isDomElement(target) ? target : isDomNode(target) ? target.parentElement : null
 }
 
 function shouldIgnoreOutsideInteraction(target: EventTarget | null): boolean {
@@ -54,14 +55,12 @@ function shouldIgnoreOutsideInteraction(target: EventTarget | null): boolean {
   return element !== null && element.closest(KEEP_OPEN_OUTSIDE_SELECTOR) !== null
 }
 
-function isEmbeddedPageElement(target: EventTarget | null): target is HTMLElement {
-  return (
-    target instanceof HTMLElement && (target.tagName === 'WEBVIEW' || target.tagName === 'IFRAME')
-  )
+function isEmbeddedPageElement(target: EventTarget | null): target is Element {
+  return isDomElement(target) && (target.tagName === 'WEBVIEW' || target.tagName === 'IFRAME')
 }
 
 function isOwnedPopoverTarget(content: HTMLElement, target: EventTarget | null): boolean {
-  if (target instanceof Node && content.contains(target)) {
+  if (isDomNode(target) && content.contains(target)) {
     return true
   }
   const element = eventTargetElement(target)
@@ -170,6 +169,9 @@ export function ActivityInboxBotItemPopoverFrame({
     if (!open) {
       return
     }
+    // The inbox can render into the Activity window: listen where the row lives.
+    const doc = anchorRef.current?.ownerDocument ?? document
+    const win = doc.defaultView ?? window
     const isBlockedByHigherModal = (content: HTMLElement): boolean =>
       content.style.pointerEvents === 'none'
     const onPointerDown = (event: PointerEvent): void => {
@@ -200,15 +202,15 @@ export function ActivityInboxBotItemPopoverFrame({
       dismissForEmbeddedPage(event.target)
     }
     const onWindowBlur = (): void => {
-      dismissForEmbeddedPage(document.activeElement)
+      dismissForEmbeddedPage(doc.activeElement)
     }
-    window.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('focusin', onFocusIn, true)
-    window.addEventListener('blur', onWindowBlur)
+    win.addEventListener('pointerdown', onPointerDown, true)
+    doc.addEventListener('focusin', onFocusIn, true)
+    win.addEventListener('blur', onWindowBlur)
     return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('focusin', onFocusIn, true)
-      window.removeEventListener('blur', onWindowBlur)
+      win.removeEventListener('pointerdown', onPointerDown, true)
+      doc.removeEventListener('focusin', onFocusIn, true)
+      win.removeEventListener('blur', onWindowBlur)
     }
   }, [open, closeFromOutside])
 
@@ -244,7 +246,8 @@ export function ActivityInboxBotItemPopoverFrame({
             dismissedFromInsideRef.current = false
             event.preventDefault()
             // Focus moved on (say to another row) before this deferred callback ran: leave it there.
-            if (document.activeElement && document.activeElement !== document.body) {
+            const doc = anchorRef.current?.ownerDocument ?? document
+            if (doc.activeElement && doc.activeElement !== doc.body) {
               return
             }
             anchorRef.current

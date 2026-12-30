@@ -3,6 +3,15 @@ export function openBlankWindow(frameName: string): Window | null {
   return window.open('about:blank', frameName)
 }
 
+/** Unlike `instanceof Node`, also true for nodes in a blank child window, which has its own DOM classes. */
+export function isDomNode(value: unknown): value is Node {
+  return typeof value === 'object' && value !== null && 'nodeType' in value
+}
+
+export function isDomElement(value: unknown): value is Element {
+  return isDomNode(value) && value.nodeType === Node.ELEMENT_NODE
+}
+
 /** Makes `to`'s attributes match `from`'s; inline handlers never come along. */
 export function copyRootAttributes(from: HTMLElement, to: HTMLElement): void {
   for (const name of to.getAttributeNames()) {
@@ -17,8 +26,26 @@ export function copyRootAttributes(from: HTMLElement, to: HTMLElement): void {
   }
 }
 
+function isPageStyle(node: Node): node is HTMLElement {
+  return node instanceof HTMLLinkElement
+    ? node.rel === 'stylesheet'
+    : node instanceof HTMLStyleElement
+}
+
+function copyStyle(style: HTMLElement, target: Document): HTMLElement {
+  const copy = target.importNode(style, true)
+  if (style instanceof HTMLLinkElement) {
+    copy.setAttribute('href', style.href)
+  }
+  target.head.append(copy)
+  return copy
+}
+
 /** Dresses a blank same-origin window like this page; resolves once its stylesheets load. */
-export function copyPageStyles(target: Document): Promise<unknown> {
+export function copyPageStyles(
+  target: Document,
+  copies = new Map<Node, HTMLElement>()
+): Promise<unknown> {
   // Applies to everything added after it: the copy can never run code or load a frame.
   const policy = target.createElement('meta')
   policy.httpEquiv = 'Content-Security-Policy'
@@ -28,9 +55,9 @@ export function copyPageStyles(target: Document): Promise<unknown> {
   copyRootAttributes(document.body, target.body)
   const loading: Promise<unknown>[] = []
   for (const style of document.querySelectorAll<HTMLElement>('link[rel="stylesheet"], style')) {
-    const copy = target.importNode(style, true)
+    const copy = copyStyle(style, target)
+    copies.set(style, copy)
     if (style instanceof HTMLLinkElement) {
-      copy.setAttribute('href', style.href)
       loading.push(
         new Promise((resolve, reject) => {
           copy.addEventListener('load', resolve, { once: true })
@@ -38,7 +65,30 @@ export function copyPageStyles(target: Document): Promise<unknown> {
         })
       )
     }
-    target.head.append(copy)
   }
   return Promise.all(loading)
+}
+
+/** Keeps the copies in step as this page adds, removes or rewrites styles (lazy CSS, hot reload). */
+export function followPageStyles(target: Document, copies: Map<Node, HTMLElement>): () => void {
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.removedNodes) {
+        copies.get(node)?.remove()
+        copies.delete(node)
+      }
+      for (const node of record.addedNodes) {
+        if (isPageStyle(node)) {
+          copies.set(node, copyStyle(node, target))
+        }
+      }
+      const owner = record.type === 'characterData' ? record.target.parentNode : record.target
+      const copy = owner && copies.get(owner)
+      if (copy && owner instanceof HTMLStyleElement) {
+        copy.textContent = owner.textContent
+      }
+    }
+  })
+  observer.observe(document.head, { childList: true, subtree: true, characterData: true })
+  return () => observer.disconnect()
 }

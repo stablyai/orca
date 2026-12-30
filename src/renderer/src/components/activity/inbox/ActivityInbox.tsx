@@ -363,7 +363,8 @@ export default function ActivityInbox({
       actions.bulk(action)
       // Clearing every row takes the toolbar with it: keep focus in Activity.
       requestAnimationFrame(() => {
-        if (!document.activeElement || document.activeElement === document.body) {
+        const doc = scrollRef.current?.ownerDocument ?? document
+        if (!doc.activeElement || doc.activeElement === doc.body) {
           scrollRef.current?.focus({ preventScroll: true })
         }
       })
