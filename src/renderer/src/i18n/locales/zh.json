@@ -1855,6 +1855,8 @@
     "automaticUpdates": {
       "title": "更新方式",
       "description": "在后台检查更新、自动安装符合条件的更新，或关闭更新。",
+      "serverTitle": "自动更新 {{host}}",
+      "serverDescription": "Orca 会在该设备上安装新版本，并仅在没有任务运行时重启。",
       "saveFailed": "无法保存自动更新设置",
       "modeOff": "关闭",
       "modeNotify": "检查",
@@ -26988,11 +26990,8 @@
       "retry": "重试",
       "done": "完成",
       "title": "导入浏览数据",
-      "subtitle": "选择要导入内置浏览器的数据",
-      "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
       "detectingBrowsers": "正在查找已安装的浏览器…",
-      "fromFile": "Cookie 文件…",
       "cancel": "取消",
       "importing": "正在导入…",
       "submit": "导入",
@@ -27030,8 +27029,6 @@
         "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
-      "completeSubtitle": "{{browser}} 导入摘要",
-      "completeSubtitleGeneric": "请查看下方的导入结果",
       "status": {
         "success": "已导入",
         "warning": "已导入，有警告",

@@ -952,11 +952,8 @@
       "retry": "Yeniden dene",
       "done": "Bitti",
       "title": "Tarama verilerini içe aktar",
-      "subtitle": "Yerleşik tarayıcıya aktarılacak verileri seçin",
-      "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
-      "fromFile": "Çerez dosyası…",
       "cancel": "İptal",
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
@@ -994,8 +991,6 @@
         "writeRejected_other": "{{count}} çerez oturuma yazılamadı."
       },
       "actionShort": "İçe aktar",
-      "completeSubtitle": "{{browser}} için özet",
-      "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
@@ -3130,6 +3125,8 @@
     "automaticUpdates": {
       "title": "Güncelleme davranışı",
       "description": "Güncellemeleri arka planda kontrol edin, uygun güncellemeleri otomatik yükleyin veya güncellemeleri kapatın.",
+      "serverTitle": "{{host}} otomatik güncellensin",
+      "serverDescription": "Orca yeni sürümleri oraya yükler ve yalnızca hiçbir şey çalışmıyorken yeniden başlar.",
       "saveFailed": "Otomatik güncelleme ayarı kaydedilemedi.",
       "modeOff": "Kapalı",
       "modeNotify": "Kontrol et",
