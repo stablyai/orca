@@ -3459,6 +3459,10 @@
       "failedPolicy": "你的更新策略不允许此更新。",
       "failedVersionMismatch": "下载的更新在安装前发生了变化。请重新检查后再重试。",
       "failedRuntimeChanged": "Orca 自上次检查以来已重启。请重新检查后再重试。",
+      "requiresVersion": "需要 {{product}} {{version}}+",
+      "switchTo": "切换到 {{target}}",
+      "channelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+      "runItOn": "在 {{host}} 上运行",
       "updateInstructions": "更新说明：",
       "failure": {
         "restartToInstallFailedMac": "无法重启以安装更新。请退出并重新打开 Orca，然后再试一次。",
@@ -4114,7 +4118,10 @@
       "noConflicts": "没有冲突"
     },
     "checkStatus": {
-      "cancelled": "已取消"
+      "cancelled": "已取消",
+      "actionRequired": "需要操作",
+      "checksNeedAction_other": "{{count}} 项检查需要处理",
+      "checksNeedAction_one": "{{count}} 项检查需要处理"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "{{branch}} 未关联到开放的 PR",
@@ -5842,7 +5849,7 @@
       "pushMayNeedSync": "推送本地提交；git 可能要求先同步",
       "pushToLinkedReview": "将更新推送到已关联的评审分支",
       "rebaseChooseRemoteBase": "选择要从中变基的远程基准分支",
-      "rebaseDirtyHint": "尝试变基；git 可能要求先提交或暂存本地更改",
+      "rebaseDirtyHint": "尝试变基；git 可能要求先提交或储藏（stash）本地更改",
       "rebaseFromBase": "从基准分支变基",
       "rebaseFromNamedBase": "从 {{baseRef}} 变基",
       "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交变基当前分支",
@@ -9417,7 +9424,7 @@
       "toolValuesUnmoved": "有个工具仍保存着它的值。请重新打开机器人的工具以迁移这些值",
       "googleAccountsChanged": "这个 bot 的 Google 账户在你打开后有变化，请重新检查并保存",
       "toolCodexCheckFailed": "Codex 无法检查或连接这些工具。请检查它的设置后重试",
-      "toolCodexNoThread": "Codex 没有启动用于检查工具的线程",
+      "toolCodexNoThread": "Codex 没有启动用于检查工具的对话",
       "toolSignInFolderFailed": "无法准备登录文件夹：{{detail}}",
       "toolClaudePrepareFailed": "无法在 Claude Code 中准备 {{name}}。请检查工具配置",
       "toolNameTaken": "这个机器人已经有名为 {{name}} 的工具",
@@ -10765,6 +10772,19 @@
       "resolved": "{{author}} 的评论已被标记为已解决",
       "spam": "{{author}} 的评论已被标记为垃圾内容",
       "hidden": "{{author}} 的已隐藏评论"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "连接中",
+      "disconnected": "已断开",
+      "error": "需要处理",
+      "provisioning": "预配中",
+      "resumeFailed": "恢复失败",
+      "setupFailed": "配置失败",
+      "suspended": "已挂起",
+      "update": "需要更新",
+      "waking": "唤醒中"
     }
   }
 }
