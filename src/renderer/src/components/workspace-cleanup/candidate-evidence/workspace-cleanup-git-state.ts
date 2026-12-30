@@ -3,7 +3,7 @@ import {
   type WorkspaceCleanupCandidate
 } from '#shared/workspace-cleanup/workspace-cleanup'
 
-export type WorkspaceCleanupGitState = 'clean' | 'dirty' | 'unpushed' | 'unknown'
+type WorkspaceCleanupGitState = 'clean' | 'dirty' | 'unpushed' | 'unknown'
 
 /** Unpushed outranks unknown: a lost commit is worse than an unreadable status. */
 export function getWorkspaceCleanupGitState(

@@ -4,7 +4,7 @@ import type { AutomationAuthorityRef } from '#shared/automations/ownership/autom
 import type { AutomationHostCatalogEntry } from './automation-host-catalog-types'
 import type { AutomationHostFetchTarget } from './automation-host-scheduler'
 
-export function automationHostAuthorityRef(
+function automationHostAuthorityRef(
   entry: AutomationHostCatalogEntry,
   pairingRevision: (environmentId: string) => number
 ): AutomationAuthorityRef {

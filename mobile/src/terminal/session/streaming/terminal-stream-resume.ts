@@ -1,12 +1,18 @@
 type TerminalResumePosition = { streamToken: string; units: number }
 
+/** Why a terminal is still empty: its stream has sent nothing yet, or stopped before it did. */
+type FirstOutputWait = 'streaming' | 'stopped'
+
 /**
- * Where each mounted xterm stopped on its last credited stream, and which terminals still wait for their catch-up.
+ * Where each mounted xterm stopped on its last credited stream, and which terminals still wait for their catch-up
+ * or for anything to show at all.
  * A document that loses its buffer (reload, remount, iOS foreground repaint, cache clear) must be forgotten.
  */
 export class TerminalResumeState {
   private readonly positions = new Map<string, TerminalResumePosition>()
   private readonly catchingUp = new Set<string>()
+  private readonly drawn = new Set<string>()
+  private readonly firstOutputs = new Map<string, FirstOutputWait>()
   // Live streams whose position would be kept if they stopped now.
   private readonly resumable = new Set<string>()
   private readonly listeners = new Set<() => void>()
@@ -27,6 +33,43 @@ export class TerminalResumeState {
       this.positions.clear()
     } else {
       this.positions.delete(handle)
+    }
+  }
+
+  /** The xterm came back empty under the stream it has, so a wait for first output goes on. */
+  documentReloaded(handle: string): void {
+    this.forget(handle)
+    this.drawn.delete(handle)
+  }
+
+  /** The xterm itself is gone or empty, so its next stream is a first load again. */
+  documentEmptied(handle?: string): void {
+    if (handle === undefined) {
+      this.forget()
+      this.drawn.clear()
+      this.firstOutputs.clear()
+    } else {
+      this.documentReloaded(handle)
+      this.firstOutputs.delete(handle)
+    }
+    this.notify()
+  }
+
+  firstOutputWait(handle: string): FirstOutputWait | null {
+    return this.firstOutputs.get(handle) ?? null
+  }
+
+  awaitFirstOutput(handle: string, wait: FirstOutputWait): void {
+    if (!this.drawn.has(handle) && this.firstOutputs.get(handle) !== wait) {
+      this.firstOutputs.set(handle, wait)
+      this.notify()
+    }
+  }
+
+  outputDrawn(handle: string): void {
+    this.drawn.add(handle)
+    if (this.firstOutputs.delete(handle)) {
+      this.notify()
     }
   }
 
@@ -63,7 +106,7 @@ export class TerminalResumeState {
     this.notify()
   }
 
-  // For useSyncExternalStore, so only the header re-renders when a catch-up starts or ends.
+  // For useSyncExternalStore, so only the header or one pane re-renders when a wait starts or ends.
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -114,6 +157,7 @@ export function createTerminalStreamResumeCursor(
       return applying
     },
     snapshotApplied(snapshotStreamId: unknown): void {
+      state.outputDrawn(handle)
       if (snapshotStreamId === streamId) {
         applying = true
         units = 0
@@ -137,6 +181,7 @@ export function createTerminalStreamResumeCursor(
       setToken(null)
     },
     ended(type: 'end' | 'error'): void {
+      state.awaitFirstOutput(handle, 'stopped')
       // An error can follow output the transport dropped, so the count may skip a frame the xterm never got.
       if (type === 'error') {
         setToken(null)
