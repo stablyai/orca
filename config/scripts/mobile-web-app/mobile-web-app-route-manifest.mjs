@@ -133,7 +133,7 @@ export function renderMobileWebAppRouteManifest(routes) {
     const scope = layout ? 'layout' : key ? routePathnameFromKey(key) : null
     return `  [${JSON.stringify(key)}]: bootRoute(() => ${resolved}, ${JSON.stringify(scope)})`
   })
-  return `import { bootRoute } from "./web-entry/boot-route-preload"
+  return `import { bootRoute } from "./src/navigation/boot-route-preload"
 import { withRouteScreenPaintReport } from "./src/mobile-web-shell/bridge/page-lifecycle/page-first-paint"
 const modules = {
 ${entryLines.join(',\n')}

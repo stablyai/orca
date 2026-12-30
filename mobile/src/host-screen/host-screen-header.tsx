@@ -67,9 +67,9 @@ function HostConnectionStatus({
       connState,
       lastConnectedAt,
       outage,
-      forceReconnect: null,
       hasData: true,
-      asOf: catalog.readAt
+      asOf: catalog.readAt,
+      live: true
     })?.asOf ?? null
   // A relay's own reason (sign in, computer off) says more than a time.
   const offlineSince =

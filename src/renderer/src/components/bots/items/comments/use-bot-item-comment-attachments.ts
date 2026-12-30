@@ -23,7 +23,7 @@ export type BotItemCommentAttachTarget = {
   runtimeEnvironmentId: string | null
 }
 
-export type BotItemCommentAttachments = {
+type BotItemCommentAttachments = {
   /** The chat uploads go to; null when nothing can be attached. */
   session: NativeChatStructuredAttachmentSession | null
   /** Why a paste or drop can't attach, said in place of attaching. */
