@@ -8,16 +8,7 @@ const AUTOMATIC_UPDATE_TOAST_ID = 'automatic-desktop-update'
 function applyUpdaterStatus(status: UpdateStatus): void {
   const { updateStatus: previous, setUpdateStatus } = useAppStore.getState()
   setUpdateStatus(status)
-  if (status.automaticDownload && status.state === 'downloading') {
-    if (!previous.automaticDownload || previous.state !== 'downloading') {
-      toast.info(
-        translate('updates.automatic.downloading', 'Downloading Orca {{version}}…', {
-          version: status.version
-        }),
-        { id: AUTOMATIC_UPDATE_TOAST_ID }
-      )
-    }
-  } else if (status.automaticDownload && status.state === 'downloaded' && status.installing) {
+  if (status.automaticDownload && status.state === 'downloaded' && status.installing) {
     if (!previous.automaticDownload || previous.state !== 'downloaded' || !previous.installing) {
       toast.loading(
         translate('updates.automatic.installing', 'Installing Orca {{version}}…', {
@@ -29,7 +20,7 @@ function applyUpdaterStatus(status: UpdateStatus): void {
         }
       )
     }
-  } else if (previous.automaticDownload) {
+  } else if (previous.automaticDownload && previous.state === 'downloaded' && previous.installing) {
     toast.dismiss(AUTOMATIC_UPDATE_TOAST_ID)
   }
 }

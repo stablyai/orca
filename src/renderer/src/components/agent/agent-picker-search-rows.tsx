@@ -9,7 +9,7 @@ import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-s
 import { piModelProviderDetail } from './agent-launch-model-label'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
-import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
 import {
   agentPickerSearchPattern,
   filterAgentPickerEntries,
@@ -40,6 +40,8 @@ export type AgentPickerChoice = {
   searchDetail?: string
   /** Too many to list: only a search shows it. */
   searchOnly?: boolean
+  /** A bot or group, and what a bot runs on; one without its own model follows the user's chat default. */
+  bot?: { runsOn?: string; usesChatDefault?: boolean }
   onSelect: () => void
 }
 

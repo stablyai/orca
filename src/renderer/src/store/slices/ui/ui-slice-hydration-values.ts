@@ -132,7 +132,6 @@ export function hydrateOneShotNoticesSeen(
   UISlice,
   | 'usageEmptyStateDismissed'
   | 'codexTerminalServerIsolationNoticeSeen'
-  | 'botFollowUpsChangeNoticeSeen'
   | 'codexSharedSettingsNoticeSeen'
   | 'worktreeCardsIntroNoticeSeen'
   | 'worktreeCardsV2IntroNoticeSeen'
@@ -144,7 +143,6 @@ export function hydrateOneShotNoticesSeen(
     // Default false so existing users still see the usage CTA.
     usageEmptyStateDismissed: ui.usageEmptyStateDismissed === true,
     codexTerminalServerIsolationNoticeSeen: ui.codexTerminalServerIsolationNoticeSeen === true,
-    botFollowUpsChangeNoticeSeen: ui.botFollowUpsChangeNoticeSeen === true,
     codexSharedSettingsNoticeSeen: ui.codexSharedSettingsNoticeSeen === true,
     worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen === true,
     worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen === true,

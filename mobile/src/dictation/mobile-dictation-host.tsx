@@ -15,7 +15,11 @@ import type { UseMobileDictationResult } from './recording/mobile-dictation-sess
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { triggerEdgeBump, triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
-import { dictationFailureMessage, isDictationSetupRequiredError } from './mobile-dictation-setup'
+import {
+  dictationFailureMessage,
+  isDictationSetupRequiredError,
+  isSpeechlessServerError
+} from './mobile-dictation-setup'
 import { useMobileDictationHaptics } from './use-mobile-dictation-haptics'
 import { useMobileDictationSilenceStop } from './use-mobile-dictation-silence-stop'
 import { DEFAULT_STOP_AFTER_SILENCE_SECONDS } from '../../../src/shared/speech/dictation/dictation-silence-stop'
@@ -165,7 +169,11 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       })
     },
     onError: (err, { kept }) => {
-      if (kept) {
+      if (
+        kept &&
+        !isDictationSetupRequiredError(err.message) &&
+        !isSpeechlessServerError(err.message)
+      ) {
         triggerError()
       } else {
         reportFailureRef.current(err)
@@ -193,10 +201,17 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     cancel: cancelDictation,
     retry
   } = dictation
+  const underway = isUnderway(dictation)
+  const release = owner?.target?.field === 'chat' ? owner.target.writer?.release : undefined
+  // Keep the draft through Retry, and release it on finish, cancellation or document exit.
+  useLayoutEffect(() => {
+    if (underway) {
+      return release
+    }
+    release?.()
+  }, [release, underway])
   const away =
-    owner !== null &&
-    isUnderway(dictation) &&
-    screenFor(screensRef.current, owner, false)?.shown() !== true
+    owner !== null && underway && screenFor(screensRef.current, owner, false)?.shown() !== true
   const { noteCancel } = useMobileDictationAnnouncements(
     dictation,
     { computerName: owner?.computerName ?? null, away, toast: toast?.message ?? null },

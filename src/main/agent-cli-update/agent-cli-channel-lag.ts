@@ -18,6 +18,7 @@ const CLAUDE_HOMEBREW_LATEST_SWITCH =
 export type AgentCliCheck = {
   update: AgentCliUpdate | null
   current: boolean
+  version: string
   channelLag: AgentCliChannelLag | null
 } | null
 
@@ -57,6 +58,11 @@ export async function buildAgentCliCheck(
       }
     : null
   return behind
-    ? { update: buildUpdate(reachable.length ? reachable : undefined), current: false, channelLag }
-    : { update: null, current: true, channelLag }
+    ? {
+        update: buildUpdate(reachable.length ? reachable : undefined),
+        current: false,
+        version,
+        channelLag
+      }
+    : { update: null, current: true, version, channelLag }
 }

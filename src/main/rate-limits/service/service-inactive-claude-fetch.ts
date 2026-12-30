@@ -278,7 +278,8 @@ export async function runInactiveClaudeAccountsPass(
         } else if (
           !retrying &&
           outcome === 'cached-auth-or-400-hold' &&
-          fresh.usageMetadata?.failureKind === 'usage-unavailable'
+          (fresh.usageMetadata?.failureKind === 'usage-unavailable' ||
+            fresh.usageMetadata?.failureKind === 'no-subscription')
         ) {
           held.push(account)
         }
