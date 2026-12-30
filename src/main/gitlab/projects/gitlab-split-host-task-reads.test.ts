@@ -40,10 +40,11 @@ const remote = (path: string): string => `git@${sshHost}:${path}.git`
 type GlabFixture = {
   /** ssh_host per logged-in API host; '' leaves it unset. */
   sshHosts: Record<string, string>
-  /** Configured hosts whose login expired, which makes `auth status --all` exit 1. */
+  /** Configured hosts whose login expired, which makes a plain `auth status` exit 1. */
   expiredHosts?: string[]
-  /** glab's default host when it is not gitlab.com; plain `auth status` prints only this one. */
+  /** glab's default host when it is not gitlab.com; a plain `auth status` then prints only this one. */
   defaultHost?: string
+  envToken?: string
   /** Projects each API host serves, by path. */
   projects: Record<string, string[]>
   /** Host glab picks by itself for a call that names none. */
@@ -60,6 +61,7 @@ let calls: string[]
 
 beforeEach(async () => {
   _resetKnownHostsCache()
+  vi.mocked(glabExecFileAsync).mockClear()
   mockSshConfig({})
   calls = []
   repoPath = await mkdtemp(join(tmpdir(), 'gitlab-split-host-'))
@@ -87,6 +89,12 @@ function mockSshConfig(hostnames: Record<string, string | null>): void {
   })
 }
 
+function allHostsProbeCount(): number {
+  return vi
+    .mocked(glabExecFileAsync)
+    .mock.calls.filter(([args]) => args.join(' ') === 'auth status --all').length
+}
+
 function mockGlab(fixture: GlabFixture): void {
   vi.mocked(glabExecFileAsync).mockImplementation(async (args, options) => {
     const reply = (stdout: string) => ({ stdout, stderr: '' })
@@ -95,13 +103,15 @@ function mockGlab(fixture: GlabFixture): void {
     if (args.includes('--hostname') && /:\d+$/.test(args[args.indexOf('--hostname') + 1])) {
       throw new Error('Error parsing --hostname: invalid hostname')
     }
+    if (args[0] === 'config') {
+      return reply(args[2] === 'token' ? (fixture.envToken ?? '') : '')
+    }
     if (args[0] === 'auth') {
       if (args[3] && !hosts.includes(args[3])) {
         throw new Error(`${args[3]} has not been authenticated with glab`)
       }
-      const requestedHost = args[3]
-      const shownHost = requestedHost ?? fixture.defaultHost
-      const shown = args.includes('--all') ? hosts : shownHost ? [shownHost] : hosts
+      const shownHost = args[3] ?? (args.includes('--all') ? undefined : fixture.defaultHost)
+      const shown = shownHost ? [shownHost] : hosts
       const isExpired = (host: string) => fixture.expiredHosts?.includes(host) ?? false
       const output = shown
         .flatMap((host) => [
@@ -225,9 +235,21 @@ it('lists issues and merge requests when glab defaults to another configured hos
   expect(calls).toContain(`api projects/demo%2Fsample/issues @${apiHost}`)
   expect(calls).toContain(`api projects/demo%2Fsample/merge_requests @${apiHost}`)
   expect(calls).toContain(`api projects/demo%2Fsample/issues/42 @${apiHost}`)
-  expect(
-    vi.mocked(glabExecFileAsync).mock.calls.some(([args]) => args.join(' ') === 'auth status --all')
-  ).toBe(true)
+  expect(allHostsProbeCount()).toBe(1)
+})
+
+it('never offers an environment token to the hosts that glab omits', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: '' },
+    defaultHost: otherApiHost,
+    envToken: 'default-host-token',
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+
+  expect((await listIssues(repoPath)).items).toEqual([])
+  expect(allHostsProbeCount()).toBe(0)
+  expect(calls).toEqual([])
 })
 
 it('writes issues to the verified API host when every host shares the SSH host', async () => {

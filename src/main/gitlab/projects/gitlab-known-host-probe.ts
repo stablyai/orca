@@ -23,7 +23,7 @@ export type LocalGitExecOptions = {
   admissionTier?: GitAdmissionTier
 }
 
-const GLAB_KNOWN_HOSTS_TIMEOUT_MS = 10_000
+export const GLAB_KNOWN_HOSTS_TIMEOUT_MS = 10_000
 const UNAUTHENTICATED_HOSTS_MAX_ENTRIES = 128
 export const KNOWN_HOSTS_CACHE_MAX_ENTRIES = 128
 export const KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS = 15_000
@@ -37,6 +37,9 @@ const knownHostsFailureBackoff = new Map<
 >()
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
 export const storedLoginProbes: CoalescedProbes<boolean> = new Map()
+export const allHostsProbes: CoalescedProbes<void> = new Map()
+/** When `auth status --all` may run again per execution context; a finished run is never repeated. */
+export const allHostsRetryAt = new Map<string, number>()
 // Read from the same auth status output as the host inventory.
 const hostWebLocationsByExecutionContext = new BoundedMap<
   string,
@@ -77,6 +80,8 @@ export function _resetKnownHostsCache(): void {
   configuredHostsByExecutionContext.clear()
   knownHostsInFlightByExecutionContext.clear()
   storedLoginProbes.clear()
+  allHostsProbes.clear()
+  allHostsRetryAt.clear()
   knownHostsFailureBackoff.clear()
   hostWebLocationsByExecutionContext.clear()
   unauthenticatedHostExpiries.clear()
@@ -303,7 +308,7 @@ async function probeGlabKnownHosts(
 ): Promise<readonly string[]> {
   try {
     // Isolate native, WSL and connection probe state; bound each auth subprocess.
-    const { stdout, stderr } = await glabExecFileAsync(['auth', 'status', '--all'], {
+    const { stdout, stderr } = await glabExecFileAsync(['auth', 'status'], {
       timeout: GLAB_KNOWN_HOSTS_TIMEOUT_MS,
       // Native probes must not cache default-distro auth; connection-keyed API calls retain that same fallback.
       ...(connectionId ? {} : { allowDefaultWslFallback: false }),
@@ -345,7 +350,7 @@ async function probeGlabKnownHosts(
   }
 }
 
-function isCompletedGlabFailure(error: unknown): boolean {
+export function isCompletedGlabFailure(error: unknown): boolean {
   return (
     error instanceof Error &&
     'code' in error &&
