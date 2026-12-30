@@ -14,7 +14,7 @@ import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journ
 import type { JournalSqlStoredRecords } from './chat-reads/journal-sql-database-read'
 import { loadJournalRolloutConfig } from './store/journal-rollout-flag'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
-import { isSqliteReadOnly } from '../../sqlite/sqlite-read-failure'
+import { isSqliteCorruptionCode, isSqliteReadOnly } from '../../sqlite/sqlite-read-failure'
 import { recordChatWriterReplacedReadOnly } from '../../telemetry/open-performance-summary'
 import * as ownerHolds from './sql-writer/journal-sql-owner-holds'
 import * as ownerWorker from './sql-writer/journal-sql-owner-worker'
@@ -112,7 +112,8 @@ export class JournalSqlOwner {
     await ownerWorker.terminateJournalSqlWorker(worker, exited)
   }
 
-  /** Unanswered requests fail and are never replayed; the next one starts a writer once this one exits. */
+  /** An unfinished chat copy keeps its files only through this writer, so it is not replaced then.
+   *  Unanswered requests fail and are never replayed; the next one starts a writer once this one exits. */
   private failWorker(error: Error, unanswered?: JournalSqlRequest['command']): void {
     const handle = this.activeWorker
     const commands = [...this.pending.values()].map((entry) => entry.command)
@@ -125,6 +126,8 @@ export class JournalSqlOwner {
       this.closing ||
       this.failure ||
       !lost ||
+      this.holds.active ||
+      isSqliteCorruptionCode(error) ||
       ownerWorker.isPermanentJournalOpenFailure(error)
     ) {
       this.fault(error)
