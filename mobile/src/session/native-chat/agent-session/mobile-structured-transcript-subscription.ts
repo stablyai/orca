@@ -83,7 +83,7 @@ export function startMobileTranscriptHold(
   }
 }
 
-export function releaseHeldAgentSession(
+function releaseHeldAgentSession(
   client: RpcClient,
   held: Promise<unknown> | null,
   sessionId: string,

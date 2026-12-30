@@ -1,5 +1,6 @@
 import {
   changeRequestsInOutput,
+  GH_EXISTING_PR,
   isPullRequestCreateScript,
   nativeChatOpenedPullRequestKey,
   pullRequestCreateProviders,
@@ -19,6 +20,7 @@ const REQUEST_PATH = { github: /[/\\]pull[/\\]/iu, gitlab: /merge_requests/iu }
 const NUMBERED_REQUEST_PATH = { github: /[/\\]pull[/\\]\d/iu, gitlab: /merge_requests[/\\]\d/iu }
 const LONGEST_REQUEST_PATH = 'merge_requests/'
 const PUSH_REF_ARROW = ' -> '
+const GH_BRANCH_MESSAGE = 'a pull request for branch "'
 
 function readLines(chunk: string, reader: LineReader): void {
   let start = 0
@@ -83,18 +85,20 @@ function noteOverlongUrl(line: UrlLine, url: string): void {
   line.url = url.slice(-LONGEST_REQUEST_PATH.length)
 }
 
-/** Keeps the lines that are one pull request URL. A provider over the limit loses all of its URLs. */
+/** Keeps PR URLs with their duplicate diagnostics. A provider over the limit loses all of its URLs. */
 function createRequestUrlCollector(limit: number) {
   const remaining: Record<Provider, number> = { github: limit, gitlab: limit }
   const kept: { provider: Provider; url: string }[] = []
   const keptRequests = new Set<string>()
   let lastUrl: string | undefined
   const line: UrlLine = { url: '' }
+  let header: string | null = ''
+  let duplicate: string | undefined
 
   const keep = (url: string): void => {
     if (
       !url.includes('http') ||
-      url === lastUrl ||
+      (url === lastUrl && !duplicate) ||
       !PROVIDERS.some((provider) => remaining[provider] >= 0 && REQUEST_PATH[provider].test(url))
     ) {
       return
@@ -106,18 +110,33 @@ function createRequestUrlCollector(limit: number) {
     }
     const { provider } = found.value
     const key = nativeChatOpenedPullRequestKey(found.value)
-    if (remaining[provider] < 0 || keptRequests.has(key)) {
+    const diagnostic = provider === 'github' ? duplicate : undefined
+    if (remaining[provider] < 0 || (!diagnostic && keptRequests.has(key))) {
       return
     }
-    remaining[provider] -= Buffer.byteLength(url) + 1
+    // Each diagnostic accounts for an attempt, including repeated attempts on the same branch.
+    const evidence = diagnostic ? `${diagnostic}\n${url}` : url
+    remaining[provider] -= Buffer.byteLength(evidence) + 1
     if (remaining[provider] >= 0) {
       keptRequests.add(key)
-      kept.push({ provider, url })
+      kept.push({ provider, url: evidence })
     }
   }
 
   const reader: LineReader = {
     addPart(part) {
+      if (header !== null && part) {
+        const text = header + part
+        if (!text.startsWith(GH_BRANCH_MESSAGE)) {
+          header = GH_BRANCH_MESSAGE.startsWith(text) ? text : null
+        } else if (text.length > limit) {
+          // Losing a potential duplicate diagnostic would make its URL look newly created.
+          remaining.github = -1
+          header = null
+        } else {
+          header = text
+        }
+      }
       if (line.url === null) {
         return
       }
@@ -133,6 +152,11 @@ function createRequestUrlCollector(limit: number) {
       } else if (line.url) {
         keep(line.url)
       }
+      // CR and LF can arrive as separate line endings, even across chunks.
+      if (header !== '') {
+        duplicate = header && GH_EXISTING_PR.test(header) ? header : undefined
+      }
+      header = ''
       line.url = ''
       line.after = undefined
       line.overlong = undefined

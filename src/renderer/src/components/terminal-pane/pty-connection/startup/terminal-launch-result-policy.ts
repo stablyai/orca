@@ -1,5 +1,5 @@
-import type { TerminalLaunchResult } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { TerminalLaunchResult } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { useAppStore } from '@/store/index'
 import { announceAntigravityTerminalAccountFallback } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'

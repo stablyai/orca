@@ -175,6 +175,7 @@ export async function activateBackendRuntime(
   if (birthProof) {
     void birthProof.then(() => applyHookSettings(agentHookServer, profileStore.getSettings()))
   }
+  const publishStatus = host.installDesktopAgentStatusPublisher?.(agentHookServer, registerCleanup)
   await startOrcadAgentHookServer(agentHookServer, {
     ...(isDesktop
       ? hookServerSettings(profileStore.getSettings(), () => activeRuntime)
@@ -225,7 +226,8 @@ export async function activateBackendRuntime(
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
     registerCleanup,
-    clientCodexHomes: codexAccountHomes
+    clientCodexHomes: codexAccountHomes,
+    statusBarVisibility: host.statusBarVisibility
   })
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
@@ -300,7 +302,7 @@ export async function activateBackendRuntime(
     () => runtime.parts.tabs
   )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
-  host.installDesktopAgentStatusPublisher?.(runtime, agentHookServer, registerCleanup)
+  publishStatus?.(runtime)
 
   // Headless registration threads Store into persistence; account homes prefer client then host selection.
   // WSL has no host selection and keeps the desktop-prepared environment.
@@ -346,10 +348,11 @@ export async function activateBackendRuntime(
     runtime,
     profileStore,
     pairedEnvironments.sharedHosts,
-    registerCleanup
+    registerCleanup,
+    host.desktopProfile ? 'desktop' : 'serve'
   )
 
-  const bindHost = resolveOrcadBindHost(host.options.bind)
+  const bindHost = host.desktopProfile ? null : resolveOrcadBindHost(host.options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
   pairedEnvironments.bindRpc(rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
@@ -393,9 +396,11 @@ export async function activateBackendRuntime(
     host.getAutomationTelemetryTick?.()
   )
   connector.connect()
-  relay.start(rpc)
+  relay.start(rpc, host.relayNetwork?.())
   startOrcadDesktopPushService(runtime, rpc)
-  console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  if (bindHost !== null) {
+    console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  }
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,
@@ -425,6 +430,7 @@ export async function activateBackendRuntime(
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
+  const accountServices = accountLaunch?.services ?? null
   const fenceCloudForRelaunch = (): void => {
     stopQuitService('connector', connector.fence)
     stopQuitService('phone relay', relay.stop)
@@ -436,6 +442,6 @@ export async function activateBackendRuntime(
     getAdditionalCodexHomePaths,
     fenceCloudForRelaunch
   }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
   return { readiness }
 }

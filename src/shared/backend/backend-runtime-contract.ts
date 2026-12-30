@@ -277,6 +277,14 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
     }),
     z.object({
+      op: z.literal('resolveProxy'),
+      url: z
+        .string()
+        .max(8192)
+        .url()
+        .regex(/^https?:\/\//i)
+    }),
+    z.object({
       op: z.literal('proxySettings'),
       httpProxyUrl: z.string().max(2048).nullable().optional(),
       httpProxyBypassRules: z.string().max(16_384).nullable().optional()
@@ -286,6 +294,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       settings: z.record(z.string(), z.unknown())
     }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
+    z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
+    z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
@@ -294,6 +304,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('openAccountSignInLink'),
+      provider: z.enum(['claude', 'codex']),
+      signInLink: z.string().min(1).max(16_384)
+    }),
     z.object({
       op: z.literal('wslDistroMayHaveStopped'),
       distro: z.string().min(1).max(256),

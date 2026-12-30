@@ -96,8 +96,8 @@ export async function loadWslMappedDriveStartup(
   return async (store) => {
     // This install's offline answer first, before any project is covered.
     if (main && store.getSettings) {
-      const holdBridge = loadWslHostSetupFailures(userDataPath, () =>
-        wslBridgeHoldProjectRoots(store)
+      const holdBridge = loadWslHostSetupFailures(userDataPath, (except) =>
+        wslBridgeHoldProjectRoots(store, except)
       )
       await resolveMainWslBridgeOffline(
         { getSettings: () => store.getSettings?.() ?? {} },

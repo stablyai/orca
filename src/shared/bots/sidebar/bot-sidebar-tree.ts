@@ -53,7 +53,7 @@ export type BotSidebarChatView<T> = {
   steps: number
 }
 
-export type BotSidebarTree<T> = {
+type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
   /** The open workspace when no listed chat has it, or when a folded Home Chat it moved under or a
    *  folded side chat listed only for its live worker (no tab) hides it, so the sidebar still shows

@@ -4,9 +4,9 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import type { SourceControlTreeNode } from '../../../../../../shared/source-control/listing/source-control-tree'
+} from '#shared/git/diff/git-diff-compare-types'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
+import type { SourceControlTreeNode } from '#shared/source-control/listing/source-control-tree'
 import type { SourceControlRowOpenEvent } from './split-open'
 import { BranchEntryRow } from './branch-entry-row'
 import { SectionHeader } from './section-header'

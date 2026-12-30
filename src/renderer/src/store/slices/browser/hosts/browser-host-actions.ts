@@ -1,7 +1,7 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { BrowserSlice } from '../browser-slice-contract'
-import { runKeyedSerializedOperation } from '../../../../../../shared/concurrency/keyed-serialized-operations'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   clearClientHostedBrowserCloseIntents,
@@ -17,10 +17,7 @@ import {
   setDefaultBrowserProfileSynced,
   updateDefaultBrowserProfileForHost
 } from './browser-host-state'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 const hostPersistQueues = new Map<string, Promise<void>>()
@@ -114,7 +111,7 @@ export function createBrowserHostActions(
         detectedBrowsersLoaded: false,
         detectedBrowsersHost: null
       }))
-      await Promise.all([get().fetchBrowserSessionProfiles(), get().fetchDetectedBrowsers()])
+      await get().fetchBrowserSessionProfiles()
     },
 
     // An SSH host's pages use this computer's default pick, so picking one there sets that.

@@ -1,10 +1,10 @@
-import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { readInlineFolderLineage } from '../../../../../../shared/worktree/lineage/folder-lineage-parents'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { readInlineFolderLineage } from '#shared/worktree/lineage/folder-lineage-parents'
 import { getIndexedAllWorktrees } from '../listing/worktree-catalog-index'
 import type { AppState } from '../../../types'
-import type { WorkspaceLineage } from '../../../../../../shared/worktree/lineage-types'
+import type { WorkspaceLineage } from '#shared/worktree/lineage-types'
 
 export type CrossStoreLineageInputs = Pick<
   AppState,

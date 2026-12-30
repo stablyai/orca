@@ -1,14 +1,14 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo, useState } from 'react'
-import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import {
   type TaskSourceContext,
   buildTaskSourceContextFromRepo,
   normalizeTaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import { resolveJiraSourceHostId } from '../../../../../shared/jira/jira-source-host'
+} from '#shared/work-items/task-source-context'
+import { resolveJiraSourceHostId } from '#shared/jira/jira-source-host'
 import {
   normalizeGitHubLinkedWorkItem,
   getGitHubLinkedWorkItemIdentity

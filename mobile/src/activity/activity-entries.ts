@@ -31,14 +31,14 @@ export type ActivityEntry =
       request: ConnectorAccessRequest
     }
 
-export type ActivityList = {
+type ActivityList = {
   /** Newest first; activity-order ranks them for the screen. */
   entries: readonly ActivityEntry[]
   /** Some computer answered, so an empty list means nothing is waiting. */
   anyLive: boolean
 }
 
-export type ActivityListOptions = {
+type ActivityListOptions = {
   hostFilter: string | null
   now: number
 }

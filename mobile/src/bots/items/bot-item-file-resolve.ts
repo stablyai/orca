@@ -4,7 +4,7 @@ import {
 } from '../../files/preview/mobile-file-preview-operations'
 import { isRecord } from '../../../../src/shared/validation/record'
 
-export type BotFolderFile =
+type BotFolderFile =
   | { kind: 'file'; worktreeId: string; relativePath: string }
   /** `otherWorkspace`: outside every bot folder, in a workspace the phone can browse. */
   | { kind: 'missing' | 'directory' | 'otherWorkspace' | 'outside' | 'failed' }

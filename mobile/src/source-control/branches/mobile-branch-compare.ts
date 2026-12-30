@@ -5,7 +5,7 @@ import type {
   MobileGitBranchCompareSummary
 } from './git-compare-reply-schema'
 
-export type MobileBranchCompareSection<
+type MobileBranchCompareSection<
   TEntry extends MobileGitBranchChangeEntry = MobileGitBranchChangeEntry
 > = {
   title: string

@@ -4,7 +4,7 @@ import {
   clampUIZoomLevel,
   setUIZoomLevelIfChanged,
   uiZoomFactorFromLevel
-} from '../../../shared/app-lifecycle/windows/ui-zoom-level'
+} from '#shared/app-lifecycle/windows/ui-zoom-level'
 import {
   isBackgroundLaunch,
   isWindowlessLaunch,
