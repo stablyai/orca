@@ -1,11 +1,19 @@
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject
 } from 'react'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
+import {
+  matchesDragPointerEnd,
+  matchesDragPointerMove,
+  trackIndependentPenContacts,
+  type DragPointerSession
+} from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { releaseInterruptedDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatSessionHistoryScope } from './native-chat-session-history-scope'
@@ -71,6 +79,100 @@ export type NativeChatSurfaceArgs = {
   onKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void
   /** What the composer's `/resume` opens; a conversation's own history by default. */
   sessionHistory?: NativeChatSessionHistoryScope
+}
+
+const TEXT_DRAG_THRESHOLD_PX = 3
+
+function useTextDragHold(): (press: ReactPointerEvent<HTMLDivElement>) => void {
+  const endActiveDrag = useRef<(() => void) | null>(null)
+  useEffect(() => () => endActiveDrag.current?.(), [])
+  return useCallback((press) => {
+    if (press.button !== 0 || press.pointerType === 'touch') {
+      return
+    }
+    if (press.pointerType === 'pen' && endActiveDrag.current) {
+      return
+    }
+    endActiveDrag.current?.()
+    const chat = press.currentTarget
+    const page = chat.ownerDocument
+    const { body } = page
+    const { clientX, clientY, pointerId, pointerType } = press
+    const session: DragPointerSession = {
+      pointerId,
+      pointerType,
+      aliasedPointerId: null,
+      ignoredPenPointerIds: new Set()
+    }
+    const drag = new AbortController()
+    const { signal } = drag
+    const listen = { capture: true, signal }
+    const stopTrackingPenContacts = trackIndependentPenContacts(() => session)
+    const endDrag = (): void => {
+      drag.abort()
+      stopTrackingPenContacts()
+      endActiveDrag.current = null
+    }
+    let lastFocus: { node: Node; offset: number } | null = null
+    const keepSelectionEndInChat = (): void => {
+      const selection = page.getSelection()
+      if (!selection?.focusNode || !chat.contains(selection.anchorNode)) {
+        return
+      }
+      if (chat.contains(selection.focusNode)) {
+        lastFocus = { node: selection.focusNode, offset: selection.focusOffset }
+      } else if (lastFocus && chat.contains(lastFocus.node)) {
+        selection.extend(lastFocus.node, lastFocus.offset)
+      }
+    }
+    const endOwnDrag = (event: PointerEvent): void => {
+      if (matchesDragPointerEnd(session, event)) {
+        endDrag()
+        keepSelectionEndInChat()
+      }
+    }
+    let selecting = false
+    let holding = false
+    const startSelecting = (): void => {
+      selecting = true
+    }
+    const holdSelection = (): void => {
+      holding = true
+      const releaseWebviews = acquireWebviewsDragPassthrough()
+      body.dataset.chatTextDrag = ''
+      chat.dataset.chatTextDragSource = ''
+      signal.addEventListener('abort', () => {
+        releaseWebviews()
+        delete body.dataset.chatTextDrag
+        delete chat.dataset.chatTextDragSource
+      })
+    }
+    const followDrag = (move: PointerEvent): void => {
+      if (!matchesDragPointerMove(session, move)) {
+        return
+      }
+      if (move.buttons === 0) {
+        endDrag()
+        return
+      }
+      const distance = Math.hypot(move.clientX - clientX, move.clientY - clientY)
+      if (selecting && !holding && distance > TEXT_DRAG_THRESHOLD_PX) {
+        holdSelection()
+      }
+      if (holding && move.target instanceof Node && !chat.contains(move.target)) {
+        chat.setPointerCapture(move.pointerId)
+      }
+    }
+    chat.addEventListener('selectstart', startSelecting, listen)
+    window.addEventListener('pointermove', followDrag, listen)
+    page.addEventListener('selectionchange', keepSelectionEndInChat, listen)
+    window.addEventListener('pointerdown', endOwnDrag, listen)
+    window.addEventListener('pointerup', endOwnDrag, listen)
+    window.addEventListener('pointercancel', endOwnDrag, listen)
+    window.addEventListener('lostpointercapture', followDrag, listen)
+    window.addEventListener('blur', endDrag, { signal })
+    endActiveDrag.current = endDrag
+  }, [])
 }
 
 /** Everything a chat screen's root owns, identical for every chat: find, links, context menu,
@@ -146,8 +248,10 @@ export function useNativeChatSurface({
     },
     [keybindings, onSplit]
   )
+  const holdTextDrag = useTextDragHold()
   const rootProps = {
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      holdTextDrag(event)
       contextMenu.onPointerDownCapture(event)
       screenPointerDownCapture?.(event)
       rootInput.onPointerDownCapture(event)
