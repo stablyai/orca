@@ -60,8 +60,11 @@ export function openWslSetUpStopFence(
     await settleQueuedWslExits()
     return isWslDistroWitnessedRunning(distro)
   }
-  /** An unreadable list proves no stop, so the user's set-up goes on. */
-  const proveRunning = async (requestedAt: number): Promise<void> => {
+  /** An unreadable list proves no stop, so the user's set-up goes on, but without a second try. */
+  const proveRunning = async (requestedAt: number, secondTryOf?: Error): Promise<void> => {
+    if (secondTryOf) {
+      close()
+    }
     const since = closedAt
     if (since === null) {
       return
@@ -92,7 +95,10 @@ export function openWslSetUpStopFence(
     }
     assertNotStopped()
     if (diedAt !== checked) {
-      return proveRunning(requestedAt)
+      return proveRunning(requestedAt, secondTryOf)
+    }
+    if (secondTryOf && state === 'unverifiable') {
+      throw secondTryOf
     }
     if (state === 'running') {
       diedAt = null

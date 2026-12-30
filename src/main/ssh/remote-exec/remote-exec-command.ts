@@ -129,7 +129,7 @@ export async function execCommand(
       throw error
     }
     console.warn('[wsl] A read got no answer in a reused shell; asking in a process of its own')
-    return execCommandWithStdinFallback(conn, command, { ...options, ownProcess: true })
+    return execCommandWithStdinFallback(conn, command, { ...options, secondTryOf: error })
   }
 }
 

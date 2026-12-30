@@ -4,8 +4,8 @@ export type SshExecOptions = {
   compressCommand?: boolean
   /** execCommand-only: a long closed-stdin POSIX command rides stdin instead of the exec request. */
   commandOverStdin?: boolean
-  /** Run in a process of its own, never in a shell the transport reuses (WSL). */
-  ownProcess?: boolean
+  /** The hang of the first try in a reused shell: runs in its own process, if the host still runs. */
+  secondTryOf?: Error
   signal?: AbortSignal
 }
 
