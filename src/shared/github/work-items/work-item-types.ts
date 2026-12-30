@@ -89,6 +89,8 @@ export type GitHubWorkItem = {
   repoId: string
   /** Repo ids can repeat across hosts; stamp the producing host so actions cannot target a same-id twin. */
   repoHostId?: ExecutionHostId
+  /** The search was this item's number or link, so it stays first whatever its age. */
+  namedBySearch?: boolean
 }
 
 export type GitHubWorkItemDetails = {

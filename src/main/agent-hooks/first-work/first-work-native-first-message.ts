@@ -7,7 +7,7 @@ export type NativeFirstMessageLookup =
   /** A session hit the scan bound or cannot be read by this build: no earliest message can be
    *  certified, so name from changes. */
   | { kind: 'incomplete' }
-  /** A read failed or the scan was abandoned. */
+  /** Read failed, the scan was abandoned, or the feature's read capacity is full: retryable. */
   | { kind: 'unreadable' }
 
 export type NativeFirstMessageReads = {
@@ -22,27 +22,33 @@ type PhysicalRead = {
 }
 
 // Leases outlive a logical timeout until the physical read settles, so expiries cannot pile up reads.
-const physicalReads = new Map<string, PhysicalRead>()
+const manualReads = new Map<string, PhysicalRead>()
+const folderReads = new Map<string, PhysicalRead>()
 export const MAX_NATIVE_FIRST_MESSAGE_READS = 2
-const permits = new PrioritySemaphore(MAX_NATIVE_FIRST_MESSAGE_READS)
+const folderPermits = new PrioritySemaphore(MAX_NATIVE_FIRST_MESSAGE_READS)
 
-/** Joins a draining read for the same incarnation before applying feature-wide capacity. */
+/** Join a draining read for the same incarnation before applying the read limit. */
 export function leaseNativeFirstMessageRead(
   incarnation: string,
   wanted: () => boolean,
   read: (stillWanted: () => boolean) => Promise<NativeFirstMessageLookup>,
   signal: AbortSignal,
-  priority = 0
+  folderProject: boolean
 ): Promise<NativeFirstMessageLookup> {
+  const physicalReads = folderProject ? folderReads : manualReads
   const draining = physicalReads.get(incarnation)
   if (draining) {
     draining.wanters.add(wanted)
     return draining.promise
   }
+  // Preserve the manual retry limit without letting automatic folder reads consume it.
+  if (!folderProject && physicalReads.size >= MAX_NATIVE_FIRST_MESSAGE_READS) {
+    return Promise.resolve({ kind: 'unreadable' })
+  }
   const wanters = new Set([wanted])
   const stillWanted = () => [...wanters].some((isWanted) => isWanted())
-  const run = async (): Promise<NativeFirstMessageLookup> => {
-    const release = await permits.acquire(priority, signal)
+  const readFolder = async (): Promise<NativeFirstMessageLookup> => {
+    const release = await folderPermits.acquire(0, signal)
     try {
       return stillWanted() ? await read(stillWanted) : { kind: 'unreadable' }
     } finally {
@@ -51,7 +57,9 @@ export function leaseNativeFirstMessageRead(
   }
   const entry: PhysicalRead = {
     wanters,
-    promise: run().catch((): NativeFirstMessageLookup => ({ kind: 'unreadable' }))
+    promise: (folderProject ? readFolder() : read(stillWanted)).catch(
+      (): NativeFirstMessageLookup => ({ kind: 'unreadable' })
+    )
   }
   physicalReads.set(incarnation, entry)
   void entry.promise.finally(() => {

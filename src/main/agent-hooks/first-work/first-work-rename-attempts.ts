@@ -1,3 +1,5 @@
+import { threadPromptDigest } from '#shared/notifications/thread-snooze'
+import { isFolderWorkspaceInstanceId } from '#shared/worktree/id'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { movingFolderSources } from '../../persistence/loading-store/worktree-metadata/moving-folder-rename-source'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
@@ -34,8 +36,14 @@ export type FirstWorkAttemptResult = {
   finishedAt: number
 }
 
+/** A name already shown as the title whose branch rename has not landed yet. */
+export type FirstWorkShownName = { rawOutput: string; title: string }
+
 export type FirstWorkAttempt = {
   readonly attemptId: number
+  /** An earlier attempt's shown name: a retry reuses it so the branch matches the title. */
+  readonly shownName: FirstWorkShownName | undefined
+  rememberShownName: (name: FirstWorkShownName) => void
   readonly workspaceAgent: string | undefined
   /** False once the workspace was replaced, the lookup expired or a newer attempt superseded this one. */
   isCurrent: () => boolean
@@ -76,6 +84,7 @@ export class FirstWorkWorkspaceReplacedError extends Error {
 const inFlight = new Map<string, AttemptEntry>()
 const settled = new Map<string, string>()
 const workspaceAgents = new Map<string, { incarnation: string; agent: string }>()
+const shownNames = new Map<string, { incarnation: string; name: FirstWorkShownName }>()
 let lastAttemptId = 0
 export const FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT = 500
 
@@ -85,16 +94,27 @@ export type FolderPrompt = {
   observedAt: number
   workspaceAgent?: string
   checkHistory?: boolean
+  source?: FolderSource
 }
-const folderRetryPrompts = new BoundedMap<string, FolderPrompt>({ maxEntries: 32 })
+const folderRetryPrompts = new BoundedMap<string, FolderPrompt>({
+  maxEntries: 32,
+  onEvict({ source, prompt, observedAt }) {
+    if (source?.fromTerminal && source.observedAt === observedAt) {
+      folderFailures.set(source, {
+        ...folderFailures.get(source),
+        digest: threadPromptDigest(JSON.stringify(prompt))
+      })
+    }
+  }
+})
 
 type FolderSource = NonNullable<WorktreeMeta['folderRenameSource']>
 
-// Keep the retry limit even when other workspaces evict this one from the settled cache.
-let historyFailures = new WeakMap<FolderSource, number>()
+// Keep retry evidence for the lifetime of the marker, even after evicting the prompt itself.
+let folderFailures = new WeakMap<FolderSource, { count?: number; digest?: string }>()
 
 export function exhaustedFolderHistory(source: FolderSource): boolean {
-  return (historyFailures.get(source) ?? 0) >= FIRST_WORK_GENERATION_RETRY_DELAYS_MS.length
+  return (folderFailures.get(source)?.count ?? 0) >= FIRST_WORK_GENERATION_RETRY_DELAYS_MS.length
 }
 
 export function firstFolderTurn(row?: WorktreeMeta): FolderSource | undefined {
@@ -127,20 +147,26 @@ export function recordFirstFolderTurn(
     try {
       deps.setFolderRenameSource?.(worktreeId, first)
       movingFolderSources.delete(row)
-    } catch (error) {
+    } catch {
       movingFolderSources.set(row, first)
-      console.warn('[auto-branch-rename] could not save first turn:', error)
+      console.warn('[auto-branch-rename] could not save first turn')
       return { previous, blocked: 'interrupted' }
     }
   }
   return { previous }
 }
 
-export function retainFolderPrompt(incarnation: string, first: FolderPrompt): void {
-  folderRetryPrompts.set(incarnation, {
+export function retainFolderPrompt(incarnation: string, first: FolderPrompt): () => void {
+  const retained = {
     ...first,
     prompt: ownRetainedString(clampConversationNameFirstPrompt(first.prompt))
-  })
+  }
+  folderRetryPrompts.set(incarnation, retained)
+  return () => {
+    if (folderRetryPrompts.peek(incarnation) === retained) {
+      folderRetryPrompts.delete(incarnation)
+    }
+  }
 }
 
 export function rememberFolderRetryPrompt(
@@ -165,13 +191,15 @@ export function rememberFolderRetryPrompt(
     first.observedAt < current.observedAt ||
     (current.checkHistory && !first.checkHistory && first.observedAt === current.observedAt)
   ) {
-    retainFolderPrompt(incarnation, first)
+    const source = firstFolderTurn(deps.getFolderRenameMeta?.(worktreeId))
+    retainFolderPrompt(incarnation, { ...first, source })
   }
 }
 
 export function folderRetryPrompt(
   incarnation: string,
-  row: WorktreeMeta | undefined
+  row: WorktreeMeta | undefined,
+  terminalPrompt?: string
 ): FolderPrompt | undefined {
   const retained = folderRetryPrompts.get(incarnation)
   const first = firstFolderTurn(row)
@@ -179,15 +207,24 @@ export function folderRetryPrompt(
     folderRetryPrompts.delete(incarnation)
     return
   }
+  if (!retained && terminalPrompt && first?.fromTerminal) {
+    const digest = folderFailures.get(first)?.digest
+    const prompt = digest && clampConversationNameFirstPrompt(terminalPrompt)
+    if (prompt && digest === threadPromptDigest(JSON.stringify(prompt))) {
+      // Caching a successful retry would evict another failed prompt.
+      return { ...first, prompt, checkHistory: true }
+    }
+  }
   return retained
 }
 
 export function resetFirstWorkBranchRenameState(): void {
-  historyFailures = new WeakMap()
+  folderFailures = new WeakMap()
   folderRetryPrompts.clear()
   inFlight.clear()
   settled.clear()
   workspaceAgents.clear()
+  shownNames.clear()
   resetFirstWorkGenerationBackoff()
 }
 
@@ -228,6 +265,7 @@ function rememberSettled(worktreeId: string, incarnation: string, keepPrompt = f
   if (!keepPrompt) {
     folderRetryPrompts.delete(incarnation)
   }
+  shownNames.delete(worktreeId)
   // Bound long-lived deduplication at the cost of occasional re-probes.
   settled.delete(worktreeId)
   settled.set(worktreeId, incarnation)
@@ -257,6 +295,21 @@ function rememberWorkspaceAgent(worktreeId: string, incarnation: string, agent: 
   }
 }
 
+function rememberShownName(
+  worktreeId: string,
+  incarnation: string,
+  name: FirstWorkShownName
+): void {
+  shownNames.delete(worktreeId)
+  shownNames.set(worktreeId, { incarnation, name })
+  for (const oldest of shownNames.keys()) {
+    if (shownNames.size <= FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT) {
+      return
+    }
+    shownNames.delete(oldest)
+  }
+}
+
 /** Admits one attempt; a stale entry for another incarnation is superseded, never joined. */
 export function startFirstWorkAttempt(
   worktreeId: string,
@@ -273,8 +326,11 @@ export function startFirstWorkAttempt(
     lookupExpired: false,
     promise: Promise.resolve({ attemptId, outcome: { kind: 'failed' }, finishedAt: 0 })
   }
+  const shown = shownNames.get(worktreeId)
   const attempt: FirstWorkAttempt = {
     attemptId,
+    shownName: shown?.incarnation === incarnation ? shown.name : undefined,
+    rememberShownName: (name) => rememberShownName(worktreeId, incarnation, name),
     workspaceAgent,
     isCurrent: () =>
       inFlight.get(worktreeId) === entry && !entry.lookupExpired && incarnationCurrent(),
@@ -307,14 +363,19 @@ async function settleAttempt(
   try {
     verdict = await run()
   } catch (error) {
-    if (!(error instanceof FirstWorkWorkspaceReplacedError)) {
-      console.warn('[auto-branch-rename] rename attempt failed:', error)
+    const replaced = error instanceof FirstWorkWorkspaceReplacedError
+    if (!replaced) {
+      // Any exception text here may quote generation output; keep the log fixed.
+      console.warn('[auto-branch-rename] rename attempt failed')
     }
     verdict = {
-      outcome:
-        error instanceof FirstWorkWorkspaceReplacedError
-          ? { kind: 'ineligible', reason: 'unavailable' }
-          : { kind: 'deferred', reason: 'interrupted' },
+      generationFailed:
+        !replaced && !entry.lookupExpired && isFolderWorkspaceInstanceId(worktreeId)
+          ? true
+          : undefined,
+      outcome: replaced
+        ? { kind: 'ineligible', reason: 'unavailable' }
+        : { kind: 'deferred', reason: 'interrupted' },
       settles: false
     }
   }
@@ -332,13 +393,18 @@ async function settleAttempt(
         verdict.outcome.kind === 'deferred' &&
         verdict.outcome.reason === 'history-unreadable'
       ) {
-        historyFailures.set(source, (historyFailures.get(source) ?? 0) + 1)
+        const previous = folderFailures.get(source)
+        folderFailures.set(source, { ...previous, count: (previous?.count ?? 0) + 1 })
         if (exhaustedFolderHistory(source)) {
           clearFirstWorkGenerationFailures(worktreeId)
           rememberSettled(worktreeId, entry.incarnation, true)
         }
       }
-    } else if (verdict.noBranch && !isFirstWorkRenameSettled(worktreeId, entry.incarnation)) {
+    } else if (
+      // With the title already shown, a failed branch rename can wait instead of rescanning refs on every event.
+      (verdict.noBranch || shownNames.get(worktreeId)?.incarnation === entry.incarnation) &&
+      !isFirstWorkRenameSettled(worktreeId, entry.incarnation)
+    ) {
       // A Dismiss that landed mid-attempt already settled the incarnation; leave no pause behind.
       pauseFirstWorkAutomaticAttempts(worktreeId, entry.incarnation)
     }

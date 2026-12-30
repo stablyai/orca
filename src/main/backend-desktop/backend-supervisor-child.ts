@@ -268,7 +268,7 @@ export function spawnBackendChild(args: {
   child.stderr?.on('data', (chunk: Buffer) =>
     console.warn(`[backend] ${chunk.toString().slice(0, 16_384)}`)
   )
-  child.on('error', (error: unknown) => {
+  const onError = (error: unknown): void => {
     const code =
       error instanceof Error && 'code' in error && typeof error.code === 'string'
         ? error.code
@@ -276,9 +276,17 @@ export function spawnBackendChild(args: {
     recordUnexpectedAotStartupFailure(code ? `child_error_${code}` : 'child_error')
     failed(new Error(msg.startFailed))
     killAndWatch()
-  })
+  }
+  child.on('error', onError)
   child.once('exit', (code) => finalizeExit(code))
-  closeOwnerWatch = sendBackendBootstrap(child, port2, () => args.isCurrent(child), args.role)
+  closeOwnerWatch = sendBackendBootstrap(
+    child,
+    port2,
+    () => args.isCurrent(child),
+    args.role,
+    args.options?.readWindowRestore,
+    onError
+  )
   const stop = (deadlineMs: number): Promise<void> =>
     stopBackendUtilityChild({
       child,

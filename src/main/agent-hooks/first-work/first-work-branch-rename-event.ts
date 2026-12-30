@@ -3,7 +3,7 @@ import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename-deps'
 
 export type FirstWorkBranchRenameEvent = {
   paneKey: string
-  isRemoteHost?: boolean
+  connectionId?: string | null
   receivedAt?: number
   /** Untrusted agent echo; use only as a fallback. */
   worktreeId: string | undefined
@@ -28,7 +28,7 @@ export function dispatchFirstWorkRename(
   })
   return handler
     .then(({ maybeAutoRenameBranchOnFirstWork }) => maybeAutoRenameBranchOnFirstWork(event, deps))
-    .catch((error: unknown) => {
-      console.warn('[first-work-rename] could not handle first work:', error)
+    .catch(() => {
+      console.warn('[first-work-rename] could not handle first work')
     })
 }

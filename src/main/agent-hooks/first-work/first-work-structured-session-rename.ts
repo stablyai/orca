@@ -7,7 +7,7 @@ export function maybeAutoRenameWorkspaceOnFirstStructuredTurn(
   options: { replay: boolean },
   deps: FirstWorkBranchRenameDeps
 ): Promise<void> | undefined {
-  if (summary.status !== 'working') {
+  if (options.replay || summary.status !== 'working') {
     return
   }
   return dispatchFirstWorkRename(

@@ -73,17 +73,21 @@ const unreadable: FirstWorkContextResolution = {
 
 function canRetryFolderTurn(worktreeId: string, deps: FirstWorkBranchRenameDeps): boolean {
   const row = deps.getFolderRenameMeta?.(worktreeId)
-  const turn = firstFolderTurn(row)
+  if (!row?.pendingFirstAgentMessageRename) {
+    return false
+  }
   // A previous host could have exited before recording its first turn.
-  return turn
-    ? !turn.historyUnavailable
-    : row?.createdAt !== undefined && row.createdAt < Math.trunc(performance.timeOrigin)
+  return (
+    !!firstFolderTurn(row) ||
+    (row.createdAt !== undefined && row.createdAt < Math.trunc(performance.timeOrigin))
+  )
 }
 
-/** Manual Try again: skips the settled cache and backoff, joins a running attempt for the same incarnation. */
+/** Only a manual retry may wake a stopped distro or clear the automatic pause. */
 export async function retryFirstWorkRename(
   worktreeId: string,
-  deps: FirstWorkRetryDeps
+  deps: FirstWorkRetryDeps,
+  automatic?: { incarnation: string; terminalPrompt?: string }
 ): Promise<BranchAutoRenameRetryResult> {
   const now = () => Date.now()
   if (!deps.getSettings().autoRenameBranchFromWork) {
@@ -95,7 +99,11 @@ export async function retryFirstWorkRename(
   }
   const incarnation = deps.readIncarnation(worktreeId)
   const project = deps.getFolderProject?.(worktreeId)
-  if (!incarnation || (project && !canRetryFolderTurn(worktreeId, deps))) {
+  if (
+    !incarnation ||
+    (automatic && (!project || automatic.incarnation !== incarnation)) ||
+    (project && !canRetryFolderTurn(worktreeId, deps))
+  ) {
     return {
       attemptId: null,
       outcome: { kind: 'ineligible', reason: 'unavailable' },
@@ -110,92 +118,54 @@ export async function retryFirstWorkRename(
     }
   }
   // Before join or start, with no await in between: an admitted click is never held by the pause.
-  clearFirstWorkAutomaticPause(worktreeId)
+  if (!automatic) {
+    clearFirstWorkAutomaticPause(worktreeId)
+  }
   const running = runningFirstWorkAttempt(worktreeId, incarnation)
   if (running) {
     return running.promise
   }
-  // The click is a user act on the workspace's distro: its generation may start a stopped distro.
-  return runAsWslUserAct(retryWslDistros(worktreeId, deps), () =>
-    startFirstWorkRetry(worktreeId, incarnation, deps)
-  )
-}
-
-export function resumeFolderRename(
-  worktreeId: string,
-  incarnation: string,
-  deps: FirstWorkRetryDeps
-): Promise<BranchAutoRenameRetryResult> | undefined {
-  // The lazy import may have outlived this workspace or raced a manual retry.
-  if (
-    deps.readIncarnation(worktreeId) !== incarnation ||
-    !deps.getSettings().autoRenameBranchFromWork ||
-    !deps.isPendingFirstAgentMessageRename?.(worktreeId) ||
-    deps.getFolderRenameMeta?.(worktreeId)?.folderRenameSource?.historyUnavailable ||
-    runningFirstWorkAttempt(worktreeId, incarnation)
-  ) {
-    return
-  }
-  return startFirstWorkRetry(worktreeId, incarnation, deps)
-}
-
-function startFirstWorkRetry(
-  worktreeId: string,
-  incarnation: string,
-  deps: FirstWorkRetryDeps
-): Promise<BranchAutoRenameRetryResult> {
-  let recovered: FolderPrompt | undefined
-  const retained = folderRetryPrompt(incarnation, deps.getFolderRenameMeta?.(worktreeId))
+  const row = deps.getFolderRenameMeta?.(worktreeId)
+  const retained = folderRetryPrompt(incarnation, row, automatic?.terminalPrompt)
   const { previous: saved, blocked } = recordFirstFolderTurn(
     worktreeId,
     deps,
     retained && { observedAt: retained.observedAt, workspaceAgent: retained.workspaceAgent }
   )
   if (blocked) {
-    return Promise.resolve({
+    return {
       attemptId: null,
       outcome: { kind: 'deferred', reason: blocked },
-      finishedAt: Date.now()
-    })
+      finishedAt: now()
+    }
   }
   const workspaceAgent =
     retained?.workspaceAgent ??
     saved?.workspaceAgent ??
     lastFirstWorkAgent(worktreeId, incarnation) ??
     deps.getCreatedWithAgent(worktreeId)
-  return startFirstWorkAttempt(
-    worktreeId,
-    incarnation,
-    async (attempt) => {
-      const verdict = await runFirstWorkRename(
-        worktreeId,
-        lookupSource(worktreeId, incarnation, attempt, deps, retained, (first) => {
-          const current = firstFolderTurn(deps.getFolderRenameMeta?.(worktreeId))
-          const agent =
-            first.observedAt < Math.trunc(performance.timeOrigin) &&
-            (!current || first.observedAt < current.observedAt)
-              ? (deps.getCreatedWithAgent(worktreeId) ?? workspaceAgent)
-              : (current?.workspaceAgent ?? workspaceAgent)
-          const source = { observedAt: first.observedAt, workspaceAgent: agent }
-          const marker = recordFirstFolderTurn(worktreeId, deps, source, true)
-          // A terminal prompt may have arrived while this history lookup was running.
-          if (marker.previous && marker.previous.observedAt < first.observedAt) {
-            return false
-          }
-          recovered = { ...first, workspaceAgent: agent }
-          return !marker.blocked
-        }),
-        deps,
-        attempt
-      )
-      if (recovered && attempt.isCurrent()) {
-        rememberFolderRetryPrompt(worktreeId, incarnation, recovered, verdict.outcome, deps)
-      }
-      return verdict
-    },
-    deps,
-    workspaceAgent
-  ).promise
+  const start = () =>
+    startFirstWorkAttempt(
+      worktreeId,
+      incarnation,
+      async (attempt) => {
+        const retry: RetryLookup = { ...attempt, retained }
+        const verdict = await runFirstWorkRename(
+          worktreeId,
+          lookupSource(worktreeId, incarnation, retry, deps),
+          deps,
+          attempt
+        )
+        const { recovered } = retry
+        if (recovered && attempt.isCurrent()) {
+          rememberFolderRetryPrompt(worktreeId, incarnation, recovered, verdict.outcome, deps)
+        }
+        return verdict
+      },
+      deps,
+      workspaceAgent
+    ).promise
+  return automatic ? start() : runAsWslUserAct(retryWslDistros(worktreeId, deps), start)
 }
 
 /** The runtime's distro and a WSL-share path's, either of which the click's generation may start. */
@@ -210,17 +180,17 @@ function retryWslDistros(worktreeId: string, deps: FirstWorkRetryDeps): (string 
   return [runtime.kind === 'wsl' ? runtime.distro : null, path ? distroForPath(path) : null]
 }
 
+type RetryLookup = FirstWorkAttempt & { retained?: FolderPrompt; recovered?: FolderPrompt }
+
 function lookupSource(
   worktreeId: string,
   incarnation: string,
-  attempt: FirstWorkAttempt,
-  deps: FirstWorkRetryDeps,
-  retained: FolderPrompt | undefined,
-  onRecovered: (first: FolderPrompt) => boolean
+  attempt: RetryLookup,
+  deps: FirstWorkRetryDeps
 ): FirstWorkContextSource {
   return async () => {
     const controller = new AbortController()
-    const { signal } = controller
+    const { retained } = attempt
     const fallback = retained?.checkHistory ? undefined : retained
     const deadlineAt = Date.now() + FIRST_WORK_RETRY_LOOKUP_DEADLINE_MS
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -238,16 +208,7 @@ function lookupSource(
     })
     try {
       return await Promise.race([
-        lookupContext(
-          worktreeId,
-          incarnation,
-          attempt,
-          signal,
-          deadlineAt,
-          deps,
-          retained,
-          onRecovered
-        ),
+        lookupContext(worktreeId, incarnation, attempt, controller.signal, deadlineAt, deps),
         expired
       ])
     } finally {
@@ -259,13 +220,12 @@ function lookupSource(
 async function lookupContext(
   worktreeId: string,
   incarnation: string,
-  attempt: FirstWorkAttempt,
+  attempt: RetryLookup,
   signal: AbortSignal,
   deadlineAt: number,
-  deps: FirstWorkRetryDeps,
-  retained: FolderPrompt | undefined,
-  onRecovered: (first: FolderPrompt) => boolean
+  deps: FirstWorkRetryDeps
 ): Promise<FirstWorkContextResolution> {
+  let { retained } = attempt
   const folderInstance = isFolderWorkspaceInstanceId(worktreeId)
   const createdAt = deps.getWorkspaceCreatedAt(worktreeId)
   if (createdAt !== undefined) {
@@ -284,7 +244,7 @@ async function lookupContext(
         (stillWanted) =>
           readNativeFirstMessage(deps.nativeReads(worktreeId), createdAt, stillWanted),
         signal,
-        folderInstance ? 1 : 0
+        folderInstance
       )
     const started = folderInstance && firstFolderTurn(deps.getFolderRenameMeta?.(worktreeId))
     let native = await read(started ? started.observedAt : undefined)
@@ -313,15 +273,14 @@ async function lookupContext(
         native.submittedAt < retained.observedAt ||
         (retained.checkHistory && native.submittedAt === retained.observedAt))
     ) {
-      return onRecovered({ prompt: native.prompt, observedAt: native.submittedAt })
-        ? { kind: 'context', context: { firstPrompt: native.prompt } }
-        : unreadable
+      retained = { prompt: native.prompt, observedAt: native.submittedAt, checkHistory: true }
     }
   }
   if (retained) {
     if (
+      folderInstance &&
       retained.checkHistory &&
-      !onRecovered({ prompt: retained.prompt, observedAt: retained.observedAt })
+      !recoverPrompt(worktreeId, deps, attempt, retained)
     ) {
       return unreadable
     }
@@ -348,6 +307,26 @@ async function lookupContext(
     return { kind: 'outcome', outcome: { kind: 'nothing-yet' } }
   }
   return { kind: 'context', context: branchNameContextFromChanges(changes.changes) }
+}
+
+function recoverPrompt(
+  worktreeId: string,
+  deps: FirstWorkRetryDeps,
+  attempt: RetryLookup,
+  { observedAt, prompt }: FolderPrompt
+): boolean {
+  const current = firstFolderTurn(deps.getFolderRenameMeta?.(worktreeId))
+  // A terminal prompt may have arrived while this history lookup was running.
+  if (current && current.observedAt < observedAt) {
+    return false
+  }
+  const workspaceAgent =
+    observedAt < Math.trunc(performance.timeOrigin) && (!current || observedAt < current.observedAt)
+      ? (deps.getCreatedWithAgent(worktreeId) ?? attempt.workspaceAgent)
+      : (current?.workspaceAgent ?? attempt.workspaceAgent)
+  const source = { observedAt, workspaceAgent }
+  attempt.recovered = { ...source, prompt }
+  return !recordFirstFolderTurn(worktreeId, deps, source, true).blocked
 }
 
 /** Cheap guards only; no history is read until the click. */

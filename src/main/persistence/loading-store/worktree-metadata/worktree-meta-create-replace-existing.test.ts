@@ -59,3 +59,21 @@ it('keeps the row when lineage pruning rotates only the instance id', () => {
   expect(rotated.instanceId).toBe('pruned-instance')
   expect(withoutMintedFields(rotated)).toEqual(withoutMintedFields(staleRow))
 })
+
+it('keeps the first turn only while the same folder instance awaits a title', () => {
+  const pending = mergeWorktreeMetaForWrite(undefined, {
+    instanceId: 'original',
+    pendingFirstAgentMessageRename: true,
+    folderRenameSource: { observedAt: 12, fromTerminal: true }
+  })
+  const active = mergeWorktreeMetaForWrite(pending, { lastActivityAt: 30 })
+  expect(active.folderRenameSource).toEqual({ observedAt: 12, fromTerminal: true })
+
+  const renamed = mergeWorktreeMetaForWrite(active, {
+    displayName: 'Chosen title',
+    pendingFirstAgentMessageRename: false
+  })
+  const replacement = mergeWorktreeMetaForWrite(active, { instanceId: 'replacement' })
+  expect(renamed).not.toHaveProperty('folderRenameSource')
+  expect(replacement).not.toHaveProperty('folderRenameSource')
+})

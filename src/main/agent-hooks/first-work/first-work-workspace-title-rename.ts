@@ -1,4 +1,3 @@
-import type { Repo } from '#shared/repository/repo-types'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { humanizeBranchSlug } from '../../../shared/source-control/ai/naming/branch-name-from-work'
 import { prepareGenerationTarget } from './first-work-generation-target'
@@ -14,17 +13,17 @@ import type { FirstWorkAttempt, FirstWorkRenameVerdict } from './first-work-rena
 import {
   WORKSPACE_NAME_ENVIRONMENT_FAILED_HEADLINE,
   WORKSPACE_NAME_GENERATION_FAILED_HEADLINE
-} from '../../../shared/worktree/branch-auto-rename-failure-headlines'
+} from '#shared/worktree/branch-auto-rename-failure-headlines'
 
 export async function runFolderWorkspaceTitleAutoRename(
   worktreeId: string,
   source: FirstWorkContextSource,
   deps: FirstWorkBranchRenameDeps,
   attempt: FirstWorkAttempt,
-  verdicts: FirstWorkVerdictBuilders,
-  folderProject?: Repo
+  verdicts: FirstWorkVerdictBuilders
 ): Promise<FirstWorkRenameVerdict> {
   const { stop, defer, failed } = verdicts
+  const folderProject = deps.getFolderProject?.(worktreeId)
   const moving = () =>
     folderProject
       ? isWslMoveRepoBlocked(folderProject)
@@ -68,46 +67,17 @@ export async function runFolderWorkspaceTitleAutoRename(
     return interrupted
   }
   const turnBeforeRead = firstTurn()
-  const resolved = await resolveFirstWorkContext(source, attempt)
-  interrupted = interruption()
+  const folderContext = folderProject && (await resolveFirstWorkContext(source, attempt))
+  interrupted = folderProject && interruption()
   if (interrupted) {
     return interrupted
   }
-  if (resolved.kind === 'outcome') {
-    let { outcome } = resolved
+  if (folderContext?.kind === 'outcome') {
     const first = firstTurn()
-    if (folderProject && first !== turnBeforeRead) {
+    if (first !== turnBeforeRead) {
       return defer('history-unreadable', 'a new turn arrived during history lookup')
     }
-    try {
-      if (
-        folderProject &&
-        outcome.kind === 'ineligible' &&
-        outcome.reason === 'first-message-unavailable'
-      ) {
-        if (first && !first.historyUnavailable && attempt.isCurrent()) {
-          deps.setFolderRenameSource?.(worktreeId, { ...first, historyUnavailable: true })
-        }
-        return { outcome, settles: !!first }
-      }
-      if (
-        first &&
-        outcome.kind === 'deferred' &&
-        outcome.reason === 'history-unreadable' &&
-        !deps.getFolderRenameMeta?.(worktreeId)?.firstAgentMessageRenameError
-      ) {
-        deps.setRenameError(worktreeId, WORKSPACE_NAME_GENERATION_FAILED_HEADLINE)
-      }
-    } catch (error) {
-      console.warn('[auto-branch-rename] could not save history result:', error)
-      outcome = { kind: 'deferred', reason: 'history-unreadable' }
-    }
-    return {
-      outcome,
-      settles: false,
-      generationFailed: first ? true : undefined,
-      historySource: first
-    }
+    return folderHistoryVerdict(worktreeId, deps, attempt, first, folderContext.outcome)
   }
   const resolvedParams = resolveTextGenerationParams(
     deps.getSettings(),
@@ -119,6 +89,10 @@ export async function runFolderWorkspaceTitleAutoRename(
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)
     return failed(`no generation agent: ${resolvedParams.error}`, !folderProject || !!firstTurn())
+  }
+  const resolved = folderContext ?? (await resolveFirstWorkContext(source, attempt))
+  if (resolved.kind === 'outcome') {
+    return { outcome: resolved.outcome, settles: false }
   }
   const prepared = await prepareGenerationTarget(
     { worktreeId, cwd: folderPath },
@@ -144,11 +118,13 @@ export async function runFolderWorkspaceTitleAutoRename(
     resolved.context,
     resolvedParams.params,
     target,
-    () =>
-      attempt.isCurrent() &&
-      !moving() &&
-      !changed() &&
-      deps.getSettings().autoRenameBranchFromWork === true
+    folderProject
+      ? () =>
+          attempt.isCurrent() &&
+          !moving() &&
+          !changed() &&
+          deps.getSettings().autoRenameBranchFromWork === true
+      : undefined
   )
   interrupted = interruption()
   if (interrupted) {
@@ -159,13 +135,48 @@ export async function runFolderWorkspaceTitleAutoRename(
     const failure = folderProject
       ? { ...generated, error: WORKSPACE_NAME_GENERATION_FAILED_HEADLINE }
       : generated
-    return failedGenerationVerdict(worktreeId, failure, deps, verdicts)
+    return failedGenerationVerdict(worktreeId, failure, deps)
   }
 
   const newDisplayName = humanizeBranchSlug(generated.slug)
   deps.setDisplayName(worktreeId, newDisplayName)
   deps.setRenameError(worktreeId, null)
   deps.onRenamed(folderProject?.id ?? worktreeId)
-  console.info(`[auto-branch-rename] renamed folder workspace title -> "${newDisplayName}"`)
+  console.info('[auto-branch-rename] renamed folder workspace title')
   return { outcome: { kind: 'renamed' }, settles: true }
+}
+
+function folderHistoryVerdict(
+  worktreeId: string,
+  deps: FirstWorkBranchRenameDeps,
+  attempt: FirstWorkAttempt,
+  first: FirstWorkRenameVerdict['historySource'],
+  result: FirstWorkRenameVerdict['outcome']
+): FirstWorkRenameVerdict {
+  let outcome = result
+  try {
+    if (outcome.kind === 'ineligible' && outcome.reason === 'first-message-unavailable') {
+      if (first && attempt.isCurrent()) {
+        deps.setFolderRenameSource?.(worktreeId, undefined)
+      }
+      return { outcome, settles: !!first }
+    }
+    if (
+      first &&
+      outcome.kind === 'deferred' &&
+      outcome.reason === 'history-unreadable' &&
+      !deps.getFolderRenameMeta?.(worktreeId)?.firstAgentMessageRenameError
+    ) {
+      deps.setRenameError(worktreeId, WORKSPACE_NAME_GENERATION_FAILED_HEADLINE)
+    }
+  } catch {
+    console.warn('[auto-branch-rename] could not save history result')
+    outcome = { kind: 'deferred', reason: 'history-unreadable' }
+  }
+  return {
+    outcome,
+    settles: false,
+    generationFailed: first ? true : undefined,
+    historySource: first
+  }
 }

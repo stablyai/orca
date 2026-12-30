@@ -5,12 +5,9 @@ import {
   getRepoIdFromWorktreeId,
   isFolderWorkspaceInstanceId,
   repoCatalogCoversWorktree
-} from '../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  isRepoOnCatalogHost
-} from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import {
@@ -53,9 +50,7 @@ export function localFolderProject(store: GenerationStore, id: string) {
     return undefined
   }
   const repoId = getRepoIdFromWorktreeId(id)
-  const repo = store.getRepoForHost
-    ? store.getRepoForHost(repoId, LOCAL_EXECUTION_HOST_ID)
-    : store.getRepo?.(repoId)
+  const repo = store.getRepoForHost(repoId, LOCAL_EXECUTION_HOST_ID)
   return repo &&
     isFolderRepo(repo) &&
     isRepoOnCatalogHost(repo) &&

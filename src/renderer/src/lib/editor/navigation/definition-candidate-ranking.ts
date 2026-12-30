@@ -31,6 +31,9 @@ export function buildDeclarationPattern(name: string, family?: LanguageFamilyId)
   const modifiersAndType = `\\b(?:${MEMBER_MODIFIERS})\\s(?:[^:;=(){}\\n]{0,160}[^\\w$.])?`
   // Not `[ \t]*` before the name: ripgrep expands it, loses its literal prefilter and takes 15 s.
   const alternatives = [`${keyword}${ownerOrReceiver}(${name})(?::?$|:?[^\\w$:])`]
+  if (!family || family === 'rust') {
+    alternatives.push(`\\bmacro_rules!\\s*(${name})(?:$|[^\\w$])`)
+  }
   // In Python this shape is a call: `async with name(`.
   if (family !== 'python') {
     alternatives.push(
@@ -48,6 +51,17 @@ export function buildDeclarationPattern(name: string, family?: LanguageFamilyId)
     alternatives.push(`^\\w[^;=(){}\\n]{0,160}[^\\w$.](${name})\\s*\\([^;\\n]*$`)
   }
   return alternatives.join('|')
+}
+
+/** Returns the paths of files with a search snippet that matches a declaration pattern. */
+export async function findDeclaringFilePaths(
+  files: readonly SearchFileResult[],
+  pattern: string
+): Promise<string[]> {
+  const declaration = new RegExp(pattern)
+  return files
+    .filter((file) => file.matches.some((match) => declaration.test(match.lineContent)))
+    .map((file) => file.filePath)
 }
 
 /** Returns an anchored ripgrep exclude pattern for a worktree-relative path, or undefined if it contains glob metacharacters (filtered in JS instead for Windows/POSIX safety). */
