@@ -59,6 +59,8 @@ export async function botChatRests(
     pending?.kind !== 'pending-submissions' ||
     (turnId !== undefined && newest.turn?.turnId !== turnId) ||
     newest.turn?.state === 'running' ||
+    // Its own failure path tells the senders why.
+    newest.turn?.outcome === 'failure' ||
     pending.submissions.length > 0
   ) {
     return false

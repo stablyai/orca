@@ -30,7 +30,7 @@ import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
-import { settleReadHandoffsFrom, settleReadHandoffsTo } from './bot-handoff-settle'
+import { settleReadHandoffsFrom, settleReadHandoffsTo, whileSettling } from './bot-handoff-settle'
 
 export {
   botAnswerOf,
@@ -49,12 +49,21 @@ export async function settleBotRequestTurn(
   ended?: TurnEndedVerdict
 ): Promise<void> {
   if (ended?.outcome !== 'failure') {
-    await settleBotRequests(runtime, sessionId, turnId, { why: 'ended', ended })
+    await whileSettling(sessionId, () =>
+      settleBotRequests(runtime, sessionId, turnId, { why: 'ended', ended })
+    )
   }
 }
 
 /** A bot's request failed: the sender hears why, in the words its chat and worker escalations show. */
-export async function settleBotRequestFailure(
+export function settleBotRequestFailure(
+  runtime: OrcaRuntimeService,
+  failure: StructuredAgentSessionRequestFailure
+): Promise<void> {
+  return whileSettling(failure.sessionId, () => settleFailure(runtime, failure))
+}
+
+async function settleFailure(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure
 ): Promise<void> {

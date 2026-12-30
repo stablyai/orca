@@ -239,23 +239,27 @@ describe('orca bot chats close', () => {
           .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
           .run(dispatch.id)
     }
-    const turn = (turnId: string, state: 'running' | 'completed') =>
+    const turn = (
+      turnId: string,
+      state: 'running' | 'completed',
+      outcome: 'success' | 'failure' = 'success'
+    ) =>
       r
         .journal()
         .appendItem(
           { provider: 'codex', threadId: 'thread', turnId, ordinal: 0 },
           state === 'running'
             ? { kind: 'turn', turnId, state }
-            : { kind: 'turn', turnId, state, outcome: 'success' },
+            : { kind: 'turn', turnId, state, outcome },
           {
             fence: r.store.requireWritableRecord(TASK_CHAT).lease.runtimeFence,
             turnScope: AGENT_JOURNAL_THREAD_SCOPE
           }
         )
-    const outcome = (id: string) => d.botRequestOutcomes.getBotRequestOutcome(id)
+    const outcomeOf = (id: string) => d.botRequestOutcomes.getBotRequestOutcome(id)
     const mailTo = (id: OrcaSessionId) =>
       d.inbox.getAllMessagesForHandle(formatOrcaSessionAddress(id)).map(({ subject }) => subject)
-    return { ...rigged, handoff, startWorker, turn, outcome, mailTo }
+    return { ...rigged, handoff, startWorker, turn, outcome: outcomeOf, mailTo }
   }
 
   it('leaves every chat that is still needed open, and says why', async () => {
@@ -323,10 +327,20 @@ describe('orca bot chats close', () => {
     finishAnother()
     await turn('turn-2', 'running')
     expect(await close([SENDER])).toEqual(kept)
+    const idle = () =>
+      eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    // A failed turn's own path still has to tell the sender why.
+    await turn('turn-2', 'completed', 'failure')
+    await idle()
+    expect(await close([SENDER])).toEqual(kept)
+    await turn('turn-3', 'completed')
+    await idle()
+    const holds = vi.spyOn(r.host.deps.recoveryCapsule!, 'holds')
+    holds.mockImplementation(async (id) => id === TASK_CHAT)
+    expect(await close([SENDER])).toEqual(kept)
+    holds.mockRestore()
     expect(outcome(passedOn)).toBeNull()
 
-    await turn('turn-2', 'completed')
-    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
     expect(await close([SENDER])).toEqual(['closed'])
     expect(mailTo(SENDER)).toEqual(['asked'])
     // A late answer still counts.

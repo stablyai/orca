@@ -21,6 +21,24 @@ import { botChatRests } from './bot-handoff-end'
 import { botRequestRecord } from './bot-request-record'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 
+/** Chats whose own turn end or failure is being settled: it may still mail the sender, so only it
+ *  ends what that turn carried. */
+const settling = new Map<string, number>()
+
+export async function whileSettling(sessionId: string, settle: () => Promise<void>): Promise<void> {
+  settling.set(sessionId, (settling.get(sessionId) ?? 0) + 1)
+  try {
+    await settle()
+  } finally {
+    const left = (settling.get(sessionId) ?? 1) - 1
+    if (left > 0) {
+      settling.set(sessionId, left)
+    } else {
+      settling.delete(sessionId)
+    }
+  }
+}
+
 /** The first request of the chain this one was passed on for; null when it began its own. */
 function chainTop(db: OrchestrationDb, messageId: string): string | null {
   let top: string | null = null
@@ -56,7 +74,11 @@ function endHandoffs(
     return
   }
   for (const parentId of messageIds) {
+    const message = db.inbox.getMessageById(parentId)
     if (
+      // A new Home Chat may have taken it over meanwhile.
+      message &&
+      recipientChat(db, message.to_handle) === sessionId &&
       !chainWaits(db, parentId) &&
       !db.botRequestOutcomes.hasOpenChildBotRequest({ fromBotId: botId, fromHandles, parentId })
     ) {
@@ -111,13 +133,14 @@ function recipientChat(db: OrchestrationDb, toHandle: string): string | null {
   return live?.kind === 'here' ? live.sessionId : null
 }
 
-/** The chat works, waits for its person, or goes on once its usage limit resets. */
+/** The chat works, waits for its person, or goes on after a restart or its usage limit. */
 async function isHeld(host: StructuredAgentSessionHost, sessionId: string): Promise<boolean> {
   const status = host.readStatusSummary(sessionId)
   return (
     status?.status === 'working' ||
     status?.status === 'attention' ||
     Boolean(status?.awaitsAnswer) ||
+    Boolean(await host.deps.recoveryCapsule?.holds(sessionId)) ||
     (await host.readUsageLimitContinue(sessionId))?.state === 'scheduled'
   )
 }
@@ -159,7 +182,13 @@ export async function settleReadHandoffsFrom(
         ? await host.journalReads(chat)
         : journalSqlReads(host.deps.journalDatabase.readers, chat)
       const ownMailIds = new Set(messageIds)
-      if (await botChatRests(db, { sessionId: chat, reads, ownMailIds, inheritsRuns: true })) {
+      const rests = await botChatRests(db, {
+        sessionId: chat,
+        reads,
+        ownMailIds,
+        inheritsRuns: true
+      })
+      if (rests && !settling.has(chat)) {
         endHandoffs(db, botId, chat, messageIds)
       }
     } catch (error) {
