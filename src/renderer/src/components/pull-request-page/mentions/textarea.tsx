@@ -1,6 +1,7 @@
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { replaceTextareaText } from '@/lib/text-input/replace-textarea-text'
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useCallback, useId, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
@@ -67,7 +68,12 @@ export function MentionTextarea({
         return
       }
       const next = insertMentionLogin(value, caret, query, option.login, mentionOptions)
-      onValueChange(next.value)
+      // Letters the login starts with stay as typed, so Undo leaves the caret after them.
+      const start = option.login.startsWith(query.query) ? caret : query.atIndex
+      const end = next.caret + value.length - next.value.length
+      if (!textarea || !replaceTextareaText(textarea, next.value, start, end)) {
+        onValueChange(next.value)
+      }
       setMentionQuery(null)
       requestAnimationFrame(() => {
         textarea?.focus()
