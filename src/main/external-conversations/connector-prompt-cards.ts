@@ -10,15 +10,18 @@ export type PromptCardRetirement =
   | { kind: 'answered_here' }
   | { kind: 'closed' }
 
+/** The choice and where it was made, apart as on a Lark card, so neither reads as part of the other. */
+export const answerLine = (where: string, label?: string): string =>
+  label ? `✓ ${label} · ${where}` : `✓ ${where}`
+
 /** What a card says once nothing on it can be pressed any more. */
-export function promptCardEnd(why: PromptCardRetirement, isApproval: boolean): string {
+export function promptCardEnd(why: PromptCardRetirement): string {
   if (why.kind === 'closed') {
     return 'This prompt is no longer pending.'
   }
-  const { answeredWith } = why.kind === 'answered' ? why : {}
-  return answeredWith
-    ? `✓ ${isApproval ? '' : 'Selected: '}${answeredWith} in Orca`
-    : `✓ Answered ${why.kind === 'answered' ? 'in Orca' : 'here'}`
+  return why.kind === 'answered'
+    ? answerLine('Answered in Orca', why.answeredWith)
+    : answerLine('Answered here')
 }
 
 /** What a card says once `person` pressed `label`. */

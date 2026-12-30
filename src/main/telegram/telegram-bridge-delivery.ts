@@ -4,6 +4,7 @@ import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/n
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
 import {
   promptCardPressed,
   type ConnectorPromptCards
@@ -22,6 +23,7 @@ import {
   cutTelegramPrompt,
   promptWithStatus,
   retireTelegramPrompts,
+  telegramItemCardRef,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 import type { TelegramBotApiClient } from './telegram-bot-api'
@@ -40,6 +42,7 @@ export { telegramReplyAccount } from './telegram-addressing'
 export {
   buildStopKeyboard,
   handleTelegramPromptSeamEvent,
+  putTelegramItemCard,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 
@@ -69,6 +72,20 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
     )
   }
   return chain
+}
+
+const answerItemCard = async (cb: TelegramRoutedCallback): Promise<boolean | undefined> => {
+  const { message } = cb.query
+  return localItemCards()?.answer({
+    key: cb.token,
+    index: cb.optionIndex ?? -1,
+    ref: message ? telegramItemCardRef(message.chat.id, message.message_id) : '',
+    account: telegramReplyAccount(cb.botRef.telegramBotId),
+    botId: cb.bot.id,
+    userId: cb.senderId,
+    name: cb.senderName,
+    role: cb.role === 'owner' ? 'owner' : 'member'
+  })
 }
 
 export async function resolveTelegramCallback(params: {
@@ -114,6 +131,10 @@ export async function resolveTelegramCallback(params: {
   }
   if (!allowed) {
     await answer(refusedText('answer'), true)
+    return
+  }
+  if (parseBotItemCardKey(cb.token)) {
+    await answer((await answerItemCard(cb)) ? undefined : 'This prompt is no longer pending.')
     return
   }
   const pending = prompts.find(cb.token)
