@@ -1,5 +1,4 @@
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
-import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
@@ -21,7 +20,8 @@ import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams,
-  type BackendBootstrap
+  type BackendBootstrap,
+  type BackendDocumentBinding
 } from '#shared/backend/backend-service-contract'
 import {
   BACKEND_BROWSER_HOST,
@@ -127,8 +127,12 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const callHost = (params: BackendRuntimeCoreIpcHostParams) =>
-    control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal)
+  const callHost = (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) =>
+    control.call(
+      BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+      params,
+      signal ? AbortSignal.any([signal, abortSignal]) : abortSignal
+    )
   const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
     await callHost(params).catch(() => {})
   }

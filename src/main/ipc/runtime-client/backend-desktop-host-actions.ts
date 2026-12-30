@@ -310,6 +310,21 @@ export async function handleDesktopHostAction(
     try {
       const { publishClipboardText } =
         await import('../../window/clipboard/clipboard-text-publisher')
+      const expected = parsed.expectedChangeCount
+      if (expected !== undefined) {
+        const { readHostChangeCount } = await import('../../emulator/simulator-host-clipboard')
+        let result: number | null | false = false
+        await publishClipboardText(
+          parsed.text,
+          'ordinary',
+          async () =>
+            !signal?.aborted && (await readHostChangeCount()) === expected && !signal?.aborted,
+          async () => {
+            result = await readHostChangeCount()
+          }
+        )
+        return result
+      }
       await publishClipboardText(parsed.text, 'ordinary', () => !signal?.aborted)
       return !signal?.aborted
     } catch {

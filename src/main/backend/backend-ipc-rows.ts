@@ -55,7 +55,7 @@ export type RegisterBackendIpcRowsOptions = {
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => Promise<void>
-  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  callHost: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
   applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void

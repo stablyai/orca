@@ -19,7 +19,7 @@ export function registerBackendEmulatorHandlers({
   registrar: IpcHandleRegistrar
   runtime: OrcaRuntimeService
   store: Store
-  callHost(params: BackendRuntimeCoreIpcHostParams): Promise<unknown>
+  callHost(params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal): Promise<unknown>
 }): () => void {
   const isWindow = (sender: Electron.WebContents) => resolveBackendSenderWindow(sender) !== null
   registerEmulatorHandlerGroup(
@@ -38,9 +38,13 @@ export function registerBackendEmulatorHandlers({
   })
   setSimulatorHostClipboard({
     enabled: () => store.getSettings().mobileEmulatorIosClipboardSync === true,
-    async write(text, shouldWrite, afterWrite) {
-      if ((await shouldWrite()) && (await write(text))) {
-        await afterWrite()
+    async write(text, _shouldWrite, afterWrite, { expectedChangeCount, signal }) {
+      const count = await callHost(
+        { op: 'deviceClipboard', text, expectedChangeCount },
+        signal
+      ).catch(() => false)
+      if (!signal.aborted && (typeof count === 'number' || count === null)) {
+        await afterWrite(count)
       }
     }
   })
