@@ -17,7 +17,13 @@ export function larkConnectionNow(deps: Connections, { appId, installationId }: 
 }
 
 /** Null once the sender may no longer ask, or their app was disconnected. */
-export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): SenderRole | null {
+export function larkRoleNow(
+  deps: Connections,
+  routed: Pick<
+    LarkRoutedMessage,
+    'app' | 'bot' | 'event' | 'isGroup' | 'mentionedBot' | 'quotedBot'
+  >
+): SenderRole | null {
   const now = larkConnectionNow(deps, routed.app)
   if (!now || now.bot.id !== routed.bot.id) {
     return null
@@ -36,7 +42,7 @@ export function larkRoleNow(deps: Connections, routed: LarkRoutedMessage): Sende
   const groupMayAsk =
     person &&
     routed.isGroup &&
-    routed.mentionedBot &&
+    (routed.mentionedBot || routed.quotedBot) &&
     localGroupAllowed(bot, 'lark', app.appId, chatId)
   return role ?? (groupMayAsk ? 'member' : null)
 }

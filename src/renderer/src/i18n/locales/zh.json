@@ -1855,6 +1855,8 @@
     "automaticUpdates": {
       "title": "更新方式",
       "description": "在后台检查更新、自动安装符合条件的更新，或关闭更新。",
+      "serverTitle": "自动更新 {{host}}",
+      "serverDescription": "Orca 会在该设备上安装新版本，并仅在没有任务运行时重启。",
       "saveFailed": "无法保存自动更新设置",
       "modeOff": "关闭",
       "modeNotify": "检查",
@@ -26988,11 +26990,8 @@
       "retry": "重试",
       "done": "完成",
       "title": "导入浏览数据",
-      "subtitle": "选择要导入内置浏览器的数据",
-      "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
       "detectingBrowsers": "正在查找已安装的浏览器…",
-      "fromFile": "Cookie 文件…",
       "cancel": "取消",
       "importing": "正在导入…",
       "submit": "导入",
@@ -27030,8 +27029,6 @@
         "writeRejected_other": "无法将 {{count}} 个 Cookie 写入会话。"
       },
       "actionShort": "导入",
-      "completeSubtitle": "{{browser}} 导入摘要",
-      "completeSubtitleGeneric": "请查看下方的导入结果",
       "status": {
         "success": "已导入",
         "warning": "已导入，有警告",
@@ -27433,6 +27430,8 @@
         "orcadUnanswered": "发行版中的 Orca 服务器未响应",
         "restartGaveUp_other": "尝试 {{count}} 次后仍无法重启 {{distro}} 中的 Orca 服务器",
         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求时，Orca 才会再次启动它。",
+        "removeCommandFailed": "Orca 无法确认其在 {{distro}} 中的服务器已停止。",
+        "removeCommandUnanswered": "{{distro}} 在 Orca 停止其服务器期间未及时响应。",
         "serviceUnconfirmed": "WSL 服务未确认该发行版是否正在运行",
         "peerCheckFailed": "Orca 无法向 WSL 主机询问此电脑上的另一个 Orca 是否仍在使用该主机：{{detail}}",
         "removalUnrecorded": "Orca 无法记录此次移除后仍在运行的内容：{{detail}}",
@@ -29240,6 +29239,8 @@
       "count": "{{count}} 个正在运行的终端"
     },
     "restartedInputNotSent": "终端在你输入时重新启动，部分输入可能未送达，请先查看新的 shell，再重新输入",
+    "typedTextMayBeLost": "部分输入的文本可能未送达终端。",
+    "orcaReconnecting": "正在重新连接…",
     "typingBeforeStartNotSent": "终端启动期间输入的部分按键未发送",
     "stalledDaemonBanner": {
       "body": "此电脑上的后台工作已停滞，输入和新终端可能无法工作，重启终端服务会结束其正在运行的终端和命令",
@@ -35986,7 +35987,7 @@
         "removeTitle": "要从 {{place}} 移除 {{name}} 吗？",
         "removeNote": "移除后会停止来自 {{service}} 的新任务，并清除 {{host}} 上的凭据。这不会删除 {{service}} 中的应用。",
         "removeConfirm": "移除",
-        "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code> 以开启讨论串。在同一讨论串中回复即可继续对话。",
+        "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>。回复其消息即可继续对话。",
         "howToAskMentionOnly": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>（每次跟进需再次 @ 提及）。",
         "adminLinkCopied": "管理员审批链接已复制到剪贴板",
         "adminLinkCopyFailed": "无法复制管理员审批链接",
@@ -36235,8 +36236,8 @@
         "failedNext": "没有丢失任何内容。重试即可从该处继续。如果一直失败，请断开连接并重新设置 {{name}}。"
       },
       "prepare": {
-        "seen": "其他人在 Teams 中看到的就是这样。",
-        "check": "请先检查名称和图片。以后更改需要再次联系 Teams 管理员。"
+        "seen": "在 Teams 中，其他人看到的是这个名称，而不是这张图片。",
+        "check": "请先检查名称。以后更改需要再次联系 Teams 管理员。"
       },
       "done": {
         "title": "{{name}} 已加入 Teams",
@@ -36335,16 +36336,16 @@
       "itsMe": {
         "title": "连接你的 Microsoft 账户",
         "why": "让你的 bot 在 Teams 中认出你",
-        "which": "请使用你在按下“It’s me”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
-        "again": "每个“It’s me”只能用一次，十分钟内有效。请在 Teams 中再按一次。",
+        "which": "请使用你在按下“Link Orca account”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
+        "again": "每个“Link Orca account”按钮只能用一次，十分钟内有效。请在 Teams 中再按一次。",
         "goBack": "回到 Teams，再问一次。",
         "done": "你的 Microsoft 账户已连接"
       },
       "update": {
         "button": "在 Teams 中更新",
-        "old": "Teams 仍显示 {{name}} 的旧名称或旧图片。",
+        "old": "Teams 仍显示 {{name}} 的旧名称。",
         "title": "在 Teams 中更新 {{name}}",
-        "how": "Teams 仍显示旧名称和旧图片。你的 Teams 管理员可用此文件更新它们。",
+        "how": "Teams 仍显示旧名称。你的 Teams 管理员可用此文件更新它。",
         "message": "请在 Teams 管理中心更新助手 {{name}}：在“管理应用”中打开它，选择“上传文件”，然后选取附件中的文件。",
         "addAgain": "更新后，请将 {{name}} 从每个团队中移除，再重新添加。否则它可能看不到讨论串中较早的消息。"
       },

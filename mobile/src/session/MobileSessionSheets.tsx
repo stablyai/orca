@@ -80,7 +80,8 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
     showQuickCommands,
     setShowQuickCommands,
     showTerminalLayout,
-    setShowTerminalLayout
+    setShowTerminalLayout,
+    headerMoreActionsTarget
   } = controller.sheets
   const { discardMarkdownTarget, setDiscardMarkdownTarget } = controller.documents
   const {
@@ -131,7 +132,11 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         clientId={controller.connection.clientId}
         setVisible={setShowQuickCommands}
         available={
-          controller.connection.connState === 'connected' && quickCommandsSupported === true
+          controller.connection.presentedConnState === 'connected' &&
+          quickCommandsSupported === true
+        }
+        menuOpen={
+          headerMoreActionsTarget !== null && !isFolderWorkspaceRoute && !isFloatingWorkspaceRoute
         }
         client={client}
         repoId={

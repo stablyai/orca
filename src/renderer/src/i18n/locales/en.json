@@ -210,6 +210,8 @@
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
         "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
+        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
+        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
@@ -995,11 +997,8 @@
       "retry": "Retry",
       "done": "Done",
       "title": "Import browsing data",
-      "subtitle": "Choose data to bring over to the built-in browser",
-      "fromLabel": "From",
       "noBrowsers": "No supported browsers found on this device.",
       "detectingBrowsers": "Looking for installed browsers…",
-      "fromFile": "Cookie file…",
       "cancel": "Cancel",
       "importing": "Importing…",
       "submit": "Import",
@@ -1037,8 +1036,6 @@
         "writeRejected_other": "{{count}} cookies couldn't be written to the session."
       },
       "actionShort": "Import",
-      "completeSubtitle": "Summary for {{browser}}",
-      "completeSubtitleGeneric": "Review the import results below",
       "cookiesHost": "Imports into {{host}}",
       "status": {
         "success": "Imported",
@@ -3150,6 +3147,8 @@
       }
     },
     "automaticUpdates": {
+      "serverTitle": "Update {{host}} automatically",
+      "serverDescription": "Orca installs new versions there and restarts only when nothing is running on it.",
       "saveFailed": "Could not save automatic updates.",
       "title": "Update behavior",
       "description": "Check for updates in the background, install eligible updates automatically or turn updates off.",
@@ -28814,6 +28813,8 @@
       "count": "{{count}} running terminals"
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
+    "typedTextMayBeLost": "Some typed text may not have reached the terminal.",
+    "orcaReconnecting": "Reconnecting…",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
     "attentionDeprecated": {
       "badge": "Experimental"
@@ -36081,7 +36082,7 @@
         "removeTitle": "Remove {{name}} from {{place}}?",
         "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
         "removeConfirm": "Remove",
-        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
+        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Reply to its messages to continue.",
         "howToAskMentionOnly": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).",
         "adminLinkCopied": "Admin approval link copied to clipboard",
         "adminLinkCopyFailed": "Could not copy admin approval link",
@@ -36297,8 +36298,8 @@
         "failedNext": "Nothing is lost. Try again to go on from there. If it keeps failing, disconnect and set {{name}} up again."
       },
       "prepare": {
-        "seen": "This is how people see it in Teams.",
-        "check": "Check the name and picture first. Changing them later needs your Teams admin again."
+        "seen": "In Teams, people see this name, not this picture.",
+        "check": "Check the name first. Changing it later needs your Teams admin again."
       },
       "done": {
         "title": "{{name}} is in Teams",
@@ -36396,9 +36397,9 @@
       },
       "update": {
         "button": "Update in Teams",
-        "old": "Teams still shows {{name}}’s old name or picture.",
+        "old": "Teams still shows {{name}}’s old name.",
         "title": "Update {{name}} in Teams",
-        "how": "Teams still shows the old name and picture. Your Teams admin updates them with this file.",
+        "how": "Teams still shows the old name. Your Teams admin updates it with this file.",
         "message": "Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.",
         "addAgain": "After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads."
       },
@@ -36407,8 +36408,8 @@
         "unnamed": "{{name}} can’t read earlier messages in a team. A team owner can fix it: remove {{name}} from the team and add it again."
       },
       "itsMe": {
-        "which": "Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.",
-        "again": "Each It’s me works once and for ten minutes. Press it again in Teams.",
+        "which": "Sign in with the account you use in Teams at the company where you pressed Link Orca account. It will be linked to your Orca account.",
+        "again": "Each Link Orca account button works once and for ten minutes. Press it again in Teams.",
         "goBack": "Go back to Teams and ask again.",
         "done": "Your Microsoft account is connected",
         "why": "so your bots know you in Teams",

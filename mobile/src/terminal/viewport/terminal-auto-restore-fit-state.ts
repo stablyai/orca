@@ -13,7 +13,11 @@ export async function readTerminalAutoRestoreFitMs(
   const reply = terminalAutoRestoreFitRead.interpret(
     await terminalAutoRestoreFitRead.request(client)
   )
-  return reply?.ms ?? null
+  // Null is a choice of its own (never), so no usable answer has to throw.
+  if (!reply) {
+    throw new Error('the computer did not say')
+  }
+  return reply.ms
 }
 
 export async function saveTerminalAutoRestoreFitMs(
@@ -23,13 +27,20 @@ export async function saveTerminalAutoRestoreFitMs(
   const reply = terminalAutoRestoreFitSave.interpret(
     await terminalAutoRestoreFitSave.request(client, { ms })
   )
-  return reply ? reply.ms : readTerminalAutoRestoreFitMs(client)
+  if (reply) {
+    return reply.ms
+  }
+  const current = await readTerminalAutoRestoreFitMs(client)
+  if (current !== ms) {
+    throw new Error('the computer refused the choice')
+  }
+  return current
 }
 
 export function setTerminalAutoRestoreFitMsForHost(
   current: TerminalAutoRestoreFitByHost,
   hostId: string,
-  value: number | null
+  value: number | null | undefined
 ): TerminalAutoRestoreFitByHost {
   if (current[hostId] === value) {
     return current

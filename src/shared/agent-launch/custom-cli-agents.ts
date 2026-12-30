@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTuiAgent } from './catalog/tui-agent-config'
 import {
+  isPosixStartupShell,
   quoteStartupArg,
   resolveStartupShell,
   type AgentStartupShell
@@ -212,6 +213,13 @@ type CustomCliStartupPlan = {
   submitPastedPrompt: boolean
 }
 
+/** A leading `~/` stays outside the quotes, where the shell that runs the line reads it as home. */
+function quoteConfiguredToken(token: string, shell: AgentStartupShell): string {
+  return isPosixStartupShell(shell) && token.startsWith('~/')
+    ? `~/${quoteStartupArg(token.slice(2), shell)}`
+    : quoteStartupArg(token, shell)
+}
+
 export function buildCustomCliStartupPlan(
   config: CustomCliAgentConfig,
   options: {
@@ -227,16 +235,16 @@ export function buildCustomCliStartupPlan(
   const hasPrompt = trimmedPrompt.length > 0
   const mode: CustomCliPromptInjectionMode = config.promptInjectionMode ?? 'stdin-after-start'
   const delivery = options.promptDelivery ?? 'auto-submit'
-  const argvTokens: string[] = [config.command, ...config.args, ...(options.extraArgs ?? [])]
+  const promptArgs: string[] = []
   let pasteDraftAfterLaunch: string | null = null
   let submitPastedPrompt = false
 
   const inlinePromptSupported = !(shell === 'cmd' && /[\r\n]/.test(trimmedPrompt))
   if (hasPrompt) {
     if (mode === 'argv' && delivery !== 'draft' && inlinePromptSupported) {
-      argvTokens.push(trimmedPrompt)
+      promptArgs.push(trimmedPrompt)
     } else if (mode === 'flag-prompt' && delivery !== 'draft' && inlinePromptSupported) {
-      argvTokens.push(config.promptFlag?.trim() || '-p', trimmedPrompt)
+      promptArgs.push(config.promptFlag?.trim() || '-p', trimmedPrompt)
     } else {
       pasteDraftAfterLaunch = trimmedPrompt
       submitPastedPrompt =
@@ -244,22 +252,25 @@ export function buildCustomCliStartupPlan(
     }
   }
 
-  const rawCommand = argvTokens[0] ?? ''
+  const rawCommand = config.command
   const commandHead = SAFE_UNQUOTED_CMD_RE[shell].test(rawCommand)
     ? rawCommand
     : shell === 'powershell'
       ? `& ${quoteStartupArg(rawCommand, shell)}`
-      : quoteStartupArg(rawCommand, shell)
-  const quotedArgs = argvTokens.slice(1).map((token) => quoteStartupArg(token, shell))
+      : quoteConfiguredToken(rawCommand, shell)
+  const quotedArgs = [
+    ...[...config.args, ...(options.extraArgs ?? [])].map((arg) =>
+      quoteConfiguredToken(arg, shell)
+    ),
+    ...promptArgs.map((arg) => quoteStartupArg(arg, shell))
+  ]
   const launchCommand = [commandHead, ...quotedArgs].join(' ')
   const expectedProcess = customCliExpectedProcess(config)
   const effectiveEnv: Record<string, string> = {
     ...config.env,
-    ...(config.hookPreset && config.hookPreset !== 'none'
-      ? { ORCA_CUSTOM_CLI_AGENT_ID: config.id }
-      : {})
+    // The host that starts the terminal reads this agent's settings by it.
+    ORCA_CUSTOM_CLI_AGENT_ID: config.id
   }
-  const hasEnv = Object.keys(effectiveEnv).length > 0
   const launchConfig = buildSleepingAgentLaunchConfig({
     agentCommand: config.command,
     agentArgs: quotedArgs.join(' '),
@@ -270,7 +281,7 @@ export function buildCustomCliStartupPlan(
     agent: config.id,
     launchCommand,
     expectedProcess,
-    ...(hasEnv ? { env: effectiveEnv } : {}),
+    env: effectiveEnv,
     launchConfig,
     pasteDraftAfterLaunch,
     submitPastedPrompt

@@ -195,6 +195,8 @@
         "orcadUnanswered": "發行版中的 Orca 伺服器未回應。",
         "restartGaveUp_other": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求時，Orca 才會再次啟動它。",
+        "removeCommandFailed": "Orca 無法確認其在 {{distro}} 中的伺服器已停止。",
+        "removeCommandUnanswered": "{{distro}} 在 Orca 停止其伺服器期間未及時回應。",
         "serviceUnconfirmed": "WSL 服務未確認此發行版是否正在執行。",
         "peerCheckFailed": "Orca 無法向 WSL 主機詢問此電腦上的另一個 Orca 是否仍在使用該主機：{{detail}}",
         "removalUnrecorded": "Orca 無法記錄此次移除後仍在執行的項目：{{detail}}",
@@ -951,11 +953,8 @@
       "retry": "再試一次",
       "done": "完成",
       "title": "匯入瀏覽資料",
-      "subtitle": "選擇要匯入內建瀏覽器的資料",
-      "fromLabel": "來源",
       "noBrowsers": "這部裝置上找不到支援的瀏覽器。",
       "detectingBrowsers": "正在尋找已安裝的瀏覽器…",
-      "fromFile": "Cookie 檔案…",
       "cancel": "取消",
       "importing": "正在匯入…",
       "submit": "匯入",
@@ -993,8 +992,6 @@
         "writeRejected_other": "無法將 {{count}} 個 Cookie 寫入工作階段。"
       },
       "actionShort": "匯入",
-      "completeSubtitle": "{{browser}} 匯入摘要",
-      "completeSubtitleGeneric": "請查看下方的匯入結果",
       "status": {
         "success": "已匯入",
         "warning": "已匯入，但有警告",
@@ -2972,6 +2969,8 @@
     "automaticUpdates": {
       "title": "更新方式",
       "description": "在背景檢查更新、自動安裝符合條件的更新，或關閉更新。",
+      "serverTitle": "自動更新 {{host}}",
+      "serverDescription": "Orca 會在該裝置上安裝新版本，並僅在沒有工作執行時重新啟動。",
       "saveFailed": "無法儲存自動更新設定。",
       "modeOff": "關閉",
       "modeNotify": "檢查",
@@ -28783,6 +28782,8 @@
       "count": "{{count}} 個正在執行的終端機"
     },
     "restartedInputNotSent": "終端機在你輸入時重新啟動，部分輸入可能未送達。請先檢視新的 shell，再重新輸入。",
+    "typedTextMayBeLost": "部分輸入的文字可能未送達終端機。",
+    "orcaReconnecting": "正在重新連線…",
     "typingBeforeStartNotSent": "終端機啟動期間輸入的部分按鍵未送出。",
     "windowsFontWeight": {
       "title": "Windows 上的終端機文字現在變細了",
@@ -35973,7 +35974,7 @@
         "removeTitle": "要從 {{place}} 移除 {{name}} 嗎？",
         "removeNote": "移除會停止接收來自 {{service}} 的新工作，並從 {{host}} 清除其憑證。這不會在 {{service}} 中刪除應用程式。",
         "removeConfirm": "移除",
-        "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code> 以開啟討論串。在討論串中回覆即可繼續對話。",
+        "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code>。回覆它的訊息即可繼續對話。",
         "appSettings": "{{service}} 應用程式設定",
         "exportDiagnostics": "匯出診斷資訊",
         "listensLocal": "在 {{host}} 處於喚醒狀態時監聽。",
@@ -36189,8 +36190,8 @@
         "failedNext": "沒有遺失任何內容。重試即可從該處繼續。如果一直失敗，請中斷連線並重新設定 {{name}}。"
       },
       "prepare": {
-        "seen": "其他人在 Teams 中看到的就是這樣。",
-        "check": "請先檢查名稱和圖片。之後變更需要再次聯絡 Teams 管理員。"
+        "seen": "在 Teams 中，其他人看到的是這個名稱，而不是這張圖片。",
+        "check": "請先檢查名稱。之後變更需要再次聯絡 Teams 管理員。"
       },
       "done": {
         "title": "{{name}} 已加入 Teams",
@@ -36289,16 +36290,16 @@
       "itsMe": {
         "title": "連結你的 Microsoft 帳號",
         "why": "讓你的 bot 在 Teams 中認得你",
-        "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
-        "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
+        "which": "請使用你在按下「Link Orca account」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
+        "again": "每個「Link Orca account」按鈕只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
         "done": "你的 Microsoft 帳號已連結"
       },
       "update": {
         "button": "在 Teams 中更新",
-        "old": "Teams 仍顯示 {{name}} 的舊名稱或舊圖片。",
+        "old": "Teams 仍顯示 {{name}} 的舊名稱。",
         "title": "在 Teams 中更新 {{name}}",
-        "how": "Teams 仍顯示舊名稱和舊圖片。你的 Teams 管理員可用此檔案更新它們。",
+        "how": "Teams 仍顯示舊名稱。你的 Teams 管理員可用此檔案更新它。",
         "message": "請在 Teams 系統管理中心更新助理 {{name}}：在「管理應用程式」中開啟它，選擇「上傳檔案」，然後選取附加的檔案。",
         "addAgain": "更新後，請將 {{name}} 從每個團隊中移除，再重新新增。否則它可能看不到討論串中較早的訊息。"
       },
