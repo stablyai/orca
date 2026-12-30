@@ -42,6 +42,18 @@ it.each([
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
+it.each([
+  ['openzoo claude', 'openzoo'],
+  ['openzoo claude --dangerously-skip-permissions', 'openzoo'],
+  ['openzoo', null],
+  ['openzoo proxy', null],
+  ['node /usr/local/lib/node_modules/openzoo/bin/openzoo.js claude', 'openzoo'],
+  ['node /usr/local/lib/node_modules/openzoo/bin/openzoo.js', null],
+  ['openzoo claude -p "summarize"', null]
+])('recognizes openzoo only through its claude subcommand in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
 const native = '/Users/me/.local/share/claude/versions/2.1.358'
 const front = { pid: 72, ppid: 68, pgid: 72, tpgid: 72, depth: 1, stat: 'S+', tty: 'ttys005' }
 it.each([

@@ -222,3 +222,23 @@ describe('quoted executable override head (#62791)', () => {
     }
   })
 })
+
+describe('openzoo startup', () => {
+  it('launches openzoo through its claude subcommand and expects the Claude process', () => {
+    const plan = buildAgentStartupPlan({
+      agent: 'openzoo',
+      prompt: 'fix it',
+      cmdOverrides: {},
+      platform: 'linux'
+    })
+    // Why: `openzoo claude` forwards argv to the real Claude Code CLI, so the prompt rides
+    // Claude's positional-argv contract and the hosted foreground process is `claude`.
+    expect(plan?.launchCommand).toBe("openzoo claude 'fix it'")
+    expect(plan?.expectedProcess).toBe('claude')
+    expect(plan?.launchConfig).toEqual({
+      agentCommand: 'openzoo claude',
+      agentArgs: '',
+      agentEnv: {}
+    })
+  })
+})

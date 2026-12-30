@@ -14,6 +14,7 @@ import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 const NAME_TOKENS: readonly (readonly [string, TerminalAgent])[] = [
   ['claude', 'claude'],
   ['openclaude', 'openclaude'],
+  ['openzoo', 'openzoo'],
   ['codex', 'codex'],
   ['copilot', 'copilot'],
   ['cursor', 'cursor'],

@@ -13,6 +13,7 @@ export type NativeChatTranscriptAgent =
 export const NATIVE_CHAT_SUPPORTED_AGENT_LIST: readonly TuiAgent[] = [
   'claude',
   'openclaude',
+  'openzoo',
   'codex',
   'grok',
   'muse',
@@ -68,7 +69,10 @@ export function resolveNativeChatTranscriptAgent(
   agent: string | null | undefined
 ): NativeChatTranscriptAgent | null {
   // OpenClaude writes Claude transcripts but retains distinct launch/UI identity.
-  if (agent === 'claude' || agent === 'openclaude') {
+  // Why: OpenClaude writes the Claude transcript format and layout even though
+  // Orca preserves its distinct agent identity for launch and UI behavior;
+  // openzoo IS the Claude Code CLI (behind a local proxy), so it shares ~/.claude.
+  if (agent === 'claude' || agent === 'openclaude' || agent === 'openzoo') {
     return 'claude'
   }
   if (agent === 'opencode' || agent === 'opencode2' || agent === 'zcode') {

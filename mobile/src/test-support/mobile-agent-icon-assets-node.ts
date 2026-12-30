@@ -40,6 +40,7 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   dsh: 36,
   zcode: 37,
   openclaw: 38,
+  openzoo: 42,
   jcode: 39,
   reasonix: 40,
   'minimax-code': 41

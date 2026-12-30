@@ -24,6 +24,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   qoder: isQoderHeadlessCommand,
   'qoder-cn': isQoderHeadlessCommand,
   claude: isPrintModeHeadlessOneShotCommand,
+  openzoo: isPrintModeHeadlessOneShotCommand,
   openclaude: isOpenClaudeHeadlessCommand,
   codebuddy: isCodebuddyNonInteractiveCommand,
   trae: isPrintModeHeadlessOneShotCommand,
