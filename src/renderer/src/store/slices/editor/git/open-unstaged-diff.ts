@@ -64,17 +64,16 @@ export function createOpenUnstagedDiff(
         const targetGroupId =
           resolveEditorOpenTargetGroupId(s, placementId, options?.targetGroupId) ?? undefined
         editorItemTargetGroupId = targetGroupId
-        const existing = s.openFiles.find((f) => f.id === id)
         // An unselected open would leave the group on a neighbor once its shown preview is gone.
         if (
           selection === 'none' &&
           isPreview &&
-          !existing &&
-          replacesShownPreview(s, placementId, targetGroupId)
+          replacesShownPreview(s, placementId, id, 'diff', targetGroupId)
         ) {
           selection = 'background'
         }
         const activeResult = selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
+        const existing = s.openFiles.find((f) => f.id === id)
         if (existing) {
           const updatedPreview = isPreview ? existing.isPreview : false
           const reopenedDiff = withDiffContentReloadRequest({

@@ -142,14 +142,20 @@ export function findReplaceablePreviewFile(
     : undefined
 }
 
-/** Whether the preview a new one replaces is the tab the workspace's active group shows. */
+/** Whether a preview open of `fileId` replaces the tab the workspace's active group shows. */
 export function replacesShownPreview(
   state: AppState,
   worktreeId: string,
+  fileId: string,
+  contentType: EditorTabContentType,
   targetGroupId: string | undefined
 ): boolean {
   const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === targetGroupId)
   if (!group?.activeTabId || state.activeGroupIdByWorktree[worktreeId] !== group.id) {
+    return false
+  }
+  // Reuse is per group: a tab on the file in another group does not stop the replacement.
+  if (state.findTabForEntityInGroup(worktreeId, group.id, fileId, contentType)) {
     return false
   }
   const replaced = replaceablePreviewTab(
