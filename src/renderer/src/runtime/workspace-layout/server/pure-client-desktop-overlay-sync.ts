@@ -5,10 +5,12 @@ import type { AppState } from '@/store/types'
 import type {
   PureClientDesktopBrowserTabMeta,
   PureClientDesktopOverlayPatch,
+  PureClientDraft,
   PureClientTabSelection
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { shallow } from '@/store/shallow'
 import { trackDraftChanges } from './ended-editor-drafts'
+import { heldDraftEntries } from './held-draft-entries'
 import { hadTextOf, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
   diffBrowserOverlayEntries,
@@ -44,7 +46,13 @@ const overlayFields = (state: AppState) => ({
   ...selectionFields(state)
 })
 
+/** Texts of failed sends whose tab has left this window; outlives a sync the lost backend closed. */
+export type UnsentLeftTexts = Map<string, { readonly file: PureClientDraft; readonly sent: number }>
+let sends = 0
+
 export type PureClientDesktopOverlaySyncOptions = {
+  readonly leftTexts?: UnsentLeftTexts
+  readonly afterBackendLoss?: boolean
   readonly debounceMs?: number
   readonly initialState?: AppState
   readonly initialDraftChanges?: { ended: ReadonlySet<string>; started: ReadonlySet<string> }
@@ -114,9 +122,11 @@ export function createPureClientDesktopOverlaySync(
   type InFlightSend = {
     patch: PureClientDesktopOverlayPatch
     removedAnnotationWorktrees: ReadonlyMap<string, string>
+    sent: number
     promise: Promise<boolean>
   }
   const inFlight = new Set<InFlightSend>()
+  const newestSend = new Map<string, number>()
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentAnnotations = new Map<string, TrackedAnnotations>()
@@ -138,22 +148,38 @@ export function createPureClientDesktopOverlaySync(
   /** Only the patch's texts and annotations go out again with the next flush. */
   const resendAfterFailure = (
     patch: PureClientDesktopOverlayPatch,
-    removedAnnotationWorktrees: ReadonlyMap<string, string>
+    removedAnnotationWorktrees: ReadonlyMap<string, string>,
+    sent: number
   ): void => {
-    for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
+    const held =
+      options?.leftTexts && lastSeen ? heldDraftEntries(lastSeen, environmentId).drafts : null
+    for (const [tabKey, file] of Object.entries(patch.draftsSet ?? {})) {
       sentDrafts.delete(tabKey)
+      // Failures can arrive out of order; the newest text stays.
+      if (held && !held.has(tabKey) && newestSend.get(tabKey) === sent) {
+        options?.leftTexts?.set(tabKey, { file, sent })
+      }
     }
     patch.draftsRemove?.forEach(
       (k) => !patch.draftsSet?.[k] && !sentDrafts.has(k) && failedDraftRemovals.add(k)
     )
-    patch.draftsEnded?.forEach((k) => !sentDrafts.has(k) && endedDrafts.add(k))
+    patch.draftsEnded?.forEach((k) => {
+      options?.leftTexts?.delete(k)
+      if (!sentDrafts.has(k)) {
+        endedDrafts.add(k)
+      }
+    })
     for (const [pageId, entry] of Object.entries(patch.browserAnnotationsSet ?? {})) {
       if (sentAnnotations.get(pageId)?.ref === entry.annotations) {
+        if (options?.leftTexts) {
+          sentAnnotations.delete(pageId)
+          continue
+        }
         // Keep worktreeId so workspace departure still marks workspacesGone before retry.
         sentAnnotations.set(pageId, { ref: null, worktreeId: entry.worktreeId })
       }
     }
-    for (const pageId of patch.browserAnnotationsRemove ?? []) {
+    for (const pageId of options?.leftTexts ? [] : (patch.browserAnnotationsRemove ?? [])) {
       if (!sentAnnotations.has(pageId)) {
         const worktreeId = removedAnnotationWorktrees.get(pageId)
         if (worktreeId) {
@@ -176,6 +202,9 @@ export function createPureClientDesktopOverlaySync(
   const buildPatch = (state: AppState) => {
     clearTimer()
     pendingState = null
+    if (options?.afterBackendLoss && !initializedSent) {
+      heldDraftEntries(state, environmentId).drafts.forEach((_, key) => startedDrafts.add(key))
+    }
     const drafts = draftFields(state)
     const draftsChanged =
       !initializedSent ||
@@ -188,7 +217,8 @@ export function createPureClientDesktopOverlaySync(
           state,
           environmentId,
           sentDrafts,
-          (tabKey) => !initializedSent && hadTextOf(environmentId, tabKey),
+          (tabKey) =>
+            !initializedSent && !options?.afterBackendLoss && hadTextOf(environmentId, tabKey),
           endedDrafts,
           startedDrafts
         )
@@ -212,7 +242,7 @@ export function createPureClientDesktopOverlaySync(
     flushedBrowserFields = browser
     const browserPatch = browserChanged
       ? diffBrowserOverlayEntries(state, environmentId, sentPages, sentMeta, sentAnnotations, {
-          isInitialSync: !initializedSent,
+          isInitialSync: !initializedSent && !options?.afterBackendLoss,
           removedAnnotationWorktrees
         })
       : {}
@@ -246,26 +276,30 @@ export function createPureClientDesktopOverlaySync(
     return { patch, removedAnnotationWorktrees }
   }
 
-  const flushState = (state: AppState): boolean => {
-    const { patch, removedAnnotationWorktrees } = buildPatch(state)
-    if (Object.keys(patch).length === 0) {
-      return true
+  const send = (
+    patch: PureClientDesktopOverlayPatch,
+    removedAnnotationWorktrees: ReadonlyMap<string, string> = new Map()
+  ): boolean => {
+    const sent = options?.leftTexts ? ++sends : 0
+    if (sent) {
+      Object.keys(patch.draftsSet ?? {}).forEach((key) => newestSend.set(key, sent))
     }
     const fail = (): boolean => (
       inFlight.delete(entry),
-      resendAfterFailure(patch, removedAnnotationWorktrees),
+      resendAfterFailure(patch, removedAnnotationWorktrees, sent),
       false
     )
     let sendResult: unknown
     try {
       sendResult = sendPatch(environmentId, patch)
     } catch {
-      resendAfterFailure(patch, removedAnnotationWorktrees)
+      resendAfterFailure(patch, removedAnnotationWorktrees, sent)
       return false
     }
     const entry: InFlightSend = {
       patch,
       removedAnnotationWorktrees,
+      sent,
       promise: Promise.resolve(sendResult).then(
         (ok) => (ok === false ? fail() : (inFlight.delete(entry), true)),
         fail
@@ -273,6 +307,24 @@ export function createPureClientDesktopOverlaySync(
     }
     inFlight.add(entry)
     return true
+  }
+
+  const flushState = (state: AppState): boolean => {
+    let ok = true
+    const left = options?.leftTexts
+    if (left?.size) {
+      const draftsSet = Object.fromEntries(
+        [...left].map(([key, { file }]) => [key, { ...file, startedHere: true as const }])
+      )
+      left.clear()
+      ok = send({ draftsSet }) && ok
+      ok = send({ draftsRemove: Object.keys(draftsSet) }) && ok
+    }
+    const { patch, removedAnnotationWorktrees } = buildPatch(state)
+    if (Object.keys(patch).length === 0) {
+      return ok
+    }
+    return send(patch, removedAnnotationWorktrees) && ok
   }
 
   if (options?.initialState) {
@@ -313,6 +365,7 @@ export function createPureClientDesktopOverlaySync(
   const hasUnsentChanges = (state: AppState): boolean =>
     pendingState !== null ||
     !initializedSent ||
+    (options?.leftTexts?.size ?? 0) > 0 ||
     failedDraftRemovals.size > 0 ||
     endedDrafts.size > 0 ||
     !shallow(flushedDraftFields, draftFields(state)) ||
@@ -334,7 +387,9 @@ export function createPureClientDesktopOverlaySync(
     if (!hasUnsentChanges(state) && inFlight.size === 0) {
       return null
     }
-    inFlight.forEach((item) => resendAfterFailure(item.patch, item.removedAnnotationWorktrees))
+    inFlight.forEach((item) =>
+      resendAfterFailure(item.patch, item.removedAnnotationWorktrees, item.sent)
+    )
     noteDraftChanges(state, false)
     lastSeen = overlayFields(state)
     const { patch, removedAnnotationWorktrees } = buildPatch(state)
@@ -349,7 +404,7 @@ export function createPureClientDesktopOverlaySync(
           return
         }
         rolledBack = true
-        resendAfterFailure(patch, removedAnnotationWorktrees)
+        resendAfterFailure(patch, removedAnnotationWorktrees, 0)
         const resume =
           pendingState ?? options?.readState?.() ?? options?.readStateForUnload?.() ?? state
         if (resume && debounceMs > 0) {

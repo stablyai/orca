@@ -44,7 +44,7 @@ export function planAcknowledgedHostPatch(
 }
 
 /** The hosts a save writes a partition for: local always, others when it has their slice. */
-export function slicedHostIds(slices: HostSessionSlices): Set<ExecutionHostId> {
+function slicedHostIds(slices: HostSessionSlices): Set<ExecutionHostId> {
   return new Set([
     LOCAL_EXECUTION_HOST_ID,
     ...nonLocalHostSessionEntries(slices).map(([hostId]) => hostId)

@@ -1,3 +1,4 @@
+import { KEYBOARD_RIDE_LAID } from '../../../../components/motion/keyboard-ride-laid'
 import type { MobileNativeChatItemJump } from './use-mobile-native-chat-item-navigation'
 import { useMobileNativeChatPageItemJump } from './use-mobile-native-chat-page-item-jump'
 import {
@@ -259,7 +260,7 @@ export function MobileNativeChatPageList({
   )
 
   const { easing: busy } = sendPin
-  const slide = rowSlide.useMobileNativeChatRowSlide(scroll, rowsBoxRef, busy)
+  const slide = rowSlide.useMobileNativeChatRowSlide(scroll, rowsBoxRef, busy, isFollowing)
   const foldStepsLeft = useMobileNativeChatStepsLeft(onStepsLeft, { latest, rowBox, resting, busy })
 
   const topTrip = useMobileNativeChatTopTrip({
@@ -417,13 +418,19 @@ export function MobileNativeChatPageList({
     if (!s) {
       return
     }
-    return chatWindow.observeMobileNativeChatResize(
+    const settle = () => settleLayout(s)
+    const stop = chatWindow.observeMobileNativeChatResize(
       scroll.current?.getScrollableNode(),
       scroll.current?.getInnerViewNode(),
       roots,
       (width) => chatWindow.syncViewportWidth(scrollMotion.current, width, latest.current, redraw),
-      () => settleLayout(s)
+      settle
     )
+    s.addEventListener(KEYBOARD_RIDE_LAID, settle)
+    return () => {
+      stop?.()
+      s.removeEventListener(KEYBOARD_RIDE_LAID, settle)
+    }
   }, [scroller, roots, settleLayout, redraw])
 
   const scrolled = useCallback(

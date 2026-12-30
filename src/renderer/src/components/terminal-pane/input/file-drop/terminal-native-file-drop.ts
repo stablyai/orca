@@ -10,7 +10,7 @@ import { parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths
 import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { holdTerminalPaneMount } from '../../layout/split/terminal-pane-split-request-routing'
-import { readTerminalTypedAt, recordTerminalUntypedInput } from '../terminal-typed-input'
+import { hasTerminalDraftSince, recordTerminalUntypedInput } from '../terminal-typed-input'
 import {
   reportTerminalDropUploadSkipsAndFailures,
   reportUnpastedTerminalDropUploads
@@ -287,8 +287,12 @@ async function pasteResolvedDropPaths(
     // The cursor may have moved during the upload, so pasting now could split the draft.
     hasTypedDraft: args.uploaded
       ? () =>
-          readTerminalTypedAt(args.tabId, args.pane.leafId, args.dropTarget.transport) !==
-          args.typedAtDrop
+          hasTerminalDraftSince(
+            args.tabId,
+            args.pane.leafId,
+            args.dropTarget.transport,
+            args.typedAtDrop
+          )
       : undefined
   })
   const unpastable =

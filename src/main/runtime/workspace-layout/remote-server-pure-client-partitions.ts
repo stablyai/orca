@@ -41,6 +41,7 @@ export class RemoteServerPureClientPartitions {
   private readonly handoverSettledEnvs = new Set<string>()
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
   private readonly verifiedNonPureEnvs = new Set<string>()
+  private readonly retired = new Set<string>()
   private readonly exclusionListeners = new Set<(hostId: ExecutionHostId) => void>()
   private readonly downgrades = new DeferredDowngradeCoordinator()
   private hooks: PureClientPartitionsHooks = {}
@@ -80,6 +81,7 @@ export class RemoteServerPureClientPartitions {
   onPureClientActivated(environmentId: string): void {
     this.downgrades.delete(environmentId)
     const hadActive = this.activePureEnvs.has(environmentId)
+    this.retired.delete(environmentId)
     this.activePureEnvs.add(environmentId)
     if (this.verifiedNonPureEnvs.delete(environmentId) || !hadActive) {
       this.notifyExclusion(environmentId)
@@ -108,6 +110,7 @@ export class RemoteServerPureClientPartitions {
   }
 
   onEnvironmentRemoved = (environmentId: string, keeps?: 'texts' | 'all'): void => {
+    this.retired.add(environmentId)
     this.downgrades.delete(environmentId, true)
     this.clearEnvironment(environmentId, false, keeps)
   }
@@ -214,7 +217,18 @@ export class RemoteServerPureClientPartitions {
     heldOutside?: Parameters<RemoteServerDesktopOverlayStore['applyPatch']>[4]
   ): boolean {
     if (!this.isAcceptingDesktopOverlay(envId)) {
-      return false
+      if (!this.overlay.inDesktopRun || !patch.draftsSet) {
+        return false
+      }
+      // A replacement backend can receive the window's own texts before any saved or live layout.
+      if (
+        this.verifiedNonPureEnvs.has(envId) ||
+        this.retired.has(envId) ||
+        Object.keys(patch).length !== 1 ||
+        !Object.values(patch.draftsSet).every((file) => file.startedHere)
+      ) {
+        throw new Error('Server is not accepting desktop edits')
+      }
     }
     if (this.isKnownPureOrFrozen(envId)) {
       this.ensureOverlayMigrated(envId)

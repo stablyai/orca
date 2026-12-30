@@ -8,7 +8,10 @@ import {
   onPureClientPartitionFrozenChanged,
   setPureClientPartitionFrozen
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
+import {
+  createPureClientDesktopOverlaySync,
+  type UnsentLeftTexts
+} from './pure-client-desktop-overlay-sync'
 import { trackDraftChanges } from './ended-editor-drafts'
 
 export type PureClientOverlayUnloadEntry = {
@@ -21,10 +24,21 @@ type PureClientOverlayHandlers = {
   takeUnloadPatch?: () => UnloadPatch | null
 }
 const handlersByEnvironmentId = new Map<string, PureClientOverlayHandlers>()
+const extraFlushes = new Set<() => Promise<boolean>>()
 const patchObserversByEnv = new Map<string, Set<(patch: PureClientDesktopOverlayPatch) => void>>()
+export const activeBackendOverlaySync = new Map<
+  string,
+  { readonly leftTexts: UnsentLeftTexts; readonly afterBackendLoss: boolean }
+>()
 /** A slow server can take this long to move a tab, whose text the user may still be typing. */
 const TAB_MOVE_WINDOW_MS = 15_000
 let sendAtOnceUntil = 0
+
+/** Register a global overlay flush callback (e.g. backend recovery texts). */
+export function registerPureClientOverlayFlush(flush: () => Promise<boolean>): () => void {
+  extraFlushes.add(flush)
+  return () => void extraFlushes.delete(flush)
+}
 
 /** Register per-environment flush and synchronous unload-patch handlers. */
 export function registerPureClientOverlayHandlers(
@@ -52,9 +66,12 @@ export const flushPureClientDesktopOverlay = async (environmentId: string): Prom
 /** Sends every paired server's unsent texts now: a tab leaving this window takes main's copy along. */
 export async function flushPureClientDesktopOverlays(): Promise<boolean> {
   sendAtOnceUntil = performance.now() + TAB_MOVE_WINDOW_MS
-  return !(await Promise.all([...handlersByEnvironmentId.values()].map((h) => h.flush()))).includes(
-    false
-  )
+  return !(
+    await Promise.all([
+      ...[...handlersByEnvironmentId.values()].map((h) => h.flush()),
+      ...[...extraFlushes].map((f) => f())
+    ])
+  ).includes(false)
 }
 
 /** Synchronously extracts unsent overlay patches for beforeunload staging, with rollback on failure. */
@@ -183,9 +200,11 @@ export function installFrozenPureClientOverlayOwner(store: {
     }
     pending.delete(envId)
     const coldStart = isColdStartFrozenPureClientEnv(envId)
+    const backend = activeBackendOverlaySync.get(envId)
     const sync = createPureClientDesktopOverlaySync(envId, {
       ...(coldStart ? { initialState: cold?.baseline ?? state } : {}),
       ...(cold?.changes ? { initialDraftChanges: cold.changes } : {}),
+      ...(backend ? { leftTexts: backend.leftTexts, afterBackendLoss: backend.afterBackendLoss } : {}),
       readState: get,
       sendPatch: (id, patch) => {
         patchObserversByEnv.get(id)?.forEach((obs) => obs(patch))

@@ -7,7 +7,7 @@ import {
 import type { WorkspaceSessionHostSnapshot } from '../../lib/workspace/persistence/workspace-session-host-persistence'
 import { recordRendererCrashBreadcrumb } from '../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 
-export type ShutdownCheckpointStageArgs = {
+type ShutdownCheckpointStageArgs = {
   sessions: WorkspaceSessionHostSnapshot[]
   ui: Partial<PersistedUIState>
   pureClientOverlays?: readonly PureClientOverlayUnloadEntry[]
@@ -30,7 +30,7 @@ export type ShutdownCheckpointPersistDeps = {
   }
 }
 
-export type ShutdownCheckpointPersist = {
+type ShutdownCheckpointPersist = {
   run: () => void
   rollbackOverlays: () => void
   abandonAttempt: () => void

@@ -23,6 +23,7 @@ import type {
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { LoadedContent } from '../../../components/motion/LoadedContent'
 
 type Props = {
   client?: MobileFilePreviewRpcSender | null
@@ -181,21 +182,24 @@ export function MobileDiffReviewBody({
     return <DiffUnavailableState diffState={diffState} />
   }
   return (
-    <MobileDiffReviewLines
-      key={diffState.itemKey}
-      lines={diffState.lines}
-      truncated={diffState.truncated}
-      commentsByLine={commentsByLine}
-      staleCommentIds={staleCommentIds}
-      threadsByLine={threadsByLine}
-      threadActions={threadActions}
-      selectedRange={selectedRange}
-      scrollToLine={scrollToLine}
-      onScrolledToLine={onScrolledToLine}
-      {...(currentItem?.scope === 'commit' ? {} : { onSelectLines })}
-      onOpenThread={onOpenThread}
-      onEditNote={onEditNote}
-    />
+    <LoadedContent fill>
+      <MobileDiffReviewLines
+        key={diffState.itemKey}
+        lines={diffState.lines}
+        filePath={currentItem?.filePath ?? ''}
+        truncated={diffState.truncated}
+        commentsByLine={commentsByLine}
+        staleCommentIds={staleCommentIds}
+        threadsByLine={threadsByLine}
+        threadActions={threadActions}
+        selectedRange={selectedRange}
+        scrollToLine={scrollToLine}
+        onScrolledToLine={onScrolledToLine}
+        {...(currentItem?.scope === 'commit' ? {} : { onSelectLines })}
+        onOpenThread={onOpenThread}
+        onEditNote={onEditNote}
+      />
+    </LoadedContent>
   )
 }
 

@@ -307,7 +307,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
         if (connState !== 'connected') {
           return {
             kind: 'error',
-            message: t('agentHistory.useAgentHistoryState.waitingForHost', 'Waiting for host…')
+            message: t('common.waitingForHost', 'Waiting for your computer…')
           }
         }
         return { kind: 'loading' }
@@ -334,6 +334,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     scopeFilterPaths: shownScan.scopeFilterPaths,
     onSelectScope,
     onRefresh,
+    readAt: result.dataUpdatedAt,
     retry
   }
 }
