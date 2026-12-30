@@ -22,7 +22,7 @@ export type AddressUnavailableReason =
   | 'duplicate-folder-id'
 
 export type WorkspaceParentAnnotation = {
-  state: 'known' | 'unknown-environment'
+  state: 'known' | 'unknown-environment' | 'stale'
   selector: string
   environment: WorkspaceEnvironment | null
   address: WorkspaceAddress | null
@@ -41,7 +41,7 @@ export type AddressableRow = {
   hostId?: string | null
   identityKey?: string
   parentWorktreeId?: string | null
-  parentFolderKey?: string | null
+  lineageParentKey?: string | null
   crossStoreParent?: CrossStoreParentRef | null
 }
 
@@ -163,9 +163,18 @@ function parentOf(
       ?.find((candidate) => (candidate.hostId ?? null) === (row.hostId ?? null))
     return sameEnvironment(`id:${row.parentWorktreeId}`, parentRow)
   }
-  if (row.parentFolderKey) {
+  if (row.lineageParentKey) {
+    // A worktree's historical lineage can outlive its live parent; a reused path is not that parent.
+    if (parseWorkspaceKey(row.lineageParentKey)?.type === 'worktree') {
+      return {
+        state: 'stale',
+        selector: row.lineageParentKey,
+        environment: context.environment,
+        address: null
+      }
+    }
     // A listed copy carries the duplicate-folder-id check, so a shared id gets no address.
-    return sameEnvironment(row.parentFolderKey, listing.rowsById.get(row.parentFolderKey)?.[0])
+    return sameEnvironment(row.lineageParentKey, listing.rowsById.get(row.lineageParentKey)?.[0])
   }
   const ref = row.crossStoreParent
   if (!ref) {
@@ -237,6 +246,9 @@ export function formatParentLine(annotation: WorkspaceAnnotation): string {
   if (!parent) {
     return ''
   }
+  if (parent.state === 'stale') {
+    return `\nformer parent: ${parent.selector} (no verified live route)`
+  }
   if (parent.state === 'unknown-environment') {
     return `\nparent: ${parent.selector}  environment=unknown (no verified route here)`
   }
@@ -268,7 +280,7 @@ export function addressableOfPsRow(row: PsRowFacts): AddressableRow {
     hostId: row.hostId,
     identityKey: row.identity?.key,
     parentWorktreeId: row.parentWorktreeId,
-    parentFolderKey: row.workspaceLineage?.parentWorkspaceKey ?? null,
+    lineageParentKey: row.workspaceLineage?.parentWorkspaceKey ?? null,
     crossStoreParent: row.crossStoreParent?.parent ?? null
   }
 }
@@ -279,7 +291,7 @@ export function addressableOfShowRecord(record: ShowRecordFacts): AddressableRow
     hostId: record.hostId,
     identityKey: record.identity?.key,
     parentWorktreeId: record.parentWorktreeId ?? null,
-    parentFolderKey: record.workspaceLineage?.parentWorkspaceKey ?? null,
+    lineageParentKey: record.workspaceLineage?.parentWorkspaceKey ?? null,
     crossStoreParent: record.crossStoreLineage?.parent ?? null
   }
 }
