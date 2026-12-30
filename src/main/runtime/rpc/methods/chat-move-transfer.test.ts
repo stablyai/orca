@@ -50,9 +50,7 @@ it('cancelling after the last write but before the lock leaves neither computer 
             return result
           }
           case 'release':
-            for (const f of step.files) {
-              await discardChatFile(dir, f)
-            }
+            await discardChatFile(dir, file)
             return { ok: true }
           case 'prepare':
             throw new Error('unexpected workspace')

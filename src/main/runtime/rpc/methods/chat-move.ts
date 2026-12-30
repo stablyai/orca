@@ -32,20 +32,10 @@ import {
   ChatMoveCreateParams,
   ChatMoveIdentity,
   ChatMoveLockParams,
-  ChatMoveFinishParams,
-  ChatMoveDiscardParams,
-  ChatMovePackParams,
-  ChatMoveReadParams,
-  ChatMoveStageParams
+  ChatMoveFinishParams
 } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
-import {
-  discardChatFile,
-  packChat,
-  readChatChunk,
-  stageChatChunk
-} from '../../../native-chat/agent-session-journal/forks/chat-move-file'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
@@ -466,63 +456,6 @@ const operations = {
           throw new Error('chat_move_failed')
         }
         return { ...identity, answer: final }
-      })
-  }),
-  pack: defineMethod({
-    name: 'chatMove.pack',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMovePackParams,
-    handler: ({ sessionId }, ctx) =>
-      forPerson(ctx, async () => {
-        const host = await requireInstalledStructuredHost(ctx, sessionId)
-        await checkSource(ctx, host, sessionId)
-        return packChat(host.deps.journalDatabase, sessionId, await localInstallation())
-      })
-  }),
-  readChunk: defineMethod({
-    name: 'chatMove.readChunk',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveReadParams,
-    handler: ({ file, offset }, ctx) =>
-      forPerson(ctx, async () =>
-        readChatChunk(
-          (await requireInstalledStructuredHost(ctx)).deps.journalDatabase.stateDirectory,
-          file,
-          offset
-        )
-      )
-  }),
-  stageChunk: defineMethod({
-    name: 'chatMove.stageChunk',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveStageParams,
-    handler: ({ file, offset, data }, ctx) =>
-      forPerson(ctx, async () =>
-        stageChatChunk(
-          (await requireInstalledStructuredHost(ctx)).deps.journalDatabase.stateDirectory,
-          file,
-          offset,
-          data
-        )
-      )
-  }),
-  discard: defineMethod({
-    name: 'chatMove.discard',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveDiscardParams,
-    handler: ({ file }, ctx) =>
-      forPerson(ctx, async () => {
-        const { stateDirectory } = (await requireInstalledStructuredHost(ctx)).deps.journalDatabase
-        await discardChatFile(stateDirectory, file)
-        return {}
       })
   })
 }

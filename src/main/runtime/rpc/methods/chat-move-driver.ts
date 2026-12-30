@@ -14,8 +14,8 @@ import { MoveGitError } from '../../../workspaces/chat-move/move-git'
 import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import type { RpcContext } from '../core'
-import { checkChatMove } from './chat-move-check'
-import { readMove, remoteCheck } from './chat-move-remote'
+import { checkBothHosts } from './chat-move-check'
+import { readMove, withRemoteHost } from './chat-move-remote'
 import { transferStep, withChatTransfer } from './chat-move-transfer'
 
 type Local = (
@@ -44,8 +44,26 @@ export async function startMove(
   moving.add(key)
   const attempt = { working: false }
   try {
-    const result = await runKeyedSerializedOperation(queue, 'desktop', () =>
-      drive(ctx, params, signal, local, attempt)
+    const result = await runKeyedSerializedOperation(
+      queue,
+      'desktop',
+      async (): Promise<ChatMoveResult> => {
+        const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
+        let completed: ChatMoveResult | undefined
+        const answer = await withRemoteHost((from ?? to)!, here, signal, async (remote, active) => {
+          completed = await drive(ctx, params, active, local, attempt, here, remote)
+          return completed
+        })
+        if ('state' in answer) {
+          return answer
+        }
+        return (
+          completed ??
+          (params.action === 'start'
+            ? failed(answer.reason)
+            : { state: 'locked', reason: answer.reason })
+        )
+      }
     )
     if (params.action !== 'resolve') {
       track('chat_move_result', {
@@ -66,7 +84,9 @@ async function drive(
   params: ChatMoveStartParams,
   signal: AbortSignal,
   local: Local,
-  attempt: { working: boolean }
+  attempt: { working: boolean },
+  here: string,
+  remote: string
 ): Promise<ChatMoveResult> {
   const { from, to, sessionId, action } = params
   const targetSessionId = randomUUID()
@@ -148,11 +168,6 @@ async function drive(
   try {
     signal.throwIfAborted()
     if (action !== 'start') {
-      const here = await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot())
-      const remote = await remoteCheck((from ?? to)!, here, signal)
-      if (typeof remote !== 'string') {
-        return uncertain(remote.reason)
-      }
       const found = await call(from, {
         action: 'inspect',
         sessionId,
@@ -178,7 +193,12 @@ async function drive(
         return result
       }
     }
-    const checked = await checkChatMove(ctx, { from, to, sessionId, trial: true }, signal)
+    const checked = await checkBothHosts(
+      ctx,
+      { from, to, sessionId, trial: true },
+      { local: here, remote },
+      signal
+    )
     if (!('source' in checked)) {
       return failed('reason' in checked ? checked.reason : 'invalid')
     }
@@ -209,24 +229,14 @@ async function drive(
     retryStop = undefined
     let result: ChatMoveResult
     try {
-      const route = { from, to, project: source.project, repoId: target.repoId }
+      const route = { from, to, project: target.project, repoId: target.repoId }
       const transfer = await withChatTransfer<ChatMoveResult>(
         transferStep.bind(null, ctx),
         identity,
         route,
         signal,
         async (packed, arrival) => {
-          const remote = await remoteCheck(
-            (from ?? to)!,
-            await loadOrCreateHostInstallationId(getRuntimeEnvironmentRegistryRoot()),
-            signal
-          )
-          if (typeof remote !== 'string') {
-            return failed(remote.reason)
-          }
-          if (remote !== (from ? source : target).installationId) {
-            return failed('wrong-host')
-          }
+          signal.throwIfAborted()
           locked = identity
           const lock = await call(from, {
             action: 'lock',

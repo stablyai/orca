@@ -1,13 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { statfs } from 'node:fs/promises'
+import { setTimeout as delay } from 'node:timers/promises'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { composeWorktreeId } from '#shared/worktree/id'
-import type {
-  ChatMoveFile,
-  ChatMoveIdentity
-} from '#shared/rpc-contract/chat-move/chat-move-params'
+import type { ChatMoveIdentity } from '#shared/rpc-contract/chat-move/chat-move-params'
 import {
   ChatMoveTransferReply,
   type ChatMoveTransferParams
@@ -30,6 +27,7 @@ import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/autho
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { packMoveBundle } from '../../../workspaces/chat-move/move-bundle'
 import { MoveGitError, requireMove } from '../../../workspaces/chat-move/move-git'
+import { moveWorkspaceRoot, requireMoveSpace } from '../../../workspaces/chat-move/move-space'
 import { createMoveWorkspace } from '../../../workspaces/chat-move/move-workspace'
 import { resolveWorktreeCreateBase } from '../../../workspaces/creation/worktree-create-base'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
@@ -38,16 +36,24 @@ import { getRemoteServerUpdaterSnapshot } from '../../hosts/management/remote-se
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import type { RpcContext } from '../core'
 import { moveSourceRepo, moveTargetRepo, sourceRefusal } from './chat-move-check'
-import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost,
+  structuredCallerFor
+} from './structured-sessions/creation/structured-agent-session-gate'
 
 type Step = ChatMoveTransferParams['step']
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
+
+/** One caller's move and the files it has here, until its release. */
+type Move = { caller: string; files: Set<string> }
+const moves = new Map<string, Move>()
 
 async function pack(
   ctx: RpcContext,
   host: Host,
   installationId: string,
   step: Extract<Step, { action: 'pack' }>,
+  files: Set<string>,
   signal: AbortSignal
 ): Promise<ChatMoveTransferReply> {
   const { sessionId, project } = step
@@ -60,26 +66,22 @@ async function pack(
   const db = host.deps.journalDatabase
   const { file, proof } = await packChat(db, sessionId, installationId, signal)
   const id = randomUUID()
+  files.add(file.id).add(id)
   const path = chatMovePath(db.stateDirectory, { id }, 'out')
   try {
     if (!project) {
       return { file, proof }
     }
     const source = await moveSourceRepo(ctx, workspaceId, signal)
-    if (source.reason || source.project !== project) {
-      throw new MoveGitError('changed')
-    }
+    requireMove(!source.reason, 'changed')
+    const remote = source.remotes[source.projects.indexOf(project)]
+    requireMove(remote, 'changed')
     if (step.chatOnly) {
       return { file, proof }
     }
     return await holdTransfer(path, async () => {
-      const { bundle } = await packMoveBundle(
-        source.tree.path,
-        path,
-        source.remote.remoteName,
-        id,
-        signal
-      )
+      const { path: tree } = source.tree
+      const packed = await packMoveBundle(tree, path, remote.remoteName, id, signal)
       const hash = createHash('sha256')
       let byteLength = 0
       for await (const chunk of createReadStream(path, { signal })) {
@@ -89,7 +91,11 @@ async function pack(
       return {
         file,
         proof,
-        bundle: { commit: bundle.commit, file: { id, byteLength, sha256: hash.digest('hex') } }
+        bundle: {
+          commit: packed.bundle.commit,
+          file: { id, byteLength, sha256: hash.digest('hex') },
+          workspaceBytes: packed.bytes
+        }
       }
     })
   } catch (error) {
@@ -107,7 +113,7 @@ async function prepare(
   step: Extract<Step, { action: 'prepare' }>,
   signal: AbortSignal
 ): Promise<ChatMoveTransferReply> {
-  const match = await moveTargetRepo(ctx, step.project, signal)
+  const match = await moveTargetRepo(ctx, [step.project], signal)
   if (match.reason) {
     return match
   }
@@ -141,9 +147,26 @@ async function prepare(
       } finally {
         parts.events.notifyWorktreesChanged(repo.id)
       }
-      return { workspaceId, branch: arrival.branch, plainFiles: arrival.plainFiles }
+      const { branch, plainFiles } = arrival
+      const names = plainFiles.slice(0, 5)
+      return { workspaceId, branch, plainFiles: { count: plainFiles.length, names } }
     })
   )
+}
+
+async function checkSpace(
+  ctx: RpcContext,
+  root: string,
+  { files, workspace, repoId }: NonNullable<Extract<Step, { action: 'hold' }>['space']>
+) {
+  const store = ctx.runtime.parts.host.requireStore()
+  const needs = [{ path: root, bytes: files }]
+  if (repoId) {
+    const repo = store.getRepo(repoId)
+    requireMove(repo, 'changed')
+    needs.push({ path: await moveWorkspaceRoot(repo, store.getSettings()), bytes: workspace })
+  }
+  await requireMoveSpace(needs)
 }
 
 export async function transferStep(
@@ -158,48 +181,83 @@ export async function transferStep(
     ) {
       return { reason: 'wrong-host' }
     }
+    const caller = structuredCallerFor(ctx).callerKey
+    let move = moves.get(id)
+    if (!move && (step.action === 'hold' || step.action === 'pack')) {
+      move = { caller, files: new Set() }
+      moves.set(id, move)
+    }
     if (step.action === 'release') {
-      releaseChatMoveInstall(id)
-    } else {
-      holdChatMoveInstall(id)
-      const { status } = await getRemoteServerUpdaterSnapshot(ctx.runtime.parts.host.getRuntimeId())
-      if (status.state === 'downloaded' && status.installing) {
-        releaseChatMoveInstall(id)
-        return { reason: 'updating' }
-      }
-      if (step.action === 'hold') {
-        return { ok: true }
-      }
+      return await release(ctx, id, move?.caller === caller ? move : undefined)
     }
-    const host = await requireInstalledStructuredHost(
-      ctx,
-      step.action === 'pack' ? step.sessionId : undefined
+    // A host that restarted knows no move, so no later piece of it lands here.
+    requireMove(move?.caller === caller, 'changed')
+    const reply = await holdChatMoveInstall(id, () =>
+      runStep(ctx, installationId, step, move, signal)
     )
-    const root = host.deps.journalDatabase.stateDirectory
-    signal.throwIfAborted()
-    switch (step.action) {
-      case 'release':
-        await Promise.all(step.files.map((file) => discardChatFile(root, file)))
-        return { ok: true }
-      case 'pack':
-        return await pack(ctx, host, installationId, step, signal)
-      case 'read':
-        return await readChatChunk(root, step.file, step.offset)
-      case 'stage': {
-        if (step.offset === 0) {
-          const disk = await statfs(root)
-          requireMove(disk.bavail * disk.bsize >= step.file.byteLength, 'disk')
-        }
-        return await stageChatChunk(root, step.file, step.offset, step.data)
-      }
-      case 'prepare':
-        return await prepare(ctx, root, step, signal)
+    if (step.action === 'pack' && moves.get(id) !== move) {
+      await dropFiles(await requireInstalledStructuredHost(ctx), move.files)
+      return { reason: 'changed' }
     }
+    return reply
   } catch (error) {
     if (error instanceof Error && error.message === 'chat_move_too_large') {
       return { reason: 'size' }
     }
     return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
+  }
+}
+
+async function release(ctx: RpcContext, id: string, move?: Move): Promise<ChatMoveTransferReply> {
+  if (move) {
+    moves.delete(id)
+    releaseChatMoveInstall(id)
+    await dropFiles(await requireInstalledStructuredHost(ctx), move.files)
+  }
+  return { ok: true }
+}
+
+function dropFiles(host: Host, files: Set<string>) {
+  const root = host.deps.journalDatabase.stateDirectory
+  return Promise.all([...files].map((id) => discardChatFile(root, { id })))
+}
+
+async function runStep(
+  ctx: RpcContext,
+  installationId: string,
+  step: Exclude<Step, { action: 'release' }>,
+  { files }: Move,
+  signal: AbortSignal
+): Promise<ChatMoveTransferReply> {
+  const { status } = await getRemoteServerUpdaterSnapshot(ctx.runtime.parts.host.getRuntimeId())
+  if (status.state === 'downloaded' && status.installing) {
+    return { reason: 'updating' }
+  }
+  if (step.action === 'hold' && !step.space) {
+    return { ok: true }
+  }
+  const sessionId = step.action === 'pack' ? step.sessionId : undefined
+  const host = await requireInstalledStructuredHost(ctx, sessionId)
+  const root = host.deps.journalDatabase.stateDirectory
+  signal.throwIfAborted()
+  switch (step.action) {
+    case 'hold':
+      await checkSpace(ctx, root, step.space!)
+      return { ok: true }
+    case 'pack':
+      return pack(ctx, host, installationId, step, files, signal)
+    case 'read':
+      requireMove(files.has(step.file.id), 'changed')
+      return readChatChunk(root, step.file, step.offset)
+    case 'stage':
+      if (step.offset === 0) {
+        files.add(step.file.id)
+      }
+      requireMove(files.has(step.file.id), 'changed')
+      return stageChatChunk(root, step.file, step.offset, step.data)
+    case 'prepare':
+      requireMove(files.has(step.file.id), 'changed')
+      return prepare(ctx, root, step, signal)
   }
 }
 
@@ -216,12 +274,15 @@ export async function withChatTransfer<T>(
   commit: (packed: Packed, arrival: Arrival | null) => Promise<T | 'repack'>
 ): Promise<T | Failure> {
   const { from, to, project, repoId } = route
-  const files: ChatMoveFile[] = []
-  const call = async (source: boolean, step: Step): Promise<ChatMoveTransferReply> => {
+  const call = async (
+    source: boolean,
+    step: Step,
+    active = signal
+  ): Promise<ChatMoveTransferReply> => {
+    active.throwIfAborted()
     const env = source ? from : to
     const installationId = source ? identity.installationId : identity.targetInstallationId
     const params = { installationId, id: identity.targetSessionId, step }
-    const active = step.action === 'release' ? new AbortController().signal : signal
     if (!env) {
       return local(params, active)
     }
@@ -237,12 +298,18 @@ export async function withChatTransfer<T>(
     if (!('proof' in packed)) {
       return 'reason' in packed ? packed : { reason: 'invalid' }
     }
-    files.push(packed.file)
-    if (packed.bundle) {
-      files.push(packed.bundle.file)
-    }
+    const files = [packed.file, ...(packed.bundle ? [packed.bundle.file] : [])]
     requireMove(Boolean(project) === Boolean(packed.bundle) && Boolean(project) === Boolean(repoId))
-    const copy = async (file: ChatMoveFile): Promise<Failure | undefined> => {
+    const space = {
+      files: files.reduce((sum, { byteLength }) => sum + byteLength, 0),
+      workspace: packed.bundle?.workspaceBytes ?? 0,
+      repoId
+    }
+    const fits = await call(false, { action: 'hold', space })
+    if ('reason' in fits) {
+      return fits
+    }
+    const copy = async (file: Packed['file']): Promise<Failure | undefined> => {
       for (let offset = 0; offset < file.byteLength;) {
         const chunk = await call(true, { action: 'read', file, offset })
         if (!('data' in chunk)) {
@@ -267,7 +334,8 @@ export async function withChatTransfer<T>(
     }
     let arrival: Arrival | null = null
     if (packed.bundle && project && repoId) {
-      const reply = await call(false, { action: 'prepare', ...packed.bundle, project, repoId })
+      const { file, commit } = packed.bundle
+      const reply = await call(false, { action: 'prepare', file, commit, project, repoId })
       if (!('workspaceId' in reply)) {
         return 'reason' in reply ? reply : { reason: 'invalid' }
       }
@@ -289,9 +357,15 @@ export async function withChatTransfer<T>(
     if (!('proof' in fresh)) {
       return 'reason' in fresh ? fresh : { reason: 'invalid' }
     }
-    files.push(fresh.file)
     if (fresh.bundle || fresh.proof === packed.proof) {
       return { reason: 'changed' }
+    }
+    const room = await call(false, {
+      action: 'hold',
+      space: { files: fresh.file.byteLength, workspace: 0, repoId: null }
+    })
+    if ('reason' in room) {
+      return room
     }
     const failure = await copy(fresh.file)
     if (failure) {
@@ -301,7 +375,19 @@ export async function withChatTransfer<T>(
     const retry = await commit({ ...fresh, bundle: packed.bundle }, arrival)
     return retry === 'repack' ? { reason: 'changed' } : retry
   } finally {
-    const release = { action: 'release', files } as const
-    await Promise.all([call(true, release), call(false, release)])
+    const release = async (source: boolean) => {
+      const { signal } = new AbortController()
+      for (let left = 4; left; left--) {
+        const reply = await call(source, { action: 'release' }, signal)
+        if (!('reason' in reply) || reply.reason !== 'offline') {
+          return
+        }
+        await delay(500)
+      }
+    }
+    // The chat goes on without waiting for a computer that may be gone.
+    const [here, there] = from ? [false, true] : [true, false]
+    const other = release(there).catch(() => {})
+    await Promise.all([release(here), from || to ? null : other])
   }
 }
