@@ -332,8 +332,7 @@ export function createStructuredAgentSessionRestartResume(
         retry
       ).catch((error) => {
         if (!(error instanceof RestartContinuationSupersededError)) {
-          const at = { sessionId: id, scope: 'claude-update' }
-          deps.logger.warn('Claude update continuation failed', at)
+          deps.logger.warn('Claude update resume failed', { sessionId: id, scope: 'claude-update' })
         }
       }),
     continueInterrupted: createInterruptedContinuation(continuationHost, readMarkers)

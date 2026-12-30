@@ -193,8 +193,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: AgentCliUpdateRunParams,
     handler: ({ agent, sessionId, retryMessageId }, ctx) => {
       const settings = ctx.runtime.requireStore().getSettings()
-      const host =
-        agent === 'claude' && sessionId ? requireStructuredSessionHost(ctx, sessionId) : null
+      const host = sessionId ? requireStructuredSessionHost(ctx, sessionId) : null
       const update = retryMessageId
         ? findOwnAgentCli(agent, settings).then(async (cli) => {
             const version = cli && (await installedVersion(agent, cli, 'fresh'))
