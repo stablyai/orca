@@ -7,6 +7,13 @@ export type RuntimeFileOpenResult = {
   opened: boolean
 }
 
+export type RuntimeDiffOpenOptions = {
+  /** Where a staged rename came from. */
+  oldPath?: string
+  /** Replace the preview tab instead of adding a permanent one. */
+  preview?: boolean
+}
+
 export type RuntimeFileOpenPosition = {
   line: number
   column?: number

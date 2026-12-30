@@ -156,13 +156,15 @@ export function registerMobileAndTerminalCloseIpcBridge(
         staged,
         runtimeEnvironmentId,
         navigation,
-        oldPath
+        oldPath,
+        preview
       }) => {
         openRuntimeEditorTab(worktreeId, navigation, (store, selection) =>
           // Why: mobile renders diffs from metadata; the editor-local Changes shortcut would send plain markdown back to mobile.
           store.openDiff(worktreeId, filePath, relativePath, detectLanguage(relativePath), staged, {
             runtimeEnvironmentId,
             selection,
+            preview,
             ...(oldPath ? { oldPath } : {})
           })
         )

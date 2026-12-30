@@ -25,7 +25,7 @@ export function createRuntimeDiffOpener(host: DiffOpenHost): RuntimeFileCommandH
     staged,
     runtimeEnvironmentId,
     navigation,
-    oldPath
+    options
   ) => {
     if (isChatScratchWorktreeId(worktreeId)) {
       throw new Error('chat_scratch_not_openable')
@@ -39,10 +39,12 @@ export function createRuntimeDiffOpener(host: DiffOpenHost): RuntimeFileCommandH
         staged,
         runtimeEnvironmentId,
         navigation,
-        ...(oldPath ? ([oldPath] as const) : [])
+        options
       )
       return
     }
+    // `preview` stops here: only a window knows which previews hold an unsaved draft.
+    const oldPath = options?.oldPath
     const diffSource = staged ? 'staged' : 'unstaged'
     const environment = runtimeEnvironmentId?.trim()
     const command: WindowLayoutCommand = {

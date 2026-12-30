@@ -200,7 +200,7 @@ export function ensureProcessRuntimeNotifier(
       staged,
       runtimeEnvironmentId?,
       navigation?,
-      oldPath?
+      options?
     ) =>
       targets.sendToWorktreeFileOwner(worktreeId, 'ui:openDiffFromMobile', {
         worktreeId,
@@ -209,7 +209,8 @@ export function ensureProcessRuntimeNotifier(
         staged,
         runtimeEnvironmentId,
         ...(navigation ? { navigation } : {}),
-        ...(oldPath ? { oldPath } : {})
+        ...(options?.oldPath ? { oldPath: options.oldPath } : {}),
+        ...(options?.preview ? { preview: true } : {})
       }),
     workspaceSleepChanged: targets.sendWorkspaceSleep,
     resumeSleepingAgents: (worktreeId, paneKey, prepareOnly, launchToken) => {
