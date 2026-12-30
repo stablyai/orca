@@ -14,6 +14,7 @@ it('gives an order saved by Reset before Workspaces was a tab the new default', 
     'agents',
     'workspaces',
     'activity',
+    'fleet',
     'usage',
     'automations',
     'tasks',
@@ -32,7 +33,8 @@ it('keeps the bar an owner arranged before Workspaces was a tab, with Workspaces
     'bots',
     'activity',
     'automations',
-    'artifacts'
+    'artifacts',
+    'fleet'
   ])
 })
 
@@ -47,5 +49,5 @@ it('leaves an order that already places Workspaces alone', () => {
     'tasks',
     'artifacts'
   ]
-  expect(decode(own)).toEqual(own)
+  expect(decode(own)).toEqual([...own, 'fleet'])
 })

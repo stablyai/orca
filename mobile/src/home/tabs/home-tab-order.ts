@@ -24,7 +24,8 @@ export const HOME_TAB_ORDER_KEY = 'orca:homeTabOrder:v1'
 const isDestination = (value: unknown): value is HomeDestinationId =>
   HOME_DESTINATIONS.some((id) => id === value)
 
-const BEFORE_WORKSPACES = HOME_DESTINATIONS.filter((id) => id !== 'workspaces')
+// The default of the day before Workspaces (and Fleet) were tabs.
+const BEFORE_WORKSPACES = HOME_DESTINATIONS.filter((id) => id !== 'workspaces' && id !== 'fleet')
 
 /** Unknown and repeated ids drop out; ones the saved order predates join the end, under More. An order from
  *  before Workspaces was a tab keeps the bar its owner picked, with Workspaces first under More. */
@@ -46,7 +47,14 @@ export function decodeHomeTabOrder(raw: string | null): readonly HomeDestination
   // Reset saved the default of its day, which is no choice of the owner's.
   return older.every((id, index) => id === BEFORE_WORKSPACES[index])
     ? HOME_DESTINATIONS
-    : [...older.slice(0, HOME_BAR_SLOTS), 'workspaces', ...older.slice(HOME_BAR_SLOTS)]
+    : [
+        ...new Set([
+          ...older.slice(0, HOME_BAR_SLOTS),
+          'workspaces' as const,
+          ...older.slice(HOME_BAR_SLOTS),
+          ...HOME_DESTINATIONS
+        ])
+      ]
 }
 
 /** Applies a reorder of the listed ids; ones not listed (Artifacts, when no computer has it) keep their place. */
