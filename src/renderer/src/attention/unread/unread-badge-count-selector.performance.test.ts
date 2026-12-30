@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { environment } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
 import { createUnreadBadgeCountSelector } from './unread-badge-count-selector'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { ActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 
 // Perf contract (#46026): activity stamps and host health writes arrive several times a second at 100+ agents.

@@ -80,7 +80,7 @@ export function syncSelectionHandleToViewportPoint(
   return true
 }
 
-export function syncEdgeScrollSelectionEndpoint(scope: TerminalDocumentScope) {
+function syncEdgeScrollSelectionEndpoint(scope: TerminalDocumentScope) {
   if (!scope.sel || !scope.sel.activeHandle) {
     return false
   }
@@ -93,7 +93,7 @@ export function syncEdgeScrollSelectionEndpoint(scope: TerminalDocumentScope) {
   )
 }
 
-export function startEdgeScroll(scope: TerminalDocumentScope, dir: number) {
+function startEdgeScroll(scope: TerminalDocumentScope, dir: number) {
   if (scope.edgeScrollDir === dir) {
     return
   }
