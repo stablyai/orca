@@ -1,9 +1,6 @@
-import type {
-  SearchFileResult,
-  SearchOptions
-} from '../../../../../shared/file-search/code-search-types'
+import type { SearchFileResult, SearchOptions } from '#shared/file-search/code-search-types'
 import { escapeRegex } from '#shared/text/regex-escaping'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { areSameFilePaths } from './same-file-paths'
 import {
   resolveGrammarForFile,
@@ -28,6 +25,11 @@ export const MAX_DECLARATION_RESULTS = 2_000
 // A Go const group can omit both the type and value after the first entry.
 export function buildGoGroupEntryPattern(name: string): string {
   return `^\\s+(${name})(?:[ \\t]+[\\w.]+)?\\s*(?:$|//|=(?:[^=]|$))`
+}
+
+// A Rust trait's associated constants are indented and have no visibility modifier.
+export function buildRustConstPattern(name: string): string {
+  return `^\\s+const\\s+(${name})\\s*:`
 }
 
 /** Regex source, for ripgrep and JavaScript, for lines that declare `name` (also a source). */
@@ -79,6 +81,10 @@ export function declarationSearches(
     useRegex: true,
     wholeWord: false,
     maxResults: MAX_DECLARATION_RESULTS
+  }
+  // Function-local constants must not crowd out a public constant.
+  if (family === 'rust') {
+    return [keywords, { ...keywords, query: buildRustConstPattern(name) }]
   }
   // Ordinary writes can fill the result cap. Let keyword declarations go first.
   return family === 'go'

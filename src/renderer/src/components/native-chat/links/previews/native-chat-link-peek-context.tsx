@@ -3,12 +3,9 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useNativeChatGitHubRepo, type NativeChatGitHubRepo } from './native-chat-github-repo'
-import { nativeChatLinksBareGitHubReferences } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  authorityKey,
-  type HostAuthorityKey
-} from '../../../../../../shared/execution-host/host-authority'
+import { nativeChatLinksBareGitHubReferences } from '#shared/native-chat/settings/native-chat-appearance-settings'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { authorityKey, type HostAuthorityKey } from '#shared/execution-host/host-authority'
 
 export type NativeChatLinkPeek = {
   githubRepo: NativeChatGitHubRepo | null

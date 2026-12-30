@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY,
   GOOGLE_CONNECT_RUNTIME_CAPABILITY
-} from '../../../../../shared/google/google-connect-types'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/google/google-connect-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { botErrorMessage } from '../core/bot-presentation'
 import { setBotGoogle } from './set-bot-google'
 

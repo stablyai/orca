@@ -2,7 +2,7 @@ import React, { useContext } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { composioLogoUrl } from '../../../../../shared/composio/composio-apps'
+import { composioLogoUrl } from '#shared/composio/composio-apps'
 import { COMPOSIO_DARK_MARKS, LOGO_TILES } from './brand-logo-tiles'
 import { BotAppLogoBadge } from './BotAppStepParts'
 

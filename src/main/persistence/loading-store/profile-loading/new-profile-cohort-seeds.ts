@@ -1,17 +1,14 @@
 import type { ProfileLoadFindings } from './profile-load-findings'
-import { sidebarPreviewActive } from '../../../../shared/settings/sidebar-sections-intro'
+import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { homedir } from 'node:os'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
-import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { DEFAULT_EXPERIMENTAL_SETTINGS } from '#shared/settings/default-experimental-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {

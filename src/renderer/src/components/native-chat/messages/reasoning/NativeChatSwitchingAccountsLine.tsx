@@ -2,31 +2,38 @@ import { useMemo, type ReactNode } from 'react'
 import { ArrowLeftRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
-import type { NativeChatNoticeLook } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import type { NativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
-import { formatUsageLimitResetClock } from '../../../../../../shared/agent-session/failures/agent-session-usage-limit'
-import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
-import type { NativeChatSettledTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import { structuredAgentTurnAnchors } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { structuredAgentTurnAnchors } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
 
 /** While another saved account may take a usage-limit turn over, a divider under it says so, where
- *  "Moved to" lands next; hovering reads the limit and its reset. */
-export function NativeChatSwitchingAccountsLine({ agent }: { agent: string }) {
+ *  "Moved to" lands next; hovering reads the limit and its reset. `children` stand in for it while it
+ *  has nothing to say, and always where `agent` is null (a subagent's sheet). */
+export function NativeChatSwitchingAccountsLine({
+  agent,
+  children
+}: {
+  agent: string | null
+  children?: ReactNode
+}) {
   const t = useTranslate()
   const cut = useNativeChatOrcaStopView().usageLimitSwitchHold
-  if (!cut) {
-    return null
+  if (!cut || agent === null) {
+    return children
   }
   const agentName = structuredAgentLabel(agent)
   const limit = agentSessionFailureSentence(

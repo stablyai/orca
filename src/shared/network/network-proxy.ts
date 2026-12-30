@@ -13,7 +13,7 @@ export const PROXY_URL_FAILURE_COPY = {
 
 export type ProxyUrlFailureCode = keyof typeof PROXY_URL_FAILURE_COPY
 
-export type ProxyUrlValidationResult =
+type ProxyUrlValidationResult =
   | { ok: true; value: string; message?: undefined }
   | { ok: false; value: ''; message: string; code: ProxyUrlFailureCode }
 
@@ -164,7 +164,11 @@ export function buildConfiguredProxyEnv(
   }
   const bypassRules = normalizeProxyBypassRules(settings?.httpProxyBypassRules)
   // Explicit proxy settings must not inherit shell NO_PROXY; only the configured bypass field controls child-process exclusions.
-  const noProxy = bypassRules ? bypassRules.replaceAll(';', ',') : ''
+  // The rules use Chromium's `*.host`, which curl, git and Python do not match; they all read `.host`.
+  const noProxy = bypassRules
+    .split(';')
+    .map((rule) => rule.replace(/^\*(?=\..)/, ''))
+    .join(',')
   env.NO_PROXY = noProxy
   env.no_proxy = noProxy
   return env

@@ -101,10 +101,12 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   desktopPid?: number
+  windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
   orcaRootTrace?: OrcaRootTrace
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
+  sshHolds?: unknown
   backendRestarted?: boolean
   preferredSystemLanguages?: string[]
   wslHostsGate?: {

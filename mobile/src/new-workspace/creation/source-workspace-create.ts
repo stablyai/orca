@@ -9,6 +9,7 @@ import {
 import { getBaseResolveError } from '../source-selection/composer-source-copy'
 import type { MobileComposerCreateSelection } from '../source-selection/mobile-composer-source-types'
 import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
+import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
 import { toTaskItem } from '../source-selection/composer-work-item-task'
 import {
@@ -30,11 +31,11 @@ import { getClientWorktreeCreateCandidate } from '../../../../src/shared/new-wor
 import type { SetupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 
 // Host resolution applies agent permission flags and shell quoting.
-export type WorkspaceCreateAgentBundle = {
+type WorkspaceCreateAgentBundle = {
   choice: WorkspaceAgentChoice
 }
 
-export type CreateWorkspaceFromComposerArgs = {
+type CreateWorkspaceFromComposerArgs = {
   client: RpcClient
   hostId?: string
   selection: MobileComposerCreateSelection
@@ -44,6 +45,7 @@ export type CreateWorkspaceFromComposerArgs = {
   agent: WorkspaceCreateAgentBundle
   workspaceName: string | undefined
   nameIsAutoManaged?: boolean
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
   note: string | undefined
   /** The agent's first message; a linked item's URL goes with it. */
   prompt?: string
@@ -181,7 +183,8 @@ async function createWorkItemWorkspace(
     compareBaseRef,
     branchNameOverride,
     pushTarget,
-    nameIsAutoManaged: args.nameIsAutoManaged
+    nameIsAutoManaged: args.nameIsAutoManaged,
+    jiraIssueKeyCasing: args.jiraIssueKeyCasing
   })
   // Reuse the computed name for collision suffixes, matching blank-workspace creation.
   const result = await createWorktreeWithNameRetry({

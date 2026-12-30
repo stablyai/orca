@@ -3,10 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type {
-  BotToolSignInAttemptView,
-  BotToolSignInFailed
-} from '../../../../../shared/bot-tool-sign-in'
+import type { BotToolSignInAttemptView, BotToolSignInFailed } from '#shared/bot-tool-sign-in'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { changed, subscribe } from './bot-tools-revision'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'

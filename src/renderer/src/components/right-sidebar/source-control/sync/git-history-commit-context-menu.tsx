@@ -9,7 +9,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import type React from 'react'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 
 export type GitHistoryCommitAction = 'open-remote' | 'copy-hash' | 'copy-message' | 'explain'
 

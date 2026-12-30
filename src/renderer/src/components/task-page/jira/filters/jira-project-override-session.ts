@@ -1,4 +1,4 @@
-import type { JiraProjectReference } from '../../../../../../shared/jira/jira-project-reference'
+import type { JiraProjectReference } from '#shared/jira/jira-project-reference'
 
 // The default is kept with the pick so a later repo default change in Settings wins again.
 export type JiraProjectOverride = {
