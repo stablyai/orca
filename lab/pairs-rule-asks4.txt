@@ -35,3 +35,11 @@ VERDICT of part 1 (run 52648374826), judged once by asks4.py: PASS, every limit 
   439 of them handed back, 208 on Node and 231 on Bun; none came or was answered twice; no stray text. Queries without an answer 18 % against 42 %. main: 42 floods with repeats, 2 with missing lines, 448 simple queries that never came. both drew more pictures: 2,137 against 1,570.
 VERDICT of part 2 (Node 52650459537, Bun 52657776077), judged once by asktime.py: PASS. Output time of both against main: Node +1.72 % (one-sided ends +0.28 to +3.16, 8 jobs), Bun +1.52 % (+0.76 to +2.28, 16 jobs); limit 5 % at the upper end. both: 0 floods with a line fault in 960 on Node and 1,920 on Bun, 0 unfinished.
   main: 98 and 142 floods with repeats, 1 and 3 with missing lines, 1 and 2 with changed ones. The Bun daemon was not measured again.
+
+PART 3, OUTPUT TIME WITH THE BUN DAEMON. Written before the run, asked for by the coordinator.
+WHY: the last three commits change only the server, not the daemon. But the server sends every flood through that code whichever daemon runs: after a picture each piece of output is compared with it and waiting queries are looked up. So they can touch the time, and the old figure (+3.6 %, upper end 4.99998 % with the exact t) is
+  not proof for the frozen head.
+RUN: Bun server with Bun daemon, main and both, the builds of part 2, same orders, 4 sessions of 60 floods a job, 48 jobs.
+LIMIT, unchanged: the upper one-sided 95 % end over the jobs at most 5 %; 0 floods with missing or changed lines and 0 unfinished ones with both. Repeats are shown.
+SIZE: over the 16 old jobs the spread between jobs was 3.1 points with 120 floods a session and 2.7 with 60, so more floods don't help, more jobs do. If the true cost is still 3.6 %, 16 jobs pass half of the time and 48 about 91 %; at a true cost of 5 % either passes 5 % of the time.
+The old jobs are not added. Judge: asktime.py <dir> bun-daemon, once; it also checks that server and daemon were Bun at both ends of every session. A void job is run again in full. No second run if it misses.
