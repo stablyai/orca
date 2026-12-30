@@ -233,7 +233,7 @@ export async function readMcpServerProblems(
   ).problems
 }
 
-export type McpStaleSessions = { count: number; restartable: number; busy?: number }
+export type McpStaleSessions = RpcResultByMethod['mcpServers.sessions.stale']
 
 /** Running terminal sessions still on an older list; none from a host that can't tell yet. */
 export async function readStaleMcpSessions(target: RuntimeClientTarget): Promise<McpStaleSessions> {

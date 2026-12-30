@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { BotToolSignInAttemptView } from '../bot-tool-sign-in'
 import type { BotToolDetails, BotToolProblem } from '../bot-tools'
 import type {
@@ -7,6 +8,14 @@ import type {
   McpServer,
   McpServerConnection
 } from '../mcp-servers/mcp-servers'
+
+export type StaleMcpTerminalPane = {
+  worktreeId: string
+  tabId: string
+  leafId: string
+  agent: TuiAgent | null
+  busy: boolean | null
+}
 
 export type McpServerRpcResults = {
   'mcpServers.add': { server: McpServer; servers: McpServer[] }
@@ -20,8 +29,13 @@ export type McpServerRpcResults = {
   'mcpServers.problems': { problems: Record<string, BotToolProblem> }
   'mcpServers.remove': { removed: string }
   'mcpServers.sessions.restart': { restarted: number; skipped: number }
-  /** Older hosts omit `busy`. */
-  'mcpServers.sessions.stale': { count: number; restartable: number; busy?: number }
+  /** Older hosts may omit busy counts or pane addresses. */
+  'mcpServers.sessions.stale': {
+    count: number
+    restartable: number
+    busy?: number
+    panes?: StaleMcpTerminalPane[]
+  }
   'mcpServers.setAgentEnabled': { server: McpServer }
   'mcpServers.setSharedProcess': { server: McpServer }
   'mcpServers.setWorkspaces': { server: McpServer }
