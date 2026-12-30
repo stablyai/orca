@@ -127,6 +127,8 @@ it('pastes a long block of commands into an idle macOS shell, which drops typed 
   expect(await send(block.slice(0, 5))).toEqual([block.slice(0, 5).join('\n'), '\r'])
   const framed = `\x1b[200~${block.join('\n')}\x1b[201~`
   expect(await send([framed])).toEqual([framed, '\r'])
+  const withKey = ['\x15', ...block]
+  expect(await send(withKey)).toEqual([withKey.join('\n'), '\r'])
 
   runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b[?2004l', 3)
   expect(await send(block)).toEqual([block.join('\n'), '\r'])

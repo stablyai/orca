@@ -1,8 +1,6 @@
 import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
-import {
-  BRACKETED_PASTE_START,
-  wrapTerminalBracketedPasteText
-} from '#shared/terminal/input/terminal-bracketed-paste-text'
+import { wrapTerminalBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import { TERMINAL_CONTROL_CHARACTER_PATTERN } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { LazyRuntimeTerminalWriter } from '../../construction/lazy-runtime-terminal-io'
@@ -124,9 +122,10 @@ export class TerminalTextSends {
     const losesLines =
       action.enter &&
       /[\r\n]/.test(text) &&
-      !text.startsWith(BRACKETED_PASTE_START) &&
       Buffer.byteLength(text, 'utf8') > MACOS_TYPE_AHEAD_BYTES &&
-      resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)) === 'darwin'
+      resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)) === 'darwin' &&
+      // Control characters are keys, which a paste would turn into text.
+      text.search(TERMINAL_CONTROL_CHARACTER_PATTERN) === -1
     return losesLines && (await agents.shellTakesPaste(ptyId))
       ? { ...action, text: wrapTerminalBracketedPasteText(text) }
       : action
