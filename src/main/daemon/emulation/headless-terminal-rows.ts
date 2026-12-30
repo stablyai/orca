@@ -6,6 +6,7 @@ import {
   type TerminalGridReadOptions
 } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import type { RuntimeTerminalRowMetadata } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalPaneColumns } from '#shared/terminal/input/terminal-composer-draft'
 
 export type HeadlessTerminalRow = { text: string; metadata: RuntimeTerminalRowMetadata }
 
@@ -38,6 +39,20 @@ export function readHeadlessTerminalLines(terminal: Terminal, limit?: number): s
     lines.push(buffer.getLine(row)?.translateToString(true) ?? '')
   }
   return lines
+}
+
+/** A viewport row that shows only `text` in one pane's columns and is as painted in the others. */
+export function readHeadlessTerminalRowBesidePane(
+  terminal: Terminal,
+  row: number,
+  { start, end }: TerminalPaneColumns,
+  text: string
+): string {
+  const buffer = terminal.buffer.active
+  const line = buffer.getLine(buffer.viewportY + row)
+  const left = line?.translateToString(false, 0, start) ?? ''
+  const right = line?.translateToString(false, end, terminal.cols) ?? ''
+  return `${left}${text.padEnd(end - start)}${right}`.trimEnd()
 }
 
 /** Reads the viewport up from its bottom row, stopping once `maxNonBlank` rows hold text or after `maxRows` rows. */

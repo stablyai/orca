@@ -1,6 +1,6 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { ProjectMetadataActionsModel } from './use-mobile-tasks-project-metadata-actions'
+import type { ProjectRowEditorsModel } from './use-project-row-editors'
 import { useCallback } from 'react'
 import type { GitHubAssignableUser, GitHubDetailFile } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -13,7 +13,7 @@ import {
   githubReviewerRequest
 } from '../item-detail/mobile-task-item-state-operations'
 
-export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataActionsModel) {
+export function useMobileTasksProjectReviewCheckActions(model: ProjectRowEditorsModel) {
   const {
     activeGitHubProjectHost,
     client,
@@ -267,14 +267,9 @@ export function useMobileTasksProjectReviewCheckActions(model: ProjectMetadataAc
     [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating, projectRowDetail]
   )
   return {
-    ...model,
     requestProjectGitHubReviewers,
     refreshProjectGitHubChecks,
     rerunProjectGitHubChecks,
     toggleProjectGitHubFileViewed
   }
 }
-
-export type ProjectReviewCheckActionsModel = ReturnType<
-  typeof useMobileTasksProjectReviewCheckActions
->

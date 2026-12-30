@@ -5,7 +5,7 @@ import type { HostStatusGates } from '../../transport/connection/host-status-gat
 export const HostStatusGatesContext = createContext<HostStatusGates | null>(null)
 export const HostProtocolCoveredContext = createContext(false)
 
-/** The gates, or null outside a host route (a screen mounted on its own, as the recorder does). */
+/** The gates, or null outside a host route (a screen mounted on its own). */
 export function useOptionalHostProtocolGates(): HostStatusGates | null {
   return useContext(HostStatusGatesContext)
 }

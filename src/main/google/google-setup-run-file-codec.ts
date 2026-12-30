@@ -75,7 +75,8 @@ export async function sameGoogleSetupFile(path: string, file: FileRevision): Pro
     if (file.text !== (await readFile(path, 'utf-8'))) {
       return false
     }
-    file.version = version
+    // A concurrent save can publish a newer version while the read is pending.
+    file.version ??= version
     return true
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {

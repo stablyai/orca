@@ -37,6 +37,7 @@ export function registerGitHubWorkItemHandlers(
       args: {
         repoPath: string
         repoId?: string | null
+        repoOwnerExecutionHostId?: string
         sourceContext?: TaskSourceContext | null
         number: number
         ownerRepo?: GitHubOwnerRepo
@@ -96,6 +97,7 @@ export function registerGitHubWorkItemHandlers(
         query?: string
         page?: number
         noCache?: boolean
+        skipExhausted?: boolean
         /** A Tasks Refresh/Retry/search or single-repo open: a user act that may start the distro. */
         wakeWslDistro?: boolean
       }
@@ -106,16 +108,17 @@ export function registerGitHubWorkItemHandlers(
         store,
         repo,
         () =>
-          listWorkItems(
-            repo.path,
-            args.limit,
-            args.query,
-            args.page,
-            repo.issueSourcePreference,
-            getGitHubRepoConnectionId(repo),
-            args.noCache,
-            ...getGitHubLocalGitOptionArgs(store, repo)
-          ),
+          listWorkItems({
+            repoPath: repo.path,
+            limit: args.limit,
+            query: args.query,
+            page: args.page,
+            preference: repo.issueSourcePreference,
+            connectionId: getGitHubRepoConnectionId(repo),
+            noCache: args.noCache,
+            skipExhausted: args.skipExhausted,
+            localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
+          }),
         { wake: args.wakeWslDistro === true }
       )
     },

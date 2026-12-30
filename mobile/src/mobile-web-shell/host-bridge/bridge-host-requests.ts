@@ -24,7 +24,7 @@ type PendingRequest = { live: boolean; retire?: () => void }
 
 export type BridgeHostRequestDeps = {
   client: RpcClient
-  hostId: string
+  hostId: string | undefined
   isIdTaken: (id: string) => boolean
   sendReply: (id: string, payload: RpcResponse) => void
   sendError: (id: string, error: unknown) => void
@@ -62,7 +62,7 @@ export class BridgeHostRequests {
     return true
   }
 
-  // Replay the exact argument arity for the golden recorder. Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
+  // Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
   private forward(message: RequestMessage, record: PendingRequest): Promise<RpcResponse> {
     const { client } = this.deps
     if (isBridgeNativeMethod(message.method)) {
@@ -84,12 +84,7 @@ export class BridgeHostRequests {
     if (message.method === 'status.get' && params === undefined && message.envelope === undefined) {
       return sendHostStatusRead(client, options)
     }
-    if (options !== undefined) {
-      return client.sendRequest(message.method, params, options)
-    }
-    return 'params' in message
-      ? client.sendRequest(message.method, params)
-      : client.sendRequest(message.method)
+    return client.sendRequest(message.method, params, options)
   }
 
   private async forwardExact(
@@ -163,6 +158,7 @@ export class BridgeHostRequests {
         // A closed page loses its reply, but the host still needs the cleanup warning.
         if (
           method === 'bots.delete' &&
+          this.deps.hostId &&
           payload.ok &&
           botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
         ) {

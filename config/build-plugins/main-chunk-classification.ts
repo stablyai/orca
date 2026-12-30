@@ -51,6 +51,11 @@ function isZodIsolatedEagerLeaf(normalizedId: string): boolean {
   return normalizedId.endsWith('/src/shared/text/prose-url-boundary.ts')
 }
 
+// Site-cookie detection shares this tiny leaf; in the session-scanner chunk it makes the bots DB worker load all ~245 KB.
+function isDaemonScannerLeaf(normalizedId: string): boolean {
+  return normalizedId.endsWith('/src/shared/agent-launch/environment/xdg-app-config-directory.ts')
+}
+
 // Desktop startup static closures (incl. restored agent-session RPCs): a `-desktop` half never requires its worker-only half.
 function isDesktopStartupStatic(id: string, sets: MainChunkGraphSets): boolean {
   return (
@@ -115,9 +120,15 @@ export function classifyMainBuildModule(
       sets.zodLightWorkerIds.has(id) ||
       sets.zodIsolatedWorkerIds.has(id))
   ) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-shared`
+    // Keeps login-shell code out of the journal workers, which load worker-shared near their size limit.
+    return normalizedId.includes('/src/main/shell-environment/')
+      ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
+      : `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
-  if (sets.sessionScannerIds.has(id) && sets.daemonIds.has(id)) {
+  if (
+    sets.sessionScannerIds.has(id) &&
+    (sets.daemonIds.has(id) || isDaemonScannerLeaf(normalizedId))
+  ) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`
   }
   if (sets.sessionScannerIds.has(id) && sets.zodFreeWorkerIds.has(id)) {
@@ -142,14 +153,17 @@ export function classifyMainBuildModule(
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
     return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
   }
+  if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+  }
+  // The backend already loads daemon-startup. Keep its instance lock out of journal readers.
   if (
     sets.cliIds.has(id) &&
-    (sets.zodLightWorkerIds.has(id) ||
-      (sets.backendStaticIds.has(id) &&
-        !sets.daemonIds.has(id) &&
-        !sets.zodIsolatedWorkerIds.has(id)))
+    sets.backendStaticIds.has(id) &&
+    !sets.daemonIds.has(id) &&
+    !sets.zodIsolatedWorkerIds.has(id)
   ) {
-    return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
+    return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
   }
   if (sets.zodLightWorkerIds.has(id)) {
     return isMainStatic || sets.zodIsolatedStaticIds.has(id)
@@ -225,6 +239,10 @@ export function classifyMainBuildModule(
       : `${UNPACKED_CHUNK_PREFIX}workers`
   }
   if (sets.lightweightWorkerIds.has(id)) {
+    // Keep the extension JSON parser out of unrelated workers' startup paths.
+    if (normalizedId.includes('/src/main/browser/extensions/')) {
+      return 'packed-worker-extensions'
+    }
     return 'packed-worker-light'
   }
   if (sets.watchdogWorkerIds.has(id)) {

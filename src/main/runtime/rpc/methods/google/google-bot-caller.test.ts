@@ -46,13 +46,17 @@ vi.mock('../../../../google/google-connect-slot', () => ({
 function runtime(bot: { google: boolean; googleAccounts?: string[] }) {
   let saved = { id: 'scout', name: 'Scout', members: [], ...bot }
   return {
-    bots: {
-      enabled: () => true,
-      list: () => [saved],
-      assertEnabled: () => {},
-      update: async (_id: string, edit: (current: typeof saved) => Partial<typeof saved>) => {
-        saved = { ...saved, ...edit(saved) }
-        return saved
+    parts: {
+      bots: {
+        records: {
+          enabled: () => true,
+          list: () => [saved],
+          assertEnabled: () => {},
+          update: async (_id: string, edit: (current: typeof saved) => Partial<typeof saved>) => {
+            saved = { ...saved, ...edit(saved) }
+            return saved
+          }
+        }
       }
     }
   }
@@ -139,7 +143,7 @@ describe('a stale save', () => {
     await expect(
       set({ accounts: ['me@work.com', 'me@gmail.com', 'me@home.com'], basedOn: stale })
     ).rejects.toThrow('changed since you opened them')
-    expect(ctx.runtime.bots.list()[0]?.googleAccounts).toEqual(['me@gmail.com'])
+    expect(ctx.runtime.parts.bots.records.list()[0]?.googleAccounts).toEqual(['me@gmail.com'])
     // Turned off elsewhere: a stale "every account" read can't turn it back on.
     await expect(set({ allAccounts: true, basedOn: { on: false } })).rejects.toThrow(
       'changed since you opened them'
@@ -149,16 +153,19 @@ describe('a stale save', () => {
       accounts: ['me@gmail.com', 'me@home.com'],
       basedOn: { on: true, accounts: ['ME@gmail.com'] }
     })
-    expect(ctx.runtime.bots.list()[0]?.googleAccounts).toEqual(['me@gmail.com', 'me@home.com'])
+    expect(ctx.runtime.parts.bots.records.list()[0]?.googleAccounts).toEqual([
+      'me@gmail.com',
+      'me@home.com'
+    ])
     await set({ accounts: ['me@gmail.com'] })
-    expect(ctx.runtime.bots.list()[0]?.googleAccounts).toEqual(['me@gmail.com'])
+    expect(ctx.runtime.parts.bots.records.list()[0]?.googleAccounts).toEqual(['me@gmail.com'])
 
     // A stray stored entry echoes back as read and still matches, so it never blocks a save.
-    ctx.runtime.bots.list()[0]!.googleAccounts = ['me@gmail.com', 'stray']
+    ctx.runtime.parts.bots.records.list()[0]!.googleAccounts = ['me@gmail.com', 'stray']
     await set({
       accounts: ['me@gmail.com'],
       basedOn: { on: true, accounts: ['stray', 'me@gmail.com'] }
     })
-    expect(ctx.runtime.bots.list()[0]?.googleAccounts).toEqual(['me@gmail.com'])
+    expect(ctx.runtime.parts.bots.records.list()[0]?.googleAccounts).toEqual(['me@gmail.com'])
   })
 })

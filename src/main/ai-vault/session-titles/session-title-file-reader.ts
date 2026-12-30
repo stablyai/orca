@@ -5,7 +5,7 @@ import {
   type AiVaultSessionTitle,
   type AiVaultSessionTitleRequest,
   type AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAgentSessionFileCached } from '../parse-cache/session-scanner-parse-cache'
 import { withSessionParseCacheTrace } from '../parse-cache/session-parse-cache-trace'
 
@@ -148,6 +148,8 @@ async function readOneTitle(
     // Raw lstat matches scanner keys for providers without sidecar content dependencies: Claude, Codex, and Antigravity.
     const candidate = {
       agent: request.agent,
+      // A busy writer could otherwise keep extending the read and hold up History scans.
+      limitToStatSize: true,
       file: {
         path: transcriptPath,
         mtimeMs: stats.mtimeMs,

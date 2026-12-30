@@ -10,6 +10,7 @@ import {
   PANE_KEY
 } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
@@ -27,6 +28,15 @@ import * as resume from '../../codex/history/resume/codex-resume-account-eligibi
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
+
+vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: vi.fn(async () => null)
+}))
+vi.mock('../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: async () => {
+    throw new Error('offline')
+  }
+}))
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
 vi.mock('../../telemetry/client', async (original) => ({
@@ -51,6 +61,22 @@ afterEach(async () => {
   installClaudeProfileRouter(undefined)
   tracked.length = 0
   vi.restoreAllMocks()
+})
+
+it('continues after a full reading taken after the refusal goes stale', async () => {
+  const key = 'v1:m:b:all'
+  const t = await start('codex', ['a', 'b'], 'a', { [key]: NOW + 5 * DAY })
+  t.updateSettings({ accountFallbackCooldowns: { codex: { [key]: NOW + 5 * HOUR } } })
+  t.readInactive('b', 100, NOW + 5 * DAY, NOW + 1)
+  t.setClock(NOW + 2 * DAY)
+  vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(
+    makeReading('codex', 'b', { weekly: [10, NOW + 5 * DAY], updatedAt: t.now() })
+  )
+  await t.stop(SESSION, t.now() + HOUR, t.now() - 1)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+  await eventually(() => expect(t.sends()).toBe(1))
 })
 
 const markOnB = (provider: Provider, weekly = provider === 'claude') =>
@@ -151,7 +177,13 @@ it.each([
     const attempts = tracked.filter((e) => e.event === 'automatic_account_switch_attempt')
     const origin = { provider, surface: 'chat', runtime: 'local', onward: false, hop: 0 }
     const reason = 'all-cooling-down'
-    const skip = { outcome: 'skipped', reason, skip_reason: reason, cooldown_room: room }
+    const skip = {
+      outcome: 'skipped',
+      reason,
+      skip_reason: reason,
+      cooldown_room: room,
+      reread: 'no_help'
+    }
     expect(attempts.map((e) => e.props)).toEqual([{ ...origin, ...skip }])
   }
 )
@@ -534,6 +566,38 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
     await t.sweep()
     expect(limitHits().map((e) => e.props.repeat_account)).toEqual([undefined, true])
   }
+})
+
+it.each([
+  ['resumes on a saved account with room', {}, 22, 1],
+  ['waits while that account is paused', { pausedAccounts: { codex: ['b'] } }, 22, 0],
+  ['waits while its usage is unknown', {}, undefined, 0],
+  ['waits with automatic switching off', { automaticAccountSwitching: false }, 22, 0]
+])('after a restart lost a manual pick, a stopped chat %s', async (_, patch, used, sends) => {
+  const t = await start('codex', ['a', 'b'], 'a', {})
+  t.enable()
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.updateSettings({
+    activeCodexManagedAccountId: 'b',
+    activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} },
+    automaticAccountSwitchFloors: { codex: NOW + 500 },
+    ...patch
+  })
+  await t.sweep()
+  t.setClock(NOW + 150_000)
+  if (used !== undefined) {
+    t.readLive(used, UNTIL)
+  }
+  // A chat still busy after its turn is skipped, which would hide the check under test.
+  await eventually(() => expect(t.host.usageLimitContinue['deps'].agentBusy?.(SESSION)).toBe(false))
+  await eventually(async () => {
+    await t.sweep()
+    expect(t.sends()).toBe(sends)
+  })
+  await t.sweep()
+  expect(t.sends()).toBe(sends)
+  expect(t.record().launchedAccount?.accountId).toBe(sends ? 'b' : 'a')
+  expect(t.active()).toBe('b')
 })
 
 it.each(['codex', 'claude'] as const)(

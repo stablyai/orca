@@ -1,4 +1,4 @@
-import { memoizeStringResult } from '../../../../shared/collections/string-result-cache'
+import { memoizeStringResult } from '#shared/collections/string-result-cache'
 import { codexHelperSettlement } from '../../../codex/history/journal-views/codex-history-helper-view'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 

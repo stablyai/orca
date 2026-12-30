@@ -1,4 +1,4 @@
-import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 
 export type CodexServerMode = EventProps<'codex_server_launched'>['mode']
 export type CodexServerFallbackReason = NonNullable<EventProps<'codex_server_launched'>['reason']>
