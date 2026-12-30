@@ -124,7 +124,7 @@ export function MobileBotItemPage({
   // One item on one host: its view, its pending comments and its asks' held answers.
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
   const view = usePhoneBotItemView({ client, itemKey, uid, reads })
-  const closes = useHeldItemCloses(view.item ? [view.item] : [])
+  const closes = useHeldItemCloses(hostKey)
   const item = useMemo(() => view.item && withHeldClose(view.item, closes), [view.item, closes])
   const now = useNow(60_000)
   const lastEventId = view.events.at(-1)?.id ?? ''
