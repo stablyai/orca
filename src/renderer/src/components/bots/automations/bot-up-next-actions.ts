@@ -23,7 +23,7 @@ function lookNowRefusalText(code: string): string {
 /** Puts the suggestion's request in the bot's Home message box, unsent. */
 export async function startSuggestion(bot: Bot, suggestionId: string): Promise<void> {
   try {
-    const { ask } = await callBotRpc<{ ask: string }>(bot, 'bots.suggestions.start', {
+    const { ask } = await callBotRpc(bot, 'bots.suggestions.start', {
       botId: bot.id,
       suggestionId
     })

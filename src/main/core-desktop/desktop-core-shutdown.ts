@@ -24,6 +24,7 @@ import { settleGoogleSetupRuns } from '../google/google-setup-runs'
 import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
+import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '#shared/plugins/workers/plugin-host-protocol'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
 
 // Config deletion is best effort, not durable state.
@@ -44,6 +45,13 @@ export type DesktopCoreShutdownNative = {
   isDevParentShutdown(): boolean
   /** `orca open` must be able to read it once the runtime metadata is gone. */
   installOnQuitRecorded: Promise<void>
+}
+
+/** A Windows update ends all teardown after 4 s, and a worker left running would lock the app's files. */
+function pluginCloseLimitMs(trigger: 'update' | 'quit'): number | undefined {
+  return trigger === 'update' && process.platform === 'win32'
+    ? PLUGIN_WORKER_SHUTDOWN_GRACE_MS
+    : undefined
 }
 
 function stopPluginsAndSessions(
@@ -87,7 +95,8 @@ function stopPluginsAndSessions(
     core.pluginUpdateReviewNotices = null
     const existingPluginService = core.pluginService
     core.pluginService = null
-    pluginHostShutdown = existingPluginService?.dispose() ?? Promise.resolve()
+    pluginHostShutdown =
+      existingPluginService?.dispose(pluginCloseLimitMs(trigger)) ?? Promise.resolve()
   }
   const codexBackfillRecoveryShutdown = Promise.all([
     import('../codex/history/rollouts/codex-session-ledger-cache').then(
@@ -194,10 +203,11 @@ export function beginDesktopCoreShutdown(
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
   // The connector is fenced; previously queued turn ends and memory history rows land now.
   const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
-  const botMemoryHistoryFlush = runtime?.bots.memory.historySettled() ?? Promise.resolve()
+  const botMemoryHistoryFlush =
+    runtime?.parts.bots.records.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
   const botSlackIconRecordsFlush =
-    runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
+    runtime?.parts.bots.records.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
   const emulatorShutdown =
     runtime?.parts.browser.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
@@ -266,7 +276,7 @@ export function beginDesktopCoreShutdown(
   const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
   const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
   const notificationDismissalClose = sessionsStopped.then(() =>
-    runtime?.closeNotificationDismissals()
+    runtime?.parts.events.mobileNotifications.closeDismissals()
   )
   // Normal quits preserve the detached daemon for warm reattach.
   // Chat agents handed to the daemon need their detach to arrive before the client goes.

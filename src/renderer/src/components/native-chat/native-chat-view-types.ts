@@ -1,3 +1,4 @@
+import type { ReadTerminalDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -27,7 +28,7 @@ export type NativeChatBridgeViewProps = {
   onSwitchToTerminal?: () => void
   terminalScreen?: NativeChatTerminalScreen
   /** The user's text on the agent's input line: '' when it is empty, null when unreadable. */
-  readTerminalDraft?: () => string | null
+  readTerminalDraft?: ReadTerminalDraft
   contextMenuActions?: Omit<NativeChatContextMenuActions, 'onPaste'>
 }
 
@@ -58,7 +59,7 @@ export type NativeChatResolvedViewProps = {
   onSwitchToTerminal?: () => void
   terminalScreen?: NativeChatTerminalScreen
   /** The user's text on the agent's input line: '' when it is empty, null when unreadable. */
-  readTerminalDraft?: () => string | null
+  readTerminalDraft?: ReadTerminalDraft
   contextMenuActions?: Omit<NativeChatContextMenuActions, 'onPaste'>
 }
 

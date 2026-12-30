@@ -137,7 +137,18 @@ export function canonicalizeDigitIndexBinding(binding: string): KeybindingValida
   if (!parsed || parsed.doubleTapModifier || !DIGIT_INDEX_KEY_PATTERN.test(parsed.key)) {
     return keybindingValidationFailure('digitKeyRequired')
   }
-  return { ok: true, value: canonicalizeParsedKeybinding({ ...parsed, key: '1' }) }
+  return {
+    ok: true,
+    value: canonicalizeParsedKeybinding({
+      mod: parsed.mod,
+      meta: parsed.meta,
+      control: parsed.control,
+      alt: parsed.alt,
+      shift: parsed.shift,
+      key: '1',
+      doubleTapModifier: undefined
+    })
+  }
 }
 
 export function finalizeDigitIndexBindings(

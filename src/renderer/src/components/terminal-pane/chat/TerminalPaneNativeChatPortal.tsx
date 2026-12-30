@@ -1,14 +1,12 @@
-import { Suspense, useMemo } from 'react'
+import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
 import { resolvePaneAgentSessionId } from '../../../lib/agent-session/identity/pane-agent-session-id'
 import { NativeChatPaneCover } from './NativeChatPaneCover'
 import { nativeChatTerminalScreen } from './native-chat-terminal-screen'
-
-const NativeChatView = lazy(() => import('../../native-chat/NativeChatView'))
 
 export function TerminalPaneNativeChatPortal({
   tabSurface,
@@ -69,22 +67,21 @@ export function TerminalPaneNativeChatPortal({
 
   return createPortal(
     <NativeChatPaneCover pane={chatPane}>
-      <Suspense fallback={null}>
-        <NativeChatView
-          terminalTabId={tabId}
-          isVisible={isRendererVisible}
-          isFocusedGroup={isActive && activePaneIsChatLeaf}
-          paneKey={makePaneKey(tabId, chatPane.leafId)}
-          targetPtyId={chatPanePtyId}
-          launchAgent={chatPaneLaunchAgent}
-          resolvedAgent={chatPaneResolvedAgent}
-          ownsTabWideLaunchDraft={chatPaneOwnsTabWideLaunchDraft}
-          onSwitchToTerminal={switchNativeChatToTerminal}
-          terminalScreen={terminalScreen}
-          readTerminalDraft={readNativeChatTerminalDraft}
-          contextMenuActions={contextMenuActions}
-        />
-      </Suspense>
+      <NativeChatView.WithFallback
+        fallback={null}
+        terminalTabId={tabId}
+        isVisible={isRendererVisible}
+        isFocusedGroup={isActive && activePaneIsChatLeaf}
+        paneKey={makePaneKey(tabId, chatPane.leafId)}
+        targetPtyId={chatPanePtyId}
+        launchAgent={chatPaneLaunchAgent}
+        resolvedAgent={chatPaneResolvedAgent}
+        ownsTabWideLaunchDraft={chatPaneOwnsTabWideLaunchDraft}
+        onSwitchToTerminal={switchNativeChatToTerminal}
+        terminalScreen={terminalScreen}
+        readTerminalDraft={readNativeChatTerminalDraft}
+        contextMenuActions={contextMenuActions}
+      />
     </NativeChatPaneCover>,
     chatPane.container,
     `native-chat-${tabId}-${chatPane.leafId}`
