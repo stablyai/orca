@@ -260,7 +260,7 @@ export function MobileNativeChatPageList({
   )
 
   const { easing: busy } = sendPin
-  const slide = rowSlide.useMobileNativeChatRowSlide(scroll, rowsBoxRef, busy, isFollowing)
+  const slide = rowSlide.useMobileNativeChatRowSlide(scroll, rowsBoxRef, sendPin, isFollowing)
   const foldStepsLeft = useMobileNativeChatStepsLeft(onStepsLeft, { latest, rowBox, resting, busy })
 
   const topTrip = useMobileNativeChatTopTrip({

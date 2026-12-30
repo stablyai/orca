@@ -51,6 +51,8 @@ export type MobileNativeChatSendPin<
   pinnedRow: () => string | null
   /** An ease is moving the scroll, so its offsets are not the reader's distance from the end. */
   easing: () => boolean
+  /** The next layout reads where rows are, for a sent row or the room below it. */
+  placing: () => boolean
   /** At rest, drops the room once its empty part is off screen; true if it did. */
   dropRoom: (s: S) => boolean
   dispose: () => void
@@ -424,6 +426,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     },
     pinnedRow,
     easing: () => ease !== null,
+    placing: () => expected !== null || room !== null || ease !== null,
     dropRoom,
     dispose: reset
   }
