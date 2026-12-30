@@ -44,6 +44,7 @@ function enqueue(waiting: OverlayChange[], id: string, patch: BackendDesktopOver
       'browserPagesSet',
       'browserTabMetaSet',
       'tabSelectionSet',
+      'browserAnnotationsSet',
       'draftsRecovered'
     ] as const) {
       const values = older[field]
@@ -71,6 +72,7 @@ function enqueue(waiting: OverlayChange[], id: string, patch: BackendDesktopOver
       'draftsRemovedHere',
       'browserPagesRemove',
       'browserTabMetaRemove',
+      'browserAnnotationsRemove',
       'workspacesRemoved'
     ] as const) {
       const draft =
@@ -87,7 +89,7 @@ function enqueue(waiting: OverlayChange[], id: string, patch: BackendDesktopOver
         delete older[field]
       }
     }
-    if (!older.draftsRemove && !older.browserPagesRemove) {
+    if (!older.draftsRemove && !older.browserPagesRemove && !older.browserAnnotationsRemove) {
       delete older.workspacesGone
     }
     if (Object.keys(older).length) {
@@ -103,7 +105,7 @@ export function queueOverlayChanges(
   send: SaveOverlay,
   onConnection: (changed: (connected?: boolean) => void) => void,
   onPageEnd?: (flush: () => void) => void
-): SaveOverlay {
+): SaveOverlay & { flush: () => Promise<boolean> } {
   const waiting: OverlayChange[] = []
   const startedByServer = new Map<string, Set<string>>()
   let active: OverlayChange | undefined
@@ -113,6 +115,21 @@ export function queueOverlayChanges(
   let delay = 500
   let timer: ReturnType<typeof setTimeout> | undefined
   let completion: PromiseWithResolvers<void> | undefined
+
+  async function flush(): Promise<boolean> {
+    if (!active && !waiting.length) {
+      return true
+    }
+    if (!connected) {
+      return false
+    }
+    const result = (completion ??= Promise.withResolvers<void>())
+    void drain()
+    return result.promise.then(
+      () => true,
+      () => false
+    )
+  }
 
   async function drain(): Promise<void> {
     clearTimeout(timer)
@@ -149,6 +166,10 @@ export function queueOverlayChanges(
   onConnection((online = true) => {
     connected = online
     generation++
+    if (!connected && sending) {
+      completion?.reject(new Error('Backend disconnected during overlay save'))
+      completion = undefined
+    }
     void drain()
   })
   onPageEnd?.(() => {
@@ -162,7 +183,7 @@ export function queueOverlayChanges(
       void send(...change).catch(() => {})
     }
   })
-  return (id, patch) => {
+  const save: SaveOverlay = (id, patch) => {
     const started = startedByServer.get(id) ?? new Set<string>()
     const removedHere = patch.draftsRemove?.filter((key) => started.delete(key))
     for (const [key, draft] of Object.entries(patch.draftsSet ?? {})) {
@@ -182,10 +203,23 @@ export function queueOverlayChanges(
     void drain()
     return result.promise
   }
+  return Object.assign(save, { flush })
 }
 
 const saveOverlay: SaveOverlay = (id, patch) =>
   ipcRenderer.invoke('session:save-pure-client-desktop-overlay', id, patch)
+
+const queuedOverlay = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+  ? queueOverlayChanges(
+      saveOverlay,
+      (resume) => {
+        ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {
+          resume(state.connected)
+        })
+      },
+      (flush) => window.addEventListener('pagehide', flush, { once: true })
+    )
+  : undefined
 
 export const sessionApi = {
   get: (hostId, options) => ipcRenderer.invoke('session:get', hostId, options),
@@ -220,17 +254,8 @@ export const sessionApi = {
   listPureClientFrozen: () => ipcRenderer.invoke('session:list-pure-client-frozen'),
   listUnsavedServerFiles: (environmentId) =>
     ipcRenderer.invoke('session:list-unsaved-server-files', environmentId),
-  savePureClientDesktopOverlay: ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
-    ? queueOverlayChanges(
-        saveOverlay,
-        (resume) => {
-          ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {
-            resume(state.connected)
-          })
-        },
-        (flush) => window.addEventListener('pagehide', flush, { once: true })
-      )
-    : saveOverlay,
+  savePureClientDesktopOverlay: queuedOverlay ?? saveOverlay,
+  flushPureClientDesktopOverlay: queuedOverlay?.flush,
   forgetRecoveredTexts: (texts) => ipcRenderer.invoke('session:forget-recovered-texts', texts),
   readTerminalScrollback: (args) => ipcRenderer.invoke('session:read-terminal-scrollback', args)
 } satisfies PreloadApi['session']
