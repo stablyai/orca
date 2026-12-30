@@ -6345,7 +6345,6 @@
       "startWorkspace": "Start workspace",
       "moreActions": "More actions",
       "addCommentFailed": "Failed to add comment",
-      "addLinearCommentFailed": "Failed to add Linear comment",
       "copyLinkFailed": "Failed to copy link",
       "copyTextFailed": "Failed to copy text",
       "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",

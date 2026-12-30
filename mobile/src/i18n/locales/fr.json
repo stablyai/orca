@@ -6511,7 +6511,6 @@
       "mergeMergeRequest": "Fusionner la merge request",
       "mergePullRequest": "Fusionner la pull request",
       "addCommentFailed": "Échec de l'ajout du commentaire",
-      "addLinearCommentFailed": "Échec de l'ajout du commentaire Linear",
       "copyLinkFailed": "Échec de la copie du lien",
       "copyTextFailed": "Échec de la copie du texte",
       "githubMergeConflicts": "GitHub signale des conflits de merge. Ouvrez dans GitHub pour continuer.",
