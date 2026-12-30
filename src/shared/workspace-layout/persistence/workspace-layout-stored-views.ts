@@ -85,11 +85,11 @@ export function readStoredPaneScrollback(
   }
 }
 
-export type ResolvedStoredTab =
+type ResolvedStoredTab =
   | { kind: 'terminal'; row: TerminalTab; entry: Tab }
   | { kind: 'content'; entry: Tab & { contentType: Exclude<Tab['contentType'], 'terminal'> } }
 
-export type ResolvedStoredWorkspaceTabs = {
+type ResolvedStoredWorkspaceTabs = {
   aliases: Map<string, string>
   unified: ResolvedStoredTab[]
   orphanBrowsers: { id: string; record: BrowserWorkspace }[]

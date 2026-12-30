@@ -10,10 +10,10 @@ import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
 import { mobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { HostCredentialStatus } from '../../host-catalog/host-profile'
 
-export const HOST_SHARED_AGENT_ROUTE = '[hostId]/shared/[environmentId]'
-export const HOST_SHARED_AGENT_CHAT_ROUTE = '[hostId]/shared/[environmentId]/[sessionId]'
+const HOST_SHARED_AGENT_ROUTE = '[hostId]/shared/[environmentId]'
+const HOST_SHARED_AGENT_CHAT_ROUTE = '[hostId]/shared/[environmentId]/[sessionId]'
 
-export type NotificationNavigationOptions = {
+type NotificationNavigationOptions = {
   knownHostIds?: ReadonlySet<string>
   credentialStatusByHostId?: ReadonlyMap<string, HostCredentialStatus>
 }

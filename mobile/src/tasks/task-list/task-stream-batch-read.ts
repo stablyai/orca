@@ -31,7 +31,7 @@ import { streamFailure, type StreamFailureScope } from './task-stream-failures'
 import { initialGitHubStreamPagination } from './task-stream-pagination'
 import type { TaskStream } from './task-streams'
 
-export function githubPageToTaskListSnapshot(
+function githubPageToTaskListSnapshot(
   page: GitHubItemsPageResult,
   repoCount: number
 ): TaskListSnapshot {
@@ -102,7 +102,7 @@ type StreamReadPlanInput = {
   wakeWslDistro?: TasksWslWake
 }
 
-export type PlannedStreamRead = {
+type PlannedStreamRead = {
   key: string
   provider: TaskProvider
   gitlabView?: GitLabView
