@@ -1,3 +1,4 @@
+import type { MarkdownStructure } from './native-chat-markdown-structure'
 import {
   columns,
   fencedLines,
@@ -5,6 +6,7 @@ import {
   leadingSpace,
   lineAt,
   parseListItem,
+  reindent,
   type Line,
   type ListItem,
   type MarkdownTextChange
@@ -91,33 +93,47 @@ function renumberFollowing(
     if (sibling?.ordered?.delimiter !== delimiter) {
       break
     }
-    const number = String(next++).padStart(sibling.ordered.digits, '0')
+    // Only a number written with a leading zero keeps its width; 10 moving to 9 is not 09.
+    const leadingZero = text[below.start + sibling.indent.length] === '0'
+    const number = String(next++).padStart(leadingZero ? sibling.ordered.digits : 0, '0')
+    // A tenth digit would make the marker text; the parser counts a list from its first number
+    // anyway, so the rest keep theirs.
+    if (number.length > 9) {
+      break
+    }
     const shifted = indentDelta === 0 ? sibling.indent : shiftIndent(below, indentDelta).text
     const { change, contentColumn } = rewriteMarker(below, sibling, shifted, number)
     if (change.text !== text.slice(change.from, change.to)) {
       changes.push(change)
     }
     // 9 to 10 moves the item's text a column, and what is nested under it with it.
-    changes.push(
-      ...shiftChildren(text, below, sibling.width, contentColumn - sibling.contentColumn)
-    )
+    changes.push(...shiftChildren(text, below, sibling, contentColumn - sibling.contentColumn))
   }
   return changes
 }
 
-/** Shifts the lines nested under an item at `width` by `delta` columns, so they move with it. */
+/** Shifts the lines nested under `item` by `delta` columns, so they move with it. Only the indent
+ *  that reaches the item's text moves; past it a line's whitespace, such as a code tab, is its own. */
 function shiftChildren(
   text: string,
   line: Line,
-  width: number,
+  item: ListItem,
   delta: number
 ): MarkdownTextChange[] {
   if (delta === 0) {
     return []
   }
+  // Only lines that reach the item's text are its own: a fence left of it is not, nor its code.
   // An empty line in nested code has no indent to move.
-  const moved = [...linesUnder(text, line, width)].filter(([below]) => below.text !== '')
-  return moved.map(([below]) => shiftIndent(below, delta))
+  const moved = [...linesUnder(text, line, item.contentColumn - 1)].filter(
+    ([below]) => below.text !== ''
+  )
+  return moved.map(([below, indent]) => {
+    const boundary = Math.min(indent, item.contentColumn)
+    // Spaces up to there, so a tab can't swallow or hide part of the step.
+    const { cut, indent: text } = reindent(below.text, boundary, Math.max(boundary + delta, 0))
+    return { from: below.start, to: below.start + cut, text }
+  })
 }
 
 type Rewrite = { change: MarkdownTextChange; contentColumn: number }
@@ -154,7 +170,12 @@ export function listLineBreak(text: string, caret: number): MarkdownTextChange[]
   if (!item || caret < line.start + item.contentStart) {
     return null
   }
-  if (line.text.slice(item.contentStart).trim() !== '') {
+  // Only spaces and tabs are blank; a no-break space is text.
+  if (!/^[ \t]*$/.test(line.text.slice(item.contentStart))) {
+    // A tenth digit would make the next marker text.
+    if (item.ordered && String(item.ordered.number + 1).length > 9) {
+      return null
+    }
     return [
       { from: caret, to: caret, text: `\n${nextMarker(item)}` },
       ...renumberFollowing(text, line, item)
@@ -186,7 +207,7 @@ export function indentListItem(
   return [
     change,
     // Nested lines follow the item's text, which a wider or narrower number also moves.
-    ...shiftChildren(text, line, item.width, contentColumn - item.contentColumn),
+    ...shiftChildren(text, line, item, contentColumn - item.contentColumn),
     ...move.renumbered
   ]
 }
@@ -234,4 +255,13 @@ function outdentItem(text: string, line: Line, item: ListItem): Move | null {
       ...renumberFollowing(text, line, item, 1, rewrite.contentColumn - item.width)
     ]
   }
+}
+
+export const lineNumber = (text: string, offset: number): number =>
+  text.slice(0, offset).split('\n').length - 1
+
+/** The numbers of the lines that open list items, in order. */
+export function itemLines(text: string, structure: MarkdownStructure): number[] {
+  const starts = [...structure.listItemLineStarts(text)].sort((a, b) => a - b)
+  return starts.map((start) => lineNumber(text, start))
 }

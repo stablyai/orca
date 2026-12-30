@@ -457,6 +457,8 @@ export function NativeChatComposerField({
                   sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                   harnessSwitch={harnessSwitch}
                   focusComposer={focusComposer}
+                  markdownInputRef={textareaRef}
+                  markdownDisabled={Boolean(disabled)}
                   onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                   launchPrompt={launchPrompt?.toolbar ?? launch}
                   {...(agent ? { agent } : {})}

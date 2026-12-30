@@ -19,8 +19,8 @@ import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
 import { positionPromptFileDrop } from './native-chat-prompt-pill-drag'
+import { nativeChatEditorTextCommands } from './native-chat-editor-text-commands'
 import {
-  applyPromptTextChanges,
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
@@ -256,8 +256,7 @@ export function createNativeChatPromptInput({
         to: promptTextPosition(doc, to ?? 0)
       })
     }),
-    applyTextEdit: (edit) =>
-      isNativeChatComposerEditorDisposed(editor) ? false : applyPromptTextChanges(editor, edit),
+    ...nativeChatEditorTextCommands(editor),
     insertSkill: whenLive((from, to, token, path) => {
       const { doc } = editor.state
       const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }

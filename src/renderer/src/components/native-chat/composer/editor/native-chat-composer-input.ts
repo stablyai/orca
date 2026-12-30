@@ -29,6 +29,9 @@ export type AttachmentInsertion = {
   image: (id: string) => boolean
 }
 
+/** A stretch of the composer's text. */
+export type TextRange = { from: number; to: number }
+
 /** Text coordinates keep transport, attachments, and picker logic independent of the editor. */
 export type NativeChatComposerInput = Pick<
   HTMLTextAreaElement,
@@ -69,6 +72,11 @@ export type NativeChatComposerInput = Pick<
   stagePastedText?: (token: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
   applyTextEdit?: (edit: MarkdownTextEdit) => boolean
+  /** Where each pill's token sits in the text. */
+  pillRanges?: () => TextRange[]
+  /** The editor's own history, for the formatting toolbar's buttons. */
+  undo?: () => void
+  redo?: () => void
   /** True only for collapsed carets at the first/last visual line, including wraps. */
   isCaretOnVisualEdge?: (edge: 'start' | 'end') => boolean
 }

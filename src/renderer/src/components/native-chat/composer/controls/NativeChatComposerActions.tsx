@@ -1,7 +1,7 @@
 import type { NativeChatLaunchToolbar } from '../native-chat-composer-types'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
-import { memo, useContext } from 'react'
+import { memo, useContext, type RefObject } from 'react'
 import { CircleStop, CornerDownRight, ListEnd, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -31,6 +31,8 @@ import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButt
 import { NativeChatComposerSendStopButton } from './NativeChatComposerSendStopButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import { nativeChatMarkdownControls } from '../editor/native-chat-markdown-controls'
+import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -77,6 +79,9 @@ export type NativeChatComposerActionsProps = {
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   focusComposer?: () => void
+  /** The message box the formatting buttons edit; absent leaves them out. */
+  markdownInputRef?: RefObject<NativeChatComposerInput | null>
+  markdownDisabled?: boolean
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
@@ -121,6 +126,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onExitGoalMode,
   contextUsage,
   focusComposer,
+  markdownInputRef,
+  markdownDisabled = false,
   agent,
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
@@ -310,7 +317,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             )
           }
         ]
-      : [])
+      : []),
+    ...(markdownInputRef ? nativeChatMarkdownControls(markdownInputRef, markdownDisabled) : [])
   ]
   const right: NativeChatComposerControl[] = [
     {

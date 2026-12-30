@@ -9,7 +9,8 @@ const MARK_CLASS = {
   strong: 'nc-md-strong',
   emphasis: 'nc-md-em',
   strike: 'nc-md-strike',
-  code: 'nc-md-code'
+  code: 'nc-md-code',
+  link: 'nc-md-link'
 } as const
 // Fence languages people type short; the picker lists full names.
 const LANGUAGE_ALIASES = new Map(
@@ -32,6 +33,16 @@ type Range = { from: number; to: number }
 // with lines times decorations; past this a block stays plain text.
 const MAX_FRAMED_CODE_LINES = 200
 
+/** The document range of a text range, or null when an end falls inside a pill's text: a pill is
+ *  one atom, so a range ending inside it would cover, hide or style the whole pill. */
+function documentRange(index: PromptTextIndex, from: number, to: number): Range | null {
+  const start = index.position(from)
+  const end = index.position(to)
+  return to > from && index.offset(start) === from && index.offset(end) === to
+    ? { from: start, to: end }
+    : null
+}
+
 /** Everything drawn for the text in `range` with the caret away: styles, hidden markers, bullets,
  *  checkboxes, rules, code frames, coloring and language buttons. Ranges cover whole chunks, so a
  *  change rebuilds only the chunks it touched. */
@@ -47,8 +58,9 @@ export function chunkDecorations(
   const firstLine = index.line(range.from)
   const lastLine = index.line(range.to)
   const inline = (from: number, to: number, attrs: Record<string, string>): void => {
-    if (to > from) {
-      decorations.push(Decoration.inline(index.position(from), index.position(to), attrs))
+    const target = documentRange(index, from, to)
+    if (target) {
+      decorations.push(Decoration.inline(target.from, target.to, attrs))
     }
   }
   const line = (number: number, className: string): void => {
@@ -96,7 +108,8 @@ export function chunkDecorations(
       decorations.push(...codeDecorations(index, block, ordinal, highlights, lineStyles))
     }
   })
-  return decorations
+  // ProseMirror checks added line frames in one forward pass and drops any that come out of order.
+  return decorations.sort((a, b) => a.from - b.from || a.to - b.to)
 }
 
 /** How many lines a code block's frame spans, or null when it is too long to style. */
@@ -180,10 +193,9 @@ export function revealDecorations(
   const fromLine = index.line(caret.from)
   const toLine = index.line(caret.to)
   const reveal = (from: number, to: number): void => {
-    if (to > from) {
-      decorations.push(
-        Decoration.inline(index.position(from), index.position(to), { class: 'nc-md-revealed' })
-      )
+    const target = documentRange(index, from, to)
+    if (target) {
+      decorations.push(Decoration.inline(target.from, target.to, { class: 'nc-md-revealed' }))
     }
   }
   const revealLine = (number: number): void => {
