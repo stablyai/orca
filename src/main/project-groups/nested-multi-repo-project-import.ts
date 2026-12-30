@@ -168,7 +168,8 @@ export async function importNestedAsMultiRepoProject(args: {
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
   // Another add of the same folder can finish during detection.
-  const existingAnchor = findAnchor()
+  const foundAnchor = findAnchor()
+  const existingAnchor = foundAnchor && keepProjectRow(store, foundAnchor)
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {
@@ -184,9 +185,9 @@ export async function importNestedAsMultiRepoProject(args: {
       projectHostSetupMethod: 'imported-existing-folder'
     }
     store.addRepo(anchorRepo)
+    keepProjectRow(store, anchorRepo)
     addedRepos.push(anchorRepo)
   }
-  keepProjectRow(store, anchorRepo)
 
   const setup = store.getProjectHostSetups?.().find((entry) => entry.repoId === anchorRepo.id)
   const project = setup

@@ -39,7 +39,11 @@ import { errorMessage } from '#shared/errors/error-message'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
-import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
+import {
+  endProjectAdd,
+  keepProjectRow,
+  startProjectAdd
+} from '../../persistence/tracking-repos/project-add-claims'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
@@ -80,8 +84,8 @@ export function registerRepoCloneHandlers(
           getRepoExecutionHostId(r) === LOCAL_EXECUTION_HOST_ID
       )
 
-  const finalizeClonedRepo = async (repo: Repo, reused: boolean): Promise<Repo> => {
-    keepProjectRow(store, repo)
+  const finalizeClonedRepo = async (found: Repo, reused: boolean): Promise<Repo> => {
+    const repo = keepProjectRow(store, found)
     await prepareLocalWorktreeRootForRepo(store, repo)
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)
@@ -108,6 +112,7 @@ export function registerRepoCloneHandlers(
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)
     let savedPathKeys: string[] = []
+    const add = startProjectAdd()
     const findSaved = (): Repo | undefined => findLocalSaved(savedPathKeys)
     let repo: Repo
     try {
@@ -303,6 +308,7 @@ export function registerRepoCloneHandlers(
       )
     } finally {
       deletePendingDesktopCloneController(pendingController)
+      endProjectAdd(add)
     }
     enqueueMetadata([repo])
     return repo
