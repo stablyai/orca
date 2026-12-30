@@ -107,7 +107,8 @@ export function useChecksPanelAiQueue({
             checksPanelReviewStableKey(readTracking.asyncResultKeyRef.current) ===
             checksPanelReviewStableKey(stateRequestKey)
           ) {
-            setAgentComposerState({ ...composer, launchContext })
+            // Both launches can fall back at once; the dialog fixes its selection on mount, so never swap an open one.
+            setAgentComposerState((open) => open ?? { ...composer, launchContext })
           } else if (resolution) {
             if (pendingCommentResolutionRef.current === resolution) {
               pendingCommentResolutionRef.current = null
