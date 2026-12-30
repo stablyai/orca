@@ -4,6 +4,7 @@ import {
   NATIVE_CHAT_SUBAGENT_STATES,
   type NativeChatSubagentState
 } from '#shared/native-chat/native-chat-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type HermesSubagentToolCallDelta = {
   id: string
@@ -68,13 +69,9 @@ export function hermesSubagentsReadFailure(): HermesSubagentsReadResult {
   return { status: 'unreadable', children: [] }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseToolCall(value: unknown): HermesSubagentToolCallDelta | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'string' ||
     typeof value.name !== 'string' ||
     !value.name
@@ -86,7 +83,7 @@ function parseToolCall(value: unknown): HermesSubagentToolCallDelta | null {
 
 function parseMessage(value: unknown): HermesSubagentMessageDelta | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'number' ||
     !Number.isInteger(value.id) ||
     typeof value.segmentId !== 'string' ||
@@ -121,7 +118,7 @@ function parseMessage(value: unknown): HermesSubagentMessageDelta | null {
 }
 
 function parseChild(value: unknown): HermesSubagentSnapshot | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const state = parseSubagentState(value.state)
@@ -136,7 +133,7 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
     typeof value.hasMoreMessages !== 'boolean' ||
     !Array.isArray(value.segmentIds) ||
     !Array.isArray(value.messages) ||
-    !isRecord(value.nextCursors)
+    !isPlainRecord(value.nextCursors)
   ) {
     return null
   }
@@ -182,7 +179,7 @@ function parseChild(value: unknown): HermesSubagentSnapshot | null {
 
 export function parseHermesSubagentsReadResult(value: unknown): HermesSubagentsReadResult | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     (value.status !== 'ok' &&
       value.status !== 'unchanged' &&
       value.status !== 'missing' &&
