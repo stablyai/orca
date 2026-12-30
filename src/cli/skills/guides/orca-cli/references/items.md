@@ -36,6 +36,17 @@ ORCA bot item set <n> --status needs-you --comment '<why: a few short lines or a
 - New questions replace unanswered ones; if any still matter, re-ask only those with one short `--comment` line of what you took (never re-ask answered ones).
 - `--status needs-you` with only `--comment`, or nothing, is fine when you just need them to look.
 
+### Delegated task questions
+
+When another bot delegated an item to you (via `bot item add --for`, `orchestration send --type handoff`, or `bot item reassign`), setting `--status needs-you` automatically routes the question back to the delegating bot first while keeping your item `Waiting`:
+
+- Use `--needs-human` (`ORCA bot item set <n> --status needs-you --needs-human ...`) only when a decision genuinely requires your human owner (human-only permissions, destructive actions, external authorizations, or owner sign-off).
+- If you are the delegating bot receiving a routed delegated question (`msg_...`), do not open a separate `Needs you` item. Resolve it with one of:
+  - `ORCA orchestration reply --id <msg> --body '<answer>'` — answer directly (sent as delegating-bot guidance, never owner authority; moves the waiting item back to `In progress`).
+  - `ORCA orchestration reply --id <msg> --forward [--body '<context>']` — pass the same question up to your own delegator with extra context.
+  - `ORCA orchestration reply --id <msg> --escalate [--body '<context>']` — escalate once to your owner on `Needs you` with the original goal, blocker, chain notes, options, and recommendation.
+- If a delegating bot is unavailable or ends without answering, Orca automatically advances up the chain or escalates once to `Needs you` — silence is never treated as consent.
+
 ## Waiting & status transitions
 
 - **In progress**: workers you start (reviewers included) are your own work — keep the item `In progress`, never `Waiting`. Do not leave an item `In progress` when nothing is running for it; set it back to `In progress` when you pick work up again (starting a worker does that for you).

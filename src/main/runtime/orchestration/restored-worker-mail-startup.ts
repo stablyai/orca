@@ -16,6 +16,16 @@ export function startRestoredWorkerMailLazy(
       }
     })
     .catch((error) => console.warn('[orchestration] Restored worker mail startup failed:', error))
+  void import('../rpc/methods/orchestration/messaging/bot-delegated-question-lifecycle')
+    .then(({ recoverStrandedDelegatedQuestions }) => {
+      if (isCurrent() && !db.isClosed) {
+        return recoverStrandedDelegatedQuestions(runtime, db)
+      }
+      return undefined
+    })
+    .catch((error) =>
+      console.warn('[orchestration] Delegated question startup recovery failed:', error)
+    )
 }
 
 export async function notifyAgentQuestionLazy(

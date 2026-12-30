@@ -110,6 +110,7 @@ function room(question = 'q-1', lastActivityAt = 0) {
         subject: 'Re: question',
         body: answer,
         threadId: requestId,
+        orcaAuthored: 'bot-answer',
         payload: JSON.stringify({ requestId, botAnswer: { answers: 'your question' } })
       }
     })

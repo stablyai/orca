@@ -24,6 +24,10 @@ import {
   replayMutationNudge
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
+import {
+  delegatedQuestionIdForMessage,
+  handleDelegatedQuestionReply
+} from './bot-delegated-question-reply'
 import { botRequestRecord } from './bot-request-record'
 import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
@@ -85,6 +89,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
+    const action = params.action ?? 'answer'
+    const body = params.body ?? ''
     const joining = joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
     const joinWorker = joining && (await joining)
     const joinReader = (question: QuestionRow, to: string) => {
@@ -104,33 +110,18 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       question: { message_id: string; dispatch_id: string; run_id: string },
       duplicate: boolean,
       continuesWorker = false
-    ) => {
-      if (db.federatedDispatches.getFederatedDispatch(question.dispatch_id)) {
-        return recordReceiptBeforeNudge(
-          recordMutationReceipt,
-          receipt,
-          () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(question.run_id),
-          { kind: 'federation', runId: question.run_id }
-        )
-      }
-      const target = receipt.message.to_handle
-      const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
-        const taken = deliverQuestionAnswer(runtime, question, target)
-        if (continuesWorker) {
-          const resume = () => continueUnreadWorkerMail(runtime, db, question.dispatch_id)
-          // A woken ask reads the answer first; only one cancelled meanwhile leaves it unread.
-          if (taken === 'ask') {
-            setImmediate(resume)
-          } else {
-            resume()
-          }
-        }
-        return taken
+    ) =>
+      deliverQuestionReplyWithHold({
+        runtime,
+        db,
+        recordMutationReceipt,
+        receipt,
+        question,
+        duplicate,
+        continuesWorker
       })
-      const taken = recorded.nudge()
-      return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, !!taken || duplicate)
-    }
     if (access.kind === 'helper') {
+      assertNonDelegatedReplyAction(action)
       const { question, answerer } = access
       const answered = db.questions.answerQuestion({
         onAccepted: joinReader,
@@ -148,7 +139,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
               : runtime.parts.records.getTerminalPaneKey(params.from ?? '')
           })
         ),
-        body: params.body
+        body
       })
       const receipt = {
         message: exposeMessage(answered.message),
@@ -158,6 +149,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       return answerWithHold(receipt, question, answered.duplicate, answered.continuesWorker)
     }
     if (access.kind === 'addressee') {
+      assertNonDelegatedReplyAction(action)
       const { question, addressee } = access
       const answered = db.questions.answerQuestion({
         onAccepted: joinReader,
@@ -165,7 +157,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         runId: question.run_id,
         addressee,
         asker: finishedAskerMailbox(runtime, db, question.message_id),
-        body: params.body
+        body
       })
       const receipt = {
         message: exposeMessage(answered.message),
@@ -175,6 +167,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       return answerWithHold(receipt, question, answered.duplicate)
     }
     if (access.kind === 'run') {
+      assertNonDelegatedReplyAction(action)
       const { question, run } = access
       const answered = db.questions.answerQuestion({
         onAccepted: joinReader,
@@ -192,7 +185,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
               : runtime.parts.records.getTerminalPaneKey(params.from ?? '')
           })
         ),
-        body: params.body
+        body
       })
       const message = exposeMessage(answered.message)
       if (
@@ -212,11 +205,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
 
     const peerRoute = db.peerMail.getPeerMailMessage(original.id)
     if (peerRoute) {
+      assertNonDelegatedReplyAction(action)
       return await replyOverPeerMail({
         runtime,
         original,
         route: peerRoute,
-        params,
+        params: { ...params, body },
         orchestrationCaller,
         orchestrationMutation,
         recordMutationReceipt
@@ -230,8 +224,27 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       )
     }
     if (db.runs.getRun(original.run_id)?.home_database === 'remote') {
-      return await replyToRemoteRunHome({ runtime, db, original, params, signal })
+      assertNonDelegatedReplyAction(action)
+      return await replyToRemoteRunHome({
+        runtime,
+        db,
+        original,
+        params: { ...params, body },
+        signal
+      })
     }
+    const delegated = await maybeHandleDelegatedQuestionReply({
+      runtime,
+      db,
+      original,
+      params,
+      orchestrationCaller,
+      recordMutationReceipt
+    })
+    if (delegated !== null) {
+      return delegated
+    }
+    assertNonDelegatedReplyAction(action)
     // Await first, so the refusals and routing below read state as it is after the wait.
     const terminalRecipient = await resolveTerminalAgentRecipient(original.from_handle)
     // A finished task's worker never reads a reply to its report; refuse before marking or storing anything.
@@ -257,7 +270,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       runtime,
       original,
       sessionCallerOf(orchestrationCaller)?.sessionId,
-      params.body
+      body
     )
     const inGroup = botRequestRecord(db, original.thread_id ?? original.id)?.group !== undefined
     const bindGroupMail = answerTurn
@@ -276,19 +289,20 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       assertReplyDeliverable(runtime, db, recipient.to)
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
       // Refuses a group room's second answer, before the original is marked read.
-      const payload = botAnswerPayload(db, original, answerTurn !== null, recipient)
+      const answerPayload = botAnswerPayload(db, original, answerTurn !== null, recipient)
       const stored = db.messages.insertMessage({
         from: replyFrom,
         senderDispatchId,
         to: recipient.to,
         redirectedDispatchId: recipient.redirectedDispatchId,
         subject: replySubject(original.subject),
-        body: params.body,
+        body,
         threadId: original.thread_id ?? original.id,
         replyTo: original.id,
         runId: recipient.runId,
-        payload,
-        aboutRequest: payload && original.id
+        payload: answerPayload,
+        aboutRequest: answerPayload && original.id,
+        ...(answerPayload ? { orcaAuthored: 'bot-answer' as const } : {})
       })
       bindGroupMail(stored.id)
       joinWorker?.(recipient)
@@ -297,7 +311,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     })
     // Written only now, so a reply refused above (the room's second answer) never shows in it.
     if (answerTurn) {
-      runtimeBotGroups(runtime).saveAnswer(answerTurn, params.body)
+      runtimeBotGroups(runtime).saveAnswer(answerTurn, body)
     }
 
     const warnings = [recipient.warning, supersededWarning].filter(
@@ -314,6 +328,78 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }
 })
+
+/** Throws when a non-delegated reply uses delegated-only `--forward` or `--escalate`. */
+function assertNonDelegatedReplyAction(action: 'answer' | 'forward' | 'escalate'): void {
+  if (action !== 'answer') {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--forward and --escalate can only be used when replying to a routed delegated task question.',
+      { effectsApplied: false }
+    )
+  }
+}
+
+function deliverQuestionReplyWithHold<T extends { message: { to_handle: string } }>(input: {
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  recordMutationReceipt: ((receipt: unknown) => void) | undefined
+  receipt: T
+  question: { message_id: string; dispatch_id: string; run_id: string }
+  duplicate: boolean
+  continuesWorker: boolean
+}) {
+  const { runtime, db, recordMutationReceipt, receipt, question, duplicate, continuesWorker } =
+    input
+  if (db.federatedDispatches.getFederatedDispatch(question.dispatch_id)) {
+    return recordReceiptBeforeNudge(
+      recordMutationReceipt,
+      receipt,
+      () => runtime.parts.orchestration.ensureOrchestrationFederationRelay(question.run_id),
+      { kind: 'federation', runId: question.run_id }
+    )
+  }
+  const target = receipt.message.to_handle
+  const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
+    const taken = deliverQuestionAnswer(runtime, question, target)
+    if (continuesWorker) {
+      const resume = () => continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+      // A woken ask reads the answer first; only one cancelled meanwhile leaves it unread.
+      if (taken === 'ask') {
+        setImmediate(resume)
+      } else {
+        resume()
+      }
+    }
+    return taken
+  })
+  const taken = recorded.nudge()
+  return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, !!taken || duplicate)
+}
+
+async function maybeHandleDelegatedQuestionReply(input: {
+  runtime: OrcaRuntimeService
+  db: OrchestrationDb
+  original: MessageRow
+  params: { action?: 'answer' | 'forward' | 'escalate'; body?: string; from?: string }
+  orchestrationCaller: Parameters<typeof sessionCallerOf>[0]
+  recordMutationReceipt: ((receipt: unknown) => void) | undefined
+}) {
+  const dqId = delegatedQuestionIdForMessage(input.db, input.original.id)
+  if (dqId === null) {
+    return null
+  }
+  return handleDelegatedQuestionReply({
+    runtime: input.runtime,
+    db: input.db,
+    original: input.original,
+    dqId,
+    action: input.params.action ?? 'answer',
+    body: input.params.body,
+    callerSessionId: sessionCallerOf(input.orchestrationCaller)?.sessionId,
+    recordMutationReceipt: input.recordMutationReceipt
+  })
+}
 
 /** The finished worker's own chat, as its new work came: nothing reads its old Dispatch any more. */
 function finishedAskerMailbox(

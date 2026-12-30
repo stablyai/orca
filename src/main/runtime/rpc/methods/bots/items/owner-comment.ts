@@ -16,6 +16,7 @@ import { defineMethod, type RpcContext } from '../../../core'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './owner-person'
 import { resolveItem } from './write-support'
+import { markDelegatedQuestionAnsweredByOwner } from '../../orchestration/messaging/bot-delegated-question-lifecycle'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
@@ -31,6 +32,12 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     const item = await resolveItem(store, params.item)
     assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
+    if (eventId !== null && item.status === 'needs_you') {
+      const after = await store.get(item.uid)
+      if (after && after.status !== 'needs_you') {
+        markDelegatedQuestionAnsweredByOwner(context.runtime, item.uid, params.text)
+      }
+    }
     botItems.changed([item])
     // The comment is stored and its mail owed: the reply never waits on the chat taking it.
     void botItems

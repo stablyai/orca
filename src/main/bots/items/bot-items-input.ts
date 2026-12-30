@@ -16,6 +16,7 @@ import {
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
+import type { BotItemDelegation } from './bot-item-delegation'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
@@ -123,6 +124,8 @@ export type BotItemAddInput = {
   actsFor?: readonly BotRequestAsker[]
   /** Whom the adding turn's work is for (`startedWorkIsFor`): mail about the item keeps to it. */
   workIsFor?: readonly BotRequestAsker[]
+  /** Host-attested bot-to-bot delegation lineage captured on `made`; absent for direct user tasks. */
+  delegation?: BotItemDelegation
 }
 
 /** A chat's async question (its journal row) that a bot's item ask carries. */
@@ -155,6 +158,8 @@ export type BotItemSetInput = {
   comment?: string
   /** With Needs you: the question line (`--ask`), its quick replies (`--option`) and its context. */
   ask?: BotItemAsk
+  /** With Needs you on a delegated item: bypasses routing to the delegating bot. */
+  needsHuman?: boolean
   /** On the comment `comment` or `ask` writes; admitted and claimed on the host first. */
   images?: readonly BotItemCommentImage[]
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the

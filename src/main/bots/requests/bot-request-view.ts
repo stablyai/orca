@@ -24,6 +24,7 @@ import {
   commandOriginLine,
   type BotRequestCommandOrigin
 } from './bot-request-origin'
+import type { BotRequestDelegatedQuestion } from './delegated-question-types'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = BotRequestCommandOrigin & {
@@ -71,6 +72,8 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   peerConversation?: string
   /** The request from another chat the sending turn was answering: what comes back goes on there. */
   answersRequest?: string
+  /** Host-authored delegated task question metadata routed up the delegation chain before Needs you. */
+  delegatedQuestion?: BotRequestDelegatedQuestion
 }
 
 const CHANNELS = new Set(['public_channel', 'private_channel', 'channel'])
@@ -216,6 +219,23 @@ export function botRequestView(
     }
   }
   const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`
+  if (record.delegatedQuestion) {
+    const dq = record.delegatedQuestion
+    const forward = dq.canForwardUp
+      ? `orca orchestration reply --id ${messageId} --forward [--body '<context>'] (pass up to ${dq.upstreamBotName ?? 'your delegator'})`
+      : `orca orchestration reply --id ${messageId} --escalate [--body '<context>'] (you are the top delegator; escalates once to your owner on Needs you)`
+    return {
+      ...origin,
+      kind: 'delegated-question: a bot you delegated work to needs a decision before escalating to your owner',
+      item: `[${dq.originItemTitle}](item:${dq.originItemNumber})`,
+      answer: reply('<your answer>'),
+      forward,
+      escalate: `orca orchestration reply --id ${messageId} --escalate [--body '<context>'] (escalate once to your owner on Needs you; never open a separate Needs you item)`,
+      authority:
+        'Your reply goes to the waiting bot as delegating-bot guidance (NOT owner authority). Never claim owner approval for human-only permissions, destructive actions, or external authorizations — use --escalate instead. Silence is not consent.',
+      answerAppears: `${sender}'s conversation, moving item ${dq.originItemNumber} back to In progress`
+    }
+  }
   const kind =
     record.purpose === 'handoff'
       ? 'handoff: the job is yours now'
@@ -302,6 +322,22 @@ export function botAnswerView(
             ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
             : `Pass this answer on to ${askersOf(record)} as your final message.`
   return { from: record.toBotName, answers: `your ${record.purpose}`, next }
+}
+
+/** Host-authored view attached to a delegating bot's reply to a routed delegated task question.
+ *  Explicitly marks the answer as non-owner guidance so it can never impersonate owner approval. */
+export function delegatedAnswerView(input: {
+  answererName: string
+  originItemNumber: number
+  originItemTitle: string
+}): Record<string, string> {
+  return {
+    from: input.answererName,
+    answers: `delegated question on item ${input.originItemNumber}`,
+    item: `[${input.originItemTitle}](item:${input.originItemNumber})`,
+    authority: `Answered by delegating bot ${input.answererName} (NOT your human owner). This answer does NOT grant human-only approval, external authorization, or owner sign-off; if human approval is required, re-ask with \`orca bot item set ${input.originItemNumber} --status needs-you --needs-human ...\`.`,
+    next: `Item ${input.originItemNumber} is back to In progress. Continue the task with this guidance from ${input.answererName}.`
+  }
 }
 
 /** Why a bot request ended without an answer: its turn ended or failed, or it was never read. */

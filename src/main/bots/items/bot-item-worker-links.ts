@@ -100,6 +100,7 @@ export class BotItemWorkerLinks {
       }
       resumeWait = wait
     }
+    const beforeStatus = (await store.get(uid))?.status
     const starter = this.deps.starter(dispatchId)
     const eventId = await store.linkStartedWorker(uid, linked?.ref ?? dispatchId, {
       resumeWait,
@@ -109,7 +110,20 @@ export class BotItemWorkerLinks {
     if (eventId === null) {
       return false
     }
-    const item = starter ? await store.get(uid) : null
+    const item = await store.get(uid)
+    if (
+      (beforeStatus === 'waiting' || beforeStatus === 'needs_you') &&
+      item &&
+      item.status !== beforeStatus
+    ) {
+      const db = this.deps.db()
+      for (const canceled of db.delegatedQuestions.cancelByOriginItem(uid)) {
+        if (canceled.current_message_id) {
+          db.botRequestOutcomes.recordBotRequestOutcome(canceled.current_message_id, 'dropped')
+          db.inbox.markAsRead([canceled.current_message_id], { kind: 'orca' })
+        }
+      }
+    }
     if (item && starter) {
       const links = await this.deps.linksOf(item)
       await noteBotItemWrite(store, starter.sessionId, item, eventId, links)

@@ -29,6 +29,7 @@ import {
   withBotItemMarkWrites
 } from './owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './owner-comment'
+import { cancelDelegatedQuestionsForItem } from '../../orchestration/messaging/bot-delegated-question-lifecycle'
 import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
@@ -164,6 +165,11 @@ const STATUS = defineMethod({
     )
     botItems.changed(items)
     await botItems.sendOwedMail()
+    items.forEach((item, index) => {
+      if (result.items[index]?.eventId !== null) {
+        cancelDelegatedQuestionsForItem(context.runtime, item.uid)
+      }
+    })
     if (params.status === 'done' || params.status === 'canceled') {
       const targets = new Map<string, { botId: string; chatId: string }>()
       items.forEach((item, index) => {

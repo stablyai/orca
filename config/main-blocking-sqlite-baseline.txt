@@ -87,6 +87,7 @@
 4 src/main/runtime/orchestration/db/bot-requests/bot-request-pending-notices.ts
 18 src/main/runtime/orchestration/db/bot-requests/bot-request-store.ts
 2 src/main/runtime/orchestration/db/bot-requests/bot-run-resend-store.ts
+22 src/main/runtime/orchestration/db/bot-requests/delegated-question-store.ts # delegated_questions state in orchestration.sqlite co-transacts atomically with bot_requests, messages, and bot_request_outcomes without bumping bot-items.sqlite write_floor
 18 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 2 src/main/runtime/orchestration/db/connector-workers/connector-worker-candidates.ts
 14 src/main/runtime/orchestration/db/coordinator-runs/coordinator-run-store.ts
@@ -189,7 +190,7 @@
 29 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
 18 src/main/runtime/orchestration/db/schema/adopt-legacy-run.ts
 10 src/main/runtime/orchestration/db/schema/backfill-legacy-question-threads.ts
-15 src/main/runtime/orchestration/db/schema/create-tables.ts
+14 src/main/runtime/orchestration/db/schema/create-tables.ts
 4 src/main/runtime/orchestration/db/schema/ensure-runtime-schema-indexes.ts # one-shot post-migration column check and runtime index/trigger install moved out of orchestration-db.ts at database open
 13 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
 2 src/main/runtime/orchestration/db/schema/migrate-mailbox-pointer-enter-v33.ts

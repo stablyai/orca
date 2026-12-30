@@ -22,6 +22,16 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
     await requirePeerMailCarrier(ctx)
+    const forward = flags.has('forward')
+    const escalate = flags.has('escalate')
+    if (forward && escalate) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Choose at most one of --forward or --escalate.'
+      )
+    }
+    const action = forward ? 'forward' : escalate ? 'escalate' : undefined
+    const body = await readTextOrFileFlag(flags, cwd, 'body', action === undefined)
     const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.reply']>(
       client,
@@ -29,7 +39,8 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       'orchestration.reply',
       {
         id: getRequiredStringFlag(flags, 'id'),
-        body: await readTextOrFileFlag(flags, cwd, 'body', true),
+        ...(body !== undefined ? { body } : {}),
+        ...(action ? { action } : {}),
         run: getOptionalStringFlag(flags, 'run'),
         on: getOptionalStringFlag(flags, 'on'),
         from

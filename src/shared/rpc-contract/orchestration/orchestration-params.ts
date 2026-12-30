@@ -104,17 +104,27 @@ export const CheckParams = lazyZodSchema(() =>
 )
 
 export const ReplyParams = lazyZodSchema(() =>
-  z.object({
-    id: requiredString('Missing --id'),
-    body: requiredString('Missing --body').refine(
-      (body) => body.trim().length > 0,
-      'Missing --body'
-    ),
-    from: OptionalString,
-    run: OptionalString,
-    // Optional check: mail from a paired server always answers there.
-    on: OptionalString
-  })
+  z
+    .object({
+      id: requiredString('Missing --id'),
+      body: z.string().optional(),
+      /** For routed delegated task questions: answer (default), forward up the chain, or escalate once to Needs you. */
+      action: z.enum(['answer', 'forward', 'escalate']).optional(),
+      from: OptionalString,
+      run: OptionalString,
+      // Optional check: mail from a paired server always answers there.
+      on: OptionalString
+    })
+    .superRefine((params, ctx) => {
+      const action = params.action ?? 'answer'
+      if (action === 'answer' && (!params.body || params.body.trim().length === 0)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['body'],
+          message: 'Missing --body'
+        })
+      }
+    })
 )
 
 export const InboxParams = lazyZodSchema(() =>

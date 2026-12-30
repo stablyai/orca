@@ -22,6 +22,7 @@ import type {
   BotItemLinkKind,
   BotItemStatus
 } from '../../../shared/bots/items/bot-items'
+import type { BotItemDelegation } from './bot-item-delegation'
 
 /** Steps 1-4, which v1.4.287 and earlier know; nothing more goes here. */
 const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
@@ -345,4 +346,6 @@ export type BotItemReassignOptions = {
   fromBotId?: string
   fromBotName?: string | null
   fromBotFolder?: string
+  /** Optional host-verified upstream bot-to-bot handoff when reassigning during a handoff turn. */
+  upstreamDelegation?: BotItemDelegation
 }

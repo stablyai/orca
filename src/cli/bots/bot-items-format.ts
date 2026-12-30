@@ -64,6 +64,18 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(view.unchanged ? ['nothing changed'] : [])
     ].join(' · ')
   ]
+  if (view.delegatedQuestion) {
+    const dq = view.delegatedQuestion
+    if (dq.status === 'routing') {
+      lines.push(
+        `Routed delegated question ${dq.id} to ${dq.routedToBotName ?? 'delegating bot'}${dq.reused ? ' (already waiting)' : ''}; item stays Waiting until answered or escalated.`
+      )
+    } else {
+      lines.push(
+        `Escalated delegated question ${dq.id} to Needs you${dq.reused ? ' (already escalated)' : ''}.`
+      )
+    }
+  }
   if (view.advice) {
     lines.push(view.advice.tip)
   }
@@ -183,9 +195,20 @@ function shownLinkLines(links: readonly BotItemLinkView[]): string[] {
 }
 
 function eventLine(event: BotItemEvent): string | null {
+  const answeredByBot =
+    event.kind === 'commented' &&
+    event.actor.kind === 'bot' &&
+    typeof event.data.answeredByBot === 'object' &&
+    event.data.answeredByBot !== null &&
+    'name' in event.data.answeredByBot &&
+    typeof event.data.answeredByBot.name === 'string'
+      ? event.data.answeredByBot.name
+      : null
   const who =
     event.actor.kind === 'bot'
-      ? ''
+      ? answeredByBot
+        ? `${answeredByBot} (delegating bot): `
+        : ''
       : event.actor.kind === 'owner'
         ? `${event.actor.person?.name.replace(/\s+/g, ' ').trim() || 'Owner'}: `
         : 'Orca: '

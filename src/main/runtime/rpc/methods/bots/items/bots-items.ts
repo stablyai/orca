@@ -54,6 +54,9 @@ import {
   writerOf
 } from './write-support'
 import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
+import { cancelDelegatedQuestionsForItem } from '../../orchestration/messaging/bot-delegated-question-lifecycle'
+import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
+import type { BotItemDelegation } from '../../../../../bots/items/bot-item-delegation'
 import {
   botItemCountsForClient,
   botItemEventsForClient,
@@ -182,7 +185,7 @@ async function runReassign(
   item: BotItemRecord,
   target: BotItemReassignTarget,
   actor: Parameters<ReturnType<RuntimeBotsPart['botItems']['store']>['reassign']>[2],
-  base: { note?: string; expectedVersion?: number },
+  base: { note?: string; expectedVersion?: number; upstreamDelegation?: BotItemDelegation },
   writerSessionId?: string
 ) {
   const { runtime } = context
@@ -273,14 +276,34 @@ const REASSIGN = defineMethod({
       }
       target = await resolveBotReassignTarget(runtime, item, targetBot, params.chat)
     }
-    return runReassign(
+    const upstreamDelegation =
+      target.kind === 'bot' && target.botId !== writer.bot.id
+        ? await readBotTurnStart(
+            runtime,
+            runtime.parts.orchestration.getOrchestrationDb(),
+            writer.sessionId,
+            writer.actor.chatId,
+            writer.bot.id
+          )
+            .then((turn) => turn.delegation ?? undefined)
+            .catch(() => undefined)
+        : undefined
+    const result = await runReassign(
       context,
       item,
       target,
       writer.actor,
-      { note: params.note, expectedVersion: params.expectedVersion },
+      {
+        note: params.note,
+        expectedVersion: params.expectedVersion,
+        ...(upstreamDelegation ? { upstreamDelegation } : {})
+      },
       writer.sessionId
     )
+    if (!result.unchanged) {
+      cancelDelegatedQuestionsForItem(runtime, item.uid)
+    }
+    return result
   }
 })
 
@@ -311,7 +334,11 @@ const OWNER_REASSIGN = defineMethod({
       }
       target = await resolveBotReassignTarget(runtime, item, bot)
     }
-    return runReassign(context, item, target, actor, { note: params.note })
+    const result = await runReassign(context, item, target, actor, { note: params.note })
+    if (!result.unchanged) {
+      cancelDelegatedQuestionsForItem(runtime, item.uid)
+    }
+    return result
   }
 })
 

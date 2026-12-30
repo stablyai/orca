@@ -8,11 +8,13 @@ import {
   chatAwaitsPerson,
   type ChatStateReader
 } from '../../../../../native-chat/agent-session-wire/observations/chat-turn-running'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
+import { scheduleDelegatedQuestionHopUnresolved } from './bot-delegated-question-lifecycle'
 
 type FailureWords = {
   requestId: string
@@ -64,10 +66,17 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
   if (request?.outcome !== 'failure') {
     return { why: 'ended', awaitsPerson }
   }
-  // The failure report reads its words after the turn ends; until then the notice says it failed.
+  // The failure report reads its words after the turn ends; check usage-limit auto-continue
+  // directly so `failed-continues` never loses a race against `settleBotRequestFailure`.
   const failure = failures.get(live)
-  return failure && failure.requestId === request.id
-    ? { why: failure.why, reason: failure.reason, awaitsPerson }
+  if (failure && failure.requestId === request.id) {
+    return { why: failure.why, reason: failure.reason, awaitsPerson }
+  }
+  const usageLimitContinue = await getStructuredAgentSessionHost()
+    ?.readUsageLimitContinue?.(live)
+    .catch(() => null)
+  return usageLimitContinue?.state === 'scheduled'
+    ? { why: 'failed-continues', awaitsPerson }
     : { why: 'failed', awaitsPerson }
 }
 
@@ -87,6 +96,23 @@ export async function botQuestionNotices(
   return ({ messageId }) => {
     const message = db.inbox.getMessageById(messageId)
     if (!message) {
+      return 'told'
+    }
+    const delegated = db.delegatedQuestions.getRoutingByCurrentMessageId(messageId)
+    if (delegated) {
+      // Keep waiting while a usage-limit auto-continue is scheduled or the hop awaits a person.
+      if (words.awaitsPerson || words.why === 'failed-continues') {
+        return 'held'
+      }
+      if (db.botRequestOutcomes.recordBotRequestOutcome(messageId, outcome)) {
+        scheduleDelegatedQuestionHopUnresolved(
+          runtime,
+          delegated.id,
+          messageId,
+          words.why,
+          words.reason
+        )
+      }
       return 'told'
     }
     // A sender that can be told the request is still open waits for its end; any other ends now.

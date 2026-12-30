@@ -152,6 +152,8 @@ export class BotItemsStore {
   titleWhen: BotItemsReads['titleWhen'] = (...args) => this.reads.titleWhen(...args)
   itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
     this.reads.itemSlackOrigin(...args)
+  itemDelegationChain: BotItemsReads['itemDelegationChain'] = (...args) =>
+    this.reads.itemDelegationChain(...args)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
   linkedDispatchRefs: BotItemsReads['linkedDispatchRefs'] = (...args) =>
     this.reads.linkedDispatchRefs(...args)
@@ -205,6 +207,10 @@ export class BotItemsStore {
   close: BotItemsWrites['close'] = (...args) => this.writes.close(...args)
   link: BotItemsWrites['link'] = (...args) => this.writes.link(...args)
   reassign: BotItemsWrites['reassign'] = (...args) => this.writes.reassign(...args)
+  recordDelegatedBotAnswer: BotItemsWrites['recordDelegatedBotAnswer'] = (...args) =>
+    this.writes.recordDelegatedBotAnswer(...args)
+  updateDelegatedWaitNote: BotItemsWrites['updateDelegatedWaitNote'] = (...args) =>
+    this.writes.updateDelegatedWaitNote(...args)
 
   // Orca's writes
   linkStartedWorker: BotItemOrcaWrites['linkStartedWorker'] = (...args) =>

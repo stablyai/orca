@@ -208,7 +208,16 @@ export function runtimeBotItemAnswerDeps(runtime: OrcaRuntimeService): BotItemAn
     itemSlackOrigin: (uid) => store.itemSlackOrigin(uid),
     events: (uid, afterId, limit) => store.events(uid, afterId, limit),
     ownerCommentByRequest: (uid, requestId) => store.ownerCommentByRequest(uid, requestId),
-    ownerComment: (...args) => store.ownerComment(...args),
+    ownerComment: async (...args) => {
+      const outcome = await store.ownerComment(...args)
+      if (outcome.eventId !== null && !outcome.unchanged) {
+        const db =
+          runtime.parts.orchestration.getExistingOrchestrationDb?.() ??
+          runtime.parts.orchestration.getOrchestrationDb?.()
+        db?.delegatedQuestions?.recordOwnerAnswer(args[0], args[1])
+      }
+      return outcome
+    },
     changed: (items) => runtime.parts.bots.botItems.changed(items),
     sendOwedMail: () => {
       void runtime.parts.bots.botItems
