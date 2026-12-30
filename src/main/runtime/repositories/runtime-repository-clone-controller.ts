@@ -294,6 +294,11 @@ export class RuntimeRepositoryCloneController {
       kind: 'git',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // Another add of the same folder can finish during detection.
+    const lateWinner = findSaved()
+    if (lateWinner) {
+      return this.finalizeRegisteredRepo(store, lateWinner)
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,

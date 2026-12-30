@@ -274,6 +274,11 @@ export function registerRepoCloneHandlers(
               kind: 'git',
               executionHostId: LOCAL_EXECUTION_HOST_ID
             })
+            // Another add of the same folder can finish during detection.
+            const lateWinner = findSaved()
+            if (lateWinner) {
+              return await finalizeClonedRepo(lateWinner, true)
+            }
             const repo: Repo = {
               id: randomUUID(),
               path: repoPath,

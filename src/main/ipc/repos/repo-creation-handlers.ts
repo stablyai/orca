@@ -212,6 +212,11 @@ export function registerRepoCreationHandlers(
         kind: repoKind,
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
+      // Another add of the same folder can finish during detection.
+      const lateWinner = store.getRepos().find(isTargetRepo)
+      if (lateWinner) {
+        return { repo: lateWinner }
+      }
       const repo: Repo = {
         id: randomUUID(),
         path: repoPath,
