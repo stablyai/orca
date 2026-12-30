@@ -510,4 +510,16 @@ Longest time the window's thread is held, 20 terminals, all systems, both cases:
 than main, by the upper end of the interval: a key answered within 100 ms feels immediate, so one block that much longer is the least a user can notice. Before the first drawing there is nothing to type into;
 that part is printed only. The app's own thread stays recorded.
 
-The measured head must be the one that merges: main and the fix are named in takeover.json when the run starts, and the seven rows run again on it on Linux and Windows.
+Added on the lead's word before the first counted round, no counted session seen:
+
+- main is 18b38bac74d8bc4e4ffba060f612f9b5714546bb, the fix 1d651c01c1a1a609e8cdbfa335973da9005fc2cf, three commits on top of it. That head is the one that merges; the seven rows run again on it on
+  Linux and Windows, after the measuring jobs.
+- New in the fix since the trials: writing the handover file has a time limit, 3 s with the kept output and then 8 s without it. The longest write in the trials was 859 ms, so the limit shouldn't act here; if it
+  does, the kept output of that session is missing and its rows fail.
+- The new service's folder listing stays outside the span only while it is as short as the local tries say. The same listing is timed in every counted session with a takeover, on all three systems, at its end (the
+  sessions that end before the update have none). If the 95th percentile (nearest rank) on a system is over 10 ms, or a session lacks the value, "20 terminals, output that fits" has no answer there, and that
+  is not a pass.
+- macOS runs in two stages, at most 2 jobs at once. First the 15 pairs with loss, 12 with 1 terminal, 36 short rounds and 9 for the open app's memory, in 4 jobs. The 80 pairs with output that fits, 4 jobs,
+  start only if every judged row of the first stage passes. Undecided is not a pass, and no pairs are added afterwards. The order within the rounds was dealt out again for this split.
+- The longest window block keeps its limit of 100 ms on all three systems, also if the Mac fails it.
+- At most 6 Linux and Windows jobs and 2 Macs at once.

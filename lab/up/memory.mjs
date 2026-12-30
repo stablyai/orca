@@ -129,6 +129,9 @@ for (const spec of specs) {
     await sleep(20000)
     r.closedAfter = mib(now.pid)
     r.closedLook = await look(now.pid)
+    const listFrom = performance.now()
+    fs.readdirSync(join(o.ud, 'daemon'))
+    r.listMs = performance.now() - listFrom
     r.done = true
   } catch (e) {
     r.stopped = String(e.stack ?? e).slice(0, 700)

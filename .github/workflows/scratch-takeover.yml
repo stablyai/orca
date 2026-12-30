@@ -93,7 +93,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 6,
+        max-parallel: '${{ fromJSON(needs.plan.outputs.b).atOnce }}',
         matrix: { job: '${{ fromJSON(needs.plan.outputs.b).trial }}' }
       }
     name: trial ${{ matrix.job.os }} ${{ strategy.job-index }}
@@ -153,7 +153,8 @@ jobs:
             retention-days: 14
           }
   rows:
-    needs: [plan, build]
+    # After the measuring jobs, so no more than atOnce run together.
+    needs: [plan, build, trial]
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.b).rows && contains(fromJSON('["success","skipped"]'), needs.build.result) }}
     strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b).rows }}' } }
     name: rows ${{ matrix.job.os }} ${{ strategy.job-index }}

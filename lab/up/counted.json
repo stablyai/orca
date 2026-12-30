@@ -2,91 +2,121 @@
   {
     "os": "ubuntu-24.04",
     "sessions": "10001 main:20:nolook:fit fix:20:nolook:fit; 10021 main:20:nolook fix:20:nolook; 10041 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 10061 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 10005 fix:20:nolook:fit main:20:nolook:fit; 10025 main:1:nolook fix:1:nolook; 10045 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 10065 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 10009 main:20:nolook:fit fix:20:nolook:fit; 10029 fix:1:nolook main:1:nolook; 10049 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 10069 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 10013 main:20:nolook fix:20:nolook; 10033 main:1:nolook fix:1:nolook; 10053 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; mem 10073 main:takeover:fit fix:takeover:loss; 10017 fix:20:nolook main:20:nolook; 10037 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 10057 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; mem 10077 fix:takeover:loss main:takeover:fit",
-    "expect": 49
+    "expect": 49,
+    "stage": 1
   },
   {
     "os": "ubuntu-24.04",
     "sessions": "10002 fix:20:nolook:fit main:20:nolook:fit; 10022 fix:20:nolook main:20:nolook; 10042 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 10062 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 10006 main:20:nolook:fit fix:20:nolook:fit; 10026 fix:1:nolook main:1:nolook; 10046 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 10066 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 10010 fix:20:nolook:fit main:20:nolook:fit; 10030 main:1:nolook fix:1:nolook; 10050 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 10070 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 10014 fix:20:nolook main:20:nolook; 10034 fix:1:nolook main:1:nolook; 10054 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 10074 fix:takeover:loss main:takeover:fit; 10018 main:20:nolook fix:20:nolook; 10038 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 10058 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; mem 10078 main:takeover:fit fix:takeover:loss",
-    "expect": 49
+    "expect": 49,
+    "stage": 1
   },
   {
     "os": "ubuntu-24.04",
     "sessions": "10003 main:20:nolook:fit fix:20:nolook:fit; 10023 main:20:nolook fix:20:nolook; 10043 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 10063 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 10007 fix:20:nolook:fit main:20:nolook:fit; 10027 main:1:nolook fix:1:nolook; 10047 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 10067 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 10011 main:20:nolook:fit fix:20:nolook:fit; 10031 fix:1:nolook main:1:nolook; 10051 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 10071 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 10015 main:20:nolook fix:20:nolook; 10035 main:1:nolook fix:1:nolook; 10055 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; mem 10075 main:takeover:fit fix:takeover:loss; 10019 fix:20:nolook main:20:nolook; 10039 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 10059 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; mem 10079 fix:takeover:loss main:takeover:fit",
-    "expect": 49
+    "expect": 49,
+    "stage": 1
   },
   {
     "os": "ubuntu-24.04",
     "sessions": "10004 fix:20:nolook:fit main:20:nolook:fit; 10024 fix:20:nolook main:20:nolook; 10044 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 10064 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 10008 main:20:nolook:fit fix:20:nolook:fit; 10028 fix:1:nolook main:1:nolook; 10048 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 10068 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 10012 fix:20:nolook:fit main:20:nolook:fit; 10032 main:1:nolook fix:1:nolook; 10052 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 10072 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 10016 fix:20:nolook main:20:nolook; 10036 fix:1:nolook main:1:nolook; 10056 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; mem 10076 fix:takeover:loss main:takeover:fit; 10020 main:20:nolook fix:20:nolook; 10040 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 10060 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 10080 main:takeover:fit fix:takeover:loss",
-    "expect": 49
+    "expect": 49,
+    "stage": 1
   },
   {
     "os": "windows-2025",
     "sessions": "20001 main:20:nolook:fit fix:20:nolook:fit; 20041 fix:20:nolook:fit main:20:nolook:fit; 20081 fix:1:nolook main:1:nolook; 20121 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 20009 fix:20:nolook:fit main:20:nolook:fit; 20049 main:20:nolook:fit fix:20:nolook:fit; 20089 main:1:nolook fix:1:nolook; mem 20129 main:takeover:fit fix:takeover:loss; 20017 main:20:nolook:fit fix:20:nolook:fit; 20057 fix:20:nolook:fit main:20:nolook:fit; 20097 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 20025 fix:20:nolook:fit main:20:nolook:fit; 20065 main:20:nolook:fit fix:20:nolook:fit; 20105 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 20033 main:20:nolook:fit fix:20:nolook:fit; 20073 fix:20:nolook main:20:nolook; 20113 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed",
-    "expect": 38
+    "expect": 38,
+    "stage": 1
   },
   {
     "os": "windows-2025",
     "sessions": "20002 fix:20:nolook:fit main:20:nolook:fit; 20042 main:20:nolook:fit fix:20:nolook:fit; 20082 main:1:nolook fix:1:nolook; 20122 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 20010 main:20:nolook:fit fix:20:nolook:fit; 20050 fix:20:nolook:fit main:20:nolook:fit; 20090 fix:1:nolook main:1:nolook; mem 20130 fix:takeover:loss main:takeover:fit; 20018 fix:20:nolook:fit main:20:nolook:fit; 20058 main:20:nolook:fit fix:20:nolook:fit; 20098 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 20026 main:20:nolook:fit fix:20:nolook:fit; 20066 main:20:nolook fix:20:nolook; 20106 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 20034 fix:20:nolook:fit main:20:nolook:fit; 20074 fix:20:nolook main:20:nolook; 20114 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed",
-    "expect": 38
+    "expect": 38,
+    "stage": 1
   },
   {
     "os": "windows-2025",
     "sessions": "20003 main:20:nolook:fit fix:20:nolook:fit; 20043 fix:20:nolook:fit main:20:nolook:fit; 20083 fix:1:nolook main:1:nolook; 20123 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 20011 fix:20:nolook:fit main:20:nolook:fit; 20051 main:20:nolook:fit fix:20:nolook:fit; 20091 main:1:nolook fix:1:nolook; mem 20131 main:takeover:fit fix:takeover:loss; 20019 main:20:nolook:fit fix:20:nolook:fit; 20059 fix:20:nolook:fit main:20:nolook:fit; 20099 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 20027 fix:20:nolook:fit main:20:nolook:fit; 20067 fix:20:nolook main:20:nolook; 20107 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 20035 main:20:nolook:fit fix:20:nolook:fit; 20075 main:20:nolook fix:20:nolook; 20115 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed",
-    "expect": 38
+    "expect": 38,
+    "stage": 1
   },
   {
     "os": "windows-2025",
     "sessions": "20004 fix:20:nolook:fit main:20:nolook:fit; 20044 main:20:nolook:fit fix:20:nolook:fit; 20084 main:1:nolook fix:1:nolook; 20124 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 20012 main:20:nolook:fit fix:20:nolook:fit; 20052 fix:20:nolook:fit main:20:nolook:fit; 20092 fix:1:nolook main:1:nolook; mem 20132 fix:takeover:loss main:takeover:fit; 20020 fix:20:nolook:fit main:20:nolook:fit; 20060 main:20:nolook:fit fix:20:nolook:fit; 20100 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 20028 main:20:nolook:fit fix:20:nolook:fit; 20068 main:20:nolook fix:20:nolook; 20108 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 20036 fix:20:nolook:fit main:20:nolook:fit; 20076 fix:20:nolook main:20:nolook; 20116 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed",
-    "expect": 38
+    "expect": 38,
+    "stage": 1
   },
   {
     "os": "windows-2025",
     "sessions": "20005 main:20:nolook:fit fix:20:nolook:fit; 20045 fix:20:nolook:fit main:20:nolook:fit; 20085 fix:1:nolook main:1:nolook; 20125 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 20013 fix:20:nolook:fit main:20:nolook:fit; 20053 main:20:nolook:fit fix:20:nolook:fit; 20093 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; mem 20133 main:takeover:fit fix:takeover:loss; 20021 main:20:nolook:fit fix:20:nolook:fit; 20061 fix:20:nolook:fit main:20:nolook:fit; 20101 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 20029 fix:20:nolook:fit main:20:nolook:fit; 20069 fix:20:nolook main:20:nolook; 20109 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 20037 main:20:nolook:fit fix:20:nolook:fit; 20077 main:20:nolook fix:20:nolook; 20117 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed",
-    "expect": 39
+    "expect": 39,
+    "stage": 1
   },
   {
     "os": "windows-2025",
     "sessions": "20006 fix:20:nolook:fit main:20:nolook:fit; 20046 main:20:nolook:fit fix:20:nolook:fit; 20086 fix:1:nolook main:1:nolook; 20126 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 20014 main:20:nolook:fit fix:20:nolook:fit; 20054 fix:20:nolook:fit main:20:nolook:fit; 20094 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; mem 20134 fix:takeover:loss main:takeover:fit; 20022 fix:20:nolook:fit main:20:nolook:fit; 20062 main:20:nolook:fit fix:20:nolook:fit; 20102 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 20030 main:20:nolook:fit fix:20:nolook:fit; 20070 main:20:nolook fix:20:nolook; 20110 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 20038 fix:20:nolook:fit main:20:nolook:fit; 20078 main:1:nolook fix:1:nolook; 20118 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed",
-    "expect": 39
+    "expect": 39,
+    "stage": 1
   },
   {
     "os": "windows-2025",
     "sessions": "20007 main:20:nolook:fit fix:20:nolook:fit; 20047 fix:20:nolook:fit main:20:nolook:fit; 20087 main:1:nolook fix:1:nolook; 20127 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 20015 fix:20:nolook:fit main:20:nolook:fit; 20055 main:20:nolook:fit fix:20:nolook:fit; 20095 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; mem 20135 main:takeover:fit fix:takeover:loss; 20023 main:20:nolook:fit fix:20:nolook:fit; 20063 fix:20:nolook:fit main:20:nolook:fit; 20103 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 20031 fix:20:nolook:fit main:20:nolook:fit; 20071 fix:20:nolook main:20:nolook; 20111 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 20039 main:20:nolook:fit fix:20:nolook:fit; 20079 fix:1:nolook main:1:nolook; 20119 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed",
-    "expect": 39
+    "expect": 39,
+    "stage": 1
   },
   {
     "os": "windows-2025",
     "sessions": "20008 fix:20:nolook:fit main:20:nolook:fit; 20048 main:20:nolook:fit fix:20:nolook:fit; 20088 fix:1:nolook main:1:nolook; 20128 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 20016 main:20:nolook:fit fix:20:nolook:fit; 20056 fix:20:nolook:fit main:20:nolook:fit; 20096 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; mem 20136 fix:takeover:loss main:takeover:fit; 20024 fix:20:nolook:fit main:20:nolook:fit; 20064 main:20:nolook:fit fix:20:nolook:fit; 20104 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 20032 main:20:nolook:fit fix:20:nolook:fit; 20072 main:20:nolook fix:20:nolook; 20112 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 20040 fix:20:nolook:fit main:20:nolook:fit; 20080 main:1:nolook fix:1:nolook; 20120 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed",
-    "expect": 39
+    "expect": 39,
+    "stage": 1
   },
   {
     "os": "macos-15",
-    "sessions": "30001 main:20:nolook:fit fix:20:nolook:fit; 30031 fix:20:nolook:fit main:20:nolook:fit; 30061 main:20:nolook:fit fix:20:nolook:fit; 30091 fix:20:nolook main:20:nolook; 30121 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; mem 30151 main:takeover:fit fix:takeover:loss; 30007 fix:20:nolook:fit main:20:nolook:fit; 30037 main:20:nolook:fit fix:20:nolook:fit; 30067 fix:20:nolook:fit main:20:nolook:fit; 30097 fix:1:nolook main:1:nolook; 30127 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30013 main:20:nolook:fit fix:20:nolook:fit; 30043 fix:20:nolook:fit main:20:nolook:fit; 30073 main:20:nolook:fit fix:20:nolook:fit; 30103 main:1:nolook fix:1:nolook; 30133 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30019 fix:20:nolook:fit main:20:nolook:fit; 30049 main:20:nolook:fit fix:20:nolook:fit; 30079 fix:20:nolook:fit main:20:nolook:fit; 30109 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30139 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30025 main:20:nolook:fit fix:20:nolook:fit; 30055 fix:20:nolook:fit main:20:nolook:fit; 30085 main:20:nolook fix:20:nolook; 30115 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; mem 30145 fix:takeover:loss main:takeover:fit",
-    "expect": 58
+    "stage": 1,
+    "sessions": "30108 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30081 main:20:nolook fix:20:nolook; 30096 main:1:nolook fix:1:nolook; 30112 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 30144 main:takeover:fit fix:takeover:loss; 30116 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30085 fix:20:nolook main:20:nolook; 30120 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30100 fix:1:nolook main:1:nolook; 30124 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; mem 30148 fix:takeover:loss main:takeover:fit; 30128 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30089 main:20:nolook fix:20:nolook; 30132 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30104 main:1:nolook fix:1:nolook; 30136 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 30152 main:takeover:fit fix:takeover:loss; 30093 fix:20:nolook main:20:nolook; 30140 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed",
+    "expect": 47
   },
   {
     "os": "macos-15",
-    "sessions": "30002 fix:20:nolook:fit main:20:nolook:fit; 30032 main:20:nolook:fit fix:20:nolook:fit; 30062 fix:20:nolook:fit main:20:nolook:fit; 30092 main:20:nolook fix:20:nolook; 30122 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; mem 30152 fix:takeover:loss main:takeover:fit; 30008 main:20:nolook:fit fix:20:nolook:fit; 30038 fix:20:nolook:fit main:20:nolook:fit; 30068 main:20:nolook:fit fix:20:nolook:fit; 30098 main:1:nolook fix:1:nolook; 30128 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30014 fix:20:nolook:fit main:20:nolook:fit; 30044 main:20:nolook:fit fix:20:nolook:fit; 30074 fix:20:nolook:fit main:20:nolook:fit; 30104 fix:1:nolook main:1:nolook; 30134 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30020 main:20:nolook:fit fix:20:nolook:fit; 30050 fix:20:nolook:fit main:20:nolook:fit; 30080 main:20:nolook:fit fix:20:nolook:fit; 30110 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30140 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30026 fix:20:nolook:fit main:20:nolook:fit; 30056 main:20:nolook:fit fix:20:nolook:fit; 30086 fix:20:nolook main:20:nolook; 30116 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; mem 30146 main:takeover:fit fix:takeover:loss",
-    "expect": 58
+    "stage": 1,
+    "sessions": "30109 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30082 fix:20:nolook main:20:nolook; 30097 fix:1:nolook main:1:nolook; 30113 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; mem 30145 fix:takeover:loss main:takeover:fit; 30117 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30086 main:20:nolook fix:20:nolook; 30121 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30101 main:1:nolook fix:1:nolook; 30125 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30129 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30090 fix:20:nolook main:20:nolook; 30133 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 30149 main:takeover:fit fix:takeover:loss; 30105 fix:1:nolook main:1:nolook; 30137 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30094 main:20:nolook fix:20:nolook; 30141 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed",
+    "expect": 45
   },
   {
     "os": "macos-15",
-    "sessions": "30003 main:20:nolook:fit fix:20:nolook:fit; 30033 fix:20:nolook:fit main:20:nolook:fit; 30063 main:20:nolook:fit fix:20:nolook:fit; 30093 main:20:nolook fix:20:nolook; 30123 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30009 fix:20:nolook:fit main:20:nolook:fit; 30039 main:20:nolook:fit fix:20:nolook:fit; 30069 fix:20:nolook:fit main:20:nolook:fit; 30099 fix:1:nolook main:1:nolook; 30129 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30015 main:20:nolook:fit fix:20:nolook:fit; 30045 fix:20:nolook:fit main:20:nolook:fit; 30075 main:20:nolook:fit fix:20:nolook:fit; 30105 main:1:nolook fix:1:nolook; 30135 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30021 fix:20:nolook:fit main:20:nolook:fit; 30051 main:20:nolook:fit fix:20:nolook:fit; 30081 main:20:nolook fix:20:nolook; 30111 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30141 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30027 main:20:nolook:fit fix:20:nolook:fit; 30057 fix:20:nolook:fit main:20:nolook:fit; 30087 fix:20:nolook main:20:nolook; 30117 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; mem 30147 fix:takeover:loss main:takeover:fit",
-    "expect": 56
+    "stage": 1,
+    "sessions": "30110 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30083 main:20:nolook fix:20:nolook; 30098 main:1:nolook fix:1:nolook; 30114 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; mem 30146 main:takeover:fit fix:takeover:loss; 30118 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30087 fix:20:nolook main:20:nolook; 30122 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30102 fix:1:nolook main:1:nolook; 30126 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30130 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30091 main:20:nolook fix:20:nolook; 30134 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; mem 30150 fix:takeover:loss main:takeover:fit; 30106 main:1:nolook fix:1:nolook; 30138 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30095 fix:20:nolook main:20:nolook; 30142 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed",
+    "expect": 45
   },
   {
     "os": "macos-15",
-    "sessions": "30004 fix:20:nolook:fit main:20:nolook:fit; 30034 main:20:nolook:fit fix:20:nolook:fit; 30064 fix:20:nolook:fit main:20:nolook:fit; 30094 fix:20:nolook main:20:nolook; 30124 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30010 main:20:nolook:fit fix:20:nolook:fit; 30040 fix:20:nolook:fit main:20:nolook:fit; 30070 main:20:nolook:fit fix:20:nolook:fit; 30100 main:1:nolook fix:1:nolook; 30130 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30016 fix:20:nolook:fit main:20:nolook:fit; 30046 main:20:nolook:fit fix:20:nolook:fit; 30076 fix:20:nolook:fit main:20:nolook:fit; 30106 fix:1:nolook main:1:nolook; 30136 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30022 main:20:nolook:fit fix:20:nolook:fit; 30052 fix:20:nolook:fit main:20:nolook:fit; 30082 fix:20:nolook main:20:nolook; 30112 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30142 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30028 fix:20:nolook:fit main:20:nolook:fit; 30058 main:20:nolook:fit fix:20:nolook:fit; 30088 main:20:nolook fix:20:nolook; 30118 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; mem 30148 main:takeover:fit fix:takeover:loss",
-    "expect": 56
+    "stage": 1,
+    "sessions": "30111 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30084 fix:20:nolook main:20:nolook; 30099 fix:1:nolook main:1:nolook; 30115 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; mem 30147 fix:takeover:loss main:takeover:fit; 30119 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30123 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30088 main:20:nolook fix:20:nolook; 30103 main:1:nolook fix:1:nolook; 30127 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30131 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30135 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; mem 30151 main:takeover:fit fix:takeover:loss; 30092 fix:20:nolook main:20:nolook; 30107 fix:1:nolook main:1:nolook; 30139 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30143 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed",
+    "expect": 43
   },
   {
     "os": "macos-15",
-    "sessions": "30005 main:20:nolook:fit fix:20:nolook:fit; 30035 fix:20:nolook:fit main:20:nolook:fit; 30065 main:20:nolook:fit fix:20:nolook:fit; 30095 main:20:nolook fix:20:nolook; 30125 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30011 fix:20:nolook:fit main:20:nolook:fit; 30041 main:20:nolook:fit fix:20:nolook:fit; 30071 fix:20:nolook:fit main:20:nolook:fit; 30101 fix:1:nolook main:1:nolook; 30131 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30017 main:20:nolook:fit fix:20:nolook:fit; 30047 fix:20:nolook:fit main:20:nolook:fit; 30077 main:20:nolook:fit fix:20:nolook:fit; 30107 main:1:nolook fix:1:nolook; 30137 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30023 fix:20:nolook:fit main:20:nolook:fit; 30053 main:20:nolook:fit fix:20:nolook:fit; 30083 main:20:nolook fix:20:nolook; 30113 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30143 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30029 main:20:nolook:fit fix:20:nolook:fit; 30059 fix:20:nolook:fit main:20:nolook:fit; 30089 fix:20:nolook main:20:nolook; 30119 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 30149 fix:takeover:loss main:takeover:fit",
-    "expect": 56
+    "stage": 2,
+    "sessions": "30001 main:20:nolook:fit fix:20:nolook:fit; 30005 fix:20:nolook:fit main:20:nolook:fit; 30009 main:20:nolook:fit fix:20:nolook:fit; 30013 fix:20:nolook:fit main:20:nolook:fit; 30017 main:20:nolook:fit fix:20:nolook:fit; 30021 fix:20:nolook:fit main:20:nolook:fit; 30025 main:20:nolook:fit fix:20:nolook:fit; 30029 fix:20:nolook:fit main:20:nolook:fit; 30033 main:20:nolook:fit fix:20:nolook:fit; 30037 fix:20:nolook:fit main:20:nolook:fit; 30041 main:20:nolook:fit fix:20:nolook:fit; 30045 fix:20:nolook:fit main:20:nolook:fit; 30049 main:20:nolook:fit fix:20:nolook:fit; 30053 fix:20:nolook:fit main:20:nolook:fit; 30057 main:20:nolook:fit fix:20:nolook:fit; 30061 fix:20:nolook:fit main:20:nolook:fit; 30065 main:20:nolook:fit fix:20:nolook:fit; 30069 fix:20:nolook:fit main:20:nolook:fit; 30073 main:20:nolook:fit fix:20:nolook:fit; 30077 fix:20:nolook:fit main:20:nolook:fit",
+    "expect": 40
   },
   {
     "os": "macos-15",
-    "sessions": "30006 fix:20:nolook:fit main:20:nolook:fit; 30036 main:20:nolook:fit fix:20:nolook:fit; 30066 fix:20:nolook:fit main:20:nolook:fit; 30096 main:1:nolook fix:1:nolook; 30126 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30012 main:20:nolook:fit fix:20:nolook:fit; 30042 fix:20:nolook:fit main:20:nolook:fit; 30072 main:20:nolook:fit fix:20:nolook:fit; 30102 fix:1:nolook main:1:nolook; 30132 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30018 fix:20:nolook:fit main:20:nolook:fit; 30048 main:20:nolook:fit fix:20:nolook:fit; 30078 fix:20:nolook:fit main:20:nolook:fit; 30108 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30138 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30024 main:20:nolook:fit fix:20:nolook:fit; 30054 fix:20:nolook:fit main:20:nolook:fit; 30084 fix:20:nolook main:20:nolook; 30114 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; mem 30144 main:takeover:fit fix:takeover:loss; 30030 fix:20:nolook:fit main:20:nolook:fit; 30060 main:20:nolook:fit fix:20:nolook:fit; 30090 main:20:nolook fix:20:nolook; 30120 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; mem 30150 fix:takeover:loss main:takeover:fit",
-    "expect": 56
+    "stage": 2,
+    "sessions": "30002 fix:20:nolook:fit main:20:nolook:fit; 30006 main:20:nolook:fit fix:20:nolook:fit; 30010 fix:20:nolook:fit main:20:nolook:fit; 30014 main:20:nolook:fit fix:20:nolook:fit; 30018 fix:20:nolook:fit main:20:nolook:fit; 30022 main:20:nolook:fit fix:20:nolook:fit; 30026 fix:20:nolook:fit main:20:nolook:fit; 30030 main:20:nolook:fit fix:20:nolook:fit; 30034 fix:20:nolook:fit main:20:nolook:fit; 30038 main:20:nolook:fit fix:20:nolook:fit; 30042 fix:20:nolook:fit main:20:nolook:fit; 30046 main:20:nolook:fit fix:20:nolook:fit; 30050 fix:20:nolook:fit main:20:nolook:fit; 30054 main:20:nolook:fit fix:20:nolook:fit; 30058 fix:20:nolook:fit main:20:nolook:fit; 30062 main:20:nolook:fit fix:20:nolook:fit; 30066 fix:20:nolook:fit main:20:nolook:fit; 30070 main:20:nolook:fit fix:20:nolook:fit; 30074 fix:20:nolook:fit main:20:nolook:fit; 30078 main:20:nolook:fit fix:20:nolook:fit",
+    "expect": 40
+  },
+  {
+    "os": "macos-15",
+    "stage": 2,
+    "sessions": "30003 main:20:nolook:fit fix:20:nolook:fit; 30007 fix:20:nolook:fit main:20:nolook:fit; 30011 main:20:nolook:fit fix:20:nolook:fit; 30015 fix:20:nolook:fit main:20:nolook:fit; 30019 main:20:nolook:fit fix:20:nolook:fit; 30023 fix:20:nolook:fit main:20:nolook:fit; 30027 main:20:nolook:fit fix:20:nolook:fit; 30031 fix:20:nolook:fit main:20:nolook:fit; 30035 main:20:nolook:fit fix:20:nolook:fit; 30039 fix:20:nolook:fit main:20:nolook:fit; 30043 main:20:nolook:fit fix:20:nolook:fit; 30047 fix:20:nolook:fit main:20:nolook:fit; 30051 main:20:nolook:fit fix:20:nolook:fit; 30055 fix:20:nolook:fit main:20:nolook:fit; 30059 main:20:nolook:fit fix:20:nolook:fit; 30063 fix:20:nolook:fit main:20:nolook:fit; 30067 main:20:nolook:fit fix:20:nolook:fit; 30071 fix:20:nolook:fit main:20:nolook:fit; 30075 main:20:nolook:fit fix:20:nolook:fit; 30079 fix:20:nolook:fit main:20:nolook:fit",
+    "expect": 40
+  },
+  {
+    "os": "macos-15",
+    "stage": 2,
+    "sessions": "30004 fix:20:nolook:fit main:20:nolook:fit; 30008 main:20:nolook:fit fix:20:nolook:fit; 30012 fix:20:nolook:fit main:20:nolook:fit; 30016 main:20:nolook:fit fix:20:nolook:fit; 30020 fix:20:nolook:fit main:20:nolook:fit; 30024 main:20:nolook:fit fix:20:nolook:fit; 30028 fix:20:nolook:fit main:20:nolook:fit; 30032 main:20:nolook:fit fix:20:nolook:fit; 30036 fix:20:nolook:fit main:20:nolook:fit; 30040 main:20:nolook:fit fix:20:nolook:fit; 30044 fix:20:nolook:fit main:20:nolook:fit; 30048 main:20:nolook:fit fix:20:nolook:fit; 30052 fix:20:nolook:fit main:20:nolook:fit; 30056 main:20:nolook:fit fix:20:nolook:fit; 30060 fix:20:nolook:fit main:20:nolook:fit; 30064 main:20:nolook:fit fix:20:nolook:fit; 30068 fix:20:nolook:fit main:20:nolook:fit; 30072 main:20:nolook:fit fix:20:nolook:fit; 30076 fix:20:nolook:fit main:20:nolook:fit; 30080 main:20:nolook:fit fix:20:nolook:fit",
+    "expect": 40
   }
 ]

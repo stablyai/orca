@@ -11,6 +11,12 @@ const read = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
 /** Sessions that end before the update; they count for memory only. */
 const short = read.filter((r) => r.closedOnly),
   all = read.filter((r) => !r.closedOnly)
+const opened = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
+  fs
+    .readdirSync(d, { recursive: true })
+    .filter((f) => /mem-\d+-(main|fix)-(takeover|none)-(loss|fit)\.json$/.test(f))
+    .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
+)
 const med = (a) => {
   const s = a.toSorted((x, y) => x - y),
     m = s.length >> 1
@@ -74,6 +80,11 @@ const longestBlock = (r, from, to) =>
       .filter(([at, ms]) => at + ms > from && at < to)
       .map(([at, ms]) => Math.min(ms, at + ms - from))
   )
+/** The 95th percentile (nearest rank) of the new service's folder listing; the span may leave it out only while that is at most 10 ms. */
+const listing = (rs) => {
+  const v = rs.map((r) => r.listMs).toSorted((a, b) => a - b)
+  return v.length && v.every((x) => x >= 0) ? v[Math.ceil(v.length * 0.95) - 1] : null
+}
 /** What RULE.md judges in a reopening, in ms after the start of the app or as a duration; null when a mark is absent. */
 export const judged = (r) => {
   const p = split(r),
@@ -364,10 +375,19 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
             )}; over the whole restore, information: median ${med(pairs.map(([a, b]) => a.blockInAll - b.blockInAll))}`
           )
         }
+        const lists = [...all, ...opened].filter((r) => r.os === os && r.done),
+          p95 = listing(lists)
+        const unlisted =
+          p95 === null || p95 > 10
+            ? 'NO ANSWER, the folder listing took too long or is missing: '
+            : ''
         if (fit) {
+          console.log(
+            `FOLDER LISTING of the new service, limit 10 ms: 95th percentile ${p95?.toFixed(2) ?? 'not measured in every session'}, most ${Math.max(...lists.map((r) => r.listMs)).toFixed(2)}, ${lists.length} sessions`
+          )
           const spans = pairs.filter(([a, b]) => a.span !== null && b.span !== null)
           console.log(
-            `SPAN OF THE CHANGE ${other}, output that fits, limit 300${os.startsWith('darwin') ? '' : ' (information)'}: ${verdictOf(
+            `SPAN OF THE CHANGE ${other}, output that fits, limit 300${os.startsWith('darwin') ? '' : ' (information)'}: ${unlisted}${verdictOf(
               spans.map(([a, b]) => a.span - b.span),
               300
             )}, ${spans.length} pairs`
@@ -387,7 +407,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
                 ? 'PASS'
                 : 'UNDECIDED'
           console.log(
-            `NOT SLOWER ${other}, output that fits, all terminals, limit 300${os.startsWith('darwin') ? ' (information, too noisy to decide)' : ''}: ${verdict}, ${i?.join(' to ') ?? 'fewer than 6 pairs'}${i && i[0] > 0 ? '; slower than main beyond chance' : ''}`
+            `NOT SLOWER ${other}, output that fits, all terminals, limit 300${os.startsWith('darwin') ? ' (information, too noisy to decide)' : ''}: ${unlisted}${verdict}, ${i?.join(' to ') ?? 'fewer than 6 pairs'}${i && i[0] > 0 ? '; slower than main beyond chance' : ''}`
           )
         }
         console.log(`REOPENING ${other}, limit ${LIMIT.drawnMs[size]}: ${verdict}, ${why}`)
@@ -438,12 +458,6 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
 }
 /** Limits in MiB for the service of the fix with loss against main without: both hold the same rows. Set in RULE.md. */
 const OPEN = { settled: 40, held: 10 }
-const opened = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
-  fs
-    .readdirSync(d, { recursive: true })
-    .filter((f) => /mem-\d+-(main|fix)-(takeover|none)-(loss|fit)\.json$/.test(f))
-    .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
-)
 for (const os of [...new Set(opened.map((r) => r.os))].sort()) {
   console.log(`\n== ${os}, memory of the open app, 20 terminals`)
   const of = (key) =>
