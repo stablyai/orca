@@ -1,4 +1,4 @@
-import { CHECKPOINT_IDENTITY_ENV } from '../../native-chat/checkpoints/git-checkpoint-env'
+import { CHECKPOINT_IDENTITY_ENV } from '../../native-chat/checkpoints/git/git-checkpoint-env'
 import { requireMove, type MoveGit } from './move-git'
 import type { MoveState } from './move-snapshot'
 
