@@ -160,9 +160,11 @@ export function redactCredentialAssignments(
       !BARE_CREDENTIAL_NAME.test(match[1]!) ||
       (match.index === nextLabelAt &&
         (ENV_LABEL.test(match[0]) || (span.end < input.length && !LINE_END.test(input[span.end]!))))
+    // Keep the standalone Bearer rule from taking "BEARER =" before the environment pass.
+    const label = preserveLabel ? match[0].replace(/(\bBearer)\s+=/i, '$1=') + quote : ''
     parts.push(
       input.slice(copiedThrough, match.index),
-      preserveLabel ? input.slice(match.index, start) + quote : '',
+      label,
       envMarker ? '[redacted:env-value]' : '[redacted:labeled-kv]',
       preserveLabel && span.closed ? quote : ''
     )

@@ -91,6 +91,11 @@ describe('redactor — labeled key-value', () => {
     ['token:\nBearer password="my private words"', '[redacted:labeled-kv]'],
     ['token:\nToken ="my private words"', 'token:\n[redacted:labeled-kv]'],
     ['token:\nBearer : "my private words"', 'token:\n[redacted:labeled-kv]'],
+    ['token:\nBEARER =first second=private', 'token:\nBEARER=[redacted:env-value]'],
+    [
+      'token:\nBearer ="my private words" status=401',
+      'token:\nBearer="[redacted:labeled-kv]" status=401'
+    ],
     ['token:\nconfig: Bearer\nprivateCredential42', '[redacted:labeled-kv]'],
     ['token:\nAPI_KEY=Basic\r\n"my private words"', '[redacted:labeled-kv]'],
     ['token:\nconfig: Bearer\nDOMException: denied', '[redacted:labeled-kv]\nDOMException: denied'],
