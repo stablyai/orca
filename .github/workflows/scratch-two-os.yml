@@ -9,15 +9,18 @@ env: { GH_TOKEN: '${{ github.token }}', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRA
 jobs:
   plan:
     runs-on: ubuntu-slim
-    outputs: { os: '${{ steps.m.outputs.os }}' }
+    outputs: { os: '${{ steps.m.outputs.os }}', mac: '${{ steps.m.outputs.mac }}' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
-        run: jq -r '"os=\(.os|tojson)"' lab/two/os-run.json >> "$GITHUB_OUTPUT"
+        run: jq -r '"os=\(.os|tojson)", "mac=\(.mac // []|tojson)"' lab/two/os-run.json >> "$GITHUB_OUTPUT"
   mac:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.os), 'mac')
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.mac) }}' } }
+    name: mac ${{ matrix.job.arm }} ${{ matrix.job.n }}
+    env: { ARM: '${{ matrix.job.arm }}' }
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
@@ -28,7 +31,7 @@ jobs:
       - name: The app and the host
         run: |
           set -euo pipefail
-          mkdir -p ~/out ~/app ~/lab; gh run download "$(jq -r .macRun lab/two/os-run.json)" -R "$GITHUB_REPOSITORY" -n app-mac-both -D ~/app; tar -C ~/app -xzf ~/app/mac.tgz
+          mkdir -p ~/out ~/app ~/lab; gh run download '${{ matrix.job.run }}' -R "$GITHUB_REPOSITORY" -n "app-mac-$ARM" -D ~/app; tar -C ~/app -xzf ~/app/mac.tgz
           brew install lima >/dev/null 2>&1; ssh-keygen -q -t ed25519 -N '' -f ~/lab/key; bash lab/two/host-mac.sh ~/lab/key.pub > ~/out/host.txt 2>&1 || { tail -40 ~/out/host.txt; exit 1; }
           echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
           cd lab; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
@@ -36,12 +39,14 @@ jobs:
         run: |
           set -euo pipefail
           C=~/app/Orca.app/Contents; export APPBIN=$C/MacOS/Orca TEMPLATE=$C/Resources/orcad-template VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $C/Info.plist) LABHOME=$HOME/lab OUT=$HOME/out SIZE=$(jq -c .size lab/two/os-run.json) STRETCH=$(jq -r '.macStretch // 1' lab/two/os-run.json)
-          cd lab/two; node two.mjs
+          limactl shell --workdir / h sudo bash -c 'lscpu; grep -m1 flags /proc/cpuinfo; uname -a' > ~/out/cpu.txt
+          (while sleep 5; do limactl shell --workdir / h sh -c 'date +%s; free -m | sed -n 2p; uptime; ps -eo pid,rss,comm --sort=-rss | head -5' >> ~/out/memory.txt 2>/dev/null; done) & sampler=$!; trap 'kill $sampler' EXIT
+          sysctl -a 2>/dev/null | grep -E 'machdep.cpu.(brand|features|leaf7)' > ~/out/cpu-mac.txt; cd lab/two; node two.mjs
       - if: always()
-        run: limactl shell --workdir / h sudo bash -c 'free -m; dmesg | tail -60; cd /home/tester/.orca-remote && tail -n 400 orcad-*/orcad.log; ls -la orcad-*' > ~/out/host-end.txt 2>&1 || true; limactl shell --workdir / h sudo bash -s < lab/two/cores.sh > ~/out/cores.txt 2>&1 || true
+        run: limactl shell --workdir / h sudo bash -c 'free -m; dmesg; cd /home/tester/.orca-remote && tail -n 400 orcad-*/orcad.log; ls -la orcad-*' > ~/out/host-end.txt 2>&1 || true; limactl shell --workdir / h sudo bash -s < lab/two/cores.sh > ~/out/cores.txt 2>&1 || true
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: two-mac, path: ~/out, retention-days: 14 }
+        with: { name: 'two-mac-${{ matrix.job.arm }}-${{ matrix.job.n }}', path: ~/out, retention-days: 14 }
   win:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.os), 'win')

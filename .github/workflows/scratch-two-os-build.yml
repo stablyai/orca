@@ -9,12 +9,12 @@ env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', NODE_OPTIONS: 
 jobs:
   plan:
     runs-on: ubuntu-slim
-    outputs: { commit: '${{ steps.m.outputs.commit }}', version: '${{ steps.m.outputs.version }}', os: '${{ steps.m.outputs.os }}' }
+    outputs: { commit: '${{ steps.m.outputs.commit }}', version: '${{ steps.m.outputs.version }}', os: '${{ steps.m.outputs.os }}', side: '${{ steps.m.outputs.side }}' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
-        run: jq -r '"commit=\(.commit)", "version=\(.version)", "os=\(.os|tojson)"' lab/two/os-builds.json >> "$GITHUB_OUTPUT"
+        run: jq -r '"commit=\(.commit)", "version=\(.version)", "os=\(.os|tojson)", "side=\(.side // "both")"' lab/two/os-builds.json >> "$GITHUB_OUTPUT"
   template:
     needs: plan
     runs-on: ubuntu-24.04
@@ -73,10 +73,10 @@ jobs:
           v=config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs; perl -pi -e "s/const expectedTargets = .*/const expectedTargets = ['linux-x64-glibc']/" $v; grep -n "const expectedTargets = \['linux" $v
           pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dir --x64 --publish never -c.extraMetadata.version='${{ needs.plan.outputs.version }}'
           A=dist/mac/Orca.app; ls $A/Contents/Resources/orcad-template/targets
-          n=$(grep -rl takePushedImageEndInside $A/Contents/Resources/app.asar.unpacked/out/renderer | wc -l); echo "files with the app change: $n"; [ "$n" -gt 0 ]
+          n=$(grep -rl takePushedImageEndInside $A/Contents/Resources/app.asar.unpacked/out/renderer | wc -l); echo "files with the app change: $n"; if [ '${{ needs.plan.outputs.side }}' = main ]; then [ "$n" -eq 0 ]; else [ "$n" -gt 0 ]; fi
           tar -C dist/mac -czf mac.tgz Orca.app
       - uses: actions/upload-artifact@v7
-        with: { name: app-mac-both, path: mac.tgz, compression-level: 0, if-no-files-found: error, retention-days: 14 }
+        with: { name: 'app-mac-${{ needs.plan.outputs.side }}', path: mac.tgz, compression-level: 0, if-no-files-found: error, retention-days: 14 }
   win:
     if: contains(fromJSON(needs.plan.outputs.os), 'win')
     needs: [plan, template]
