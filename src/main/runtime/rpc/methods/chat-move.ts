@@ -28,7 +28,10 @@ import {
   prepareStructuredAgentSessionCreateForWorktree,
   commitStructuredAgentSessionCreate
 } from './structured-sessions/creation/structured-agent-session-create'
-import { ChatMoveIdentity } from '#shared/rpc-contract/chat-move/chat-move-params'
+import {
+  type ChatMoveCreateParams,
+  ChatMoveIdentity
+} from '#shared/rpc-contract/chat-move/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { defineStreamingMethod, type RpcContext } from '../core'
@@ -130,19 +133,15 @@ function finish(host: Host, identity: ChatMoveIdentity, answer: 'arrived' | 'can
         ? await host.withClosedMoveJournal(sessionId, save)
         : await save()
     if (state !== 'released' && state !== 'moved') {
-      throw new Error('chat_move_failed')
+      throw new Error('chat_move_changed')
     }
     return state
   })
 }
 
-async function create(
-  ctx: RpcContext,
-  host: Host,
-  step: Extract<ChatMoveStep, { action: 'create' }>
-) {
-  const { file, label, agent, worktree, options, name, cut } = step
-  const identity = ChatMoveIdentity.strip().parse(step)
+async function create(ctx: RpcContext, host: Host, params: ChatMoveCreateParams) {
+  const { file, label, agent, worktree, options, name, cut } = params
+  const identity = ChatMoveIdentity.strip().parse(params)
   const answer = await targetAnswer(host, identity, 'decision')
   if (answer !== 'absent') {
     return answer
