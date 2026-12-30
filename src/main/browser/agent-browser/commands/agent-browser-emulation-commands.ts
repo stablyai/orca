@@ -1,14 +1,20 @@
 import type {
   BrowserViewportResetResult,
   BrowserViewportResult,
-  BrowserGeolocationResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+  BrowserGeolocationResult,
+  BrowserSetMediaResult,
+  BrowserSetTimezoneResult
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import type {
+  BrowserSetMediaInput,
+  BrowserSetTimezoneInput
+} from '#shared/browser/automation/browser-page-emulation'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { browserPageEmulation } from '../../cdp/commands/browser-page-emulation'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { BrowserWindow } from 'electron'
 import { applyAgentViewport, parseAgentDevice } from './agent-browser-viewport'
 import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
-import { agentBrowserSetMediaArguments } from '../protocol/agent-browser-set-media-arguments'
 import { setBrowserGuestHttpAuthCredentials } from '../../guest-lifecycle/prompts/browser-http-auth-credentials'
 import { agentBrowserOfflineCommand } from '../protocol/agent-browser-offline'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
@@ -159,14 +165,38 @@ export class AgentBrowserEmulationCommands {
   }
 
   async setMedia(
-    colorScheme?: string,
-    reducedMotion?: string,
+    input: BrowserSetMediaInput,
     worktreeId?: string,
     browserPageId?: string
-  ): Promise<unknown> {
-    const args = agentBrowserSetMediaArguments(colorScheme, reducedMotion)
-    return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
-      this.executor.execAgentBrowser(sessionName, args)
+  ): Promise<BrowserSetMediaResult> {
+    return this.executor.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      (_sessionName, target) =>
+        browserPageEmulation.setMedia(
+          this.executor.requireTargetWebContents(target),
+          input,
+          target.browserPageId
+        ),
+      { ensureSession: false }
+    )
+  }
+
+  async setTimezone(
+    input: BrowserSetTimezoneInput,
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<BrowserSetTimezoneResult> {
+    return this.executor.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      (_sessionName, target) =>
+        browserPageEmulation.setTimezone(
+          this.executor.requireTargetWebContents(target),
+          input,
+          target.browserPageId
+        ),
+      { ensureSession: false }
     )
   }
 }

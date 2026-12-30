@@ -72,6 +72,7 @@ const BROWSER_CLIENT_AUTOMATION_METHODS = [
   'browser.setHeaders',
   'browser.setCredentials',
   'browser.setMedia',
+  'browser.setTimezone',
   'browser.clipboardRead',
   'browser.clipboardWrite',
   'browser.dialogAccept',

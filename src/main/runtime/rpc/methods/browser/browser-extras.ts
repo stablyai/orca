@@ -21,6 +21,7 @@ import {
   SetHeaders,
   SetMedia,
   SetOffline,
+  SetTimezone,
   StorageKey,
   StorageKeyValue,
   Viewport
@@ -258,6 +259,17 @@ export const BROWSER_EXTRA_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: SetMedia,
     handler: async (params, { runtime }) => runtime.browserSetMedia(params)
+  }),
+  defineMethod({
+    name: 'browser.setTimezone',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage', member: false }
+    },
+    params: SetTimezone,
+    handler: async (params, { runtime }) => runtime.browserSetTimezone(params)
   }),
   defineMethod({
     name: 'browser.clipboardRead',

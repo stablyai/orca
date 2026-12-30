@@ -1,8 +1,10 @@
 import { browserRuntimeMethodName } from '../../../runtime/browser/commands/browser-runtime-method-name'
 import {
   BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
+  BROWSER_PAGE_EMULATION_RUNTIME_CAPABILITY,
   requiredBrowserExpectUrlCapability
 } from '#shared/browser/runtime/browser-runtime-capabilities'
+import { usesExtendedMediaEmulation } from '#shared/browser/automation/browser-page-emulation'
 import {
   BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
   BrowserExpectedUrlMismatch
@@ -83,6 +85,16 @@ export function assertSidecarExpectUrlSupported(
     throw new BrowserError(
       'browser_command_unavailable',
       'The installed Orca app that runs this server’s browser is too old for positioned mouse down/up. Update it or run `orca mouse move` first.'
+    )
+  }
+  if (
+    (method === 'browserSetTimezone' ||
+      (method === 'browserSetMedia' && usesExtendedMediaEmulation(params))) &&
+    !sidecarCapabilities.includes(BROWSER_PAGE_EMULATION_RUNTIME_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'The installed Orca app that runs this server’s browser is too old for forced-colors or time zone emulation. Update it.'
     )
   }
 }

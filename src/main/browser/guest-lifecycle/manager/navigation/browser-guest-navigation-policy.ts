@@ -16,6 +16,7 @@ import { installBrowserGuestUnloadPolicy } from '../../navigation/browser-guest-
 import { noteBrowserStartedLoadCommitted } from '../../prompts/browser-external-app-launch'
 import { browserNavigationLeavesFaviconOrigin } from '#shared/browser/browser-favicon-url'
 import type { BrowserCertificateTrustController } from '../../../certificate-trust/browser-certificate-trust-controller'
+import { browserPageEmulation } from '../../../cdp/commands/browser-page-emulation'
 import type { BrowserSiteDisplayController } from '../../../site-settings/display/browser-site-display-controller'
 import type { BrowserGuestEventForwarder } from '../browser-guest-event-forwarder'
 import type { BrowserPageControl } from '../control/browser-page-control'
@@ -207,6 +208,7 @@ export class BrowserGuestNavigationPolicy {
       this.deps.loadErrors.dropHidden(guest.id)
       this.deps.rowState.recordHttpStatus(guest, url, httpResponseCode)
       this.deps.siteDisplay()?.onMainFrameNavigationCommitted(guest.id)
+      void browserPageEmulation.onMainFrameNavigationCommitted(guest)
       // Offscreen pages have no renderer to publish their committed URL.
       this.deps.notices.guestChanged(guest.id)
     }

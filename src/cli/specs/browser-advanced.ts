@@ -199,10 +199,26 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     path: ['browser', 'set', 'media'],
     retiredPaths: [['set', 'media']],
     summary:
-      'Set color scheme and reduced motion preferences (omitted ones reset to no preference)',
+      'Override page media features (color scheme, reduced motion, forced colors) or --reset to host defaults',
     usage:
-      'orca browser set media [--color-scheme <dark|light>] [--reduced-motion <reduce|no-preference>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'color-scheme', 'reduced-motion', 'worktree']
+      'orca browser set media ([--color-scheme <dark|light|reset>] [--reduced-motion <reduce|no-preference|reset>] [--forced-colors <active|none|reset>] | --reset) [--worktree <selector>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'color-scheme',
+      'reduced-motion',
+      'forced-colors',
+      'reset',
+      'worktree'
+    ],
+    booleanFlags: ['reset']
+  },
+  {
+    path: ['browser', 'set', 'timezone'],
+    summary: 'Override the page time zone with an IANA ID or --reset to the host default',
+    usage:
+      'orca browser set timezone (--timezone <iana-id> | --reset) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'timezone', 'reset', 'worktree'],
+    booleanFlags: ['reset']
   },
   {
     path: ['browser', 'clipboard', 'read'],

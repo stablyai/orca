@@ -25,6 +25,9 @@ export const DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY =
   'browser.desktopBridge.tab-create-focus.v1'
 /** Older desktops send a random per-launch bridgeClientId instead of their declared installation id. */
 export const DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY = 'browser.desktopBridge.instance-id.v1'
+/** Older desktops drop forcedColors/reset on setMedia and refuse setTimezone. */
+export const DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY =
+  'browser.desktopBridge.page-emulation.v1'
 /** What the desktop's attach stream claims on top of its ordinary client capabilities. */
 export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
@@ -35,7 +38,8 @@ export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
   DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY,
-  DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
+  DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY
 ] as const
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE = 'desktop_browser_bridge_unavailable'
@@ -105,6 +109,7 @@ export const DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES: ReadonlyMap<string, str
   ['browser.tabAnnotations', DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY],
   ['browser.upload', DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY],
   ['browser.download', DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY],
+  ['browser.setTimezone', DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY],
   ...PAGE_TOOLS_METHODS.map(
     (method) => [method, DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY] as const
   )
@@ -158,6 +163,7 @@ export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.dialogDismiss',
   'browser.upload',
   'browser.download',
+  'browser.setTimezone',
   ...PAGE_TOOLS_METHODS
 ])
 

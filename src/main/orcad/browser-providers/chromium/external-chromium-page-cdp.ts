@@ -23,19 +23,28 @@ const AttachedSession = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 export type ExternalChromiumPageCdpOptions = {
   timeoutMs?: number
   tab?: AgentBrowserTab
+  /** Persistent sessions bind a fresh command timeout per call instead of one startup deadline. */
+  persistent?: boolean
 }
 
-/**
- * agent-browser has no raw CDP verb, so commands it lacks (cookie delete by name) open a second
- * CDP client on its browser endpoint, scoped to one page's session, and close it afterwards.
- */
-export async function withExternalChromiumPageCdp<T>(
+export type ExternalChromiumPageCdpSession = {
+  readonly targetId: string
+  send: CdpCommandSender
+  isOpen: () => boolean
+  close: (terminate?: boolean) => void
+}
+
+type OpenedExternalChromiumPageCdpSession = ExternalChromiumPageCdpSession & {
+  tab: AgentBrowserTab
+  didFail: () => boolean
+}
+
+export async function openExternalChromiumPageCdpSession(
   session: PageInputSession,
   browser: Pick<ExternalChromiumBrowserSession, 'readTabs'>,
   agentPageId: string,
-  run: (send: CdpCommandSender, tab: AgentBrowserTab) => Promise<T>,
   options?: ExternalChromiumPageCdpOptions
-): Promise<T> {
+): Promise<OpenedExternalChromiumPageCdpSession> {
   const deadline = options?.timeoutMs !== undefined ? Date.now() + options.timeoutMs : undefined
   if (options?.tab && !options.tab.targetId) {
     throw new BrowserError('browser_tab_not_found', `Browser tab ${agentPageId} is not open.`)
@@ -56,22 +65,57 @@ export async function withExternalChromiumPageCdp<T>(
     throw new BrowserError('browser_tab_not_found', `Browser tab ${agentPageId} is not open.`)
   }
   const socket = await openSocket(cdpUrl, deadline)
-  const { call, didFail } = cdpCaller(socket, deadline)
-  let failed = false
+  const { call, didFail } = cdpCaller(socket, options?.persistent ? undefined : deadline)
   try {
     const { sessionId } = AttachedSession.parse(
       await call('Target.attachToTarget', { targetId: tab.targetId, flatten: true })
     )
-    return await run((method, params) => call(method, params, sessionId), tab)
+    let closed = false
+    const close = (terminate = false): void => {
+      if (closed) {
+        return
+      }
+      closed = true
+      if (terminate || didFail()) {
+        socket.terminate()
+      } else {
+        socket.close()
+      }
+    }
+    return {
+      targetId: tab.targetId,
+      tab,
+      didFail,
+      isOpen: () => !closed && socket.readyState === WebSocket.OPEN,
+      send: (method, params) => call(method, params, sessionId),
+      close
+    }
+  } catch (error) {
+    socket.terminate()
+    throw error
+  }
+}
+
+/**
+ * agent-browser has no raw CDP verb, so commands it lacks (cookie delete by name) open a second
+ * CDP client on its browser endpoint, scoped to one page's session, and close it afterwards.
+ */
+export async function withExternalChromiumPageCdp<T>(
+  session: PageInputSession,
+  browser: Pick<ExternalChromiumBrowserSession, 'readTabs'>,
+  agentPageId: string,
+  run: (send: CdpCommandSender, tab: AgentBrowserTab) => Promise<T>,
+  options?: ExternalChromiumPageCdpOptions
+): Promise<T> {
+  const opened = await openExternalChromiumPageCdpSession(session, browser, agentPageId, options)
+  let failed = false
+  try {
+    return await run(opened.send, opened.tab)
   } catch (error) {
     failed = true
     throw error
   } finally {
-    if (failed || didFail()) {
-      socket.terminate()
-    } else {
-      socket.close()
-    }
+    opened.close(failed || opened.didFail())
   }
 }
 

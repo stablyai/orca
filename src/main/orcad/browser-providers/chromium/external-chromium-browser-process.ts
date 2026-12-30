@@ -16,6 +16,7 @@ import { externalChromiumWaitCommand } from './external-chromium-command-argumen
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
+import { ExternalChromiumPageEmulation } from './external-chromium-page-emulation'
 import { runExternalChromiumPageInput, type PageInputSession } from './external-chromium-page-input'
 import {
   runExternalChromiumCommandTrackingFrame,
@@ -35,6 +36,7 @@ export class ExternalChromiumBrowserProcess {
   private readonly tabs: ExternalChromiumTabRegistry
   private readonly childFrameScopedPages = new Set<string>()
   private readonly intercepts = new ExternalChromiumIntercepts()
+  private readonly emulation = new ExternalChromiumPageEmulation()
   private readonly heldButtons = { mask: 0 }
   private queue: Promise<void> = Promise.resolve()
   private available = false
@@ -42,6 +44,7 @@ export class ExternalChromiumBrowserProcess {
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
     const onLaunch = (relaunched: boolean): void => {
       this.tabs.resetOffline(relaunched)
+      this.emulation.clear(true)
       if (!relaunched) {
         this.intercepts.clear()
       }
@@ -49,7 +52,10 @@ export class ExternalChromiumBrowserProcess {
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, onLaunch)
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
-      (agentPageId) => this.childFrameScopedPages.delete(agentPageId),
+      (agentPageId) => {
+        this.childFrameScopedPages.delete(agentPageId)
+        this.emulation.deletePage(agentPageId)
+      },
       () => this.childFrameScopedPages.clear(),
       notifyRuntimeBrowserEngineTabsChanged
     )
@@ -88,6 +94,7 @@ export class ExternalChromiumBrowserProcess {
       await this.session.stop()
       this.tabs.clear()
       this.intercepts.clear()
+      this.emulation.clear(true)
       this.childFrameScopedPages.clear()
       this.heldButtons.mask = 0
     })
@@ -237,7 +244,14 @@ export class ExternalChromiumBrowserProcess {
       }
       const result = await session.run(['open', url])
       this.childFrameScopedPages.delete(page.agentPageId)
+      await this.emulation.reapplyIfDisconnected(session, this.session, page.agentPageId)
       return result
+    }
+    if (method === 'browserSetMedia') {
+      return this.emulation.setMedia(session, this.session, page.agentPageId, params)
+    }
+    if (method === 'browserSetTimezone') {
+      return this.emulation.setTimezone(session, this.session, page.agentPageId, params)
     }
     if (method === 'browserEval') {
       return session.run(agentBrowserEvalCommand(String(params.expression ?? '')))
@@ -293,7 +307,7 @@ export class ExternalChromiumBrowserProcess {
       )
     }
     if (method === 'browserBack' || method === 'browserForward' || method === 'browserReload') {
-      return runExternalChromiumHistoryOrReload({
+      const result = await runExternalChromiumHistoryOrReload({
         session,
         browserSession: this.session,
         scopedPages: this.childFrameScopedPages,
@@ -301,6 +315,8 @@ export class ExternalChromiumBrowserProcess {
         method,
         describePage: () => this.tabs.describePage(page)
       })
+      await this.emulation.reapplyIfDisconnected(session, this.session, page.agentPageId)
+      return result
     }
 
     if (method === 'browserUpload') {

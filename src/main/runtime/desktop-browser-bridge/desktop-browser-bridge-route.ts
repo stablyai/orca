@@ -8,6 +8,7 @@ import {
   DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+  DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
@@ -15,6 +16,7 @@ import {
   desktopBrowserBridgeUnroutedMessage,
   isDesktopBrowserBridgeMethod
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { usesExtendedMediaEmulation } from '#shared/browser/automation/browser-page-emulation'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser/client-hosting/browser-expected-url'
 import {
   BROWSER_WAIT_REQUEST_MARGIN_MS,
@@ -189,6 +191,16 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       'The Orca desktop sharing its browser is too old for positioned mouse down/up. Update Orca on that desktop or run `orca mouse move` first.'
+    )
+  }
+  if (
+    forwardedMethod === 'browser.setMedia' &&
+    usesExtendedMediaEmulation(params) &&
+    !declares(DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Orca desktop sharing its browser is too old for --forced-colors or media reset. Update Orca on that desktop.'
     )
   }
   const required = DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES.get(forwardedMethod)

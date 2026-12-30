@@ -1,3 +1,4 @@
+import { browserPageEmulation } from '../../cdp/commands/browser-page-emulation'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { AgentPageRouting } from '../session-routing/agent-page-routing'
 import type { AgentPageTargets } from '../session-routing/agent-page-targets'
@@ -45,6 +46,7 @@ export class AgentPageLifecycle {
   async onPageClosed(browserPageId: string): Promise<void> {
     // Intercept routes outlive a freed guest but not a closed page.
     this.host.routing.retarget(browserPageId, null)
+    browserPageEmulation.onPageClosed(browserPageId)
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     this.host.interceptRoutes.forgetPage(sessionName)
     await this.host.sessions.destroy(sessionName)

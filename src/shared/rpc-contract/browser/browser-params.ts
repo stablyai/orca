@@ -8,6 +8,10 @@ import {
   isBrowserViewportScale
 } from '../../browser/guest-lifecycle/browser-viewport-limits'
 import {
+  parseBrowserSetMediaInput,
+  parseBrowserSetTimezoneInput
+} from '../../browser/automation/browser-page-emulation'
+import {
   BrowserTarget,
   ExpectUrlBrowserTarget,
   OptionalBoolean,
@@ -174,8 +178,27 @@ export const SetCredentials = lazyZodSchema(() =>
 
 export const SetMedia = lazyZodSchema(() =>
   BrowserTarget.extend({
-    colorScheme: OptionalPlainString,
-    reducedMotion: OptionalPlainString
+    colorScheme: z.string().optional(),
+    reducedMotion: z.string().optional(),
+    forcedColors: z.string().optional(),
+    reset: OptionalBoolean
+  }).superRefine((value, context) => {
+    const parsed = parseBrowserSetMediaInput(value)
+    if (!parsed.ok) {
+      context.addIssue({ code: 'custom', message: parsed.message })
+    }
+  })
+)
+
+export const SetTimezone = lazyZodSchema(() =>
+  BrowserTarget.extend({
+    timezone: z.string().optional(),
+    reset: OptionalBoolean
+  }).superRefine((value, context) => {
+    const parsed = parseBrowserSetTimezoneInput(value)
+    if (!parsed.ok) {
+      context.addIssue({ code: 'custom', message: parsed.message })
+    }
   })
 )
 

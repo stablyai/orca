@@ -441,6 +441,7 @@ import {
   SetHeaders,
   SetMedia,
   SetOffline,
+  SetTimezone,
   StorageKey,
   StorageKeyValue,
   Viewport
@@ -1902,6 +1903,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.setOffline': SetOffline,
   'browser.setSiteColorScheme': SiteColorScheme,
   'browser.setSiteFitWidth': SiteFitWidth,
+  'browser.setTimezone': SetTimezone,
   'browser.siteDisplay': BrowserTarget,
   'browser.snapshot': Snapshot,
   'browser.stop': BrowserTarget,

@@ -111,6 +111,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.setOffline',
     'browser.setSiteColorScheme',
     'browser.setSiteFitWidth',
+    'browser.setTimezone',
     'browser.siteDisplay',
     'browser.snapshot',
     'browser.stop',

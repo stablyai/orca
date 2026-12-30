@@ -5,7 +5,6 @@ import {
 } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
 import { toInterceptList } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
-import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
 import {
   assertAgentBrowserPassthroughStaysOnPage,
@@ -86,8 +85,6 @@ export function externalChromiumCommandArguments(
       return ['set', 'headers', text('headers')]
     case 'browserSetCredentials':
       return ['set', 'credentials', text('user'), text('pass')]
-    case 'browserSetMedia':
-      return agentBrowserSetMediaArguments(params.colorScheme, params.reducedMotion)
     case 'browserClipboardRead':
       return ['clipboard', 'read']
     case 'browserClipboardWrite':
