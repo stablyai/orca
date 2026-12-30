@@ -4,7 +4,7 @@ import type { DashboardCardHostKind } from '../../../../../shared/agent-status/p
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 
-/** Remote snapshot absence cannot prove pane exit because the client does not own the PTY; see docs/reference/ssh-execution-boundary.md. */
+/** Remote snapshot absence cannot prove pane exit because the client does not own the PTY; see docs/agents-md-refs/ssh-execution-boundary.md. */
 export function terminalPreviewUnavailableMessage(
   source: {
     ptyId?: string | null

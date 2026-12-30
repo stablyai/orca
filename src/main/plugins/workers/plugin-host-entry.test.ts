@@ -5,21 +5,28 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginEvent } from '../../../shared/plugins/frames/plugin-protocol'
-import { WORKER_EVENTS } from '../../../shared/plugins/workers/plugin-host-protocol'
+import {
+  PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
+  WORKER_EVENTS
+} from '../../../shared/plugins/workers/plugin-host-protocol'
+import { pluginWorkerLaunchOptions } from './parent-process/plugin-worker-env'
 
-// Stands in for Electron main: forks the worker as production does and relays to the test.
-const PARENT_SOURCE = `
+function parentSource(backend: boolean): string {
+  return `
 import { fork } from 'node:child_process'
+const options = ${JSON.stringify(pluginWorkerLaunchOptions({}, true, backend))}
 const child = fork(process.argv[2], [], {
+  ...options,
   execArgv: ['--import', 'tsx'],
   serialization: 'advanced',
-  stdio: ['ignore', 'pipe', 'pipe', 'ipc']
+  env: { ...process.env, ...options.env }
 })
 child.stdout.resume()
 child.stderr.resume()
 child.on('message', (message) => process.send({ workerPid: child.pid, event: message.event }))
 process.on('message', (message) => child.send(message))
 `
+}
 
 const RECORD_EXIT = `process.on('exit', (code) => writeFileSync(process.env.EXIT_MARKER, String(code)))`
 
@@ -52,18 +59,27 @@ export async function deactivate() {
 }
 `
 
-// The parent never answers, so the call is still in flight when it dies.
-const IN_FLIGHT_CALL_PLUGIN = `
+// Blocks the event loop after becoming ready so IPC disconnect cannot run deactivate or exit.
+const BLOCKED_EVENT_LOOP_PLUGIN = `
 import { writeFileSync } from 'node:fs'
-let pending
-export default function activate(orca) {
+export default function activate() {
   ${RECORD_EXIT}
-  pending = orca.storage.get('state').then(() => 'answered', (error) => error.code)
-}
-export async function deactivate() {
-  writeFileSync(process.env.CLEANUP_MARKER, await pending)
+  setTimeout(() => {
+    writeFileSync(process.env.BLOCKED_MARKER, '1')
+    const deadline = Date.now() + 30_000
+    while (Date.now() < deadline) {}
+  })
 }
 `
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+  }
+}
 
 describe('plugin host entry after its parent dies', () => {
   let dir = ''
@@ -83,11 +99,12 @@ describe('plugin host entry after its parent dies', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function killParentOnceReady(pluginSource: string) {
+  async function startReadyWorker(pluginSource: string, backend = false) {
     dir = await mkdtemp(join(tmpdir(), 'orca-plugin-host-entry-'))
     await writeFile(join(dir, 'index.mjs'), pluginSource)
-    await writeFile(join(dir, 'parent.mjs'), PARENT_SOURCE)
+    await writeFile(join(dir, 'parent.mjs'), parentSource(backend))
     const markers = {
+      blocked: join(dir, 'blocked-marker'),
       cleanup: join(dir, 'cleanup-marker'),
       exit: join(dir, 'exit-marker'),
       parentKilled: join(dir, 'parent-killed')
@@ -98,6 +115,7 @@ describe('plugin host entry after its parent dies', () => {
       {
         env: {
           ...process.env,
+          BLOCKED_MARKER: markers.blocked,
           CLEANUP_MARKER: markers.cleanup,
           EXIT_MARKER: markers.exit,
           PARENT_KILLED: markers.parentKilled
@@ -123,6 +141,11 @@ describe('plugin host entry after its parent dies', () => {
       })
     )
     await ready
+    return { intermediate, markers }
+  }
+
+  async function killParentOnceReady(pluginSource: string) {
+    const { intermediate, markers } = await startReadyWorker(pluginSource)
     const parentExit = once(intermediate, 'exit')
     intermediate.kill('SIGKILL')
     await parentExit
@@ -147,9 +170,35 @@ describe('plugin host entry after its parent dies', () => {
     expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
   })
 
-  it('rejects a host call in flight when the parent dies', async () => {
-    const result = await killParentOnceReady(IN_FLIGHT_CALL_PLUGIN)
-
-    expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
-  })
+  it.each(process.platform === 'win32' ? ['main', 'backend'] : ['backend'])(
+    'reaps a blocked worker after its %s parent dies',
+    async (owner) => {
+      const { intermediate, markers } = await startReadyWorker(
+        BLOCKED_EVENT_LOOP_PLUGIN,
+        owner === 'backend'
+      )
+      await vi.waitFor(
+        async () => {
+          const marker = await readFile(markers.blocked, 'utf8')
+          if (marker !== '1') {
+            throw new Error('blocked marker not written yet')
+          }
+        },
+        { timeout: 5000 }
+      )
+      const parentExit = once(intermediate, 'exit')
+      intermediate.kill('SIGKILL')
+      await parentExit
+      const pid = workerPid
+      expect(pid).toBeTypeOf('number')
+      await vi.waitFor(
+        () => {
+          expect(isProcessAlive(pid!)).toBe(false)
+        },
+        { timeout: PLUGIN_WORKER_SHUTDOWN_GRACE_MS + 6_000 }
+      )
+      // Hard-killed by the watchdog while blocked, so JS exit listeners never ran.
+      expect(await readFile(markers.exit, 'utf8').catch(() => null)).toBeNull()
+    }
+  )
 })

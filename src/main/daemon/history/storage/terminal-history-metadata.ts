@@ -1,16 +1,18 @@
-import { existsSync, promises as fsPromises, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { getHistorySessionDirName } from './history-paths'
 import { isValidTerminalHistorySize } from '../restoration/terminal-history-dimensions'
 import {
+  isTerminalHistoryContentError,
   readTerminalHistoryJson,
   readTerminalHistoryJsonAsync
 } from './terminal-history-file-reader'
 import { TERMINAL_HISTORY_META_MAX_BYTES } from './terminal-history-file-limits'
 import {
   PRIVATE_FILE_MODE,
-  tightenPathMode,
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
 
@@ -25,12 +27,14 @@ export type SessionMeta = {
   resizeModel?: string
   /** Latest probed process cwd since the last checkpoint, for shells without OSC 7. */
   lastProbedCwd?: string
+  /** The workspace moved since the last checkpoint, so every folder recorded before is an old one. */
+  movedFolders?: MovedFolders
 }
 
 export type SessionMetaRead =
   | { status: 'missing' }
   | { status: 'readable'; meta: SessionMeta }
-  | { status: 'unreadable' }
+  | { status: 'unreadable'; couldNotRead?: true }
 
 export function readTerminalHistoryMeta(basePath: string, sessionId: string): SessionMetaRead {
   const metaPath = join(basePath, getHistorySessionDirName(sessionId), 'meta.json')
@@ -72,7 +76,10 @@ export async function readTerminalHistoryMetaAsync(
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
       return { status: 'missing' }
     }
-    return { status: 'unreadable' }
+    return {
+      status: 'unreadable',
+      ...(isTerminalHistoryContentError(err) ? {} : { couldNotRead: true })
+    }
   }
 }
 
@@ -89,27 +96,18 @@ export async function readTerminalHistoryMetaFromDirAsync(
 /** A new session's meta, stamped with the resize model of the daemon hosting it. */
 export function newTerminalHistoryMeta(
   opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows'>,
-  resizeModel: string | null
+  resizeModel: string | null,
+  now = Date.now()
 ): SessionMeta {
   return {
     cwd: opts.cwd,
     cols: opts.cols,
     rows: opts.rows,
-    startedAt: new Date().toISOString(),
+    startedAt: new Date(now).toISOString(),
     endedAt: null,
     exitCode: null,
     ...(resizeModel ? { resizeModel } : {})
   }
-}
-
-/** Restamps the model a fresh log is recorded against; null drops it (an older daemon). */
-export function stampTerminalHistoryResizeModel(dir: string, resizeModel: string | null): void {
-  const meta = readTerminalHistoryMetaFromDir(dir)
-  if (!meta || meta.resizeModel === (resizeModel ?? undefined)) {
-    return
-  }
-  const { resizeModel: _previous, ...rest } = meta
-  writeTerminalHistoryMeta(dir, resizeModel ? { ...rest, resizeModel } : rest)
 }
 
 const probedCwdQueueByDir = new Map<string, Promise<void>>()
@@ -118,9 +116,8 @@ const latestSyncMetaByDir = new Map<string, SessionMeta>()
 
 export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
   const metaPath = join(dir, 'meta.json')
-  writeFileSync(metaPath, JSON.stringify(meta, null, 2), { mode: PRIVATE_FILE_MODE })
-  // Creation modes do not tighten existing files from older daemons.
-  tightenPathMode(metaPath, PRIVATE_FILE_MODE)
+  // A write that stops partway (full disk, crash) leaves truncated JSON that reads back unreadable.
+  writeFileAtomically(metaPath, JSON.stringify(meta, null, 2), { mode: PRIVATE_FILE_MODE })
   if (probedCwdQueueByDir.has(dir)) {
     syncMetaWriteVersionByDir.set(dir, (syncMetaWriteVersionByDir.get(dir) ?? 0) + 1)
     latestSyncMetaByDir.set(dir, { ...meta })
@@ -140,10 +137,10 @@ export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null):
   return runSerializedMetaOp(dir, () =>
     applySerializedMetaMutation(dir, (meta) => {
       if (cwd === null) {
-        if (meta.lastProbedCwd === undefined) {
+        if (meta.lastProbedCwd === undefined && meta.movedFolders === undefined) {
           return null
         }
-        const { lastProbedCwd: _previous, ...rest } = meta
+        const { lastProbedCwd: _previous, movedFolders: _moved, ...rest } = meta
         return rest
       }
       if (meta.endedAt !== null || meta.lastProbedCwd === cwd) {
@@ -180,6 +177,13 @@ export function stampTerminalHistoryResizeModelAsync(
       return resizeModel ? { ...rest, resizeModel } : rest
     })
   )
+}
+
+/** Works beside damaged metadata too, which the updates above leave alone. */
+export function replaceTerminalHistoryMetaAsync(dir: string, meta: SessionMeta): Promise<void> {
+  return runSerializedMetaOp(dir, async () => {
+    await writeTerminalHistoryMetaAtomicallyAsync(join(dir, 'meta.json'), meta, () => true)
+  })
 }
 
 async function applySerializedMetaMutation(

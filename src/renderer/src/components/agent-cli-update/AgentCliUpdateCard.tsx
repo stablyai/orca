@@ -1,8 +1,10 @@
-import { AgentCliAutoUpdateOptInCard } from './AgentCliAutoUpdateOptInCard'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { agentCliManualUpdate } from '../../../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateStartable } from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import {
+  agentCliUpdateOfferedRow,
+  agentCliUpdateStartable
+} from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import {
   runAgentCliUpdateRow,
   type AgentCliUpdateRow
@@ -10,8 +12,9 @@ import {
 import {
   agentCliUpdateCardWait,
   agentCliUpdateOfferKey,
+  dismissAgentCliUpdateCardOffer,
   readAgentCliUpdateCardMemory,
-  writeAgentCliUpdateCardMemory,
+  subscribeAgentCliUpdateCardMemory,
   type AgentCliUpdateCardMemory
 } from './agent-cli-update-card-offer'
 import {
@@ -34,16 +37,12 @@ const EXIT_MS = 150
 type RunSession = { targets: readonly RunTarget[]; shownKeys: readonly string[] }
 
 /** Bottom-right toast offering the user's own agent CLI updates, then following the run it starts. */
-export function AgentCliUpdateCard({
-  gate,
-  inviteOnly = false
-}: {
-  gate?: 'standard' | 'invite' | 'seen'
-  inviteOnly?: boolean
-}): React.JSX.Element | null {
+export function AgentCliUpdateCard(): React.JSX.Element | null {
   const groups = useAgentCliUpdateGroups()
   const prefersReducedMotion = usePrefersReducedMotion()
-  const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
+  const allRows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
+  // A row Orca can only explain stays in the status bar list; a popup would offer nothing to do.
+  const rows = useMemo(() => allRows.filter((row) => !row.update?.message), [allRows])
   const offerKeys = useMemo(() => rows.flatMap((row) => agentCliUpdateOfferKey(row) ?? []), [rows])
   const [memory, setMemory] = useState<AgentCliUpdateCardMemory>(readAgentCliUpdateCardMemory)
   const [clock, setClock] = useState(() => Date.now())
@@ -52,7 +51,7 @@ export function AgentCliUpdateCard({
   const [exiting, setExiting] = useState(false)
   const exitTimer = useRef<number | null>(null)
 
-  const rowsByKey = useMemo(() => agentCliUpdateRowsByKey(rows), [rows])
+  const rowsByKey = useMemo(() => agentCliUpdateRowsByKey(allRows), [allRows])
   const wait = useMemo(
     () => agentCliUpdateCardWait(offerKeys, memory, clock),
     [offerKeys, memory, clock]
@@ -70,6 +69,16 @@ export function AgentCliUpdateCard({
   const offerRows = rows.filter((row) => row.update !== null)
   const visible = view !== 'offer' || (offerRows.length > 0 && wait === 0)
 
+  // Sync dismissal memory written in another window so acting there clears this card immediately.
+  useEffect(
+    () =>
+      subscribeAgentCliUpdateCardMemory((next) => {
+        setMemory(next)
+        setClock(Date.now())
+      }),
+    []
+  )
+
   // Wakes the card once its daily wait is over; reads the real clock in case `clock` went stale.
   useEffect(() => {
     if (wait === null || wait === 0) {
@@ -86,8 +95,7 @@ export function AgentCliUpdateCard({
     (shownKeys: readonly string[]): void => {
       const finish = (): void => {
         exitTimer.current = null
-        const next = { closedAt: Date.now(), seen: shownKeys }
-        writeAgentCliUpdateCardMemory(next)
+        const next = dismissAgentCliUpdateCardOffer(shownKeys)
         setMemory(next)
         setClock(next.closedAt)
         setSession(null)
@@ -123,44 +131,15 @@ export function AgentCliUpdateCard({
     return () => window.clearTimeout(timer)
   }, [view, close, sessionShownKeys])
 
-  const [skipped, setSkipped] = useState<string | null>(null)
-  const [claiming, setClaiming] = useState<string | null>(null)
-  const local =
-    (gate === 'invite' || (gate === 'seen' && claiming)) &&
-    offerRows.find((row) => row.hostKey === '' && row.agent === 'claude' && row.update?.runnable)
-  const candidate = local ? agentCliUpdateOfferKey(local) : null
-  const finishInvite = useCallback(() => {
-    setSkipped(candidate)
-    setClaiming(null)
-    setMemory(readAgentCliUpdateCardMemory())
-    setClock(Date.now())
-  }, [candidate])
   if (!visible) {
-    return null
-  }
-
-  if (
-    view === 'offer' &&
-    candidate &&
-    (gate === 'invite' || claiming === candidate) &&
-    candidate !== skipped &&
-    !memory.seen.includes(candidate)
-  ) {
-    return (
-      <AgentCliAutoUpdateOptInCard
-        key={candidate}
-        offerKey={candidate}
-        onClaim={setClaiming}
-        onFinish={finishInvite}
-      />
-    )
-  }
-  if (inviteOnly) {
     return null
   }
   const startable = offerRows.filter(agentCliUpdateStartable)
   const hostLabels = new Map(groups.map((group) => [group.hostKey, group.label]))
   const startAll = (): void => {
+    const next = dismissAgentCliUpdateCardOffer(offerKeys)
+    setMemory(next)
+    setClock(next.closedAt)
     setSession({
       shownKeys: offerKeys,
       targets: startable.flatMap((row) =>
@@ -181,7 +160,8 @@ export function AgentCliUpdateCard({
   }
   const retry = (target: RunTarget): void => {
     const row = rowFor(target, rowsByKey)
-    if (row) {
+    // A target whose install turned unwritable since it started has nothing to retry.
+    if (row && !row.update?.message) {
       runAgentCliUpdateRow(row)
     }
   }
@@ -206,7 +186,7 @@ export function AgentCliUpdateCard({
                   agent: row.agent,
                   from: row.update.installedVersion,
                   to: row.update.latestVersion,
-                  status: row.run?.phase ?? 'idle',
+                  status: agentCliUpdateOfferedRow(row).run?.phase ?? 'idle',
                   manual: agentCliManualUpdate(row.update),
                   onOpenFailure: failure(row.hostKey, row.agent, () => runAgentCliUpdateRow(row))
                 }
@@ -250,6 +230,12 @@ export function AgentCliUpdateCard({
         total={view === 'offer' ? startable.length || offerRows.length : targets.length}
         settled={phases.filter((phase) => phase === 'done' || phase === 'failed').length}
         failed={phases.filter((phase) => phase === 'failed').length}
+        retryable={
+          targets.filter(
+            (target, index) =>
+              phases[index] === 'failed' && !rowFor(target, rowsByKey)?.update?.message
+          ).length
+        }
         canUpdate={startable.length > 0}
         items={items}
         listOpen={detailsOpen}

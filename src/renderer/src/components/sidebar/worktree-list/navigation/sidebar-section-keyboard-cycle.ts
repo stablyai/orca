@@ -3,17 +3,19 @@ import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/h
 import type { BotsKeyboardCycleEntry } from './bots-keyboard-cycle-entries'
 import {
   getCyclableRowIdentity,
+  getCyclableSidebarTargets,
   resolveCycleAnchorExecutionHostId,
   resolveCycleAnchorWorktreeId,
-  resolveCycledWorkspaceRow,
+  resolveCycledSidebarTarget,
+  type resolveCycledWorkspaceRow,
   resolveCycledWorktreeId
 } from './worktree-keyboard-cycle'
 import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
-import { getRenderedWorkspaceRowsInSidebarOrder } from './worktree-sidebar-row-preference'
 
-/** Where one Previous/Next workspace step lands: a Projects row or a Bots row. */
+/** Where one Previous/Next workspace step lands: a Projects row, a popped-out project marker, or a Bots row. */
 export type SidebarCycleStop =
   | { section: 'projects'; row: RenderedWorkspaceRow }
+  | { section: 'project-window'; windowKey: string; key: string }
   | { section: 'bots'; entry: BotsKeyboardCycleEntry }
 
 type CycleCandidate = { identity: string; worktreeId: string; stop: SidebarCycleStop }
@@ -36,15 +38,28 @@ export function resolveCycledSidebarStop(
   }
 ): SidebarCycleStop | null {
   if (args.projectsShown && args.botsEntries.length === 0 && !args.skipIdentities?.size) {
-    const row = resolveCycledWorkspaceRow(args)
-    return row ? { section: 'projects', row } : null
+    const target = resolveCycledSidebarTarget(args)
+    if (!target) {
+      return null
+    }
+    return target.kind === 'project-window'
+      ? { section: 'project-window', windowKey: target.windowKey, key: target.key }
+      : { section: 'projects', row: target.row }
   }
   const projectCandidates: CycleCandidate[] = args.projectsShown
-    ? getRenderedWorkspaceRowsInSidebarOrder(args.rows, args.pinnedDisplayPolicy).map((row) => ({
-        identity: getCyclableRowIdentity(row),
-        worktreeId: row.worktree.id,
-        stop: { section: 'projects', row }
-      }))
+    ? getCyclableSidebarTargets(args.rows, args.pinnedDisplayPolicy).map((target) =>
+        target.kind === 'project-window'
+          ? {
+              identity: target.key,
+              worktreeId: '',
+              stop: { section: 'project-window', windowKey: target.windowKey, key: target.key }
+            }
+          : {
+              identity: getCyclableRowIdentity(target.row),
+              worktreeId: target.row.worktree.id,
+              stop: { section: 'projects', row: target.row }
+            }
+      )
     : []
   const botCandidates: CycleCandidate[] = args.botsEntries.map((entry) => {
     const stop: SidebarCycleStop = { section: 'bots', entry }
@@ -65,7 +80,9 @@ export function resolveCycledSidebarStop(
     activeWorktreeId: args.activeWorktreeId,
     navHistory: args.navHistory,
     navHistoryIndex: args.navHistoryIndex,
-    worktreeIds: candidates.map((candidate) => candidate.worktreeId)
+    worktreeIds: candidates
+      .map((candidate) => candidate.worktreeId)
+      .filter((worktreeId) => worktreeId.length > 0)
   })
   const anchorHostId = resolveCycleAnchorExecutionHostId({
     anchorWorktreeId,
@@ -101,9 +118,13 @@ export function resolveCycledSidebarStop(
 
 /** A stop's host identity, as `skipIdentities` names it. */
 export function getSidebarCycleStopIdentity(stop: SidebarCycleStop): string {
-  return stop.section === 'bots'
-    ? composeWorktreeHostIdentity(stop.entry.executionHostId, stop.entry.worktreeId)
-    : getCyclableRowIdentity(stop.row)
+  if (stop.section === 'bots') {
+    return composeWorktreeHostIdentity(stop.entry.executionHostId, stop.entry.worktreeId)
+  }
+  if (stop.section === 'project-window') {
+    return stop.key
+  }
+  return getCyclableRowIdentity(stop.row)
 }
 
 /** Where a step starts, host-qualified: the same id on two computers is two workspaces. */
@@ -127,4 +148,15 @@ export function isSidebarCycleOriginCurrent(
   now: SidebarCycleOrigin
 ): boolean {
   return from.worktreeId === now.worktreeId && from.executionHostId === now.executionHostId
+}
+
+const PREVIEW_COMMIT_FIRST_REPEAT_MS = 120
+const PREVIEW_COMMIT_MIN_MS = 50
+const PREVIEW_COMMIT_MAX_MS = 200
+
+// macOS can drop keyup while Cmd is held, so a missed repeat commits the preview.
+export function sidebarPreviewCommitDelay(lastRepeatAt: number | null, now: number): number {
+  return lastRepeatAt === null
+    ? PREVIEW_COMMIT_FIRST_REPEAT_MS
+    : Math.min(PREVIEW_COMMIT_MAX_MS, Math.max(PREVIEW_COMMIT_MIN_MS, (now - lastRepeatAt) * 1.5))
 }

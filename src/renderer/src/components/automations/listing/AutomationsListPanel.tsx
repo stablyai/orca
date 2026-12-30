@@ -1,6 +1,7 @@
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React, { useRef } from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { RailPageBody, RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -49,7 +50,11 @@ import {
   offersAutomationTemplates,
   resolveAutomationListEmptyState
 } from './automation-list-empty-state'
-import type { AutomationListSearchCounts } from './use-automation-list-search'
+import {
+  useAutomationSearchSelection,
+  type AutomationListSearchCounts
+} from './use-automation-list-search'
+import { automationHostFilterMenu } from '../hosts/automation-host-filter-entries'
 import type { AutomationHostCatalogView } from '../hosts/use-automation-host-catalog'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
@@ -177,6 +182,14 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
   )
+  useAutomationSearchSelection({
+    searchActive: searchCounts.searchActive,
+    visibleItems,
+    selectedRowKey,
+    selectedExternalKey,
+    selectAutomationRow,
+    selectExternalKey
+  })
   useAutomationListFocusRecovery({
     rowKeys,
     containerRef: listRef,
@@ -241,19 +254,19 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
   const listFilterActive = isAutomationListFilterActive(listFilter)
   // A leftover single-host query scope from before hosts moved into the Filters menu.
   const legacyScopeStableKey = automationHostFilterStableKey(hostCatalog.resolution.effective)
-  const menuHostKeys = listFilter.hostStableKeys ?? []
-  const selectedHostLabel =
-    menuHostKeys.length > 0
-      ? menuHostKeys
-          .map(
-            (stableKey) =>
-              hostCatalog.entries.find((entry) => entry.stableKey === stableKey)?.label ?? stableKey
-          )
-          .join(', ')
-      : legacyScopeStableKey === null
-        ? null
-        : (hostCatalog.resolution.entry?.label ??
-          t('auto.components.automations.hostPicker.loadingHost', 'Loading host…'))
+  const { entries: hostEntries, hostKeysWithRows } = hostCatalog
+  const hostFilterMenu = React.useMemo(
+    () =>
+      automationHostFilterMenu({
+        entries: hostEntries,
+        hostKeysWithRows,
+        selectedKeys: listFilter.hostStableKeys,
+        legacyScopeKey: legacyScopeStableKey,
+        t
+      }),
+    [hostEntries, hostKeysWithRows, listFilter.hostStableKeys, legacyScopeStableKey, t]
+  )
+  const showFilterPills = listFilterActive || legacyScopeStableKey !== null
   const emptyStateInput = {
     resolution: hostCatalog.resolution,
     ...searchCounts,
@@ -317,25 +330,27 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
             onSearchEnter={handleSearchEnter}
             listFilter={listFilter}
             onListFilterChange={onListFilterChange}
-            hostEntries={hostCatalog.entries}
+            hostEntries={hostFilterMenu.hosts}
           />
         }
       />
       <div className={RAIL_PAGE_GUTTER_X}>
-        {notice}
-        {listFilterActive || legacyScopeStableKey !== null ? (
-          <div className="flex flex-wrap items-center gap-1.5 py-2">
-            <AutomationListFilterPills
-              filter={listFilter}
-              onChange={onListFilterChange}
-              hostLabel={selectedHostLabel}
-              onClearHost={() => {
-                onListFilterChange({ ...listFilter, hostStableKeys: [] })
-                onSelectHost({ kind: 'all' })
-              }}
-            />
-          </div>
-        ) : null}
+        <CollapsePresence value={notice || null}>{(shown) => shown}</CollapsePresence>
+        <CollapsePresence value={showFilterPills ? listFilter : null}>
+          {(shownFilter) => (
+            <div className="flex flex-wrap items-center gap-1.5 py-2">
+              <AutomationListFilterPills
+                filter={shownFilter}
+                onChange={onListFilterChange}
+                hostLabel={hostFilterMenu.selectedLabel}
+                onClearHost={() => {
+                  onListFilterChange({ ...listFilter, hostStableKeys: [] })
+                  onSelectHost({ kind: 'all' })
+                }}
+              />
+            </div>
+          )}
+        </CollapsePresence>
         <AutomationHostFilterNotice
           resolution={hostCatalog.resolution}
           onRecover={(action) => onRecoverHost(action)}

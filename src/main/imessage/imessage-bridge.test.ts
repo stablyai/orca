@@ -26,9 +26,69 @@ it('excludes a second host for the same login and releases ownership on close', 
   lockLogin(dir).close()
 })
 
-it.each([true, false])(
-  'recovers an admitted turn and delivers its answer once, dedicated=%s',
-  async (dedicated) => {
+it('cancels a paused chat on owner Stop and leaves the pause notice for the next message', async () => {
+  const { reader, add } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  const replies: string[] = []
+  const call = workerCommands(
+    reader.state,
+    reader.path,
+    async (_, text) => {
+      replies.push(text)
+    },
+    () => start
+  )
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  if (!binding) {
+    throw new Error('binding')
+  }
+  let running = true
+  const unexpected = async (): Promise<never> => {
+    throw new Error('paused bot admitted input')
+  }
+  const bridge = createIMessageBridge(binding, {
+    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: true }),
+    host: () => ({}),
+    journal: () => null,
+    call,
+    now: () => start,
+    seam: {
+      signal: new AbortController().signal,
+      watch: () => () => {},
+      linkedChat: () => ({ worktreeId: 'workspace', sessionId: 'chat-1' }),
+      start: unexpected,
+      send: unexpected,
+      answer: unexpected,
+      cancel: async () => {
+        running = false
+        return { outcome: 'accepted' }
+      }
+    }
+  })
+  add('Stop', 0)
+  await bridge.poll()
+  expect(running).toBe(false)
+  expect(replies).toEqual([])
+  add('another request', 0)
+  await bridge.poll()
+  expect(replies).toEqual([expect.stringMatching(/^\[Scout\] .+/)])
+  running = true
+  add('Stop', 0)
+  await bridge.poll()
+  expect(running).toBe(false)
+  const { positions } = await call({ kind: 'positions', generation: binding.generation })
+  expect(positions?.pending).toBe(0)
+  await bridge.disconnect()
+})
+
+it.each([
+  [true, true],
+  [false, true],
+  [true, false],
+  [false, false]
+])(
+  'keeps refused approvals ordered unless Stop discards the backlog, dedicated=%s stop=%s',
+  async (dedicated, stop) => {
     const { reader, writer, restart, add } = fixture()
     disconnect(reader.state, reader.connection, reader.target)
     const owner = dedicated ? 'owner@example.test' : 'self@example.test'
@@ -65,6 +125,7 @@ it.each([true, false])(
     let linked = false
     const turns: string[] = []
     const answers: string[] = []
+    let cancelled = false
     let reachable = false
     let emit: ConversationWatchListener = () => {}
     const deps: BridgeDeps = {
@@ -104,7 +165,10 @@ it.each([true, false])(
           answers.push(String(answer))
           return { outcome: 'accepted' }
         },
-        cancel: async () => ({ outcome: 'accepted' })
+        cancel: async () => {
+          cancelled = true
+          return { outcome: 'accepted' }
+        }
       }
     }
     let bridge = createIMessageBridge(binding, deps)
@@ -166,11 +230,17 @@ it.each([true, false])(
     add(`> 1 ${code}`, 0, now)
     add(`2 ${code}`, 0, now)
     add(`1 ${code}`, 0, now)
+    if (stop) {
+      add('do not run', 0, now)
+      add('Stop', 0, now)
+    }
     await bridge.poll()
     expect(answers).toEqual([])
+    expect(cancelled).toBe(stop)
     reachable = true
     await bridge.poll()
-    expect(answers).toEqual(['deny'])
+    expect(turns).toEqual(['question'])
+    expect(answers).toEqual(stop ? [] : ['deny'])
     rig.show([rig.message('m1'), ...rig.turn('item:t1', 'm1', 'completed', 'Done')])
     await rig.recovery.boot()
     await bridge.poll()

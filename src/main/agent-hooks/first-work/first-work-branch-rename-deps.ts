@@ -1,7 +1,8 @@
+import type { FirstWorkBranchRenameEvent } from './first-work-branch-rename-event'
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { getConfiguredBranchPrefix } from '../../ipc/worktrees/creation/worktree-branch-name'
+import type { getConfiguredBranchPrefix } from '../../workspaces/creation/worktree-branch-name'
 import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../text-generation/commit-message-text-generation'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import type { GenerationTargetDeps } from './first-work-generation-target'
@@ -21,7 +22,15 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
     isPendingFirstAgentMessageRename?: (worktreeId: string) => boolean
     /** Require Orca creation provenance before renaming a branch. */
     canRenameOrcaCreatedBranch: (worktreeId: string) => boolean
-    setDisplayName: (worktreeId: string, displayName: string) => void
+    /**
+     * A name the user picked wins; `replaces` is Orca's own earlier title. `branchPending` keeps any
+     * naming error saved until the branch rename lands.
+     */
+    setDisplayName: (
+      worktreeId: string,
+      displayName: string,
+      options?: { replaces?: string; branchPending?: boolean }
+    ) => void
     /** Multi-repo Task Folder checkouts; companions on the generated branch follow its rename. */
     getTaskFolder: (worktreeId: string) => FirstWorkTaskFolder | undefined
     setTaskFolderMembers: (worktreeId: string, members: TaskFolderMemberCheckout[]) => void
@@ -33,6 +42,9 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
       error: string | null,
       failureOutput?: AgentGenerationFailureOutput | null
     ) => void
-    resolveWorktreeIdForTab: (tabId: string) => string | undefined
+    resolveWorktreeIdForTab: (
+      tabId: string,
+      event: FirstWorkBranchRenameEvent
+    ) => string | undefined
     onRenamed: (repoId: string) => void
   }

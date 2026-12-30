@@ -1,0 +1,239 @@
+diff --git a/Libraries/Text/TextInput/Multiline/RCTUITextView.mm b/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
+index a803387b98bfb68e0c9bbb783e25bc649566e6a3..53adfdd413797871d29e13770f50e9be6377c3e1 100644
+--- a/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
++++ b/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
+@@ -326,6 +326,11 @@ static UIColor *defaultPlaceholderColor(void)
+ 
+ #pragma mark - Dictation
+ 
++- (void)resetDictationRecognition
++{
++  _dictationRecognizing = NO;
++}
++
+ - (void)dictationRecordingDidEnd
+ {
+   _dictationRecognizing = YES;
+diff --git a/Libraries/Text/TextInput/RCTBackedTextInputViewProtocol.h b/Libraries/Text/TextInput/RCTBackedTextInputViewProtocol.h
+index 2f32b96d2a17b1fd512c2d985dd536ffd4c011c8..4089c3a940a7c389c17500667b6c026bc741034d 100644
+--- a/Libraries/Text/TextInput/RCTBackedTextInputViewProtocol.h
++++ b/Libraries/Text/TextInput/RCTBackedTextInputViewProtocol.h
+@@ -47,6 +47,7 @@ NS_ASSUME_NONNULL_BEGIN
+ - (void)setSelectedTextRange:(nullable UITextRange *)selectedTextRange NS_UNAVAILABLE;
+ - (void)setSelectedTextRange:(nullable UITextRange *)selectedTextRange notifyDelegate:(BOOL)notifyDelegate;
+ - (void)scrollRangeToVisible:(NSRange)selectedTextRange;
++- (void)resetDictationRecognition;
+ 
+ // This protocol disallows direct access to `text` property because
+ // unwise usage of it can break the `attributeText` behavior.
+diff --git a/Libraries/Text/TextInput/Singleline/RCTUITextField.mm b/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
+index 064b48bb372074df29f961ff8d79e7caba8520c5..b0b73ecba1f42a7789ede064aa83f4ae9f62c1fb 100644
+--- a/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
++++ b/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
+@@ -197,6 +197,11 @@
+ 
+ #pragma mark - Dictation
+ 
++- (void)resetDictationRecognition
++{
++  _dictationRecognizing = NO;
++}
++
+ - (void)dictationRecordingDidEnd
+ {
+   _dictationRecognizing = YES;
+diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..f9bede5327bcb7d99e658f43da77334161f0c7a7 100644
+--- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+@@ -124,6 +124,10 @@ RCTSendScrollEventForNativeAnimations_DEPRECATED(UIScrollView *scrollView, NSInt
+   // to prevent conflicts between immediate content offset updates and visible content position logic
+   BOOL _avoidAdjustmentForMaintainVisibleContentPosition;
+ 
++  // Orca: how far down a status-bar tap scrolled up from, for the next tap to go back to.
++  CGFloat _placeBeforeScrollToTop;
++  BOOL _isScrollingToTop;
++
+   RCTVirtualViewContainerState *_virtualViewContainerState;
+ }
+ 
+@@ -693,6 +697,8 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+   const auto &props = static_cast<const ScrollViewProps &>(*_props);
+   _scrollView.contentOffset = RCTCGPointFromPoint(props.contentOffset);
++  _placeBeforeScrollToTop = 0;
++  _isScrollingToTop = NO;
+   // Reset zoom scale to default
+   _scrollView.zoomScale = 1.0;
+   // Invalidate cached content size so that updateState: recalculates the
+@@ -747,6 +753,11 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+ - (void)scrollViewDidScroll:(UIScrollView *)scrollView
+ {
++  // More than a screen from the top, the reader is reading somewhere new: there is no place to go back to.
++  if (_placeBeforeScrollToTop > 0 && !_isScrollingToTop &&
++      scrollView.contentOffset.y + scrollView.adjustedContentInset.top > scrollView.bounds.size.height) {
++    _placeBeforeScrollToTop = 0;
++  }
+   auto scrollMetrics = [self _scrollViewMetrics];
+ 
+   [self _updateStateWithContentOffset];
+@@ -771,12 +782,38 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+ - (BOOL)scrollViewShouldScrollToTop:(UIScrollView *)scrollView
+ {
+-  _isUserTriggeredScrolling = YES;
+-  return YES;
++  const UIEdgeInsets inset = scrollView.adjustedContentInset;
++  const CGFloat above = scrollView.contentOffset.y + inset.top;
++  if (_placeBeforeScrollToTop <= 0) {
++    if (above <= 1) {
++      return NO;
++    }
++    _placeBeforeScrollToTop = above;
++    _isScrollingToTop = YES;
++    _isUserTriggeredScrolling = YES;
++    return YES;
++  }
++  const CGFloat end = scrollView.contentSize.height + inset.top + inset.bottom - scrollView.bounds.size.height;
++  const CGFloat back = MIN(_placeBeforeScrollToTop, end);
++  _placeBeforeScrollToTop = 0;
++  _isScrollingToTop = NO;
++  // Orca's own scroll from here, as in scrollToOffset:animated:.
++  _isUserTriggeredScrolling = NO;
++  if (back > 1) {
++    [self _forceDispatchNextScrollEvent];
++    [scrollView setContentOffset:CGPointMake(scrollView.contentOffset.x, back - inset.top) animated:YES];
++  }
++  return NO;
+ }
+ 
+ - (void)scrollViewDidScrollToTop:(UIScrollView *)scrollView
+ {
++  _isScrollingToTop = NO;
++  if (_placeBeforeScrollToTop > 0) {
++    // iOS does not ask a list already at its top, so rest one pixel short of it to hear the next tap.
++    const CGFloat pixel = 1 / scrollView.traitCollection.displayScale;
++    scrollView.contentOffset = CGPointMake(scrollView.contentOffset.x, pixel - scrollView.adjustedContentInset.top);
++  }
+   if (!_eventEmitter) {
+     return;
+   }
+@@ -788,6 +825,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+ - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
+ {
++  _isScrollingToTop = NO;
+   [self _forceDispatchNextScrollEvent];
+ 
+   if (!_eventEmitter) {
+diff --git a/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm b/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
+index 228ec0d2a28feeee886e1105f4b1e6cd18649b42..c50f79b48e0d4ae0fcdcfb49d0b9db949f55f5d7 100644
+--- a/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
+@@ -167,6 +167,7 @@ using namespace facebook::react;
+ {
+   [super prepareForRecycle];
+   _textView.state = nullptr;
++  _textView.layoutMetrics = EmptyLayoutMetrics;
+   _accessibilityProvider = nil;
+ }
+ 
+diff --git a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+index 8f55121cd23d27577bab45716d91d6cdad878e41..05529db1a074652d2ca45abd70e421484b38e87b 100644
+--- a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+@@ -397,6 +397,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
+   _backedTextInputView.inputAccessoryView = nil;
+   _hasInputAccessoryView = false;
+   [_backedTextInputView resignFirstResponder];
++  [_backedTextInputView resetDictationRecognition];
+ }
+ 
+ #pragma mark - RCTBackedTextInputDelegate
+@@ -733,6 +734,7 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
+ {
+   return {
+       .text = RCTStringFromNSString(_backedTextInputView.attributedText.string),
++      .isComposing = _backedTextInputView.markedTextRange != nil,
+       .selectionRange = [self _selectionRange],
+       .contentSize = RCTSizeFromCGSize(_backedTextInputView.contentSize),
+       .contentOffset = RCTPointFromCGPoint(_backedTextInputView.contentOffset),
+@@ -892,8 +894,10 @@ static NSSet<NSNumber *> *returnKeyTypesSet;
+                      }
+                    }];
+ 
++  // Preserve the native recognition placeholder while iOS finalizes dictation.
+   BOOL shouldFallbackToBareTextComparison =
+       [_backedTextInputView.textInputMode.primaryLanguage isEqualToString:@"dictation"] ||
++      _backedTextInputView.dictationRecognizing ||
+       [_backedTextInputView.textInputMode.primaryLanguage isEqualToString:@"ko-KR"] ||
+       _backedTextInputView.markedTextRange || _backedTextInputView.isSecureTextEntry || fontHasBeenUpdatedBySystem;
+ 
+diff --git a/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.cpp b/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.cpp
+index 7da2622926dcb85968d0d8f17a2ec57098117bdd..42d814740d9cfd46bfd40f1cc5b9e851d3765fbd 100644
+--- a/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.cpp
++++ b/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.cpp
+@@ -24,6 +24,10 @@ static jsi::Value textInputMetricsPayload(
+ 
+   payload.setProperty(runtime, "eventCount", textInputMetrics.eventCount);
+ 
++  if (textInputMetrics.isComposing.has_value()) {
++    payload.setProperty(runtime, "isComposing", *textInputMetrics.isComposing);
++  }
++
+   if (includeSelectionState) {
+     auto selection = jsi::Object(runtime);
+     selection.setProperty(
+diff --git a/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.h b/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.h
+index 8c1a443f9e5f769ea0a1e50e818ab7aae63c72b2..cf6aa26c9a1b6469f110fb0d39e2456bb464bb4f 100644
+--- a/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.h
++++ b/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.h
+@@ -9,6 +9,8 @@
+ 
+ #include <react/cxxstableapi/FrameworksGuard.h>
+ 
++#include <optional>
++
+ #include <react/renderer/attributedstring/AttributedString.h>
+ #include <react/renderer/components/view/ViewEventEmitter.h>
+ 
+@@ -20,6 +22,7 @@ class TextInputEventEmitter : public ViewEventEmitter {
+ 
+   struct Metrics {
+     std::string text;
++    std::optional<bool> isComposing;
+     AttributedString::Range selectionRange;
+     // ScrollView-like metrics
+     Size contentSize;
+diff --git a/Libraries/WebSocket/WebSocket.js b/Libraries/WebSocket/WebSocket.js
+index 2eccf43..b5dfad2 100644
+--- a/Libraries/WebSocket/WebSocket.js
++++ b/Libraries/WebSocket/WebSocket.js
+@@ -90,6 +90,8 @@ class WebSocket extends EventTarget {
+   _eventEmitter: NativeEventEmitter<WebSocketEventDefinitions>;
+   _subscriptions: Array<EventSubscription>;
+   _binaryType: ?BinaryType;
++  // Orca: opt-in per socket; binary messages arrive as {base64} so the app decodes them natively.
++  orcaBinaryAsBase64: boolean = false;
+ 
+   bufferedAmount: number;
+   extension: ?string;
+@@ -241,11 +243,14 @@ class WebSocket extends EventTarget {
+         if (ev.id !== this._socketId) {
+           return;
+         }
+-        let data: Blob | BlobData | ArrayBuffer | string = ev.data;
++        let data: Blob | BlobData | ArrayBuffer | string | {base64: string} =
++          ev.data;
+         switch (ev.type) {
+           case 'binary':
+-            // $FlowFixMe[incompatible-type]
+-            data = base64.toByteArray(ev.data).buffer;
++            data = this.orcaBinaryAsBase64
++              ? {base64: ev.data}
++              : // $FlowFixMe[incompatible-type]
++                base64.toByteArray(ev.data).buffer;
+             break;
+           case 'blob':
+             data = BlobManager.createFromOptions(ev.data);

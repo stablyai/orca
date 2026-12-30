@@ -2,6 +2,10 @@ import { useAppStore } from '@/store'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { resolveWorktreeOperationRouteForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  isThreadHomeWorktree,
+  isThreadWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -11,8 +15,9 @@ import {
   createWorktreeContextMenuDeleteIntent,
   type WorktreeContextMenuDeleteIntent
 } from '../../workspace-actions/context-menu/worktree-context-menu-delete-intent'
+import { threadDeleteTargets } from '../../workspace-actions/deletion/thread-workspace-delete'
 import { resolveSshWorkspaceForget } from '../../workspace-actions/deletion/ssh-workspace-forget-resolution'
-import { getDeleteStateForWorktreeHost } from '../../workspace-actions/deletion/worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 
@@ -30,6 +35,9 @@ export function resolveSidebarWorkspaceDeleteIntent(args: {
     )
   ) {
     return null
+  }
+  if (selectedWorktrees.every(isThreadWorktree)) {
+    return { kind: 'threads', targets: threadDeleteTargets(selectedWorktrees) }
   }
   const deletable = selectedWorktrees.filter((item) =>
     isContextWorktreeDeletable(item, repoMap.get(item.repoId))
@@ -73,8 +81,9 @@ export function resolveSidebarWorkspaceDeleteIntent(args: {
   const folderWorkspaceId = scope?.type === 'folder' ? scope.folderWorkspaceId : undefined
   if (
     (!isMultiContext || needsSingleOperation) &&
-    !folderWorkspaceId &&
-    !isContextWorktreeDeletable(single, repoMap.get(single.repoId))
+    (folderWorkspaceId
+      ? isThreadHomeWorktree(single)
+      : !isContextWorktreeDeletable(single, repoMap.get(single.repoId)))
   ) {
     return null
   }

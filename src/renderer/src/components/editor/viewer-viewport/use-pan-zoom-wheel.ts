@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
-import { getPinchZoomFactor, getWheelDeltaPixels } from './image-viewer-zoom'
+import { getPinchZoomFactor, getWheelDeltaPixels } from '@/lib/editor/view-state/image-viewer-zoom'
 import {
   type PanZoomInsets,
   type PanZoomPoint,
@@ -16,6 +16,7 @@ export type PanZoomCursor = 'zoom-in' | 'zoom-out' | 'grab' | 'grabbing'
 
 export type PanZoomViewport = {
   canvas: HTMLDivElement | null
+  viewport: PanZoomSize | null
   setCanvas: (canvas: HTMLDivElement | null) => void
   canvasHandlers: Pick<
     React.HTMLAttributes<HTMLDivElement>,
@@ -96,17 +97,22 @@ export function usePanZoomWheel(
   canvas: HTMLDivElement | null,
   geometry: PanZoomGeometry | null,
   setManualView: React.Dispatch<React.SetStateAction<PanZoomView | null>>,
-  metaZooms = false
+  metaZooms = false,
+  passWheelThrough = false
 ): void {
   useEffect(() => {
     if (!canvas || !geometry) {
       return
     }
     const onWheel = (event: WheelEvent): void => {
+      // Pinch arrives as Ctrl+wheel.
+      const zooms = event.ctrlKey || (metaZooms && event.metaKey)
+      if (passWheelThrough && !zooms) {
+        return
+      }
       event.preventDefault()
       const fitted = fittedPanZoomView(geometry)
-      // Pinch arrives as Ctrl+wheel.
-      if (event.ctrlKey || (metaZooms && event.metaKey)) {
+      if (zooms) {
         const rect = canvas.getBoundingClientRect()
         const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top }
         setManualView((current) => {
@@ -140,5 +146,5 @@ export function usePanZoomWheel(
     // Non-passive so pinch can cancel browser zoom.
     canvas.addEventListener('wheel', onWheel, { passive: false })
     return () => canvas.removeEventListener('wheel', onWheel)
-  }, [canvas, geometry, metaZooms, setManualView])
+  }, [canvas, geometry, metaZooms, passWheelThrough, setManualView])
 }

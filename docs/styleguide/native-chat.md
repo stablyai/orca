@@ -10,7 +10,7 @@ The native chat uses these steps and no others. Never write an arbitrary size (`
 | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
 | `text-sm`        | 13px    | Anything the user reads: message prose, tool and agent activity rows, card titles and bodies, the composer |
 | `text-xs`        | 12px    | Labels, timestamps, counters, secondary lines under a row                                                  |
-| `text-2xs`       | 11px    | Captions, attribution, uppercase category labels                                                           |
+| `text-2xs`       | 11px    | Captions, attribution, category labels                                                                     |
 | `text-3xs`       | 10px    | Badges and mono pills                                                                                      |
 | `text-chat-code` | 12px    | Code blocks, diffs, commands and tool output                                                               |
 
@@ -21,7 +21,7 @@ The chat root (`.native-chat-appearance`) redefines these steps from the Text si
 
 ## Text colour, hover and focus
 
-- **Primary text on the chat canvas** uses `text-chat-foreground`, and `text-chat-foreground-strong` for titles, hover and emphasis; both follow the Contrast setting. Markdown bold and headings keep the surrounding text color and stand out by weight. Don't soften `text-foreground` by hand (`text-foreground/85`). `text-foreground` is for text on a lifted surface inside the chat.
+- **Primary text on the chat canvas** uses `text-chat-foreground`, and `text-chat-foreground-strong` for titles, hover and emphasis; both follow the Contrast setting. Inline bold in assistant replies uses weight 700 and `--chat-foreground-strong` unless a theme sets `--chat-bold-foreground`. Headings stay semibold and bold links keep their link color. Don't soften `text-foreground` by hand (`text-foreground/85`). `text-foreground` is for text on a lifted surface inside the chat.
 - **Secondary text on the chat canvas** (transcript rows, notices, labels between messages) uses `text-chat-foreground-faint`. `text-muted-foreground` is for text on a lifted surface inside the chat: cards, menus, popovers and the docks above the composer.
 - **Row hover** in the transcript is `hover:bg-accent/20`. Buttons, menu items and card controls use `hover:bg-accent`.
 - **Focus rings:** full-width transcript rows use the inset ring (`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`) so it isn't clipped by the scroll container; standalone controls use `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`. Inside the chat `--ring` is `--chat-focus-ring`, which clears 3:1 on the canvas; don't lower its opacity.

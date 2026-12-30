@@ -23,6 +23,7 @@ import {
   transcriptPollUpdate
 } from '../../../shared/agent-hook-listener/transcript-poll-policy'
 import { AgentTranscriptPollScheduler } from '../../../shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { RelayStatusExpiryTimers } from './agent-hook-expiry-timers'
 import { AgentHookStopTranscriptReads } from './agent-hook-stop-transcript-reads'
 
@@ -69,7 +70,11 @@ export class AgentHookResultRetryScheduler {
     this.claudeHelperKills = new ClaudeHelperKillPoller(host.state, {
       current: (paneKey) => host.state.lastStatusByPaneKey.get(paneKey),
       publish: (event) => {
-        host.applyEvent(event, 'claude')
+        const stored = host.applyEvent(event, 'claude')
+        if (stored) {
+          // An ended task can owe a notification whose hook never arrives.
+          this.expiryTimers.arm('claude', stored.paneKey)
+        }
       },
       listening: host.isListening
     })
@@ -209,9 +214,17 @@ export class AgentHookResultRetryScheduler {
   ): void {
     const { source, body, original, env, version } = poll
     const logOffset = source === 'muse' ? museLogOffset(this.host.state, paneKey) : undefined
+    const agentTypeOverride =
+      original.payload.agentType !== source ? original.payload.agentType : undefined
     const event = codexReads
       ? pollCodexTranscriptStatus(this.host.state, original, body, this.host.env, codexReads)
-      : normalizeHookPayload(this.host.state, source, body, this.host.env)
+      : normalizeHookPayload(
+          this.host.state,
+          source,
+          body,
+          this.host.env,
+          agentTypeOverride ? { agentTypeOverride } : undefined
+        )
     if (!event) {
       return
     }
@@ -254,7 +267,7 @@ export class AgentHookResultRetryScheduler {
           })
           .catch((err) => {
             process.stderr.write(
-              `[relay-hook-server] Grok result discovery failed: ${err instanceof Error ? err.message : String(err)}\n`
+              `[relay-hook-server] Grok result discovery failed: ${errorMessage(err)}\n`
             )
           })
         return
@@ -274,7 +287,7 @@ export class AgentHookResultRetryScheduler {
         )
       } catch (err) {
         process.stderr.write(
-          `[relay-hook-server] assistant message retry failed: ${err instanceof Error ? err.message : String(err)}\n`
+          `[relay-hook-server] assistant message retry failed: ${errorMessage(err)}\n`
         )
       }
     }, ASSISTANT_MESSAGE_RETRY_MS)
@@ -303,7 +316,15 @@ export class AgentHookResultRetryScheduler {
     ) {
       return
     }
-    const event = normalizeHookPayload(this.host.state, source, body, this.host.env)
+    const agentTypeOverride =
+      original.payload.agentType !== source ? original.payload.agentType : undefined
+    const event = normalizeHookPayload(
+      this.host.state,
+      source,
+      body,
+      this.host.env,
+      agentTypeOverride ? { agentTypeOverride } : undefined
+    )
     if (!event?.payload.lastAssistantMessage) {
       this.scheduleAssistantMessageRetry(
         source,

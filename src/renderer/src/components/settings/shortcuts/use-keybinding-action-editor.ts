@@ -7,6 +7,7 @@ import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keyb
 import { getKeybindingDefinition } from '../../../../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
+  keybindingConflictBlocksSave,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { keybindingFromInputForAction } from '../../../../../shared/keybindings/input'
@@ -15,10 +16,13 @@ import type {
   KeybindingActionId,
   KeybindingDefinition,
   KeybindingInput,
-  KeybindingOverrides
+  KeybindingOverrides,
+  KeybindingPlatform
 } from '../../../../../shared/keybindings/types'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
+import { getUnavailableKeybindingActionIds } from '#shared/keybindings/keybinding-feature-gates'
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -35,9 +39,10 @@ import {
 } from './keybinding-override-edits'
 import { appendBinding, replaceBindingAt } from './shortcut-binding-list-mutations'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const isMac = navigator.userAgent.includes('Mac')
-const SHORTCUT_EDITOR_PLATFORM: NodeJS.Platform = isMac
+const SHORTCUT_EDITOR_PLATFORM: KeybindingPlatform = isMac
   ? 'darwin'
   : navigator.userAgent.includes('Windows')
     ? 'win32'
@@ -49,12 +54,16 @@ type KeybindingActionErrors = Partial<Record<KeybindingActionId, string>>
 export function useKeybindingActionEditor() {
   const t = useTranslate()
   const platform = SHORTCUT_EDITOR_PLATFORM
-  const keybindings = useAppStore((state) => state.keybindings)
-  const keybindingSnapshot = useAppStore((state) => state.keybindingSnapshot)
+  const keybindings = useAppStoreKey('keybindings')
+  const keybindingSnapshot = useAppStoreKey('keybindingSnapshot')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const workspaceBoardAvailable = useAppStore((state) => isWorkspaceBoardAvailable(state.settings))
-  const disabledTuiAgents = useAppStore(
-    (state) => state.settings?.disabledTuiAgents ?? EMPTY_DISABLED_TUI_AGENTS
+  const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
+    isWorkspaceBoardAvailable(settings)
+  )
+  const unavailableActionIds = useAppStoreKey('settings', getUnavailableKeybindingActionIds)
+  const disabledTuiAgents = useAppStoreKey(
+    'settings',
+    (settings) => settings?.disabledTuiAgents ?? EMPTY_DISABLED_TUI_AGENTS
   )
   const setKeybindingOverride = appStoreActions.setKeybindingOverride
   const resetKeybindingOverride = appStoreActions.resetKeybindingOverride
@@ -78,7 +87,8 @@ export function useKeybindingActionEditor() {
           macCapturedDigitChords,
           missionControlConflictMessage,
           floatingWorkspaceShortcutsActive,
-          workspaceBoardAvailable
+          workspaceBoardAvailable,
+          unavailableActionIds
         },
         t
       ),
@@ -86,6 +96,7 @@ export function useKeybindingActionEditor() {
       disabledTuiAgents,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
+      unavailableActionIds,
       keybindings,
       macCapturedDigitChords,
       missionControlConflictMessage,
@@ -157,9 +168,12 @@ export function useKeybindingActionEditor() {
       ),
       {
         ignoredActionIds: ignoredConflictActionIds,
-        includeMainProcessInterception: true
+        includeMainProcessInterception: true,
+        includeWorkspaceCapture: true
       }
-    ).find((conflict) => conflict.actionIds.includes(actionId))
+    ).find((conflict) =>
+      keybindingConflictBlocksSave(conflict, actionId, platform, keybindings, unavailableActionIds)
+    )
     if (blockingConflict) {
       const labels = blockingConflict.actionIds
         .filter((id) => id !== actionId)
@@ -187,12 +201,13 @@ export function useKeybindingActionEditor() {
         setErrors((prev) => ({
           ...prev,
           [actionId]:
-            error instanceof Error
+            readIpcErrorDetail(error) ??
+            (error instanceof Error
               ? error.message
               : t(
                   'auto.components.settings.ShortcutsPane.errors.saveFailed',
                   'Failed to save shortcut.'
-                )
+                ))
         }))
       }
       return false

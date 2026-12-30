@@ -27,7 +27,7 @@
 @utility shimmer {
   --_spread: var(--shimmer-spread, calc(3ch + 40px));
   --_base: currentColor;
-  --_highlight: var(--shimmer-color, oklch(from currentColor l c h / calc(alpha* 0.2)));
+  --_highlight: var(--shimmer-color, oklch(from currentColor l c h / calc(alpha * 0.2)));
 
   background-image: var(
     --shimmer-image,
@@ -113,5 +113,58 @@
     animation: none;
     background-image: none;
     -webkit-text-fill-color: currentColor;
+  }
+}
+
+/* The band and its words move in opposite directions, so the words stand still while the band crosses them.
+   Transforms only: unlike .shimmer, this never repaints on the main thread. */
+@keyframes sweep-band {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes sweep-words {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.sweep-band {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  animation: sweep-band 2s linear infinite;
+}
+
+.sweep-words {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  animation: sweep-words 2s linear infinite;
+}
+
+.sweep-words::before {
+  content: attr(data-text);
+}
+
+[dir='rtl'] :is(.sweep-band, .sweep-words) {
+  animation-direction: reverse;
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .sweep-band {
+    display: none;
   }
 }

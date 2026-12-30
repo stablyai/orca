@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TelegramRecentContext } from './telegram-recent-context'
 import { TELEGRAM_SEEN_MESSAGE_TTL_MS, TelegramStateStore } from './telegram-state-store'
 
 describe('TelegramStateStore & TelegramRecentContext', () => {
@@ -53,20 +52,14 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
       updatedAt: t0
     })
 
-    const migrated = await store.migrateChat('100001001', -1001, -100200300)
-    expect(migrated).toEqual([
-      {
-        oldConversationId: 'telegram:100001001:-1001:chain:77',
-        newConversationId: 'telegram:100001001:-100200300:chain:77'
-      }
-    ])
+    expect(await store.migrateChat('100001001', -1001, -100200300)).toBe(true)
 
     await store.flush()
     const reloaded = new TelegramStateStore(filePath)
     await reloaded.load()
     expect(reloaded.getOffset('100001001')).toBe(42)
-    expect(reloaded.findThreadByReply('100001001', -100200300, 78)?.conversationId).toBe(
-      'telegram:100001001:-100200300:chain:77'
+    expect(reloaded.findThreadByReply('100001001', -1001, 78)?.conversationId).toBe(
+      'telegram:100001001:-1001:chain:77'
     )
     expect(reloaded.listPeople('100001001')[0]?.name).toBe('Maya Lin')
     expect(reloaded.listGroupChats('100001001')).toEqual([-100200300])
@@ -75,6 +68,33 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     await reloaded.flush()
     expect(reloaded.getOffset('100001001')).toBe(0)
     expect(reloaded.listPeople('100001001')).toEqual([])
+  })
+
+  it('leaves everything as it is when a group moves in a circle, and reads no such move', async () => {
+    const filePath = makeStatePath()
+    const store = new TelegramStateStore(filePath)
+    await store.recordGroupChat('1', -41)
+    await store.migrateChat('1', -41, -42)
+    await store.migrateChat('1', -42, -43)
+    expect(readFileSync(filePath, 'utf8')).toContain('-43')
+    for (const [from, to] of [
+      [-43, -42],
+      [-41, -44],
+      [-43, -41]
+    ] as const) {
+      expect(await store.migrateChat('1', from, to)).toBe(false)
+    }
+    // A message of before that comes late.
+    await store.recordGroupChat('1', -41)
+    expect(store.listGroupChats('1')).toEqual([-43])
+    await store.flush()
+    const saved = JSON.parse(readFileSync(filePath, 'utf8'))
+    saved.bots['1'].movedGroups.push(['-41', '-43'], ['Launch', '-43'], ['-45', '12'], '-46')
+    writeFileSync(filePath, JSON.stringify(saved))
+    const again = new TelegramStateStore(filePath)
+    await again.load()
+    expect(again.chatIds('1', -43)).toEqual([-41, -42, -43])
+    expect([-41, 12].map((id) => again.chatIdNow('1', id))).toEqual([-43, 12])
   })
 
   it('auto-loads before writing so existing bots are preserved and backs up newer versions', async () => {
@@ -134,35 +154,146 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     expect(readFileSync(join(parent, 'state.json'), 'utf8')).toContain('"updateOffset":9')
   })
 
-  it('bounds TelegramRecentContext to 20 messages per ring and LRU-evicts past maxRings', () => {
-    const ctx = new TelegramRecentContext({ maxMessages: 3, maxRings: 2 })
-    for (let i = 1; i <= 5; i += 1) {
-      ctx.push('100001001', -10, 0, {
-        messageId: i,
-        senderName: 'Maya Lin',
-        senderUsername: 'mayalin',
-        text: `msg ${i}`,
-        timestampSec: 1700000000 + i
-      })
-    }
-    expect(ctx.readExcluding('100001001', -10, 0, 5).map((m) => m.messageId)).toEqual([3, 4])
-    expect(ctx.formatContextBlock('100001001', -10, 0, 5)).toContain('Maya Lin (@mayalin): msg 4')
+  it('loads legacy v1 state files without sentAnswers and persists monotonic answer progress with TTL pruning', async () => {
+    const filePath = makeStatePath()
+    // Pre-step-5 v1 state file without sentAnswers field.
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        bots: {
+          '100001001': {
+            updateOffset: 88,
+            threads: {},
+            seenPeople: {},
+            seenMessages: { 'u:1': 1_700_000_000_000 },
+            knownGroupChatIds: [-1001]
+          }
+        }
+      }),
+      'utf8'
+    )
+    const store = new TelegramStateStore(filePath)
+    await store.load()
+    expect(store.getOffset('100001001')).toBe(88)
+    expect(store.getAnswerProgress('100001001', 'dm\0ans-1')).toBeUndefined()
 
-    ctx.push('100001001', -20, 0, {
-      messageId: 1,
-      senderName: 'Daniel Cho',
-      text: 'b',
-      timestampSec: 2
+    const t0 = 1_700_000_000_000
+    await store.saveAnswerProgress('100001001', 'dm\0ans-1', { chunksSent: 2, posted: false }, t0)
+    await store.saveAnswerProgress(
+      '100001001',
+      'dm\0ans-1',
+      { chunksSent: 1, posted: true },
+      t0 + 1
+    )
+    await store.flush()
+
+    const reloaded = new TelegramStateStore(filePath)
+    await reloaded.load()
+    expect(reloaded.getAnswerProgress('100001001', 'dm\0ans-1')).toEqual({
+      chunksSent: 2,
+      posted: true,
+      updatedAt: t0 + 1
     })
-    ctx.push('100001001', -30, 0, {
-      messageId: 1,
-      senderName: 'Priya Nair',
-      text: 'c',
-      timestampSec: 3
+
+    // Expired answer progress is pruned after TTL.
+    await reloaded.saveAnswerProgress(
+      '100001001',
+      'dm\0ans-2',
+      { chunksSent: 1, posted: true },
+      t0 + TELEGRAM_SEEN_MESSAGE_TTL_MS + 10
+    )
+    expect(reloaded.getAnswerProgress('100001001', 'dm\0ans-1')).toBeUndefined()
+    expect(reloaded.getAnswerProgress('100001001', 'dm\0ans-2')?.posted).toBe(true)
+  })
+
+  it('persists pendingStatusMessages with v1 upgrade and downgrade compatibility', async () => {
+    const filePath = makeStatePath()
+    // Upgrade: current-release v1 state file without pendingStatusMessages loads cleanly.
+    writeFileSync(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        bots: {
+          '100001001': {
+            updateOffset: 55,
+            threads: {},
+            seenPeople: {},
+            seenMessages: { 'm:10:1': 1_700_000_000_000 },
+            knownGroupChatIds: [-1001],
+            sentAnswers: {}
+          }
+        }
+      }),
+      'utf8'
+    )
+    const store = new TelegramStateStore(filePath)
+    await store.load()
+    expect(store.listPendingStatusMessages('100001001')).toEqual([])
+
+    const t0 = 1_700_000_000_000
+    await store.savePendingStatusMessage('100001001', {
+      externalId: 'telegram:100001001:-1001:chain:10',
+      chatId: -1001,
+      messageId: 700,
+      deliveryIds: ['tg:100001001:-1001:10'],
+      createdAt: t0
     })
-    expect(ctx.ringCount('100001001')).toBe(2)
-    expect(ctx.readExcluding('100001001', -10, 0)).toEqual([])
-    ctx.migrateChat('100001001', -20, -2000)
-    expect(ctx.readExcluding('100001001', -2000, 0)).toHaveLength(1)
+    await store.flush()
+
+    // Downgrade: written JSON stays version 1 with all legacy fields intact; an older v1 reader
+    // ignoring unknown bot keys recovers offset, seenMessages, knownGroupChatIds, and sentAnswers.
+    const rawOnDisk: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+    expect(rawOnDisk).toMatchObject({
+      version: 1,
+      bots: {
+        '100001001': {
+          updateOffset: 55,
+          threads: {},
+          seenPeople: {},
+          seenMessages: { 'm:10:1': 1_700_000_000_000 },
+          knownGroupChatIds: [-1001],
+          sentAnswers: {},
+          pendingStatusMessages: [
+            {
+              externalId: 'telegram:100001001:-1001:chain:10',
+              chatId: -1001,
+              messageId: 700,
+              deliveryIds: ['tg:100001001:-1001:10'],
+              createdAt: t0
+            }
+          ]
+        }
+      }
+    })
+
+    // Reloading reads the saved status ref, and removing it empties the list cleanly.
+    const reloaded = new TelegramStateStore(filePath)
+    await reloaded.load()
+    expect(reloaded.listPendingStatusMessages('100001001')).toEqual([
+      {
+        externalId: 'telegram:100001001:-1001:chain:10',
+        chatId: -1001,
+        messageId: 700,
+        deliveryIds: ['tg:100001001:-1001:10'],
+        createdAt: t0
+      }
+    ])
+    // Two chats with the same messageId stay distinct on upsert and removal.
+    await reloaded.savePendingStatusMessage('100001001', {
+      externalId: 'telegram:100001001:-2002:chain:10',
+      chatId: -2002,
+      messageId: 700,
+      deliveryIds: ['tg:100001001:-2002:10'],
+      createdAt: t0 + 1
+    })
+    expect(reloaded.listPendingStatusMessages('100001001')).toHaveLength(2)
+    await reloaded.removePendingStatusMessage('100001001', -1001, 700)
+    expect(reloaded.listPendingStatusMessages('100001001').map((e) => e.chatId)).toEqual([-2002])
+    await reloaded.removePendingStatusMessage('100001001', -2002, 700)
+    await reloaded.flush()
+    const afterRemove = new TelegramStateStore(filePath)
+    await afterRemove.load()
+    expect(afterRemove.listPendingStatusMessages('100001001')).toEqual([])
   })
 })

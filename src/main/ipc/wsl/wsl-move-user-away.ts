@@ -5,7 +5,7 @@
  */
 import { powerMonitor } from 'electron'
 import type { WslMovePresence } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
-import { getTrustedUIRendererWindow } from '../ui'
+import { fullAppWindows } from '../../window/app-window-registry'
 
 export const WSL_MOVE_AUTO_IDLE_SECONDS = 10 * 60
 /** Right after the computer wakes, its idle time may still count the sleep: not trusted yet. */
@@ -55,9 +55,14 @@ export function wslMoveUserPresence(): WslMovePresence {
       resumedAt = Date.now()
     })
   }
+  const visibleWindow =
+    fullAppWindows().find(
+      (entry) =>
+        !entry.window.isDestroyed() && !entry.window.isMinimized() && entry.window.isVisible()
+    )?.window ?? null
   return wslMovePresenceFrom(
     () => powerMonitor.getSystemIdleTime(),
-    getTrustedUIRendererWindow(),
+    visibleWindow,
     resumedAt === null ? null : Date.now() - resumedAt
   )
 }

@@ -108,6 +108,7 @@ export function GitHubItemDialogIssueBody({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={details?.bodyImageUrls}
             comments={comments}
             timelineItems={timelineItems}
@@ -121,9 +122,9 @@ export function GitHubItemDialogIssueBody({
             onStateChange={onStateChange}
             projectOrigin={projectOrigin}
             onMutated={onMutated}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
             onBodyUpdated={(nextBody, representation) => {

@@ -3,12 +3,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConversationChain } from '../external-conversations/external-conversation-chain'
 import { dispatchBatch } from './connector-delivery-batches'
-import {
-  handleThreadMute,
-  slackThreadBotUser,
-  threadMuteStep,
-  type ThreadMuteDeps
-} from './connector-thread-mute'
+import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 
 const conversation = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
 const send = (text: string, extra: Record<string, unknown> = {}) => ({
@@ -26,28 +21,6 @@ const send = (text: string, extra: Record<string, unknown> = {}) => ({
     messageRef: 'slack:T1:C1:1800000000.000100:1800000000.000200'
   },
   ...extra
-})
-
-describe('a send to a bot thread', () => {
-  it('is silenced while muted, and only a person\u2019s mention unmutes it', () => {
-    expect(threadMuteStep(false, { asker: {} })).toBe('send')
-    expect(threadMuteStep(false, { asker: {}, mentioned: true })).toBe('send')
-    expect(threadMuteStep(true, { asker: {}, mentioned: true })).toBe('unmute_and_send')
-    expect(threadMuteStep(true, { asker: {}, bareMention: true })).toBe('unmute_and_send')
-    expect(threadMuteStep(true, { asker: {} })).toBe('silence')
-    // An agent's words (another app's, or an Orca bot's for someone) never unmute it.
-    expect(threadMuteStep(true, { asker: { app: true }, mentioned: true })).toBe('silence')
-    expect(threadMuteStep(true, { asker: { via: { userId: 'U0OTHER' } }, bareMention: true })).toBe(
-      'silence'
-    )
-    expect(threadMuteStep(true, { mentioned: true })).toBe('silence')
-    // Resume leaves the mute as it was.
-    expect(threadMuteStep(true, { asker: {}, resume: { turnId: 1 } })).toBe('send')
-    // A DM has no thread to mute, even when its id carries a thread's timestamp.
-    expect(slackThreadBotUser('T1:C1:1800000000.000100:U0BOT')).toBe('U0BOT')
-    expect(slackThreadBotUser('T1:D1:1800000000.000100:U0BOT')).toBeNull()
-    expect(slackThreadBotUser('T1:D1:D1:U0BOT')).toBeNull()
-  })
 })
 
 /** The mute path with stand-ins for the link and the agent's turns, for ordering. */
@@ -114,16 +87,6 @@ function harness(options: {
   return { state, turns, batch, settled }
 }
 
-describe('a mention that unmutes, with follow-ups in its poll', () => {
-  // The unmute is saved before the mention goes on, and its follow-ups still go with it as one turn.
-  it('reaches the chat once, carrying them', async () => {
-    const { state, turns, batch, settled } = harness({ muted: true })
-    await settled(batch(send('ok, look', { mentioned: true }), send('a'), send('b')))
-    expect(turns).toEqual([{ text: 'ok, look', later: 2 }])
-    expect(state.muted).toBe(false)
-  })
-})
-
 describe('a muted thread woken in the middle of a batch', () => {
   // On the real queue: the mention's unmute saves in its own place, never behind the reply after it,
   // which waits on the mention; the mention then goes on carrying it.
@@ -138,29 +101,6 @@ describe('a muted thread woken in the middle of a batch', () => {
     )
     expect(turns).toEqual([{ text: 'hi', later: 1 }])
     expect(state.muted).toBe(false)
-  })
-})
-
-describe('a silenced reply leading a batch', () => {
-  // The request and its follow-ups behind it still reach the chat as one turn.
-  it('leaves the rest batched', async () => {
-    const { turns, batch, settled } = harness({ muted: true })
-    await settled(batch(send('fyi'), send('draft a reply', { mentioned: true }), send('not yet')))
-    expect(turns).toEqual([{ text: 'draft a reply', later: 1 }])
-  })
-})
-
-describe('a held reply whose thread is stopped while it waits', () => {
-  // A mention's unmute saves in the thread's queue: a Stop in its poll refuses it and the batch
-  // behind it, as one queued turn would be, never sent after the Stop.
-  it('takes its batch down with it', async () => {
-    const stopped = { outcome: 'refused', reason: 'conversation_cancelled' } as const
-    const { turns, batch, settled } = harness({ muted: true, queued: async () => stopped })
-    expect(await settled(batch(send('look', { mentioned: true }), send('draft it')))).toEqual([
-      stopped,
-      stopped
-    ])
-    expect(turns).toEqual([])
   })
 })
 

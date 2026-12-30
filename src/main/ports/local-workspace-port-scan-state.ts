@@ -1,7 +1,7 @@
 import type {
   WorkspacePortScanResult,
   WorkspacePortProbe
-} from '../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import { isPortScanWorkerUnavailableError } from './port-scan-command-client'
 import { PortScanCommandTimeoutError } from './port-scan-command-protocol'
 import type { WorkspacePortProbeSnapshot } from './workspace-port-probe-cache'
@@ -21,7 +21,10 @@ let metadataScanSequence = 0
 let reusedListenerKeys = new Set<string>()
 
 export type WorkspacePortScanOptions = {
+  repoId?: string
+  background?: boolean
   requireMetadata?: boolean
+  deadline?: number
   probeCache?: WorkspacePortProbeSnapshot
 }
 
@@ -29,17 +32,17 @@ export type RawListeningPort = {
   host: string
   port: number
   pid?: number
-  processName?: string
-  /** Kernel socket identity from `lsof -F d`; a new socket on the same pid:port gets a new one. */
+  /** Linux socket inode or macOS lsof device ID, to detect a rebind on the same pid:port. */
   socketId?: string
-  commandLine?: string
-  cwd?: string
-}
+} & ProcessMetadata
 
 export type ProcessMetadata = {
   processName?: string
+  creationTimeMs?: number
   commandLine?: string
   cwd?: string
+  terminalWorktreeId?: string
+  terminalPtyId?: string
 }
 
 type RememberedListenerMetadata = ProcessMetadata & {
@@ -98,8 +101,11 @@ export function rememberListenerMetadata(ports: readonly RawListeningPort[]): vo
     lastListenerMetadata.set(key, {
       processName: port.processName,
       socketId: port.socketId,
+      creationTimeMs: port.creationTimeMs,
       commandLine: port.commandLine,
       cwd: port.cwd,
+      terminalWorktreeId: port.terminalWorktreeId,
+      terminalPtyId: port.terminalPtyId,
       probedAtScan
     })
   }
@@ -152,7 +158,9 @@ export function partitionListenersNeedingMetadata(
       hydrated.push({
         ...port,
         commandLine: port.commandLine ?? remembered.commandLine,
-        cwd: port.cwd ?? remembered.cwd
+        cwd: port.cwd ?? remembered.cwd,
+        creationTimeMs: port.creationTimeMs ?? remembered.creationTimeMs,
+        terminalPtyId: port.terminalPtyId ?? remembered.terminalPtyId
       })
       continue
     }
@@ -169,8 +177,11 @@ export function recallListenerMetadata(port: RawListeningPort): RawListeningPort
   return {
     ...port,
     processName: port.processName ?? remembered.processName,
+    creationTimeMs: port.creationTimeMs ?? remembered.creationTimeMs,
     commandLine: port.commandLine ?? remembered.commandLine,
-    cwd: port.cwd ?? remembered.cwd
+    cwd: port.cwd ?? remembered.cwd,
+    terminalWorktreeId: port.terminalWorktreeId ?? remembered.terminalWorktreeId,
+    terminalPtyId: port.terminalPtyId ?? remembered.terminalPtyId
   }
 }
 

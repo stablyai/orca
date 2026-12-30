@@ -132,19 +132,85 @@ describe('resolveProjectRuntimeContext', () => {
 
     vi.useFakeTimers()
     try {
-      const pending = resolveProjectRuntimeContext({
-        store,
-        repoId: 'repo-api',
-        principal: { kind: 'user-terminal' },
-        timeoutMs: 15,
-        resolveSecrets: () => new Promise(() => undefined)
+      const slowLookup = (project: Project, slow = 'DATABASE_URL') =>
+        resolveProjectRuntimeContext({
+          store: { ...store, getProjects: () => [project] },
+          repoId: 'repo-api',
+          principal: { kind: 'chat' },
+          timeoutMs: 15,
+          resolveSecrets: (args) =>
+            args.declarations.some((decl) => decl.name === slow)
+              ? new Promise(() => undefined)
+              : resolveSecrets(args)
+        })
+      const required = slowLookup(sampleProject)
+      const optional = slowLookup({
+        ...sampleProject,
+        config: {
+          ...sampleProject.config,
+          secretDeclarations: [
+            { name: 'NPM_TOKEN', required: true, stage: 'build' },
+            { name: 'DATABASE_URL', required: false, stage: 'runtime' }
+          ]
+        }
       })
+      const mixed = slowLookup(
+        {
+          ...sampleProject,
+          config: {
+            secretDeclarations: [
+              { name: 'DEPLOY_KEY', required: false },
+              { name: 'DATABASE_URL', required: true }
+            ]
+          }
+        },
+        'DEPLOY_KEY'
+      )
       await vi.advanceTimersByTimeAsync(20)
-      const timedOutCtx = await pending
-      expect(timedOutCtx.timedOut).toBe(true)
-      expect(timedOutCtx.env).toEqual({ APP_ENV: 'development' })
+      expect(await mixed).toMatchObject({
+        timedOut: true,
+        timedOutRequired: false,
+        env: { DATABASE_URL: 'val:db' }
+      })
+      expect((await required).timedOutRequired).toBe(true)
+      expect(await optional).toMatchObject({
+        timedOut: true,
+        timedOutRequired: false,
+        env: { APP_ENV: 'development' }
+      })
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('ignores an agent folder or certificate path of a Windows machine on POSIX only', async () => {
+    const kept = {
+      SSL_CERT_FILE: '///etc/ssl/ca.crt',
+      CLAUDE_CONFIG_DIR: '//srv/claude',
+      WINDOWS_OUT: 'C:\\out',
+      LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local'
+    }
+    const windows = {
+      CODEX_HOME: 'C:\\Users\\dev\\.codex',
+      MIMOCODE_HOME: 'c:/Users/dev/.mimo',
+      SSL_CERT_DIR: '\\\\nas\\certs'
+    }
+    const project = { ...sampleProject, config: { envVars: { ...kept, ...windows } } }
+    const envOn = async (platform: NodeJS.Platform) => {
+      const spy = vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+      try {
+        const context = await resolveProjectRuntimeContext({
+          store: { ...makeStore(), getProjects: () => [project] },
+          projectId: project.id,
+          principal: { kind: 'chat' }
+        })
+        return context.env
+      } finally {
+        spy.mockRestore()
+      }
+    }
+    expect(await envOn('linux')).toEqual(kept)
+    expect(await envOn('darwin')).toEqual(kept)
+    expect(await envOn('win32')).toEqual({ ...kept, ...windows })
   })
 })

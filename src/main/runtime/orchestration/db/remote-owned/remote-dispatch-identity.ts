@@ -2,6 +2,7 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { RemoteRunLinkRow } from './remote-run-links'
 import { getRemoteDispatch, type RemoteDispatchRow } from './remote-dispatch-records'
+import { OrchestrationError } from '../../orchestration-error'
 import { writtenRow } from './written-row'
 
 // The asker's terminal and turn come only from the placement, and never change once proven.
@@ -16,18 +17,36 @@ export type RemoteDispatchIdentity = {
   agent?: string | null
   worktreeId?: string | null
   earlierDispatchId?: string | null
+  /** Set only for a follow-up: it serves the room request of the Dispatch it continues. */
+  followUpOf?: string | null
 }
 
 /** Identity only: which server runs the Dispatch, for which Task, in which workspace, and who started
  *  it. State comes from the server's queue. Every path that learns of a server's Dispatch records it
  *  here, so its creator is stamped in this one place: its placement's (whoever started the Task
  *  there), else the earlier Dispatch's it continues or was started by. The first creator stands; a
- *  later answer only fills what is missing, so the queue and a start's answer agree in any order. */
+ *  later answer only fills what is missing, so the queue and a start's answer agree in any order.
+ *  `known`: the Dispatch's record, as the caller read it. */
 export function ensureRemoteDispatchRecord(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
-  identity: RemoteDispatchIdentity
+  identity: RemoteDispatchIdentity,
+  known: RemoteDispatchRow | undefined
 ): RemoteDispatchRow {
+  // Dispatch IDs are global: one recorded for another server, Run or Task is not this link's to
+  // change, so a paired server naming it is refused before anything is written.
+  if (
+    known &&
+    (known.conversation_id !== link.conversation_id ||
+      known.environment_id !== link.environment_id ||
+      known.run_id !== link.run_id ||
+      known.task_id !== identity.taskId)
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Dispatch ${identity.dispatchId} is recorded here for another server, Run or Task, so a paired server cannot change it.`
+    )
+  }
   db.db
     .prepare(
       `WITH creator AS (
@@ -78,5 +97,16 @@ export function ensureRemoteDispatchRecord(
       identity.worktreeId ?? null,
       identity.earlierDispatchId ?? null
     )
+  // The storage check first: a host without rooms has no room tables to read.
+  if (identity.followUpOf && db.botGroups.botGroupStorageState() === 'populated') {
+    const { messages } = db.botGroups
+    const operationId = messages.getBotGroupWorkerOperation(identity.followUpOf)
+    if (
+      operationId &&
+      getRemoteDispatch(db, identity.followUpOf)?.conversation_id === link.conversation_id
+    ) {
+      messages.bindBotGroupWorker(identity.dispatchId, operationId)
+    }
+  }
   return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }

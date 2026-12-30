@@ -25,6 +25,18 @@ afterEach(() => {
 })
 
 describe('foreign SQLite browser history reader', () => {
+  it('rejects an unrelated SQLite file that poses as Chromium history through a view', () => {
+    const file = join(makeTempDir(), 'History')
+    const db = new SyncDatabase(file)
+    try {
+      db.exec(`CREATE VIEW urls AS SELECT 'https://example.org' AS url, 'Page' AS title,
+        1 AS visit_count, 0 AS hidden, 13400000000000000 AS last_visit_time`)
+    } finally {
+      db.close()
+    }
+    expect(readBrowserHistorySqlite(file, 'chromium')).toEqual({ status: 'error' })
+  })
+
   it('converts Chromium, Firefox, and Safari timestamps and reads all three schemas', () => {
     const visitMs = Date.UTC(2026, 5, 1)
     const chromeMicros = (BigInt(visitMs) + 11_644_473_600_000n) * 1000n
@@ -192,11 +204,5 @@ describe('foreign SQLite browser history reader', () => {
     expect(readBrowserHistorySqlite(historyPath, 'chromium')).toEqual({ status: 'locked' })
     db.exec('ROLLBACK')
     db.close()
-  })
-
-  it('returns missing when the database file does not exist', () => {
-    expect(readBrowserHistorySqlite(join(makeTempDir(), 'missing'), 'chromium')).toEqual({
-      status: 'missing'
-    })
   })
 })

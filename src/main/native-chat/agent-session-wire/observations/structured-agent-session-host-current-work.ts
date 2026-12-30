@@ -2,10 +2,10 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import { StructuredAgentSessionObservedWork } from './structured-agent-session-observed-work'
 import { readHostStructuredAgentSessionWork } from './structured-agent-session-read-work'
 import { structuredAgentSessionHandoverAuthority } from '../delivery/structured-agent-session-handing-over'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
-import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 // Bind host sessions/store evidence to the projection while keeping shared projection code free of host types.
 
 export type StructuredAgentSessionCurrentWorkHost = {

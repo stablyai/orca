@@ -6,6 +6,7 @@ import {
 import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-session'
 import type { CodexTerminalStopSupport } from './codex-background-task-tracker'
 import { readRecord } from '../../app-server/codex-item-field-readers'
+import { resolveCodexSubagentEfforts } from './codex-subagent-effort'
 import type {
   CodexSession,
   CodexStructuredSessionAdapterDeps
@@ -75,16 +76,25 @@ async function readBackgroundTerminals(
         { timeoutMs }
       )
     )
-    for (const terminal of Array.isArray(reply.data) ? reply.data : []) {
-      const { processId, itemId } = readRecord(terminal)
-      if (typeof processId === 'string') {
-        terminals.push({ threadId, processId, ...(typeof itemId === 'string' ? { itemId } : {}) })
-      }
+    // A partial list would read as proof that the terminals it leaves out have ended.
+    if (!Array.isArray(reply.data)) {
+      throw new Error('codex app-server answered without a background terminal list')
     }
-    cursor = typeof reply.nextCursor === 'string' ? reply.nextCursor : null
-    if (cursor === null) {
+    for (const terminal of reply.data) {
+      const { processId, itemId } = readRecord(terminal)
+      if (typeof processId !== 'string') {
+        throw new Error('codex app-server listed a background terminal without its process')
+      }
+      terminals.push({ threadId, processId, ...(typeof itemId === 'string' ? { itemId } : {}) })
+    }
+    const next = reply.nextCursor ?? null
+    if (next === null) {
       return terminals
     }
+    if (typeof next !== 'string') {
+      throw new Error('codex app-server sent an unreadable background terminal cursor')
+    }
+    cursor = next
   }
   throw new Error('codex app-server listed more background terminals than Orca reads')
 }
@@ -213,20 +223,49 @@ export function startCodexTerminalStopProbe(
   })
 }
 
-/** Ends backgrounded commands without a process ID that Codex no longer lists (openai/codex#53488). */
+/** Ends backgrounded commands that Codex no longer lists (openai/codex#53488). */
 export function settleCodexUnprovenCommands(
   sessions: ReadonlyMap<string, CodexSession>,
   sessionId: string,
   session: CodexSession,
   deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
 ): void {
-  for (const [threadId, itemIds] of session.backgroundTasks.takeUnprovenCommands()) {
+  // Codex's answer passes a held replay, which may still hold these commands' output or end.
+  if (
+    session.ended ||
+    sessions.get(sessionId) !== session ||
+    session.connection.relay?.holdsOutput?.()
+  ) {
+    return
+  }
+  for (const [threadId, unproven] of session.backgroundTasks.takeUnprovenCommands()) {
+    // Awaiting approval, now or when the list lands, a command may have no process to list yet.
+    const mayHaveProcess = (itemId: string) => !session.prompts.awaitsAnswer(threadId, itemId)
+    const itemIds = unproven.filter(mayHaveProcess)
+    if (itemIds.length === 0) {
+      continue
+    }
     void listCodexThreadBackgroundTerminals(session.connection, threadId, deps.requestTimeoutMs)
       .then((terminals) => {
         // A Codex that can't list terminals can't prove any command ended.
         if (terminals && sessions.get(sessionId) === session && !session.ended) {
-          const listed = new Set(terminals.flatMap(({ itemId }) => itemId ?? []))
-          session.backgroundTasks.endUnlisted(threadId, itemIds, listed)
+          const listed = {
+            itemIds: new Set(terminals.flatMap(({ itemId }) => itemId ?? [])),
+            processIds: new Set(terminals.map(({ processId }) => processId))
+          }
+          const ended = session.backgroundTasks.endUnlisted(
+            threadId,
+            itemIds.filter(mayHaveProcess),
+            listed
+          )
+          const admission = session.translator?.settleGoneCommands(session, threadId, ended)
+          if (admission && !admission.accepted) {
+            deps.logger?.warn('Codex commands that ended unseen could not be settled in the chat', {
+              scope: 'codex-background-terminals',
+              sessionId,
+              reason: admission.reason
+            })
+          }
           session.backgroundTasks.publishChildWork()
         }
       })
@@ -243,4 +282,16 @@ export function settleCodexUnprovenCommands(
         }
       })
   }
+}
+
+/** Runs async background-work probes after a frame's journal and child-work writes land. */
+export function runCodexBackgroundWorkProbes(
+  sessions: ReadonlyMap<string, CodexSession>,
+  sessionId: string,
+  session: CodexSession,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>
+): void {
+  startCodexTerminalStopProbe(sessions, sessionId, session, deps)
+  settleCodexUnprovenCommands(sessions, sessionId, session, deps)
+  resolveCodexSubagentEfforts(sessions, sessionId, session, deps)
 }

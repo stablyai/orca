@@ -8,9 +8,6 @@ import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../../../shared/source-control/hosted-review/hosted-review-refs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import {
@@ -24,8 +21,9 @@ import {
 } from '../../../source-control/hosted-review-git-options'
 import { getOriginGitHubApiRepository } from '../../repositories/github-api-repository-remote-probe'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
+import { readHostedReviewTemplate } from '../../../source-control/pull-request-template'
 import { classifyCreatePRError, parseCreatePRPayload } from './create-pr-error-classification'
-import { findOpenPRByHeadBase, readPullRequestTemplate } from './pull-request-template'
+import { findOpenPRByHeadBase } from './pull-request-template'
 
 export async function createGitHubPullRequest(
   repoPath: string,
@@ -87,15 +85,12 @@ export async function createGitHubPullRequest(
         }
       }
 
-      const tempDir = await mkdtemp(join(tmpdir(), 'orca-pr-body-'))
       await acquire()
-      const bodyPath = join(tempDir, 'body.md')
       try {
         const body =
           input.useTemplate && !input.body?.trim()
-            ? await readPullRequestTemplate(repoPath, connectionId)
+            ? await readHostedReviewTemplate(repoPath, connectionId, 'github')
             : (input.body ?? '')
-        await writeFile(bodyPath, body, 'utf8')
         const createArgs = [
           'pr',
           'create',
@@ -106,7 +101,7 @@ export async function createGitHubPullRequest(
           '--title',
           title,
           '--body-file',
-          bodyPath
+          '-'
         ]
         if (head) {
           createArgs.push('--head', head)
@@ -120,6 +115,7 @@ export async function createGitHubPullRequest(
           const { stdout } = await ghExecFileAsync(createArgs, {
             ...ghRepoExecOptions(context),
             ...githubHostExecOptions(ownerRepo),
+            stdin: body,
             timeout: 60_000,
             idempotent: false
           })
@@ -174,7 +170,6 @@ export async function createGitHubPullRequest(
           return classified
         }
       } finally {
-        await rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
         release()
       }
     }

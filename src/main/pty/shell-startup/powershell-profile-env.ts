@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 import { stripTrailingComment } from './shell-startup-env'
@@ -109,8 +109,4 @@ function parsePowerShellValue(raw: string, userProfile: string): string {
   return dynamic.test(text.replace(HOME_VARIABLES, ''))
     ? UNEVALUABLE_PROFILE_VALUE
     : text.replace(HOME_VARIABLES, () => userProfile)
-}
-
-export function __resetPowerShellProfileEnvCache(): void {
-  cache.clear()
 }

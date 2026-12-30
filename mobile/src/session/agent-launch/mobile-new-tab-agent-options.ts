@@ -12,6 +12,8 @@ export type MobileNewTabAgentOption = {
   label: string
   /** The host can't run this agent as a chat. */
   cliOnly?: boolean
+  /** This installation has no terminal launcher. */
+  chatOnly?: boolean
   /** Whether a tap asks for a chat; absent leaves it to the host. */
   nativeChatDefault?: boolean
   /** CLI was picked, so the terminal opens as one even where this device shows chats. */

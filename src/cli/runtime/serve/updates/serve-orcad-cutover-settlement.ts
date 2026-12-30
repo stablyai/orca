@@ -1,4 +1,4 @@
-/** Ends a cutover on one proven slot. Collection is never run here: the generation that serves next owns it. */
+/** Ends a cutover on one proven slot. */
 import type { OrcadPendingActivationIntent } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationLockControl } from '../../../../main/managed-server/activation/orcad-activation-lock'
 import type {
@@ -13,30 +13,58 @@ import type {
 } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import {
   putTransactionIncumbentBack,
+  readRemoteOrcadBuildHash,
+  resolveOrcadSlotIdentity,
   withActivatedVersion,
   withOrcadActivationCandidateReady,
   writeOrcadActivationRecord,
   writeOrcadActivationTransaction
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
+import { baseOutranksActiveSlot } from './serve-orcad-slot-selection'
+import { readSupervisedOrcadBase } from './serve-orcad-supervised-base'
 import { supervisedOrcadRecoveryOptions } from './serve-orcad-recovery-options'
 import {
   clearOrcadUpdateFailureNotice,
   writeOrcadUpdateFailureNotice
 } from './serve-orcad-pending-intent'
 
-/** Retiring slots and runtimes is queued for the serving generation, which re-reads every pin when it runs. */
-export type OrcadSettlementMaintenance = {
-  transactionId: string
-  settled: 'activated' | 'rolled-back'
-  candidateVersion: string
-}
-
-export function orcadSettlementMaintenance(
-  transaction: Pick<OrcadActivateTransaction, 'transactionId' | 'candidateVersion'>,
-  settled: OrcadSettlementMaintenance['settled']
-): OrcadSettlementMaintenance {
-  const { transactionId, candidateVersion } = transaction
-  return { transactionId, settled, candidateVersion }
+/** Identifies the build to return to on rollback, matching boot selection when a newer base build outranks the record. */
+export async function resolveCutoverIncumbent(options: {
+  appRoot: string
+  userDataPath: string
+  fromVersion: string
+  recordBefore: OrcadActivationRecord
+  slotOpts: OrcadSlotOptions
+}): Promise<{
+  incumbent: OrcadSlotIdentity
+  previousBase?: OrcadBaseIdentity
+  effectiveRecordBefore: OrcadActivationRecord
+}> {
+  const { recordBefore, slotOpts } = options
+  const base = await readSupervisedOrcadBase(options.appRoot, options.userDataPath)
+  const incumbentIsBase = !recordBefore.active || baseOutranksActiveSlot(base, recordBefore)
+  const recorded = incumbentIsBase ? base?.appVersion : recordBefore.activeAppVersion
+  if (recorded !== options.fromVersion) {
+    throw new Error(
+      `server ${options.fromVersion} asked for the update, but the profile records ${recorded ?? 'no build'}.`
+    )
+  }
+  if (!incumbentIsBase && recordBefore.active) {
+    return {
+      incumbent: await resolveOrcadSlotIdentity(slotOpts, recordBefore.active),
+      effectiveRecordBefore: recordBefore
+    }
+  }
+  if (!base) {
+    throw new Error('the base build is missing.')
+  }
+  const { orcadVersion, dir: remoteDir } = await base.build()
+  const buildHash = await readRemoteOrcadBuildHash(slotOpts, remoteDir)
+  return {
+    incumbent: { version: orcadVersion, remoteDir, buildHash },
+    previousBase: { orcadVersion, buildHash },
+    effectiveRecordBefore: { ...recordBefore, active: null, activeAppVersion: undefined }
+  }
 }
 
 /** Journal first, then the record: a crash between the two is finished by recovery, never undone. */

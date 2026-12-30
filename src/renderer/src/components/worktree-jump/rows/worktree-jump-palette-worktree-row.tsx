@@ -22,11 +22,14 @@ import type { WorktreePaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 import { getWorkspaceLastActiveAt } from '../../../../../shared/workspace-cleanup/workspace-last-active'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
+import { HighlightedText } from '@/components/ui/highlighted-text'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
+import { getPaletteSupportingTextLabel } from './worktree-jump-palette-row-content'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
-  getPaletteSupportingTextLabel,
-  HighlightedText,
-  PaletteHostBadgeChip
-} from './worktree-jump-palette-row-content'
+  getWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 
 export function WorktreeJumpPaletteWorktreeRow({
   entry,
@@ -76,6 +79,8 @@ export function WorktreeJumpPaletteWorktreeRow({
   const hostConnection = useWorktreeHostConnection(worktree.id, { executionHostId })
   const isSshDisconnected = hostConnection.phase === 'unavailable'
   const hostBadge = getPaletteHostBadge(executionHostId, hostOptions, hostFilterActive)
+  const ownershipIndex = useWindowOwnershipIndex()
+  const markerWindowKey = getWorkspaceMarkerWindowKey(worktree.id, executionHostId, ownershipIndex)
 
   return (
     <CommandItem
@@ -156,6 +161,7 @@ export function WorktreeJumpPaletteWorktreeRow({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {markerWindowKey ? <WindowMarkerBadge windowKey={markerWindowKey} /> : null}
             <PaletteHostBadgeChip badge={hostBadge} />
             {repoName && (
               <span className="inline-flex max-w-[180px] items-center gap-1.5 rounded-md border border-border bg-muted px-2 py-1 text-[11px] font-semibold leading-none text-foreground">

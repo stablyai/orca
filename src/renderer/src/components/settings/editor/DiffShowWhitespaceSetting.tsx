@@ -21,20 +21,20 @@ export function DiffShowWhitespaceSetting({
       id={GENERAL_SETTING_ANCHORS.diffWhitespace}
       title={t(
         'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',
-        'Diff show whitespace'
+        'Show whitespace in diffs'
       )}
       description={t(
         'auto.components.settings.GeneralEditorSettingsSection.94a479cef3',
         'Show leading and trailing whitespace differences in diffs.'
       )}
       keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffWhitespace)}
-      className="flex items-center justify-between gap-4 py-3"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
     >
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 grow basis-44 space-y-0.5">
         <Label>
           {t(
             'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',
-            'Diff show whitespace'
+            'Show whitespace in diffs'
           )}
         </Label>
         <p className="text-xs text-muted-foreground">
@@ -47,7 +47,7 @@ export function DiffShowWhitespaceSetting({
       <SettingsSegmentedControl
         ariaLabel={t(
           'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',
-          'Diff show whitespace'
+          'Show whitespace in diffs'
         )}
         value={settings.diffShowWhitespace ? 'on' : 'off'}
         onChange={(option) => updateSettings({ diffShowWhitespace: option === 'on' })}

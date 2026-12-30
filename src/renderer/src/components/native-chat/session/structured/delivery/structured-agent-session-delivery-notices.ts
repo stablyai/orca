@@ -12,13 +12,18 @@ import { structuredAgentSessionRejectedShownInPlace } from '../../../../../../..
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { translate } from '@/i18n/i18n'
-import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
+import { nativeChatUploadDeliveryNoticeView } from '../../../attachments/uploads/native-chat-upload-refusal-copy'
 import {
   dismissStructuredAgentSessionPendingSend,
   retryStructuredAgentSessionPendingSend
-} from './structured-agent-session-message-sender'
-import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import type {
+  StructuredAgentSessionPendingSend,
+  StructuredAgentSessionUploadFailureReason
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 /** One shared value, so a rebuilt map re-renders no row still sending. */
 const STRUCTURED_AGENT_SESSION_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }
@@ -28,6 +33,7 @@ const NO_COMMANDS: ReadonlySet<string> = new Set()
 export function nativeChatUploadDeliveryNotice(args: {
   uploadState: 'uploading' | 'failed' | undefined
   stalled?: boolean
+  uploadFailureReason?: StructuredAgentSessionUploadFailureReason
   targetAgent?: AgentType
   onRetry: () => void
   onDismiss: () => void
@@ -45,15 +51,15 @@ export function nativeChatUploadDeliveryNotice(args: {
     }
   }
   if (args.uploadState === 'failed') {
+    const reason = args.uploadFailureReason ?? (args.stalled ? 'stalled' : undefined)
+    const view =
+      reason !== undefined
+        ? nativeChatUploadDeliveryNoticeView(reason)
+        : { text: translate('components.native-chat.composer.uploadFailed', 'Upload failed') }
     return {
       sending: true,
       ...(args.targetAgent ? { targetAgent: args.targetAgent } : {}),
-      text: args.stalled
-        ? translate(
-            'components.native-chat.composer.uploadStalled',
-            'Upload stalled — check your connection and retry'
-          )
-        : translate('components.native-chat.composer.uploadFailed', 'Upload failed'),
+      ...view,
       onRetry: args.onRetry,
       onDismiss: args.onDismiss
     }
@@ -80,6 +86,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
       const uploadNotice = nativeChatUploadDeliveryNotice({
         uploadState: entry.uploadState,
         stalled: entry.uploadFailureReason === 'stalled',
+        uploadFailureReason: entry.uploadFailureReason,
         ...(targetAgent ? { targetAgent } : {}),
         onRetry: () => retryStructuredAgentSessionPendingSend(entry.clientMessageId),
         onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
@@ -109,6 +116,9 @@ export function structuredAgentSessionDeliveryNotices(args: {
     } else if (submission.dispatchState === 'rejected' && shown.has(id)) {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
+      const target = submission.targetSelection?.agent
+      const rejectionAgent =
+        fact?.kind === 'attachmentInvalid' && target ? structuredAgentLabel(target) : agentName
       const statedByRow = agentSessionFailureStatedByRow(fact, args.startFailures)
       const detail =
         fact &&
@@ -124,7 +134,9 @@ export function structuredAgentSessionDeliveryNotices(args: {
         text: agentSessionWriteNoticeText(
           statedByRow
             ? agentSessionWriteNotDoneParts('send')
-            : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, { agentName })
+            : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, {
+                agentName: rejectionAgent
+              })
         ),
         ...(detail ? { detail } : {})
       })

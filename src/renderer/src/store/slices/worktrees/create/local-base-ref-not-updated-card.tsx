@@ -1,11 +1,11 @@
 import { useId, useRef, useState } from 'react'
-import { CheckIcon, ChevronRight, OctagonXIcon, TriangleAlertIcon } from 'lucide-react'
+import { CheckIcon, ChevronRight, InfoIcon, OctagonXIcon, TriangleAlertIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useToastHeightChange } from '@/components/ui/toast-height-change'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-export type LocalBaseRefCardTone = 'warning' | 'success' | 'error'
+export type LocalBaseRefCardTone = 'info' | 'warning' | 'success' | 'error'
 
 export type LocalBaseRefCardAction = {
   label: string
@@ -18,6 +18,9 @@ export type LocalBaseRefCardAction = {
 function ToneIcon({ tone }: { tone: LocalBaseRefCardTone }): React.JSX.Element {
   if (tone === 'success') {
     return <CheckIcon className="size-4 shrink-0 text-status-success" aria-hidden="true" />
+  }
+  if (tone === 'info') {
+    return <InfoIcon className="size-4 shrink-0" aria-hidden="true" />
   }
   if (tone === 'error') {
     return <OctagonXIcon className="size-4 shrink-0" aria-hidden="true" />

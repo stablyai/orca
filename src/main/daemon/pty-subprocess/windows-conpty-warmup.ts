@@ -9,12 +9,17 @@ import {
   isDetachedRustPtyHostOwnedByAnotherDaemon
 } from '../../pty/rust-pty-host/pty-backend'
 import { isRustPtyHostEnabled } from '../../pty/rust-pty-host/rust-pty-binary-path'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+
+declare const __ORCA_BUN_AOT__: boolean | undefined
 
 const WARMUP_KILL_TIMEOUT_MS = 10_000
-const requireFromMain = createRequire(__filename)
 
 const spawnWarmupPty: typeof pty.spawn = (file, args, options) => {
+  if (process.platform !== 'win32' || (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__)) {
+    throw new Error('node-pty warmup is unavailable on this runtime')
+  }
+  const requireFromMain = createRequire(__filename)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node-pty's installed package implements the declared spawn contract.
   const nodePty = requireFromMain('node-pty') as typeof pty
   return nodePty.spawn(file, args, options)
@@ -48,13 +53,23 @@ export function warmWindowsConptyOnce(spawnPty: typeof pty.spawn = spawnWarmupPt
             cwd: os.homedir(),
             env: process.env
           })
+          const dataSub = proc.onData?.(() => {})
+          let exitSub: pty.IDisposable | undefined
+          const disposeSubs = (): void => {
+            dataSub?.dispose()
+            exitSub?.dispose()
+          }
           const killTimer = setTimeout(() => {
+            disposeSubs()
             try {
               proc.kill()
             } catch {}
           }, WARMUP_KILL_TIMEOUT_MS)
           killTimer.unref?.()
-          proc.onExit(() => clearTimeout(killTimer))
+          exitSub = proc.onExit(() => {
+            clearTimeout(killTimer)
+            disposeSubs()
+          })
           return
         }
         if (spawnPty === spawnWarmupPty && isBunStandaloneRuntime()) {
@@ -74,7 +89,14 @@ export function warmWindowsConptyOnce(spawnPty: typeof pty.spawn = spawnWarmupPt
             }),
           shell
         )
+        const dataSub = proc.onData(() => {})
+        let exitSub: pty.IDisposable | undefined
+        const disposeSubs = (): void => {
+          dataSub.dispose()
+          exitSub?.dispose()
+        }
         const killTimer = setTimeout(() => {
+          disposeSubs()
           try {
             proc.kill()
           } catch {
@@ -82,8 +104,9 @@ export function warmWindowsConptyOnce(spawnPty: typeof pty.spawn = spawnWarmupPt
           }
         }, WARMUP_KILL_TIMEOUT_MS)
         killTimer.unref?.()
-        proc.onExit(() => {
+        exitSub = proc.onExit(() => {
           clearTimeout(killTimer)
+          disposeSubs()
         })
       } catch {
         /* Warmup is optional; real spawns report their own errors. */

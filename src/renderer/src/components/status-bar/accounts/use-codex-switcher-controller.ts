@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { emptyCodexAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
+import {
+  readCodexAccountsIfSwitched,
+  selectCodexProviderAccount
+} from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { useProviderAccountList } from './use-provider-account-list'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -28,7 +31,7 @@ import {
 } from './status-bar-runtime-targets'
 import {
   buildCodexStatusSwitchGroups,
-  getCodexStatusActiveId,
+  getCodexStatusSelection,
   normalizeCodexStatusRuntimeTarget,
   resolveCodexStatusAccountState
 } from './status-bar-codex-accounts'
@@ -59,12 +62,12 @@ export function useCodexSwitcherController(
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const refreshCodexRateLimitsForTarget = appStoreActions.refreshCodexRateLimitsForTarget
   const fetchInactiveCodexAccountUsage = appStoreActions.fetchInactiveCodexAccountUsage
-  const settings = useAppStore((s) => getCodexSwitcherSettings(s.settings))
+  const settings = useAppStoreKey('settings', (settings) => getCodexSwitcherSettings(settings))
   const { target: runtimeTarget, wslHostDistro } = owner
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
-  const runtimeEnvironments = useAppStore((s) =>
-    hasActiveRuntimeEnvironment ? s.runtimeEnvironments : null
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    hasActiveRuntimeEnvironment ? runtimeEnvironments : null
   )
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
     ? (runtimeEnvironments?.find((environment) => environment.id === activeRuntimeEnvironmentId)
@@ -76,7 +79,9 @@ export function useCodexSwitcherController(
     getWindowsTerminalCapabilityOwnerKey(activeRuntimeEnvironmentId),
     runtimeTarget
   )
-  const codexAccountSyncKey = useAppStore((s) => getCodexAccountSyncKey(s.settings))
+  const codexAccountSyncKey = useAppStoreKey('settings', (settings) =>
+    getCodexAccountSyncKey(settings)
+  )
   const {
     accounts,
     setAccounts,
@@ -122,22 +127,30 @@ export function useCodexSwitcherController(
     if (isSwitching || reauthenticatingAccountId !== null) {
       return
     }
-    const previousActiveAccountId = getCodexStatusActiveId(accountState, target)
+    const previousSelection = getCodexStatusSelection(accountState, target)
+    const previousActiveAccountId = previousSelection ?? null
     setIsSwitching(true)
     try {
       const next = await selectCodexProviderAccount(runtimeTarget, {
         accountId,
         runtime: target.runtime,
         wslDistro: target.wslDistro
-      })
+      }).catch((error: unknown) =>
+        readCodexAccountsIfSwitched(
+          runtimeTarget,
+          error,
+          (accounts) => getCodexStatusSelection(accounts, target) !== previousSelection
+        )
+      )
       recordFeatureInteraction('codex-account-switching')
       setAccounts(next)
       // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.
       if (!hasActiveRuntimeEnvironment) {
         await fetchSettings()
       }
-      const nextActiveAccountId = getCodexStatusActiveId(next, target)
-      if (previousActiveAccountId !== nextActiveAccountId) {
+      const nextSelection = getCodexStatusSelection(next, target)
+      const nextActiveAccountId = nextSelection ?? null
+      if (previousSelection !== nextSelection) {
         await markLiveCodexSessionsForRestart({
           previousAccountLabel: resolveCodexRestartPromptAccountLabel(
             accountState.accounts,
@@ -147,9 +160,17 @@ export function useCodexSwitcherController(
             next.accounts,
             nextActiveAccountId
           ),
+          resolvePreviousAccountLabel: (launchAccountId) =>
+            resolveCodexRestartPromptAccountLabel(
+              accountState.accounts,
+              launchAccountId,
+              next.accounts
+            ),
           // Emails can coincide; IDs determine whether switching returns to the launch account.
-          previousAccountId: previousActiveAccountId ?? null,
-          nextAccountId: nextActiveAccountId ?? null,
+          ...(previousSelection === undefined
+            ? {}
+            : { previousAccountId: previousActiveAccountId }),
+          nextAccountId: nextActiveAccountId,
           // Only this owner/runtime slot changed; other lanes keep their current launch accounts.
           owner: runtimeTarget,
           target,

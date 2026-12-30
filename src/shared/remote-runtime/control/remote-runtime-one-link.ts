@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { relayOnlyEndpointRefusal } from '../pairing/runtime-relay-endpoint'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type {
@@ -9,6 +10,7 @@ import type {
 } from '../rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { RemoteRuntimeSharedControlConnection } from './remote-runtime-shared-control-connection'
+import type { RemoteRuntimeSharedControlConnectionOptions } from './remote-runtime-shared-control-types'
 import { SharedControlBinaryChannels } from './remote-runtime-shared-control-binary-channels'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import { unshippedTestSwitchOn } from '../../app-lifecycle/unshipped-test-switch'
@@ -96,8 +98,12 @@ export function controlBinaryChannels(
   return args.enabled ? new SharedControlBinaryChannels(args) : null
 }
 
-/** A closing control connection stops being its host's one link (test switch only). */
-export function releaseControlOneLink(control: RemoteRuntimeSharedControlConnection): void {
+/** A connection closing for good gives up its place on its host's link, or as that link (test switch only). */
+export function releaseControlOneLink(
+  control: RemoteRuntimeSharedControlConnection,
+  options: Pick<RemoteRuntimeSharedControlConnectionOptions, 'onClosedForGood'>
+): void {
+  options.onClosedForGood?.()
   const owner = testLinkOwnerOf.get(control)
   if (owner !== undefined) {
     testLinkOwnerOf.delete(control)
@@ -105,9 +111,26 @@ export function releaseControlOneLink(control: RemoteRuntimeSharedControlConnect
   }
 }
 
+// Work a control connection runs before its own dial: a call routed onto that connection's link
+// would wait on the dial that is waiting for it.
+const linksWithheld = new AsyncLocalStorage<{ active: boolean }>()
+
+/** Runs `work` with every host's link withheld, so its calls dial sockets of their own until it ends. */
+export async function runWithRemoteRuntimeOneLinksWithheld<T>(work: () => Promise<T>): Promise<T> {
+  const scope = { active: true }
+  try {
+    return await linksWithheld.run(scope, work)
+  } finally {
+    scope.active = false
+  }
+}
+
 export function remoteRuntimeOneLinkFor(
   connection: PairedRuntimeConnection
 ): RemoteRuntimeOneLink | null {
+  if (linksWithheld.getStore()?.active === true) {
+    return null
+  }
   return links.get(linkKey(connection))?.() ?? null
 }
 
@@ -125,6 +148,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
     prepareRequest?: RuntimeRequestPreparation
     prepareGuard?: RuntimeRequestGuard
     responseTimeoutMs?: number
+    onDispatched?: () => void
   }
 ): Promise<RuntimeRpcResponse<TResult>> {
   let params = call.params
@@ -155,6 +179,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
       prepareRequest: call.prepareRequest,
       prepareGuard: call.prepareGuard,
       responseTimeoutMs: call.responseTimeoutMs,
+      onDispatched: call.onDispatched,
       beforeSend: () => {
         if (statusSocket !== null && link.socketGeneration.peek() !== statusSocket) {
           throw remoteRuntimeUnavailableError('Remote runtime connection changed before sending.')

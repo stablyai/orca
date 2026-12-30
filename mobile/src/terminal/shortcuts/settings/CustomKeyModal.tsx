@@ -150,7 +150,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
   }
 
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
+    <BottomDrawer visible={visible} dismissible={!macroName} onClose={onClose}>
       {pickingKey ? (
         <>
           <SheetHeader

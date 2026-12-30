@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import { connect, recoverPending, type Reader } from './chat-db-reader'
 import {
   isAccessPause,
@@ -12,6 +13,7 @@ import {
 import { requireIMessageHost } from './imessage-switch'
 import { readProblem, retryRead } from './imessage-retry'
 import type { Command, Result } from './imessage-transport'
+import type { SendFile } from './imessage-outbound-files'
 import { attemptReply, digest, readSelfChat, type Send } from './selfchat-engine'
 
 export function lockLogin(profile: string, home?: string): DatabaseSync {
@@ -34,7 +36,13 @@ export function lockLogin(profile: string, home?: string): DatabaseSync {
   }
 }
 
-export function workerCommands(state: DatabaseSync, path: string, send: Send, now = Date.now) {
+export function workerCommands(
+  state: SyncDatabase,
+  path: string,
+  send: Send,
+  now = Date.now,
+  sendFile?: SendFile
+) {
   let reader: Reader | undefined
   return async (command: Command): Promise<Result> => {
     requireIMessageHost()
@@ -45,8 +53,12 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
           throw new Error('IMESSAGE_CONNECTION_CHANGED')
         }
         try {
-          retryRead(() => connect(state, path, current.target, now(), current.connection))
+          const target = { ...current.target, destinations: command.destinations }
+          retryRead(() => connect(state, path, target, now(), current.connection))
         } catch (error) {
+          if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
+            throw error
+          }
           return { outcome: readProblem(error) ?? 'database' }
         }
       } else if (command.setup) {
@@ -102,6 +114,9 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
     if (!current || current.connection.generation !== command.generation) {
       throw new Error('IMESSAGE_CONNECTION_CHANGED')
     }
+    if (command.kind === 'scan' || command.kind === 'reply') {
+      current.target = { ...current.target, destinations: command.destinations }
+    }
     switch (command.kind) {
       case 'positions': {
         const row = state
@@ -118,11 +133,12 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         }
         return { positions: { baseline: row.baseline, cursor: row.cursor, pending: row.pending } }
       }
-      case 'pause':
-        state
-          .prepare('UPDATE checkpoint SET paused=? WHERE generation=?')
-          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation)
-        return {}
+      case 'pause': {
+        const { changes } = state
+          .prepare('UPDATE checkpoint SET paused=? WHERE generation=? AND paused<>?')
+          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation, DELIVERY_UNKNOWN)
+        return changes ? {} : { outcome: 'unknown' }
+      }
       case 'scan': {
         try {
           retryRead(() => readSelfChat(current, now(), command.signature))
@@ -137,12 +153,14 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
         }
       }
       case 'ack':
-        state.prepare('DELETE FROM pending WHERE key=?').run(command.key)
+        state
+          .prepare('DELETE FROM pending WHERE key IN (SELECT value FROM json_each(?))')
+          .run(JSON.stringify(command.keys))
         return {}
-      case 'reply':
-        return {
-          outcome: await attemptReply(current, command.reply, send, now(), Number.MAX_SAFE_INTEGER)
-        }
+      case 'reply': {
+        const max = Number.MAX_SAFE_INTEGER
+        return { outcome: await attemptReply(current, command.reply, send, now(), max, sendFile) }
+      }
       case 'disconnect':
         disconnect(state, current.connection, current.target)
         reader = undefined

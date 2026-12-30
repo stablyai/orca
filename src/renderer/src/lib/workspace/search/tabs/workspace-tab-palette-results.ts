@@ -24,7 +24,6 @@ import {
   type PaletteActivityRank,
   type PaletteSearchContext
 } from '../../../../../../shared/palette-match/palette-ranking'
-import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 import { getUnifiedTabPaletteExecutionHostId } from '../../ownership/unified-tab-host-ownership'
 import type { SearchableWorkspaceTab, WorkspaceTabContentType } from './workspace-tab-search-types'
 
@@ -33,13 +32,15 @@ const NO_RANGES: readonly MatchRange[] = []
 export type WorkspaceTabPaletteSearchResult = {
   /** Worktree ids collide across hosts; activation must not resolve by id alone. */
   executionHostId?: ExecutionHostId
+  /** Window key drawing this tab when it lives in another window of a split workspace. */
+  ownerWindowKey?: string
   paletteIdentity: string
   tabId: string
   entityId: string
   worktreeId: string
   groupId: string
   contentType: WorkspaceTabContentType
-  occupantAgent: TerminalAgent | null
+  occupantAgent: string | null
   title: string
   secondaryText: string
   secondaryMatches: readonly { text: string; ranges: readonly MatchRange[] }[]
@@ -108,6 +109,7 @@ function baseResult(
   const activity = preparePaletteActivity(resolveWorkspaceTabLastActiveAt(entry), context)
   return {
     ...(executionHostId ? { executionHostId } : {}),
+    ...(entry.ownerWindowKey ? { ownerWindowKey: entry.ownerWindowKey } : {}),
     paletteIdentity: encodePaletteIdentity([
       'workspace-tab',
       executionHostId ?? '',

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Share2, Trash2 } from 'lucide-react'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useActiveSkillDiscoveryRuntimeTarget } from '@/hooks/skills/discovery/use-active-skill-discovery-runtime-target'
@@ -74,9 +74,9 @@ type SkillScanState = {
 export default function SkillsPage(): React.JSX.Element {
   const t = useTranslate()
   const closeSkillsPage = appStoreActions.closeSkillsPage
-  const pendingSkillShareId = useAppStore((s) => s.pendingSkillShareId)
+  const pendingSkillShareId = useAppStoreKey('pendingSkillShareId')
   const clearPendingSkillShare = appStoreActions.clearPendingSkillShare
-  const pendingSkillsSharedView = useAppStore((s) => s.pendingSkillsSharedView)
+  const pendingSkillsSharedView = useAppStoreKey('pendingSkillsSharedView')
   const clearPendingSkillsSharedView = appStoreActions.clearPendingSkillsSharedView
   const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
   const hostLabel = useSkillDiscoveryHostLabel(runtimeTarget)
@@ -152,7 +152,7 @@ export default function SkillsPage(): React.JSX.Element {
   }, [loadSkills])
 
   useEffect(() => {
-    const refresh = (): void => void loadSkills()
+    const refresh = (): void => void loadSkills(true)
     window.addEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refresh)
     return () => window.removeEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refresh)
   }, [loadSkills])
@@ -253,7 +253,8 @@ export default function SkillsPage(): React.JSX.Element {
   const refreshing = view === 'shared' ? ownedShares.loading : loading
   const refreshSkills = (): void => {
     deleteFlow.reprobe()
-    void loadSkills()
+    // After a failed scan, join the walk a slow host may still be running instead of starting another.
+    void loadSkills(!scanError)
   }
   const refresh = view === 'shared' ? ownedShares.refresh : refreshSkills
   const startSelection = (mode: 'share' | 'delete'): void => {
@@ -393,8 +394,8 @@ export default function SkillsPage(): React.JSX.Element {
                   onSelectResults={(results) =>
                     setSelectedSkillIds((current) => addSelected(current, results))
                   }
-                  onShare={(skill) => setShareSkills([skill])}
-                  onDelete={(skill) => void deleteFlow.requestDelete([skill])}
+                  onShare={setShareSkills}
+                  onDelete={deleteFlow.requestDelete}
                 />
               ) : skills.length > 0 ? (
                 <SkillsNoMatchesState onClearFilters={() => setFilters(NO_FILTERS)} />

@@ -1,3 +1,5 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { notifyPairedServerChanged } from '@/lib/remote-pairing/paired-server-change'
 import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
@@ -46,6 +48,12 @@ import {
 } from './runtime-environment-peer-replacement'
 import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
+import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
+
+function haveSameIds(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
+  return a.length === b.length && a.every((entry, index) => entry.id === b[index]?.id)
+}
 
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
@@ -70,6 +78,7 @@ export const createRuntimeStatusSlice: (
 
   setRuntimeEnvironments: (environments) => {
     const previousEnvironments = get().runtimeEnvironments
+    const hadCatalog = get().runtimeEnvironmentCatalogHydrated
     const replacedEnvironmentIds = replacedRuntimeEnvironmentIds(previousEnvironments, environments)
     const peerReplacement = classifyPeerReplacements(
       previousEnvironments,
@@ -83,6 +92,11 @@ export const createRuntimeStatusSlice: (
     const removedIds = get()
       .runtimeEnvironments.map((environment) => environment.id)
       .filter((id) => !nextIds.has(id))
+    // Read before this update clears their statuses: the hosts its removed machines relayed.
+    const relayedRetired = relayedHostsOfRetiredMachines(get(), [
+      ...removedIds,
+      ...peerReplacement.retired
+    ])
     set((s) => {
       const keep = new Set(environments.map((environment) => environment.id))
       const removedStatusIds = new Set<string>()
@@ -145,13 +159,31 @@ export const createRuntimeStatusSlice: (
         : patch
     })
     // A removed or replaced host's worker lineage must not nest a later host's rows.
-    for (const id of new Set([...removedIds, ...replacedEnvironmentIds])) {
+    // So must those of the WSL hosts its removed machines relayed.
+    const lineageRetired = [
+      ...new Set([...removedIds, ...replacedEnvironmentIds, ...relayedRetired])
+    ]
+    for (const id of lineageRetired) {
       get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
     }
-    get().forgetRemoteServerUpdates?.([...removedIds, ...replacedEnvironmentIds])
+    get().forgetWslHostStatuses?.(removedIds)
+    get().forgetRemoteServerUpdates?.(lineageRetired)
+    get().invalidateWorkspaceSpaceForEnvironments?.(lineageRetired)
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.
     get().retainRuntimeDetectedAgents?.(environments.map((environment) => environment.id))
     get().retainRuntimeTerminalQuickCommands?.(environments.map((environment) => environment.id))
+    // In Orca Web the "local" lists are the paired server's own.
+    if (
+      isPairedWebClientWindow() &&
+      hadCatalog &&
+      (replacedEnvironmentIds.length > 0 || !haveSameIds(previousEnvironments, environments))
+    ) {
+      get().clearLocalDetectedAgents?.()
+      notifyPairedServerChanged()
+      if (environments.length > 0) {
+        void get().ensureNativeDetectedAgents?.()
+      }
+    }
     // A detached environment's mirrored SSH state must not outlive it.
     get().retainEnvironmentSshState?.(environments.map((environment) => environment.id))
     for (const id of replacedEnvironmentIds) {
@@ -160,12 +192,16 @@ export const createRuntimeStatusSlice: (
       get().markEnvironmentSshStateStale?.(id)
     }
     // Why: a same-id re-pair to another peer retires it as surely as a removal.
-    const retiredEnvironmentIds = [...new Set([...removedIds, ...peerReplacement.retired])]
+    const retiredEnvironmentIds = [
+      ...new Set([...removedIds, ...peerReplacement.retired, ...relayedRetired])
+    ]
     if (retiredEnvironmentIds.length > 0) {
       evictInstalledAgentSkillDiscoveryForRuntimeEnvironments(retiredEnvironmentIds)
       get().purgeStaleRuntimeHostState?.(retiredEnvironmentIds)
       get().forgetAgentCliUpdateHosts?.(retiredEnvironmentIds)
       get().clearHostWorkspaceStatuses?.(retiredEnvironmentIds)
+      // Removed only: a re-paired host is still listed, and its saved filter entries still mean it.
+      pruneRemovedHostFilters(get, set, removedIds)
       retiredEnvironmentIds.forEach(dismissRuntimeDisconnectedToast)
     }
     reconcileWebSessionCloseReplaysWithCatalog(pairedTerminalTabCloseIntentStoreOf(get), {
@@ -238,6 +274,10 @@ export const createRuntimeStatusSlice: (
         bumpProviderRuntimeSessionGeneration()
       }
       const nextEntry = { ...status, connectionGeneration, hostContactEpoch }
+      runtimeStatusConnectionGeneration.recordRuntimeEnvironmentRuntimeId(
+        environmentId,
+        status.status?.runtimeId
+      )
       const currentEntry = s.runtimeStatusByEnvironmentId.get(environmentId)
       // Preserve map identity for unchanged probes; real status/counter transitions still publish.
       const statusUnchanged = Boolean(
@@ -285,14 +325,7 @@ export const createRuntimeStatusSlice: (
           // Early hydration may precede reachability; restored client pages need this desktop to attach as host.
           void ensureBrowserClientHostsForRestoredPages(get())
           // Replay closes missed during downtime before restored runtime records can reopen those tabs.
-          const {
-            clientHostedBrowserCloseIntentsByEnvironment,
-            clearClientHostedBrowserCloseIntents
-          } = get()
-          void replayClientHostedBrowserCloseIntents(environmentId, {
-            clientHostedBrowserCloseIntentsByEnvironment,
-            clearClientHostedBrowserCloseIntents
-          })
+          void replayClientHostedBrowserCloseIntents(environmentId, get())
         }
       },
       (snapshot) => get().applyRuntimeHostStatusSnapshot(snapshot)

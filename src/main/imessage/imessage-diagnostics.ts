@@ -1,6 +1,6 @@
 import { release } from 'node:os'
 import { diagnosticsJson, resolveOrcaVersion } from '../connector-cloud/connector-diagnostics'
-import type { IMessageCard, IMessageProblem } from '../../shared/connector-imessage-contract'
+import type { IMessageCard, IMessageProblem } from '#shared/connector-imessage-contract'
 import type { Transport } from './imessage-transport'
 
 type Reason =
@@ -35,8 +35,13 @@ export function createIMessageDiagnostics(now: () => number) {
       recentErrors.shift()
     }
   }
-  async function snapshot(call: Transport, generation: string, card: IMessageCard, retry: Retry) {
+  async function snapshot(
+    call: Transport,
+    generation: string,
+    current: () => { card: IMessageCard; retry: Retry }
+  ) {
     const { positions } = await call({ kind: 'positions', generation })
+    const { card, retry } = current()
     const at = now()
     return diagnosticsJson({
       schemaVersion: 1,

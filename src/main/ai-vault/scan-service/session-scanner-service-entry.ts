@@ -1,8 +1,11 @@
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { setActiveSink } from '../../observability/tracer'
-import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '../../../shared/runtime/internal-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
 import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { errorMessage } from '../../../shared/errors/error-message'
+import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import { trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import { runScanReportingProgress } from './session-scanner-service-partial-stream'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
@@ -30,7 +33,10 @@ import {
   type CachedAiVaultSessionTitle
 } from '../session-titles/session-title-file-reader'
 import { resolveHostReadableAiVaultTitleRequests } from '../session-titles/session-title-request-paths'
-import { mergeOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import {
+  closeOpenCodeWslReaders,
+  mergeOpenCodeWslReaders
+} from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
 import {
   noteWslDistroMayHaveStopped,
@@ -143,20 +149,26 @@ async function computeRequest(
   if (sessionSearch.handles(request)) {
     return await sessionSearch.execute(request, signal)
   }
+  const onProgress = (work: AiVaultScanWork) => send({ type: 'progress', id: request.id, work })
   if (request.operation === 'titles') {
     if (request.wslOpenCodeReaders) {
       mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
     }
     const requests = await resolveHostReadableAiVaultTitleRequests(request.requests, signal)
-    return {
-      operation: 'titles',
-      value: await readAiVaultSessionTitlesFromFiles(requests, {
-        signal,
-        cache: {
-          get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
-          set: (title) => cacheServiceTitle(titleIndex, title)
-        }
-      })
+    const stopProgress = trackAiVaultScanProgress(signal, onProgress)
+    try {
+      return {
+        operation: 'titles',
+        value: await readAiVaultSessionTitlesFromFiles(requests, {
+          signal,
+          cache: {
+            get: (entry) => titleIndex.get(titleKey(entry)) ?? null,
+            set: (title) => cacheServiceTitle(titleIndex, title)
+          }
+        })
+      }
+    } finally {
+      stopProgress()
     }
   }
   // These readers ignore the abort signal; OPERATIONS_IGNORING_CANCEL in the deadline module relies on it.
@@ -170,25 +182,24 @@ async function computeRequest(
     return { operation: 'firstPrompt', value: await readAiVaultFirstUserPrompt(request.request) }
   }
   const startedAt = performance.now()
-  const { result, work } = await runScanReportingProgress({
+  const { result, work, pages } = await runScanReportingProgress({
     options: request.options,
     signal,
-    onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
+    onProgress,
     onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
   })
-  return { operation: 'scan', value: { result, durationMs: performance.now() - startedAt, work } }
+  return {
+    operation: 'scan',
+    value: { result, durationMs: performance.now() - startedAt, work },
+    ...(pages ? { pages } : {})
+  }
 }
 
 async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
   try {
     await executeRequest(request)
   } catch (error) {
-    send({
-      type: 'error',
-      id: request.id,
-      message: error instanceof Error ? error.message : String(error),
-      retryable: true
-    })
+    send({ type: 'error', id: request.id, message: errorMessage(error), retryable: true })
   } finally {
     pending.delete(request.id)
     cancelled.delete(request.id)
@@ -230,7 +241,7 @@ async function shutdown(): Promise<void> {
   }
   await sessionSearch.close()
   await Promise.allSettled([cacheLane, interactiveLane])
-  await flushSessionParseCachePersist()
+  await Promise.all([flushSessionParseCachePersist(), closeOpenCodeWslReaders()])
   if (process.connected) {
     process.disconnect?.()
   }
@@ -256,11 +267,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     if (raw.sessionSearch) {
       sessionSearch.apply(raw.sessionSearch)
     }
-    send({
-      type: 'ready',
-      protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION,
-      pid: process.pid
-    })
+    send({ type: 'ready', protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION, pid: process.pid })
     return
   }
   if (!initialized || shuttingDown) {

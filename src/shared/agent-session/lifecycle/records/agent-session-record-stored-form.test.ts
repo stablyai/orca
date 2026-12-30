@@ -268,7 +268,7 @@ describe('a chat whose saved conversation could not be restored', () => {
 it('preserves the saved turn and unknown JSON through a record transition', () => {
   const stored = {
     ...encodeAgentSessionRecord(agentSessionRecordFixture()),
-    lastTurn: { state: 'settled', outcome: 'success', at: 10 },
+    lastTurn: { state: 'settled', outcome: 'success', at: 10, attentionTurnAt: 5 },
     laterField: 'keep'
   }
   const record = decodePersistedAgentSessionRecord(stored).record
@@ -357,4 +357,35 @@ it('round-trips optional evictedIdle death evidence and reads older evidence wit
   ).toBeUndefined()
 
   expect(isPersistedAgentSessionRecord(withEvidence({ ...base, evictedIdle: false }))).toBe(false)
+})
+
+it('round-trips botContextKeys, preserves old rows without it, and drops malformed values', () => {
+  const keys = {
+    soul: 'soul-hash',
+    memory: 'memory-hash',
+    recentChats: 'recent-hash',
+    idleItems: '[[7,"e10"]]',
+    personTurns: '4',
+    readThrough: 'epoch:12'
+  }
+  const withKeys = { ...agentSessionRecordFixture(), botContextKeys: keys }
+  const stored = encodeAgentSessionRecord(withKeys)
+  expect(decodePersistedAgentSessionRecord(stored)).toEqual({
+    record: withKeys,
+    normalized: false
+  })
+
+  const legacy = encodeAgentSessionRecord(agentSessionRecordFixture())
+  expect(decodePersistedAgentSessionRecord(legacy).record.botContextKeys).toBeUndefined()
+  expect(decodePersistedAgentSessionRecord(legacy).normalized).toBe(false)
+
+  for (const malformed of [{ soul: '' }, { idleItems: '' }, { personTurns: '' }]) {
+    const bad = decodePersistedAgentSessionRecord({
+      ...legacy,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: malformed stored JSON test input.
+      botContextKeys: malformed as unknown as NonNullable<typeof withKeys.botContextKeys>
+    })
+    expect(bad.record.botContextKeys).toBeUndefined()
+    expect(bad.normalized).toBe(true)
+  }
 })

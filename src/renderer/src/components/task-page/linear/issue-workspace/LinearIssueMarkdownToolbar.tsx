@@ -1,6 +1,5 @@
 import React, { useCallback } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
-import { useTranslation } from 'react-i18next'
 import {
   Bold,
   Code,
@@ -17,8 +16,8 @@ import {
 } from 'lucide-react'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { LinearIssueLinkPopover } from './LinearIssueLinkPopover'
 import { cn } from '@/lib/class-names'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 type LinearIssueMarkdownToolbarButtonProps = {
@@ -61,34 +60,6 @@ function LinearIssueMarkdownToolbarSeparator(): React.JSX.Element {
   return <div className="linear-issue-markdown-toolbar-separator" />
 }
 
-function applyLinearIssueLink(editor: Editor | null): void {
-  if (!editor) {
-    return
-  }
-  if (editor.isActive('link')) {
-    editor.chain().focus().unsetLink().run()
-    return
-  }
-
-  const previousHref = editor.getAttributes('link').href as string | undefined
-  const href = window.prompt(
-    translate('auto.components.LinearIssueMarkdownDescriptionEditor.5c16ec8f14', 'Link URL'),
-    previousHref ?? ''
-  )
-  if (href === null) {
-    editor.chain().focus().run()
-    return
-  }
-
-  const trimmed = href.trim()
-  if (!trimmed) {
-    editor.chain().focus().unsetLink().run()
-    return
-  }
-
-  editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run()
-}
-
 type ActiveFormat =
   | 'heading1'
   | 'heading2'
@@ -126,8 +97,6 @@ export function LinearIssueMarkdownToolbar({
   disabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // Why: this toolbar can outlive editor recreation, so subscribe directly to language changes.
-  useTranslation()
   const runCommand = useCallback(
     (command: (editor: Editor) => void) => {
       if (!editor || disabled) {
@@ -255,18 +224,35 @@ export function LinearIssueMarkdownToolbar({
       >
         <Quote className="size-3.5" />
       </LinearIssueMarkdownToolbarButton>
-      <LinearIssueMarkdownToolbarButton
-        label={
-          active.link
-            ? t('auto.components.LinearIssueMarkdownDescriptionEditor.340160f4e8', 'Remove link')
-            : t('auto.components.LinearIssueMarkdownDescriptionEditor.632096eb1c', 'Link')
-        }
-        active={active.link}
+      <LinearIssueLinkPopover
+        editor={editor}
         disabled={disabled}
-        onClick={() => runCommand(applyLinearIssueLink)}
-      >
-        <LinkIcon className="size-3.5" />
-      </LinearIssueMarkdownToolbarButton>
+        renderButton={(openLinkInput) => (
+          <LinearIssueMarkdownToolbarButton
+            label={
+              active.link
+                ? t(
+                    'auto.components.LinearIssueMarkdownDescriptionEditor.340160f4e8',
+                    'Remove link'
+                  )
+                : t('auto.components.LinearIssueMarkdownDescriptionEditor.632096eb1c', 'Link')
+            }
+            active={active.link}
+            disabled={disabled}
+            onClick={() =>
+              runCommand((nextEditor) => {
+                if (nextEditor.isActive('link')) {
+                  nextEditor.chain().focus().extendMarkRange('link').unsetLink().run()
+                } else {
+                  openLinkInput()
+                }
+              })
+            }
+          >
+            <LinkIcon className="size-3.5" />
+          </LinearIssueMarkdownToolbarButton>
+        )}
+      />
     </div>
   )
 }

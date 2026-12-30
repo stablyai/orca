@@ -1,3 +1,7 @@
+import type {
+  WorkerFollowUpReceipt,
+  WorkerStartReceipt
+} from '#shared/orchestration/workers/orchestration-worker-start-result'
 import {
   planSemanticWorkerFollowUp,
   workerFollowUpArguments
@@ -5,11 +9,9 @@ import {
 /** A message to a worker that finished becomes its next Task: worker-start run for the sender, on that same worker.
  *  Open workers take it in place, closed ones reopen in their saved conversation, and agents that keep none start fresh. */
 
-import { dispatchItemUid } from '../../../../../bots/bot-item-dispatch-facts'
-import { resolveItem } from '../../bots-items-write-support'
-import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots-items-worker-origin'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots/items/worker-origin'
+import { callerMailProvenance } from '../../../../orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
 import {
   carryWorkerResumeSession,
   resolveWorkerLineage
@@ -29,6 +31,9 @@ import {
   chooseWorkerFollowUpPlacement,
   type WorkerFollowUpDelivery
 } from '../worker/follow-up/worker-follow-up-choice'
+import { assertSameItem } from './worker-follow-up-item'
+
+export { assertFollowUpForItem, splitForItem, workingWorkerIsOnItem } from './worker-follow-up-item'
 
 export type WorkerFollowUpPlan =
   | { kind: 'steer'; dispatchId: string }
@@ -41,7 +46,7 @@ export type WorkerFollowUpPlan =
 
 export type WorkerFollowUpOutcome =
   | { kind: 'steer'; dispatchId: string }
-  | { kind: 'started'; receipt: Record<string, unknown> }
+  | { kind: 'started'; receipt: WorkerFollowUpReceipt }
 
 export type FollowUpContext = Pick<
   RpcContext,
@@ -58,102 +63,12 @@ export function planWorkerFollowUp(
   const type = typeof params === 'string' ? params : (params.type ?? 'status')
   return planSemanticWorkerFollowUp(
     dispatchId,
-    db.getDispatchContextById(dispatchId),
+    db.dispatches.getDispatchContextById(dispatchId),
     () => resolveWorkerLineage(db, dispatchId),
     type,
-    (id) => Boolean(db.getFederatedDispatch(id)),
-    (id) => Boolean(db.getWorkerDispatch(id))
+    (id) => Boolean(db.federatedDispatches.getFederatedDispatch(id)),
+    (id) => Boolean(db.workerDispatches.getWorkerDispatch(id))
   )
-}
-
-/** `send --to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take, so
- *  the item leaves the mail's params; item mail's `--file` never goes with it. */
-export function splitForItem<P extends { item?: string; files?: string[] }>(
-  to: string,
-  params: P
-): { forItem: string | undefined; params: P } {
-  const forItem = to.startsWith('dispatch:') ? params.item : undefined
-  if (forItem === undefined) {
-    return { forItem, params }
-  }
-  if (params.files?.length) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "--file goes with --to bot:<name> --item <n>. A worker's new work names its files in --body. Nothing was sent.",
-      { effectsApplied: false }
-    )
-  }
-  return { forItem, params: { ...params, item: undefined } }
-}
-
-/** `send --to dispatch: --item`: only a finished worker's follow-up takes work for an item; a working
- *  worker's report would answer for both. Refused before anything is sent. */
-export function assertFollowUpForItem(forItem: string | undefined, followsUp: boolean): void {
-  if (forItem !== undefined && !followsUp) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      "--item gives a finished worker on this computer a follow-up for that item, and this one can't take one now: it is still working, runs on another computer, or another send just gave it work. Wait for its report, or start one with `orchestration worker-start --item <n>`. Nothing was sent.",
-      { effectsApplied: false }
-    )
-  }
-}
-
-/** A worker on one item, by its start or a link to any of its steps, never takes another's: its
- *  lineage would then speak for both items. */
-async function assertSameItem(
-  ctx: FollowUpContext,
-  db: OrchestrationDb,
-  plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>,
-  forItem: string
-): Promise<void> {
-  const store = ctx.runtime.botItems.store()
-  const item = await resolveItem(store, forItem)
-  // Walk every step in this worker's lineage (addressed, latest, and earlier terminal owners);
-  // cycle-safe via `steps` so long-lived single-item workers never hit an arbitrary step ceiling.
-  const steps = new Set<string>()
-  let elsewhere = false
-  let unchecked = false
-  const walk = (start: string): void => {
-    let id: string | null = start
-    for (; id && !steps.has(id) && !elsewhere;) {
-      steps.add(id)
-      elsewhere = (dispatchItemUid(db, id) ?? item.uid) !== item.uid
-      id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id ?? null
-    }
-  }
-  walk(plan.addressed)
-  walk(plan.latest.id)
-  const savedOwners = plan.resource?.prior_owner_dispatch_ids ?? '[]'
-  const owners = elsewhere ? [] : parseWorkerTerminalPriorOwnerIds(savedOwners)
-  // An unreadable list, as the terminal's release treats it, can't be checked.
-  unchecked ||= owners === null
-  if (owners) {
-    for (const owner of owners) {
-      walk(owner)
-      if (elsewhere) {
-        break
-      }
-    }
-  }
-  if (unchecked && !elsewhere) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `This worker's history is too long to check that it worked only for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
-      { effectsApplied: false }
-    )
-  }
-  const allSteps = [...steps]
-  for (let offset = 0; offset < allSteps.length && !elsewhere; offset += 500) {
-    const chunk = allSteps.slice(offset, offset + 500)
-    elsewhere = (await store.itemsLinking('dispatch', chunk, 2)).some((uid) => uid !== item.uid)
-  }
-  if (elsewhere) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `This worker has worked for another item, so it can't take work for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
-      { effectsApplied: false }
-    )
-  }
 }
 
 export async function startWorkerFollowUp(args: {
@@ -161,9 +76,11 @@ export async function startWorkerFollowUp(args: {
   db: OrchestrationDb
   plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>
   from: string
-  message: { subject: string; body?: string | undefined }
+  message: { subject: string; body?: string | undefined; payload?: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
+  answersDispatch?: string
   /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
   forItem?: string
   /** `send --for <message id>`: the question this follow-up is started to answer. */
@@ -174,18 +91,20 @@ export async function startWorkerFollowUp(args: {
   if (args.forItem !== undefined) {
     await assertSameItem(ctx, db, args.plan, args.forItem)
   }
-  const { subject, body } = args.message
+  const { subject, body, payload } = args.message
+  const spec = body || subject
+  const cleanPayload = payload && callerMailProvenance({ from: args.from, payload })
   let delivery: WorkerFollowUpDelivery = 'follow_up'
   let reopening = false
   let freshInstead = false
   let releasedShellOf: string | undefined
-  let receipt: unknown
+  let receipt: WorkerStartReceipt
   try {
     receipt = await startWorker(
       {
         from: args.from,
         run: latest.run_id,
-        spec: body || subject,
+        spec: cleanPayload ? `${spec}\n[Payload: ${cleanPayload}]` : spec,
         taskTitle: subject,
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
@@ -220,7 +139,8 @@ export async function startWorkerFollowUp(args: {
           }
         },
         ...(ctx.orchestrationMutation ? { acceptedBy: ctx.orchestrationMutation } : {}),
-        ...(args.takesMailOf ? { takesMailOf: args.takesMailOf } : {})
+        ...(args.takesMailOf ? { takesMailOf: args.takesMailOf } : {}),
+        ...(args.answersDispatch ? { answersDispatch: args.answersDispatch } : {})
       }
     )
   } catch (error) {
@@ -230,8 +150,9 @@ export async function startWorkerFollowUp(args: {
     }
     throw releasedShellOf ? afterShellRelease(error, releasedShellOf) : error
   }
-  const started = {
-    ...(receipt && typeof receipt === 'object' ? receipt : {}),
+  const started: WorkerFollowUpReceipt = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startWorker always answers a receipt.
+    ...(receipt && typeof receipt === 'object' ? receipt : ({} as WorkerStartReceipt)),
     delivery: freshInstead ? 'started_fresh' : delivery,
     followUpOf: latest.id
   }
@@ -247,7 +168,7 @@ export async function startWorkerFollowUp(args: {
     // placement, because closing the leftover shell clears it on the live row.
     const keptOpen = workerKeepOpenReason(resource)
     if (keptOpen) {
-      db.retainWorkerTerminalResource(started.dispatchId, keptOpen)
+      db.terminalArchives.retainWorkerTerminalResource(started.dispatchId, keptOpen)
     }
   }
   return { kind: 'started', receipt: started }

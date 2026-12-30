@@ -3,6 +3,10 @@ import type { RelayHostReachability } from './relay-host-reachability'
 // A single failure is a blip; the same verdict twice in a row is a state.
 export const RELAY_HOST_REACHABILITY_STREAK = 2
 
+// Both are the cell's 4404, so they count as one outage and the newest names it.
+const isNoHost = (reachability: RelayHostReachability): boolean =>
+  reachability === 'host-offline' || reachability === 'host-unresponsive'
+
 // Latch consecutive identical failures until authenticated connection; app resume/gate lifts provide no recovery evidence.
 // Takes a verdict, not the error it was read from, so it stays free of the relay's error classes:
 // the HarmonyOS client bundles this file and has errors of its own.
@@ -31,7 +35,8 @@ export class RelayHostReachabilityLatch {
       this.streak = 0
       return
     }
-    this.streak = next === this.candidate ? this.streak + 1 : 1
+    this.streak =
+      next === this.candidate || (isNoHost(next) && isNoHost(this.candidate)) ? this.streak + 1 : 1
     this.candidate = next
     // A relay-hello refusal is the cell's verdict and gates the redial that would repeat it.
     if (explicitRefusal || this.streak >= RELAY_HOST_REACHABILITY_STREAK) {

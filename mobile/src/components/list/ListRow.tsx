@@ -25,6 +25,8 @@ export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
 type ListRowProps = {
   title: string
+  /** Drawn in place of the title's text, e.g. with a search's matches in bold; `title` stays its label. */
+  titleContent?: ReactNode
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
   /** With wrapTitle, the most lines it wraps to before it cuts off. */
@@ -32,6 +34,8 @@ type ListRowProps = {
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
   titleEllipsis?: 'middle' | 'email'
   subtitle?: string
+  /** Drawn in place of the subtitle's text, as `titleContent`. */
+  subtitleContent?: ReactNode
   /** The subtitle is code, e.g. a command, and is set in the monospace face. */
   subtitleMono?: boolean
   /** A subtitle that is a status to act on, e.g. "Needs sign-in", in its tone's colour. */
@@ -56,6 +60,8 @@ type ListRowProps = {
   leadingAlign?: 'center' | 'firstLine'
   /** The current value in grey, e.g. "This computer". */
   value?: string
+  /** Lines the value may take before it cuts; one by default. */
+  valueLines?: number
   /** A value that is a status, e.g. "2 failing", in its tone's colour. */
   valueColor?: string
   /** A small mark before the value, e.g. an agent's logo. */
@@ -99,10 +105,12 @@ type ListRowProps = {
 /** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
+  titleContent,
   wrapTitle = false,
   titleLines,
   titleEllipsis,
   subtitle,
+  subtitleContent,
   subtitleMono = false,
   subtitleColor,
   subtitleNote,
@@ -115,6 +123,7 @@ export function ListRow({
   leading,
   leadingAlign = 'center',
   value,
+  valueLines = 1,
   valueColor,
   valueIcon,
   accessory,
@@ -164,7 +173,7 @@ export function ListRow({
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}
-          {title}
+          {titleContent ?? title}
         </Text>
       )}
       {subtitle !== undefined ? (
@@ -183,7 +192,7 @@ export function ListRow({
                 {' · '}
               </>
             ) : null}
-            {subtitle}
+            {subtitleContent ?? subtitle}
             {subtitleNote ? (
               <Text style={{ color: subtitleNote.color }}>{` · ${subtitleNote.text}`}</Text>
             ) : null}
@@ -217,10 +226,11 @@ export function ListRow({
           <Text
             style={[
               listRowStyles.value,
+              valueLines > 1 && listRowStyles.valueWrapped,
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
-            numberOfLines={1}
+            numberOfLines={valueLines}
           >
             {value}
           </Text>
@@ -270,7 +280,10 @@ export function ListRow({
       accessibilityRole={accessibilityRole ?? (selected === undefined ? 'button' : 'radio')}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
-      accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
+      accessibilityLabel={
+        accessibilityLabel ??
+        defaultAccessibilityLabel(title, subtitle, subtitleLead, subtitleNote, value)
+      }
       accessibilityState={
         selected === undefined
           ? {
@@ -280,12 +293,34 @@ export function ListRow({
             }
           : { ...inertState, checked: selected, selected }
       }
+      // The page reads only the aria form.
+      aria-checked={selected ?? checked}
       testID={testID}
       style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
     >
       {content}
     </Pressable>
   )
+}
+
+function defaultAccessibilityLabel(
+  title: string,
+  subtitle: string | undefined,
+  subtitleLead: { text: string } | undefined,
+  subtitleNote: { text: string } | undefined,
+  value: string | undefined
+): string {
+  let secondLine = typeof subtitle === 'string' ? subtitle.trim() : ''
+  if (typeof subtitle === 'string' && (subtitleLead || subtitleNote)) {
+    secondLine = [subtitleLead?.text, subtitle, subtitleNote?.text]
+      .map((part) => (typeof part === 'string' ? part.trim() : ''))
+      .filter(Boolean)
+      .join(', ')
+  }
+  if (!secondLine) {
+    return value ? `${title}, ${value}` : title
+  }
+  return [title, secondLine, value].filter(Boolean).join(', ')
 }
 
 function WithIcon({
@@ -342,6 +377,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
   subtitleMono: { fontFamily: typography.monoFamily },
   value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  valueWrapped: { textAlign: 'right' },
   valueCompact: {
     fontSize: type.chatRow.fontSize,
     lineHeight: type.chatRow.lineHeight,

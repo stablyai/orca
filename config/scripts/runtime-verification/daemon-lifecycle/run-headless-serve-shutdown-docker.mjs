@@ -81,7 +81,6 @@ try {
     docker(buildArgs)
   }
   docker(['volume', 'create', artifactVolume])
-  runDesktopStartupOracle({ image, appImage, platform })
   docker([
     'run',
     '--rm',
@@ -158,7 +157,10 @@ try {
       ])
     }))
   })
-  const results = await Promise.allSettled(runs.map((entry) => entry.promise))
+  const [startup, ...results] = await Promise.allSettled([
+    runDesktopStartupOracle({ image, appImage, platform }),
+    ...runs.map((entry) => entry.promise)
+  ])
   const failedSignals = []
   for (const [index, outcome] of results.entries()) {
     const { entrypoint, signal } = runs[index]
@@ -176,6 +178,9 @@ try {
       failedSignals.push(`${entrypoint}:${signal}:${result.status}`)
     }
   }
+  if (startup.status === 'rejected') {
+    throw startup.reason
+  }
   if (failedSignals.length > 0) {
     fail(`Shutdown oracle failed: ${failedSignals.join(', ')}`)
   }
@@ -185,7 +190,7 @@ try {
   docker(['image', 'rm', image], { allowFailure: true })
 }
 
-function runDesktopStartupOracle({ image, appImage, platform }) {
+async function runDesktopStartupOracle({ image, appImage, platform }) {
   console.log('Running original AppImage desktop startup oracle...')
   const fuseDevicePresent = existsSync('/dev/fuse')
   const startupOptions = [
@@ -221,10 +226,8 @@ function runDesktopStartupOracle({ image, appImage, platform }) {
     `${appImage}:/input/orca.AppImage:ro`
   ]
   const launch = (extraOptions = []) =>
-    docker([...startupOptions, ...extraOptions, image, '/input/orca.AppImage'], {
-      allowFailure: true
-    })
-  let result = launch()
+    dockerAsync([...startupOptions, ...extraOptions, image, '/input/orca.AppImage'])
+  let result = await launch()
   process.stdout.write(result.stdout)
   process.stderr.write(result.stderr)
   const output = result.stdout + result.stderr
@@ -242,7 +245,7 @@ function runDesktopStartupOracle({ image, appImage, platform }) {
     console.log(
       'FUSE mount unavailable (permission denied); trying original AppImage --appimage-extract-and-run in a fresh container.'
     )
-    result = launch(['-e', 'ORCA_STARTUP_APPIMAGE_EXTRACT_AND_RUN=1'])
+    result = await launch(['-e', 'ORCA_STARTUP_APPIMAGE_EXTRACT_AND_RUN=1'])
     process.stdout.write(result.stdout)
     process.stderr.write(result.stderr)
   }

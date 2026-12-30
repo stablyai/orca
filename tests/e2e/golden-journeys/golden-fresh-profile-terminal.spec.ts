@@ -1,4 +1,4 @@
-import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import type { Page } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { expect } from '@stablyai/playwright-test'
 import { chooseOnboardingAgentSurface } from '../desktop/renderer-probes/onboarding-navigation'
@@ -174,8 +174,25 @@ async function assertPreferenceWriteFailure(page: Page): Promise<void> {
   expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(onboarding)
 }
 
-async function assertLiveHomeTerminal(electronApp: ElectronApplication, orcaPage: Page) {
-  const homePath = await electronApp.evaluate(({ app }) => app.getPath('home'))
+async function sendFirstTask(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'What should we work on?' })).toBeVisible()
+  expect(
+    await page.evaluate(() => {
+      const { activeWorktreeId, folderWorkspaces, repos } = window.__store!.getState()
+      return { activeWorktreeId, folderWorkspaces: folderWorkspaces.length, repos: repos.length }
+    })
+  ).toEqual({ activeWorktreeId: null, folderWorkspaces: 0, repos: 0 })
+  const tour = page.locator('[data-contextual-tour-panel="unified-sidebar"]')
+  await expect(tour.getByRole('heading', { name: 'Pick your sidebar view' })).toBeVisible()
+  await tour.locator('[data-contextual-tour-dismiss]').click()
+  await expect(tour).toHaveCount(0)
+  await page.locator('[contenteditable="true"], textarea').filter({ visible: true }).first().click()
+  await page.keyboard.type('Say hello')
+  await page.keyboard.press('Enter')
+}
+
+async function assertLiveThreadTerminal(orcaPage: Page) {
+  expect(await orcaPage.evaluate(() => window.__store!.getState().repos.length)).toBe(0)
   await waitForActiveWorktree(orcaPage)
   await ensureTerminalVisible(orcaPage, 30_000)
   await waitForActiveTerminalManager(orcaPage, 30_000)
@@ -199,14 +216,6 @@ async function assertLiveHomeTerminal(electronApp: ElectronApplication, orcaPage
 
   const begin = `orca-cwd-begin-${Date.now()}`
   const end = `orca-cwd-end-${Date.now()}`
-  const normalizePath = (value: string): string => {
-    const normalized = value.trim().replaceAll('\\', '/')
-    const withoutTrailingSeparator =
-      normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized
-    return process.platform === 'win32'
-      ? withoutTrailingSeparator.toLowerCase()
-      : withoutTrailingSeparator
-  }
   await focusActiveTerminalInput(orcaPage)
   await orcaPage.keyboard.type(`echo "${begin}$(pwd)${end}"`)
   await orcaPage.keyboard.press('Enter')
@@ -214,32 +223,25 @@ async function assertLiveHomeTerminal(electronApp: ElectronApplication, orcaPage
     .poll(
       async () => {
         const content = await getTerminalContent(orcaPage)
-        return [...content.matchAll(new RegExp(`${begin}(.*?)${end}`, 'gs'))].map((match) =>
-          normalizePath(match[1].replace(/[\r\n]/g, ''))
+        return [...content.matchAll(new RegExp(`${begin}(.*?)${end}`, 'gs'))].some((match) =>
+          /[\\/]threads[\\/][0-9a-f-]{36}$/i.test(match[1].replace(/[\r\n]/g, '').trim())
         )
       },
-      { message: 'fresh Home terminal should report exactly the home directory' }
+      { message: 'fresh terminal should start in the folder of a thread without a project' }
     )
-    .toContain(normalizePath(homePath))
+    .toBe(true)
 }
 
 for (const arm of ['control', 'treatment'] as const) {
   test.describe(arm, () => {
     test.use({ orcaAppExtraEnv: { ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM: arm } })
 
-    test('fresh profile opens a live Home terminal @golden', async ({ electronApp, orcaPage }) => {
+    test('fresh profile starts its first task without a project @golden', async ({ orcaPage }) => {
       await waitForSessionReady(orcaPage)
       const modal = orcaPage.locator('[data-onboarding-modal]')
       const title = modal.getByRole('heading', { name: 'How do you want to work with agents?' })
       await expect(title).toBeVisible({ timeout: 30_000 })
-      await expect(
-        modal.getByText(
-          arm === 'control' ? 'Pick where new agents open.' : 'Change any time in Settings.',
-          {
-            exact: true
-          }
-        )
-      ).toBeVisible()
+      await expect(modal.getByText('Pick where new agents open.', { exact: true })).toBeVisible()
       const telemetry = await orcaPage.evaluate(
         async () => (await window.api.settings.get()).telemetry
       )
@@ -274,7 +276,7 @@ for (const arm of ['control', 'treatment'] as const) {
         expect(
           await orcaPage.evaluate(async () => (await window.api.settings.get()).agentDefaultSurface)
         ).toBe(surfaceBefore)
-        // Back through the step bar: the focused bar stays mounted across the treatment page's bare stepper.
+        // Jumping back keeps focus on the step bar.
         const surfaceStep = modal.getByRole('button', {
           name: /^Go to onboarding step \d+: Chat or Terminal$/
         })
@@ -290,7 +292,8 @@ for (const arm of ['control', 'treatment'] as const) {
       await configureGoldenStubAgent(orcaPage)
       await modal.getByRole('button', { name: /^Codex\b/ }).click()
       await completeOnboarding(orcaPage)
-      await assertLiveHomeTerminal(electronApp, orcaPage)
+      await sendFirstTask(orcaPage)
+      await assertLiveThreadTerminal(orcaPage)
       if (arm === 'treatment') {
         await assertSettingsBoundary(orcaPage)
       }
