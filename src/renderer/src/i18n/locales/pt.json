@@ -16731,7 +16731,7 @@
               },
               "retry": "O espaço de trabalho foi mantido aberto. Tente novamente; se o problema continuar, verifique a conexão do host.",
               "output": {
-                "unsaved": "Não foi possível salvar no disco parte da saída dos terminais, então o espaço de trabalho foi mantido aberto. Verifique o espaço livre em disco e tente novamente."
+                "unsaved": "Não foi possível salvar no disco parte da saída dos terminais, então o espaço de trabalho foi mantido aberto. Verifique se há espaço livre em disco e se o Orca consegue acessar a pasta de dados dele e tente novamente."
               },
               "twin": {
                 "unattributed": "O Orca não conseguiu identificar qual host executa os terminais deste espaço de trabalho, então ele foi mantido aberto. Reconecte os hosts e tente novamente."
