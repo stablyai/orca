@@ -141,8 +141,10 @@ export type ConnectorRpcResults = {
   'bots.slack.saveGrant': BotSlackResult<{ teamId: string }>
   'bots.slack.setPostAs': BotSlackResult<ConnectorBotSlackPostAsResponse | undefined>
   'bots.slack.setUpApp': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
+  'bots.slack.ownerSignInOffered': BotSlackResult<undefined>
   'bots.slack.state': BotSlackResult<ConnectorBotSlackStateResponse>
   'bots.plugin.disconnect': BotSlackResult<undefined>
+  'bots.plugin.people': BotSlackResult<ConnectorTelegramPeopleResult>
   'bots.telegram.cancelPairing': BotSlackResult<undefined>
   'bots.telegram.checkPrivacy': BotSlackResult<ConnectorTelegramCheckPrivacyResult>
   'bots.telegram.claimState': BotSlackResult<ConnectorTelegramClaimResult>
