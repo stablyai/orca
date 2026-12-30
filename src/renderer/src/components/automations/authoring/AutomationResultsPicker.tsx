@@ -96,7 +96,7 @@ export function AutomationResultsPicker({
     canList: canList && apps.length > 0,
     saved: savedRef,
     // Only Slack has channels a bot can post in before it is in them.
-    search: apps.includes('slack') && !asksIssue && !LINK.test(typed) ? typed : ''
+    search: apps.includes('slack') && !asksIssue && !LINK.test(typed) ? typed.replace(/^#/, '') : ''
   })
   const pick = (next: AutomationBotTarget['resultsTo']) => onChange({ ...target, resultsTo: next })
 
