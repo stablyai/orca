@@ -22,6 +22,7 @@ import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
 import { formatAutomationResultsTo } from './automation-results-to'
 import { formatAutomationRunWaitingDetail } from './automation-run-waiting-format'
 import { columnField, formatAutomationRunPrecheck } from './automation-runs-format'
+import { formatScheduleTiming } from './automation-schedule-timing'
 
 export type AutomationListPayload = RuleWarnings & RpcResultByMethod['automation.list']
 
@@ -192,6 +193,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     ...(hasAutomationSchedule(automation)
       ? [`nextRunAt: ${new Date(automation.nextRunAt).toISOString()}`]
       : []),
+    ...formatScheduleTiming(automation, result.owner),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.
