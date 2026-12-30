@@ -196,10 +196,14 @@ async function chatOnOpenProfile() {
 }
 
 /** The drain's claim of a queued card, retried while its guard reads profile access. */
-async function claimQueuedCard(sessionId: string, messageId: string): Promise<'claimed'> {
+async function claimQueuedCard(
+  sessionId: string,
+  messageId: string,
+  runs: () => readonly Pick<AutomationRun, 'id' | 'createdAt'>[]
+): Promise<'claimed'> {
   for (let attempt = 0; attempt < 500; attempt += 1) {
     try {
-      assertQueuedAutomationPromptAllowed(sessionId, messageId)
+      assertQueuedAutomationPromptAllowed(sessionId, messageId, runs)
       return 'claimed'
     } catch (error) {
       if (!(error instanceof QueuedMessageAdmissionUnavailableError)) {
@@ -371,10 +375,15 @@ describe('a launch counts as taken once its agent has the prompt', () => {
 
     await updateEndpointProfile({ id, allowAutomations: false })
 
-    await expect(claimQueuedCard('chat-1', messageId)).rejects.toBeInstanceOf(
+    const runs = () => store.getAutomationRunsSnapshot()
+    await expect(claimQueuedCard('chat-1', messageId, runs)).rejects.toBeInstanceOf(
       QueuedMessageWithdrawnError
     )
-    await expect(claimQueuedCard('chat-1', 'persons-own-prompt')).resolves.toBe('claimed')
+    // The card's in-memory mark is gone now, as after a restart or a refused Send: run history keeps it.
+    await expect(claimQueuedCard('chat-1', messageId, runs)).rejects.toBeInstanceOf(
+      QueuedMessageWithdrawnError
+    )
+    await expect(claimQueuedCard('chat-1', 'persons-own-prompt', runs)).resolves.toBe('claimed')
     expect(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a withdrawn prompt reads only the snapshot's submissions
       resolveChatAutomationRun({ items: [], submissions: [] } as never, messageId, 'Claude', {

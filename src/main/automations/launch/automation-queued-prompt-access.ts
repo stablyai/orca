@@ -3,6 +3,8 @@ import {
   QueuedMessageWithdrawnError
 } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { endpointProfilesRevision } from '../../endpoint-profiles/endpoint-profiles-revision'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunOperationId } from './automation-run-operation'
 
 // An automation prompt queued behind a chat's turn asks again at its claim whether the chat may still
 // take automations: the owner can close its endpoint profile while the turn runs.
@@ -21,14 +23,42 @@ export function forgetAutomationPrompt(sessionId: string, messageId: string): vo
   waiting.delete(waitingKey(sessionId, messageId))
 }
 
-/** Claim-time guard. The profile is read asynchronously, so the first claim waits for that read and
- *  the retried claim uses it once; a closed profile withdraws the card. Other cards always pass. */
-export function assertQueuedAutomationPromptAllowed(sessionId: string, messageId: string): void {
+type PromptRun = Pick<AutomationRun, 'id' | 'createdAt'>
+
+/** Whether a queued card is a run's reuse prompt, read from saved run history so a restart, a failed
+ *  submission or a refused Send cannot lose it. A card id leads with its run's creation time. */
+function isAutomationReusePrompt(runs: readonly PromptRun[], messageId: string): boolean {
+  return runs.some(
+    (run) =>
+      messageId.startsWith(`${run.createdAt}-`) &&
+      automationRunOperationId(run, 'reuse-send') === messageId
+  )
+}
+
+/** Claim-time guard, asked at every claim of an automation's card. The profile is read asynchronously,
+ *  so a claim waits for that read and its retry uses it once; a closed profile withdraws the card.
+ *  Other cards always pass. `runs` throws while saved history is unreadable, which holds every card. */
+export function assertQueuedAutomationPromptAllowed(
+  sessionId: string,
+  messageId: string,
+  runs: () => readonly PromptRun[]
+): void {
   const key = waitingKey(sessionId, messageId)
-  const entry = waiting.get(key)
+  let entry = waiting.get(key)
   if (!entry) {
-    return
+    let known: readonly PromptRun[]
+    try {
+      known = runs()
+    } catch (error) {
+      throw new QueuedMessageAdmissionUnavailableError(error)
+    }
+    if (!isAutomationReusePrompt(known, messageId)) {
+      return
+    }
+    entry = {}
+    waiting.set(key, entry)
   }
+  const claimed = entry
   const verdict = entry.verdict?.revision === endpointProfilesRevision() ? entry.verdict : undefined
   entry.verdict = undefined
   if (!verdict) {
@@ -42,11 +72,11 @@ export function assertQueuedAutomationPromptAllowed(sessionId: string, messageId
         )
         .catch(() => true)
         .then((closed) => {
-          if (entry.reading === asked && endpointProfilesRevision() === asked) {
-            entry.verdict = { closed, revision: asked }
+          if (claimed.reading === asked && endpointProfilesRevision() === asked) {
+            claimed.verdict = { closed, revision: asked }
           }
-          if (entry.reading === asked) {
-            entry.reading = undefined
+          if (claimed.reading === asked) {
+            claimed.reading = undefined
           }
         })
     }
@@ -54,6 +84,7 @@ export function assertQueuedAutomationPromptAllowed(sessionId: string, messageId
       new Error('Checking endpoint profile access for an automation prompt')
     )
   }
+  // Dropped only as a cache: the next claim of this card finds it in run history and asks again.
   waiting.delete(key)
   if (verdict.closed) {
     withdrawnForClosedProfile.add(messageId)
