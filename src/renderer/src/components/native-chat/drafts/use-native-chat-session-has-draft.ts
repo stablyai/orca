@@ -1,9 +1,9 @@
 import { useCallback } from 'react'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {

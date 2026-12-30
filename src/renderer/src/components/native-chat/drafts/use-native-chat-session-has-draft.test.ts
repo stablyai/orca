@@ -8,8 +8,8 @@ import {
   AppStateViewContext,
   createPausedAppStateView
 } from '@/store/retained-views/app-state-view'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 import {
   addNativeChatPendingAttachment,
   clearNativeChatPendingAttachments,
