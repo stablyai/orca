@@ -4775,7 +4775,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} 복사",
       "copyFailed": "복사하지 못함",
-      "deleteCommand": "{{label}} 삭제",
       "editCommand": "{{label}} 편집",
       "nothingToCopy": "복사할 내용 없음",
       "runCommand": "{{label}} 실행"
@@ -4868,8 +4867,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "터미널 지우기",
       "rename": "이름 바꾸기",
-      "switchToDesktop": "데스크톱 모드로 전환",
-      "switchToPhone": "휴대폰 모드로 전환"
+      "useDesktopWidth": "데스크톱 너비 사용",
+      "fitToPhone": "휴대폰에 맞추기"
     },
     "terminalLiveInputStatus": {
       "listening": "듣는 중",
@@ -5244,8 +5243,8 @@
       "stopWorking": "{{title}}이(가) 아직 작업 중입니다. 탭을 닫으면 중지됩니다.",
       "stopConfirm": "중지하고 닫기",
       "olderCount": "오래된 탭 {{count}}개",
-      "closeFinished_one": "완료된 탭 {{count}}개 닫기",
-      "closeFinished_other": "완료된 탭 {{count}}개 닫기",
+      "closeFinished": "완료된 탭 닫기",
+      "tabs": "탭",
       "closeFinishedTitle_one": "완료된 탭 {{count}}개를 닫을까요?",
       "closeFinishedTitle_other": "완료된 탭 {{count}}개를 닫을까요?"
     },
@@ -10759,7 +10758,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "아티팩트 공유를 확인하지 못했습니다. 다시 시도하여 이 컴퓨터를 확인하세요.",
     "openError": "링크를 열지 못했습니다",
     "back": "아티팩트로 돌아가기",
     "phone": "휴대폰 레이아웃 사용",
