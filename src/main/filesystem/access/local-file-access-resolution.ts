@@ -294,7 +294,7 @@ function declaredKindRule(
   }
 }
 
-/** Declared access adds paths beyond project roots without refusing paths the default check allows. */
+/** Declared access adds paths beyond project roots; only chat attachments also refuse paths inside them. */
 export async function resolveLocalRequestPath(
   targetPath: string,
   access: unknown,
@@ -322,6 +322,11 @@ export async function resolveLocalRequestPath(
     fileAccess.kind === 'chat-attachment'
   if (automaticLoad && isRefusedAutomaticLoadPath(resolve(targetPath))) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+  }
+  // Comments name these paths, so being inside a project is not enough.
+  if (fileAccess.kind === 'chat-attachment') {
+    refresh?.assertReadCurrent()
+    return kindRule(targetPath)
   }
   // The default textual root check refuses outside paths without contacting shares.
   const insideRoots = await resolveDesktopAuthorizedPath(targetPath, store, options).catch(

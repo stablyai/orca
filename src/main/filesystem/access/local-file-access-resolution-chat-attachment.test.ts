@@ -45,8 +45,8 @@ describe('chat-attachment access', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  const read = (target: string): Promise<string> =>
-    resolveLocalFileRequestPath(target, { kind: 'chat-attachment' }, NO_PROJECTS)
+  const read = (target: string, projects = NO_PROJECTS): Promise<string> =>
+    resolveLocalFileRequestPath(target, { kind: 'chat-attachment' }, projects)
 
   it('reads a stored file', async () => {
     const clip = path.join(folder, 'clip.mp4')
@@ -63,6 +63,20 @@ describe('chat-attachment access', () => {
     writeFileSync(lookalike, 'private')
     await expect(read(outside)).rejects.toThrow(DENIED)
     await expect(read(lookalike)).rejects.toThrow(DENIED)
+  })
+
+  it('refuses a lookalike in a registered project but reads a store inside one', async () => {
+    const lookalike = path.join(root, 'other', 'agent-session-attachments', UPLOAD, 'clip.mp4')
+    mkdirSync(path.dirname(lookalike), { recursive: true })
+    writeFileSync(lookalike, 'private')
+    const projects: Store = Object.assign(Object.create(NO_PROJECTS), {
+      getRepos: () => [
+        { id: 'repo', path: root, displayName: 'repo', badgeColor: '#000', addedAt: 0 }
+      ]
+    })
+    const clip = path.join(folder, 'clip.mp4')
+    await expect(read(clip, projects)).resolves.toBe(clip)
+    await expect(read(lookalike, projects)).rejects.toThrow(DENIED)
   })
 
   // Windows file symlinks need elevation, which test hosts usually lack.
