@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Command,
   CommandInput,
@@ -57,31 +58,37 @@ export function TaskPageJiraFavouriteFilters({
         }
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="toolbar"
-          className="max-w-44"
-          title={active?.name}
-          aria-label={
-            active
-              ? t('jira.favourites.activeLabel', 'Jira favourites: {{name}}', {
-                  name: active.name
-                })
-              : t('jira.favourites.label', 'Jira favourites')
-          }
-        >
-          <Star />
-          <span
-            className={cn(
-              'truncate @max-[48rem]/rail-page:hidden',
-              !active && '@max-[60rem]/rail-page:hidden'
-            )}
-          >
-            {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
-          </span>
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="outline"
+              size="toolbar"
+              className="max-w-44"
+              aria-label={
+                active
+                  ? t('jira.favourites.activeLabel', 'Jira favourites: {{name}}', {
+                      name: active.name
+                    })
+                  : t('jira.favourites.label', 'Jira favourites')
+              }
+            >
+              <Star className={active ? 'fill-current' : undefined} />
+              <span
+                className={cn(
+                  'truncate @max-[48rem]/rail-page:hidden',
+                  !active && '@max-[60rem]/rail-page:hidden'
+                )}
+              >
+                {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
+              </span>
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          {active ? active.name : t('jira.favourites.label', 'Jira favourites')}
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent
         aria-label={t('jira.favourites.label', 'Jira favourites')}
         align="start"

@@ -31,6 +31,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 type SavedFilterDraft = {
   mode: 'create' | 'edit'
@@ -131,12 +132,17 @@ export function TaskPageJiraSavedFilters({
   return (
     <>
       <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="toolbar" aria-label={savedFiltersLabel}>
-            <ListFilter />
-            <span className="@max-[60rem]/rail-page:hidden">{savedFiltersLabel}</span>
-          </Button>
-        </PopoverTrigger>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" size="toolbar" aria-label={savedFiltersLabel}>
+                <ListFilter />
+                <span className="@max-[60rem]/rail-page:hidden">{savedFiltersLabel}</span>
+              </Button>
+            </PopoverTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{savedFiltersLabel}</TooltipContent>
+        </Tooltip>
         <PopoverContent align="start" sideOffset={6} className="w-72">
           <div className="border-b border-border/50 px-3 py-2">
             <p className="text-xs font-medium">
