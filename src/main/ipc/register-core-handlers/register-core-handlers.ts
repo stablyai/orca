@@ -1,6 +1,6 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
-import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
@@ -33,6 +33,8 @@ import {
 } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
+import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
 import { registerSessionHandlers } from '../session'
@@ -46,6 +48,7 @@ import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports
 import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
 import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
+import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
 import { registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
@@ -78,22 +81,39 @@ import { registerLazySetupIpcHandlers } from './lazy-setup-ipc-handlers'
 
 let registration: Promise<void> | null = null
 
-export async function registerCoreHandlers(
-  store: Store,
-  runtime: OrcaRuntimeService,
-  stats: StatsCollector,
-  codexAccounts: CodexAccountService,
-  claudeAccounts: ClaudeAccountService,
-  rateLimits: RateLimitService,
-  automations?: Pick<AutomationService, 'externalProbePriority'>,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
-  agentAwakeService?: AgentAwakeService,
-  crashReports?: CrashReportStore,
-  keybindings?: KeybindingService,
-  lifecycleOptions: CoreHandlerLifecycleOptions = {},
-  pluginService?: PluginService,
+type CoreHandlerServices = {
+  store: Store
+  runtime: OrcaRuntimeService
+  stats: StatsCollector
+  codexAccounts: CodexAccountService
+  claudeAccounts: ClaudeAccountService
+  rateLimits: RateLimitService
+  automations?: Pick<AutomationService, 'externalProbePriority'>
+  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
+  agentAwakeService?: AgentAwakeService
+  crashReports?: CrashReportStore
+  keybindings?: KeybindingService
+  lifecycleOptions?: CoreHandlerLifecycleOptions
+  pluginService?: PluginService
   marketplaceServices?: PluginMarketplaceHandlerServicesSource
-): Promise<void> {
+}
+
+export async function registerCoreHandlers({
+  store,
+  runtime,
+  stats,
+  codexAccounts,
+  claudeAccounts,
+  rateLimits,
+  automations,
+  commitMessageAgentEnv,
+  agentAwakeService,
+  crashReports,
+  keybindings,
+  lifecycleOptions = {},
+  pluginService,
+  marketplaceServices
+}: CoreHandlerServices): Promise<void> {
   const { rendererCheckpoint } = lifecycleOptions
   if (!rendererCheckpoint) {
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
@@ -109,7 +129,11 @@ export async function registerCoreHandlers(
         // Settle both first: a failed dismissal close must not cut the cookie save short.
         const [dismissals] = await Promise.allSettled([
           closeNotificationDismissalsBeforeRelaunch(runtime),
-          flushStartedBrowserSessionCookiesBeforeExit()
+          flushStartedBrowserSessionCookiesBeforeExit(),
+          settleWithinMs(
+            lifecycleOptions.getPluginService?.()?.closeConnections() ?? Promise.resolve(),
+            WILL_QUIT_TEARDOWN_DEADLINE_MS
+          )
         ])
         if (dismissals.status === 'rejected') {
           throw dismissals.reason
@@ -174,7 +198,19 @@ export async function registerCoreHandlers(
         onPluginsInitialized: lifecycleOptions.onPluginsInitialized
       })
     }
-    registerTelemetryHandlers(store)
+    registerTelemetryHandlers(store, {
+      registrar: ipcMain,
+      isTrustedRenderer: isTrustedBrowserRenderer,
+      isSenderWindowVisible: (sender) => {
+        const win = BrowserWindow.fromWebContents(sender)
+        return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized())
+      },
+      loadHasInstalledBrowserExtensions: async () => {
+        const { getBrowserExtensionInstallStore } =
+          await import('../../browser/extensions/installation/browser-extension-install-store')
+        return () => getBrowserExtensionInstallStore().list().length > 0
+      }
+    })
     const orcaAccount = lifecycleOptions.orcaAccount
     if (!orcaAccount) {
       throw new Error('Orca account service must be initialized before core handlers')

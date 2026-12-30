@@ -4,6 +4,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
+  draftScopeOfReplyTarget,
   nativeChatDraftScopeTabId,
   pendingCreationId,
   promptDraftSessionIdOfDraftScope,
@@ -29,6 +30,7 @@ export function countWorkspaceChatDrafts(keys: WorkspaceChatDraftKeys): number {
     if (
       isNativeChatEditDraft(scope) ||
       promptDraftSessionIdOfDraftScope(scope) !== null ||
+      draftScopeOfReplyTarget(scope) !== null ||
       (!draft.text.trim() && draft.images.length === 0)
     ) {
       continue

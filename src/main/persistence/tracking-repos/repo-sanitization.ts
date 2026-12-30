@@ -1,5 +1,5 @@
 import type { RepoProjectHostSetupMethod } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { FORK_SYNC_MODES, type Repo } from '../../../shared/repository/repo-types'
 import {
   dropUnless,
   REPO_UPDATE_CHECKS,
@@ -56,7 +56,7 @@ export function sanitizeRepoProjectHostSetupMethod(
 }
 
 export function sanitizeForkSyncMode(value: unknown): Repo['forkSyncMode'] | undefined {
-  return value === 'ask' || value === 'safe-auto' || value === 'off' ? value : undefined
+  return FORK_SYNC_MODES.find((mode) => mode === value)
 }
 
 export const STORED_REPO_UPDATE_CHECKS = {
