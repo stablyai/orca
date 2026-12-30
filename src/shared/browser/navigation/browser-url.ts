@@ -253,10 +253,25 @@ function hasDottedHostQueryBeforeSpace(input: string, firstSpace: number): boole
   )
 }
 
+function hasDottedHostPathWithSpacedFolder(input: string, firstSpace: number): boolean {
+  const pathStart = input.indexOf('/')
+  if (
+    pathStart === -1 ||
+    pathStart >= firstSpace ||
+    !CJK_DOTTED_HOST_URL_PATTERN.test(input.slice(0, pathStart))
+  ) {
+    return false
+  }
+  const pathEnd = input.search(/[?#]/)
+  return /\/[^/]/.test(input.slice(firstSpace + 1, pathEnd === -1 ? input.length : pathEnd))
+}
+
 function looksLikeSearchQuery(input: string): boolean {
   const firstSpace = input.indexOf(' ')
   return (
-    (firstSpace !== -1 && !hasDottedHostQueryBeforeSpace(input, firstSpace)) ||
+    (firstSpace !== -1 &&
+      !hasDottedHostQueryBeforeSpace(input, firstSpace) &&
+      !hasDottedHostPathWithSpacedFolder(input, firstSpace)) ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
     NUMERIC_FRACTION_PATTERN.test(input) ||
     isTypedNumberPair(input) ||

@@ -32,6 +32,11 @@ describe('internal addresses with paths or query params', () => {
     ['github。com?q=1', 'https://github.com/?q=1'],
     // Why: a space inside a query value sent the whole address to the search engine.
     ['github.com/search?q=react hooks', 'https://github.com/search?q=react%20hooks'],
+    // Why: a space in a folder name sent the whole private path to the search engine.
+    [
+      'github.com/acme/docs/blob/main/Release Notes/v2.md',
+      'https://github.com/acme/docs/blob/main/Release%20Notes/v2.md'
+    ],
     ['你好。thanks', 'https://www.google.com/search?q=%E4%BD%A0%E5%A5%BD%E3%80%82thanks'],
     ['report.pdf?token=x', 'https://report.pdf/?token=x'],
     ['wiki.acme', 'https://wiki.acme/'],
