@@ -56,38 +56,38 @@ function ResetTime({
 
 const AccountDisplay = createContext<UsagePercentageDisplay>('used')
 
-/** Keeps the account in use in view while readings above it arrive, until the person scrolls or uses a key. */
-function followCurrentAccount(list: HTMLDivElement | null): (() => void) | undefined {
+/** Until the person scrolls, readings that arrive leave the keyboard's row in view, or else the account in use. */
+function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
   const rows = list?.firstElementChild
   if (!list || !rows) {
     return undefined
   }
-  let placedAt = list.scrollTop
   const resized = new ResizeObserver(() => {
-    const row = list.querySelector<HTMLElement>('[data-current=true]')
+    const row =
+      list.querySelector<HTMLElement>('[role=menuitem]:focus-visible') ??
+      list.querySelector<HTMLElement>('[data-current=true]')
     if (row) {
       const below = row.offsetTop + row.offsetHeight - list.clientHeight
       list.scrollTop = Math.min(row.offsetTop, Math.max(list.scrollTop, below))
     }
-    placedAt = list.scrollTop
   })
-  const stop = (): void => resized.disconnect()
-  // A scroll that ends anywhere else came from the person.
-  const onScroll = (): void => {
-    if (Math.abs(list.scrollTop - placedAt) > 1) {
-      stop()
+  // A press on a row picks it; only one on the list itself, its scrollbar, scrolls.
+  const onUserScroll = (event: Event): void => {
+    if (event.type !== 'pointerdown' || event.target === list) {
+      resized.disconnect()
     }
   }
-  // The first arrow key after a mouse opening goes to the menu, not to a row.
-  const menu = list.closest('[role=menu]')
+  const userScrolls = ['wheel', 'touchmove', 'pointerdown'] as const
   resized.observe(list)
   resized.observe(rows)
-  list.addEventListener('scroll', onScroll, { passive: true })
-  menu?.addEventListener('keydown', stop)
+  for (const type of userScrolls) {
+    list.addEventListener(type, onUserScroll, { passive: true })
+  }
   return () => {
-    stop()
-    list.removeEventListener('scroll', onScroll)
-    menu?.removeEventListener('keydown', stop)
+    resized.disconnect()
+    for (const type of userScrolls) {
+      list.removeEventListener(type, onUserScroll)
+    }
   }
 }
 
@@ -117,7 +117,7 @@ export function AccountUsageList({
       <AccountExpiry value={expiry}>
         <AccountListTime value={listTime}>
           <div
-            ref={followCurrentAccount}
+            ref={keepRowInView}
             className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
           >
             <div>{children}</div>
