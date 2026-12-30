@@ -32,6 +32,13 @@ import { isRecord } from '#shared/validation/record'
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
 
+// Start the deadline at exit and share it with close, even when close has to retry.
+function createReaderDrain(readerDone: Promise<void>): () => Promise<void | false> {
+  let drain: Promise<void | false> | undefined
+  return () =>
+    (drain ??= withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false))
+}
+
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
   pathToClaudeCodeExecutable: string
@@ -138,7 +145,6 @@ export async function openClaudeStreamJsonConnection(
   let terminalError: Error | null = null
   let faultReported = false
   let exitState: 'open' | 'draining' | 'reported' | 'timed-out' = 'open'
-  let readerDrain: Promise<void | false> | undefined
   let closePromise: Promise<boolean> | null = null
   let readingBarrier: PromiseWithResolvers<void> | null = null
   const pauseReading = (): void => {
@@ -263,13 +269,7 @@ export async function openClaudeStreamJsonConnection(
     }
   })()
 
-  // Exit and close share one deadline, even if the SDK never finishes reading.
-  const drainReader = (): Promise<void | false> =>
-    (readerDrain ??= withTimeout<void | false>(
-      readerDone,
-      CLAUDE_READER_DRAIN_AFTER_EXIT_MS,
-      false
-    ))
+  const drainReader = createReaderDrain(readerDone)
 
   managed.onExit(() => handleUnexpectedEnd())
   child.on('error', (error) => {
