@@ -109,6 +109,8 @@ export const BotResultPlacesAsk = lazyZodSchema(() =>
 export const BotTeamsBot = lazyZodSchema(() => z.object({ botId: Id }))
 export const BotTeamsCompany = lazyZodSchema(() => z.object({ botId: Id, companyId: TeamsId }))
 export const BotTeamsPeople = lazyZodSchema(() => BotTeamsCompany.extend({ query: Query }))
+/** `botId`: the bot whose Discord setup is looked at; an older host ignores it. */
+export const BotDiscordState = lazyZodSchema(() => z.object({ botId: Id.optional() }))
 export const BotDiscordGuild = lazyZodSchema(() => z.object({ guildId: DiscordSnowflake }))
 export const BotDiscordUnlink = lazyZodSchema(() => z.object({ userId: DiscordSnowflake }))
 export const BotDiscordPeople = lazyZodSchema(() =>

@@ -185,8 +185,8 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
 export function botDiscordCalls(hostId: ExecutionHostId) {
   return {
     /** A server too old to have Discord reads as needing an update, not a plain failure. */
-    state: () =>
-      callRuntimeRpc(botHostTarget(hostId), 'bots.discord.state').catch(
+    state: (args: { botId?: string } = {}) =>
+      callRuntimeRpc(botHostTarget(hostId), 'bots.discord.state', args).catch(
         (error: unknown): BotSlackResult<ConnectorDiscordState> => ({
           ok: false,
           error: isMethodMissing(error, HOSTS_BEFORE.v1_4_299)

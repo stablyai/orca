@@ -24,11 +24,15 @@ export function discordCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
   const discordGuild = (guildId: string): string =>
     `${CONNECTOR_PATHS.discord}/guilds/${encodeURIComponent(guildId)}`
   return {
-    discordState: async () =>
+    /** The account's state; naming a bot lets the cloud bring it here from a computer long gone. */
+    discordState: async (botId?: string) =>
       discordCloudAnswer(
-        await cloud.call(`${CONNECTOR_PATHS.discord}/state`, undefined, ConnectorDiscordState, {
-          method: 'GET'
-        })
+        await cloud.call(
+          `${CONNECTOR_PATHS.discord}/state${botId ? `?bot=${encodeURIComponent(botId)}` : ''}`,
+          undefined,
+          ConnectorDiscordState,
+          { method: 'GET' }
+        )
       ),
     startDiscordInstall: async () =>
       discordCloudAnswer(

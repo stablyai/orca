@@ -7,7 +7,12 @@ import { imessageState } from '@/lib/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { readBotDiscord, useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
+import {
+  readBotDiscord,
+  useBotDiscord,
+  useNameDiscordBot,
+  type BotDiscordView
+} from '@/lib/bot-discord-state'
 import { readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { readBotLark, useBotLark, type BotLarkView } from '@/lib/bot-lark-state'
 import { readBotLinear, useBotLinear } from '@/lib/bot-linear-state'
@@ -92,6 +97,7 @@ export function useBotConnectorInventory(
   const hostId = bot?.hostId ?? ownBotHost().hostId
   const linear = useBotLinear(hostId, shown)
   const discord = useBotDiscord(hostId, shown)
+  useNameDiscordBot(bot)
   // Asked only for a bot that has a company, so nothing asks for the others.
   const teams = useBotTeams(bot && botTeamsCompanies(bot).length > 0 ? bot : null)
   const supported = useIMessageSupported(hostId)

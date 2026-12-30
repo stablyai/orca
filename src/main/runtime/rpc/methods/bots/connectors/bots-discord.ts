@@ -1,10 +1,12 @@
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import {
   BotDiscordDefaultBot,
   BotDiscordGuild,
   BotDiscordPeople,
+  BotDiscordState,
   BotDiscordUnlink
 } from '#shared/rpc-contract/bots-connector-setup-params'
 import { defineMethod } from '../../../core'
@@ -19,10 +21,13 @@ export const BOT_DISCORD_METHODS = [
     share: SHARE_SCOPED,
     // Gated on bots.chat-app-people.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
-    params: null,
-    handler: async (_params, context): Promise<RpcResultByMethod['bots.discord.state']> =>
+    params: BotDiscordState,
+    // A teammate only looks: never moves the owner's bot.
+    handler: async ({ botId }, context): Promise<RpcResultByMethod['bots.discord.state']> =>
       viewedAnswer(
-        await withHostCloudClient(context, (client) => client.discordState()),
+        await withHostCloudClient(context, (client) =>
+          client.discordState(botShareScopeOf(context) === null ? botId : undefined)
+        ),
         botShareScopedView(context)?.['bots.discord.state']
       )
   }),

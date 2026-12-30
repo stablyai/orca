@@ -291,12 +291,13 @@ it('sends a teammate only the Linear workspaces and Discord servers the agent is
       guild(otherGuild, 'mara-private-server', [shownId])
     ]
   }
+  const asked: string[] = []
   vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(
     fake({
-      call: async (path: string) => ({
-        ok: true,
-        value: path.includes('linear') ? linear : discord
-      }),
+      call: async (path: string) => {
+        asked.push(path)
+        return { ok: true, value: path.includes('linear') ? linear : discord }
+      },
       signedInAccount: () => 'owner'
     })
   )
@@ -316,6 +317,12 @@ it('sends a teammate only the Linear workspaces and Discord servers the agent is
       guilds: [guild(inGuild, 'Tides', [shownId])]
     }
   })
+  // Naming the agent may move it to this computer, so only its owner's look does.
+  asked.length = 0
+  await call(TEAMMATE, 'bots.discord.state', { botId: AGENT.id })
+  await call(undefined, 'bots.discord.state', { botId: AGENT.id })
+  await call(undefined, 'bots.discord.state', null)
+  expect(asked.map((path) => path.split('?')[1])).toEqual([undefined, `bot=${AGENT.id}`, undefined])
   hasBots({ ...AGENT, linear: null, linearWorkspaces: [], discordServers: [] })
   for (const method of ['bots.linear.state', 'bots.discord.state']) {
     expect
