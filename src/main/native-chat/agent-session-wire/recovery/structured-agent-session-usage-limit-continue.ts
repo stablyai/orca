@@ -8,6 +8,7 @@ import type {
   UsageLimitSweepDeps
 } from './structured-agent-session-host-background'
 import {
+  limitStopsWholeAccount,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -94,10 +95,17 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
-      // Moving off a spent account ignores the same child work as the retirement check does.
-      available: (id) =>
-        !this.disposed &&
-        !deps.agentBusy?.(id, this.switchingOn() ? 'blocks-limit-switch' : 'non-agent')
+      // A subagent goes only with a spent account; a command goes only with switching on.
+      available: (id, cut) => {
+        const filter = limitStopsWholeAccount(cut)
+          ? this.switchingOn()
+            ? 'blocks-limit-switch'
+            : 'non-agent'
+          : this.switchingOn()
+            ? 'non-command'
+            : undefined
+        return !this.disposed && !deps.agentBusy?.(id, filter)
+      }
     })
     this.schedule = new UsageLimitSweepSchedule({
       store: deps.host.store,
