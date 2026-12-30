@@ -163,7 +163,7 @@ export function botErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === 'bot_emoji_name') {
     return translate(
       'bots.errors.emojiName',
-      'Name it with up to 32 lowercase letters, digits, _ or -.'
+      'Name it with up to 32 lowercase letters, digits, _ or -, starting with a letter or digit.'
     )
   }
   if (error instanceof Error && error.message === 'bot_emoji_standard_name') {

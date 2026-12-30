@@ -5,6 +5,7 @@ import type { Bot } from '#shared/bot-types'
 import {
   BOT_CUSTOM_EMOJI_MAX_BYTES,
   BOT_CUSTOM_EMOJI_MAX_COUNT,
+  BotCustomEmojiVersionSchema,
   botCustomEmojiImageType
 } from '#shared/bots/emoji/bot-custom-emoji'
 import type { BotEdit } from '../core/bot-controller-store'
@@ -36,6 +37,12 @@ export class BotCustomEmojiFiles {
     return this.queue(async () => {
       if (!botCustomEmojiImageType(image)) {
         throw new Error('bot_emoji_invalid')
+      }
+      // Loaded here: a static import puts the names in small workers' bundles, over their size budget.
+      const { getGitHubEmojiNames } = await import('#shared/markdown/chat-emoji-shortcodes')
+      // Chat draws these names as the standard emoji, so a picture there would mean two things.
+      if (getGitHubEmojiNames().has(name)) {
+        throw new Error('bot_emoji_standard_name')
       }
       const bot = this.deps.bot(botId)
       const version = versionOf(image)
@@ -82,12 +89,21 @@ export class BotCustomEmojiFiles {
   }
 
   private async save(before: Bot, customEmoji: NonNullable<Bot['customEmoji']>): Promise<Bot> {
+    const { filesystem } = this.deps
     const saved = await this.deps.update(before.id, { customEmoji })
-    const home = botHomeFolder(before, this.deps.botsRoot())
-    for (const { version } of before.customEmoji ?? []) {
-      if (!customEmoji.some((entry) => entry.version === version)) {
-        await this.deps.filesystem.removeTree(join(home, EMOJI_FOLDER, version))
+    const folder = join(botHomeFolder(before, this.deps.botsRoot()), EMOJI_FOLDER)
+    // Best effort: a picture left behind is never read, and the next save tries it again.
+    try {
+      for (const file of await filesystem.listNames(folder)) {
+        if (
+          BotCustomEmojiVersionSchema.safeParse(file).success &&
+          !customEmoji.some((entry) => entry.version === file)
+        ) {
+          await filesystem.removeTree(join(folder, file))
+        }
       }
+    } catch (error) {
+      console.warn('[bots] could not remove an unused emoji picture', error)
     }
     return saved
   }

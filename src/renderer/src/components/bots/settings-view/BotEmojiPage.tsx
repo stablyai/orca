@@ -90,7 +90,11 @@ export function BotEmojiPage({ bot }: { bot: Bot }): React.JSX.Element {
                 event.target.value = ''
                 if (file) {
                   const typed = name.trim().replace(/^:|:$/g, '').toLowerCase()
-                  save(addBotEmoji(bot, typed || nameFromFile(file), file).then(() => setName('')))
+                  save(
+                    addBotEmoji(bot, typed || nameFromFile(file), file).then(() =>
+                      setName((now) => (now === name ? '' : now))
+                    )
+                  )
                 }
               }}
             />

@@ -1,8 +1,8 @@
 import {
+  BOT_CUSTOM_EMOJI_MAX_BYTES,
   botCustomEmojiImageType,
   BotCustomEmojiNameSchema
 } from '#shared/bots/emoji/bot-custom-emoji'
-import { getGitHubEmojiNames } from '#shared/markdown/chat-emoji-shortcodes'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
@@ -12,11 +12,10 @@ export async function addBotEmoji(bot: BotRef, name: string, file: Blob): Promis
   if (!BotCustomEmojiNameSchema.safeParse(name).success) {
     throw new Error('bot_emoji_name')
   }
-  // Chat draws these names as the standard emoji, so a picture there would mean two things.
-  if (getGitHubEmojiNames().has(name)) {
-    throw new Error('bot_emoji_standard_name')
-  }
-  if (!botCustomEmojiImageType(new Uint8Array(await file.arrayBuffer()))) {
+  if (
+    file.size > BOT_CUSTOM_EMOJI_MAX_BYTES ||
+    !botCustomEmojiImageType(new Uint8Array(await file.arrayBuffer()))
+  ) {
     throw new Error('bot_emoji_invalid')
   }
   const image = await blobToBase64(file)

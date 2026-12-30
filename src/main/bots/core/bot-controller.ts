@@ -40,7 +40,8 @@ import {
   type BotSpecialty,
   botHomeFolder,
   readBotRoster,
-  writeBotHome
+  writeBotHome,
+  writeBotInstructions
 } from '../workspaces/bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from '../connectors/bot-slack-icon-store'
 import { BotCustomEmojiFiles } from '../emoji/bot-custom-emoji-files'
@@ -291,6 +292,12 @@ export class BotController {
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
         this.specialties.delete(bot.id)
+      } else if (updates.customEmoji && home.ownership !== 'unreadable') {
+        await writeBotInstructions(
+          this.deps.filesystem,
+          botHomeFolder(next, this.deps.botsRoot()),
+          next
+        )
       }
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })

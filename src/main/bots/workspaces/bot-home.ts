@@ -297,6 +297,18 @@ export async function writeBotHome(
   }
 }
 
+/** AGENTS.md alone, for an edit that must leave a bot.json it could not read as it is; a home that is gone stays gone. */
+export async function writeBotInstructions(
+  fs: BotHomeFilesystem,
+  folder: string,
+  bot: Bot
+): Promise<void> {
+  const file = generatedBotHomeFiles(bot).find(({ path }) => path === 'AGENTS.md')
+  if (file && !(await fs.fileMissing(folder))) {
+    await fs.writeText(join(folder, file.path), file.text)
+  }
+}
+
 /** Refuses an edit of a saved bot whose home is gone: remaking it would leave an empty bot in its place. */
 export async function assertBotHomePresent(
   folder: string,

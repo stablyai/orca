@@ -32294,7 +32294,7 @@
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
       "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
-      "emojiName": "Name it with up to 32 lowercase letters, digits, _ or -.",
+      "emojiName": "Name it with up to 32 lowercase letters, digits, _ or -, starting with a letter or digit.",
       "emojiStandardName": "A standard emoji already has that name. Pick another one.",
       "emojiInvalid": "That picture could not be used. Pick a PNG, GIF, JPEG or WebP of at most {{side}} × {{side}} pixels and {{size}} KB.",
       "emojiFull": "This bot has {{count}} emoji. Remove one first."
