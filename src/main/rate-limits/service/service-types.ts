@@ -24,6 +24,8 @@ export type InactiveCodexHome =
 
 export type InactiveCodexAccountInfo = {
   id: string
+  /** True when the managed account is recorded as signed out and needs re-authentication. */
+  signedOut?: boolean
   /** Absent when the saved account cannot name its runtime slot, e.g. a WSL account without a distro. */
   readingAccount?: UsageReadingAccount
   /** May be async: a WSL home is checked before a preview reads it. */

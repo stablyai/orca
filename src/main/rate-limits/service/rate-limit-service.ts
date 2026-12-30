@@ -268,6 +268,17 @@ export class RateLimitService {
     this.parts.inactiveCodex.setAccountsResolver(() => resolver(this.parts.codex.target))
   }
 
+  setCodexAccountCooldownsResolver(
+    resolver: () => Readonly<Record<string, number>> | undefined,
+    onAccountResetRefreshed?: (accountId: string, reading: ProviderRateLimits) => void
+  ): void {
+    this.parts.inactiveCodexReset.setCooldownsResolver(resolver, onAccountResetRefreshed)
+  }
+
+  syncInactiveCodexResetSchedule(): void {
+    this.parts.inactiveCodexReset.sync()
+  }
+
   private readonly switchReadAt = { claude: 0, codex: 0 }
 
   readOtherAccounts(provider: 'claude' | 'codex', only: ReadonlySet<string>) {

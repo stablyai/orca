@@ -12,6 +12,7 @@ import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import { FailureBackoff } from './failure-backoff'
 import { FetchCycles } from './fetch-cycles'
 import { InactiveClaudeUsage } from './inactive-claude-usage'
+import { InactiveCodexResetScheduler } from './inactive-codex-reset-poll'
 import { InactiveCodexUsage } from './inactive-codex-usage'
 import { LiveClaudeUsage } from './live-claude-usage'
 import { ProviderEnablement } from './provider-enablement'
@@ -153,6 +154,17 @@ export function createRateLimitServiceParts(host: {
     isSharedLaneFetching: () => queue.isFetching
   })
   const inactiveCodex = new InactiveCodexUsage(shared)
+  const inactiveCodexReset = new InactiveCodexResetScheduler({
+    gate,
+    inactiveCodex,
+    isStopped
+  })
+  inactiveCodex.setHooks({
+    onChanged: () => inactiveCodexReset.sync(),
+    onEvicted: (accountId) => inactiveCodexReset.evictAccount(accountId),
+    onPruned: (currentIds) => inactiveCodexReset.pruneAccounts(currentIds),
+    onAccountProbed: (accountId, at) => inactiveCodexReset.noteAccountProbed(accountId, at)
+  })
   const plan = new UsageRefreshPlan({ ...shared, antigravity, queue })
   const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, queue, plan })
   setStoppedWslUsageReread((distro) => polling.rereadAfterWslStart(distro))
@@ -162,7 +174,7 @@ export function createRateLimitServiceParts(host: {
     isStopped,
     runWithFetchAbortSignal: (cycle) => cycles.run(cycle)
   })
-  const accountDeps = { ...shared, inactiveClaude, inactiveCodex, queue, plan }
+  const accountDeps = { ...shared, inactiveClaude, inactiveCodex, inactiveCodexReset, queue, plan }
   const accountRequests = new AccountUsageRequests(accountDeps)
   const selectedAccounts = new SelectedAccountRefresh(accountDeps)
 
@@ -183,11 +195,19 @@ export function createRateLimitServiceParts(host: {
     queue,
     inactiveClaude,
     inactiveCodex,
+    inactiveCodexReset,
     polling,
     lifecycle,
     cursorSignIn,
     accountRequests,
-    enablement: new ProviderEnablement({ ...shared, antigravity, queue, plan, polling }),
+    enablement: new ProviderEnablement({
+      ...shared,
+      antigravity,
+      queue,
+      plan,
+      polling,
+      inactiveCodexReset
+    }),
     selectedAccounts,
     codexReset: new CodexResetCreditUse(accountDeps),
     liveClaude: new LiveClaudeUsage({ ...shared, inactiveClaude }),

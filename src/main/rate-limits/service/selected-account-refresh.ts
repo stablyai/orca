@@ -20,6 +20,7 @@ import type { CredentialChangeWatcher } from './credential-change-fingerprint'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { FailureBackoff } from './failure-backoff'
 import type { InactiveClaudeUsage } from './inactive-claude-usage'
+import type { InactiveCodexResetScheduler } from './inactive-codex-reset-poll'
 import type { InactiveCodexUsage } from './inactive-codex-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { InactiveClaudeCoordinatorState } from './service-inactive-claude-coordination'
@@ -54,6 +55,7 @@ export class SelectedAccountRefresh {
       muse: MuseUsageAccount
       inactiveClaude: InactiveClaudeUsage
       inactiveCodex: InactiveCodexUsage
+      inactiveCodexReset: InactiveCodexResetScheduler
       coord: InactiveClaudeCoordinatorState
       queue: SharedFetchQueue
       isStopped: () => boolean
@@ -239,6 +241,9 @@ export class SelectedAccountRefresh {
     const prev = readings.current[p]
     if (outId && prev && sameTarget && isWorthKeeping(prev, p, outId)) {
       ;(p === 'claude' ? inactiveClaude.cache : inactiveCodex.cache).set(outId, prev)
+      if (p === 'codex') {
+        this.deps.inactiveCodexReset.sync()
+      }
     }
     backoff.streaks[p] = 0
     this.deps[p].forgetObservations()

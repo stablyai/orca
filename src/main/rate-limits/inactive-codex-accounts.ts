@@ -40,6 +40,9 @@ export function resolveInactiveCodexAccounts(
     .filter((account) => account.id !== shownId)
     .map((account) => ({
       id: account.id,
+      ...(account.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt
+        ? { signedOut: true }
+        : {}),
       ...(account.managedHomeRuntime === 'wsl'
         ? account.wslDistro
           ? {

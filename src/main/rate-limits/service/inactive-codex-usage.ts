@@ -15,6 +15,20 @@ import {
 } from './service-types'
 import type { UsageReadingHistory } from './usage-reading-history'
 
+type ActiveResetProbe = {
+  accountId: string
+  generation: number
+  controller: AbortController
+  done: Promise<{ probed: boolean; backendUsageOnly: boolean }>
+}
+
+type InactiveCodexUsageHooks = {
+  onChanged?: () => void
+  onEvicted?: (accountId: string) => void
+  onPruned?: (currentIds: ReadonlySet<string>) => void
+  onAccountProbed?: (accountId: string, at: number) => void
+}
+
 /** Usage of the saved Codex accounts other than the one the poll reads. */
 export class InactiveCodexUsage {
   readonly cache = new Map<string, ProviderRateLimits>()
@@ -25,6 +39,8 @@ export class InactiveCodexUsage {
   /** When a switch's read last got a 429, per account: it often names no wait time. */
   private readonly refusedAt = new Map<string, number>()
   private inFlight: { generation: number; plain: boolean; done: Promise<void> } | null = null
+  private activeResetProbe: ActiveResetProbe | null = null
+  private hooks: InactiveCodexUsageHooks = {}
 
   constructor(
     private readonly deps: {
@@ -37,6 +53,26 @@ export class InactiveCodexUsage {
     }
   ) {}
 
+  setHooks(hooks: InactiveCodexUsageHooks): void {
+    this.hooks = hooks
+  }
+
+  isBusy(): boolean {
+    return this.inFlight !== null || this.activeResetProbe !== null
+  }
+
+  hasAccountsResolver(): boolean {
+    return this.accountsResolver !== null
+  }
+
+  getAccounts(): InactiveCodexAccountInfo[] {
+    return this.accountsResolver?.() ?? []
+  }
+
+  getRefusedAt(): ReadonlyMap<string, number> {
+    return this.refusedAt
+  }
+
   setAccountsResolver(resolver: () => InactiveCodexAccountInfo[]): void {
     this.accountsResolver = resolver
     this.discardRunningReads()
@@ -44,7 +80,9 @@ export class InactiveCodexUsage {
 
   discardRunningReads(): void {
     this.generation += 1
+    this.activeResetProbe?.controller.abort()
     this.prune()
+    this.hooks.onChanged?.()
   }
 
   /** `only` is a switch's plain read of those accounts; without it the menu reads them all. */
@@ -103,9 +141,25 @@ export class InactiveCodexUsage {
     let staggerNextProbe = false
     const concurrentReads: Promise<unknown>[] = []
     try {
+      // Join an in-flight targeted reset probe so we never spawn two app-servers or double-probe that account.
+      const coalescedIds = new Set<string>()
+      const joinedReset = this.activeResetProbe
+      if (joinedReset) {
+        const joined = await joinedReset.done
+        if (isCancelled()) {
+          return
+        }
+        if (joined.probed && joinedReset.generation === fetchGeneration) {
+          coalescedIds.add(joinedReset.accountId)
+          staggerNextProbe = !joined.backendUsageOnly
+        }
+      }
       for (const account of accounts) {
         if (isCancelled()) {
           break
+        }
+        if (coalescedIds.has(account.id)) {
+          continue
         }
         if (staggerNextProbe) {
           await delayUnlessAborted(INACTIVE_CODEX_PROBE_STAGGER_MS, signal)
@@ -132,7 +186,7 @@ export class InactiveCodexUsage {
           continue
         }
         staggerNextProbe = !home.backendUsageOnly
-        if ((await read) === 'rate-limited' && plain) {
+        if ((await read).rateLimited && plain) {
           this.refusedAt.set(account.id, Date.now())
           break
         }
@@ -142,21 +196,86 @@ export class InactiveCodexUsage {
       this.inFlight = null
       done.resolve()
       cycles.finish(controller)
+      this.hooks.onChanged?.()
     }
     if (!isCancelled() && !plain) {
       this.lastFetchAt = Date.now()
     }
   }
 
+  /** Targeted single-account refresh triggered after an inactive Codex usage window resets. */
+  async refreshAccountForReset(
+    account: InactiveCodexAccountInfo,
+    onProbeStarted: () => void
+  ): Promise<ProviderRateLimits | null> {
+    const { gate, isStopped, cycles } = this.deps
+    if (!gate.isEnabled('codex') || isStopped() || this.isBusy() || !this.isCurrent(account.id)) {
+      return null
+    }
+    const fetchGeneration = this.generation
+    const controller = cycles.begin()
+    const signal = gate.fetchSignal('codex', controller.signal)
+    const isCancelled = (): boolean =>
+      signal.aborted ||
+      isStopped() ||
+      !gate.isEnabled('codex') ||
+      fetchGeneration !== this.generation
+    const done = Promise.withResolvers<{ probed: boolean; backendUsageOnly: boolean }>()
+    const probe: ActiveResetProbe = {
+      accountId: account.id,
+      generation: fetchGeneration,
+      controller,
+      done: done.promise
+    }
+    this.activeResetProbe = probe
+    let probed = false
+    let backendUsageOnly = false
+    try {
+      const home = await account.resolveHome()
+      if (isCancelled() || home.kind === 'skip' || !this.isCurrent(account.id)) {
+        return null
+      }
+      probed = true
+      backendUsageOnly = home.backendUsageOnly === true
+      onProbeStarted()
+      const outcome = await this.readAccount(account, home, isCancelled, signal, false)
+      if (outcome.rateLimited) {
+        this.refusedAt.set(account.id, Date.now())
+      }
+      return outcome.applied
+    } finally {
+      if (this.activeResetProbe === probe) {
+        this.activeResetProbe = null
+      }
+      done.resolve({ probed: probed && !controller.signal.aborted, backendUsageOnly })
+      cycles.finish(controller)
+    }
+  }
+
   evict(accountId: string): void {
     // Clear one account without invalidating sibling fetches/results.
+    if (this.activeResetProbe?.accountId === accountId) {
+      this.activeResetProbe.controller.abort()
+    }
     this.cache.delete(accountId)
     this.fetching.delete(accountId)
+    this.refusedAt.delete(accountId)
+    this.hooks.onEvicted?.(accountId)
     this.deps.push()
   }
 
   prune(): void {
-    pruneInactiveUsage(this.accountsResolver?.(), this.cache, this.fetching)
+    const accounts = this.accountsResolver?.()
+    pruneInactiveUsage(accounts, this.cache, this.fetching)
+    if (accounts !== undefined) {
+      const currentIds = new Set(accounts.map((account) => account.id))
+      for (const accountId of this.refusedAt.keys()) {
+        if (!currentIds.has(accountId)) {
+          this.refusedAt.delete(accountId)
+        }
+      }
+      this.hooks.onPruned?.(currentIds)
+    }
   }
 
   private isCurrent(accountId: string): boolean {
@@ -188,19 +307,20 @@ export class InactiveCodexUsage {
     isCancelled: () => boolean,
     signal: AbortSignal,
     plain: boolean
-  ): Promise<'rate-limited' | void> {
+  ): Promise<{ rateLimited: boolean; applied: ProviderRateLimits | null }> {
     const { push, history } = this.deps
     this.fetching.add(account.id)
     push()
     try {
       // Read the managed home directly; do not materialize credentials in the shared runtime.
       const fresh = await this.fetchForHome(account, home, signal, plain)
+      this.hooks.onAccountProbed?.(account.id, Date.now())
       if (!fresh || isCancelled()) {
-        return
+        return { rateLimited: false, applied: null }
       }
       if (!this.isCurrent(account.id)) {
         this.cache.delete(account.id)
-        return
+        return { rateLimited: false, applied: null }
       }
       const cached = this.cache.get(account.id) ?? null
       const applied = applyStalePolicy(fresh, cached)
@@ -209,11 +329,14 @@ export class InactiveCodexUsage {
       }
       this.cache.set(account.id, applied)
       history.record(applied, account.id)
-      if (fresh.usageMetadata?.failureKind === 'rate-limited') {
-        return 'rate-limited'
+      return {
+        rateLimited: fresh.usageMetadata?.failureKind === 'rate-limited',
+        applied
       }
     } catch {
+      this.hooks.onAccountProbed?.(account.id, Date.now())
       // Isolate per-account failures so sibling previews continue.
+      return { rateLimited: false, applied: null }
     } finally {
       this.fetching.delete(account.id)
       push()
