@@ -6,8 +6,18 @@ import { PRIVATE_DIR_MODE } from '../../endpoint/publication/daemon-private-file
 
 const UNREADABLE_DIR_NAME = 'unreadable'
 
+/** A readable file stays in place too: a crash before the new files are there must not hide its rows. */
+async function setAside(from: string, to: string): Promise<void> {
+  try {
+    await fsPromises.copyFile(from, to)
+  } catch {
+    await fsPromises.rm(to, { force: true })
+    await renameFileWithWindowsRetryAsync(from, to)
+  }
+}
+
 /**
- * Moves the files a save starts over into a folder that goes with the tab's history, all or none.
+ * Puts the files a save starts over into a folder that goes with the tab's history, all or none.
  * The first set stays; later ones are overwritten. Returns how to put the files back.
  */
 export async function setUnreadableTerminalHistoryAside(
@@ -35,7 +45,7 @@ export async function setUnreadableTerminalHistoryAside(
   try {
     for (const name of names) {
       try {
-        await renameFileWithWindowsRetryAsync(join(sessionDir, name), join(asideDir, name))
+        await setAside(join(sessionDir, name), join(asideDir, name))
         moved.push(name)
       } catch (error) {
         if (!isFileMissing(error)) {
