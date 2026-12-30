@@ -1,7 +1,7 @@
 // The one door from main to the owner's window: nothing aimed at a teammate's own workspace in a
 // shared agent's Home reaches it. Every notifier method and desktop channel has a row here, and one
 // without a row is refused, so a new relay cannot reach the window unread.
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { isTeammatePty } from '../../terminal/records/pty-audience'
 import type {
   RendererReply,

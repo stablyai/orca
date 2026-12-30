@@ -1,8 +1,5 @@
-import type {
-  LinearCollectionMeta,
-  LinearIssueRelation
-} from '../../../../shared/linear/agent-result-types'
-import { LINEAR_RELATIONS_CAP } from '../../../../shared/linear/agent-access'
+import type { LinearCollectionMeta, LinearIssueRelation } from '#shared/linear/agent-result-types'
+import { LINEAR_RELATIONS_CAP } from '#shared/linear/agent-access'
 import type { ResolvedIssue } from './issue-context-resolution'
 import { getRequiredEntry, withLinearRead } from './issue-context-resolution'
 import { readConnectionPages } from './linear-connection-pages'

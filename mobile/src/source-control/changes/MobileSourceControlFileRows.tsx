@@ -190,6 +190,7 @@ export function ChangeFileRow({
             disabled={ioBusy}
             onPress={guard(() => void resolveConflict(item, resolution))}
             hitSlop={4}
+            accessibilityRole="button"
             accessibilityLabel={t(
               'sourceControl.conflictActions.resolveFile',
               '{{action}}: {{path}}',
@@ -221,6 +222,7 @@ export function ChangeFileRow({
         disabled={ioBusy}
         onPress={guard(item.canUnstage ? unstage : stage)}
         hitSlop={8}
+        accessibilityRole="button"
         accessibilityLabel={
           item.canUnstage
             ? t('sourceControl.fileRows.unstageFile', 'Unstage {{path}}', { path: item.path })
