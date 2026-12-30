@@ -92,7 +92,8 @@ class World {
       bot: () => undefined,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sending reads and deletes rows only.
       journal: async () => this.waiting.journal as never,
-      tellOwner: (notice) => this.told.push(notice)
+      tellOwner: (notice) => this.told.push(notice),
+      drained: async () => undefined
     })
     this.outboxClose = () => {
       outbox.close()
@@ -108,12 +109,14 @@ class World {
       listAccounts: async () => undefined,
       inbox: {
         connected: () => undefined,
+        seen: async () => undefined,
         received: async (_account, { id }: ChatIncoming) => {
           await this.onMessage()
           this.messages.push(id)
         },
         people: async () => [],
         forget: async () => undefined,
+        leave: async () => undefined,
         close: () => undefined
       },
       outbox,

@@ -5,7 +5,7 @@ import type {
   ConnectorContextItem
 } from '#shared/connectors/connector-cloud-contract'
 import { pluginConversationId, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { deliveryNote, WORDLESS_MENTION_NOTE } from '../../connector-cloud/connector-delivery-notes'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
@@ -29,6 +29,7 @@ import {
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
 import type { ChatAppStateStore } from './chat-app-state-store'
+import type { ChatAppWorkingPosts } from './chat-app-working-posts'
 
 /** Chats that start at the same time; each may have to start an agent. */
 const MOST_AT_ONCE = 8
@@ -56,6 +57,7 @@ export type ChatAppInboxDeps = {
   journal: () => Promise<DiscardableReplyJournal | null>
   outbox: ChatAppOutbox
   questions: ChatAppQuestions
+  working: ChatAppWorkingPosts
   now?: () => number
 }
 
@@ -65,10 +67,25 @@ type Asked = {
   account: ChatAppInboxAccount
   bot: Bot
   message: ChatIncoming
+  /** What the message is about: the one it answers, or the start of its thread. */
+  quoted: ChatIncoming['replyTo']
+  /** The start of the thread, when the message answers another one of it. */
+  opening: ChatIncoming['threadStart']
   text: string
   isGroup: boolean
   earlier: Heard[]
   role: SenderRole
+}
+
+/** `isLinked`: the chat has read the start of its thread already. */
+function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
+  const start = isLinked ? undefined : threadStart
+  const quoted = replyTo && replyTo.id !== start?.id ? replyTo : (start ?? replyTo)
+  return {
+    quoted,
+    opening: start === quoted ? undefined : start,
+    hasWords: [quoted, start].some((words) => words?.text?.trim())
+  }
 }
 
 /** What becomes of a message in a plugin's chat app: who may ask, which chat it goes to, and what of
@@ -88,19 +105,33 @@ export class ChatAppInbox {
     message: ChatIncoming,
     claim: () => Promise<boolean>
   ): Promise<void> {
+    const { state } = this.deps
+    await state.ready()
+    const isNew = !state.wasTaken(account.id, message.chat.id, message.id)
+    await this.decide(account, message, claim)
+    if (isNew) {
+      state.passed(account.id, message)
+    }
+    // Also again: the write that made it safe may have failed the first time.
+    await state.saved()
+  }
+
+  private async decide(
+    account: ChatAppInboxAccount,
+    message: ChatIncoming,
+    claim: () => Promise<boolean>
+  ): Promise<void> {
     const { state, now = Date.now } = this.deps
-    const { chat, sender, thread, addressed, replyTo } = message
+    const { chat, sender, thread, addressed } = message
     const bot = this.deps.bot(account.botId)
     const seam = this.deps.seam()
     if (!bot || !seam) {
       throw new Error('Orca cannot take messages right now')
     }
     this.deps.questions.watch()
-    await state.ready()
     const isGroup = state.isGroup(account.id, chat)
     if (state.wasTaken(account.id, chat.id, message.id)) {
-      // The write that made it safe may have failed the first time.
-      return state.saved()
+      return
     }
     const text = message.text.trim()
     const mentioned = isGroup && addressed === 'me'
@@ -113,7 +144,7 @@ export class ChatAppInbox {
       (message.sentAt !== undefined && isTooOldToAnswer(message.sentAt, isGroup, now()))
     ) {
       state.take(account.id, chat.id, message.id, null, now())
-      return state.saved()
+      return
     }
     if (account.owner === null) {
       if (!isGroup && (await claim())) {
@@ -122,13 +153,15 @@ export class ChatAppInbox {
         void this.deps.outbox.say(account.id, externalId, greeting)
       }
       state.take(account.id, chat.id, message.id, null, now())
-      return state.saved()
+      return
     }
     state.met(account.id, sender)
     const inChain = isGroup && thread === undefined
     const { externalId, known } = this.conversationOf(account.id, message, isGroup)
     const key = { source: 'plugin' as const, externalId }
-    const ongoing = isGroup && seam.linkedChat(key, bot.id) !== null
+    const isLinked = seam.linkedChat(key, bot.id) !== null
+    const ongoing = isGroup && isLinked
+    const { quoted, opening, hasWords } = aboutWhat(message, isLinked)
     const decision = await this.admission.evaluateThread(bot, account.owner, {
       accountId: account.id,
       place: {
@@ -139,7 +172,7 @@ export class ChatAppInbox {
       },
       author,
       text,
-      hasContent: Boolean(text || mentioned || replyTo?.text?.trim()),
+      hasContent: Boolean(text || mentioned || hasWords),
       mentioned,
       addressedToOther: addressed === 'others',
       botSenderId: account.me,
@@ -158,41 +191,66 @@ export class ChatAppInbox {
         this.hear(account.id, place, message)
       }
       state.take(account.id, chat.id, message.id, known ? externalId : null, now())
-      return state.saved()
+      return
+    }
+    if (thread && known && !state.conversationOf(account.id, chat.id, thread)) {
+      // Opened under a post of the chain, so the answer goes there as well.
+      state.threadOpened(account.id, chat.id, thread, externalId)
     }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
     const earlier = isGroup && !(ongoing && inChain) ? this.heard(account.id, place) : []
     const input = this.startInput(
-      { account, bot, message, text, isGroup, earlier, role: decision.role },
+      { account, bot, message, quoted, opening, text, isGroup, earlier, role: decision.role },
       key
     )
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
     const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
-    const answered =
-      !seam.receipts.known(key, delivery) &&
-      (await this.deps.questions.answered(seam, key, delivery, input, message, mayAnswer))
-    if (!answered) {
-      await this.deliver(seam, key, bot.id, delivery, input)
-    }
+    await this.handOver(seam, { account, bot, message, mayAnswer, delivery, input }, key)
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
     } else {
       this.recent.get(account.id)?.places.delete(place)
     }
     state.take(account.id, chat.id, message.id, inChain || known ? externalId : null, now())
-    await state.saved()
+  }
+
+  /** To the question it answers, else to the chat. */
+  private async handOver(
+    seam: ExternalConversationSeam,
+    asked: Pick<Asked, 'account' | 'bot' | 'message'> & {
+      mayAnswer: boolean
+      delivery: string
+      input: ConnectorStartInput
+    },
+    key: { source: 'plugin'; externalId: string }
+  ): Promise<void> {
+    const { account, bot, message, mayAnswer, delivery, input } = asked
+    const { questions, working } = this.deps
+    const isNew = !seam.receipts.known(key, delivery)
+    if (isNew && (await questions.answered(seam, key, delivery, input, message, mayAnswer))) {
+      return
+    }
+    const taken = isNew
+      ? working.begin(account.id, key.externalId, delivery, message.id)
+      : undefined
+    try {
+      await this.deliver(seam, key, bot.id, delivery, input)
+    } finally {
+      taken?.()
+    }
   }
 
   /** `known`: it goes on in a chain, or in a thread that the app opened for one. */
   private conversationOf(
     account: string,
-    { id, chat, thread, replyTo }: ChatIncoming,
+    { id, chat, thread, threadStart, replyTo }: ChatIncoming,
     isGroup: boolean
   ): { externalId: string; known: boolean } {
     const { state } = this.deps
-    const known = thread
-      ? state.conversationOf(account, chat.id, thread)
-      : isGroup && replyTo && state.chainOf(account, chat.id, replyTo.id)
+    // Without a start the thread may have the id of its first message.
+    const start = thread === undefined ? replyTo?.id : (threadStart?.id ?? thread)
+    const chain = isGroup && start ? state.chainOf(account, chat.id, start) : undefined
+    const known = (thread && state.conversationOf(account, chat.id, thread)) || chain
     if (known) {
       return { externalId: known, known: true }
     }
@@ -209,6 +267,12 @@ export class ChatAppInbox {
     return this.deps.state.people(account)
   }
 
+  /** What the plugin needs to know to pass on what came meanwhile. */
+  async seen(account: string): Promise<ChatSeen | undefined> {
+    await this.deps.state.ready()
+    return this.deps.state.seen(account)
+  }
+
   /** From now on a chat of before may ask something, without a new message. */
   connected(): void {
     try {
@@ -219,14 +283,20 @@ export class ChatAppInbox {
     }
   }
 
+  /** The owner removes the account; its connection still stands. */
+  leave(account: string): Promise<void> {
+    return this.deps.working.leave(account)
+  }
+
   /** The account is gone. */
   async forget(account: string): Promise<void> {
-    const { state, outbox, questions } = this.deps
+    const { state, outbox, questions, working } = this.deps
     await state.ready()
     state.forget(account)
     this.recent.delete(account)
     this.admission.clearAccount(account)
     questions.forget(account)
+    working.forget(account)
     await outbox.forget(account)
     await state.saved()
   }
@@ -292,8 +362,8 @@ export class ChatAppInbox {
     asked: Asked,
     key: { source: 'plugin'; externalId: string }
   ): ConnectorStartInput {
-    const { account, bot, message, text, isGroup, earlier, role } = asked
-    const { chat, sender, replyTo } = message
+    const { account, bot, message, quoted, opening, text, isGroup, earlier, role } = asked
+    const { chat, sender } = message
     const access = (author: ChatIncoming['sender'] | undefined) =>
       author?.id === account.me
         ? {}
@@ -301,21 +371,32 @@ export class ChatAppInbox {
             id: author?.id,
             fromBot: author?.bot ?? false
           })
-    const quote = replyTo?.text?.trim()
-    const context: ConnectorContextItem[] = earlier
-      .filter(({ id }) => !quote || id !== replyTo?.id)
-      .map((heard) =>
-        localConnectorContextItem(
-          { userId: heard.sender.id, name: heard.sender.name, text: heard.text },
-          access(heard.sender).noAccess ? null : 'member'
-        )
+    const quote = quoted?.text?.trim()
+    const first = opening?.text?.trim()
+    const before = earlier.filter(
+      ({ id }) => (!quote || id !== quoted?.id) && (!first || id !== opening?.id)
+    )
+    const context: ConnectorContextItem[] = [
+      ...(first
+        ? [{ sender: opening?.sender, text: sliceAtCodeUnitLimit(first, QUOTE_MAX_CHARS) }]
+        : []),
+      ...before
+    ].map((heard) =>
+      localConnectorContextItem(
+        {
+          userId: heard.sender?.id ?? '',
+          name: heard.sender?.name,
+          text: heard.text
+        },
+        access(heard.sender).noAccess ? null : 'member'
       )
+    )
     if (quote) {
-      const { name } = replyTo?.sender ?? {}
+      const { name } = quoted?.sender ?? {}
       context.push({
         kind: 'quoted',
         ...(name ? { name } : {}),
-        ...access(replyTo?.sender),
+        ...access(quoted?.sender),
         text: sliceAtCodeUnitLimit(quote, QUOTE_MAX_CHARS)
       })
     }
