@@ -6,12 +6,13 @@ import {
   listWorkingTreeFiles,
   readTrackedSourcesConcurrently
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 import {
   isMainBlockingSource,
   MAIN_BLOCKING_WORKER_ENTRIES
 } from './main-blocking-source-paths.mjs'
-import { collectImportGraph } from './repo-import-graph.mjs'
+import { collectImportGraph, importScanKey } from './repo-import-graph.mjs'
 
 const EVENT_LOOP_SOURCE_ROOTS = ['src/main', 'src/shared', 'src/preload']
 
@@ -156,26 +157,80 @@ export function workerOnlyFiles(graph, files, eventLoopEntries = []) {
   return new Set(files.filter((file) => underWorker.has(file) && !guarded.has(file)))
 }
 
-/** Event-loop sources under `pathspecs`: main-blocking sources minus worker-only modules. */
-export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_ROOTS) {
-  const sources = await readTrackedSourcesConcurrently(
-    root,
-    EVENT_LOOP_SOURCE_ROOTS,
-    isMainBlockingSource
-  )
-  // Worker entries themselves are not main-blocking sources, but the graph must start from them.
-  const entries = new Set(listWorkingTreeFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
-  const graph = await collectImportGraph(root, [...sources.keys(), ...entries], { sources })
-  for (const [file, contents] of sources) {
-    if (contents.includes('createRequire')) {
-      graph.set(file, [
-        ...(graph.get(file) ?? []),
-        ...createRequireTargets(file, contents, sources)
-      ])
+async function graphInputs(root) {
+  const snapshot = openTreeSnapshot(root)
+  let sources
+  if (snapshot) {
+    const files = new Set(
+      listWorkingTreeFiles(root, EVENT_LOOP_SOURCE_ROOTS).filter(isMainBlockingSource)
+    )
+    if (files.values().every(snapshot.has)) {
+      return { files, entries: snapshot.entries }
+    }
+    // Keep a single view even when a new source isn't in the snapshot.
+    sources = snapshot.read(files)
+  } else {
+    sources = await readTrackedSourcesConcurrently(
+      root,
+      EVENT_LOOP_SOURCE_ROOTS,
+      isMainBlockingSource
+    )
+  }
+  return {
+    files: new Set(sources.keys()),
+    *entries(paths) {
+      for (const file of paths) {
+        yield [file, sources.get(file)]
+      }
     }
   }
-  const workerOnly = workerOnlyFiles(graph, [...sources.keys()], eventLoopEntryFiles(root))
+}
+
+/** Repeatable event-loop inputs, so a cached count needs no full source map. */
+export async function eventLoopInputs(root, pathspecs = EVENT_LOOP_SOURCE_ROOTS) {
+  const { files, entries } = await graphInputs(root)
+  // Worker entries themselves are not main-blocking sources, but the graph must start from them.
+  const workers = new Set(listWorkingTreeFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
+  const keys = new Map()
+  const requires = new Map()
+  const graph = await collectImportGraph(root, [...files, ...workers], {
+    sources: entries(files),
+    onSource(file, text, key) {
+      if (!files.has(file)) {
+        return
+      }
+      if (key) {
+        keys.set(file, key)
+      }
+      if (text.includes('createRequire')) {
+        requires.set(file, text)
+      }
+    }
+  })
+  for (const [file, contents] of requires) {
+    graph.set(file, [...(graph.get(file) ?? []), ...createRequireTargets(file, contents, files)])
+  }
+  const workerOnly = workerOnlyFiles(graph, [...files], eventLoopEntryFiles(root))
   const inPathspecs = (file) =>
     pathspecs.some((spec) => file === spec || file.startsWith(`${spec}/`))
-  return new Map([...sources].filter(([file]) => inPathspecs(file) && !workerOnly.has(file)))
+  const guarded = [...files].filter((file) => inPathspecs(file) && !workerOnly.has(file))
+  return {
+    read: () => new Map(entries(guarded)),
+    *fingerprints() {
+      // The scanner can skip files with their own tsconfig, or be disabled entirely.
+      const missing = guarded.filter((file) => !keys.has(file))
+      if (missing.length) {
+        for (const [file, text] of entries(missing)) {
+          keys.set(file, importScanKey(file, text))
+        }
+      }
+      for (const file of guarded) {
+        yield [file, keys.get(file)]
+      }
+    }
+  }
+}
+
+export async function readEventLoopSources(root, pathspecs) {
+  return (await eventLoopInputs(root, pathspecs)).read()
 }
