@@ -387,8 +387,10 @@ export async function noteWslMoveNotFailing(distro: string, moved: boolean): Pro
 }
 
 /** Orca never tries a distro the user answered, so nothing else would tell. */
-export async function noteWslUserMoveFailed(distro: string, ran: boolean): Promise<void> {
-  await failures?.keep((ran ? userMoveKey : userCheckKey)(distro), { reason: 'user_move_failed' })
+export async function noteWslUserMoveFailed(distro: string, started: boolean): Promise<void> {
+  await failures?.keep((started ? userMoveKey : userCheckKey)(distro), {
+    reason: 'user_move_failed'
+  })
 }
 
 export async function noteWslDriveConversion(

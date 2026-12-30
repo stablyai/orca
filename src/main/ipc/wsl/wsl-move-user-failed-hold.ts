@@ -29,13 +29,6 @@ const NEVER_HOLDS: ReadonlySet<string> = new Set([
   'wsl_move_distro_unverified'
 ])
 
-/** Always refused before anything ran, so a later check that passes ends these even after Move. */
-const CHECK_TELLS: ReadonlySet<string> = new Set([
-  'wsl_move_already_in_flight',
-  'wsl_move_host_unavailable',
-  'wsl_move_host_update_required'
-])
-
 /** Passes by itself for a set-up, but Orca may never ask again after the user's own try. */
 const LOST_HOST: ReadonlySet<WslHostFailureReason> = new Set(['contact_lost', 'no_answer'])
 
@@ -59,18 +52,18 @@ async function failed(distro: string, result: WslMovePreview | WslMoveResult): P
     : outcome.next === 'transient' && !outcome.excused && !NEVER_HOLDS.has(outcome.reason)
 }
 
-/** `started`: from Move, not from the dialog's check. `counts`: asked right before the hold is saved. */
+/**
+ * `started`: from Move, not from the dialog's check; only a finished move ends its hold, however
+ * early it was refused. `counts`: asked right before the hold is saved.
+ */
 export async function noteUserMoveResult(
   distro: string,
   result: WslMovePreview | WslMoveResult,
   started: boolean,
-  counts: (ran: boolean) => boolean = () => true
+  counts: () => boolean = () => true
 ): Promise<void> {
-  if (await failed(distro, result)) {
-    const ran = started && !(result.outcome === 'refused' && CHECK_TELLS.has(result.code))
-    if (counts(ran)) {
-      await noteWslUserMoveFailed(distro, ran)
-    }
+  if ((await failed(distro, result)) && counts()) {
+    await noteWslUserMoveFailed(distro, started)
   }
 }
 
@@ -86,14 +79,13 @@ export async function notingUserMove<T extends WslMovePreview | WslMoveResult>(
 ): Promise<T> {
   const passed = wslMoveChecksPassed(distro)
   // A newer check that passed ended what this check would hold for, never a move that failed since.
-  const counts = (ran: boolean): boolean =>
-    stillWanted() && (ran || wslMoveChecksPassed(distro) === passed)
+  const counts = (): boolean => stillWanted() && (started || wslMoveChecksPassed(distro) === passed)
   let result: T
   try {
     result = await run()
   } catch (error) {
-    if (stillWanted() && (await threwByItself(distro, error)) && counts(started)) {
-      await noteWslUserMoveFailed(distro, false)
+    if (stillWanted() && (await threwByItself(distro, error)) && counts()) {
+      await noteWslUserMoveFailed(distro, started)
     }
     throw error
   }

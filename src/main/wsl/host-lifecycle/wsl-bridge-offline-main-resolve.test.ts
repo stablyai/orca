@@ -705,8 +705,6 @@ it("stays online after the user's own move failed, until one leaves nothing", as
 
   // Too large to move: Move can't even be clicked. Only a check of the whole distro ends it.
   failCheck('wsl_move_export_incomplete')
-  // As does a host that couldn't be set up, once a check reaches it.
-  fail('wsl_move_host_unavailable', 'disk')
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
   notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
   expect(await nextLaunch()).toBe('setup_hold')
@@ -728,17 +726,18 @@ it("stays online after the user's own move failed, until one leaves nothing", as
 })
 
 // Orca never tries a distro after Not now, so nothing else tells of a check that only throws.
-it.each<[string, Error, string[], boolean]>([
+it.each<[string, Error, string[], boolean, boolean?]>([
   ['a dropped call', new Error('connection lost'), ['Ubuntu'], true],
+  ['a dropped call, after Move', new Error('connection lost'), ['Ubuntu'], true, true],
   ['a silent window, not started', new Error('wsl_move_window_unavailable'), [], true],
   ['a distro left stopped', new Error('connection lost'), [], false],
   ['a connect the user ended', new WslOrcadConnectionSupersededError('x'), ['Ubuntu'], false]
-])("after the user's check throws for %s", async (_name, error, running, holds) => {
+])("after the user's try throws: %s", async (_name, error, running, holds, started = false) => {
   projects = [REPO]
   wsl.running = running
   await launch()
   const check = (stillWanted: () => boolean) =>
-    notingUserMove('Ubuntu', false, () => Promise.reject(error), stillWanted)
+    notingUserMove('Ubuntu', started, () => Promise.reject(error), stillWanted)
   await expect(check(() => false)).rejects.toBe(error)
   // Withdrawn while it was asked whether the distro runs.
   let asked = 0
@@ -750,13 +749,17 @@ it.each<[string, Error, string[], boolean]>([
   expect(await nextLaunch()).toBe(holds ? 'setup_hold' : 'on')
 
   notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  expect(await nextLaunch()).toBe(started ? 'setup_hold' : 'on')
+  notingLeftBehind('Ubuntu', moved('a'))
   expect(await nextLaunch()).toBe('on')
 })
 
 it.each<[NonNullable<WslMoveRefusal['hostFailure']>, boolean]>([
   ['contact_lost', false],
-  ['no_answer', true]
-])('stays online after %s, until a check passes', async (hostFailure, started) => {
+  ['no_answer', true],
+  ['disk', false],
+  ['disk', true]
+])('stays online after %s, until a check passes; after Move: %s', async (hostFailure, started) => {
   projects = [REPO]
   wsl.running = ['Ubuntu']
   await launch()
@@ -769,6 +772,8 @@ it.each<[NonNullable<WslMoveRefusal['hostFailure']>, boolean]>([
   notingLeftBehind('Ubuntu', { ...ready('Ubuntu'), later: [{ kind: 'repo', id: 'r2' }] })
   expect(await nextLaunch()).toBe('setup_hold')
   notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  expect(await nextLaunch()).toBe(started ? 'setup_hold' : 'on')
+  notingLeftBehind('Ubuntu', moved('a'))
   expect(await nextLaunch()).toBe('on')
 })
 
