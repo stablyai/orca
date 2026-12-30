@@ -1,4 +1,5 @@
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { ProjectMember } from '#shared/project/project-types'
 
 export type MemberDraft = {
   memberBaseBranches?: Record<string, string>
@@ -6,6 +7,11 @@ export type MemberDraft = {
 }
 
 export type SavedMemberBranches = { projectId: string; draft: MemberDraft }
+
+/** The repos the form offers to pick from; a git project on its own offers none. */
+export function offeredGitMembers(members: ProjectMember[], isFolderProject: boolean) {
+  return isFolderProject || members.length > 1 ? members.filter(({ kind }) => kind === 'git') : []
+}
 
 /** Whose picks they are: a start page's, by its draft scope, or null for the dialog's. */
 type MemberForm = string | null

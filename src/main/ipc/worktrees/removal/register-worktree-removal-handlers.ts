@@ -1,9 +1,6 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
-import {
-  keptForCheckoutAtPath,
-  type RemoveWorktreeResult
-} from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   StructuredSessionTeardownRefusedError,
   type WorktreeRemovalRefusedReply
@@ -24,7 +21,10 @@ import {
   getWorktreeRemovalOptionsKey
 } from '../../../workspaces/removal/execution/worktree-removal-coordinator'
 import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
-import { withNestedPreservedBranches } from '../../../workspaces/removal/nested-worktree-removal-plan'
+import {
+  withNestedBranchContext,
+  type NestedWorktreeChildrenRemovalResult
+} from '../../../workspaces/removal/nested-worktree-removal-plan'
 import {
   finishAcceptedWorktreeRemoval,
   waitForPendingWorktreeRemoval,
@@ -83,7 +83,7 @@ export function registerWorktreeRemovalHandlers(
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
-      const nested = args.approvedNestedWorktrees
+      const nested: NestedWorktreeChildrenRemovalResult = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,
             repo,
@@ -92,15 +92,13 @@ export function registerWorktreeRemovalHandlers(
             removalArgs: args,
             remove
           })
-        : { preserved: [] }
+        : {}
       if (nested.replacementCheckoutAtPath) {
         return {
-          ...keptForCheckoutAtPath(nested),
-          ...(nested.preserved.length > 0 ? { nestedPreservedBranches: nested.preserved } : {}),
+          ...nested,
           catalogVersion: getLocalWorktreeCatalogVersion(repoId)
         }
       }
-      const nestedPreservedBranches = nested.preserved
       const expectedCheckout = args.approvedNestedWorktrees?.find((item) =>
         areWorktreePathsEqual(item.path, worktreePath)
       )
@@ -130,7 +128,7 @@ export function registerWorktreeRemovalHandlers(
           : runSerializedWorktreeRemovalAcceptance(repo.path, accept))
         result = await finishAcceptedWorktreeRemoval(accepted, args.worktreeId, removalHostId)
       } catch (error) {
-        throw withNestedPreservedBranches(error, nestedPreservedBranches)
+        throw withNestedBranchContext(error, nested)
       }
       if (!accepted.removing && !result.replacementCheckoutAtPath) {
         options?.onWorktreeLifecycle?.({
@@ -143,7 +141,7 @@ export function registerWorktreeRemovalHandlers(
       // Stamp inside the shared promise so coalesced callers receive the same resulting catalog.
       return {
         ...result,
-        ...(nestedPreservedBranches.length > 0 ? { nestedPreservedBranches } : {}),
+        ...nested,
         catalogVersion: getLocalWorktreeCatalogVersion(repoId)
       }
     })
