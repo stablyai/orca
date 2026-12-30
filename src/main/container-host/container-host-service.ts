@@ -30,6 +30,8 @@ const READY_TIMEOUT_MS = 60_000
 const starting = new Map<string, Promise<boolean>>()
 /** Starts and removals of one container, one after the other. */
 const lifecycle = new Map<string, Promise<void>>()
+/** `off` until this process starts containers: a second Orca that quits at once must not stop them. */
+let phase: 'off' | 'on' | 'quitting' = 'off'
 
 /** One operation at a time for each key: the app start and a click on Connect can overlap. */
 function once<T>(running: Map<string, Promise<T>>, key: string, run: () => Promise<T>): Promise<T> {
@@ -56,7 +58,7 @@ export async function ensureContainerHostRunning(environmentId: string): Promise
     runKeyedSerializedOperation(lifecycle, containerName, async () => {
       // Read again: a removal can finish while this start waits.
       const record = await findRecord(environmentId)
-      if (!record) {
+      if (!record || phase === 'quitting') {
         return false
       }
       const started = await ensureRunning(record)
@@ -132,6 +134,7 @@ async function removeContainerNow(containerName: string, keepsVolume: boolean): 
 }
 
 export async function startContainerHosts(): Promise<void> {
+  phase = 'on'
   if ((await readContainerHostSupport()) !== 'ready') {
     return
   }
@@ -142,6 +145,41 @@ export async function startContainerHosts(): Promise<void> {
   }
 }
 
+/** For the quit of Orca: stops all containers and refuses new starts. Never rejects. */
+export async function stopContainerHosts(): Promise<void> {
+  if (phase !== 'on') {
+    return
+  }
+  phase = 'quitting'
+  if ((await readContainerHostSupport()) !== 'ready') {
+    return
+  }
+  const hosts = await readContainerHosts(userData()).catch(() => [])
+  // The map also has the containers in creation, which have no record yet.
+  const names = new Set([...hosts.map((host) => host.containerName), ...lifecycle.keys()])
+  await Promise.all(
+    [...names].map((name) =>
+      runKeyedSerializedOperation(lifecycle, name, async () => {
+        if ((await readContainerState(name)) === 'running') {
+          // Not `stop`, which waits for the server in the container.
+          await runContainerTool(['kill', name])
+        }
+      }).catch((error: unknown) => console.warn(`[container-hosts] Could not stop ${name}:`, error))
+    )
+  )
+}
+
+/** The first start of a container. Waits its turn, so that a quit can stop it too. */
+export function createContainer(record: ContainerHostRecord): ReturnType<typeof runNewContainer> {
+  return runKeyedSerializedOperation(lifecycle, record.containerName, () => runNewContainer(record))
+}
+
+function refuseDuringQuit(): void {
+  if (phase === 'quitting') {
+    throw new Error('Orca quits, so the container does not start.')
+  }
+}
+
 async function currentBuild() {
   const server = await readContainerServer(userData())
   // Last, so that the image cannot disappear during the download of the server.
@@ -149,15 +187,18 @@ async function currentBuild() {
   return { build: `${image} ${server.version}`, image, server }
 }
 
-export async function runNewContainer(
+async function runNewContainer(
   record: ContainerHostRecord
 ): Promise<{ build: string; readiness: ServeReadiness }> {
+  refuseDuringQuit()
   const { build, image, server } = await currentBuild()
   const folders = await Promise.all(
     record.projectFolders.map(async (path) => ((await pathExists(path)) ? path : null))
   )
   const signInFolder = join(userData(), 'container-sign-ins')
   await mkdir(signInFolder, { recursive: true, mode: 0o700 })
+  // Again, because an image build takes minutes.
+  refuseDuringQuit()
   await deleteContainer(record.containerName)
   await runContainerTool(
     containerRunArgs({
@@ -194,6 +235,7 @@ async function deleteContainerVolume(name: string): Promise<void> {
 async function waitUntilReady(name: string): Promise<ServeReadiness> {
   const deadline = Date.now() + READY_TIMEOUT_MS
   while (Date.now() < deadline) {
+    refuseDuringQuit()
     // Fails until the container runs.
     const output = await runContainerTool(['exec', name, 'cat', CONTAINER_READY_FILE]).catch(
       () => ''

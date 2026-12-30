@@ -71,7 +71,7 @@ Repos with a `git@github.com:` address need an SSH key, and Orca does not pass y
 
 ## Start, stop and delete
 
-The container keeps running when you quit Orca, so agents continue. After a restart of the Mac, Orca starts the container again. If the container does not start, Orca does not run the workspace on your Mac instead.
+When you quit Orca, it stops all its containers, so agents and terminals in them stop too. Orca starts the containers again at the next start. Your chats and files stay. If Orca crashes, the containers keep running. If the container does not start, Orca does not run the workspace on your Mac instead.
 
 Orca updates the server in the container at the next start of a stopped container. Tools that an agent installed outside `/root` are lost then.
 

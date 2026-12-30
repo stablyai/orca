@@ -31,7 +31,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { callRuntimeEnvironment } from '../runtime/environments/requests/runtime-environment-transport-routing'
 import { preparationPathKey } from '../workspaces/creation/preparation/worktree-create-preparation-claim'
 import { discardRepoPreparations } from '../workspaces/creation/preparation/worktree-create-preparation-pool'
-import { freePort, runNewContainer } from '../container-host/container-host-service'
+import { createContainer, freePort } from '../container-host/container-host-service'
 import { saveContainerHost } from '../container-host/container-host-store'
 import {
   readGitAuthor,
@@ -105,7 +105,7 @@ export async function createContainerHost(
       worktreeFolder,
       gitConfig: await readGitAuthor(path)
     }
-    const { build, readiness } = await runNewContainer({ ...record, environmentId: '', build: '' })
+    const { build, readiness } = await createContainer({ ...record, environmentId: '', build: '' })
     await passGithubSignIn(containerName)
     const environment = await addEnvironmentFromPairingCode(userDataPath, {
       name: `Container ${workspaceName}`,
