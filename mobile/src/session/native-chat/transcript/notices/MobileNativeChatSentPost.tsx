@@ -5,8 +5,7 @@ import { sentPostAsker } from '../../../../../../src/shared/connectors/connector
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
-import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
+import { Prose } from '../message-content/MobileNativeChatProse'
 import { MobileNativeChatConnectorAskerTag } from '../messages/MobileNativeChatUserMessageMarks'
 import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
@@ -23,12 +22,16 @@ export function MobileNativeChatSentPost({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const prose = useNativeChatProseText(fontScale)
   const asker = sentPostAsker(note, useContext(MobileNativeChatNoticeContext).connectorAsker)
   return (
     <View>
       {asker ? <MobileNativeChatConnectorAskerTag asker={asker} fontScale={fontScale} /> : null}
-      <MobileNativeChatMarkdown content={note.result} onLongPress={onLongPress} {...prose} />
+      <Prose
+        block={{ type: 'text', text: note.result }}
+        text={note.result}
+        fontScale={fontScale}
+        onLongPress={onLongPress}
+      />
       <View style={styles.metaActions}>
         <MobileSourceCopyButton
           text={note.result}
