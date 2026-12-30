@@ -6,7 +6,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { useMobileSidebarOnboardingBadge } from './mobile-sidebar-onboarding-badge'
+import { usePairedMobileDevices } from '@/components/mobile/paired-mobile-devices'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -124,10 +124,10 @@ const SidebarNav = React.memo(function SidebarNav({
   const mobileActive = highlightedPage === 'mobile'
   const artifactsActive = highlightedPage === 'artifacts'
   const skillsActive = highlightedPage === 'skills'
-  // The badge's paired-device lookup runs only while the list shows the Mobile row.
-  const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(
-    !projectScoped && showMobileButton && !appRailVisible
-  )
+  // The paired-device lookup runs only while the list shows the Mobile row.
+  const mobileDevices = usePairedMobileDevices({
+    enabled: !projectScoped && showMobileButton && !appRailVisible
+  })
   const hideAutomationsButton = React.useCallback(() => {
     void updateSettings({ showAutomationsButton: false })
   }, [updateSettings])
@@ -319,10 +319,7 @@ const SidebarNav = React.memo(function SidebarNav({
                   <button
                     type="button"
                     data-workspace-board-dismiss=""
-                    onClick={() => {
-                      mobileOnboardingBadge.dismiss()
-                      openMobilePage()
-                    }}
+                    onClick={openMobilePage}
                     aria-current={mobileActive ? 'page' : undefined}
                     className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left"
                   >
@@ -336,13 +333,8 @@ const SidebarNav = React.memo(function SidebarNav({
                     <span className="min-w-0 flex-1 truncate">
                       {t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')}
                     </span>
-                    {mobileOnboardingBadge.visible ? (
-                      <span className="shrink-0 rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">
-                        {t('auto.components.sidebar.SidebarNav.c86d83b5c3', 'New')}
-                      </span>
-                    ) : null}
                   </button>
-                  {mobileOnboardingBadge.hasPairedDevice ? (
+                  {mobileDevices.hasPairedDevice ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button

@@ -30,7 +30,7 @@ function describeSleepFailure(error: unknown): string {
   if (detail.includes(TERMINAL_HISTORY_NOT_WRITTEN)) {
     return translate(
       'auto.components.sidebar.sleep.worktree.flow.output.unsaved',
-      "Some terminal output couldn't be saved to disk, so the workspace was kept open. Check the free disk space and try again."
+      "Some terminal output couldn't be saved to disk, so the workspace was kept open. Make sure the disk has free space and Orca can access its data folder, then try again."
     )
   }
   if (detail.includes('legacy')) {

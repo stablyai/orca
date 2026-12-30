@@ -26,6 +26,7 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import type { LauncherPhotos } from './launcher-bot-photos'
 import { readBotChoice, type LauncherBotChoice } from './launcher-last-choice'
 import type { useLauncherDraft } from './use-launcher-draft'
 import { lostReplyOrFailure, type LauncherThreadStart } from './start-launcher-thread'
@@ -304,8 +305,9 @@ export async function startLauncherBotChat(args: {
   hostId: string
   bot: LauncherBot
   text: string
+  photos: LauncherPhotos
 }): Promise<LauncherThreadStart> {
-  const { desktopClient, hostId } = args
+  const { desktopClient, hostId, photos } = args
   const { bot, executionHost } = args.bot
   if (executionHost !== LOCAL_EXECUTION_HOST_ID) {
     // A server can't check the desktop's switch, which may have changed since the pick.
@@ -352,10 +354,13 @@ export async function startLauncherBotChat(args: {
   }
   const worktreeId = botHomeWorktreeId(bot)
   const chatTabId = agentSessionRowId(sessionId, undefined)
-  const problem = text ? await sendFirstMessage(client, sessionId, text) : null
+  const problem = text ? await sendFirstMessage(client, sessionId, text, photos) : null
   // Kept in that chat, since it may not have arrived; one with its own draft leaves it in the launcher.
+  // Photos always stay in the launcher: a chat draft would keep only their paths.
   const handedOver =
-    problem === null || (await seedLauncherChatDraft(hostId, worktreeId, chatTabId, text))
+    problem === null ||
+    (photos.paths.length === 0 &&
+      (await seedLauncherChatDraft(hostId, worktreeId, chatTabId, text)))
   return {
     kind: 'started',
     promptSent: handedOver,
@@ -385,10 +390,17 @@ export async function startLauncherBotChat(args: {
 async function sendFirstMessage(
   client: RpcClient,
   sessionId: string,
-  text: string
+  text: string,
+  photos: LauncherPhotos
 ): Promise<string | null> {
   let problem = agentPromptNotSentMessage()
   try {
+    const asImages =
+      photos.paths.length > 0 &&
+      (await callAgentSession(client, 'agentSession.options', { sessionId }).then(
+        ({ acceptsImages }) => acceptsImages === true,
+        () => false
+      ))
     const history = await callAgentSession(client, 'agentSession.history', {
       sessionId,
       direction: 'tail',
@@ -402,8 +414,8 @@ async function sendFirstMessage(
       client,
       sessionId,
       expectedRuntimeFence: fence,
-      text,
-      attachments: [],
+      text: asImages ? photos.text() : text,
+      attachments: asImages ? photos.paths.map((path) => ({ path, previewUri: '' })) : [],
       clientMessageId: structuredSessionOperationId(),
       onError: (message) => {
         problem = message

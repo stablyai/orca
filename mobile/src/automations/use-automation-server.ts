@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReachableServerClients } from '../worktree/execution-hosts/use-reachable-server-clients'
 import { reachableServerClients } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { useRelayHosts } from '../worktree/execution-hosts/relay-hosts-feed'
+import { relayHostsFeed, useRelayHosts } from '../worktree/execution-hosts/relay-hosts-feed'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 /** The relayed server an Automations screen acts on. One this phone also pairs with directly is
@@ -34,15 +34,20 @@ export function useAutomationServer(args: {
     [client, hostCapabilities, hiddenServer]
   )
   const selected = listedServer ?? hiddenServer
+  // Only names the server while the desktop is away; a new list without it drops the name.
+  const lastRead = client && authority !== 'paired' ? relayHostsFeed(client) : null
+  const known =
+    selected ?? lastRead?.getLastReadSnapshot()?.find((server) => server.hostId === authority)
+  const unavailable = t('automations.mobile.unavailable', 'Unavailable')
   const options = [
     ...(authority !== 'paired' && !selected
       ? [
           {
             value: authority,
-            label: t(
-              'automations.mobile.selectedServerUnavailable',
-              'Selected server (unavailable)'
-            ),
+            label:
+              known?.label ??
+              t('automations.mobile.selectedServerUnavailable', 'Selected server (unavailable)'),
+            subtitle: known && unavailable,
             disabled: true
           }
         ]
@@ -51,12 +56,16 @@ export function useAutomationServer(args: {
       value: server.hostId,
       label: server.label,
       subtitle:
-        server.relay === 'ready' ? undefined : t('automations.mobile.unavailable', 'Unavailable'),
+        server.relay === 'ready'
+          ? undefined
+          : server.relay === 'update-needed'
+            ? t('automations.mobile.updateNeeded', 'Update needed')
+            : unavailable,
       disabled: server.relay !== 'ready'
     }))
   ]
   return {
-    server: selected,
+    name: known?.label,
     options,
     client: listedServer ? (serverClients.get(listedServer.hostId) ?? null) : hiddenClient
   }
