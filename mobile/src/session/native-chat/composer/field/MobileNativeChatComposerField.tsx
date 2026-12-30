@@ -15,6 +15,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 export function MobileNativeChatComposerField({
   value,
   skillToken,
+  styleQuotes: _styleQuotes,
   dictationPreview,
   placeholder,
   ref,

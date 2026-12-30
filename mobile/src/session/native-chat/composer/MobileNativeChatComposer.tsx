@@ -11,7 +11,8 @@ import {
   useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
-import { useRef } from 'react'
+import { useContext, useLayoutEffect, useRef } from 'react'
+import { MobileNativeChatRowOverlaysContext } from '../transcript/message-actions/mobile-native-chat-row-overlays'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -182,12 +183,26 @@ export function MobileNativeChatComposer({
     focusField: () => fieldRef.current?.focus()
   })
   const suggestions = readOnly ? [] : menu.rows
+  const { focusAfterQuote } = useContext(MobileNativeChatRowOverlaysContext)
+  const { placeCaret } = menu
+  useLayoutEffect(() => {
+    if (!focusAfterQuote || editSession || readOnly) {
+      return
+    }
+    focusAfterQuote.current = () => {
+      fieldRef.current?.focus()
+      placeCaret(value.length)
+    }
+    return () => {
+      focusAfterQuote.current = null
+    }
+  }, [focusAfterQuote, editSession, readOnly, fieldRef, placeCaret, value.length])
   const editable = !readOnly && !editSession?.locked
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey,
     value,
     insertDictation,
-    placeCaret: menu.placeCaret
+    placeCaret
   })
   const delivery = useMobileNativeChatComposerSend({
     sendSurfaceId,
@@ -311,7 +326,13 @@ export function MobileNativeChatComposer({
         {orca.usageSheet}
         {goal.strip}
         {readOnly ? null : (
-          <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
+          <MobileNativeChatEdgeTabs
+            {...{ value, fieldRef, hidden, editSession }}
+            onChangeText={(text) => {
+              onChangeText(text)
+              placeCaret(text.length)
+            }}
+          />
         )}
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View

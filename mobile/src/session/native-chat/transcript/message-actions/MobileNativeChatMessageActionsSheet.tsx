@@ -64,7 +64,7 @@ type Props = {
   message: NativeChatMessage
   rewindable?: true
   rewindUnavailableMessage?: string
-  editDraft?: Dispatch<SetStateAction<string>>
+  appendQuote?: Dispatch<SetStateAction<string>>
   onClose: () => void
 }
 
@@ -72,7 +72,7 @@ export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
   rewindUnavailableMessage,
-  editDraft,
+  appendQuote,
   onClose
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
@@ -123,9 +123,9 @@ export function MobileNativeChatMessageActionsSheet({
   )
   // Only agent replies are quotable, as on desktop and in the transcript.
   const quote =
-    editDraft && message.role === 'assistant'
+    appendQuote && message.role === 'assistant'
       ? (passage: string) =>
-          editDraft(
+          appendQuote(
             (draft) =>
               // The same strip as the composer's Quote tab, so no hidden instructions ride in.
               stripHiddenCharactersFromEdit(
