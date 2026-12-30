@@ -1,10 +1,18 @@
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import fsp from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import os from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { app, autoUpdater, powerMonitor } from 'electron'
+import { app, autoUpdater, powerMonitor, shell } from 'electron'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import type * as LinuxUpdatePackageType from '../linux-package/linux-update-package-type'
 import { UpdaterSetup } from './updater-setup'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
+import { clearTrackedLinuxPackageArtifact } from '../linux-package/linux-package-update-recovery'
+
+const requireHere = createRequire(import.meta.url)
 
 const feedState = {
   tags: ['v1.4.325'],
@@ -18,6 +26,8 @@ let nextDownloadFailure: Error | null = null
 let linuxExternallyManagedHandler:
   | ((options?: { version?: string; isRoutineRelease?: boolean }) => Promise<boolean>)
   | null = null
+let linuxPackageTypeOverride: LinuxUpdatePackageType.LinuxPackageType | null = null
+let activeJsUpdater: unknown = null
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -28,7 +38,8 @@ vi.mock('electron', async () => {
       quit: vi.fn()
     }),
     autoUpdater: new EventEmitter(),
-    powerMonitor: new EventEmitter()
+    powerMonitor: new EventEmitter(),
+    shell: { showItemInFolder: vi.fn() }
   }
 })
 vi.mock('../mac-install/shipit-leftover-recovery', () => ({
@@ -38,7 +49,9 @@ vi.mock('../mac-install/macos-shipit-scheduling', () => ({
   configureMacShipItScheduling: () => {}
 }))
 vi.mock('./electron-updater-proxy-session')
-vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => jsUpdater }))
+vi.mock('../electron-updater-loader', () => ({
+  loadElectronAutoUpdater: () => activeJsUpdater ?? jsUpdater
+}))
 vi.mock('../releases/updater-prerelease-feed', async (importOriginal) => ({
   ...(await importOriginal<typeof PrereleaseFeed>()),
   fetchNewerReleaseTagsWithReadiness: async (
@@ -52,6 +65,15 @@ vi.mock('../linux-package/linux-update-package-type', async (importOriginal) => 
   const actual = await importOriginal<typeof LinuxUpdatePackageType>()
   return {
     ...actual,
+    getLinuxPackageType: () => linuxPackageTypeOverride ?? actual.getLinuxPackageType(),
+    readLinuxPackageType: async () =>
+      linuxPackageTypeOverride ?? (await actual.readLinuxPackageType()),
+    getLinuxRootPackageType: () =>
+      linuxPackageTypeOverride === 'deb' || linuxPackageTypeOverride === 'rpm'
+        ? linuxPackageTypeOverride
+        : linuxPackageTypeOverride !== null
+          ? null
+          : actual.getLinuxRootPackageType(),
     isExternallyManagedLinuxInstall: (options?: { version?: string; isRoutineRelease?: boolean }) =>
       linuxExternallyManagedHandler
         ? linuxExternallyManagedHandler(options)
@@ -115,6 +137,8 @@ beforeEach(async () => {
   currentFeedUrl = ''
   nextDownloadFailure = null
   linuxExternallyManagedHandler = null
+  linuxPackageTypeOverride = null
+  activeJsUpdater = null
 
   updater = new UpdaterSetup()
   updater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
@@ -129,8 +153,12 @@ afterEach(() => {
   for (const emitter of [autoUpdater, app, powerMonitor, jsUpdater]) {
     emitter.removeAllListeners()
   }
+  vi.unstubAllEnvs()
   vi.clearAllMocks()
+  clearTrackedLinuxPackageArtifact()
   beginMacUpdateDownload()
+  linuxPackageTypeOverride = null
+  activeJsUpdater = null
   Object.defineProperty(process, 'platform', { value: originalPlatform })
 })
 
@@ -259,4 +287,180 @@ it('reveals a suppressed offer when switching automatic updates to off after fir
   mode = 'off'
   u.applyAutomaticUpdatesSetting()
   expect(u.getUpdateStatus()).toEqual(base)
+})
+
+const itPosix = it.skipIf(process.platform === 'win32')
+
+itPosix('re-downloads a damaged cached Linux deb or rpm package on Retry Download', async () => {
+  vi.useRealTimers()
+  Object.defineProperty(process, 'platform', { value: 'linux' })
+  linuxExternallyManagedHandler = async () => false
+  type NativeLinuxUpdaterCtor = new (
+    options: undefined,
+    appAdapter: object
+  ) => EventEmitter & {
+    httpExecutor: object
+    logger: null
+    autoDownload: boolean
+    disableDifferentialDownload: boolean
+  }
+  const electronUpdater: {
+    DebUpdater: NativeLinuxUpdaterCtor
+    RpmUpdater: NativeLinuxUpdaterCtor
+  } = requireHere('electron-updater')
+
+  for (const packageType of ['deb', 'rpm'] as const) {
+    clearTrackedLinuxPackageArtifact()
+    const tempRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `orca-linux-retry-${packageType}-`))
+    try {
+      const cacheRoot = path.join(tempRoot, 'cache')
+      const outsideDir = path.join(tempRoot, 'outside')
+      await fsp.mkdir(cacheRoot, { recursive: true })
+      await fsp.mkdir(outsideDir, { recursive: true })
+      vi.stubEnv('XDG_CACHE_HOME', cacheRoot)
+      const appUpdateConfigPath = path.join(tempRoot, 'app-update.yml')
+      await fsp.writeFile(appUpdateConfigPath, 'updaterCacheDirName: orca-updater\n')
+
+      const payload = `valid ${packageType} package payload`
+      const sha512 = createHash('sha512').update(payload).digest('base64')
+      const fileName = `Orca-1.4.325.${packageType}`
+      const manifest = [
+        'version: 1.4.325',
+        'files:',
+        `  - url: ${fileName}`,
+        `    sha512: ${sha512}`,
+        `path: ${fileName}`,
+        `sha512: ${sha512}`,
+        "releaseDate: '2026-12-30T00:00:00.000Z'"
+      ].join('\n')
+
+      let downloadCalls = 0
+      const UpdaterCtor =
+        packageType === 'deb' ? electronUpdater.DebUpdater : electronUpdater.RpmUpdater
+      const nativeUpdater = new UpdaterCtor(undefined, {
+        version: '1.4.324',
+        name: 'Orca',
+        isPackaged: true,
+        appUpdateConfigPath,
+        userDataPath: tempRoot,
+        baseCachePath: cacheRoot,
+        whenReady: async () => {}
+      })
+      nativeUpdater.httpExecutor = {
+        request: async () => manifest,
+        download: async (_url: URL, destination: string) => {
+          downloadCalls += 1
+          await fsp.writeFile(destination, payload)
+          return destination
+        }
+      }
+      nativeUpdater.logger = null
+      nativeUpdater.autoDownload = false
+      nativeUpdater.disableDifferentialDownload = true
+
+      linuxPackageTypeOverride = packageType
+      activeJsUpdater = nativeUpdater
+      vi.mocked(shell.showItemInFolder).mockClear()
+
+      const linuxUpdater = new UpdaterSetup()
+      linuxUpdater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
+
+      const waitForStatus = async (predicate: () => boolean): Promise<void> => {
+        for (let i = 0; i < 200; i += 1) {
+          if (predicate()) {
+            return
+          }
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+        throw new Error('Timed out waiting for updater status')
+      }
+
+      const waitForDownloadDone = (): Promise<void> =>
+        new Promise((resolve) => {
+          nativeUpdater.once('update-downloaded', () => setImmediate(resolve))
+        })
+
+      linuxUpdater.checkForUpdatesFromMenu()
+      await waitForStatus(() => linuxUpdater.getUpdateStatus().state === 'available')
+      expect(linuxUpdater.getUpdateStatus()).toMatchObject({
+        state: 'available',
+        version: '1.4.325'
+      })
+
+      let downloaded = waitForDownloadDone()
+      linuxUpdater.downloadUpdate()
+      await downloaded
+      expect(downloadCalls).toBe(1)
+      expect(linuxUpdater.getUpdateStatus()).toMatchObject({
+        state: 'error',
+        messageCode: 'linuxPackageManualInstall',
+        recovery: { kind: 'linux-package-install', packageType, version: '1.4.325' }
+      })
+
+      const cachedPackagePath = path.join(cacheRoot, 'orca-updater', 'pending', fileName)
+      await linuxUpdater.showLinuxPackage()
+      expect(shell.showItemInFolder).toHaveBeenLastCalledWith(cachedPackagePath)
+
+      // Intact cached package is reused without re-downloading.
+      downloaded = waitForDownloadDone()
+      linuxUpdater.downloadUpdate()
+      await downloaded
+      expect(downloadCalls).toBe(1)
+
+      // Tamper with the cached package on disk, then trigger recovery validation.
+      await fsp.writeFile(cachedPackagePath, 'damaged package bytes')
+      await expect(linuxUpdater.getLinuxPackageInstallInstructions()).rejects.toThrow()
+      expect(linuxUpdater.getUpdateStatus()).toMatchObject({
+        state: 'error',
+        messageCode: 'linuxPackageHashMismatch',
+        version: '1.4.325'
+      })
+
+      // Retry Download must not reuse the tampered cached file.
+      downloaded = waitForDownloadDone()
+      linuxUpdater.downloadUpdate()
+      await downloaded
+      expect(downloadCalls).toBe(2)
+      expect(linuxUpdater.getUpdateStatus()).toMatchObject({
+        state: 'error',
+        messageCode: 'linuxPackageManualInstall',
+        recovery: { kind: 'linux-package-install', packageType, version: '1.4.325' }
+      })
+      expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
+      await linuxUpdater.showLinuxPackage()
+      expect(shell.showItemInFolder).toHaveBeenCalledTimes(2)
+
+      // Direct download retry with a tampered file on disk also evicts and re-downloads.
+      await fsp.writeFile(cachedPackagePath, 'silently corrupted bytes')
+      downloaded = waitForDownloadDone()
+      linuxUpdater.downloadUpdate()
+      await downloaded
+      expect(downloadCalls).toBe(3)
+      expect(await fsp.readFile(cachedPackagePath, 'utf8')).toBe(payload)
+
+      // Symlink replacement inside pending is unlinked without touching its outside target.
+      const outsideTarget = path.join(outsideDir, `keep.${packageType}`)
+      await fsp.writeFile(outsideTarget, payload)
+      await fsp.unlink(cachedPackagePath)
+      await fsp.symlink(outsideTarget, cachedPackagePath)
+      await expect(linuxUpdater.showLinuxPackage()).rejects.toThrow()
+      expect(linuxUpdater.getUpdateStatus()).toMatchObject({
+        state: 'error',
+        messageCode: 'linuxPackageNotRegular',
+        version: '1.4.325'
+      })
+      expect(await fsp.readFile(outsideTarget, 'utf8')).toBe(payload)
+
+      downloaded = waitForDownloadDone()
+      linuxUpdater.downloadUpdate()
+      await downloaded
+      expect(downloadCalls).toBe(4)
+      expect((await fsp.lstat(cachedPackagePath)).isFile()).toBe(true)
+      expect((await fsp.lstat(cachedPackagePath)).isSymbolicLink()).toBe(false)
+      expect(await fsp.readFile(outsideTarget, 'utf8')).toBe(payload)
+    } finally {
+      clearTrackedLinuxPackageArtifact()
+      await fsp.rm(tempRoot, { recursive: true, force: true })
+    }
+  }
 })

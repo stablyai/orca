@@ -14,7 +14,10 @@ const { getPackageTypeMock, buildCommandMock, hashPasses } = vi.hoisted(() => ({
   hashPasses: { count: 0 }
 }))
 
-vi.mock('./linux-update-package-type', () => ({ getLinuxRootPackageType: getPackageTypeMock }))
+vi.mock('./linux-update-package-type', () => ({
+  getLinuxRootPackageType: getPackageTypeMock,
+  readLinuxPackageType: async () => getPackageTypeMock() ?? 'non-root'
+}))
 
 vi.mock('./linux-package-install-command', () => ({
   buildLinuxPackageInstallCommand: buildCommandMock
@@ -185,5 +188,78 @@ describePosix('pending-directory anchoring', () => {
       command: 'installed command',
       packageFileName: 'orca.deb'
     })
+  })
+})
+
+describePosix('cached package eviction safety', () => {
+  it('never unlinks outside the updater pending directory via traversal, symlinked parent, or wrong extension', async () => {
+    const outsideDeb = path.join(outsideDir, 'outside.deb')
+    await fsp.writeFile(outsideDeb, 'do not delete')
+    const outsidePending = path.join(outsideDir, 'pending')
+    await fsp.mkdir(outsidePending, { recursive: true })
+    const escapedDeb = path.join(outsidePending, 'escaped.deb')
+    await fsp.writeFile(escapedDeb, 'do not delete')
+    await fsp.symlink(outsideDir, path.join(cacheRoot, 'escape-updater'))
+    const nonPackage = path.join(downloadDir, 'notes.txt')
+    await fsp.writeFile(nonPackage, 'keep')
+
+    await expect(
+      recovery.removeCachedLinuxPackageArtifact({
+        packageType: 'deb',
+        path: path.join(downloadDir, '..', '..', '..', 'outside', 'outside.deb')
+      })
+    ).resolves.toBe(false)
+    await expect(
+      recovery.removeCachedLinuxPackageArtifact({
+        packageType: 'deb',
+        path: path.join(cacheRoot, 'escape-updater', 'pending', 'escaped.deb')
+      })
+    ).resolves.toBe(false)
+    await expect(
+      recovery.removeCachedLinuxPackageArtifact({ packageType: 'deb', path: nonPackage })
+    ).resolves.toBe(false)
+
+    expect(await fsp.readFile(outsideDeb, 'utf8')).toBe('do not delete')
+    expect(await fsp.readFile(escapedDeb, 'utf8')).toBe('do not delete')
+    expect(await fsp.readFile(nonPackage, 'utf8')).toBe('keep')
+  })
+
+  it('evicts broken deb and rpm cache entries (corrupt, directory, symlink) while preserving valid packages', async () => {
+    for (const packageType of ['deb', 'rpm'] as const) {
+      getPackageTypeMock.mockReturnValue(packageType)
+      const fileName = `orca.${packageType}`
+      const filePath = path.join(downloadDir, fileName)
+
+      // Valid cached package is preserved.
+      await fsp.writeFile(filePath, PAYLOAD)
+      capture({ downloadedFile: filePath })
+      await recovery.prepareLinuxPackageCacheForDownload(VERSION)
+      expect(await fsp.readFile(filePath, 'utf8')).toBe(PAYLOAD)
+
+      // Corrupt cached package is removed even after tracked recovery state was cleared.
+      await fsp.writeFile(filePath, 'corrupt')
+      recovery.clearTrackedLinuxPackageArtifact()
+      await recovery.prepareLinuxPackageCacheForDownload(VERSION)
+      await expect(fsp.lstat(filePath)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      // Bogus directory recorded in pending update-info.json is removed.
+      await fsp.mkdir(filePath)
+      await fsp.writeFile(
+        path.join(downloadDir, 'update-info.json'),
+        JSON.stringify({ fileName, sha512: SHA512 })
+      )
+      await recovery.prepareLinuxPackageCacheForDownload(VERSION, {
+        downloadedUpdateHelper: { cacheDirForPendingUpdate: downloadDir }
+      })
+      await expect(fsp.lstat(filePath)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      // Symlink in pending is unlinked without touching its outside target.
+      const outsideTarget = path.join(outsideDir, `target.${packageType}`)
+      await fsp.writeFile(outsideTarget, PAYLOAD)
+      await fsp.symlink(outsideTarget, filePath)
+      await recovery.prepareLinuxPackageCacheForDownload(VERSION)
+      await expect(fsp.lstat(filePath)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await fsp.readFile(outsideTarget, 'utf8')).toBe(PAYLOAD)
+    }
   })
 })

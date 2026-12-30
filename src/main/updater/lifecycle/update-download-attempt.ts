@@ -1,6 +1,8 @@
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
+import type { ElectronAutoUpdater } from '../electron-updater-loader'
+import { prepareLinuxPackageCacheForDownload } from '../linux-package/linux-package-update-recovery'
 import {
   createDownloadCancellationToken,
   recordUpdaterOutcome,
@@ -92,4 +94,18 @@ export function evaluateDownloadingProgress(
     return 'clear-timer'
   }
   return advanced ? 'arm-timer' : 'keep'
+}
+
+export async function runNativeDownload(
+  updater: Pick<ElectronAutoUpdater, 'downloadUpdate'>,
+  attempt: ActiveDownload,
+  isActive: () => boolean
+): Promise<void> {
+  if (process.platform === 'linux') {
+    await prepareLinuxPackageCacheForDownload(attempt.version, updater)
+    if (!isActive()) {
+      return
+    }
+  }
+  await (attempt.token ? updater.downloadUpdate(attempt.token) : updater.downloadUpdate())
 }

@@ -31,6 +31,7 @@ import {
   createActiveDownload,
   evaluateDownloadingProgress,
   recordDownloadOutcome,
+  runNativeDownload,
   type ActiveDownload
 } from './update-download-attempt'
 import {
@@ -519,7 +520,7 @@ export class UpdateDownloads {
       prepareElectronUpdaterProxySession()
       const updater = feed.autoUpdater()
       this.activeNativeDownload = attempt
-      await (attempt.token ? updater.downloadUpdate(attempt.token) : updater.downloadUpdate())
+      await runNativeDownload(updater, attempt, () => this.isAttemptActive(attempt))
     } catch (err) {
       if (this.isAttemptActive(attempt)) {
         this.settleDownloadError(attempt, err)
