@@ -1,5 +1,6 @@
 import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../../../shared/terminal/input/terminal-input'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
+import { noteRuntimePtyAnswer } from './runtime-terminal-answer-watch'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import type { RemotePtyOwner } from '../streams/runtime-terminal-data-subscription'
@@ -14,9 +15,7 @@ export function sendRuntimePtyInput(
   data: string,
   inputKind: TerminalInputKind,
   owner?: RemotePtyOwner,
-  admissionSignal?: AbortSignal,
-  /** Given whether a server accepted this write; never delays it. */
-  watchAnswer?: (accepted: Promise<boolean>) => void
+  admissionSignal?: AbortSignal
 ): boolean {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (tooLarge === true) {
@@ -31,20 +30,13 @@ export function sendRuntimePtyInput(
     void tooLarge
       .then((resolvedTooLarge) => {
         if (!resolvedTooLarge) {
-          sendRuntimePtyInputWithinLimit(
-            ptyId,
-            data,
-            inputKind,
-            owner,
-            admissionSignal,
-            watchAnswer
-          )
+          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner, admissionSignal)
         }
       })
       .catch(() => {})
     return true
   }
-  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner, admissionSignal, watchAnswer)
+  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner, admissionSignal)
 }
 
 // Only local writes accept launch kind; terminal.send’s query-reply kind is mobile-only, so host classifies desktop remote writes by bytes.
@@ -53,8 +45,7 @@ function sendRuntimePtyInputWithinLimit(
   data: string,
   inputKind: TerminalInputKind,
   pinnedOwner?: RemotePtyOwner,
-  admissionSignal?: AbortSignal,
-  watchAnswer?: (accepted: Promise<boolean>) => void
+  admissionSignal?: AbortSignal
 ): boolean {
   if (admissionSignal?.aborted || (pinnedOwner && !pinnedOwner.isCurrent())) {
     return false
@@ -82,6 +73,6 @@ function sendRuntimePtyInputWithinLimit(
     })
     // Mirror can retire handles while xterm flushes final input; next host snapshot reattaches.
     .catch(() => false)
-  watchAnswer?.(accepted)
+  noteRuntimePtyAnswer(ptyId, accepted)
   return true
 }

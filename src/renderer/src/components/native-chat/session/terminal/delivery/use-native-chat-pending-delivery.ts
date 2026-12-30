@@ -31,6 +31,12 @@ import {
 /** Wait for transcript evidence after lost write acknowledgment; mobile uses the same hold. */
 export const NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS = 20_000
 
+function holdStartedAt(entry: NativeChatPendingSend): number | undefined {
+  return entry.delivery || entry.unanswered?.shown
+    ? undefined
+    : (entry.writeUnconfirmedAt ?? entry.unanswered?.since)
+}
+
 /** One shared value, so a rebuilt map re-renders no row still sending. */
 const PENDING_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }
 const NO_NOTICES: ReadonlyMap<string, NativeChatDeliveryNotice> = new Map()
@@ -149,12 +155,14 @@ export function useNativeChatPendingDelivery(args: {
       ),
     [save]
   )
-  const markUnanswered = useCallback(
+  const holdUnanswered = useCallback(
     (id: string) =>
       save((entries) =>
-        entries.map((entry) =>
-          entry.id === id && !entry.delivery ? { ...entry, unanswered: true } : entry
-        )
+        entries.some((entry) => entry.id === id)
+          ? entries.map((entry) =>
+              entry.id === id ? { ...entry, unanswered: { since: Date.now() } } : entry
+            )
+          : entries
       ),
     [save]
   )
@@ -183,11 +191,10 @@ export function useNativeChatPendingDelivery(args: {
 
   // Only lost acknowledgments trigger uncertainty; acknowledged/queued sends wait for their transcript row.
   const nextHoldDeadline = useMemo(() => {
-    const deadlines = pending.flatMap((entry) =>
-      entry.writeUnconfirmedAt !== undefined && !entry.delivery
-        ? [entry.writeUnconfirmedAt + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS]
-        : []
-    )
+    const deadlines = pending.flatMap((entry) => {
+      const since = holdStartedAt(entry)
+      return since === undefined ? [] : [since + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS]
+    })
     return deadlines.length > 0 ? Math.min(...deadlines) : null
   }, [pending])
   useEffect(() => {
@@ -207,9 +214,7 @@ export function useNativeChatPendingDelivery(args: {
             visible
               .filter(
                 (entry) =>
-                  entry.writeUnconfirmedAt !== undefined &&
-                  !entry.delivery &&
-                  entry.writeUnconfirmedAt + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS <= now
+                  (holdStartedAt(entry) ?? Infinity) + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS <= now
               )
               .map((entry) => entry.id)
           )
@@ -217,7 +222,11 @@ export function useNativeChatPendingDelivery(args: {
             return entries
           }
           return entries.map((entry) =>
-            due.has(entry.id) ? { ...entry, delivery: 'unconfirmed' as const } : entry
+            !due.has(entry.id)
+              ? entry
+              : entry.unanswered
+                ? { ...entry, unanswered: { ...entry.unanswered, shown: true as const } }
+                : { ...entry, delivery: 'unconfirmed' as const }
           )
         })
       },
@@ -236,12 +245,12 @@ export function useNativeChatPendingDelivery(args: {
       if (
         entry.delivery === undefined &&
         !entry.recovery &&
-        !entry.unanswered &&
+        !entry.unanswered?.shown &&
         entry.writeUnconfirmedAt === undefined
       ) {
         result.set(`pending:${entry.id}`, PENDING_DELIVERY_SENDING)
       }
-      if (entry.delivery !== 'rejected' && !entry.unanswered) {
+      if (entry.delivery !== 'rejected' && !entry.unanswered?.shown) {
         continue
       }
       result.set(`pending:${entry.id}`, {
@@ -279,7 +288,7 @@ export function useNativeChatPendingDelivery(args: {
     reject,
     returnToComposer,
     holdUnconfirmed,
-    markUnanswered,
+    holdUnanswered,
     clear,
     notices
   }

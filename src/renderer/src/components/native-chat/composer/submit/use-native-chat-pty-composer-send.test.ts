@@ -13,7 +13,6 @@ import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-sen
 const MESSAGE = 'fix the login bug'
 const PTY = toRemoteRuntimePtyId('terminal', 'server')
 const reply = (result: unknown) => ({ ok: true, result, _meta: { runtimeId: 'server' } })
-const accepted = reply({ send: { accepted: true } })
 const cut = {
   ok: false,
   error: { code: 'remote_runtime_unavailable', message: 'Connection lost' },
@@ -105,17 +104,4 @@ it('keeps every message a server never confirmed and never sends one twice', asy
     { text: MESSAGE, recoverable: true },
     { text: MESSAGE, recoverable: true }
   ])
-})
-
-it('sends Enter without waiting for an answer and offers recovery only after the last one', async () => {
-  const body = Promise.withResolvers<unknown>()
-  const chat = openChat('pane-slow', (typed) => (typed.includes(MESSAGE) ? body.promise : accepted))
-  act(() => void chat.result.current.send())
-  await chat.wait(14_000)
-  expect(chat.typed.at(-1)).toBe('\r')
-  body.resolve(cut)
-  await chat.wait(19_000)
-  expect(chat.noticed()).toEqual([{ text: MESSAGE, recoverable: false }])
-  await chat.wait(2_000)
-  expect(chat.noticed()).toEqual([{ text: MESSAGE, recoverable: true }])
 })

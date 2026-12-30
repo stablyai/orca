@@ -17,17 +17,10 @@ export type NativeChatSendOptions = {
   onWriteUnconfirmed?: () => void
   /** Request provider acknowledgments for body/submit writes; false includes uncertain acceptance. */
   onDeliverySettled?: (acknowledged: boolean) => void
-  /** Watches a server's answer to each write without waiting for it. */
-  watchAnswer?: (accepted: Promise<boolean>) => void
   /** Bytes that empty the agent's input line. Null refuses an oversized draft; defaults to the bounded maximum clear. */
   clearInput?: string | null
   /** The user's text on the agent's input line: '' when empty, null when unreadable. */
   readInputLine?: () => string | null | undefined
-}
-
-/** A message's write; the sequence never waits for its answer. */
-export function writeWatched(ptyId: string, data: string, options?: NativeChatSendOptions): void {
-  sendRuntimePtyInput(ptyId, data, 'driving', undefined, undefined, options?.watchAnswer)
 }
 
 /** Clear a cancelled send's own body; the pre-send clear is sized for the old line, not the body. */
