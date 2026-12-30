@@ -14,6 +14,7 @@ import {
   WSL_MOVE_DROP_STEP_VALUES,
   WSL_MOVE_HOST_DROP_VALUES
 } from '../../wsl-move/wsl-move-host-drop'
+import { WSL_MOVE_WINDOW_CASE_VALUES } from '../../wsl-move/wsl-move-window-case'
 import { WSL_MOVE_EXPORT_REASON_VALUES } from '../../wsl-move/wsl-move-export-reason'
 import {
   WSL_MOVE_CHANGED_PART_VALUES,
@@ -64,12 +65,17 @@ export const WSL_MOVE_LEFT_OUT_REASON_VALUES = [
   'outside_workspace_tabs',
   'saved_state_blocked',
   'shared_automation_blocked',
-  'saved_state_clash'
+  'saved_state_clash',
+  // Too much for one move with the others: the next move takes it.
+  'next_move'
 ] as const
 
 /** Each reason once, however many projects have it: one row says all of them. */
 const leftOutReasonsSchema = lazyZodSchema(() =>
-  z.array(z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES)).min(1).max(4)
+  z
+    .array(z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES))
+    .min(1)
+    .max(WSL_MOVE_LEFT_OUT_REASON_VALUES.length)
 )
 
 /** Each value once, as above. Why a terminal or chat couldn't be checked, by `terminals_blocked`. */
@@ -182,6 +188,8 @@ export const wslMoveSchema = lazyZodSchema(() =>
       // Both only with the `host_call_dropped` reset reason.
       host_drop: z.enum(WSL_MOVE_HOST_DROP_VALUES).optional(),
       drop_step: z.enum(WSL_MOVE_DROP_STEP_VALUES).optional(),
+      // Only with a `preview_failed` whose reset reason is `window_unavailable`.
+      window_case: z.enum(WSL_MOVE_WINDOW_CASE_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
       sleep_tries_bucket: z.enum(WSL_MOVE_SLEEP_TRIES_BUCKETS).optional(),
       late_sleep_ends_bucket: z.enum(WSL_MOVE_LATE_SLEEP_ENDS_BUCKETS).optional(),

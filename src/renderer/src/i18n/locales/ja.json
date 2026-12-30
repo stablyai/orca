@@ -28668,7 +28668,6 @@
       "add": "セットアップコマンドをコピー",
       "refresh": "アカウントを更新",
       "upgrade": "アカウントが表示されない場合はOrcaホストを更新または再起動してください。",
-      "system": "システムの既定",
       "remove": "削除",
       "removeTitle": "管理アカウントを削除しますか？",
       "removeFilesInUse": "別のプログラムがこのアカウントのファイルを使用しています。そのプログラムを閉じてから、もう一度お試しください。",
@@ -28850,11 +28849,9 @@
       "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をシステムのデフォルトにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
-      "signInAgain": "もう一度サインイン",
       "usageSignInLabel": "もう一度サインイン",
       "usageSignInMessage": "このアカウントは再度サインインが必要です。",
       "signIn": "サインイン",
-      "moreSignInOptions": "その他のサインインオプション",
       "copySignInLink": "代わりにサインインリンクをコピー",
       "signInLinkCopyFailed": "リンクをコピーできませんでした。",
       "switchSessions": {
@@ -28979,7 +28976,8 @@
       "handle": "{{account}} の順序を変更",
       "moveDown": "下へ移動",
       "moveUp": "上へ移動",
-      "saveFailed": "アカウントの順序を保存できませんでした"
+      "saveFailed": "アカウントの順序を保存できませんでした",
+      "drag": "ドラッグして優先順位を設定"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
@@ -29000,10 +28998,11 @@
       "codexSystemDefaultNote": "自動切り替えの対象は Orca に保存されたアカウントのみです。"
     },
     "pause": {
-      "pause": "このアカウントを自動切り替えの対象から一時的に除外",
-      "resume": "このアカウントを自動切り替えの対象に戻す",
       "badge": "一時停止中",
-      "badgeTooltip": "自動切り替えの対象外（一時停止中）"
+      "badgeTooltip": "自動切り替えの対象外（一時停止中）",
+      "pauseSwitching": "自動切り替えから一時停止",
+      "resumeSwitching": "自動切り替えを再開",
+      "inUse": "使用中（自動切り替えは一時停止）"
     },
     "rowMenu": {
       "moreActions": "その他の操作",
@@ -29029,14 +29028,12 @@
       "codexSessions": "選択したアカウントを使うのは、新規 Codex セッションのみです。",
       "details": "詳細",
       "done": "完了",
-      "include": "自動切替の対象に含める",
       "keep": "実行中のセッションは以前のアカウントのままになります。",
       "loadError": "アカウントを読み込めませんでした",
       "loading": "アカウントを読み込んでいます…",
       "more": "その他のプロバイダー",
       "multiple": "{{value0}} 件アクティブ",
       "noWsl": "このホストでは WSL を利用できません。",
-      "order": "Claude、Codex、Antigravity のいずれかに保存済みアカウントが 2 つ以上ある場合、ドラッグで優先順位を設定できます。一時停止中のアカウントにも手動で切り替えられます。",
       "pending": "現在のサインインを完了またはキャンセルしてください。",
       "refresh": "Claude と Codex の使用量を更新",
       "restart": "対象のセッションは新しいアカウントで再起動され、進行中の作業は中断されます。",
@@ -31013,6 +31010,7 @@
       "counts": "プロジェクト: {{projects}} · ワークスペース: {{workspaces}} · ターミナル: {{terminals}} · チャット: {{chats}}",
       "whatHappens": "ファイルは現在の場所に残ります。ターミナルは同じフォルダーで再起動し、出力、シェル履歴、Agent との会話は保持されます。",
       "whyHost": "作業はファイルのすぐそばの Linux 内で実行されるため、ターミナル、Git、ファイル変更がより速く確実になります。プロジェクトは変わりません。",
+      "staysUsable": "その間も、これらのプロジェクトは Windows から引き続き使えます。",
       "projects": "{{distro}} 内のプロジェクト",
       "folderBadge": "フォルダー",
       "notMoving": "移動しない",

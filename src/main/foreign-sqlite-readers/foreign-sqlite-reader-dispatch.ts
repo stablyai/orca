@@ -103,7 +103,7 @@ export function handleForeignSqliteReaderRequest(
       case 'browserHistory': {
         const result = readHistoryForImport(request)
         const value =
-          request.installed?.purpose === 'preview' ? browserHistoryCountResult(result) : result
+          request.scope?.purpose === 'preview' ? browserHistoryCountResult(result) : result
         return { id, ok: true, value }
       }
       case 'hermesSubagents':

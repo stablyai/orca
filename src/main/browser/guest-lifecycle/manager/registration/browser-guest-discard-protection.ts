@@ -12,7 +12,7 @@ import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT,
   type BrowserGuestDiscardProtection as Protection
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   createGuestFormDataTracker,
   createGuestProtectionRefresher,

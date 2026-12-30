@@ -8,7 +8,7 @@ import type {
   BrowserHistorySqliteFormat,
   BrowserHistoryWorkerResult
 } from './browser-history-result'
-import type { BrowserHistorySource, InstalledHistoryRead } from './browser-history-source'
+import type { BrowserHistorySource, BrowserHistoryReadScope } from './browser-history-source'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { ForeignSqliteReaderLane } from './foreign-sqlite-reader-lane'
@@ -124,9 +124,9 @@ export function readForeignBrowserHistory(
   dbPath: string,
   format: BrowserHistorySqliteFormat,
   fileIdentity?: BrowserHistorySource,
-  installed?: InstalledHistoryRead
+  scope?: BrowserHistoryReadScope
 ): Promise<BrowserHistoryWorkerResult> {
-  return sharedClient.readBrowserHistory(dbPath, format, fileIdentity, installed)
+  return sharedClient.readBrowserHistory(dbPath, format, fileIdentity, scope)
 }
 
 /** Reads cookie hosts and times only, never values; Safari is never read. */

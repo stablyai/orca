@@ -29658,11 +29658,9 @@
       "systemDefaultIsSaved": "O Padrão do sistema está conectado como {{value0}}, que também é uma conta salva. Uma versão anterior do Orca pode ter copiado esse login para lá. Se não for seu próprio login, selecione Padrão do sistema e execute claude /login.",
       "systemDefaultIsSavedDismiss": "Dispensar",
       "signInRequired": "Entre novamente para usar esta conta",
-      "signInAgain": "Entrar novamente",
       "usageSignInLabel": "Entrar novamente",
       "usageSignInMessage": "Esta conta precisa de um novo login.",
       "signIn": "Entrar",
-      "moreSignInOptions": "Mais opções de login",
       "copySignInLink": "Copiar link de login",
       "signInLinkCopyFailed": "Não foi possível copiar o link.",
       "switchSessions": {
@@ -29752,7 +29750,6 @@
       "add": "Copiar comando de configuração",
       "refresh": "Atualizar contas",
       "upgrade": "Se as contas não aparecerem, atualize ou reinicie o host do Orca.",
-      "system": "Padrão do sistema",
       "remove": "Remover",
       "removeTitle": "Remover conta gerenciada?",
       "removeFilesInUse": "Outro programa ainda está usando os arquivos desta conta. Feche-o e tente novamente.",
@@ -29806,7 +29803,8 @@
       "handle": "Reordenar {{account}}",
       "moveDown": "Mover para baixo",
       "moveUp": "Mover para cima",
-      "saveFailed": "Não foi possível salvar a ordem das contas"
+      "saveFailed": "Não foi possível salvar a ordem das contas",
+      "drag": "Arraste para definir a prioridade"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} ficou sem uso disponível. Você só tem uma conta {{agent}} salva, portanto não há outra conta para alternar.",
@@ -29827,10 +29825,11 @@
       "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca."
     },
     "pause": {
-      "pause": "Pausar conta na troca automática",
-      "resume": "Retomar conta na troca automática",
       "badge": "Pausada",
-      "badgeTooltip": "Pausada na troca automática"
+      "badgeTooltip": "Pausada na troca automática",
+      "pauseSwitching": "Pausar na troca automática",
+      "resumeSwitching": "Retomar a troca automática",
+      "inUse": "Em uso, pausada na troca automática"
     },
     "rowMenu": {
       "moreActions": "Mais ações",
@@ -29861,14 +29860,12 @@
       "codexSessions": "Apenas novas sessões do Codex usam a conta selecionada.",
       "details": "Detalhes",
       "done": "Concluído",
-      "include": "Incluir na troca automática",
       "keep": "As sessões em execução permanecem na conta anterior.",
       "loadError": "Não foi possível carregar as contas",
       "loading": "Carregando contas…",
       "more": "Mais provedores",
       "multiple": "{{value0}} ativas",
       "noWsl": "O WSL não está disponível neste host.",
-      "order": "Arraste para definir a prioridade quando Claude, Codex ou Antigravity tiver duas ou mais contas salvas. Você ainda pode trocar para contas pausadas manualmente.",
       "pending": "Conclua ou cancele o login atual primeiro.",
       "refresh": "Atualizar uso do Claude e do Codex",
       "restart": "As sessões elegíveis são reiniciadas na nova conta, interrompendo qualquer trabalho em andamento.",
@@ -31534,6 +31531,7 @@
       "counts": "Projetos: {{projects}} · Espaços de trabalho: {{workspaces}} · Terminais: {{terminals}} · Chats: {{chats}}",
       "whatHappens": "Seus arquivos permanecem onde estão. Os terminais reiniciam na mesma pasta; a saída, o histórico do shell e as conversas com agentes são mantidos.",
       "whyHost": "O trabalho passa a rodar dentro do Linux, ao lado dos seus arquivos, então terminais, Git e alterações de arquivos ficam mais rápidos e confiáveis. Seus projetos não mudam.",
+      "staysUsable": "Enquanto isso, você pode continuar usando estes projetos pelo Windows.",
       "projects": "Projetos em {{distro}}",
       "folderBadge": "Pasta",
       "notMoving": "Não será movido",

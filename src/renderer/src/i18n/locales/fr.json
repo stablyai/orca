@@ -29210,7 +29210,6 @@
       "add": "Copier la commande de configuration",
       "refresh": "Actualiser les comptes",
       "upgrade": "Si les comptes n’apparaissent pas, mettez à jour ou redémarrez l’hôte Orca.",
-      "system": "Compte système par défaut",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le compte géré ?",
       "removeFilesInUse": "Un autre programme utilise encore les fichiers de ce compte. Fermez-le, puis réessayez.",
@@ -29396,11 +29395,9 @@
       "systemDefaultIsSaved": "Système par défaut est connecté en tant que {{value0}}, qui est aussi un compte enregistré. Une version antérieure d'Orca a peut-être copié cette connexion à cet endroit. S'il ne s'agit pas de votre propre connexion, sélectionnez Système par défaut et exécutez claude /login.",
       "systemDefaultIsSavedDismiss": "Ignorer",
       "signInRequired": "Reconnectez-vous pour utiliser ce compte",
-      "signInAgain": "Se reconnecter",
       "usageSignInLabel": "Se reconnecter",
       "usageSignInMessage": "Ce compte nécessite une nouvelle connexion.",
       "signIn": "Se connecter",
-      "moreSignInOptions": "Plus d'options de connexion",
       "copySignInLink": "Copier plutôt le lien de connexion",
       "signInLinkCopyFailed": "Impossible de copier le lien.",
       "switchSessions": {
@@ -29528,7 +29525,8 @@
       "handle": "Réorganiser {{account}}",
       "moveDown": "Descendre",
       "moveUp": "Monter",
-      "saveFailed": "Impossible d’enregistrer l’ordre des comptes"
+      "saveFailed": "Impossible d’enregistrer l’ordre des comptes",
+      "drag": "Faites glisser pour définir la priorité"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} n’a plus de quota. Vous n’avez qu’un seul compte {{agent}} enregistré, il n’y a donc aucun autre compte vers lequel basculer.",
@@ -29549,10 +29547,11 @@
       "codexSystemDefaultNote": "Le changement automatique ne bascule que vers les comptes enregistrés dans Orca."
     },
     "pause": {
-      "pause": "Mettre le compte en pause pour le basculement automatique",
-      "resume": "Réactiver le compte pour le basculement automatique",
       "badge": "En pause",
-      "badgeTooltip": "En pause pour le basculement automatique"
+      "badgeTooltip": "En pause pour le basculement automatique",
+      "pauseSwitching": "Exclure du changement automatique",
+      "resumeSwitching": "Reprendre le changement automatique",
+      "inUse": "Utilisé, exclu du changement automatique"
     },
     "rowMenu": {
       "moreActions": "Plus d’actions",
@@ -29578,14 +29577,12 @@
       "codexSessions": "Seules les nouvelles sessions Codex utilisent le compte sélectionné.",
       "details": "Détails",
       "done": "Terminé",
-      "include": "Inclure dans le basculement automatique",
       "keep": "Les sessions en cours restent sur le compte précédent.",
       "loadError": "Impossible de charger les comptes",
       "loading": "Chargement des comptes…",
       "more": "Plus de fournisseurs",
       "multiple": "{{value0}} actifs",
       "noWsl": "WSL n’est pas disponible sur cet hôte.",
-      "order": "Faites glisser pour définir la priorité lorsque Claude, Codex ou Antigravity a au moins deux comptes enregistrés. Vous pouvez toujours passer manuellement aux comptes en pause.",
       "pending": "Terminez ou annulez d’abord la connexion en cours.",
       "refresh": "Actualiser l’utilisation de Claude et Codex",
       "restart": "Les sessions éligibles redémarrent sur le nouveau compte, ce qui interrompt tout travail en cours.",
@@ -31609,6 +31606,7 @@
       "counts": "Projets : {{projects}} · Espaces de travail : {{workspaces}} · Terminaux : {{terminals}} · Chats : {{chats}}",
       "whatHappens": "Vos fichiers restent où ils sont. Les terminaux redémarrent dans le même dossier ; leur sortie, l'historique du shell et les conversations des agents sont conservés.",
       "whyHost": "Le travail s’exécute alors dans Linux, à côté de vos fichiers : les terminaux, Git et les modifications de fichiers sont plus rapides et plus fiables. Vos projets ne changent pas.",
+      "staysUsable": "En attendant, vous pouvez continuer à utiliser ces projets depuis Windows.",
       "projects": "Projets dans {{distro}}",
       "folderBadge": "Dossier",
       "notMoving": "Non déplacé",

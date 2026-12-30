@@ -1,8 +1,8 @@
 import type { StateCreator } from 'zustand'
-import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 /** Host Sleep answers and the unidentified-owner awake fallback, by chat pane key.
  *  Written only by the status bridge, dropped with its projection, never saved. */
