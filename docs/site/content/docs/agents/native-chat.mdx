@@ -72,7 +72,7 @@ To open a saved conversation in another form:
 1. Open the conversation's menu.
 1. Choose **Resume in New Chat** for a supported CLI conversation, or **Resume in New Terminal** for a supported chat conversation.
 
-Both actions open a new tab with a copy of the conversation; the original stays unchanged. For example, **Resume in New Terminal** copies a Claude or Codex chat into a new CLI session. These actions depend on the agent, saved conversation, and execution host; they are not available for every session. Once a conversation is reserved for structured chat, use the chat rather than terminal **Resume** for that session. Older Orca versions label these actions **Resume in New Native Chat** and **Resume in New CLI**.
+**Resume in New Chat** continues the CLI conversation in Orca. Once the chat takes over, reopen it to continue that session. **Resume in New Terminal** gives the terminal a separate copy and leaves the chat intact. See [what imports into Chat UI](/docs/agents/session-history#what-imports-into-chat-ui) for supported agents and transcript details. Older Orca versions label these actions **Resume in New Native Chat** and **Resume in New CLI**.
 
 You can also right-click an open agent tab:
 
@@ -83,7 +83,9 @@ These continuation actions also work for conversations on an [SSH host](/docs/ss
 
 If the terminal agent still owns the conversation, Orca asks you to stop or exit it before continuing from **Agent Session History**. Continuing in Chat does not forcibly terminate the terminal agent.
 
-Use **Hand Off to Agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Resume chats when usage limits reset** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
+To start a fresh conversation with context from this one, open the conversation's menu in **Agent Session History** and choose **Hand Off to Agent** when available.
+
+When a Claude or Codex chat reaches a usage limit with a known reset time, **Resume chats when usage limits reset** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
 
 ## Switch an existing terminal-backed chat
 

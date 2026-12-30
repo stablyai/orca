@@ -5,7 +5,7 @@ description: Browse, search across computers, and resume past Claude, Codex, Ant
 
 import { Callout } from '@/components/docs/prose'
 
-Orca scans the on-disk session transcripts that supported agent CLIs leave behind and lists them in a right-sidebar panel called **Agent Session History**. Pick a past session, click **Resume**, and Orca runs the agent's resume command in a fresh terminal — same `cwd`, same session ID, no manual `--resume` flag wrangling.
+**Agent Session History** in the right sidebar lists conversations Orca finds in supported agents' session stores. You can search more sessions than you can open in [Chat UI](/docs/agents/native-chat). Expand a row to see which actions are available for that conversation.
 
 ## Threads view
 
@@ -31,13 +31,13 @@ The scope toggle at the top of the panel decides which sessions appear:
 - **Project** — sessions that resolve to the active Orca project.
 - **All** — every session Orca found across every agent on this machine.
 
-Remote workspaces can browse local history, but resume actions only run from local workspaces — Orca tells you so in the panel when the active worktree is remote.
+A search match can come from another computer. To continue a session, open a workspace on the computer that recorded it. A paired server must be online.
 
 ## View options
 
 The view-options menu (next to the search box) controls which agents are scanned and how sessions are grouped:
 
-- **Agents** — toggle individual CLIs on or off (Claude, Codex, Muse Code, Hermes, Pi, OMP, Prime Agent, Cursor, Gemini, Antigravity, Rovo Dev, Copilot, OpenCode, Grok, OpenClaw, Devin, Droid, Kimi, Kiro, CodeBuddy, ZCode, Qoder). Disabled agents are skipped during the scan. Use **Select all** / **Clear** in the Agents header to flip every agent at once — **Clear** leaves none selected so you can turn on only the CLI you care about without unchecking a long list. An empty selection shows **No agents selected** instead of the usual empty-filter message.
+- **Agents** — choose which CLIs to scan. A CLI can appear here even if its sessions can't [resume in Chat UI](#what-imports-into-chat-ui). Use **Select all** or **Clear** to change the whole list. Clearing it shows **No agents selected**.
 - **Group** — `Project`, `Folder` (one heading per `cwd`), or `Agent` (one heading per CLI).
 - **Hide empty sessions** — drop sessions with zero recorded messages.
 
@@ -47,23 +47,44 @@ Use the sort control above the session list to order browsing by **Last updated*
 
 Click a session row to open its details: working directory, branch, model, message count, **First prompt**, and the latest conversation turns. **First prompt** loads the untruncated first user message from the transcript when you expand details (list rows only keep a short preview for search). Use **Copy** on that card to put the full ask on the clipboard — useful for reusing a long prompt without reopening the log. You can also drag an enabled session row into the workspace to resume it. From the row's actions you can:
 
-- **Resume** — opens a new terminal in the session's `cwd` and runs the agent's resume command (e.g. `claude --resume <id>`, `codex resume <id>`, `muse resume <session-id>`, `pi --session <session_file>`, `prime-agent --resume <path>`, `cursor-agent --resume <id>`, `acli rovodev run --restore <id>`). Codex sessions also re-export `CODEX_HOME` when the original session set one.
+- **Resume in New Tab**, **Resume in Worktree** or **Resume in Folder** — the label tells you where the session opens. For a CLI session, Orca runs the agent's resume command in a terminal. If an Orca chat already owns the conversation, Orca reopens that chat. A chat that started in a folder workspace reopens in that folder.
 
-  Pi resumes from the on-disk session file reported by its hooks (`--session <path>`), not from a bare session id. If that file is missing, Resume is unavailable for that row even when a session id exists.
+  Examples include `claude --resume <id>`, `codex resume <id>`, `muse resume <session-id>`, `prime-agent --resume <path>`, `cursor-agent --resume <id>` and `acli rovodev run --restore <id>`. Codex can restore the original `CODEX_HOME`. Pi needs its original session file (`pi --session <session_file>`). If the file is missing, the session ID alone won't work.
 
-- **Resume in New Chat** — opens a new structured chat tab with the previous conversation visible, for eligible sessions (Claude must resume in its original workspace; Codex can resume in another workspace; a chat that started in a folder workspace resumes in that same folder). **Resume in New Terminal** does the reverse, forking a structured chat's conversation into a terminal. Both are also on the tab's right-click menu. Older Orca versions label them **Resume in New Native Chat** and **Resume in New CLI**. Once a conversation is reserved for structured chat, terminal **Resume** is no longer available for it. See [Chat UI](/docs/agents/native-chat) for availability.
+- **Resume in New Chat** — continues an eligible CLI session in [Chat UI](#what-imports-into-chat-ui). Once the chat takes over, use **Resume in New Terminal** where available to give a terminal a separate copy. The chat keeps the original. On a chat tab's right-click menu, the copy action is called **Open a copy in terminal**. Older versions label them **Resume in New Native Chat** and **Resume in New CLI**.
 
-  Droid and Kimi terminal sessions can also use **Resume in New Chat**; the chat resumes in the session's original folder. Hermes terminal sessions can use **Resume in New Chat** in their original workspace and profile. See [Hermes Chat requirements](/docs/agents/native-chat#structured-chat).
+- **Hand Off to Agent** — starts a fresh conversation with context from the current one. Use it to brief another agent without resuming the original provider session.
 
 - **Copy Resume Command** — copies the same shell command to the clipboard for use in an external terminal.
 - **Copy Session ID** / **Copy Log Path** — for scripting or attaching transcripts to bug reports.
 - **Open Log** / **Reveal Log** — open the raw transcript file in Orca, or jump to it in your OS file manager.
 - **Open Working Directory** — show the session's working directory in your OS file manager.
 
-<Callout title="Resume needs a local workspace">
-  Resume runs the agent CLI on the machine where Orca is rendering. If you're connected to a remote
-  workspace, switch back to a local one (or use **Copy Resume Command** and run it on the remote
-  yourself) before clicking **Resume**.
+## What imports into Chat UI?
+
+**Resume in New Chat** creates an Orca chat for the original provider conversation. Orca reads the transcript to display earlier messages and uses the provider's session ID or session file to continue. The provider manages its own context. Orca can show just the newest messages or shorten long tool output even when the provider still has the full session.
+
+All the eligible CLI sessions below can show user prompts and assistant replies. The table covers what else Orca can display from saved records.
+
+| CLI session                                                                               | Tool calls and results | Reasoning                            |
+| ----------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------ |
+| Claude, Codex, Grok (legacy `summary.json` sessions), Hermes, OpenCode, OpenCode 2, ZCode | Yes                    | Recorded text or summaries           |
+| Pi, OMP                                                                                   | Yes                    | Saved thinking appears as reply text |
+| DeepSeek Harness, Droid, GitHub Copilot, Muse Code                                        | Yes                    | Omitted                              |
+| Antigravity (`agy` CLI), Kimi                                                             | Omitted                | Omitted                              |
+
+For example, Codex can show a saved reasoning summary. Orca can't recover text the provider didn't save in readable form. Kimi's importer reads prompts and reply text even when the transcript also contains tool runs.
+
+Cline, CodeBuddy, Cursor, Devin, Gemini, Jcode, Kiro, OpenClaw, Prime Agent, Qoder CLI and Rovo Dev history rows don't offer **Resume in New Chat**. You can still use the terminal or handoff actions shown on the row.
+
+<Callout title="If Resume in New Chat is missing">
+  Choose the original workspace on the recording computer, an [SSH host](/docs/ssh) running Orca's
+  managed server or a paired Remote Orca Server. The host needs a readable transcript and must
+  support [conversation history
+  resume](/docs/agents/native-chat#continue-a-conversation-in-chat-or-the-terminal) for that agent.
+  Direct SSH without the server and WSL network paths don't support this action. Claude, Droid and
+  Kimi need the original workspace. [Hermes](/docs/agents/native-chat#structured-chat) also needs
+  the original profile. Codex can resume in another workspace on the same host.
 </Callout>
 
 ## Where the transcripts come from
