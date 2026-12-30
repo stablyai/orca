@@ -43,7 +43,13 @@ export function protectedPanePasteOptions(args: {
 }
 
 type PasteTextIntoTerminalPaneArgs = {
-  pane: { id: number; leafId: string; terminal: Parameters<typeof pasteTerminalText>[0] }
+  pane: {
+    id: number
+    leafId: string
+    terminal: Parameters<typeof pasteTerminalText>[0] & {
+      modes?: { bracketedPasteMode: boolean }
+    }
+  }
   text: string
   source: TerminalPasteSource
   ptyId: string | null

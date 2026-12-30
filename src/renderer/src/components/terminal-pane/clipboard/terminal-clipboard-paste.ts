@@ -122,7 +122,7 @@ export async function pasteTerminalClipboard({
     const pastedPath = isLocal && copiedFiles ? copiedFiles.toPaneShellPath(filePath) : filePath
     const pasteImagePath = (): boolean | Promise<boolean> =>
       pasteText(pastedPath, {
-        // Generated image paths must bypass the Ctrl+C stale-text path.
+        // Always bracket generated image paths so TUIs recognize them as pasted attachments.
         forceBracketedPaste: true
       })
     const result = await (isLocal || !copiedFiles

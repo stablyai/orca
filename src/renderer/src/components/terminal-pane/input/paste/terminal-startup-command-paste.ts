@@ -1,13 +1,8 @@
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import type { pasteTerminalText } from './terminal-bracketed-paste'
 import type { TerminalPasteExecutionResult, TerminalPasteRuntime } from './terminal-paste-model'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 
-type StartupCommandPane = {
-  id: number
-  leafId: string
-  terminal: Parameters<typeof pasteTerminalText>[0]
-}
+type StartupCommandPane = Parameters<typeof pasteTextIntoTerminalPane>[0]['pane']
 
 type ExecuteTerminalStartupCommandPasteArgs = {
   command: string

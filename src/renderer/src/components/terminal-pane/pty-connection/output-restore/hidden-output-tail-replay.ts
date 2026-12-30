@@ -5,7 +5,6 @@ import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/termina
 import { isXtermInstanceDisposed } from '@/lib/pane-manager/terminal-output/xterm-instance-disposed'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
-import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
 import {
   isPaneReplaying,
   waitForTerminalReplayWritesParsed
@@ -120,7 +119,6 @@ export function replayHiddenOutputTail(
   if (data) {
     session.hasReceivedPtyOutput = true
     session.kittyKeyboardModes.scan(tail.data)
-    observeTerminalBracketedPasteModeOutput(terminal, tail.data)
     // Why the replay guard: main already answered the tail's queries at ingestion. xterm holds the write's parse
     // callback until async APC handlers settle, so Kitty image replies are suppressed too.
     session.writeReplayData(data)
