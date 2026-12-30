@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { NativeChatFileLinkContext } from '../../native-chat/links/actions/native-chat-file-link-context'
 import type { AutomationsPageListState } from '../listing/use-automations-page-list-state'
 

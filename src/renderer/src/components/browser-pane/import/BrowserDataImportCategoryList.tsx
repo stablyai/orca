@@ -128,7 +128,8 @@ export function BrowserDataImportCategoryList({
   if (sources.blockedByPolicy) {
     return <ImportPolicyNotice />
   }
-  const choices = preview.extensions ?? []
+  const choices = selection.extensions ? (preview.extensions ?? []) : []
+  const chosen = new Set(chosenIds)
   const siteLabel =
     scope.mode === 'chosen'
       ? t('browser.cookieRefresh.rowSiteCount', '{{count}} sites', {
@@ -235,7 +236,7 @@ export function BrowserDataImportCategoryList({
                           strongEdge
                           flat
                           className="mt-0.5"
-                          checked={chosenIds.includes(item.id)}
+                          checked={chosen.has(item.id)}
                           disabled={disabled}
                           onCheckedChange={(next) => {
                             if (!next && chosenIds.length === 1) {
