@@ -27409,12 +27409,12 @@
       "fileImported_many": "Se importaron {{count}} cookies del archivo.",
       "fileImported_other": "Se importaron {{count}} cookies del archivo.",
       "category": {
-        "passwords": "Contraseñas guardadas",
+        "passwords": "Contraseñas",
         "cookies": "Cookies",
-        "history": "Historial de navegación",
+        "history": "Historial",
         "extensions": "Extensiones"
       },
-      "completeTitle": "Importación completada",
+      "completeTitle": "Importación finalizada",
       "retry": "Reintentar",
       "done": "Listo",
       "title": "Importar datos de navegación",
@@ -27422,15 +27422,11 @@
       "fromLabel": "Origen",
       "noBrowsers": "No se encontraron navegadores compatibles en este dispositivo.",
       "detectingBrowsers": "Buscando navegadores instalados…",
-      "chromiumOnly": "Solo navegadores basados en Chromium",
       "fromFile": "Archivo de cookies…",
       "cancel": "Cancelar",
       "importing": "Importando…",
       "submit": "Importar",
       "result": {
-        "passwordsCount_one": "{{count}} contraseña añadida",
-        "passwordsCount_many": "{{count}} contraseñas añadidas",
-        "passwordsCount_other": "{{count}} contraseñas añadidas",
         "cookiesCount_one": "{{count}} cookie importada",
         "cookiesCount_many": "{{count}} cookies importadas",
         "cookiesCount_other": "{{count}} cookies importadas",
@@ -27438,7 +27434,24 @@
         "historyCount_many": "{{count}} páginas importadas",
         "historyCount_other": "{{count}} páginas importadas",
         "extensionsCount": "Instaladas: {{count}}",
-        "extensionsAlready": "Ya instaladas: {{count}}"
+        "extensionsAlready": "Ya instaladas: {{count}}",
+        "sitesAdded_one": "{{count, number}} sitio añadido",
+        "sitesAdded_other": "{{count, number}} sitios añadidos",
+        "pagesAdded_one": "{{count, number}} página añadida",
+        "pagesAdded_other": "{{count, number}} páginas añadidas",
+        "cookiesFailed": "No se importaron las cookies",
+        "passwordsFailed": "No se importaron las contraseñas",
+        "historyFailed": "No se importó el historial",
+        "extensionsFailed": "No se instalaron las extensiones",
+        "partial": "No se importaron algunos elementos",
+        "notImported": "Sin importar",
+        "retryLabel": "Reintentar · {{category}}",
+        "again": "Reintentar",
+        "added_other": "{{count, number}} añadidas",
+        "added_one": "{{count, number}} añadida",
+        "sitesAdded_many": "{{count, number}} sitios añadidos",
+        "pagesAdded_many": "{{count, number}} páginas añadidas",
+        "added_many": "{{count, number}} añadidas"
       },
       "cookieWarning": {
         "undecryptable": "Cookies que no se pudieron descifrar: {{count}}. Prueba a cerrar el navegador o a importar un archivo de cookies.",
@@ -27457,7 +27470,6 @@
       "actionShort": "Importar",
       "completeSubtitle": "Resumen de {{browser}}",
       "completeSubtitleGeneric": "Consulta los resultados de la importación a continuación",
-      "localProfilesOnly": "Solo perfiles locales",
       "status": {
         "success": "Importado",
         "warning": "Importado con advertencias",
@@ -27511,7 +27523,13 @@
         "manifestV2Unsupported": "Las extensiones Manifest V2 ya no son compatibles",
         "onlyChromeWebStore": "Solo se pueden importar extensiones de Chrome Web Store",
         "turnedOff": "Las extensiones del navegador están desactivadas en Ajustes.",
-        "alreadyDisabled": "Ya está instalada. Actívala en Extensiones."
+        "alreadyDisabled": "Ya está instalada. Actívala en Extensiones.",
+        "fromStore": "De Chrome Web Store",
+        "approval": "De Chrome Web Store, con tu permiso",
+        "list": "Extensiones para instalar",
+        "available_other": "{{count}} disponibles",
+        "available_one": "{{count}} disponible",
+        "available_many": "{{count}} disponibles"
       },
       "historyNotFound": "No se encontró historial de navegación en {{browser}}.",
       "historyPermissionDenied": "macOS denegó el acceso al historial de {{browser}}. Concede Acceso total al disco a Orca en Ajustes del Sistema.",
@@ -27565,6 +27583,7 @@
       },
       "files": {
         "failed": "No se pudo importar el archivo. Comprueba el formato y vuelve a intentarlo.",
+        "from": "De {{file}}",
         "invalid": "No hay contraseñas ni cookies en {{file}}.",
         "large": "Esta exportación es demasiado grande. Elige un archivo más pequeño.",
         "unavailable": "No se puede importar este archivo en este equipo.",
@@ -27579,7 +27598,11 @@
         "have": "¿Tienes una exportación?",
         "expired": "Elige de nuevo el archivo exportado para continuar."
       },
+      "historyShared": "Compartido por todos tus perfiles del navegador de Orca",
+      "cookieDescription": "Inicios de sesión y preferencias de sitios",
       "another": "Otro navegador",
+      "running": "Importando desde {{browser}}",
+      "stopped": "Importación detenida",
       "kinds": {
         "passwords": "contraseñas",
         "cookies": "cookies",
@@ -30509,7 +30532,6 @@
       "rateLimitedInMinutesSignedOut_many": "Se alcanzó el límite de velocidad de GitHub. Inténtalo de nuevo en aproximadamente {{count}} minutos o ejecuta `gh auth login` para que Orca pueda usar el límite más alto de tu cuenta."
     },
     "automatic": {
-      "downloading": "Descargando Orca {{version}}…",
       "installing": "Instalando Orca {{version}}…",
       "restarting": "Orca se reiniciará automáticamente."
     },
@@ -35925,7 +35947,9 @@
       "toolsChanged": "Las herramientas han cambiado desde que abriste este editor. Ciérralo y vuelve a abrirlo antes de guardar.",
       "mcpServerGone": "Este servidor ya no está en este host.",
       "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
-      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar."
+      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
+      "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
+      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
     },
     "lookAroundEvery": {
       "every4h": "Cada 4 horas, de 8:00 a 20:00",
@@ -38002,7 +38026,8 @@
     "workspacePortStopFailed": "No se pudo detener el proceso.",
     "workspacePortHostMismatch": "Este puerto se encontró en un host distinto al que ejecuta el espacio de trabajo. Vuelve a analizar primero.",
     "workspacePortSshStopUnsupported": "Todavía no se admite detener procesos en un host SSH.",
-    "workspacePortNotOnServer": "Este espacio de trabajo no se ejecuta en este servidor."
+    "workspacePortNotOnServer": "Este espacio de trabajo no se ejecuta en este servidor.",
+    "gitLabJobTraceHeadOmitted": "[Salida de registro anterior omitida: el registro de este job es demasiado grande para cargarse por completo.]"
   },
   "ports": {
     "relayedForwards": {
