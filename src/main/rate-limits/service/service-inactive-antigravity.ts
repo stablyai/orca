@@ -240,10 +240,7 @@ async function runInactiveAntigravityPass(
       eligible.length === 0
         ? null
         : await prepareInactiveRunner(host, signal, isCancelled, (status) =>
-            reads.set(
-              eligibleIds,
-              process.platform === 'darwin' && status === 'old-agy' ? 'not-read' : status
-            )
+            reads.set(eligibleIds, status)
           )
     if (!runner) {
       return
