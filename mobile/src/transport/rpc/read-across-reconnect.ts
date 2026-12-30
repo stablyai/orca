@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '../../../../src/shared/concurrency/abort-signal-reason'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
 import type { RpcClient } from './rpc-client-contract'
 import { waitForRpcClientReconnected } from './rpc-client-reconnect-wait'
@@ -15,7 +16,7 @@ export async function readAcrossReconnect<T>(
   let retries = 0
   for (;;) {
     try {
-      signal.throwIfAborted()
+      throwIfSignalAborted(signal)
       return await read()
     } catch (error) {
       if (client.getState() === 'connected') {
