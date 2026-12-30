@@ -36,12 +36,15 @@ export function appendNormalizedToTailBuffer(
   normalizedChunk: string,
   previousRedrawCursor: RetainedTailRedrawCursor | null = null,
   normalizedHasVerticalControl?: boolean,
+  previousPartialLineCut = false,
   owner?: TerminalLineRingOwner
 ): {
   lines: TerminalLineRing
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  partialLineCut: boolean
+  firstCompletedLineCut: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
@@ -53,6 +56,8 @@ export function appendNormalizedToTailBuffer(
       partialLine: previousPartialLine,
       redrawCursor: previousRedrawCursor,
       truncated: false,
+      partialLineCut: previousPartialLineCut,
+      firstCompletedLineCut: false,
       newCompleteLines: 0,
       newlyCompletedLines: []
     }
@@ -60,6 +65,7 @@ export function appendNormalizedToTailBuffer(
 
   // Why: fullscreen TUIs emit long newline-free redraw streams; keep the line transcript for pagination but bound partial-line work.
   const previousPartialWasCapped = previousPartialLine.length > MAX_TAIL_PARTIAL_CHARS
+  const previousPartialWasCut = previousPartialLineCut || previousPartialWasCapped
   const boundedPreviousPartialLine = sliceTailAtCodeUnitLimit(
     previousPartialLine,
     MAX_TAIL_PARTIAL_CHARS
@@ -83,6 +89,7 @@ export function appendNormalizedToTailBuffer(
         keepsPartial ? brokenChunk.slice(boundedPreviousPartialLine.length) : brokenChunk,
         keepsPartial ? previousRedrawCursor : null,
         normalizedHasVerticalControl,
+        keepsPartial ? previousPartialWasCut : false,
         owner
       )
     }
@@ -94,7 +101,7 @@ export function appendNormalizedToTailBuffer(
       targetLines,
       boundedPreviousPartialLine,
       normalizedChunk,
-      previousPartialWasCapped,
+      previousPartialWasCut,
       previousRedrawCursor,
       owner
     )
@@ -119,6 +126,10 @@ export function appendNormalizedToTailBuffer(
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - newlyCompletedLines.length
+  const firstCompletedLineCut = previousPartialWasCut && newCompleteLines > 0
+  const partialLineCut =
+    nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS ||
+    (newCompleteLines === 0 && previousPartialWasCut)
 
   // The plain path only ever appends, so the whole previous tail carries unless it was discarded.
   const carriesPreviousLines = newCompleteLines === 0 || omittedNewCompleteLines === 0
@@ -181,6 +192,8 @@ export function appendNormalizedToTailBuffer(
     partialLine: retainedPartialLine,
     redrawCursor,
     truncated,
+    partialLineCut,
+    firstCompletedLineCut,
     newCompleteLines,
     newlyCompletedLines
   }
@@ -193,7 +206,7 @@ function appendNormalizedToMultilineTailBuffer(
   previousLines: TerminalLineRing,
   boundedPreviousPartialLine: string,
   normalizedChunk: string,
-  previousPartialWasCapped: boolean,
+  previousPartialLineCut: boolean,
   previousRedrawCursor: RetainedTailRedrawCursor | null,
   owner?: TerminalLineRingOwner
 ): {
@@ -201,6 +214,8 @@ function appendNormalizedToMultilineTailBuffer(
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  partialLineCut: boolean
+  firstCompletedLineCut: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
@@ -215,7 +230,7 @@ function appendNormalizedToMultilineTailBuffer(
       previousLines.toArray(),
       boundedPreviousPartialLine,
       normalizedChunk,
-      previousPartialWasCapped,
+      previousPartialLineCut,
       previousRedrawCursor
     )
     let nextLines = previousLines
@@ -232,6 +247,8 @@ function appendNormalizedToMultilineTailBuffer(
       partialLine: unwindowed.partialLine,
       redrawCursor: unwindowed.redrawCursor,
       truncated: unwindowed.truncated,
+      partialLineCut: unwindowed.partialLineCut,
+      firstCompletedLineCut: unwindowed.firstCompletedLineCut,
       newCompleteLines: unwindowed.newCompleteLines,
       newlyCompletedLines: unwindowed.newlyCompletedLines
     }
@@ -242,7 +259,7 @@ function appendNormalizedToMultilineTailBuffer(
     suffix,
     boundedPreviousPartialLine,
     normalizedChunk,
-    previousPartialWasCapped,
+    previousPartialLineCut,
     previousRedrawCursor
   )
   const nextLines = previousLines.isReadonlyEmpty
@@ -263,6 +280,8 @@ function appendNormalizedToMultilineTailBuffer(
     partialLine: windowed.partialLine,
     redrawCursor: windowed.redrawCursor,
     truncated: windowed.truncated || builtTruncated,
+    partialLineCut: windowed.partialLineCut,
+    firstCompletedLineCut: windowed.firstCompletedLineCut,
     newCompleteLines: windowed.newCompleteLines,
     newlyCompletedLines: windowed.newlyCompletedLines
   }

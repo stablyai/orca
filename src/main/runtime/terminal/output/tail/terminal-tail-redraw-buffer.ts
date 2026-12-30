@@ -23,20 +23,23 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   previousLines: string[],
   boundedPreviousPartialLine: string,
   normalizedChunk: string,
-  previousPartialWasCapped: boolean,
+  previousPartialLineCut: boolean,
   previousRedrawCursor: RetainedTailRedrawCursor | null
 ): {
   lines: string[]
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  partialLineCut: boolean
+  firstCompletedLineCut: boolean
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
+  const partialRow = retainedRow(boundedPreviousPartialLine, false)
   const rows: RetainedTerminalRow[] = [
     ...previousLines.map((line) => retainedRow(line, true)),
-    retainedRow(boundedPreviousPartialLine, false)
+    partialRow
   ]
   let cursorRow = previousRedrawCursor
     ? Math.max(0, rows.length - 1 - previousRedrawCursor.rowFromEnd)
@@ -46,7 +49,8 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   const newlyCompletedLines: string[] = []
   let newlyCompletedLineCharacters = 0
   let newlyCompletedLineStart = 0
-  let truncated = previousPartialWasCapped
+  let truncated = previousPartialLineCut
+  let firstCompletedLineCut = false
   let droppedLeadingRows = false
 
   const retainNewlyCompletedLine = (line: string): void => {
@@ -113,6 +117,9 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     if (char === '\n') {
       ensureCursorRow()
       const row = rows[cursorRow]!
+      if (newCompleteLines === 0 && row === partialRow && previousPartialLineCut) {
+        firstCompletedLineCut = true
+      }
       row.completed = true
       newCompleteLines += 1
       retainNewlyCompletedLine(retainedRowSnapshot(row))
@@ -166,17 +173,20 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   }
 
   spliceTrimmedRows()
-  return finalizeRetainedTerminalRows(
+  return finalizeRetainedTerminalRows({
     rows,
     cursorRow,
     cursorColumn,
-    truncated,
-    droppedLeadingRows,
+    initialTruncated: truncated,
+    previousPartialLineCut,
+    initialDroppedLeadingRows: droppedLeadingRows,
     newCompleteLines,
-    newlyCompletedLineStart > 0
-      ? newlyCompletedLines.slice(newlyCompletedLineStart)
-      : newlyCompletedLines
-  )
+    firstCompletedLineCut,
+    newlyCompletedLines:
+      newlyCompletedLineStart > 0
+        ? newlyCompletedLines.slice(newlyCompletedLineStart)
+        : newlyCompletedLines
+  })
 }
 
 function isRedrawControlCode(code: number): boolean {
@@ -188,23 +198,37 @@ export type RetainedTailRedrawCursor = {
   column: number
 }
 
-function finalizeRetainedTerminalRows(
-  rows: RetainedTerminalRow[],
-  cursorRow: number,
-  cursorColumn: number,
-  initialTruncated: boolean,
-  initialDroppedLeadingRows: boolean,
-  newCompleteLines: number,
+function finalizeRetainedTerminalRows(input: {
+  rows: RetainedTerminalRow[]
+  cursorRow: number
+  cursorColumn: number
+  initialTruncated: boolean
+  previousPartialLineCut: boolean
+  initialDroppedLeadingRows: boolean
+  newCompleteLines: number
+  firstCompletedLineCut: boolean
   newlyCompletedLines: string[]
-): {
+}): {
   lines: string[]
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  partialLineCut: boolean
+  firstCompletedLineCut: boolean
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
+  let { cursorRow, cursorColumn } = input
+  const {
+    rows,
+    initialTruncated,
+    previousPartialLineCut,
+    initialDroppedLeadingRows,
+    newCompleteLines,
+    firstCompletedLineCut,
+    newlyCompletedLines
+  } = input
   let truncated = initialTruncated
   let droppedLeadingRows = initialDroppedLeadingRows
   let retainedRows = rows.map((row, index) => ({
@@ -253,9 +277,11 @@ function finalizeRetainedTerminalRows(
     (row) => row.text
   )
 
+  let partialLineCut = previousPartialLineCut && newCompleteLines === 0
   if (partialLine.length > MAX_TAIL_PARTIAL_CHARS) {
     partialLine = sliceTailAtCodeUnitLimit(partialLine, MAX_TAIL_PARTIAL_CHARS)
     truncated = true
+    partialLineCut = true
   }
   if (lines.length > MAX_TAIL_LINES) {
     lines = lines.slice(lines.length - MAX_TAIL_LINES)
@@ -278,6 +304,8 @@ function finalizeRetainedTerminalRows(
     partialLine: ownRetainedString(partialLine),
     redrawCursor,
     truncated,
+    partialLineCut,
+    firstCompletedLineCut,
     droppedLeadingRows,
     newCompleteLines,
     newlyCompletedLines

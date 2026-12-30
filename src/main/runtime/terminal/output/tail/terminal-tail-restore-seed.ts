@@ -18,6 +18,7 @@ export type RestoredTerminalTailSeed = {
   pendingAnsi: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  cutLineNumbers: readonly number[]
   linesTotal: number
   preview: string | null
 }
@@ -32,6 +33,7 @@ export type RestorableTerminalTailRecord = {
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
+  tailCutLineNumbers: readonly number[]
   tailPreview: string | null
 }
 
@@ -63,6 +65,8 @@ export function applyRestoredTerminalTailSeed(
   record.tailPendingAnsi = seed.pendingAnsi
   record.tailRedrawCursor = seed.redrawCursor
   record.tailTruncated = seed.truncated
+  const lineOffset = Math.max(0, record.tailLinesTotal - seed.linesTotal)
+  record.tailCutLineNumbers = seed.cutLineNumbers.map((lineNumber) => lineNumber + lineOffset)
   // A terminal continuing a dormant pane's line cursors already counted these lines.
   record.tailLinesTotal = Math.max(record.tailLinesTotal, seed.linesTotal)
   record.tailPreview = seed.preview
@@ -131,6 +135,10 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     pendingAnsi: normalized.pendingAnsi,
     redrawCursor: tail.redrawCursor,
     truncated: sliced || tail.truncated || transcript.truncated,
+    cutLineNumbers: [
+      ...(tail.firstCompletedLineCut ? [0] : []),
+      ...(tail.partialLineCut ? [tail.newCompleteLines] : [])
+    ],
     linesTotal: tail.newCompleteLines,
     preview: null
   }
