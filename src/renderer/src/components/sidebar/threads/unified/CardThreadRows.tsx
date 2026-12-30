@@ -175,6 +175,7 @@ function CardThreadRow({
       }
       title={title}
       selected={selected}
+      unread={thread.unread}
       onOpen={() => actions.open(thread)}
       end={
         closing ? (

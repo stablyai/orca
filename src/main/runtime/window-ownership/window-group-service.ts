@@ -7,13 +7,13 @@ import {
   isTabWindowClaims,
   MAIN_WINDOW_KEY,
   workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   GroupWindowClaim,
   WindowClaim,
   WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { movesAcrossGroupOwners } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+} from '#shared/window-ownership/window-claims'
+import { movesAcrossGroupOwners } from '#shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 import type {
   ClaimOptions,
   ClaimResult,
@@ -22,17 +22,14 @@ import type {
   TabClaimItem,
   TabsMoveRequest,
   TransferReason
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import {
-  ownerOfGroup,
-  type WorkspaceShare
-} from '../../../shared/window-ownership/window-group-claims'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { ownerOfGroup, type WorkspaceShare } from '#shared/window-ownership/window-group-claims'
 import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
-} from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import {
   noClaimChange,
   runCommit,
@@ -52,7 +49,7 @@ import {
 import {
   editorTabOfFile,
   openedTabElsewhere
-} from '../../../shared/window-ownership/window-group-layout-moves'
+} from '#shared/window-ownership/window-group-layout-moves'
 import type { MoveRequest } from './window-arrival-front'
 import { executeGroupRelease } from './window-group-release'
 import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'

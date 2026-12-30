@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import type {
   ClaudeRateLimitAccountsState,
   ClaudeSystemDefaultSignInIssue
-} from '../../../shared/agent-accounts/managed-account-types'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+} from '#shared/agent-accounts/managed-account-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { claudeManagedSettingsFile } from '../../claude/configuration/claude-managed-settings-file'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'

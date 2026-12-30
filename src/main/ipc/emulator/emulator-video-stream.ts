@@ -10,7 +10,7 @@ import {
 } from '../../emulator/simulator-host-clipboard'
 import { isTrustedClipboardSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { pairedForwardAvccUrl } from '../../emulator/paired-emulator-video-url'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 export function registerEmulatorVideoStreamHandlers(
