@@ -1,4 +1,7 @@
-import { readProcessReportHeader } from '../orcad/native-runtime/native-host-abi'
+import {
+  detectNativeHostAbi,
+  readProcessReportHeader
+} from '../orcad/native-runtime/native-host-abi'
 
 export type GlibcVersion = { major: number; minor: number }
 export type LinuxLibcFacts = { libc: 'glibc' | 'musl'; glibc: GlibcVersion | null }
@@ -69,6 +72,17 @@ export async function probeLinuxLibc(
     }
   }
   throw new UnidentifiedHostLibcError()
+}
+
+let hostGlibc: GlibcVersion | null | undefined
+
+/** This computer's glibc, read once; null on musl, off Linux and when the report has none. */
+export function hostGlibcVersion(): GlibcVersion | null {
+  if (hostGlibc === undefined) {
+    const version = /^(\d+)\.(\d+)/.exec(detectNativeHostAbi().glibcVersion ?? '')
+    hostGlibc = version ? { major: Number(version[1]), minor: Number(version[2]) } : null
+  }
+  return hostGlibc
 }
 
 let muslHost: boolean | undefined

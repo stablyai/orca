@@ -273,6 +273,8 @@ export abstract class SpeechModelHttpDownload {
       }
 
       request = this.openRequest(parsedUrl.toString())
+      // Lengths and resume offsets count the file's own bytes; GitHub would gzip a text file.
+      request.setHeader('Accept-Encoding', 'identity')
       if (resumeOffset > 0) {
         request.setHeader('Range', `bytes=${resumeOffset}-`)
       }

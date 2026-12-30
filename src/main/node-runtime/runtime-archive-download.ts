@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { open, rm } from 'node:fs/promises'
+import { relative } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { writeAll } from '#shared/archives/archive-file-write'
@@ -18,7 +19,7 @@ export type VerifiedArchive = Omit<PinnedRuntimeArchive, 'archiveSha256'> & Arch
 const MAX_RUNTIME_ARCHIVE_BYTES = 200 * 1024 * 1024
 export const RUNTIME_ARCHIVE_RETRY_DELAYS_MS = [1_000, 3_000, 9_000]
 
-/** Missing/misconfigured extractors need actionable errors; unset cwd means ENOENT/ENOTDIR identifies the program. */
+/** Missing/misconfigured extractors need actionable errors; an unset or existing cwd means ENOENT/ENOTDIR identifies the program. */
 /** Without `member`, a tar.gz extracts whole. */
 export async function extractRuntimeArchive(
   runtime: Pick<PinnedRuntimeExecutable, 'label'> & { member?: string },
@@ -28,17 +29,22 @@ export async function extractRuntimeArchive(
   timeoutMs = 120_000
 ): Promise<ProcessResult> {
   const { label } = runtime
+  // Windows tar reads its arguments in the system code page, which can lack letters of the user's folder; cwd keeps them.
+  const cwd = process.platform === 'win32' ? extractDir : undefined
+  const archive = cwd ? relative(cwd, archivePath) : archivePath
+  const destination = cwd ? '.' : extractDir
   const command = archivePath.endsWith('.zip')
-    ? getZipExtractorCommand(archivePath, extractDir)
+    ? getZipExtractorCommand(archive, destination)
     : {
         file: getTarProgram(),
-        args: ['-xzf', archivePath, '-C', extractDir, ...(runtime.member ? [runtime.member] : [])],
+        args: ['-xzf', archive, '-C', destination, ...(runtime.member ? [runtime.member] : [])],
         label: 'tar'
       }
   try {
     return await runProcess({
       program: command.file,
       args: command.args,
+      cwd,
       timeoutMs,
       signal
     })

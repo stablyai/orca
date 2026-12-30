@@ -13,6 +13,8 @@ import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cle
 import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
 import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
+import { deleteReadAloudVoice } from '../speech/read-aloud/read-aloud-service'
+import { findReadAloudVoice } from '../speech/read-aloud/read-aloud-voices'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
 import { reconcileUnsupportedSpeechSettings } from '../speech/speech-platform-settings'
@@ -153,6 +155,9 @@ export function registerSpeechHandlers(
   })
 
   ipc.handle('speech:deleteModel', async (_event, modelId: string) => {
+    if (findReadAloudVoice(modelId)) {
+      return deleteReadAloudVoice(getSpeechModelManager(store), modelId)
+    }
     await deleteLocalSpeechModel({
       store,
       modelManager: getSpeechModelManager(store),

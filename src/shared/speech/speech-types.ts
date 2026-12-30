@@ -83,6 +83,20 @@ export type SpeechModelState = {
   restoring?: true
 }
 
+export type ReadAloudLanguage = 'en'
+
+/** A Read aloud voice; its id works with the speech model download, cancel and delete calls. */
+export type ReadAloudVoice = SpeechModelState & {
+  language: ReadAloudLanguage
+  sizeBytes: number
+}
+
+/** 16-bit mono samples at 24 kHz, in order. */
+export type ReadAloudAudioEvent = {
+  readingId: string
+  samples: Uint8Array
+}
+
 export type SpeechTranscriptEvent = {
   text: string
   sessionId: string
