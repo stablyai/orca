@@ -1,3 +1,4 @@
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
@@ -188,12 +189,16 @@ function activateAndRevealWorktreeInternal(
     state.activeView === 'terminal' &&
     !selectStartPageShown(state)
 
+  const runtimeOwner = wt.runtimeOwnerEnvironmentId?.trim()
   const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
     ...buildActivationStateTransition(state, worktreeId, {
       repoId: wt.repoId,
       // Why: Cmd+J focus recency; a plain reselect must not restamp it.
       stampsVisit: !isPlainAlreadyActiveTerminal,
       nextHostId: opts?.executionHostId ?? null,
+      historyHostId:
+        opts?.executionHostId ??
+        (runtimeOwner ? toRuntimeExecutionHostId(runtimeOwner) : wt.hostId),
       ...(structuredChatTab ? { preferredActiveUnifiedTabId: structuredChatTab.id } : {})
     }),
     ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
