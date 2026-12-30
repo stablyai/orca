@@ -2,6 +2,8 @@ import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rp
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { toast } from 'sonner'
+import { warnIfBranchRecovery } from './branch-recovery-toast'
+import { runtimeRpcErrorData } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
@@ -31,6 +33,35 @@ import {
 } from './preserved-branch-force-delete-failure'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
+function reportBranchRecovery(
+  error: unknown,
+  cleanup: PreservedBranchCleanup | undefined,
+  failure: ReturnType<typeof toPreservedBranchForceDeleteFailure>
+): boolean {
+  const data = runtimeRpcErrorData(error)
+  const status = 'branchRecovery' in data ? data.branchRecovery : undefined
+  if (
+    !cleanup?.expectedHead ||
+    (status !== 'missing' && status !== 'restored' && status !== 'unconfirmed')
+  ) {
+    return false
+  }
+  // Never take a branch name or commit for the clipboard from a refusal.
+  const reported = warnIfBranchRecovery(
+    {
+      branchName: cleanup.branchName,
+      head: cleanup.expectedHead,
+      status
+    },
+    cleanup,
+    status === 'restored' ? preservedBranchFailureDescription(failure) : undefined
+  )
+  if (reported) {
+    forgetPreservedBranchCleanup(cleanup)
+  }
+  return reported
+}
+
 export function createForceDeletePreservedBranch(
   _set: AppStoreSet,
   get: AppStoreGet
@@ -38,6 +69,7 @@ export function createForceDeletePreservedBranch(
   return async (worktreeId, branchName, expectedHead, options) => {
     // Set only around the local invoke, so no other throw is read as Electron-wrapped.
     let awaitingElectronIpc = false
+    let submitted: PreservedBranchCleanup | undefined
     try {
       const requestedCleanup: PreservedBranchCleanup = {
         worktreeId,
@@ -118,11 +150,13 @@ export function createForceDeletePreservedBranch(
       const runtimeOwner = selectorRuntimeId
         ? { runtimeId: selectorRuntimeId, cleanupId: retainedTarget?.cleanupId }
         : undefined
+      submitted = retainedTarget?.cleanup ?? requestedCleanup
       let result: ForceDeleteWorktreeBranchResult
       if (target.kind === 'local') {
         awaitingElectronIpc = true
-        result = await window.api.worktrees.forceDeletePreservedBranch(
+        const reply = await window.api.worktrees.forceDeletePreservedBranch(
           {
+            supportsBranchRecovery: true,
             worktreeId,
             branchName,
             expectedHead,
@@ -132,6 +166,10 @@ export function createForceDeletePreservedBranch(
           assertPending
         )
         awaitingElectronIpc = false
+        if ('branchRecovery' in reply) {
+          throw Object.assign(new Error(reply.message), { data: reply })
+        }
+        result = reply
       } else {
         const selector = toRuntimeWorktreeSelector(worktreeId)
         result = await callRuntimeRpc<RpcResultByMethod['worktree.forceDeleteBranch']>(
@@ -154,6 +192,9 @@ export function createForceDeletePreservedBranch(
       const failure = toPreservedBranchForceDeleteFailure(err, branchName, {
         fromElectronIpc: awaitingElectronIpc
       })
+      if (reportBranchRecovery(err, submitted, failure)) {
+        return { ...failure, refusalCode: null, recoveryReported: true }
+      }
       if (options?.suppressToast !== true) {
         toast.error(preservedBranchFailureTitleNode(branchName), {
           description: preservedBranchFailureDescription(failure),

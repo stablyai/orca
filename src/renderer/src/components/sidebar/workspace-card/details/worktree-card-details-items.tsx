@@ -364,7 +364,9 @@ export function identityHoverContent(
           ) : null}
         </>
       ) : null,
-    onRenameWorkspaceTitle: affiliateListMode ? undefined : card.handleRenameTitle,
+    // A rename would name the whole shared folder after one of its tabs.
+    onRenameWorkspaceTitle:
+      affiliateListMode || card.tab?.inSharedFolder ? undefined : card.handleRenameTitle,
     onEditIssue: affiliateListMode ? undefined : card.handleEditIssue,
     onEditComment: affiliateListMode ? undefined : card.handleEditComment,
     onOpenGitHubIssueInOrca:
@@ -405,7 +407,6 @@ export function WorktreeCardIdentityHover({
   return (
     <WorktreeCardDetailsHover
       {...identityHoverContent(card, { branchName, workspaceTitle })}
-      openDelay={100}
       hoverControl={{
         ...hoverControl,
         handleHoverOpenChange: (open) => {

@@ -125,6 +125,7 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
 
   const pendingProjectGroupId = selectedProjectGroup ? null : selectedProjectGroupId
   return {
+    resolvedInitialWorkspaceTarget,
     pendingInitialWorkspaceTarget,
     setPendingInitialWorkspaceTarget,
     resolvedInitialWorkspaceStatus,

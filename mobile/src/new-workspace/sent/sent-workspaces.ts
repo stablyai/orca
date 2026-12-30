@@ -32,6 +32,8 @@ export type SentWorkspace = SentPlace & {
       }
 }
 
+export const MAX_SENT_CARDS = 3
+
 export type WorkspaceSendResult =
   | { created: CreatedWorkspace; restore?: 'prompt' }
   | { failed: string; uncertain: boolean }
