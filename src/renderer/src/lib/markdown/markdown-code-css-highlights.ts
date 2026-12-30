@@ -1,3 +1,4 @@
+import { isSupportedLanguage } from '@pierre/highlights/core'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { subscribeChromiumAccessibility } from './chromium-accessibility-state'
 import {
@@ -17,7 +18,9 @@ import {
   ensurePierreHighlightsLoaded,
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
-} from '../syntax-highlighting/pierre-highlights-loader'
+} from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import { subscribePluginCodeBlockSyntaxChanges } from '@/lib/syntax-highlighting/plugin-code-block-syntax'
+import { ensurePluginSyntaxesLoaded } from '@/store/plugins/syntax/plugin-syntax-packs'
 
 export type HighlightableCodeBlockTarget = {
   readonly element: HTMLElement
@@ -138,13 +141,14 @@ function collectVisibleBlockWindows({
     if (!code) {
       continue
     }
-    if (!isPierreHighlightsReady()) {
+    if (isSupportedLanguage(lang) && !isPierreHighlightsReady()) {
       needsWasm = true
       continue
     }
     activeElements.add(target.element)
     const cached = blockCache.get(target.element)
-    const sameSource = cached !== undefined && cached.language === lang && cached.code === code
+    const sameSource =
+      !force && cached !== undefined && cached.language === lang && cached.code === code
 
     // Reuse the cached index without re-tokenizing or re-hashing into the global LRU map.
     const index = sameSource ? cached.index : highlightMarkdownCodeIndex(lang, code)
@@ -193,6 +197,7 @@ export function createMarkdownCodeCssHighlightController({
   let intersectionObserver: IntersectionObserver | null = null
   const observedBlockEls = new Set<HTMLElement>()
   let wasmUnsubscribe: (() => void) | null = null
+  let pluginSyntaxUnsubscribe: (() => void) | null = null
 
   const onViewportChange = (): void => {
     scheduleSync(false)
@@ -287,6 +292,10 @@ export function createMarkdownCodeCssHighlightController({
       }
       return
     }
+    ensurePluginSyntaxesLoaded()
+    pluginSyntaxUnsubscribe ??= subscribePluginCodeBlockSyntaxChanges(() => {
+      syncNow(true)
+    })
 
     const { activeElements, activeWindows, changed, needsWasm } = collectVisibleBlockWindows({
       blocks,
@@ -335,6 +344,8 @@ export function createMarkdownCodeCssHighlightController({
     detachViewportListeners()
     wasmUnsubscribe?.()
     wasmUnsubscribe = null
+    pluginSyntaxUnsubscribe?.()
+    pluginSyntaxUnsubscribe = null
     lastActiveElements = new Set()
     clearOwnerCodeHighlightRanges(owner)
   }

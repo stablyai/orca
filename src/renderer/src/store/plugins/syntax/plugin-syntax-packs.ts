@@ -24,6 +24,38 @@ usePluginSyntaxStore.subscribe((state) => {
   }
 })
 export const usePluginSyntaxes = syntaxes.useEntries
+export const ensurePluginSyntaxesLoaded = syntaxes.ensureLoaded
+
+/** The plugin syntax for a fenced code block language tag: contribution id, then extension, then label. */
+export function matchPluginSyntaxByLanguage(
+  entries: readonly PluginSyntaxMetadata[],
+  language: string
+): PluginSyntaxMetadata | null {
+  const key = language.trim().toLowerCase()
+  if (!key) {
+    return null
+  }
+  const extension = `.${key}`
+  let best: PluginSyntaxMetadata | null = null
+  let bestRank = 0
+  for (const entry of entries) {
+    const slash = entry.id.lastIndexOf('/')
+    const syntaxId = slash === -1 ? '' : entry.id.slice(slash + 1).toLowerCase()
+    const rank =
+      syntaxId === key
+        ? 3
+        : entry.extensions.includes(extension)
+          ? 2
+          : entry.label.toLowerCase() === key
+            ? 1
+            : 0
+    if (rank > bestRank || (rank > 0 && rank === bestRank && best && entry.id < best.id)) {
+      best = entry
+      bestRank = rank
+    }
+  }
+  return best
+}
 
 /** The plugin syntax for a file: an exact file name wins, then the longest extension, then the lower id. */
 export function matchPluginSyntax(

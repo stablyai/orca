@@ -1,10 +1,7 @@
 import { loadOniguruma } from '../syntax-highlighting/oniguruma'
+import { compilePluginGrammar, onigLibrary } from '../syntax-highlighting/textmate-core'
 import type { PluginGrammarResponse, PluginGrammarWorkerMessage } from './plugin-grammar-protocol'
-import {
-  compilePluginGrammar,
-  onigLibrary,
-  tokenizePluginGrammarDocument
-} from './plugin-grammar-tokenization'
+import { tokenizePluginGrammarDocument } from './plugin-grammar-tokenization'
 
 // Why a worker: one regex scan cannot be interrupted, so a plugin grammar runs where the
 // renderer can terminate it instead of freezing the window.
