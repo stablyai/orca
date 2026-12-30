@@ -273,7 +273,14 @@ export async function prepareProgressiveMp4Stream(args: {
         onEndStreaming: () => (streamingAllowed = false),
         onActivity: pump,
         onSeeking,
-        onVisibility: () => (!isHiddenVideo() ? pump() : undefined)
+        onVisibility: () => {
+          if (isHiddenVideo()) {
+            fetchAbort.abort()
+            fetchAbort = new AbortController()
+          } else {
+            pump()
+          }
+        }
       })
       media.src = blobUrl
 

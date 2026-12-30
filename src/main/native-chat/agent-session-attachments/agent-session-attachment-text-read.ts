@@ -30,6 +30,9 @@ export async function readAttachmentTextChunk(
     authorizedRootPaths: []
   })
   try {
+    const maxSize = BigInt(
+      /\.mp4$/i.test(canonicalTarget) ? Number.MAX_SAFE_INTEGER : AGENT_SESSION_ATTACHMENT_MAX_BYTES
+    )
     const snapshot = async () => {
       const [opened, current, canonical] = await Promise.all([
         handle.stat({ bigint: true }),
@@ -43,7 +46,7 @@ export async function readAttachmentTextChunk(
         opened.size !== current.size ||
         opened.mtimeNs !== current.mtimeNs ||
         opened.ctimeNs !== current.ctimeNs ||
-        opened.size > BigInt(AGENT_SESSION_ATTACHMENT_MAX_BYTES)
+        opened.size > maxSize
       ) {
         throw new Error('Attachment changed. Close it and try again.')
       }

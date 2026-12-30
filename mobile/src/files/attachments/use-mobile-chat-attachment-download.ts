@@ -17,7 +17,7 @@ import {
   attachmentBase64Ranges,
   AttachmentOverSizeLimitError
 } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
-import { attachmentTextChunkSchema } from '../../../../src/shared/attachment-text/attachment-text-source'
+import { attachmentRangeChunkSchema } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../../../src/shared/file-content/file-range-read'
 import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../src/shared/agent-session/agent-session-attachments'
@@ -96,16 +96,19 @@ export function useMobileChatAttachmentDownload({
       const ATTACHMENT_CHANGED_ERROR = 'Attachment changed while it was loading.'
       const readSnapshotChunk = async (
         snapshot: string,
+        size: number,
         offset: number,
         length: number,
         signal: AbortSignal
       ): Promise<Uint8Array> => {
-        const reply = attachmentTextChunkSchema.parse(
+        const reply = attachmentRangeChunkSchema.parse(
           await readRef.current({ path, offset, length, expectedSnapshot: snapshot }, signal)
         )
         const bytes = decodeCanonicalBase64Bytes(reply.contentBase64)
         if (
           reply.snapshot !== snapshot ||
+          reply.size !== size ||
+          reply.eof !== (offset + length === size) ||
           !bytes ||
           bytes.byteLength !== reply.bytesRead ||
           reply.bytesRead !== length
@@ -119,6 +122,9 @@ export function useMobileChatAttachmentDownload({
         totalSize: number,
         initialBytes: Uint8Array
       ): Promise<{ uri: string; size: number } | null> => {
+        if (totalSize > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+          throw new AttachmentOverSizeLimitError()
+        }
         sink.append(initialBytes)
         let offset = initialBytes.byteLength
         if (!controller.signal.aborted) {
@@ -127,7 +133,13 @@ export function useMobileChatAttachmentDownload({
         while (offset < totalSize) {
           controller.signal.throwIfAborted()
           const length = Math.min(ATTACHMENT_RANGE_CHUNK_BYTES, totalSize - offset)
-          const bytes = await readSnapshotChunk(snapshot, offset, length, controller.signal)
+          const bytes = await readSnapshotChunk(
+            snapshot,
+            totalSize,
+            offset,
+            length,
+            controller.signal
+          )
           sink.append(bytes)
           offset += bytes.byteLength
           if (!controller.signal.aborted) {
@@ -150,15 +162,12 @@ export function useMobileChatAttachmentDownload({
         let stream: MobileProgressiveMediaStream | null = null
         try {
           // First read learns size + snapshot and fetches chunk 0 in one round trip (no 1-byte probe).
-          const first = attachmentTextChunkSchema.parse(
+          const first = attachmentRangeChunkSchema.parse(
             await activeRead(
               { path, offset: 0, length: ATTACHMENT_RANGE_CHUNK_BYTES },
               controller.signal
             )
           )
-          if (first.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-            throw new AttachmentOverSizeLimitError()
-          }
           const firstBytes = decodeCanonicalBase64Bytes(first.contentBase64)
           const expectedFirstBytes = Math.min(ATTACHMENT_RANGE_CHUNK_BYTES, first.size)
           if (
@@ -184,7 +193,7 @@ export function useMobileChatAttachmentDownload({
             initialChunk0: firstBytes,
             signal: controller.signal,
             readChunk: (offset, length, signal) =>
-              readSnapshotChunk(first.snapshot, offset, length, signal)
+              readSnapshotChunk(first.snapshot, first.size, offset, length, signal)
           })
         } catch (probeError: unknown) {
           const msg = probeError instanceof Error ? probeError.message : ''
