@@ -3,6 +3,7 @@ import { withoutByteOrderMark } from '../../../../../shared/text/byte-order-mark
 
 /** Pathological diffs give up rather than stall typing; blame then hides until the next edit. */
 const DIFF_TIMEOUT_MS = 50
+const RANGE_DIFF_TIMEOUT_MS = 10
 
 export const UNCOMMITTED_LINE = -1
 
@@ -41,11 +42,12 @@ export function splitBlameLines(text: string): BlameHeadLines {
  */
 export function mapBufferLinesToHead(
   { lines, gitLines, finalEditorGitLine }: BlameHeadLines,
-  bufferLines: string[]
+  bufferLines: string[],
+  timeout = DIFF_TIMEOUT_MS
 ): Int32Array | null {
   // The final editor row must never match a real blank line.
   const logicalBufferLines = bufferLines.at(-1) === '' ? bufferLines.slice(0, -1) : bufferLines
-  const changes = diffArrays(lines, logicalBufferLines, { timeout: DIFF_TIMEOUT_MS })
+  const changes = diffArrays(lines, logicalBufferLines, { timeout })
   if (!changes) {
     return null
   }
@@ -90,6 +92,55 @@ export function mapBufferLinesToHead(
   return mapping
 }
 
+/** Diffs only the lines both sides have between the first and last edit: a changed line never matches, and
+ *  thousands of them are what makes the full diff slow. */
+function mapSharedLinesToHead(head: BlameHeadLines, bufferLines: string[]): Int32Array | null {
+  const headEnd = head.lines.length
+  const bufferEnd = bufferLines.at(-1) === '' ? bufferLines.length - 1 : bufferLines.length
+  const shorter = Math.min(headEnd, bufferEnd)
+  let start = 0
+  while (start < shorter && head.lines[start] === bufferLines[start]) {
+    start++
+  }
+  let tail = 0
+  while (
+    tail < shorter - start &&
+    head.lines[headEnd - 1 - tail] === bufferLines[bufferEnd - 1 - tail]
+  ) {
+    tail++
+  }
+
+  const editedHead = head.lines.slice(start, headEnd - tail)
+  const editedBuffer = bufferLines.slice(start, bufferEnd - tail)
+  const inHead = new Set(editedHead)
+  const inBuffer = new Set(editedBuffer)
+  const gitLineOf = (row: number): number => head.gitLines?.[row] ?? row
+  const shared = mapBufferLinesToHead(
+    {
+      lines: editedHead.filter((line) => inBuffer.has(line)),
+      gitLines: Int32Array.from(
+        editedHead.flatMap((line, row) => (inBuffer.has(line) ? [gitLineOf(start + row)] : []))
+      )
+    },
+    // The mapper sets an empty final row apart, so a real blank line must not come last.
+    [...editedBuffer.filter((line) => inHead.has(line)), ''],
+    RANGE_DIFF_TIMEOUT_MS
+  )
+  if (!shared) {
+    return null
+  }
+  let sharedRow = 0
+  return Int32Array.from(bufferLines, (line, row) => {
+    if (row < start) {
+      return gitLineOf(row)
+    }
+    if (row >= bufferEnd - tail) {
+      return row < bufferEnd ? gitLineOf(row - bufferEnd + headEnd) : UNCOMMITTED_LINE
+    }
+    return inHead.has(line) ? shared[sharedRow++] : UNCOMMITTED_LINE
+  })
+}
+
 type LineRange = { line: number; endLine?: number }
 
 /** The committed lines (1-based) behind a buffer range: a changed line stands for the one it replaced, a new
@@ -100,7 +151,7 @@ export function mapBufferRangeToHead(
   range: LineRange
 ): LineRange {
   const head = splitBlameLines(headText)
-  const mapping = mapBufferLinesToHead(head, bufferLines)
+  const mapping = mapSharedLinesToHead(head, bufferLines)
   const headCount = head.finalEditorGitLine ?? (head.gitLines?.at(-1) ?? head.lines.length - 1) + 1
   if (!mapping || headCount === 0) {
     return range
