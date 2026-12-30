@@ -25019,6 +25019,7 @@
         "noEffortLevels": "Nenhum nível de esforço disponível",
         "notSet": "Não definido",
         "toggleOption": "Alternar {{value0}}",
+        "answeringModel": "Modelo que responde: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Enviado ao agente — não confirmado",
         "setWhenSessionStarts": "Definido quando a sessão começa.",
