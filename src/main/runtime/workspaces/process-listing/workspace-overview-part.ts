@@ -91,7 +91,8 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       viewer = 'owner',
       agentInventory = false,
       hostReadMarks = false,
-      includeEmptyChats = false
+      includeEmptyChats = false,
+      omitIdleCompanions = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
@@ -100,6 +101,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
       includeEmptyChats?: boolean
+      omitIdleCompanions?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
@@ -149,6 +151,8 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     })
     if (!agentInventory && worktreeId === undefined) {
       dropClosedThreadFolders(summaries)
+    }
+    if (omitIdleCompanions) {
       dropIdleCompanionCheckouts(draft, resolvedWorktrees)
     }
 
