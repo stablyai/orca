@@ -183,6 +183,9 @@ export function CreateHostedReviewComposer({
     )
   }
 
+  const disabledReason =
+    createDisabledReason ?? (primaryAction.disabled ? primaryAction.title : undefined)
+
   // Lock fields during generation to preserve the untouched revisions required for safe hydration.
   const fieldsLocked = generating
   // Generate-before-create holds isCreating through generation; show Creating only once the request runs.
@@ -297,12 +300,17 @@ export function CreateHostedReviewComposer({
         <div className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>
           <Tooltip>
             <TooltipTrigger asChild>
-              {/* A disabled button gets no pointer events, so the span carries the tooltip. */}
-              <span className={cn('flex min-w-0', createDisabled && 'cursor-not-allowed')}>
+              {/* A disabled button gets no pointer events or focus, so the span carries the tooltip. */}
+              <span
+                className={cn('flex min-w-0', createDisabled && 'cursor-not-allowed')}
+                tabIndex={disabledReason ? 0 : undefined}
+              >
                 <Button
                   type="button"
                   size="xs"
                   disabled={createDisabled}
+                  title={disabledReason ? undefined : primaryAction.title}
+                  aria-description={disabledReason}
                   onClick={() => onPrimaryAction(effectiveStacked)}
                   className={cn(
                     'h-8 px-3 text-xs',
@@ -330,9 +338,11 @@ export function CreateHostedReviewComposer({
                 </Button>
               </span>
             </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {createDisabledReason ?? primaryAction.title}
-            </TooltipContent>
+            {disabledReason ? (
+              <TooltipContent side="top" sideOffset={4}>
+                {disabledReason}
+              </TooltipContent>
+            ) : null}
           </Tooltip>
           {showDropdown ? (
             <DropdownMenu>
