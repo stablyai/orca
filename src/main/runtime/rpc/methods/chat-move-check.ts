@@ -108,14 +108,46 @@ async function hostCheck(
     : checkTarget(ctx, host, params, signal)
 }
 
+export async function moveSourceRepo(
+  ctx: RpcContext,
+  workspaceId: string,
+  signal: AbortSignal,
+  checkLargeFiles = false
+) {
+  const { parts } = ctx.runtime
+  const store = parts.host.requireStore()
+  let largeFiles = false
+  const tree = await parts.catalog.showManagedWorktree(`id:${workspaceId}`, LOCAL_EXECUTION_HOST_ID)
+  const repo = store.getRepo(tree.repoId)
+  if (!repo || !isRepoOnCatalogHost(repo) || isWslUncPath(tree.path)) {
+    return { reason: 'unsupported' } as const
+  }
+  const remote = await withMoveGit(
+    tree.path,
+    async (git) => {
+      if (checkLargeFiles) {
+        await git.records(['ls-files', '-z', '--', ':(top,attr:filter=lfs)'], () => {
+          largeFiles = true
+          return true
+        })
+      }
+      return deriveGitRemoteIdentity(await git.run(['remote', '-v']))
+    },
+    signal
+  )
+  if (!remote) {
+    return { reason: 'no-remote' } as const
+  }
+  const project = getProjectIdentityKey({ id: repo.id, gitRemoteIdentity: remote })
+  return { tree, remote, project, largeFiles }
+}
+
 async function checkSource(
   ctx: RpcContext,
   host: Host,
   params: Extract<Request, { sessionId: string }>,
   signal: AbortSignal
 ): Promise<ChatMoveCheckReply> {
-  const { parts } = ctx.runtime
-  const store = parts.host.requireStore()
   const { installationId } = params
   const { sessionId } = params
   const reason = await sourceRefusal(ctx, host, sessionId)
@@ -134,29 +166,13 @@ async function checkSource(
   let project = null
   let largeFiles = false
   if (!isFloatingWorkspaceId(location.workspaceId)) {
-    const tree = await parts.catalog.showManagedWorktree(
-      `id:${location.workspaceId}`,
-      LOCAL_EXECUTION_HOST_ID
-    )
-    const repo = store.getRepo(tree.repoId)
-    if (!repo || !isRepoOnCatalogHost(repo) || isWslUncPath(tree.path)) {
-      return { reason: 'unsupported' }
+    const match = await moveSourceRepo(ctx, location.workspaceId, signal, true)
+    if (match.reason) {
+      return match
     }
-    const remote = await withMoveGit(
-      tree.path,
-      async (git) => {
-        await git.records(['ls-files', '-z', '--', ':(top,attr:filter=lfs)'], () => {
-          largeFiles = true
-          return true
-        })
-        return deriveGitRemoteIdentity(await git.run(['remote', '-v']))
-      },
-      signal
-    )
-    if (!remote) {
-      return { reason: 'no-remote' }
-    }
-    project = getProjectIdentityKey({ id: repo.id, gitRemoteIdentity: remote })
+    const { tree, remote } = match
+    project = match.project
+    largeFiles = match.largeFiles
     if (params.trial && working) {
       await packMoveBundle(tree.path, null, remote.remoteName, randomUUID(), signal)
     }
@@ -183,17 +199,8 @@ async function checkSource(
   }
 }
 
-async function checkTarget(
-  ctx: RpcContext,
-  host: Host,
-  params: Extract<Request, { agent: string }>,
-  signal: AbortSignal
-): Promise<ChatMoveCheckReply> {
-  const { parts } = ctx.runtime
-  const store = parts.host.requireStore()
-  const { installationId } = params
-  const { agent, project, permissionMode } = params
-  requireStructuredAgentAudience(ctx, agent)
+export async function moveTargetRepo(ctx: RpcContext, project: string | null, signal: AbortSignal) {
+  const store = ctx.runtime.parts.host.requireStore()
   const matches =
     project === null
       ? []
@@ -206,7 +213,7 @@ async function checkTarget(
               getProjectIdentityKey(repo) === project
           )
   if (project && matches.length !== 1) {
-    return { reason: matches.length ? 'project-ambiguous' : 'project-missing' }
+    return { reason: matches.length ? 'project-ambiguous' : 'project-missing' } as const
   }
   const repo = matches[0]
   if (repo) {
@@ -215,7 +222,7 @@ async function checkTarget(
       isWslUncPath(repo.path) ||
       (runtime && (runtime.status !== 'resolved' || runtime.runtime.kind === 'wsl'))
     ) {
-      return { reason: 'unsupported' }
+      return { reason: 'unsupported' } as const
     }
     const remote = await withMoveGit(
       repo.path,
@@ -223,9 +230,27 @@ async function checkTarget(
       signal
     )
     if (!remote || getProjectIdentityKey({ id: repo.id, gitRemoteIdentity: remote }) !== project) {
-      return { reason: 'project-missing' }
+      return { reason: 'project-missing' } as const
     }
   }
+  return { repo }
+}
+
+async function checkTarget(
+  ctx: RpcContext,
+  host: Host,
+  params: Extract<Request, { agent: string }>,
+  signal: AbortSignal
+): Promise<ChatMoveCheckReply> {
+  const { parts } = ctx.runtime
+  const { installationId } = params
+  const { agent, project, permissionMode } = params
+  requireStructuredAgentAudience(ctx, agent)
+  const match = await moveTargetRepo(ctx, project, signal)
+  if (match.reason) {
+    return match
+  }
+  const { repo } = match
   const definition = host.deps.agents.definition(agent)
   if (!definition || !(await structuredAgentChatProgramInstalled(agent, parts.host))) {
     return { reason: 'not-installed' }

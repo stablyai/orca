@@ -1,3 +1,7 @@
+import {
+  holdChatMoveInstall,
+  releaseChatMoveInstall
+} from '../../updater/lifecycle/chat-move-install-hold'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -106,6 +110,27 @@ async function makeServer(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {
 }
 
 describe('terminal admission across an install', () => {
+  it('a move admitted during terminal census prevents restart until both moves end', async () => {
+    const server = await makeServer()
+    await server.download()
+    const starting = await server.admission.admit(undefined)
+    const installing = server.updater.install('runtime', INSTALL_PIN)
+    try {
+      holdChatMoveInstall('one')
+      holdChatMoveInstall('two')
+      releaseChatMoveInstall('one')
+      starting.release()
+      await expect(installing).rejects.toThrow('remote_update_busy')
+      expect(existsSync(server.intentPath)).toBe(false)
+      await server.expectOpenToTerminals()
+    } finally {
+      releaseChatMoveInstall('two')
+    }
+    await expect(server.updater.install('runtime', INSTALL_PIN)).resolves.toMatchObject({
+      accepted: true
+    })
+  })
+
   it('waits for a terminal that was already starting, counts it, and refuses the install', async () => {
     const server = await makeServer()
     await server.download()

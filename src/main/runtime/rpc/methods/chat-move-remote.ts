@@ -1,3 +1,4 @@
+import type { ZodType } from 'zod'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
@@ -52,6 +53,19 @@ export async function readCheck(
   params: Extract<ChatMoveCheckParams, { installationId: string }>,
   signal: AbortSignal
 ): Promise<ChatMoveCheckReply> {
+  const answer = await readMove(id, 'chatMove.check', params, ChatMoveCheckReply, signal)
+  return 'reason' in answer || answer.installationId === params.installationId
+    ? answer
+    : { reason: 'wrong-host' }
+}
+
+export async function readMove<T>(
+  id: string,
+  method: string,
+  params: unknown,
+  schema: ZodType<T>,
+  signal: AbortSignal
+): Promise<T | Extract<ChatMoveCheckReply, { reason: string }>> {
   const controller = new AbortController()
   const stop = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
     if (retired === id) {
@@ -59,14 +73,14 @@ export async function readCheck(
     }
   })
   const active = AbortSignal.any([signal, controller.signal])
-  const result = Promise.withResolvers<ChatMoveCheckReply>()
+  const result = Promise.withResolvers<T | Extract<ChatMoveCheckReply, { reason: string }>>()
   const close = () => result.resolve(offline)
   active.addEventListener('abort', close, { once: true })
   try {
     const stream = await subscribeRuntimeEnvironment(
       getRuntimeEnvironmentRegistryRoot(),
       id,
-      'chatMove.check',
+      method,
       params,
       undefined,
       {
@@ -86,16 +100,11 @@ export async function readCheck(
           if (frame === 'checking') {
             return
           }
-          const parsed = ChatMoveCheckReply.safeParse(frame)
+          const parsed = schema.safeParse(frame)
           if (!parsed.success) {
             return result.resolve({ reason: 'invalid' })
           }
-          const answer = parsed.data
-          result.resolve(
-            'reason' in answer || answer.installationId === params.installationId
-              ? answer
-              : { reason: 'wrong-host' }
-          )
+          result.resolve(parsed.data)
         }
       },
       () => !active.aborted,

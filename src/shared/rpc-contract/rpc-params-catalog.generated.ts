@@ -463,6 +463,7 @@ import {
   ChatMoveReadParams,
   ChatMoveStageParams
 } from './chat-move/chat-move-params'
+import { ChatMoveTransferParams } from './chat-move/chat-move-transfer'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
@@ -1919,6 +1920,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'chatMove.pack': ChatMovePackParams,
   'chatMove.readChunk': ChatMoveReadParams,
   'chatMove.stageChunk': ChatMoveStageParams,
+  'chatMove.transfer': ChatMoveTransferParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
