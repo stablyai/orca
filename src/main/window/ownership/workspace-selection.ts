@@ -28,7 +28,8 @@ export type SelectWorkspaceMainWindowOpener = {
 }
 
 export type SelectWorkspaceOptions = {
-  focus?: boolean
+  /** A function is asked once the owner window resolves, so a request superseded meanwhile leaves focus alone. */
+  focus?: boolean | (() => boolean)
   revealFolderPath?: string
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
@@ -148,7 +149,7 @@ export async function selectWorkspace(
     return false
   }
   const { window, created } = resolved
-  if (options.focus) {
+  if (typeof options.focus === 'function' ? options.focus() : options.focus) {
     const background = isBackgroundLaunch()
     if (process.platform === 'darwin' && !background) {
       try {

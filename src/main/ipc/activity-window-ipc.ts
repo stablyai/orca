@@ -4,14 +4,16 @@ import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { createOrFocusActivityWindow } from '../window/activity-window'
 import { senderIs } from '../window/app-window-registry'
-import { deliverActivityAgentOpen } from '../window/ownership/activity-agent-open-delivery'
+import {
+  deliverActivityAgentOpen,
+  discardPendingActivityAgentOpens
+} from '../window/ownership/activity-agent-open-delivery'
 import { selectWorkspace } from '../window/ownership/workspace-selection'
 import { registerIpcHandlers, type IpcHandleRegistrar } from './lazy-ipc-group'
 import type { ACTIVITY_WINDOW_IPC_CHANNELS } from './register-core-handlers/lazy-secondary-ipc-handlers'
 import { isFullTrustUIRenderer } from './ui'
 
 let lastAgentOpen = 0
-let lastDeliveredAgentOpen = 0
 
 export function registerActivityWindowHandlers(
   nativeSettings: NativeSettingsProjection,
@@ -29,14 +31,14 @@ export function registerActivityWindowHandlers(
       if (!target) {
         return false
       }
-      // A click waiting for a reopened owner to load must not replace a newer one already delivered.
+      // Only the newest click focuses and opens: an older one may still be waiting for its owner to load.
       const click = ++lastAgentOpen
+      discardPendingActivityAgentOpens()
       return selectWorkspace(workspaceIdentityOf(target.executionHostId, target.worktreeId), {
-        focus: true,
+        focus: () => click === lastAgentOpen,
         ownerTabId: target.tabId,
         deliver: (owner) => {
-          if (click > lastDeliveredAgentOpen) {
-            lastDeliveredAgentOpen = click
+          if (click === lastAgentOpen) {
             deliverActivityAgentOpen(owner, target)
           }
         }

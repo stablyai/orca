@@ -71,6 +71,16 @@ export function hasActivityThreadWorkspace(
 }
 
 /** Nothing can be drawn without the workspace, even when the thread's tab outlived it. */
+/** An Activity click that waited for session restore and gave up, so the focused window is not left silent. */
+export function reportActivityAgentStillRestoring(): void {
+  toast.info(
+    translate(
+      'activity.agentOpen.stillRestoring',
+      'Workspaces are still restoring. Click the agent again in a moment.'
+    )
+  )
+}
+
 function reportMissingThreadWorkspace(worktreeId: string, executionHostId: ExecutionHostId): void {
   toast.error(
     worktreeCatalogConfirmsAbsence(useAppStore.getState(), worktreeId, executionHostId)

@@ -102,6 +102,10 @@ function remountTerminalTabsAwaitingHostHydration(): void {
   }
 }
 
+// Page-wide, so an open still waiting in a remounted bridge sees newer clicks and input.
+let lastActivityAgentOpen = 0
+let activityInputs = 0
+
 export function installAppLifetimeIpcEvents(): () => void {
   const unsubs = [
     installBrowserInitializationPresentationLifetime(),
@@ -257,46 +261,46 @@ export function installAppLifetimeIpcEvents(): () => void {
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
   const activityWindow = window.api.activityWindow
   if (activityWindow) {
-    let lastOpen = 0
-    let lastInputAt = 0
     const recordInput = (event: Event): void => {
       if (!isLinkOpenModifier(event)) {
-        lastInputAt = Date.now()
+        activityInputs += 1
       }
     }
     const inputs = new AbortController()
     window.addEventListener('keydown', recordInput, { capture: true, signal: inputs.signal })
     window.addEventListener('pointerdown', recordInput, { capture: true, signal: inputs.signal })
     unsubs.push(() => inputs.abort())
-    const openAgent = (target: ActivityAgentTarget): void => {
-      const open = ++lastOpen
-      const clickedAt = Date.now()
+    const openAgent = (target: ActivityAgentTarget, inputsAtClick = activityInputs): void => {
+      const open = ++lastActivityAgentOpen
       // A newer click, or the user working in this window meanwhile, takes over from a waiting one.
       const superseded = (): boolean =>
-        inputs.signal.aborted || open !== lastOpen || lastInputAt >= clickedAt
+        open !== lastActivityAgentOpen || activityInputs !== inputsAtClick
       void Promise.all([
         import('@/components/activity/thread-list/activity-thread-actions'),
         import('@/lib/workspace/activation/worktree-agent-activation-gate')
       ])
-        .then(async ([{ openActivityAgent }, { waitForWorkspaceSessionReady }]) => {
-          // A slow restore (an unreachable SSH host) keeps the click: half-restored state reads as missing.
-          while (!(await waitForWorkspaceSessionReady())) {
-            if (superseded()) {
-              return
-            }
+        .then(async ([{ openActivityAgent, reportActivityAgentStillRestoring }, gate]) => {
+          // A restore still running after the wait (an unreachable SSH host) would read as missing.
+          const ready = await gate.waitForWorkspaceSessionReady()
+          if (superseded()) {
+            return
           }
-          if (!superseded()) {
+          if (ready) {
             openActivityAgent(target)
+          } else {
+            reportActivityAgentStillRestoring()
           }
         })
         .catch((error: unknown) => console.error('[activity] agent open failed', error))
     }
-    let liveOpens: ActivityAgentTarget[] | null = []
+    // Queued clicks keep the input count at arrival, so input before the pull settles still supersedes them.
+    let liveOpens: { target: ActivityAgentTarget; inputs: number }[] | null = []
     unsubs.push(
       activityWindow.onAgentOpened((target) =>
-        liveOpens ? liveOpens.push(target) : openAgent(target)
+        liveOpens ? liveOpens.push({ target, inputs: activityInputs }) : openAgent(target)
       )
     )
+    const inputsAtPull = activityInputs
     void activityWindow
       .consumePendingAgentOpen()
       .catch((error: unknown) => {
@@ -304,10 +308,12 @@ export function installAppLifetimeIpcEvents(): () => void {
         return null
       })
       .then((pending) => {
-        const newest = liveOpens?.at(-1) ?? pending
+        const live = liveOpens?.at(-1)
         liveOpens = null
-        if (newest) {
-          openAgent(newest)
+        if (live) {
+          openAgent(live.target, live.inputs)
+        } else if (pending) {
+          openAgent(pending, inputsAtPull)
         }
       })
   }
