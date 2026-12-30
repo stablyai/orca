@@ -82,7 +82,8 @@ async function proveThreeSlowChecks(): Promise<void> {
   const realSetTimeout = globalThis.setTimeout
   // A repeated check waits ten minutes; only that wait is skipped.
   globalThis.setTimeout = Object.assign(
-    (run: () => void, ms?: number) => realSetTimeout(run, ms === 600_000 ? 0 : ms),
+    (run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) =>
+      realSetTimeout(run, ms === 600_000 ? 0 : ms, ...args),
     realSetTimeout
   )
   try {
