@@ -6,7 +6,10 @@ import {
 import type { RuntimeTerminalDataMeta } from '../../../terminal/output/runtime-terminal-stream-consumers'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
-import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
+import {
+  iterateTerminalOutputFrameChunks,
+  type TerminalOutputFrameChunk
+} from '../../terminal/terminal-output-frame-chunks'
 import { encodeTerminalStreamText } from '#shared/terminal/stream/terminal-stream-protocol'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 
@@ -14,7 +17,6 @@ import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 const YIELDED_QUERY_MAX_AGE_MS = 5_000
 // Room for a full-screen program's whole start-up burst, so its mode queries cannot evict the fence it waits on.
 const YIELDED_QUERY_MAX_ENTRIES = 64
-const CANCEL_BYTE = 0x18
 
 /** `discarded`: main dropped the carrying output unsent, so the next covering snapshot owes the replay.
  * `stateful`: the reply depends on screen or mode state, so only the snapshot it was buffered behind can replay it. */
@@ -158,29 +160,37 @@ export function markYieldedQueriesDiscardedInFrames(
   }
 }
 
-/** The part of a held frame that the snapshot does not show yet; one frame can join output from both sides of it. */
+export function outputFrameText(frame: TerminalOutputFrameChunk): string {
+  // Seqs count UTF-16 units. Buffer keeps a leading byte order mark, which TextDecoder drops, shifting every position.
+  const text = Buffer.from(frame.bytes).toString('utf8')
+  return frame.opcode === undefined ? text : (JSON.parse(text) as { data: string }).data
+}
+
+/** Splits a held frame where the snapshot ends; one frame can join output from both sides of it. */
 export function cutFrameAtSnapshot(
   stream: TerminalMultiplexStream,
   frame: TerminalOutputFrameChunk,
   snapshotSeq: number
-): TerminalOutputFrameChunk {
+): { covered: string; rest: TerminalOutputFrameChunk } {
   // Rewritten output (OutputSpan) has no character positions to cut at.
   if (typeof frame.seq !== 'number' || frame.opcode !== undefined) {
-    return frame
+    return { covered: '', rest: frame }
   }
   let covered = snapshotSeq - (frame.seq - frame.displayLength)
   if (covered <= 0) {
-    return frame
+    return { covered: '', rest: frame }
   }
-  // Seqs count UTF-16 units. Buffer keeps a leading byte order mark, which TextDecoder drops, shifting every position.
-  const text = Buffer.from(frame.bytes).toString('utf8')
+  const text = outputFrameText(frame)
   if (/^[\ud800-\udbff][\udc00-\udfff]/.test(text.slice(covered - 1, covered + 1))) {
     // The snapshot cannot show half a character, so the viewer still needs the whole one.
     covered -= 1
   }
   markYieldedQueriesDiscarded(stream, snapshotSeq)
   const rest = text.slice(covered)
-  return { ...frame, bytes: encodeTerminalStreamText(rest), displayLength: rest.length }
+  return {
+    covered: text.slice(0, covered),
+    rest: { ...frame, bytes: encodeTerminalStreamText(rest), displayLength: rest.length }
+  }
 }
 
 function isSnapshotQueryReplayFrame(frame: TerminalOutputFrameChunk): boolean {
@@ -188,12 +198,10 @@ function isSnapshotQueryReplayFrame(frame: TerminalOutputFrameChunk): boolean {
 }
 
 /** Replays still queued for an older snapshot would re-enter its stale escape tail; the newer snapshot re-replays them. */
-function purgeQueuedSnapshotQueryReplays(
-  stream: TerminalMultiplexStream
-): TerminalOutputFrameChunk[] {
+function purgeQueuedSnapshotQueryReplays(stream: TerminalMultiplexStream): void {
   const purged = stream.ackPendingOutput.filter(isSnapshotQueryReplayFrame)
   if (purged.length === 0) {
-    return purged
+    return
   }
   stream.ackPendingOutput = stream.ackPendingOutput.filter(
     (frame) => !isSnapshotQueryReplayFrame(frame)
@@ -202,12 +210,12 @@ function purgeQueuedSnapshotQueryReplays(
     stream.ackPendingOutputBytes -= frame.bytes.byteLength
   }
   markYieldedQueriesDiscardedInFrames(stream, purged)
-  return purged
 }
 
 function queryReplayFrames(
   replays: readonly ReplayedTerminalQuery[],
-  pendingEscapeTailAnsi: string | undefined
+  pendingEscapeTailAnsi: string | undefined,
+  isOutputNext = true
 ): TerminalOutputFrameChunk[] {
   // Seq-less output survives the viewer's snapshot cutoff; retain host-only settlement until actually sent.
   const frames: TerminalOutputFrameChunk[] = replays.map((query, index) => {
@@ -218,15 +226,18 @@ function queryReplayFrames(
       replayedQuery: query
     }
   })
-  if (pendingEscapeTailAnsi) {
+  if (pendingEscapeTailAnsi && isOutputNext) {
     // Cancel only the snapshot's partial parser command around queries, then restore it for the untouched live suffix.
-    frames.push({
-      bytes: encodeTerminalStreamText(pendingEscapeTailAnsi),
-      displayLength: pendingEscapeTailAnsi.length,
-      replayedEscapeTail: true
-    })
+    frames.push(...escapeTailFrames(pendingEscapeTailAnsi))
   }
   return frames
+}
+
+export function escapeTailFrames(tail: string): TerminalOutputFrameChunk[] {
+  return [...iterateTerminalOutputFrameChunks(tail, undefined, 'text')].map((frame) => ({
+    ...frame,
+    replayedEscapeTail: true
+  }))
 }
 
 /** Queries in output dropped behind a snapshot the viewer asked for, which leaves the ACK queue in place: they follow it. */
@@ -271,16 +282,15 @@ export function replaySnapshotCoveredQueries(
   stream: TerminalMultiplexStream,
   chunks: readonly TerminalOutputChunk[],
   snapshotSeq: number | undefined,
-  pendingEscapeTailAnsi?: string,
-  isSameSnapshot = false
+  pendingEscapeTailAnsi?: string
 ): void {
   if (typeof snapshotSeq !== 'number') {
     return
   }
-  const [firstPurged] = purgeQueuedSnapshotQueryReplays(stream)
-  // The CAN of an earlier replay went out already, so this snapshot's escape tail must still follow it.
-  const owesEscapeTail =
-    isSameSnapshot && firstPurged !== undefined && firstPurged.bytes[0] !== CANCEL_BYTE
+  purgeQueuedSnapshotQueryReplays(stream)
+  const signalFrames = stream.ackPendingOutput.findLastIndex(({ isSignals }) => isSignals) + 1
+  // Signals cancel the escape that the image ends in.
+  const owesEscapeTail = signalFrames > 0 && Boolean(pendingEscapeTailAnsi)
   if (stream.yieldedQueries.length === 0 && !owesEscapeTail) {
     return
   }
@@ -329,7 +339,12 @@ export function replaySnapshotCoveredQueries(
   if (replays.length === 0 && !owesEscapeTail) {
     return
   }
-  const frames = queryReplayFrames(replays, pendingEscapeTailAnsi)
+  const isOutputNext = stream.ackPendingOutput.some(({ seq }) => seq !== undefined)
+  if (!isOutputNext && stream.recoveryImage) {
+    // More that the image shows may still arrive, so the escape waits for output past the image.
+    stream.recoveryImage.needsResume = true
+  }
+  const frames = queryReplayFrames(replays, pendingEscapeTailAnsi, isOutputNext)
   if (
     stream.outputPaused ||
     (stream.ackPendingOutput.length === 0 && !stream.ackPendingOutputOverflowed)
@@ -340,7 +355,7 @@ export function replaySnapshotCoveredQueries(
     return
   }
   // Snapshots bypass the ACK queue; replays must lead it to follow the snapshot, not output queued before it.
-  stream.ackPendingOutput.unshift(...frames)
+  stream.ackPendingOutput.splice(signalFrames, 0, ...frames)
   for (const frame of frames) {
     stream.ackPendingOutputBytes += frame.bytes.byteLength
   }

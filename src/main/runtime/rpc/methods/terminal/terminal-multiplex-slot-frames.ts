@@ -20,7 +20,7 @@ import {
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
-import { dropQueuedOutputShownBySnapshot } from './terminal-multiplex-recovery-image'
+import { dropQueuedOutputShownBySnapshot, sentImage } from './terminal-multiplex-recovery-image'
 import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
@@ -277,12 +277,16 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         if (shouldFlushPendingOutput) {
           if (typeof requestId !== 'number') {
             if (typeof sentSnapshotOutputSeq === 'number') {
-              stream.recoveryImage = {
+              stream.recoveryImage = sentImage(state, stream, {
                 seq: sentSnapshotOutputSeq,
                 pendingEscapeTailAnsi: sentSnapshotEscapeTail,
                 numbering
-              }
-              dropQueuedOutputShownBySnapshot(state, stream, sentSnapshotOutputSeq)
+              })
+              sentSnapshotEscapeTail = dropQueuedOutputShownBySnapshot(
+                state,
+                stream,
+                stream.recoveryImage
+              )
               stream.droppedThroughSeq = 0
             }
             replaySnapshotCoveredQueries(

@@ -80,7 +80,7 @@ async function publishToPhone({
   const snapshot = model.getSnapshot({ scrollbackRows: 0 })
   const escapeStart = beforeCut.lastIndexOf('\x1b')
   expect(snapshot.pendingEscapeTailAnsi).toBe(
-    escapeStart === -1 ? undefined : beforeCut.slice(escapeStart)
+    escapeStart === -1 || beforeCut.includes('\x07') ? undefined : beforeCut.slice(escapeStart)
   )
   const snapshotChunks: string[] = []
   const live: string[] = []
@@ -239,6 +239,26 @@ describe('phone terminal snapshot cut inside an escape', () => {
       )
       await expectPhoneMatchesDesktop(phone, beforeCut + afterCut)
       expect(cursorReplies).toBe(1)
+    }
+  )
+
+  it.each([
+    ['all of', 'one\r\n\x1b]52;c;aGk=\x07two', ' three'],
+    ['the start of', 'one\r\n\x1b]52;c;aG', 'k=\x07two three']
+  ])(
+    'writes the clipboard once when the snapshot was ahead of %s that output',
+    async (_part, beforeCut, afterCut) => {
+      const phone = createRendererParityTerminal({ cols: 30, rows: 4 })
+      const copied: string[] = []
+      phone.terminal.parser.registerOscHandler(52, (data) => {
+        copied.push(data)
+        return true
+      })
+      for (const data of await publishToPhone({ beforeCut, afterCut, lateFrom: 5 })) {
+        await writeToTerminal(phone.terminal, data)
+      }
+      expect(copied).toEqual(['c;aGk='])
+      expect(visibleRows(phone.terminal)[1]).toBe('two three')
     }
   )
 

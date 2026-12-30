@@ -20,34 +20,38 @@ import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalStreamToken } from './terminal-stream-tokens'
 import type { TerminalOutputChunk } from './terminal-stream-types'
+import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
+import {
+  CoveredOutputSignals,
+  SPLIT_TEXT_CHARS
+} from '#shared/terminal/output/terminal-covered-output-signals'
 import { tryPublishResumedOutput } from './terminal-subscribe-binary-resume'
 import { startRendererMountWait } from './terminal-subscribe-binary-live'
 
 const MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS = 3_000
+const CANCEL = '\x18'
 
-function pushOutputAfterImage(
+/** Takes the queries that an image covered; `rest` is the output past it. */
+function takeQueriesBehindImage(
   state: TerminalSubscribeBinaryState,
   chunks: readonly TerminalOutputChunk[],
   imageSeq: number | undefined,
   escapeTail: string,
   queriesThroughSeq = imageSeq
-): void {
+): { replay: string; rest: { data: string; meta?: TerminalOutputMeta }[] } {
   const queries = state.pendingQuerySequences.splice(0)
-  const queryReplayData = state.pendingQueryOverflowed
+  // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
+  const replay = state.pendingQueryOverflowed
     ? ''
     : snapshotCoveredQueryReplay(queries, queriesThroughSeq, escapeTail)
-  if (queryReplayData) {
-    // Snapshots omit queries but trim their live chunks by seq; replay the post-snapshot query for one mobile response.
-    state.outputBatcher.push(queryReplayData)
-  }
-  for (const chunk of chunks) {
-    const output = bufferedOutputAfterSnapshot(chunk, imageSeq, queries, escapeTail)
-    if (output) {
-      state.outputBatcher.push(output.data, output.meta)
-    }
-  }
   // The limit is for one batch: too many queries behind this image must not silence later ones.
   state.pendingQueryOverflowed = false
+  return {
+    replay,
+    rest: chunks.flatMap(
+      (chunk) => bufferedOutputAfterSnapshot(chunk, imageSeq, queries, escapeTail) ?? []
+    )
+  }
 }
 
 /** Sends live output, without the part that the first image already shows. */
@@ -57,32 +61,48 @@ export function pushLiveOutput(
   chunk: TerminalOutputChunk
 ): void {
   const image = state.firstImage
-  const { seq, rawLength, transformed } = chunk.meta ?? {}
+  const { seq, rawLength, transformed, cwd } = chunk.meta ?? {}
+  const startSeq = (seq ?? 0) - (rawLength ?? chunk.data.length)
   if (
     !image ||
     image.numbering !== numbering ||
     typeof seq !== 'number' ||
-    seq - (rawLength ?? chunk.data.length) > image.seq
-  ) {
-    state.firstImage = null
-    state.outputBatcher.push(chunk.data, chunk.meta)
-    return
-  }
-  if (image.unsentEscapeTail) {
-    state.outputBatcher.push(image.unsentEscapeTail)
-    image.escapeTail = image.unsentEscapeTail
-    image.unsentEscapeTail = ''
-  }
-  if (
-    seq - (rawLength ?? chunk.data.length) === image.seq ||
+    startSeq > image.seq ||
     // Rewritten output has no positions to cut at.
-    (transformed && seq > image.seq)
+    (transformed && startSeq < image.seq && seq > image.seq)
   ) {
     state.firstImage = null
     state.outputBatcher.push(chunk.data, chunk.meta)
     return
   }
-  pushOutputAfterImage(state, [chunk], image.seq, image.escapeTail)
+  const covered = seq <= image.seq ? chunk.data : chunk.data.slice(0, image.seq - startSeq)
+  if (covered) {
+    const signals = image.signals.read(covered)
+    const escapeTail = image.signals.openSequence || image.escapeTail
+    const { replay, rest } = takeQueriesBehindImage(state, [chunk], image.seq, escapeTail)
+    if (signals || replay) {
+      state.outputBatcher.push(
+        `${image.escapeTail ? CANCEL : ''}${signals}${replay}`,
+        cwd === undefined ? undefined : { cwd }
+      )
+    }
+    image.hasLateOutput = true
+    if (rest.length === 0) {
+      return
+    }
+    ;[chunk] = rest.map((output) => ({ ...output, bytes: 0 }))
+  }
+  state.firstImage = null
+  const escapeTail = image.signals.openSequence || image.escapeTail
+  if (image.hasLateOutput) {
+    const text = image.signals.readText(chunk.data.slice(0, SPLIT_TEXT_CHARS), true)
+    if (text || escapeTail) {
+      state.outputBatcher.push(`${escapeTail ? CANCEL : ''}${text}${escapeTail}`)
+    }
+  } else if (image.escapeTail && !image.isEscapeTailSent) {
+    state.outputBatcher.push(image.escapeTail)
+  }
+  state.outputBatcher.push(chunk.data, chunk.meta)
 }
 
 export function publishTerminalSubscribeBinarySnapshot(
@@ -335,20 +355,28 @@ async function publishSnapshot(
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq, escapeTail)
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
-  pushOutputAfterImage(
+  const { replay, rest } = takeQueriesBehindImage(
     state,
     initialOutputOverflowed ? [] : bufferedOutput,
     snapshotOutputSeq,
     escapeTail,
     initialOutputOverflowed ? Infinity : snapshotOutputSeq
   )
+  if (replay) {
+    // CAN keeps the image's partial escape from swallowing them; the tail then re-arms it for the live suffix.
+    state.outputBatcher.push(escapeTail ? `${CANCEL}${replay}${escapeTail}` : replay)
+  }
+  for (const output of rest) {
+    state.outputBatcher.push(output.data, output.meta)
+  }
   state.firstImage =
     typeof snapshotOutputSeq === 'number'
       ? {
           seq: snapshotOutputSeq,
-          escapeTail,
-          unsentEscapeTail: escapeTail ? '' : imageEscapeTail,
-          numbering
+          escapeTail: escapeTail || imageEscapeTail,
+          isEscapeTailSent: escapeTail !== '',
+          numbering,
+          signals: new CoveredOutputSignals(runtime.parts.output.escapeTails.tailOf(ptyId))
         }
       : null
   state.pendingOutputBytes = 0

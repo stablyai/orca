@@ -710,7 +710,7 @@ function readAsApp(
   return taken
 }
 
-it('hands back queries in queued output that the viewer drops after asking for a new image', async () => {
+it('hands back queries and bells in queued output that the viewer drops after asking for a new image', async () => {
   const connection = connectionWithSixBytesOfCredit()
   const { state, runtime, open, receive } = connection
   const stream = await open(1)
@@ -722,14 +722,14 @@ it('hands back queries in queued output that the viewer drops after asking for a
   }
   print('abcdef')
   print('\x1b[5n')
-  print('more\x1b[c')
+  print('more\x1b[c\x07')
   await state.sendRequestedSnapshot(stream, {})
   print('later')
   while (stream.ackInFlightBytes > 0) {
     receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
   }
 
-  expect(taken.output).toBe('abcdef\x1b[5n\x1b[clater')
+  expect(taken.output).toBe('abcdef\x18\x1b^\x1b\\\x07\x1b[5n\x1b[clater')
 })
 
 it('sends nothing past output dropped while a recovery image was on its way, and hands back its queries', async () => {

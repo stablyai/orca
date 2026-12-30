@@ -72,8 +72,7 @@ export function getOutputAfterSnapshotSeq(
   }
 }
 
-/** Queries a snapshot covered, to replay once; none without a seq, all for `Infinity`.
- *  CAN keeps a replay's partial escape from swallowing them; the tail then re-arms it for the live suffix. */
+/** Queries a snapshot covered, to replay once; none without a seq, all for `Infinity`. */
 export function snapshotCoveredQueryReplay(
   queries: readonly TerminalReplyQuerySequence[],
   coveredThroughSeq: number | undefined,
@@ -82,14 +81,13 @@ export function snapshotCoveredQueryReplay(
   if (coveredThroughSeq === undefined) {
     return ''
   }
-  const data = queries
+  return queries
     .filter((query) =>
       // With a tail, live bytes finish a query the snapshot cut, so replaying it would answer twice.
       escapeTail ? query.endSeq <= coveredThroughSeq : query.startSeq < coveredThroughSeq
     )
     .map((query) => query.data)
     .join('')
-  return data && escapeTail ? `\x18${data}${escapeTail}` : data
 }
 
 /** A buffered chunk's output past the snapshot. Without an escape tail, a query the snapshot cut loses its suffix;

@@ -16,6 +16,7 @@ import {
 } from './terminal-multiplex-ack-window'
 import {
   dropQueuedOutputShownBySnapshot,
+  sentImage,
   holdOutputLostAfterSnapshot
 } from './terminal-multiplex-recovery-image'
 import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
@@ -98,25 +99,20 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
       let losesOutput = false
+      let escapeTail = serialized.pendingEscapeTailAnsi
       if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
-        stream.recoveryImage = {
+        stream.recoveryImage = sentImage(state, stream, {
           seq: snapshotSeq,
-          pendingEscapeTailAnsi: serialized.pendingEscapeTailAnsi,
+          pendingEscapeTailAnsi: escapeTail,
           numbering
-        }
-        dropQueuedOutputShownBySnapshot(state, stream, snapshotSeq)
+        })
+        escapeTail = dropQueuedOutputShownBySnapshot(state, stream, stream.recoveryImage)
         losesOutput = holdOutputLostAfterSnapshot(state, stream, snapshotSeq)
       }
       stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated || losesOutput
       stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredQueries(
-        state,
-        stream,
-        [],
-        serialized.seq,
-        serialized.pendingEscapeTailAnsi
-      )
+      replaySnapshotCoveredQueries(state, stream, [], serialized.seq, escapeTail)
     } catch (error) {
       if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return

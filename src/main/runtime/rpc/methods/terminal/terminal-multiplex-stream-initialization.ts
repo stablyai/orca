@@ -72,6 +72,7 @@ export async function initializeMultiplexStream(
     yieldedQueryScan: EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
     ackRecoveryHistoryOwed: false,
     recoveryImage: null,
+    outputBeforeQueue: null,
     droppedThroughSeq: 0,
     recoveryRepeats: 0,
     pendingOutput: [],

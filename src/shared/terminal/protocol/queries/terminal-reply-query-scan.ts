@@ -158,7 +158,11 @@ function boundedPending(input: string, startIndex: number): string {
 }
 
 // On warm resume preserve palette changes in mixed set/report commands. Clipboard writes are historical.
-function resumedOsc(input: string, body: number): { end: number; retained?: string } | null {
+function resumedOsc(
+  input: string,
+  body: number,
+  isResume: boolean
+): { end: number; retained?: string } | null {
   OSC_END.lastIndex = body
   if (!OSC_END.test(input)) {
     return null
@@ -176,7 +180,7 @@ function resumedOsc(input: string, body: number): { end: number; retained?: stri
   const end = term.endIndex - 1
   const id = match[1]
   if (id === '52') {
-    return { end }
+    return isResume ? { end } : null
   }
   const payload = value.slice(match[0].length)
   if (id === '7501') {
@@ -203,7 +207,7 @@ function resumedOsc(input: string, body: number): { end: number; retained?: stri
   return change ? { end, retained: `\x1b]${id};${slots.join(';')}\x1b\\` } : { end }
 }
 
-/** `anyReport`: every form that xterm answers, not only the usual ones, and clipboard writes. */
+/** `anyReport`: every form that xterm answers, not only the usual ones. */
 type Recovery = { ascii: boolean; resume?: boolean; anyReport?: boolean }
 type StringEnd = { endIndex: number; matches: boolean; retained?: string }
 const PARTIAL: StringEnd = { endIndex: -1, matches: false }
@@ -214,7 +218,7 @@ function scanOsc(input: string, start: number, body: number, recovery?: Recovery
     return { endIndex: osc.endIndex - 1, matches: true }
   }
   if (recovery?.resume || recovery?.anyReport) {
-    const extra = resumedOsc(input, body)
+    const extra = resumedOsc(input, body, recovery.resume === true)
     if (extra) {
       return { endIndex: extra.end, matches: true, retained: extra.retained }
     }

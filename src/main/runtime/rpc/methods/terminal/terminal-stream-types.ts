@@ -114,6 +114,8 @@ export type TerminalMultiplexStream = {
   /** A recovery went out screen-only while the link was saturated; history follows once it drains. */
   ackRecoveryHistoryOwed: boolean
   recoveryImage: SentRecoveryImage | null
+  /** Where the output that was sent or dropped before the queue ends, and what it ends in. */
+  outputBeforeQueue: { seq: number; escapeTail: string; text: string } | null
   /** End of the output that overflow dropped; an image still on its way may not show all of it. */
   droppedThroughSeq: number
   /** Recovery images in a row that each lost output behind them. */

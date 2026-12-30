@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createBellDetector } from '#shared/terminal/output/terminal-bell-detector'
 import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import {
@@ -88,6 +89,7 @@ async function attachToHiddenPty() {
   return {
     runtime,
     stream,
+    live,
     hostRepliesSettled,
     publishSnapshot: () => publishMultiplexInitialSnapshot(connection, request, stream),
     /** What a viewer seeded from the snapshot replies to the output that follows it. */
@@ -105,6 +107,39 @@ async function attachToHiddenPty() {
     }
   }
 }
+
+// Neither the image nor the output that is sent after it holds these.
+it.each([
+  ['shows all of it', ['text\x07\x1b]52;c;aGk', '=\x07\x1b]0;done\x07', 'end$ '], 5, ''],
+  ['shows its start', ['text\x07\x1b]52;c;aGk=\x07\x1b]0;done\x07end$ '], 5, ''],
+  ['ends inside its title', ['text\x07\x1b]52;c;aGk=\x07\x1b]0;done\x07end$ '], 8, '\x1b]0;do']
+])(
+  'sends bells, clipboard writes and titles in late output once when the first image %s',
+  async (_what, blocks, notShown, escapeTail) => {
+    const { runtime, stream, live, publishSnapshot } = await attachToHiddenPty()
+    vi.spyOn(runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
+      data: 'text',
+      pendingEscapeTailAnsi: escapeTail,
+      cols: 80,
+      rows: 24,
+      seq: blocks.join('').length - notShown,
+      source: 'headless'
+    })
+    await publishSnapshot()
+    for (const block of blocks) {
+      runtime.parts.ingestion.onPtyData(PTY_ID, block, NOW)
+      stream.outputBatcher.flush()
+    }
+
+    const sent = live.join('')
+    const { chunkContainsBell } = createBellDetector()
+    expect([...sent].filter((char) => chunkContainsBell(char))).toHaveLength(1)
+    expect(sent.split('\x1b]52;c;aGk=\x07')).toHaveLength(2)
+    expect(sent.split('\x1b]0;done\x07')).toHaveLength(2)
+    expect(sent.endsWith('end$ ')).toBe(true)
+    expect(sent).not.toContain('text')
+  }
+)
 
 it.each([
   ['before', false],

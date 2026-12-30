@@ -20,6 +20,8 @@ export type TerminalOutputFrameChunk = {
   opcode?: TerminalStreamOpcode
   replayedQuery?: { seq: number; data: string }
   replayedEscapeTail?: true
+  /** Bells, titles and the like from output that an image replaced. */
+  isSignals?: true
 }
 
 /** `span` only for subscribers that decode OutputSpan (the multiplex); `text` is the opcode-1 encoding every client reads. */
