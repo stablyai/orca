@@ -201,13 +201,15 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         BACKEND_AFTER_PAINT_ROOT_SUFFIXES
       )
       const mainBootStaticIds = staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES)
-      // Keep the static dependencies of shared window helpers in the ready group too.
+      // Backend browser dependencies already have a shared chunk, so keep them off desktop startup.
       const sharedBoot = [...mainBootStaticIds].filter(
         (id) =>
-          browserIds.has(id) ||
           mainBackendAfterPaintStaticIds.has(id) ||
           (!backendIds.has(id) &&
-            (actionIds.has(id) || toolIds.has(id) || browserCommandIds.has(id)))
+            (browserIds.has(id) ||
+              actionIds.has(id) ||
+              toolIds.has(id) ||
+              browserCommandIds.has(id)))
       )
 
       const sets: MainChunkGraphSets = {

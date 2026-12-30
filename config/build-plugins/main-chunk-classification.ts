@@ -233,6 +233,13 @@ export function classifyMainBuildModule(
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
       : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
   }
+  // Desktop history restoration needs these helpers without loading the terminal emulator.
+  if (
+    normalizedId.endsWith('/src/main/daemon/history/restoration/terminal-history-depth.ts') ||
+    normalizedId.endsWith('/src/main/daemon/history/restoration/normal-buffer-seam.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
+  }
   if (
     sets.terminalEmulationIds.has(id) &&
     !isMainStatic &&
