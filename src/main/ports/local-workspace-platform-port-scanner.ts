@@ -1,7 +1,7 @@
 import { readFile, readlink } from 'node:fs/promises'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
-import { getProcessOutputFields } from '../../shared/process-observation/process-output-field-scanner'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
+import { getProcessOutputFields } from '#shared/process-observation/process-output-field-scanner'
 import { loadWindowsProcessMetadata } from './windows-listener-metadata'
 import { runPortScanCommand } from './port-scan-command-client'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
@@ -269,7 +269,8 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
   ])
   return {
     processName: comm?.trim() || undefined,
-    commandLine: cmdline?.split('\u0000').join(' ').trim() || undefined,
+    // NULs between arguments stay: a space inside one is part of its path.
+    commandLine: cmdline?.split('\0').filter(Boolean).join('\0').trim() || undefined,
     cwd
   }
 }

@@ -39,9 +39,9 @@ import {
   type OrcadReclaimHintRuntime,
   type OrcadStaleLockEvidence,
   type OrcadStaleLockReclaimStatus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
-import { isFileMissing } from '../../../shared/errors/errno-code'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type OrcadStaleLockReclaimHooks = OrcadEndedNamespaceReclaimHooks & {
   now?: () => number
@@ -190,7 +190,8 @@ async function checkStaleLock(
   }
   const now = (hooks.now ?? Date.now)()
   const writtenMs = Math.max(Date.parse(holder.acquiredAt), statOrNull(lockPath)?.mtimeMs ?? now)
-  if (!(now - writtenMs >= ORCAD_LOCK_FRESH_MS)) {
+  // Age only stands in for proof; a dead socket is proof.
+  if (!holderExited && !(now - writtenMs >= ORCAD_LOCK_FRESH_MS)) {
     return { refusal: `The lock is less than ${ORCAD_LOCK_FRESH_MS / 60_000} minutes old.` }
   }
   const endpoints = await holderEndpoints(dataRoot, holder.pid)

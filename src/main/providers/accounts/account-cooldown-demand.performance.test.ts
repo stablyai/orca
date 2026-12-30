@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { encodeAccountCooldownKey as enc } from '../../../shared/agent-accounts/account-cooldown-codec'
-import { indexAccountUsageObservations as idxObs } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { encodeAccountCooldownKey as enc } from '#shared/agent-accounts/account-cooldown-codec'
+import { indexAccountUsageObservations as idxObs } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { createCodexAccountRecord } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { createHostAccountRecovery } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
 import { agyCooldownUntil } from '../../antigravity/accounts/agy-quota-group'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { limitProjector } from '../../runtime/terminal/recovery/terminal-limit-eligibility'
-import type { ClaudeManagedAccount as A } from '../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeManagedAccount as A } from '#shared/agent-accounts/managed-account-types'
 import type { AccountSwitchSettings as S } from './automatic-account-switch'
 import { makeReading } from './automatic-switch.test-fixture'
 // Perf contract (PR #71670): cooldown/AGY/targetHold/earliestSwitchResetAt scale O(N).
@@ -71,7 +71,7 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       const u = NOW + 3_600_000
       const ids = Array.from({ length: n }, (_, i) => `acct-${i}`)
       let [rev, indexes] = [1, 0]
-      const at = { session: [70, u] as const, updatedAt: NOW }
+      const at = { session: [100, u] as const, updatedAt: NOW }
       const rows = ids.map((id) => ({ accountId: id, rateLimits: makeReading('codex', id, at) }))
       const service = {
         cachedUsageRevision: () => rev,
@@ -138,5 +138,42 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
     const expected = [0, 0, once, once, once, once, once]
     expect(run(10)).toEqual(expected)
     expect(run(100)).toEqual(expected)
+  })
+
+  it('caches expired-only cooldown maps in the shared cache across monotonic calls', () => {
+    const run = (n: number) => {
+      const ids = Array.from({ length: n }, (_, i) => `acct-${i}`)
+      const expired = NOW - 1_000
+      let agyListReads = 0
+      const accounts = ids.map((accountId) => ({
+        accountId,
+        email: `${accountId}@e`,
+        active: false,
+        rateLimits: null
+      }))
+      const service = {
+        cachedUsageRevision: () => 1,
+        cachedAccountUsage: () => new Map(),
+        cachedAntigravityAccounts: () => ((agyListReads += 1), accounts)
+      }
+      const tracked = track(Object.fromEntries(ids.map((id) => [`v1:m:${id}:a.gemini`, expired])))
+      const s: Partial<S> = {
+        automaticAccountSwitching: true,
+        accountCooldowns: { antigravity: tracked.proxy }
+      }
+      const hold = switchTargetHold(
+        'antigravity',
+        () => s,
+        () => service
+      )
+      for (let i = 0; i < n; i += 1) {
+        expect(hold(ids[0], 'gemini', NOW + i * 60_000)).toBeUndefined()
+      }
+      const forward = [tracked.c.ownKeys, tracked.c.gets, agyListReads]
+      expect(hold(ids[0], 'gemini', expired - 1_000)).toBe(expired)
+      return forward
+    }
+    expect(run(10)).toEqual([1, 10, 10])
+    expect(run(100)).toEqual([1, 100, 100])
   })
 })

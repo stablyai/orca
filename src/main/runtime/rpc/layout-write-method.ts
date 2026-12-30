@@ -38,7 +38,7 @@ export function defineLayoutWriteMethod<
               attributes: { kind: 'persistence', 'layout.command': layoutApplyCommandType(params) }
             })
           : null
-      const reply = ctx.runtime
+      const reply = ctx.runtime.parts.layout
         .answerLayoutWrite(() => handler(params, ctx), ctx.windowKey)
         .then((answer) => (isAgentRpcCaller(ctx.caller) ? withoutFrameSeq(answer) : answer))
         .finally(() => span?.end())

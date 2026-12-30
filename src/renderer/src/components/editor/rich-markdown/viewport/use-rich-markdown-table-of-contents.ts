@@ -35,7 +35,7 @@ export function useRichMarkdownTableOfContents(
       const heading = findRichMarkdownTocHeadingTarget(container, flatTableOfContentsItems, id)
       if (heading) {
         revealMarkdownNavigationDetails(heading)
-        scrollRichMarkdownElementIntoView(heading, { block: 'center' })
+        scrollRichMarkdownElementIntoView(heading, { block: 'start' })
       }
     },
     [flatTableOfContentsItems, scrollContainerRef]

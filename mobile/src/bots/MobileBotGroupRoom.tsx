@@ -7,7 +7,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
 import { useMemo, useState } from 'react'
-import { Keyboard, View } from 'react-native'
+import { Keyboard, View, type HostInstance } from 'react-native'
 import { ChevronLeft, Ellipsis } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
@@ -48,7 +48,7 @@ import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
-import { useMobileBotGroupSend } from './use-mobile-bot-group-send'
+import { useMobileBotGroupRoomError, useMobileBotGroupSend } from './use-mobile-bot-group-send'
 import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
@@ -75,6 +75,7 @@ export function MobileBotGroupRoom({
   initialThreadId,
   visible = true,
   connected = true,
+  waitingForHost,
   outage = null,
   hostName
 }: {
@@ -85,6 +86,7 @@ export function MobileBotGroupRoom({
   initialThreadId?: string
   visible?: boolean
   connected?: boolean
+  waitingForHost: boolean
   outage?: MobileNativeChatHostOutage | null
   /** The computer the group runs on, for "Studio Mac is offline." */
   hostName: string
@@ -107,7 +109,8 @@ export function MobileBotGroupRoom({
   const roomId = threads.threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft
-  const [error, setError] = useState<string | null>(null)
+  const roomError = useMobileBotGroupRoomError()
+  const { setError } = roomError
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
   const { startThread, startingThread } = useStartBotGroupThread(
     client,
@@ -118,7 +121,9 @@ export function MobileBotGroupRoom({
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { working, prompts, report, updates } = useMobileBotGroupSessions()
+  const { loaded, working, prompts, report, updates } = useMobileBotGroupSessions()
+  const [shownPromptId, setShownPromptId] = useState<string | null>(null)
+  const [endMark, setEndMark] = useState<HostInstance | null>(null)
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
@@ -127,6 +132,8 @@ export function MobileBotGroupRoom({
     setError
   )
   const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
+  // Until every member has loaded, the request shown can give way to an earlier member's.
+  const allLoaded = readers.every((turn) => loaded.has(turn.sessionId))
   // Null until the paired desktop reports it, so the execution host applies its own.
   const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
   const botFolderById = useMemo(
@@ -153,7 +160,8 @@ export function MobileBotGroupRoom({
     photos,
     messages: data?.messages,
     apply,
-    setError
+    setError: roomError.setPostError,
+    clearError: roomError.clearPostError
   })
   const dictation = useMobileBotGroupDictation({
     client,
@@ -211,6 +219,8 @@ export function MobileBotGroupRoom({
           report={report}
           onError={setError}
           visible={visible}
+          shownPromptId={allLoaded ? shownPromptId : null}
+          endMark={endMark}
           connected={connected}
         />
       ))}
@@ -265,9 +275,10 @@ export function MobileBotGroupRoom({
           roomId={roomId}
           data={data}
           members={faces}
-          onLoadEarlier={() => void loadEarlier()}
+          onLoadEarlier={loadEarlier}
+          endRef={setEndMark}
         >
-          {(fontScale) =>
+          {(fontScale, jump) =>
             timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
@@ -278,6 +289,8 @@ export function MobileBotGroupRoom({
                 botFolderById={botFolderById}
                 updates={updates}
                 fontScale={fontScale}
+                faces={faces}
+                jump={jump}
                 onStop={stopBot}
                 onReply={replyToBot}
                 onOpenFile={openFile}
@@ -286,14 +299,20 @@ export function MobileBotGroupRoom({
           }
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock {...{ group, bots, sessions: prompts, composer }} />
+          <MobileBotGroupApprovalDock
+            {...{ group, bots, sessions: prompts, composer }}
+            onShownSession={setShownPromptId}
+          />
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"
           waitingText=""
-          hostOutage={outage}
+          hostOutage={itemsOpen && itemsOnPhone ? null : outage}
         />
-        <MobileNativeChatSendErrorBanner message={error} onDismiss={() => setError(null)} />
+        <MobileNativeChatSendErrorBanner
+          message={roomError.message}
+          onDismiss={() => setError(null)}
+        />
         <MobileBotGroupDictationScope dictation={dictation} client={client}>
           <MobileNativeChatComposer
             {...dictation.mic}
@@ -386,6 +405,8 @@ export function MobileBotGroupRoom({
           reads={transcript.itemReads}
           memberIds={transcript.itemMemberIds}
           online={connected}
+          waitingForHost={waitingForHost}
+          outage={outage}
           hostName={hostName}
           onOpenRoom={threads.openRoom}
           dictation={dictation}

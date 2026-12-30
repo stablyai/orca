@@ -246,7 +246,11 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
     }
   }
   const runGitWorktreeAdd = async (): Promise<void> => {
-    await gitExecFileAsync([...(await checkoutWorkersArgs), ...addArgs], {
+    const workers = options.noCheckoutGitConfig ?? (await checkoutWorkersArgs)
+    if (options.verifyCheckoutRoot) {
+      await options.verifyCheckoutRoot()
+    }
+    await gitExecFileAsync([...workers, ...addArgs], {
       ...gitExecOptions(repoPath, options),
       ...(!noCheckout ? { admissionClass: 'checkout' as const } : {}),
       // Resolve per call so later environment overrides take effect.
@@ -257,7 +261,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   try {
     await runGitWorktreeAdd()
   } catch (firstError) {
-    if (options.signal?.aborted) {
+    if (options.signal?.aborted || options.noCheckoutGitConfig) {
       throw firstError
     }
     if (

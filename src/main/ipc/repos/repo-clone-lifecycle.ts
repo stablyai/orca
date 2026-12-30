@@ -25,7 +25,7 @@ import {
 import {
   type ClaimedCloneTarget,
   cleanupClaimedCloneTarget,
-  cloneUrlFromGitHubPage,
+  cloneUrlFromForgePage,
   deriveValidatedClonePath,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
@@ -34,12 +34,13 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
 import { emitCloneProgressFromText } from './repo-clone-progress'
 import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-repo-git-conversion'
@@ -91,8 +92,16 @@ export function registerRepoCloneHandlers(
   )
 
   ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
-    const args = { ...requested, url: cloneUrlFromGitHubPage(requested.url) }
-    const clonePath = deriveValidatedClonePath(args)
+    const args = { ...requested, url: cloneUrlFromForgePage(requested.url) }
+    const { clonePath, saved } = await admitClonePath(
+      store,
+      deriveValidatedClonePath(args),
+      args.url
+    )
+    if (saved) {
+      emitRepoAdded('clone_url', true, true)
+      return saved
+    }
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)

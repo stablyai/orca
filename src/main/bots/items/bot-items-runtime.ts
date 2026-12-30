@@ -6,9 +6,15 @@ import {
   type BotChangeScope,
   type BotNeedsYouCounts
 } from '../../../shared/bots/core/bot-change-scope'
+import type { BotItemShown } from '#shared/bots/items/bot-item-question-view'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
-import { botItemViewsFromRows, ownerShowBotItem, type BotItemViewDeps } from './bot-item-views'
+import {
+  botItemViewsFromRows,
+  ownerShowBotItem,
+  type BotItemViewDeps,
+  type OwnerShowBotItemOptions
+} from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
@@ -31,6 +37,7 @@ import type { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import { localItemCards } from './bot-item-local-cards'
 import type { BotItemSlackDrain } from './bot-item-slack-drain'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
@@ -78,7 +85,7 @@ export class BotItemsHost {
 
   constructor(private readonly deps: BotItemsHostDeps) {
     this.join = new BotItemLinkJoin(deps.workRuntime, deps.githubCache, deps.automations)
-    const db = () => deps.workRuntime.getOrchestrationDb()
+    const db = () => deps.workRuntime.parts.orchestration.getOrchestrationDb()
     this.workerLinks = new BotItemWorkerLinks({
       store: () => this.openedTracked(),
       db,
@@ -162,7 +169,15 @@ export class BotItemsHost {
     await this.existingStore(false)
       .then((store) => store?.forgetBot(botId))
       .catch(warn)
-    this.slackDrain?.nudge()
+    this.eachCardDrain((drain) => drain.nudge())
+  }
+
+  /** Slack's queue, and one per connected Telegram or Feishu / Lark account. */
+  eachCardDrain(run: (drain: BotItemSlackDrain) => void): void {
+    if (this.slackDrain) {
+      run(this.slackDrain)
+    }
+    localItemCards()?.each(run)
   }
 
   /** This profile's store, opened only when its items file exists. */
@@ -236,7 +251,7 @@ export class BotItemsHost {
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
-      this.slackDrain?.nudge()
+      this.eachCardDrain((drain) => drain.nudge())
     }
   }
 
@@ -313,18 +328,20 @@ export class BotItemsHost {
     return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
   }
 
-  async showView(
-    item: BotItemRecord,
-    afterId: number,
-    limit: number
-  ): Promise<{ item: BotItem; events: BotItemEvent[] }> {
-    const { rows, events } = await this.store().showRows(item.uid, afterId, limit)
+  async showView(item: BotItemRecord, afterId: number, limit: number): Promise<BotItemShown> {
+    const { rows, events, openAsk } = await this.store().showRows(item.uid, afterId, limit)
     const [view] = await botItemViewsFromRows(this.viewDeps(), [item], rows, false)
-    return { item: view!, events: events.map(eventViewOf) }
+    return {
+      item: view!,
+      events: events.map(eventViewOf),
+      ...(openAsk && { openAsk })
+    }
   }
 
-  ownerShow = (query: Parameters<BotItemsRemote['ownerShowRows']>[0]) =>
-    ownerShowBotItem(this.viewDeps(), this.store(), query)
+  ownerShow = (
+    query: Parameters<BotItemsRemote['ownerShowRows']>[0],
+    options?: OwnerShowBotItemOptions
+  ) => ownerShowBotItem(this.viewDeps(), this.store(), query, options)
 
   private viewDeps(): BotItemViewDeps {
     return {

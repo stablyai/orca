@@ -1,8 +1,8 @@
 import { executePtySpawn } from './spawn-execute'
 import { prepareSavedPtyResume } from './spawn-resume'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import type {
   PtySpawnOperationState,
@@ -18,10 +18,8 @@ export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
     args,
     deps: { runtime }
   } = ctx
-  const acquire = runtime?.acquireWorktreeTerminalSpawn
-  ctx.releaseWorktreeSpawn = acquire
-    ? await acquire.call(
-        runtime,
+  ctx.releaseWorktreeSpawn = runtime
+    ? await runtime.parts.ptyHost.acquireWorktreeTerminalSpawn(
         spawnWorktreeTarget(
           args.worktreeId && physicalWorkspaceOf(args.worktreeId),
           args.connectionId
@@ -42,7 +40,7 @@ export async function dispatchPtySpawn<State extends PtySpawnOperationState>(
     adapter.adoption?.().validateAttach?.(args.sessionId)
   }
   const target = spawnWorktreeTarget(args.worktreeId, args.connectionId)
-  const ownership = runtime?.windowOwnership
+  const ownership = runtime?.parts.window.windowOwnership
   const workspace = target && workspaceIdentityOf(target.hostId, target.id)
   const minted = ctx.ownsNewIncarnation && !args.sessionId && !args.agentSessionCreateOperationId
   try {

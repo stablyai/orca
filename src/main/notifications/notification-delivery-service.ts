@@ -5,14 +5,17 @@ import type {
   NotificationDispatchResult,
   NotificationSettings
 } from '../../shared/notifications/notification-settings-types'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
-import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
+import { PhoneAlertFanout } from '../runtime/push/mobile-push-delivery-policy'
 import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
-import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
+import {
+  notificationSlotKey,
+  reserveNotificationCooldown
+} from '#shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import { isQuietBotReply } from './notification-chat-facts'
 import {
   alertsOnViewedPrompts,
   isNotificationSourceEnabled
@@ -32,7 +35,8 @@ export type NotificationDeliveryDependencies = {
   isAppFocused: () => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
-  dispatchMobileNotification: OrcaRuntimeService['dispatchMobileNotification'] | null
+  dispatchMobileNotification: RuntimeMobileNotificationController['dispatch'] | null
+  isPhoneFinishSnoozed?: (request: NotificationDispatchRequest) => boolean
   readAuthorizationStatus: () => Promise<
     'authorized' | 'denied' | 'not-determined' | 'unknown' | null
   >
@@ -60,7 +64,8 @@ export type NotificationDeliveryDependencies = {
 
 export type NotificationDeliveryService = {
   dispatch: (
-    request: NotificationDispatchRequest
+    request: NotificationDispatchRequest,
+    phoneSnoozed?: boolean
   ) => NotificationDispatchResult | Promise<NotificationDispatchResult>
 }
 
@@ -68,7 +73,7 @@ export function createNotificationDeliveryService(
   deps: NotificationDeliveryDependencies
 ): NotificationDeliveryService {
   const recentDesktopNotifications = new Map<string, number>()
-  const recentMobileNotifications = new Map<string, number>()
+  const mobileFanout = new PhoneAlertFanout()
 
   // Keyed news is announced once by its producer, so only its own repeat may collapse it.
   const dedupeKeyFor = (request: NotificationDispatchRequest): string =>
@@ -84,7 +89,7 @@ export function createNotificationDeliveryService(
     if (request.attentionKey || !request.paneKey) {
       return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
     }
-    const paneKey = JSON.stringify([workspaceKey, request.paneKey])
+    const paneKey = notificationSlotKey(workspaceKey, request.paneKey)
     const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
     const cooldownKey = needsInput ? paneKey : workspaceKey
     if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
@@ -118,7 +123,7 @@ export function createNotificationDeliveryService(
   }
 
   return {
-    dispatch: (request) => {
+    dispatch: (request, phoneSnoozed) => {
       if (request.executionHost && request.notificationId) {
         request = {
           ...request,
@@ -141,13 +146,7 @@ export function createNotificationDeliveryService(
       const isBotSession =
         request.source === 'agent-task-complete' &&
         (request.agentBotSession === true || deps.isBotSession?.(request) === true)
-      if (
-        isBotSession &&
-        request.agentState === 'done' &&
-        (request.agentTurnOutcome === undefined || request.agentTurnOutcome === 'success') &&
-        request.agentLastAssistantMessage &&
-        isQuietBotResult(request.agentLastAssistantMessage)
-      ) {
+      if (isQuietBotReply(request, isBotSession)) {
         return { delivered: false, reason: 'quiet-bot-reply' }
       }
       // Desktop gates must not suppress tray attention.
@@ -195,22 +194,14 @@ export function createNotificationDeliveryService(
 
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
       // A viewed prompt the user already read alerts only this desktop, never phones.
-      if (
+      const mobile =
         !request.mobileDeliveredByHost &&
         !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test' &&
-        reserveNotificationCooldown(
-          recentMobileNotifications,
-          JSON.stringify([
-            desktopAllowed,
-            request.source,
-            request.agentState,
-            dedupeKeyFor(request)
-          ]),
-          deps.now()
-        )
-      ) {
+        !(phoneSnoozed ?? deps.isPhoneFinishSnoozed?.(request)) &&
+        mobileFanout.prepare(dedupeKeyFor(request), request, desktopAllowed, deps.now())
+      if (mobile && deps.dispatchMobileNotification) {
         const options = readNotificationOptions()
         const mobileWorktreeId = request.worktreeId
           ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
@@ -243,7 +234,7 @@ export function createNotificationDeliveryService(
           ...(request.notificationId ? { notificationId: request.notificationId } : {}),
           // Push needs real agent state to distinguish input/completion and silence running agents.
           ...(request.agentState ? { agentState: request.agentState } : {}),
-          ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
+          ...mobile,
           ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
           ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
         })

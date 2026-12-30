@@ -1,11 +1,11 @@
 import { witnessWslDistroUntilExit } from '../execution/wsl-running-witness'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { queryWindowsProcess } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   listConfirmedRunningWslDistros,
   noteWslDistroMayHaveStopped
 } from './wsl-background-distro-gate'
-import { WslDistroNotRunningError } from '../orcad/wsl-orcad-connection-errors'
+import { WslDistroNotRunningError } from '../orcad/connection/wsl-orcad-connection-errors'
 import { spawnDetachedHolder } from './wsl-distro-holder-command'
 import { knownWslHostLinuxUser } from '../orcad/wsl-orcad-host-user'
 import {

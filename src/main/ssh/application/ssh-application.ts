@@ -4,7 +4,7 @@ import { SshConnectionStore } from '../targets/ssh-connection-store'
 import { SshConnectionManager } from '../connection/ssh-connection-manager'
 import { SshPortForwardManager } from '../port-forwarding/ssh-port-forward'
 import { Ssh2PortForwardProvider } from '../port-forwarding/ssh2-port-forward-provider'
-import { SystemSshPortForwardProvider } from '../port-forwarding/system-ssh-port-forward-provider'
+import { SharedLoginPortForwardProvider } from '../port-forwarding/system-ssh-port-forward-provider'
 import {
   getSshTargetRegistryStore,
   setSshConnectionManagerResolver,
@@ -81,12 +81,22 @@ export async function startSshApplication({
     setConnectionManager(new SshConnectionManager(callbacks))
     // Window re-registration must not re-gate hosts already signed in during this process.
     awaitSignInForCredentialHosts(getSshTargetRegistryStore()!)
+    if (
+      (process.platform === 'darwin' || process.platform === 'linux') &&
+      getSshTargetRegistryStore()!.listTargets().length > 0
+    ) {
+      setTimeout(() => {
+        void import('../system-transport/forwarding/system-ssh-orphaned-forward')
+          .then(({ stopLeftoverOrcaSshForwards }) => stopLeftoverOrcaSshForwards())
+          .catch((error) => console.warn('[ssh] Failed to clean up leftover forwards', error))
+      }, 15_000).unref()
+    }
   }
   setPortForwardManager(
     portForwardManager ??
       new SshPortForwardManager({}, [
         new Ssh2PortForwardProvider(),
-        new SystemSshPortForwardProvider()
+        new SharedLoginPortForwardProvider()
       ])
   )
   portForwardManager!.setCallbacks({

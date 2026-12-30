@@ -113,6 +113,9 @@ export function consumeCodebuddySessionLine(state: CodebuddySessionParseState, l
   }
 
   const role = extractString(record.role)
+  if (role !== 'user' && role !== 'assistant') {
+    return
+  }
   const text = codebuddyContentText(record.content)
   accumulator.messageCount++
   if (role === 'user') {
@@ -147,8 +150,9 @@ export function finalizeCodebuddySessionParseState(
 ): AiVaultSession | null {
   // Detach previews so later appends cannot mutate a published session.
   const snapshot = cloneCodebuddySessionParseState(state)
-  // Prefer summary, then generated AI title, then the first user prompt.
-  snapshot.accumulator.fallbackTitle = snapshot.aiTitle ?? snapshot.firstUserTitle
+  // Prefer summary, then generated AI title, then an Orca worker task title, then the first user prompt.
+  snapshot.accumulator.fallbackTitle =
+    snapshot.aiTitle ?? snapshot.accumulator.fallbackTitle ?? snapshot.firstUserTitle
   return finalizeSession(snapshot.accumulator, platform, options)
 }
 

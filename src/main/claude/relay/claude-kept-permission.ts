@@ -163,7 +163,7 @@ export async function sendKeptPickMadeLeavingPlan(
  *  the replay has shown whether the agent is in Plan. The launch-seeded choices are forgotten, so
  *  that message writes them. */
 export function noteKeptClaudeReattach(session: ClaudeSession): void {
-  for (const key of ['model', 'effort', 'fastMode']) {
+  for (const key of ['model', 'effort', 'ultracode', 'fastMode']) {
     session.appliedInputOptions.delete(key)
   }
   const launched = session.launchIntent?.permissionMode

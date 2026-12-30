@@ -27,12 +27,14 @@ import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
 import { GOOGLE_EVENT_SOURCES } from '../../shared/automation-google-triggers'
 
-// Offered only for a bot whose host's Orca Cloud takes webhooks.
+// Webhooks and Teams are offered only for a bot whose host's Orca Cloud takes them.
 const ALL_SOURCES: readonly AutomationEventSource[] = [
   'slack',
   'github',
   'linear',
   'lark',
+  'telegram',
+  'teams',
   ...GOOGLE_EVENT_SOURCES,
   'webhook'
 ]
@@ -45,7 +47,11 @@ export function offeredEventSources(
   only?: AutomationEventSource,
   bot?: BotConnectors
 ): readonly AutomationEventSource[] {
-  const offered = ALL_SOURCES.filter((source) => source !== 'webhook' || bot?.webhooks === true)
+  const offered = ALL_SOURCES.filter(
+    (source) =>
+      (source !== 'webhook' || bot?.webhooks === true) &&
+      (source !== 'teams' || bot?.teamsEvents === true)
+  )
   return only ? offered.filter((source) => source === only) : offered
 }
 
@@ -67,9 +73,10 @@ export function formatAutomationTriggerOptions(
     const words: Record<string, string> = EVENT_WORDS[source]
     if (bot && !heard?.includes(source)) {
       const name = CONNECTOR_SOURCE_NAMES[source]
-      const add = isLocalChatTrigger({ source })
-        ? "its owner adds it under Connectors in the bot's settings"
-        : `\`orca bot connectors --offer ${source}\` shows its owner a Connect card`
+      const add =
+        isLocalChatTrigger({ source }) || source === 'teams'
+          ? "its owner adds it under Connectors in the bot's settings"
+          : `\`orca bot connectors --offer ${source}\` shows its owner a Connect card`
       return `${source}: none of these start ${bot.name}, which has no ${name} connector (${add}): ${AUTOMATION_EVENT_KINDS[source].map((event) => `${source}.${event}`).join(', ')}`
     }
     // GitHub's newer events and label=, and finished workflow runs, only where this bot's Orca Cloud
@@ -121,7 +128,7 @@ export function formatAutomationTriggerOptions(
     ...(bot?.cloudSignedOut ? [signedOutTriggerOptionsNote(bot)] : []),
     ...sources,
     "Besides these, only a time starts one: `--trigger` for a schedule, or `--once --by <ISO time>` alone for a one-time reminder (\"in 10 minutes\"; take the time from `date` with the UTC offset in effect at the target time, as daylight saving may differ from today's). Without `--by`, an `--once` wait wakes on the event or once after 7 days if nothing came (tell whoever asked). When you create or edit an automation, tell whoever asked where it runs (a new conversation, this chat, or Home Chat) and where its results go. For an event that isn't listed, tell your owner instead of polling for it on a schedule. This list grows as connectors and Orca update: run this again before saying an event can't start one.",
-    "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); for Feishu / Lark, the message's ref; then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. `orca skills get orca-cli --reference automations` has each source's fields."
+    "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); for Feishu / Lark and Telegram, the message's ref; then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. `orca skills get orca-cli --reference automations` has each source's fields."
   ].join('\n\n')
 }
 
@@ -134,7 +141,7 @@ export function parseAutomationEventSource(
   if (!isKnownSource(raw)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--source must be one of ${ALL_SOURCES.join(', ')}`
+      `--source must be one of ${ALL_SOURCES.filter((source) => source !== 'teams').join(', ')}`
     )
   }
   return raw

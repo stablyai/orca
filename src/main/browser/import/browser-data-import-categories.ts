@@ -1,10 +1,10 @@
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserHistoryImportCategoryResult,
   BrowserPasswordsImportCategoryResult
-} from '../../../shared/browser/import/browser-data-import-types'
-import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/import/browser-data-import-types'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import {
   isTeamBrowserCookieImportBlocked,
@@ -143,10 +143,17 @@ export async function importCookiesCategory(
     }
   }
 
+  return cookieCategoryResult(result, browser.label)
+}
+
+export function cookieCategoryResult(
+  result: BrowserCookieImportResult,
+  browserLabel: string
+): BrowserCookiesImportCategoryResult {
   if (!result.ok) {
     const error =
       result.reasonCode === 'databaseCopyFailed' || result.reasonCode === 'importFailedTryClosing'
-        ? closeBrowserFirstError(browser.label)
+        ? closeBrowserFirstError(browserLabel)
         : result.reason
     return {
       status: 'error',

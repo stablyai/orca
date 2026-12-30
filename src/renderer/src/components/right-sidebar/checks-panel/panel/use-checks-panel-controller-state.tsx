@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { useStateByKey } from '@/hooks/use-state-by-key'
 import { useWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import { useWorktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import { useAppStore } from '@/store/index'
@@ -95,14 +96,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const [commentsSelectionClearRequest, setCommentsSelectionClearRequest] =
     useState<PRCommentsListSelectionClearRequest | null>(null)
   const commentsSelectionClearTokenRef = useRef(0)
-  const [emptyRefreshing, setEmptyRefreshing] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const refreshInFlightRef = useRef(false)
   const [conflictDetailsRefreshing, setConflictDetailsRefreshing] = useState(false)
   const createPrInFlightRef = useRef<string | null>(null)
   const [isCreatingPr, setIsCreatingPr] = useState(false)
   const [createPrError, setCreatePrError] = useState<string | null>(null)
-  const [isPublishingBranch, setIsPublishingBranch] = useState(false)
   const [agentComposerState, setAgentComposerState] = useState<ChecksAgentComposerState | null>(
     null
   )
@@ -242,6 +241,13 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   })
   const panelContextKeyRef = useRef(panelContextKey)
   panelContextKeyRef.current = panelContextKey
+  // Not panelContextKey: a background link or push-target write would drop an action still in flight.
+  const worktreeActionKey = `${ownerCopyHostId ?? ''}::${activeWorktreeId ?? ''}`
+  const [emptyRefreshing, setEmptyRefreshing] = useStateByKey<boolean>(panelContextKey, false)
+  const [isPublishingBranch, setIsPublishingBranch] = useStateByKey<boolean>(
+    worktreeActionKey,
+    false
+  )
   return {
     workspace: {
       activeWorktree,
@@ -268,6 +274,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       isPanelVisible,
       panelContextKey,
       panelContextKeyRef,
+      worktreeActionKey,
       mountedRef,
       confirm
     },

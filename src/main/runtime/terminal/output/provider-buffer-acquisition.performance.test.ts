@@ -48,7 +48,7 @@ function startTerminals(
     })
   )
   const runtime = new OrcaRuntimeService(null)
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -57,7 +57,7 @@ function startTerminals(
   })
   const terminals = Array.from({ length: count }, (_, index) => {
     const ptyId = `provider-buffer-${index}`
-    const handle = runtime.preAllocateHandleForPty(ptyId)
+    const handle = runtime.parts.records.preAllocateHandleForPty(ptyId)
     runtime.parts.registry.registerPty(ptyId, 'repo::/worktree')
     runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(ptyId, {
       value: 900,
@@ -83,7 +83,9 @@ it.each([
     getBufferSnapshot
   )
 
-  const reads = terminals.map(({ handle }) => runtime.readTerminal(handle, { screen: true }))
+  const reads = terminals.map(({ handle }) =>
+    runtime.parts.queries.readTerminal(handle, { screen: true })
+  )
   await vi.advanceTimersByTimeAsync(751)
   frame.resolve(PROJECTED_FRAME)
   const screens = await Promise.all(reads)
@@ -110,7 +112,9 @@ it.each([
     const getBufferSnapshot = vi.fn(() => frame.promise)
     const { runtime, terminals } = startTerminals(count, {}, getBufferSnapshot)
 
-    const reads = terminals.map(({ handle }) => runtime.readTerminal(handle, { screen: true }))
+    const reads = terminals.map(({ handle }) =>
+      runtime.parts.queries.readTerminal(handle, { screen: true })
+    )
     await vi.advanceTimersByTimeAsync(0)
     expect(getBufferSnapshot).toHaveBeenCalledTimes(requests)
     const replays = terminals.map(({ ptyId }) =>

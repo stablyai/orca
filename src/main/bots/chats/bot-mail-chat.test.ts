@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import type { BotAccountShare } from '../../../shared/bots/sharing/bot-team-shares'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -38,11 +38,19 @@ const actsForDb = {
   }
 } as unknown as OrchestrationDb
 const sources = {
-  getOrchestrationDb: () => actsForDb,
-  getExistingOrchestrationDb: () => actsForDb,
-  listAutomationRuns: () => [],
-  showAutomation: () => {
-    throw new Error('gone')
+  parts: {
+    orchestration: {
+      getOrchestrationDb: () => actsForDb,
+      getExistingOrchestrationDb: () => actsForDb
+    },
+    commands: {
+      automations: {
+        listRuns: () => [],
+        show: () => {
+          throw new Error('gone')
+        }
+      }
+    }
   }
 }
 

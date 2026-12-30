@@ -16,7 +16,6 @@ import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { PreflightStatus } from '../../../../preload/api/preflight/preflight-api'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 export function useTaskPageRuntimeHosts(
   groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'repoScope' | 'listOptions'>
@@ -124,7 +123,7 @@ export function useTaskPageRuntimeHosts(
         return
       }
       // Each runtime owns its gh/glab install and auth state.
-      const status = await callRuntimeRpc<PreflightStatus>(
+      const status = await callRuntimeRpc(
         { kind: 'environment', environmentId: parsed.environmentId },
         'preflight.check',
         undefined,

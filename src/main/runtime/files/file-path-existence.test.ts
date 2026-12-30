@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { RuntimeFileAccess } from './file-access'
 import type { ResolvedRuntimeFileTarget } from './file-target'
-import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/terminal/runtime-terminal-file-path'
+import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '#shared/terminal/runtime-terminal-file-path'
 
 describe('RuntimeFileAccess.hostPathsExistRuntimeFiles', () => {
   let rootDir: string

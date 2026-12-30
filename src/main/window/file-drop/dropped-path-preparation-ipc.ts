@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { FILESYSTEM_DROP_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
+import { FILESYSTEM_DROP_CHANNELS } from '#shared/backend/backend-filesystem-ipc-channels'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { isFullTrustWindowSender } from '../app-window-registry'
 import {
