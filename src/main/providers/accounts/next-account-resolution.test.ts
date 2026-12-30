@@ -321,6 +321,14 @@ it('never picks a signed-out account, however old the sign-in verdict, until it 
       await expect(pick(undefined, kept)).resolves.toMatchObject({ id: 'a' })
       await expect(pick(signedInAt(NOW - 5 * HOUR), kept)).resolves.toMatchObject({ id: 'c' })
 
+      // Claude refuses the plan of a working login: skipped until a later reading.
+      const noPlan: ProviderRateLimits = {
+        ...signedOutC,
+        usageMetadata: { ...signedOutC.usageMetadata, failureKind: 'no-subscription' }
+      }
+      await expect(pick(undefined, noPlan)).resolves.toMatchObject({ id: 'a' })
+      await expect(pick(undefined, sessionReading('c', 10, 4))).resolves.toMatchObject({ id: 'c' })
+
       // A login whose access and refresh tokens are both past their stored expiry can't renew.
       await writeFile(
         join(homeOf('a'), '.credentials.json'),
