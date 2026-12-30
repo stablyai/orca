@@ -93,3 +93,16 @@ it('sees the editor of an agent that replaced the terminal shell', async () => {
   ])
   expect(await isPromptEditorOpen(100)).toBe(true)
 })
+
+it.each([
+  '/home/u/.local/share/claude/versions/2.1.358',
+  '/Users/u/.local/share/claude/versions/2.1.358 --resume x',
+  '"C:\\Users\\a b\\.local\\bin\\claude.exe" --resume x'
+])('sees the editor of a native Claude install running as %s', async (command) => {
+  stubProcessRows([
+    { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
+    { pid: 200, ppid: 100, stat: 'S+', command },
+    { pid: 300, ppid: 200, stat: 'S+', command: `vim /tmp/claude-prompt-${UUID}.md` }
+  ])
+  expect(await isPromptEditorOpen(100)).toBe(true)
+})

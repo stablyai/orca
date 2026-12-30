@@ -31,8 +31,11 @@ export async function isPromptEditorOpen(rootPid: number): Promise<boolean> {
       .flat()
       .some(
         ({ pid, command }) =>
-          EDITING_AGENTS.has(recognizeAgentProcessFromCommandLine(command)?.agent ?? '') &&
-          livingBelow(pid).some((child) => namesPromptFile(child.command))
+          livingBelow(pid).some((child) => namesPromptFile(child.command)) &&
+          EDITING_AGENTS.has(
+            recognizeAgentProcessFromCommandLine(command, { ownsForegroundGroup: () => true })
+              ?.agent ?? ''
+          )
       )
   } catch {
     return false
