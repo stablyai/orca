@@ -111,7 +111,7 @@ function fillWslHostCopy(template: string, values: WslHostCopyParams): string {
 }
 
 /** Commands stay out of translation; they derive from the distro on both sides. */
-export function wslHostAddRefusalValues(
+function wslHostAddRefusalValues(
   code: WslHostAddRefusalCode,
   params: WslHostCopyParams
 ): WslHostCopyParams {
