@@ -287,10 +287,11 @@ export class DaemonPtyCheckpointPersistence {
           })
         : this.parts.needs.sleptScreens.get(sessionId)
       const missesOutput = opts.forceLiveSnapshot === true || take.overflowed
-      // At the default depth the newest output alone nearly fills the files.
-      const joinsDeepFiles = missesOutput && isDeepHistory(historyDepthRows())
+      const depth = historyDepthRows()
+      // Short rows fill the default depth on their own; wide ones do not.
+      const joinsFiles = missesOutput && (isDeepHistory(depth) || live.scrollbackLines < depth)
       // An older daemon cannot say whether the lost output cleared the scrollback.
-      const lastClearSeq = take.lastClearSeq ?? (joinsDeepFiles ? Infinity : undefined)
+      const lastClearSeq = take.lastClearSeq ?? (joinsFiles ? Infinity : undefined)
       let durable: TerminalSnapshot | null
       try {
         durable = lacksFiles
@@ -298,7 +299,7 @@ export class DaemonPtyCheckpointPersistence {
           : held || this.parts.historyManager.keepsDamagedFiles(sessionId)
             ? await this.held.fold(sessionId, held, { ...take, snapshot: live })
             : take.drainedRecords === undefined || missesOutput
-              ? joinsDeepFiles
+              ? joinsFiles
                 ? await joinLiveOnFiles(
                     await this.held.readFiles(sessionId),
                     { ...take, snapshot: live, lastClearSeq },
@@ -327,7 +328,7 @@ export class DaemonPtyCheckpointPersistence {
           throw error
         }
         this.held.keepUntilUnlocked(sessionId, take, error, {
-          joining: joinsDeepFiles ? { snapshot: live, seq: take.seq, lastClearSeq } : null,
+          joining: joinsFiles ? { snapshot: live, seq: take.seq, lastClearSeq } : null,
           refusedBefore: wasUnsaved
         })
         this.parts.markSessionDirty(sessionId)
