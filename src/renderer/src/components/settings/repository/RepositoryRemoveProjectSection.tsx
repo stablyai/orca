@@ -1,16 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { SettingsProjectRemovalScope } from '../navigation/settings-project-list'
 import { getSettingsCheckoutFolderName } from '../navigation/settings-checkout-list'
-import { Button } from '../../ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   Dialog,
   DialogContent,
@@ -18,7 +15,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle
-} from '../../ui/dialog'
+} from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import {
+  ProjectRemovalConfirmField,
+  typedProjectNameMatches
+} from '@/components/sidebar/workspace-actions/deletion/ProjectRemovalConfirmField'
 import { RemovedProjectLosses } from './RemovedProjectLosses'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -137,8 +139,18 @@ export function RepositoryRemoveProjectSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const [dialogOpen, setDialogOpen] = useState(!searchEntry)
+  const [typedName, setTypedName] = useState('')
+  const confirmFormId = useId()
+  const confirmTargetName = (
+    searchEntry ? repo.displayName : getSettingsCheckoutFolderName(setups[0])
+  ).trim()
+  const requiresTypedConfirmation = confirmTargetName.length > 0
+  const isNameConfirmed =
+    !requiresTypedConfirmation || typedProjectNameMatches(typedName, confirmTargetName)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => typedName !== '')
   const closeDialog = () => {
     setDialogOpen(false)
+    setTypedName('')
     onClose?.()
   }
   // Read once on open: a live subscription would walk every tab on each store write.
@@ -195,6 +207,9 @@ export function RepositoryRemoveProjectSection({
   ].join(' · ')
 
   const confirmRemove = (): void => {
+    if (!isNameConfirmed) {
+      return
+    }
     // Terminals opened elsewhere while confirming must be shown before they are closed.
     const currentTerminalCount = countSetupTerminalTabs(useAppStore.getState(), setups)
     if (currentTerminalCount > openTerminalCount) {
@@ -225,6 +240,7 @@ export function RepositoryRemoveProjectSection({
             size="sm"
             onClick={() => {
               setOpenTerminalCount(countSetupTerminalTabs(useAppStore.getState(), setups))
+              setTypedName('')
               setDialogOpen(true)
             }}
           >
@@ -257,7 +273,13 @@ export function RepositoryRemoveProjectSection({
         open={dialogOpen}
         onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}
       >
-        <DialogContent size="confirm" surface="security" scrollable>
+        <DialogContent
+          size="confirm"
+          surface="security"
+          scrollable
+          onPointerDownOutside={guardOutsideDismiss}
+          onInteractOutside={guardOutsideDismiss}
+        >
           <DialogHeader>
             <DialogTitle>
               {t(
@@ -296,11 +318,27 @@ export function RepositoryRemoveProjectSection({
               <RemovedCheckoutList groups={groups} />
             </div>
           ) : null}
+          {requiresTypedConfirmation ? (
+            <ProjectRemovalConfirmField
+              formId={confirmFormId}
+              expectedName={confirmTargetName}
+              value={typedName}
+              onChange={setTypedName}
+              onSubmit={confirmRemove}
+            />
+          ) : null}
           <DialogFooter>
-            <Button variant="ghost" size="sm" onClick={closeDialog}>
+            <Button type="button" variant="ghost" size="sm" onClick={closeDialog}>
               {t('auto.components.settings.RepositoryRemoveProjectSection.cancel', 'Cancel')}
             </Button>
-            <Button variant="destructive" size="sm" onClick={confirmRemove}>
+            <Button
+              type={requiresTypedConfirmation ? 'submit' : 'button'}
+              form={requiresTypedConfirmation ? confirmFormId : undefined}
+              variant="destructive"
+              size="sm"
+              disabled={!isNameConfirmed}
+              onClick={requiresTypedConfirmation ? undefined : confirmRemove}
+            >
               {t('auto.components.settings.RepositoryRemoveProjectSection.confirm', 'Remove')}
             </Button>
           </DialogFooter>

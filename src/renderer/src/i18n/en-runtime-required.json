@@ -3699,6 +3699,9 @@
       "tfc425a57": "Multipass VM Recipes"
     }
   },
+  "projectRemoval": {
+    "confirmNameLabel": "Type <name>{{name}}</name> to confirm"
+  },
   "projectViews": {
     "empty": {
       "unmatchedRepos_one": "{{count}} item is hidden because its repository isn't added to Orca or couldn't be matched to a GitHub remote.",

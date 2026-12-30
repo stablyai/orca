@@ -2485,6 +2485,7 @@
     "profileState.writeFailure.okButton",
     "profileState.writeFailure.safeDetail",
     "profileState.writeFailure.title",
+    "projectRemoval.confirmNameLabel",
     "quitAndStopAllSessions.cancel",
     "quitAndStopAllSessions.confirm",
     "quitAndStopAllSessions.detail",
