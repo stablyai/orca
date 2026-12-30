@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mailPayloadDisplayText } from '#shared/agent-session/view/messages/mail-payload-display-text'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { journalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
+import { closeEndedHandoffs } from './bot-handoff-end'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
@@ -190,6 +193,77 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       outcome: 'answered',
       answer: 'done: PR #42'
     })
+  })
+
+  it('keeps a delayed sibling handoff result in its quiet Home only, without losing either reply', async () => {
+    const { db } = mail
+    vi.mocked(mail.runtime.parts.bots.getExternalConversationSeam).mockReturnValue(null)
+    db.botConversationActsFor.recordBotConversationActsFor(RANGER_CHAT, {
+      actsFor: [{ kind: 'owner' }]
+    })
+    const send = async (chat: string, body: string): Promise<string> =>
+      (await mail.sent(RANGER_CHAT, { to: 'bot:Ranger', chat, type: 'handoff', body })).message.id
+    const finish = (id: string, quietHome: boolean, turnId: string) =>
+      closeEndedHandoffs(db, 'ranger', {
+        sessionId: RANGER_THREAD,
+        turnId,
+        reads: journalSqlReads(
+          {
+            point: async () => ({
+              kind: 'input-read',
+              result: {
+                kind: 'batch',
+                results: [
+                  { kind: 'newest-turn', turn: { turnId, state: 'completed' } },
+                  { kind: 'pending-submissions', submissions: [] }
+                ]
+              }
+            })
+          },
+          RANGER_THREAD
+        ),
+        requestIds: [id],
+        turnMailIds: new Set(),
+        inheritsRuns: false,
+        quietHome
+      })
+    const id = await send(RANGER_THREAD, 'Check the draft')
+    await mail.reply(RANGER_THREAD, { id, body: 'Accepted' })
+    const home = testOrcaSessionId(RANGER_THREAD)
+    const run = db.runs.createRun({
+      objective: 'Review',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: home
+    })
+    const worker = db.dispatches.createDispatchContext({
+      taskId: db.tasks.createTask({ runId: run.id, spec: 'Check draft' }).id,
+      assigneeHandle: 'term_synth',
+      creator: { kind: 'session', orcaSessionId: home },
+      maxDepth: 2
+    })
+    await finish(id, true, 'accepted')
+    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd(id)?.endedAt).toBeNull()
+    db.dispatchCompletion.completeDispatch(worker.id)
+    await mail.reply(RANGER_THREAD, { id, body: 'Draft checked' })
+    const results = await Promise.all([
+      finish(id, true, 'worker_done'),
+      finish(id, true, 'worker_done')
+    ])
+    expect(results.flat()).toEqual(['Draft checked'])
+    expect(db.inbox.getThreadMessagesFor(id, RANGER_CHAT_ADDRESS).map((row) => row.body)).toEqual([
+      'Accepted',
+      'Draft checked'
+    ])
+    expect(await finish(id, true, 'later')).toEqual([])
+
+    const spoken = await send(RANGER_THREAD, 'Check the index')
+    await mail.reply(RANGER_THREAD, { id: spoken, body: 'Index checked' })
+    expect(await finish(spoken, false, 'visible')).toEqual([])
+
+    const other = await send(RANGER_THIRD_CHAT, 'Check the appendix')
+    await mail.reply(RANGER_THIRD_CHAT, { id: other, body: 'Appendix checked' })
+    expect(await finish(other, true, 'unrelated')).toEqual([])
   })
 
   it('a result sent twice: the first wakes the asker, the outcome is recorded once, and the card shows one result', async () => {

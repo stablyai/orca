@@ -37,13 +37,13 @@ export function subscribeTurnContextFeeds(
         : {}),
       emit: (event) => {
         if (turnEnded && event.type === 'completion') {
-          const { sessionId, turnId, outcome, awaitingUser } = event.completion
+          const { sessionId, turnId, outcome, awaitingUser, quiet } = event.completion
           turnEnded(
             sessionId,
             turnId,
             turnItemsReader(sessionId, turnId),
             (clientMessageId, body) => writeNote(sessionId, clientMessageId, body),
-            { outcome, awaitingUser },
+            { outcome, awaitingUser, quiet },
             recordBotContextKeys ? (keys) => recordBotContextKeys(sessionId, keys) : undefined
           )
         }

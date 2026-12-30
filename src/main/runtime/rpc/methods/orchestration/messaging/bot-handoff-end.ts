@@ -6,7 +6,13 @@ import type { AgentSessionJournalReads } from '../../../../../native-chat/agent-
 import { hasPendingFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { answeredOnCard } from '../../../../../bots/requests/bot-request-view'
+import { botRequestRecord } from './bot-request-record'
+import { isBotAnswerTo } from './bot-request-answer'
+import {
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '#shared/agent-session/identity/orca-session-address'
 
 // The partial idx_dispatch_active_creator_orca_session holds only running dispatches, keyed by
 // creator: the check seeks this chat's own, reading neither its finished ones nor other chats'.
@@ -31,7 +37,7 @@ export function botChatWorking(
 }
 
 /** An answered handoff's work ended: a successful turn on it is still the chat's newest, nothing the
- *  chat started runs, and no mail is on its way to wake it on the handoff again. The first end stands. */
+ *  chat started runs, and no mail is on its way to wake it again. Returns replies to show in a quiet Home. */
 export async function closeEndedHandoffs(
   db: OrchestrationDb,
   botId: string,
@@ -41,7 +47,8 @@ export async function closeEndedHandoffs(
     reads,
     requestIds,
     turnMailIds,
-    inheritsRuns
+    inheritsRuns,
+    quietHome
   }: {
     sessionId: string
     turnId: string
@@ -50,8 +57,9 @@ export async function closeEndedHandoffs(
     /** Mail the ended turn itself took: its send rows may not be retired yet. */
     turnMailIds: ReadonlySet<string>
     inheritsRuns: boolean
+    quietHome: boolean
   }
-): Promise<void> {
+): Promise<string[]> {
   // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
   const closing = requestIds.filter((id) => {
     if (db.botRequests.getBotRequest(id)?.purpose !== 'handoff') {
@@ -61,7 +69,7 @@ export async function closeEndedHandoffs(
     return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
   })
   if (closing.length === 0) {
-    return
+    return []
   }
   // Between turns, and this turn is still the newest. The last await: nothing interleaves below.
   const { results } = await reads.input({
@@ -76,10 +84,10 @@ export async function closeEndedHandoffs(
     newest.turn.state === 'running' ||
     pending.submissions.length > 0
   ) {
-    return
+    return []
   }
   if (botChatWorking(db, sessionId, inheritsRuns)) {
-    return
+    return []
   }
   const own = new Set([...turnMailIds, ...requestIds])
   // A card reserved for this chat that this turn didn't take opens a later turn on the handoff.
@@ -87,21 +95,64 @@ export async function closeEndedHandoffs(
     .prepare('SELECT message_id FROM structured_mail_sends WHERE session_id = ?')
     .all(sessionId)
   if (held.some(({ message_id }) => typeof message_id === 'string' && !own.has(message_id))) {
-    return
+    return []
   }
   const handles = chatHandles(sessionId)
   if (hasPendingFollowUpMail(db, sessionMailboxes(db, handles), [...own])) {
-    return
+    return []
   }
+  const replies: string[] = []
   for (const id of closing) {
     if (
-      !db.botRequestOutcomes.hasOpenChildBotRequest({
+      db.botRequestOutcomes.hasOpenChildBotRequest({
         fromBotId: botId,
         fromHandles: handles,
         parentId: id
       })
     ) {
-      db.botRequestOutcomes.recordBotHandoffEnded(id)
+      continue
+    }
+    const firstEnd = db.botRequestOutcomes.recordBotHandoffEnded(id)
+    if (firstEnd && quietHome) {
+      const text = siblingHandoffReply(db, botId, handles, id)
+      if (text) {
+        replies.push(text)
+      }
     }
   }
+  return replies
+}
+
+/** Only the direct reply this Home sent back to another of its owner's chats. */
+function siblingHandoffReply(
+  db: OrchestrationDb,
+  botId: string,
+  handles: readonly string[],
+  id: string
+): string | null {
+  const record = botRequestRecord(db, id)
+  if (
+    record?.fromBotId !== botId ||
+    record.toBotId !== botId ||
+    !answeredOnCard(record) ||
+    record.group ||
+    record.conversation !== null ||
+    record.askers?.length !== 1 ||
+    record.askers[0]?.kind !== 'owner'
+  ) {
+    return null
+  }
+  const request = db.inbox.getMessageById(id)
+  if (
+    !request ||
+    !handles.includes(request.to_handle) ||
+    !parseOrcaSessionAddress(request.from_handle) ||
+    handles.includes(request.from_handle)
+  ) {
+    return null
+  }
+  const answer = db.inbox
+    .getThreadMessagesFor(request.thread_id ?? id, request.from_handle)
+    .findLast((reply) => isBotAnswerTo(reply.payload, id))
+  return answer?.reply_to === id && answer.from_handle === request.to_handle ? answer.body : null
 }

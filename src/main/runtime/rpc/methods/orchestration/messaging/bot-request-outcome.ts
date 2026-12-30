@@ -5,6 +5,7 @@
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botRequestRecord } from './bot-request-record'
 import { readBotTurnRequests } from './bot-turn-requests'
@@ -185,14 +186,18 @@ async function settleBotRequests(
   // Before the open-only return: a later turn on an already answered handoff may end its work.
   // A turn waiting on its person, or with no success verdict, hasn't finished the work.
   if (ended?.outcome === 'success' && ended.awaitingUser !== true) {
-    await closeEndedHandoffs(db, bot.id, {
+    const replies = await closeEndedHandoffs(db, bot.id, {
       sessionId,
       turnId,
       reads,
       requestIds,
       turnMailIds,
-      inheritsRuns
+      inheritsRuns,
+      quietHome: ended.quiet === true && bot.chatSessionId === sessionId
     })
+    for (const text of replies) {
+      writeInChat(sessionId, { kind: 'status', text }, 'handoff-reply')
+    }
   }
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.flatMap((id) => {
