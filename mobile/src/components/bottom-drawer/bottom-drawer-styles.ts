@@ -85,6 +85,7 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     minHeight: 0
   },
+  overflows: { overflow: 'visible' },
   bottomExtension: {
     position: 'absolute',
     bottom: -500,

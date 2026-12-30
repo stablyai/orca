@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { Fragment, useCallback, useMemo, useState } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../../components/composer-input/TextField'
@@ -152,7 +152,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
   return (
     <BottomDrawer visible={visible} dismissible={!macroName} onClose={onClose}>
       {pickingKey ? (
-        <>
+        <Fragment key="key">
           <SheetHeader
             title={t('components.customKeyModal.key', 'Key')}
             onBack={{ label: t('common.back', 'Back'), onPress: () => setPickingKey(false) }}
@@ -214,7 +214,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
             </View>
           ))}
           <View style={styles.bottomSpace} />
-        </>
+        </Fragment>
       ) : (
         <>
           <SheetHeader

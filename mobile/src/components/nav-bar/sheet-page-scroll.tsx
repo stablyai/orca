@@ -23,7 +23,12 @@ export const SheetPageScrollContext = createContext<RefObject<ScrollViewInstance
 )
 
 /** The scroll view a pager's pages share, in a sheet or a page area, for keeping each at its own place. */
-export type PagerScroll = { offset: { value: number }; scrollTo: (y: number) => void }
+export type PagerScroll = {
+  offset: { value: number }
+  scrollTo: (y: number) => void
+  /** Lets what is taller than the scroll view show past its end, in a sheet still easing down to it. */
+  setOverflows?: (overflows: boolean) => void
+}
 export const PagerScrollContext = createContext<PagerScroll | null>(null)
 
 export function useSheetPageTop(title: string): void {

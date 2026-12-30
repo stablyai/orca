@@ -106,6 +106,7 @@ export function MountedBottomDrawer({
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
+  const [overflows, setOverflows] = useState(false)
   const pagerScroll = useMemo<PagerScroll>(
     () => ({
       offset: scrollOffsetY,
@@ -115,7 +116,8 @@ export function MountedBottomDrawer({
         if (y === 0) {
           scrollOffsetY.value = 0
         }
-      }
+      },
+      setOverflows
     }),
     [scrollOffsetY]
   )
@@ -311,6 +313,7 @@ export function MountedBottomDrawer({
         <GestureDetector gesture={scrollGesture}>
           <Animated.ScrollView
             ref={scrollRef}
+            style={overflows && styles.overflows}
             contentContainerStyle={contentInset}
             bounces={false}
             keyboardShouldPersistTaps="handled"
@@ -326,6 +329,7 @@ export function MountedBottomDrawer({
   ) : (
     <ScrollView
       ref={scrollRef}
+      style={overflows && styles.overflows}
       contentContainerStyle={contentInset}
       bounces={false}
       keyboardShouldPersistTaps="handled"
