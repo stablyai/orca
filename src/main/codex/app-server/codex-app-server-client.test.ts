@@ -187,7 +187,7 @@ it.each(['absolute path', 'Windows bare name'])(
     }
     const failure = await copyCodexLoginLink({
       command: target === 'Windows bare name' ? basename(home) : join(home, 'missing'),
-      home,
+      hostEnv: { CODEX_HOME: home },
       wsl: null,
       timeoutMs: 5000,
       cancellation: { isCancelled: () => false, setSpawnedCancel: () => {} },
