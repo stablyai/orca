@@ -119,6 +119,35 @@ describe('cloud session sleep/wake refresh invariants (real wiring)', () => {
     })
   })
 
+  it('renews no sign-in whose service knows the key, and forgets that at no early renewal', async () => {
+    const { profileId } = seedSignedInProfile(userDataPath, EXPIRED_AT)
+    const stored = () => readCloudSession(profileId, userDataPath)
+    const seeded = stored()
+    if (seeded.status !== 'found') {
+      throw new Error('no session')
+    }
+    signInCloudSession(profileId, userDataPath, {
+      ...seeded.session,
+      cloud: SLEEP_FIXTURE_USER,
+      computerKey: 'key-1'
+    })
+    cleanups.push(() => setThisComputerKey(null))
+    const call = connectorAccountCloudCall(server.authConfig(), userDataPath)
+    setThisComputerKey('key-1')
+    // It has run out, and only a real call may renew it.
+    await tellComputerKey(call)
+    expect(server.toldComputerKeys).toEqual([])
+    // At a start the pairing key can load later than this.
+    setThisComputerKey(null)
+    const active = ensureActiveOrcaProfile(userDataPath)
+    await readFreshOrcaCloudSession(server.authConfig(), active, userDataPath)
+    expect(stored()).toMatchObject({ session: { refreshToken: 'rt_gen_2', computerKey: 'key-1' } })
+    setThisComputerKey('key-after-reset')
+    await tellComputerKey(call)
+    expect(server.toldComputerKeys).toEqual([undefined, 'key-after-reset'])
+    expect(stored()).toMatchObject({ session: { computerKey: 'key-after-reset' } })
+  })
+
   // Exercises the real 10 s AMBIGUOUS_REFRESH_REPLAY_DELAY_MS grace replay against a local HTTP server.
   it('recovers cleanly with zero revocation when a 200 OK refresh response is lost right before sleep', async () => {
     const authConfig = server.authConfig()

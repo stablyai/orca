@@ -204,7 +204,8 @@ export class PhoneAccountAccess {
     void this.phones.signOutRemoved()
     // First, as phones list only a computer whose key the sign-in service knows.
     await this.deps.keyTold()
-    if (this.serving !== serving) {
+    // A pairing reset meanwhile gave this computer another key.
+    if (this.serving !== serving || this.deps.computer()?.publicKey !== computer.publicKey) {
       return 0
     }
     const body: ComputerRegisterRequest = {

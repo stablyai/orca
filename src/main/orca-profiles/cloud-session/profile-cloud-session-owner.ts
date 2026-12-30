@@ -201,7 +201,8 @@ export function commitCloudSessionRotation(
     expiresAt: rotated.expiresAt,
     // Replaced on every rotation: an older token's object may no longer be this sign-in's.
     wakeToken: rotated.wakeToken,
-    computerKey: rotated.computerKey
+    // Absent while the pairing key is still loading; the service then keeps the one it was told.
+    computerKey: rotated.computerKey ?? spent.computerKey
   }
   const linkUnmoved = owner.linkVersion === ticket.linkVersion && ticket.sequence > owner.committed
   const hasPolicyReply = rotated.capabilities !== spent.capabilities

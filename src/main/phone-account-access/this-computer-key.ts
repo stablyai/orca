@@ -1,4 +1,5 @@
 import type { BotInviteCloudCall } from '../bots/team-share/bot-invite-email'
+import { isComputerKeyUntold } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-request-error'
 
 // The key phones recognize this computer by: its pairing key, once the pairing identity is loaded.
@@ -17,6 +18,10 @@ export function thisComputerKey(): string | undefined {
  * refused token, so within that renewal's limits. Never rejects.
  */
 export async function tellComputerKey(call: BotInviteCloudCall | null): Promise<void> {
+  // Before the call, which renews one that has run out.
+  if (!isComputerKeyUntold(servedKey)) {
+    return
+  }
   try {
     await call?.(async (_token, _origin, session) => {
       if (session.computerKey !== servedKey) {
