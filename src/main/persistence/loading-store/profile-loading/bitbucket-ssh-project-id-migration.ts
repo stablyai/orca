@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { Project } from '#shared/project/project-types'
 import {
@@ -17,6 +18,8 @@ const PROJECT_USER_STATE_KEYS = [
 /** Give `target` the settings only `source` has; fields `target` already sets win. */
 function fillMissingSettings(target: Project, source: Project): boolean {
   let changed = false
+  const targetConnectors = target.config?.secretConnectors
+  const sourceConnector = source.config?.secretConnectors?.infisical
   for (const key of PROJECT_USER_STATE_KEYS) {
     if (target[key] === undefined && source[key] !== undefined) {
       Object.assign(target, { [key]: source[key] })
@@ -25,8 +28,33 @@ function fillMissingSettings(target: Project, source: Project): boolean {
   }
   // Config is filled per field: env vars, secrets, MCP servers and skills are independent settings.
   const config = { ...source.config, ...target.config }
+  if (
+    targetConnectors === undefined &&
+    target.infisicalConnectorRevision !== undefined &&
+    config.secretConnectors?.infisical !== undefined
+  ) {
+    const secretConnectors = { ...config.secretConnectors }
+    delete secretConnectors.infisical
+    config.secretConnectors = secretConnectors
+  }
   if (Object.keys(config).length > Object.keys(target.config ?? {}).length) {
     target.config = config
+    changed = true
+  }
+  if (
+    source.infisicalConnectorRevision !== undefined &&
+    target.infisicalConnectorRevision === undefined &&
+    (targetConnectors === undefined ||
+      isDeepStrictEqual(targetConnectors.infisical, sourceConnector))
+  ) {
+    const connectors = { ...target.config?.secretConnectors }
+    if (sourceConnector) {
+      connectors.infisical = sourceConnector
+    } else {
+      delete connectors.infisical
+    }
+    target.config = { ...target.config, secretConnectors: connectors }
+    target.infisicalConnectorRevision = source.infisicalConnectorRevision
     changed = true
   }
   return changed

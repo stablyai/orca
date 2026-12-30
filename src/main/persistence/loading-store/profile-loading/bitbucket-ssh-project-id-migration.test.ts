@@ -96,8 +96,15 @@ describe('migrateLegacyRemoteProjectIds', () => {
         makeProject({
           id: 'git:ssh.bitbucket.org/ws/repo',
           shortCode: 'SSH',
+          infisicalConnectorRevision: 10,
           localWindowsRuntimePreference: { kind: 'windows-host' },
-          config: { envVars: { FROM: 'ssh' }, instructionsPath: 'AGENTS.md' },
+          config: {
+            envVars: { FROM: 'ssh' },
+            instructionsPath: 'AGENTS.md',
+            secretConnectors: {
+              infisical: { enabled: true, infisicalProjectId: 'ref', environment: 'dev', path: '/' }
+            }
+          },
           sourceRepoIds: ['r1']
         }),
         makeProject({
@@ -116,6 +123,7 @@ describe('migrateLegacyRemoteProjectIds', () => {
         project.id,
         project.shortCode,
         project.localWindowsRuntimePreference,
+        project.infisicalConnectorRevision,
         project.config
       ])
     ).toEqual([
@@ -123,7 +131,14 @@ describe('migrateLegacyRemoteProjectIds', () => {
         'git:bitbucket.org/ws/repo',
         'WEB',
         { kind: 'windows-host' },
-        { envVars: { FROM: 'web' }, instructionsPath: 'AGENTS.md' }
+        10,
+        {
+          envVars: { FROM: 'web' },
+          instructionsPath: 'AGENTS.md',
+          secretConnectors: {
+            infisical: { enabled: true, infisicalProjectId: 'ref', environment: 'dev', path: '/' }
+          }
+        }
       ]
     ])
   })

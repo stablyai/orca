@@ -3,7 +3,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ProjectSecretBindingSet } from '#shared/rpc-contract/projects/project-runtime-params'
+import type { Project } from '#shared/project/project-types'
 import { HostProjectSecretBindingStore } from './host-project-secret-binding-store'
+import { applyProjectRecordUpdates } from '../../persistence/tracking-repos/project-record-mutations'
+import { infisicalConnectorStamp, updateInfisicalHostAuth } from './infisical-host-auth-store'
 
 const SSH_ID = 'git:ssh.bitbucket.org/ws/repo'
 const ID = 'git:bitbucket.org/ws/repo'
@@ -15,6 +18,83 @@ function hostEnv(projectId: string, name: string, envVarName: string) {
 type SavedBinding = { projectId: string; name: string; value: { envVarName?: string } }
 
 describe('HostProjectSecretBindingStore legacy remote re-key', () => {
+  it('rejects concurrent connector edits and reports a connector change whose auth write failed', async () => {
+    const project: Project = {
+      id: 'demo',
+      displayName: 'Demo',
+      badgeColor: '',
+      sourceRepoIds: [],
+      createdAt: 1,
+      updatedAt: 1,
+      config: { envVars: { KEEP: 'concurrent' } }
+    }
+    const selection = { mode: 'cli-session', profile: 'demo' } as const
+    const connector = { enabled: true, infisicalProjectId: 'ref', environment: 'dev', path: '/' }
+    const { enabled: _enabled, ...scope } = connector
+    const authFile = path.join(dir, 'project-infisical-auth.json')
+    const auth = new HostProjectSecretBindingStore(filePath)
+    const getProject = () => project
+    const updateConnector = (_project: Project, next: typeof connector | undefined) => {
+      applyProjectRecordUpdates(
+        project,
+        {
+          config: { ...project.config, secretConnectors: next ? { infisical: next } : {} }
+        },
+        () => {}
+      )
+      return project
+    }
+    const rejectedWrite = async () => {
+      throw new Error('test disk failure')
+    }
+    const save = {
+      projectId: project.id,
+      ...scope,
+      selection,
+      updateConnector: true,
+      expectedConnectorStamp: infisicalConnectorStamp(project)
+    } as const
+    await expect(
+      updateInfisicalHostAuth(authFile, save, getProject, rejectedWrite, updateConnector)
+    ).rejects.toThrow('infisical_connector_saved_auth_write_failed')
+    expect(await auth.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'unconfigured',
+      defaultMode: 'cli-session'
+    })
+    await expect(auth.setInfisicalAuth(save, getProject, updateConnector)).rejects.toThrow(
+      'infisical_connector_conflict'
+    )
+    expect(project.config?.envVars).toEqual({ KEEP: 'concurrent' })
+    await auth.setInfisicalAuth(
+      {
+        projectId: project.id,
+        ...scope,
+        selection,
+        expectedConnectorStamp: infisicalConnectorStamp(project)
+      },
+      getProject
+    )
+    await expect(
+      updateInfisicalHostAuth(
+        authFile,
+        {
+          projectId: project.id,
+          selection: null,
+          updateConnector: true,
+          expectedConnectorStamp: infisicalConnectorStamp(project)
+        },
+        getProject,
+        rejectedWrite,
+        updateConnector
+      )
+    ).rejects.toThrow('infisical_disconnected_auth_write_failed')
+    expect(await auth.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'unconfigured',
+      defaultMode: 'cli-session'
+    })
+    updateConnector(project, connector)
+    expect(await auth.getInfisicalAuth(project.id, project)).toEqual({ status: 'stale' })
+  })
   let dir: string
   let filePath: string
 
@@ -114,6 +194,127 @@ describe('HostProjectSecretBindingStore legacy remote re-key', () => {
       ProjectSecretBindingSet.safeParse({ ...input, secretKey: 'DATABASE_PASSWORD\n' }).success
     ).toBe(false)
     expect(ProjectSecretBindingSet.safeParse({ ...input, token: 'synthetic' }).success).toBe(false)
+  })
+
+  it('keeps Infisical session consent on one host and invalidates it after project edits', async () => {
+    const project: Project = {
+      id: 'folder:synthetic',
+      displayName: 'Synthetic',
+      badgeColor: '',
+      sourceRepoIds: [],
+      createdAt: 1,
+      updatedAt: 2,
+      configUpdatedAt: 2,
+      config: {
+        secretConnectors: {
+          infisical: { enabled: true, infisicalProjectId: 'infra', environment: 'dev', path: '/' }
+        }
+      }
+    }
+    const store = new HostProjectSecretBindingStore(filePath)
+    const otherHost = new HostProjectSecretBindingStore(
+      path.join(dir, 'other-host', 'bindings.json')
+    )
+    const input = {
+      projectId: project.id,
+      infisicalProjectId: 'infra',
+      environment: 'dev',
+      path: '/',
+      selection: { mode: 'cli-session', profile: 'demo-eu' }
+    } as const
+    expect(await store.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'legacy',
+      selection: { mode: 'machine' }
+    })
+    await store.setInfisicalAuth(input, () => project)
+    expect(
+      await new HostProjectSecretBindingStore(filePath).getInfisicalAuth(project.id, project)
+    ).toEqual({ status: 'configured', selection: { mode: 'cli-session', profile: 'demo-eu' } })
+    expect(await otherHost.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'legacy',
+      selection: { mode: 'machine' }
+    })
+    const newHostProject = { ...project, config: undefined }
+    applyProjectRecordUpdates(newHostProject, { config: project.config }, () => {}, 3)
+    expect(await otherHost.getInfisicalAuth(project.id, newHostProject)).toEqual({
+      status: 'unconfigured',
+      defaultMode: 'cli-session'
+    })
+    const remoteProject = structuredClone(project)
+    await otherHost.setInfisicalAuth(
+      { ...input, selection: { mode: 'machine' } },
+      () => remoteProject
+    )
+    applyProjectRecordUpdates(remoteProject, { config: {} }, () => {}, 3)
+    await otherHost.setInfisicalAuth(
+      { projectId: project.id, selection: null },
+      () => remoteProject
+    )
+    applyProjectRecordUpdates(remoteProject, { config: project.config }, () => {}, 4)
+    expect(await otherHost.getInfisicalAuth(project.id, remoteProject)).toEqual({ status: 'stale' })
+    expect(await store.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'configured',
+      selection: { mode: 'cli-session', profile: 'demo-eu' }
+    })
+    applyProjectRecordUpdates(
+      project,
+      { config: { ...project.config, secretDeclarations: [{ name: 'DB_PASSWORD' }] } },
+      () => {},
+      3
+    )
+    expect(await store.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'configured',
+      selection: { mode: 'cli-session', profile: 'demo-eu' }
+    })
+    const previousConfig = project.config
+    applyProjectRecordUpdates(project, { config: {} }, () => {}, 4)
+    expect(await store.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'unconfigured',
+      defaultMode: 'cli-session'
+    })
+    applyProjectRecordUpdates(project, { config: previousConfig }, () => {}, 5)
+    expect(await store.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'stale'
+    })
+    await expect(
+      store.setInfisicalAuth({ ...input, infisicalProjectId: 'wrong-target' }, () => project)
+    ).rejects.toThrow('infisical_connector_conflict')
+    await store.setInfisicalAuth({ projectId: project.id, selection: null }, () => undefined)
+    expect(await store.getInfisicalAuth(project.id, undefined)).toEqual({
+      status: 'unconfigured',
+      defaultMode: 'cli-session'
+    })
+  })
+
+  it('accepts a CLI-derived profile beginning with st. without accepting service credentials', async () => {
+    const store = new HostProjectSecretBindingStore(filePath)
+    const scope = { infisicalProjectId: 'fixture', environment: 'dev', path: '/' }
+    const project: Project = {
+      id: 'synthetic',
+      displayName: 'Synthetic',
+      badgeColor: '',
+      sourceRepoIds: [],
+      createdAt: 1,
+      updatedAt: 1,
+      config: { secretConnectors: { infisical: { enabled: true, ...scope } } }
+    }
+    const profile = 'st.jones@example.com--acme'
+    const request = {
+      ...scope,
+      projectId: project.id,
+      selection: { mode: 'cli-session', profile }
+    } as const
+    await store.setInfisicalAuth(request, () => project)
+    expect(() =>
+      store.setInfisicalAuth(
+        { ...request, selection: { mode: 'cli-session', profile: 'st.synthetic' } },
+        () => project
+      )
+    ).toThrow('Invalid Infisical host authentication selection')
+    expect(await store.getInfisicalAuth(project.id, project)).toEqual({
+      status: 'configured',
+      selection: { mode: 'cli-session', profile }
+    })
   })
 
   it.each([

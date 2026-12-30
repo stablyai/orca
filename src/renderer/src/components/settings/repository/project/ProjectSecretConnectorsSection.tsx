@@ -8,7 +8,6 @@ import type {
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
 import { extractAwsRoleName } from '../../../../../../shared/project/cloud/aws-secrets-permissions-policy'
-import type { ProjectInfisicalConnector } from '#shared/project/project-config-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
@@ -16,7 +15,7 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectAwsProviderDialog } from './ProjectAwsProviderDialog'
-import { ProjectInfisicalProviderDialog } from './ProjectInfisicalProviderDialog'
+import { ProjectInfisicalHostSettings } from './ProjectInfisicalHostSettings'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectOnePasswordProviderDialog } from './ProjectOnePasswordProviderDialog'
 import { AwsBrandIcon, InfisicalProviderIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
@@ -101,9 +100,6 @@ export function ProjectSecretConnectorsSection({
 
   const handleSaveOnePassword = (config: ProjectOnePasswordConnector): Promise<void> =>
     persistConnectors((current) => ({ ...current, onepassword: config }), saveFailed)
-
-  const handleSaveInfisical = (config: ProjectInfisicalConnector): Promise<void> =>
-    persistConnectors((current) => ({ ...current, infisical: config }), saveFailed)
 
   const sectionTitle = t('settings.project.connectors.providersTitle', 'Secret providers')
   const sectionDescription = t(
@@ -321,16 +317,10 @@ export function ProjectSecretConnectorsSection({
         />
       ) : null}
       {openProvider === 'infisical' ? (
-        <ProjectInfisicalProviderDialog
+        <ProjectInfisicalHostSettings
           key={`${project.id}:infisical`}
-          initialConfig={infisical}
-          onOpenChange={(next) => {
-            if (!next) {
-              setOpenProvider(null)
-            }
-          }}
-          onSave={handleSaveInfisical}
-          onDisconnect={() => disconnect('infisical')}
+          project={project}
+          onClose={() => setOpenProvider(null)}
         />
       ) : null}
     </SearchableSetting>

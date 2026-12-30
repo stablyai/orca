@@ -76,6 +76,11 @@ import {
 import { PeerRunCancelParams } from '../orchestration/remote-owned-wire'
 import { RenewPhonePassParamsSchema } from '../phone-pass-contract'
 import {
+  InfisicalConnectorSync,
+  InfisicalHostAuthGet,
+  InfisicalHostAuthSet
+} from '../project/secrets/infisical-secret-schema'
+import {
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
 } from '../remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
@@ -2494,10 +2499,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'preflight.refreshAgents': PreflightAgentRefresh,
   'project.checkSecretsReadiness': ProjectSecretsReadinessCheck,
   'project.deleteSecretBinding': ProjectSecretBindingDelete,
+  'project.getInfisicalAuth': InfisicalHostAuthGet,
   'project.list': ProjectList,
   'project.listSecretBindings': ProjectSecretBindingsList,
   'project.readInlineIcons': ProjectReadInlineIcons,
+  'project.setInfisicalAuth': InfisicalHostAuthSet,
   'project.setSecretBinding': ProjectSecretBindingSet,
+  'project.syncInfisicalConnector': InfisicalConnectorSync,
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
   'projectGroup.create': ProjectGroupCreate,

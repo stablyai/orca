@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { withInfisicalConnector } from '#shared/project/secrets/infisical-connector-config'
 import type {
   Project,
   ProjectCreateArgs,
@@ -43,6 +45,7 @@ export function buildStandaloneProjectRecord(
     isStandalone: true,
     ...(members !== undefined ? { members } : {}),
     ...(args.config !== undefined ? { config: args.config } : {}),
+    ...(args.config?.secretConnectors?.infisical ? { infisicalConnectorRevision: now } : {}),
     configUpdatedAt: now,
     sourceRepoIds,
     createdAt: now,
@@ -97,10 +100,28 @@ export function applyProjectRecordUpdates(
     touchedPortableConfig = true
   }
   if ('config' in updates) {
-    if (updates.config === undefined) {
+    const previousConnector = project.config?.secretConnectors?.infisical
+    const connectorChanged = !isDeepStrictEqual(
+      previousConnector,
+      updates.config?.secretConnectors?.infisical
+    )
+    const config =
+      updates.preserveInfisicalConnector && updates.config && connectorChanged
+        ? withInfisicalConnector(updates.config, previousConnector)
+        : updates.config
+    if (
+      connectorChanged &&
+      !isDeepStrictEqual(previousConnector, config?.secretConnectors?.infisical)
+    ) {
+      project.infisicalConnectorRevision = Math.max(
+        now,
+        (project.infisicalConnectorRevision ?? 0) + 1
+      )
+    }
+    if (config === undefined) {
       delete project.config
     } else {
-      project.config = updates.config
+      project.config = config
     }
     touchedPortableConfig = true
   }

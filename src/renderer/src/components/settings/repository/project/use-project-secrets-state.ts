@@ -37,20 +37,19 @@ export type SecretBindingTarget = {
 
 const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
 
-export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
+export function useProjectSecretHosts(projectId: string | undefined) {
   const t = useTranslate()
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
-  const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
 
-  const bindingTargets = useMemo<SecretBindingTarget[]>(() => {
-    if (!project) {
+  return useMemo<SecretBindingTarget[]>(() => {
+    if (!projectId) {
       return []
     }
     const seen = new Set<ExecutionHostId>()
     const targets: SecretBindingTarget[] = []
     for (const setup of projectHostSetups) {
-      if (setup.projectId !== project.id || seen.has(setup.hostId)) {
+      if (setup.projectId !== projectId || seen.has(setup.hostId)) {
         continue
       }
       const parsed = parseExecutionHostId(setup.hostId)
@@ -78,8 +77,13 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       })
     }
     return targets
-  }, [project, projectHostSetups, runtimeEnvironments, t])
+  }, [projectId, projectHostSetups, runtimeEnvironments, t])
+}
 
+export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
+  const t = useTranslate()
+  const bindingTargets = useProjectSecretHosts(project?.id)
+  const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
   const activeTarget =
     bindingTargets.find((entry) => entry.id === selectedHostIdOverride) ?? bindingTargets[0]
   const activeHostId = activeTarget?.id ?? LOCAL_EXECUTION_HOST_ID
@@ -248,38 +252,12 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       { host: activeHostLabel }
     )
 
-  const syncSelectedConfig = async (
-    projectId: string,
-    config: ProjectConfig,
-    infisical: boolean
-  ) => {
-    try {
-      const remote = await syncProjectConfigToRemoteHost(projectId, config, activeHostId)
-      return (
-        !infisical ||
-        !config.secretConnectors?.infisical?.enabled ||
-        remote?.secretConnectors?.infisical?.enabled === true
-      )
-    } catch (error) {
-      if (
-        infisical &&
-        config.secretConnectors?.infisical &&
-        hasRuntimeRpcErrorCode(error, 'invalid_params') &&
-        /\binfisical\b/i.test(readIpcErrorDetail(error) ?? '')
-      ) {
-        return false
-      }
-      throw error
-    }
-  }
-
   const saveBinding = async (
     input: SecretBindingSaveInput,
     configOverride?: ProjectConfig
   ): Promise<void> => {
     const latestConfig = readCurrentConfig() ?? configOverride
     const infisical = input.kind === 'infisical'
-    let remoteHasInfisical = true
     let writingBinding = false
     try {
       // Sync only the selected host before saving an external reference there.
@@ -287,11 +265,11 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         project &&
         latestConfig &&
         activeTarget?.isRemote &&
-        (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword' || infisical)
+        (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
       ) {
-        remoteHasInfisical = await syncSelectedConfig(project.id, latestConfig, infisical)
+        await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
       }
-      if (remoteHasInfisical && activeHostKey.current === hostKey) {
+      if (activeHostKey.current === hostKey) {
         writingBinding = true
         await setProjectSecretBinding(input, activeHostId)
       }
@@ -326,9 +304,6 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       }
       throw error
     }
-    if (!remoteHasInfisical) {
-      throw new Error(infisicalUpdateMessage())
-    }
     clearReadinessFor(input.name)
     await loadBindings()
   }
@@ -349,28 +324,12 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     const infisical =
       config?.secretConnectors?.infisical?.enabled ||
       bindings.some((binding) => binding.kind === 'infisical')
-    const runCheck = async () => {
-      if (activeTarget?.isRemote && infisical) {
-        if (!(await syncSelectedConfig(project.id, config ?? {}, true))) {
-          return null
-        }
-        if (readinessSeqRef.current !== seq) {
-          return null
-        }
-      }
-      return checkProjectSecretsReadiness(
-        { projectId: project.id, declarations, fresh: true },
-        activeHostId
-      )
-    }
-    void runCheck().then(
+    void checkProjectSecretsReadiness(
+      { projectId: project.id, declarations, fresh: true },
+      activeHostId
+    ).then(
       (result) => {
         if (readinessSeqRef.current !== seq) {
-          return
-        }
-        if (!result) {
-          setCheckFailure({ key: hostKey, message: infisicalUpdateMessage() })
-          setReadinessState({ key: requestKey, byName: EMPTY_READINESS, checking: false })
           return
         }
         const next: Record<string, ProjectSecretCheckEntry> = {}

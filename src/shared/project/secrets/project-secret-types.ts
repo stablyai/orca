@@ -13,6 +13,16 @@ export type InfisicalSecretReference = {
   path?: string
 }
 
+export type InfisicalHostAuthSelection =
+  | { mode: 'machine' }
+  | { mode: 'cli-session'; profile: string }
+
+export type InfisicalHostAuthState =
+  | { status: 'unconfigured'; defaultMode: 'cli-session' }
+  | { status: 'legacy'; selection: { mode: 'machine' } }
+  | { status: 'configured'; selection: InfisicalHostAuthSelection }
+  | { status: 'stale' }
+
 export type HostSecretBindingValue =
   | {
       kind: 'host-vault'
@@ -85,6 +95,38 @@ export type ProjectSecretReadinessResult = {
   entries: ProjectSecretCheckEntry[]
   /** Resolved plaintext env map — stays strictly in-memory on the executing host for process injection. */
   resolvedEnv: Record<string, string>
+}
+
+export function copyProjectSecretReadinessResult(
+  result: ProjectSecretReadinessResult
+): ProjectSecretReadinessResult {
+  return {
+    ready: result.ready,
+    entries: result.entries.map((entry) => ({ ...entry })),
+    resolvedEnv: { ...result.resolvedEnv }
+  }
+}
+
+export function discardObsoleteInfisicalValues(
+  result: ProjectSecretReadinessResult
+): ProjectSecretReadinessResult {
+  const resolvedEnv = { ...result.resolvedEnv }
+  const entries = result.entries.map((entry): ProjectSecretCheckEntry => {
+    if (entry.providerKind !== 'infisical') {
+      return entry
+    }
+    delete resolvedEnv[entry.name]
+    return {
+      ...entry,
+      status: 'resolution-failed',
+      error: 'The Infisical configuration changed during lookup. Retry on this host.'
+    }
+  })
+  return {
+    ready: entries.every((entry) => entry.status === 'resolved' || !entry.required),
+    entries,
+    resolvedEnv
+  }
 }
 
 export function summarizeSecretBinding(

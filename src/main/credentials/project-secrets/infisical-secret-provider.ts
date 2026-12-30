@@ -28,11 +28,11 @@ export type InfisicalHostContext = {
 }
 
 const DEFAULT_DOMAIN = 'https://app.infisical.com'
-const QUERY_TIMEOUT_MS = 12_000
-const INVALID_RESPONSE = 'Invalid Infisical CLI response'
-const UNAVAILABLE_SECRET = 'Infisical secret is missing, hidden, or ambiguous'
+export const INFISICAL_QUERY_TIMEOUT_MS = 12_000
+export const INVALID_INFISICAL_RESPONSE = 'Invalid Infisical CLI response'
+export const UNAVAILABLE_INFISICAL_SECRET = 'Infisical secret is missing, hidden, or ambiguous'
 
-function trustedDomain(value: string): string | undefined {
+export function trustedInfisicalDomain(value: string): string | undefined {
   if (/\p{Cc}/u.test(value)) {
     return undefined
   }
@@ -43,7 +43,7 @@ function trustedDomain(value: string): string | undefined {
   return URL.canParse(value) ? new URL(value).origin : undefined
 }
 
-function classifyCliFailure(stderr: string): string {
+export function classifyInfisicalCliFailure(stderr: string): string {
   if (/unknown (?:flag|command)|flag provided but not defined/i.test(stderr)) {
     return 'Infisical CLI is incompatible with this query'
   }
@@ -84,9 +84,7 @@ function parseValues(stdout: string, keys: ReadonlySet<string>): Map<string, str
       seen.has(key) ||
       typeof row.secretValue !== 'string' ||
       (row.secretValueHidden !== undefined && row.secretValueHidden !== false) ||
-      row.secretValue === '*not found*' ||
-      row.secretValue === '<hidden-by-infisical>' ||
-      row.secretValue.includes('\0')
+      isUnavailableInfisicalValue(row.secretValue)
     ) {
       values.delete(key)
     } else {
@@ -97,14 +95,18 @@ function parseValues(stdout: string, keys: ReadonlySet<string>): Map<string, str
   return values
 }
 
-function isAbsoluteHostPath(value: string): boolean {
+export function isUnavailableInfisicalValue(value: string): boolean {
+  return value === '*not found*' || value === '<hidden-by-infisical>' || value.includes('\0')
+}
+
+export function isAbsoluteHostPath(value: string): boolean {
   return (
     path.isAbsolute(value) &&
     (process.platform !== 'win32' || /^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(value))
   )
 }
 
-function childEnvironment(cwd: string, token: string): NodeJS.ProcessEnv {
+export function infisicalCliEnvironment(cwd: string): NodeJS.ProcessEnv {
   const searchPaths = (process.env.PATH ?? '')
     .split(path.delimiter)
     .map((entry) => (process.platform === 'win32' ? entry.trim().replace(/^"(.*)"$/, '$1') : entry))
@@ -134,16 +136,9 @@ function childEnvironment(cwd: string, token: string): NodeJS.ProcessEnv {
     ...network,
     PATH: searchPaths.length ? searchPaths.join(path.delimiter) : path.dirname(execPath),
     ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
-    HOME: cwd,
-    USERPROFILE: cwd,
-    XDG_CONFIG_HOME: cwd,
-    XDG_CACHE_HOME: cwd,
-    APPDATA: cwd,
-    LOCALAPPDATA: cwd,
     TMPDIR: cwd,
     TMP: cwd,
     TEMP: cwd,
-    INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: token,
     INFISICAL_DISABLE_TELEMETRY: '1',
     INFISICAL_DISABLE_UPDATE_CHECK: '1',
     DO_NOT_TRACK: '1',
@@ -152,7 +147,20 @@ function childEnvironment(cwd: string, token: string): NodeJS.ProcessEnv {
   }
 }
 
-async function findCli(
+function childEnvironment(cwd: string, token: string): NodeJS.ProcessEnv {
+  return {
+    ...infisicalCliEnvironment(cwd),
+    HOME: cwd,
+    USERPROFILE: cwd,
+    XDG_CONFIG_HOME: cwd,
+    XDG_CACHE_HOME: cwd,
+    APPDATA: cwd,
+    LOCALAPPDATA: cwd,
+    INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: token
+  }
+}
+
+export async function findInfisicalCli(
   env: NodeJS.ProcessEnv
 ): Promise<{ program: string; prefixArgs: readonly string[] } | null> {
   if (process.platform !== 'win32') {
@@ -174,12 +182,10 @@ async function findCli(
   return shim && !shim.env && path.extname(shim.program).toLowerCase() === '.exe' ? shim : null
 }
 
-export async function resolveInfisicalBatch(
+export function groupInfisicalQueries(
   queries: readonly InfisicalQuery[],
-  host: InfisicalHostContext
-): Promise<{ resolved: Map<string, string>; errors: Map<string, string> }> {
-  const resolved = new Map<string, string>()
-  const errors = new Map<string, string>()
+  errors: Map<string, string>
+): Map<string, InfisicalQuery[]> {
   const groups = new Map<string, InfisicalQuery[]>()
   for (const query of queries) {
     const { name, infisicalProjectId, environment, path, secretKey } = query
@@ -212,6 +218,16 @@ export async function resolveInfisicalBatch(
       groups.set(key, [effective])
     }
   }
+  return groups
+}
+
+export async function resolveInfisicalBatch(
+  queries: readonly InfisicalQuery[],
+  host: InfisicalHostContext
+): Promise<{ resolved: Map<string, string>; errors: Map<string, string> }> {
+  const resolved = new Map<string, string>()
+  const errors = new Map<string, string>()
+  const groups = groupInfisicalQueries(queries, errors)
   if (groups.size === 0) {
     return { resolved, errors }
   }
@@ -221,7 +237,7 @@ export async function resolveInfisicalBatch(
       errors.set(name, message)
     }
   }
-  const domain = trustedDomain(host.domain ?? DEFAULT_DOMAIN)
+  const domain = trustedInfisicalDomain(host.domain ?? DEFAULT_DOMAIN)
   const credentials = host.credentials
   const primary = credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
   const token = primary?.trim() ? primary : credentials.INFISICAL_TOKEN
@@ -244,10 +260,10 @@ export async function resolveInfisicalBatch(
     fail([...groups.values()].flat(), 'Could not isolate the Infisical CLI working directory')
     return { resolved, errors }
   }
-  const signal = AbortSignal.timeout(QUERY_TIMEOUT_MS)
+  const signal = AbortSignal.timeout(INFISICAL_QUERY_TIMEOUT_MS)
   const env = childEnvironment(cwd, token)
   try {
-    const cli = await findCli(env).catch(() => null)
+    const cli = await findInfisicalCli(env).catch(() => null)
     if (!cli) {
       fail(
         [...groups.values()].flat(),
@@ -289,21 +305,21 @@ export async function resolveInfisicalBatch(
           env,
           stdio: ['ignore', 'pipe', 'pipe'],
           signal,
-          timeoutMs: QUERY_TIMEOUT_MS,
+          timeoutMs: INFISICAL_QUERY_TIMEOUT_MS,
           killOnOutputLimit: true
         })
         if (result.timedOut || signal.aborted) {
           fail(group, 'Infisical CLI query timed out')
         } else if (result.outputTruncated) {
-          fail(group, INVALID_RESPONSE)
+          fail(group, INVALID_INFISICAL_RESPONSE)
         } else if (result.code !== 0) {
-          fail(group, classifyCliFailure(result.stderr))
+          fail(group, classifyInfisicalCliFailure(result.stderr))
         } else {
           const values = parseValues(result.stdout, keys)
           for (const { name, secretKey } of group) {
             const value = values?.get(secretKey)
             if (value === undefined) {
-              errors.set(name, values ? UNAVAILABLE_SECRET : INVALID_RESPONSE)
+              errors.set(name, values ? UNAVAILABLE_INFISICAL_SECRET : INVALID_INFISICAL_RESPONSE)
             } else {
               resolved.set(name, value)
             }

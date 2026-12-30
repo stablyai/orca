@@ -163,6 +163,7 @@ export const ProjectUpdate = lazyZodSchema(() =>
       shortCode: OptionalString,
       members: z.array(ProjectMemberRpc).max(128).optional(),
       config: ProjectConfigRpc.optional(),
+      preserveInfisicalConnector: z.literal(true).optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional()
     })
   })

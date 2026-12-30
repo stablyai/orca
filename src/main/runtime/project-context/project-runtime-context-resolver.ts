@@ -10,7 +10,11 @@ import type {
 } from '../../../shared/project/project-config-types'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
-import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import {
+  captureInfisicalProject,
+  getHostProjectSecretBindingStore
+} from '../../credentials/project-secrets/host-project-secret-binding-store'
+import type { InfisicalProjectRevision } from '../../credentials/project-secrets/infisical-host-auth-store'
 import {
   isAllowedProjectSecretEnvName,
   mergeSecretDeclarations,
@@ -40,6 +44,9 @@ export type ResolveProjectRuntimeContextArgs = {
   timeoutMs?: number
   resolveSecrets?: (args: {
     projectId: string
+    projectRevision?: InfisicalProjectRevision
+    isProjectCurrent?: () => boolean
+    deadline?: number
     declarations: readonly ProjectSecretDeclaration[]
     connectors?: ProjectSecretConnectorsConfig
     stage: 'build' | 'runtime'
@@ -212,24 +219,61 @@ export function mergeProjectEnvDefaults(
   }
 }
 
+function applyResolvedProjectSecrets(
+  context: ResolvedProjectRuntimeContext,
+  resolved: Record<string, string>,
+  entries: ProjectSecretReadinessResult['entries'],
+  projectId: string,
+  principal: ProjectRuntimePrincipal['kind']
+): void {
+  const { missingRequiredSecrets, failedRequiredSecrets, env, envToDelete } = context
+  for (const [key, value] of Object.entries(resolved)) {
+    if (isAllowedProjectSecretEnvName(key) && !isDeletedProjectEnvKey(key, envToDelete)) {
+      env[key] = value
+      context.secretEnvNames ??= []
+      context.secretEnvNames.push(key)
+    }
+  }
+
+  for (const entry of entries) {
+    if (!entry.required) {
+      continue
+    }
+    if (entry.status === 'missing-binding') {
+      missingRequiredSecrets.push(entry.name)
+    } else if (entry.status === 'resolution-failed' || entry.status === 'ref-rejected') {
+      failedRequiredSecrets.push({ name: entry.name, error: entry.error })
+    }
+  }
+
+  if (missingRequiredSecrets.length > 0 || failedRequiredSecrets.length > 0) {
+    console.warn('[project-runtime-context] unresolved required secrets', {
+      projectId,
+      principal,
+      missingRequiredSecrets,
+      failedRequiredSecrets: failedRequiredSecrets.map((item) => item.name)
+    })
+  }
+}
+
 export async function resolveProjectRuntimeContext(
   args: ResolveProjectRuntimeContextArgs
 ): Promise<ResolvedProjectRuntimeContext> {
-  if (!args.store || (!args.projectId && !args.repoId)) {
+  const { store } = args
+  if (!store || (!args.projectId && !args.repoId)) {
     return EMPTY_CONTEXT
   }
-  const project = findProject(args.store, args)
+  const { project, projectRevision, isProjectCurrent } = captureInfisicalProject(() =>
+    findProject(store, args)
+  )
   if (!project) {
     return EMPTY_CONTEXT
   }
-
-  const primaryMemberRepoIds = resolvePrimaryMemberRepoIds(args.store, project)
+  const primaryMemberRepoIds = resolvePrimaryMemberRepoIds(store, project)
   const yamlRepoId = args.repoId ?? primaryMemberRepoIds[0]
   // Only Project Settings can request secrets for native Chat, never an untrusted checkout.
   const yamlSecrets =
-    args.principal.kind === 'chat'
-      ? undefined
-      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
+    args.principal.kind === 'chat' ? undefined : await readLocalOrcaYamlSecrets(store, yamlRepoId)
   const mergedDeclarations = mergeSecretDeclarations(
     project.config?.secretDeclarations,
     yamlSecrets
@@ -266,8 +310,8 @@ export async function resolveProjectRuntimeContext(
   }
 
   const stage = args.stage ?? 'runtime'
-  const resolveFn =
-    args.resolveSecrets ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
+  const secretStore = getHostProjectSecretBindingStore()
+  const resolveFn = args.resolveSecrets ?? ((params) => secretStore.resolveEnv(params))
 
   const active = effectiveDeclarations.filter(
     ({ stage: scope = 'runtime' }) => scope === 'both' || scope === stage
@@ -279,9 +323,13 @@ export async function resolveProjectRuntimeContext(
     (args.timeoutMs ?? 0) > 0 &&
     required.length > 0 &&
     required.length < active.length
+  const deadline = args.timeoutMs && args.timeoutMs > 0 ? Date.now() + args.timeoutMs : undefined
   const resolve = (declarations: ProjectSecretDeclaration[]) =>
     resolveFn({
       projectId: project.id,
+      projectRevision,
+      isProjectCurrent,
+      deadline,
       declarations,
       connectors: project.config?.secretConnectors,
       stage
@@ -302,7 +350,6 @@ export async function resolveProjectRuntimeContext(
           }))
       }
     })
-  const deadline = Date.now() + (args.timeoutMs ?? 0)
   const settled = await resolveWithOptionalTimeout(
     resolve(split ? required : effectiveDeclarations),
     args.timeoutMs
@@ -320,8 +367,9 @@ export async function resolveProjectRuntimeContext(
   const result = settled.value
   let resolved = result.resolvedEnv
   if (split && result.ready) {
+    const generation = args.resolveSecrets ? undefined : secretStore.bindingGeneration(project.id)
     const optional = active.filter((decl) => decl.required === false)
-    const remaining = deadline - Date.now()
+    const remaining = (deadline ?? 0) - Date.now()
     const extra =
       remaining > 0 ? await resolveWithOptionalTimeout(resolve(optional), remaining) : null
     if (!extra || extra.timedOut) {
@@ -330,35 +378,21 @@ export async function resolveProjectRuntimeContext(
     } else {
       resolved = { ...resolved, ...extra.value.resolvedEnv }
     }
-  }
-  for (const [key, value] of Object.entries(resolved)) {
-    if (isAllowedProjectSecretEnvName(key) && !isDeletedProjectEnvKey(key, envToDelete)) {
-      env[key] = value
-      context.secretEnvNames ??= []
-      context.secretEnvNames.push(key)
+    if (
+      !isProjectCurrent() ||
+      (!args.resolveSecrets && secretStore.bindingGeneration(project.id) !== generation)
+    ) {
+      const entries = [...result.entries, ...(extra && !extra.timedOut ? extra.value.entries : [])]
+      for (const entry of entries) {
+        if (entry.providerKind === 'infisical' && entry.status === 'resolved') {
+          delete resolved[entry.name]
+          entry.status = 'resolution-failed'
+          entry.error = 'The Infisical configuration changed during lookup. Retry on this host.'
+        }
+      }
     }
   }
-
-  const { missingRequiredSecrets, failedRequiredSecrets } = context
-  for (const entry of result.entries) {
-    if (!entry.required) {
-      continue
-    }
-    if (entry.status === 'missing-binding') {
-      missingRequiredSecrets.push(entry.name)
-    } else if (entry.status === 'resolution-failed' || entry.status === 'ref-rejected') {
-      failedRequiredSecrets.push({ name: entry.name, error: entry.error })
-    }
-  }
-
-  if (missingRequiredSecrets.length > 0 || failedRequiredSecrets.length > 0) {
-    console.warn('[project-runtime-context] unresolved required secrets', {
-      projectId: project.id,
-      principal: args.principal.kind,
-      missingRequiredSecrets,
-      failedRequiredSecrets: failedRequiredSecrets.map((item) => item.name)
-    })
-  }
+  applyResolvedProjectSecrets(context, resolved, result.entries, project.id, args.principal.kind)
 
   return context
 }

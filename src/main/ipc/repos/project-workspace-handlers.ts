@@ -10,6 +10,7 @@ import { ProjectSecretBindingSet } from '#shared/rpc-contract/projects/project-r
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../shared/project/source-control/multi-repo-source-control-types'
 import {
   getHostProjectSecretBindingStore,
+  captureInfisicalProject,
   type ProjectSecretsReadinessSummary
 } from '../../credentials/project-secrets/host-project-secret-binding-store'
 import {
@@ -129,9 +130,12 @@ export function registerProjectWorkspaceHandlers(
       _event,
       args: { projectId: string; declarations: ProjectSecretDeclaration[]; fresh?: boolean }
     ): Promise<ProjectSecretsReadinessSummary> => {
-      const project = store.getProjects().find((entry) => entry.id === args.projectId)
+      const { project, ...fence } = captureInfisicalProject(() =>
+        store.getProjects().find((entry) => entry.id === args.projectId)
+      )
       return secretStore.checkReadiness({
         ...args,
+        ...fence,
         connectors: project?.config?.secretConnectors
       })
     }

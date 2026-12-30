@@ -7,15 +7,28 @@ import type {
   ProjectSecretDeclaration
 } from '../../../shared/project/project-config-types'
 import {
+  discardObsoleteInfisicalValues,
   summarizeSecretBinding,
   type HostProjectSecretBinding,
   type HostSecretBindingValue,
+  type InfisicalHostAuthState,
   type ProjectSecretBindingSummary,
   type ProjectSecretCheckEntry,
   type ProjectSecretReadinessResult,
   type SetProjectSecretBindingInput
 } from '../../../shared/project/secrets/project-secret-types'
-import { InfisicalBindingInput } from '#shared/project/secrets/infisical-secret-schema'
+import {
+  InfisicalBindingInput,
+  InfisicalHostAuthSet
+} from '#shared/project/secrets/infisical-secret-schema'
+import type { Project } from '#shared/project/project-types'
+import {
+  readInfisicalHostAuth,
+  updateInfisicalHostAuth,
+  infisicalProjectScope,
+  type InfisicalProjectRevision,
+  type InfisicalHostAuthWrite
+} from './infisical-host-auth-store'
 import { projectSecretEnvToDelete } from './project-runtime-secret-env'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -31,7 +44,34 @@ type ProjectSecretRead = {
   projectId: string
   declarations: readonly ProjectSecretDeclaration[]
   connectors?: ProjectSecretConnectorsConfig
+  projectRevision?: InfisicalProjectRevision
+  isProjectCurrent?: () => boolean
+  allowInfisicalCliSession?: boolean
+  deadline?: number
   fresh?: boolean
+}
+
+export function captureInfisicalProject(getProject: () => Project | null | undefined) {
+  const project = getProject() ?? undefined
+  const connector = project?.config?.secretConnectors?.infisical
+  const scope = infisicalProjectScope(connector, project)
+  return {
+    project,
+    projectRevision: project && {
+      createdAt: project.createdAt,
+      infisicalConnectorRevision: project.infisicalConnectorRevision
+    },
+    isProjectCurrent: () => {
+      const current = getProject()
+      return (
+        current?.id === project?.id &&
+        infisicalProjectScope(
+          current?.config?.secretConnectors?.infisical,
+          current ?? undefined
+        ) === scope
+      )
+    }
+  }
 }
 
 type PersistedSecretBindingsFile = {
@@ -82,6 +122,42 @@ export class HostProjectSecretBindingStore {
     return this.filePath ?? path.join(getProfileUserDataPath(), BINDINGS_FILE_NAME)
   }
 
+  private getInfisicalAuthFilePath(): string {
+    return path.join(path.dirname(this.getFilePath()), 'project-infisical-auth.json')
+  }
+
+  getInfisicalAuth(
+    projectId: string,
+    project: Project | undefined
+  ): Promise<InfisicalHostAuthState> {
+    return readInfisicalHostAuth(
+      this.getInfisicalAuthFilePath(),
+      projectId,
+      project?.config?.secretConnectors?.infisical,
+      project
+    )
+  }
+
+  setInfisicalAuth(
+    request: InfisicalHostAuthWrite,
+    getProject: (projectId: string) => Project | undefined,
+    updateConnector?: Parameters<typeof updateInfisicalHostAuth>[4]
+  ): Promise<InfisicalHostAuthState> {
+    const parsed = InfisicalHostAuthSet.safeParse(request)
+    if (!parsed.success) {
+      throw new Error('Invalid Infisical host authentication selection')
+    }
+    return this.runSerializedWrite(() =>
+      updateInfisicalHostAuth(
+        this.getInfisicalAuthFilePath(),
+        parsed.data,
+        getProject,
+        (write) => this.publish(write, [parsed.data.projectId]),
+        updateConnector
+      )
+    )
+  }
+
   private async readFile(): Promise<PersistedSecretBindingsFile> {
     try {
       const raw = await fs.readFile(this.getFilePath(), 'utf8')
@@ -110,10 +186,17 @@ export class HostProjectSecretBindingStore {
   }
 
   private async writeFile(data: PersistedSecretBindingsFile, ...ids: string[]): Promise<void> {
+    await this.publish(
+      () => writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2)),
+      ids
+    )
+  }
+
+  private async publish(write: () => Promise<void>, ids: readonly string[]): Promise<void> {
     // The rename can be visible while the serialized writer is still syncing the directory.
     this.publishing = ids
     try {
-      await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
+      await write()
     } finally {
       this.publishing = []
       ids.forEach((id) => this.resolver.invalidate(id))
@@ -256,10 +339,36 @@ export class HostProjectSecretBindingStore {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }
+    const generation = this.bindingGeneration(args.projectId)
     const data = await this.readFile()
     const awsConn = args.connectors?.awsSecretsManager
     const opConn = args.connectors?.onepassword
     const infisical = args.connectors?.infisical
+    const activeNames = new Set(
+      args.declarations
+        .filter(
+          ({ stage = 'runtime' }) =>
+            args.stage === 'all' || stage === 'both' || stage === (args.stage ?? 'runtime')
+        )
+        .map(({ name }) => name)
+    )
+    const canSkipAuthRead =
+      args.allowInfisicalCliSession === false &&
+      !data.bindings.some(
+        (binding) =>
+          binding.projectId === args.projectId &&
+          binding.value.kind === 'infisical' &&
+          activeNames.has(binding.name)
+      )
+    const infisicalAuth =
+      infisical?.enabled && !canSkipAuthRead
+        ? await readInfisicalHostAuth(
+            this.getInfisicalAuthFilePath(),
+            args.projectId,
+            infisical,
+            args.projectRevision
+          )
+        : undefined
     const bindings = data.bindings
       .filter((entry) => {
         if (entry.projectId !== args.projectId) {
@@ -300,32 +409,43 @@ export class HostProjectSecretBindingStore {
         }
         return entry
       })
-    const result = await this.resolver.resolve({
+    const selectedAuth = infisicalAuth && infisicalResolutionAuth(infisicalAuth, args.deadline)
+    const auth =
+      canSkipAuthRead ||
+      (selectedAuth?.mode === 'cli-session' && args.allowInfisicalCliSession === false)
+        ? { mode: 'refused' as const }
+        : selectedAuth
+    const isCurrent = (expected: string | undefined) =>
+      expected !== undefined &&
+      this.bindingGeneration(args.projectId) === expected &&
+      args.isProjectCurrent?.() !== false &&
+      (auth?.mode !== 'cli-session' || auth.domain === process.env.INFISICAL_DOMAIN)
+    const currentAtStart = !auth || isCurrent(generation)
+    const pending = this.resolver.resolve({
       projectId: args.projectId,
       declarations: args.declarations,
       bindings,
       stage: args.stage,
-      ...(infisical?.enabled
+      ...(infisical?.enabled && auth
         ? {
             infisical: {
               infisicalProjectId: infisical.infisicalProjectId,
               environment: infisical.environment,
               path: infisical.path,
-              host: {
-                domain: process.env.INFISICAL_DOMAIN,
-                credentials: {
-                  INFISICAL_TOKEN: process.env.INFISICAL_TOKEN,
-                  INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN:
-                    process.env.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
-                }
-              }
+              auth: currentAtStart ? auth : { mode: 'stale' }
             },
             envToDelete: projectSecretEnvToDelete(args.connectors)
           }
         : {}),
       fresh: args.fresh
     })
-    return { ready: result.ready, resolvedEnv: result.resolvedEnv, entries: result.entries }
+    // Scope tracking in resolve may advance its generation synchronously before provider I/O.
+    const resolvingGeneration = this.bindingGeneration(args.projectId)
+    const result = await pending
+    if (!auth || (currentAtStart && isCurrent(resolvingGeneration))) {
+      return result
+    }
+    return discardObsoleteInfisicalValues(result)
   }
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
@@ -336,6 +456,25 @@ export class HostProjectSecretBindingStore {
       : 'Host secret storage is not initialized'
     return { ready: result.ready, entries: result.entries, protectionGap }
   }
+}
+
+function infisicalResolutionAuth(state: InfisicalHostAuthState, deadline?: number) {
+  if (state.status === 'configured' && state.selection.mode === 'cli-session') {
+    return { ...state.selection, domain: process.env.INFISICAL_DOMAIN, deadline }
+  }
+  if (state.status !== 'configured' && state.status !== 'legacy') {
+    return { mode: state.status } as const
+  }
+  return {
+    mode: 'machine',
+    host: {
+      domain: process.env.INFISICAL_DOMAIN,
+      credentials: {
+        INFISICAL_TOKEN: process.env.INFISICAL_TOKEN,
+        INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: process.env.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+      }
+    }
+  } as const
 }
 
 let sharedBindingStore: HostProjectSecretBindingStore | null = null

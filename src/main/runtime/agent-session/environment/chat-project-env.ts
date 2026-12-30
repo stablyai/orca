@@ -100,7 +100,7 @@ export async function resolveChatProjectEnv(
   const context = await resolveProjectRuntimeContext({
     store: {
       getRepo: () => repo,
-      getProjects: () => [project],
+      getProjects: () => store.getProjects(),
       getProjectHostSetups: () => setups
     },
     repoId,

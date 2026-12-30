@@ -45,6 +45,8 @@ export type Project = {
   cloudTarget?: ProjectCloudTarget
   /** Monotonic timestamp of the latest portable config/member edit for field-wise cross-host merge. */
   configUpdatedAt?: number
+  /** Host catalog revision for changes to the Infisical connector, independent of other settings. */
+  infisicalConnectorRevision?: number
   providerIdentity?: ProjectProviderIdentity
   gitRemoteIdentity?: GitRemoteIdentity
   /** Local Windows projects inherit the global runtime default unless this override is set. */
@@ -77,7 +79,7 @@ export type ProjectUpdateArgs = {
       | 'config'
       | 'localWindowsRuntimePreference'
     >
-  >
+  > & { preserveInfisicalConnector?: true }
 }
 
 type ProjectHostSetupState = 'ready' | 'not-set-up' | 'setting-up' | 'error' | 'unsupported'
