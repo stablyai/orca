@@ -7,7 +7,7 @@ import {
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { BrowserPageSiteDisplay } from '../../../../../shared/browser/site-settings/browser-site-display'
 import type { BrowserPageSiteDisplaySource } from '../assemble-chrome/toolbar/browser-page-site-display-source'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 
 /** Site zoom and color scheme live in the host's browser profile, so the host reads and changes them. */

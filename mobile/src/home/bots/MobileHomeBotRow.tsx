@@ -53,12 +53,13 @@ function HomeBotRowComponent(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row } = props
   const surface = props.grouped ? colors.sheetGroup : undefined
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
   const state = botFaceState(row, NO_ASKS, row.needsYou > 0)
   // Counted asks stay off the line, as in the Bots tab: the ring says it asks.
-  const said = limitText ?? homeBotPreview(row, t)
+  const said = limitText ?? homeBotPreview(row, t, intlLocale)
   return (
     <MobileBotRowView
       avatar={
