@@ -22,7 +22,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { reportNonGitFolderAdd } from './non-git-folder-confirmation'
 import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-store-upsert'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
-import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
+import { addServerSshProject } from '@/runtime/hosts/ssh/server-ssh-project-add'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
@@ -48,17 +48,17 @@ async function addSshFolderProject(args: {
       )
     )
   }
-  const added = await addRuntimeSshRepo(args.runtimeEnvironmentId, {
+  const added = await addServerSshProject(args.runtimeEnvironmentId, {
     connectionId: args.connectionId,
     remotePath: args.remotePath,
     kind: 'folder',
     ...(args.displayName ? { displayName: args.displayName } : {})
   })
   return {
-    repo: upsertAddedRepoWithProjectHostSetup(added, {
-      runtimeEnvironmentId: args.runtimeEnvironmentId
+    repo: upsertAddedRepoWithProjectHostSetup(added.repo, {
+      runtimeEnvironmentId: added.runtimeEnvironmentId
     }).repo,
-    ownerOptions: worktreeRefreshOptions(args.runtimeEnvironmentId)
+    ownerOptions: worktreeRefreshOptions(added.runtimeEnvironmentId)
   }
 }
 

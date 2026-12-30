@@ -2,6 +2,7 @@
 // can stop idle while the window is away. On losing contact its hosts stop being followed; on
 // regaining it the list is read again (a read of the machine itself, which never wakes a host)
 // before anything automatic reaches them, so a reconnect never wakes an idle-stopped host.
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { AppState } from '@/store/types'
 import {
@@ -25,7 +26,8 @@ export function canRelayWslHosts(
   const platform = lastVerifiedRuntimeStatus(entry)?.hostPlatform
   return (
     !!machine &&
-    (!platform || platform === 'win32') &&
+    // Only Windows runs WSL, but a browser's one server may also share SSH hosts, whatever its OS.
+    (!platform || platform === 'win32' || isWebClientLocation()) &&
     !isWslHostRuntimeEnvironment(machine) &&
     !isEphemeralVmRuntimeEnvironment(machine)
   )

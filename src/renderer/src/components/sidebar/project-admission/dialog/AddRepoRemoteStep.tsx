@@ -11,6 +11,8 @@ import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import { SshTargetRow } from '../../host-admission/ssh/SshTargetRow'
 import { AddServerSshHostDialog } from '../../host-admission/ssh/AddServerSshHostDialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { ServerSshHostSharePrompt } from './ServerSshHostSharePrompt'
 import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
@@ -192,6 +194,15 @@ export function RemoteStep({
             </Button>
           </div>
         </div>
+
+        {isWebClientLocation() && selectedTarget && !selectedTarget.relayToPairedClients ? (
+          <ServerSshHostSharePrompt
+            key={selectedTarget.id}
+            environmentId={server.environmentId}
+            targetId={selectedTarget.id}
+            onShared={server.onTargetsChanged}
+          />
+        ) : null}
 
         {remoteError ? (
           <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">{remoteError}</p>

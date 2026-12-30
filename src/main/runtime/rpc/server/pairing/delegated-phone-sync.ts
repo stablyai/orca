@@ -6,7 +6,7 @@ import type { DeclaredDesktopClients } from './declared-desktop-clients'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './delegated-mobile-devices'
 import type { DeviceEntry } from './device-entry'
 import type { HostPairingIdentity } from './host-pairing-identity'
-import { hostsRuntimeChildren } from './wsl-orcad-runtime-children'
+import { hostsRuntimeChildren } from './orcad-runtime-children'
 
 /** The phones a paired desktop relays here, each a device of its own under that desktop's row. */
 export class DelegatedPhoneSync {

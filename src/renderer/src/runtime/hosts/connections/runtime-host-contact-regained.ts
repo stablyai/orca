@@ -4,6 +4,12 @@ import {
   runtimeStatusSubscriptionsFor,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  isFollowableRelayedWslHost,
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { runtimeEnvironmentContinuityStamp } from '../../rpc/environment-revisions/runtime-environment-revision'
 
 /** This client's contact with an environment's runtime at one moment; compare with `runtimeHostContactRegainedSince`. */
@@ -28,6 +34,11 @@ function contactMarks(statuses: RuntimeStatuses, environmentId: string): string 
 }
 
 function wslHostReady(state: AppState, environmentId: string): boolean {
+  // A relayed host is reached only while its machine is in contact and lists it as ready.
+  const relayed = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
+  if (relayed) {
+    return isFollowableRelayedWslHost(relayed)
+  }
   // Optional: test stores built from one slice carry no WSL host statuses.
   return state.wslHostStatuses?.[environmentId]?.state === 'ready'
 }
@@ -114,7 +125,9 @@ function ensureSources(): void {
       evaluate([...watchesByEnvironment.keys()])
     }
   })
+  const stopRelayed = subscribeRelayedWslHosts(() => evaluate([...watchesByEnvironment.keys()]))
   stopSources = () => {
+    stopRelayed()
     stopStatuses()
     stopStore()
   }
@@ -123,8 +136,9 @@ function ensureSources(): void {
 /**
  * Calls `listener` each time this client regains contact with an environment's runtime: the
  * same-runtime return (`hostContactEpoch`) or a new runtime session (`connectionGeneration`),
- * resolved pairing continuity published by runtime-status.ts, or its WSL host's connection
- * becoming ready, which a status kept verified across a relaunch does not show.
+ * resolved pairing continuity published by runtime-status.ts, or its WSL host's connection (or a
+ * relayed host, through its machine) becoming ready, which a status kept verified across a
+ * relaunch does not show.
  */
 export function subscribeRuntimeHostContactRegained(
   environmentId: string,

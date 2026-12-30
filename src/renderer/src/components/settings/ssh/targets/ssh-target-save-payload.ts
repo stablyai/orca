@@ -70,7 +70,8 @@ export function buildSshTargetSavePayload(
     ...(systemSshProxyConnectionReuse ? { systemSshProxyConnectionReuse } : {}),
     ...(reconnectOnLaunch === false ? { reconnectOnLaunch } : {}),
     // Send explicit true/false because older servers interpret absence as disabled.
-    allowRemoteCliControl: form.allowRemoteCliControl
+    allowRemoteCliControl: form.allowRemoteCliControl,
+    ...(form.relayToPairedClients ? { relayToPairedClients: true } : {})
   }
 
   // A config refresh can replace the entire connection while a label edit is open.
@@ -85,6 +86,9 @@ export function buildSshTargetSavePayload(
     if (form.allowRemoteCliControl !== openedForm.allowRemoteCliControl) {
       updates.allowRemoteCliControl = form.allowRemoteCliControl
     }
+    if (form.relayToPairedClients !== openedForm.relayToPairedClients) {
+      updates.relayToPairedClients = form.relayToPairedClients
+    }
     return { ok: true, payload: { target, updates } }
   }
 
@@ -97,6 +101,7 @@ export function buildSshTargetSavePayload(
       target,
       updates: {
         ...updatesWithoutPort,
+        relayToPairedClients: form.relayToPairedClients,
         // A config sync can change the saved port while the form is open.
         ...(portEdited ? { port } : {}),
         // Partial updates need explicit undefined to clear fields inherited from SSH config.

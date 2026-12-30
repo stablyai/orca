@@ -12,7 +12,7 @@ import { EPHEMERAL_DEVICE_IDLE_MS } from './pairing/ephemeral-device-rows'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 
 const wslOrcad = vi.hoisted(() => ({ is: true }))
-vi.mock('./pairing/wsl-orcad-runtime-children', () => ({
+vi.mock('./pairing/orcad-runtime-children', () => ({
   hostsRuntimeChildren: () => wslOrcad.is
 }))
 beforeEach(() => {

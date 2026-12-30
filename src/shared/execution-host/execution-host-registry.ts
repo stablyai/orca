@@ -21,6 +21,7 @@ import { isRepoOnProjectsHiddenHost } from '../project/catalog/hidden-projects'
 import { annotateManagedOrcadExecutionHosts } from './managed-orcad-execution-host'
 import {
   annotateRelayedWslHosts,
+  relayedSshHostDeployments,
   readRelayedWslHosts
 } from '../remote-runtime/relay/relayed-wsl-hosts'
 import {
@@ -231,7 +232,7 @@ export function buildExecutionHostRegistry(args: {
   annotateRelayedWslHosts(hosts)
   annotateManagedOrcadExecutionHosts({
     hosts,
-    runtimeEnvironments: args.runtimeEnvironments ?? [],
+    runtimeEnvironments: [...(args.runtimeEnvironments ?? []), ...relayedSshHostDeployments()],
     sshConnectionStates: args.sshConnectionStates
   })
   // A relayed WSL host this client also pairs directly folds into the direct pairing's row.

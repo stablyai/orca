@@ -83,7 +83,8 @@ function pickSshEditableFields(source: SshEditableTargetInput): SshEditableTarge
     systemSshConnectionReuse: source.systemSshConnectionReuse,
     systemSshProxyConnectionReuse: source.systemSshProxyConnectionReuse,
     remoteRuntime: source.remoteRuntime,
-    allowRemoteCliControl: source.allowRemoteCliControl
+    allowRemoteCliControl: source.allowRemoteCliControl,
+    relayToPairedClients: source.relayToPairedClients
   } satisfies Record<SshEditableTargetField, unknown>
 }
 
@@ -192,7 +193,7 @@ export const SSH_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SshTargetUpdate,
-    handler: (params) => {
+    handler: (params): RpcResultByMethod['ssh.updateTarget'] => {
       // Replace semantics clear omitted optional fields, matching SSH settings.
       const updated = getRegisteredSshTargetMutations().update(params.targetId, {
         ...pickSshEditableFields(withExplicitRemoteCliControl(params.target)),

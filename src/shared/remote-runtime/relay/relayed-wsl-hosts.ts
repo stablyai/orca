@@ -195,17 +195,32 @@ export function isRemovedRelayedWslHost(environmentId: string | null): boolean {
   )
 }
 
-/** The distro of a relayed WSL host, listed or not: its id names it too. */
+/** The shared SSH hosts whose SSH target this client lists too, as a managed server names it. A
+ *  desktop never merges them: another machine's answer must not claim one of its own SSH rows. */
+export function relayedSshHostDeployments(): {
+  id: string
+  orcadDeployment: { sshTargetId: string }
+}[] {
+  return [...views.values()].flatMap(({ environmentId, sshTargetId, sshTargetListedHere }) =>
+    sshTargetId && sshTargetListedHere
+      ? [{ id: environmentId, orcadDeployment: { sshTargetId } }]
+      : []
+  )
+}
+
+/** The distro of a relayed WSL host, listed or not: its id names it too. A shared SSH host's label,
+ *  while it is listed. */
 export function relayedWslDistroOf(hostId: string | null | undefined): string | null {
   const host = parseExecutionHostId(hostId)
   if (host?.kind !== 'runtime') {
     return null
   }
-  return (
-    views.get(host.environmentId)?.distro ??
-    (parseRelayedWslHostEnvironmentId(host.environmentId)?.hostEnvironmentId.replace(/^wsl:/, '') ||
-      null)
-  )
+  const listed = views.get(host.environmentId)?.distro
+  if (listed) {
+    return listed
+  }
+  const target = parseRelayedWslHostEnvironmentId(host.environmentId)
+  return target?.kind === 'ssh' ? null : target?.hostEnvironmentId.replace(/^wsl:/, '') || null
 }
 
 /** A machine lists a host it stopped idle as not relayable (nothing answers until it wakes), yet
@@ -225,6 +240,8 @@ function relayedWslHostHealth(
 }
 
 export const RELAYED_WSL_HOST_DETAIL = 'WSL host'
+// As the registry words this computer's own SSH hosts.
+const RELAYED_SSH_HOST_DETAIL = 'SSH'
 
 export function formatRelayedWslHostLabel(
   distro: string,
@@ -252,7 +269,7 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
     hosts.set(hostId, {
       ...host,
       label: formatRelayedWslHostLabel(view.distro, pairedName),
-      detail: RELAYED_WSL_HOST_DETAIL,
+      detail: view.sshTargetId ? RELAYED_SSH_HOST_DETAIL : RELAYED_WSL_HOST_DETAIL,
       ...(view.needsUpdate
         ? { health: 'blocked' as const, blockedReason: 'incompatible' as const }
         : { health: relayedWslHostHealth(view, paired?.health) })

@@ -136,6 +136,8 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
   }
 }
 
+const SSH_CONNECT_TIMEOUT_MS = 180_000
+
 export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
   return {
     // Paired host owns SSH; route state/reconnect through runtime RPC, leaving target management to desktop (STA-1468).
@@ -176,10 +178,12 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       }),
     resolveConfigHost: () => Promise.resolve(null),
     connect: async (args) => {
-      const { state } = await callRuntimeResult('ssh.connect', {
-        targetId: args.targetId,
-        automatic: args.automatic
-      })
+      const { state } = await callRuntimeResult(
+        'ssh.connect',
+        { targetId: args.targetId, automatic: args.automatic },
+        // A first connect also installs the host's Orca server.
+        SSH_CONNECT_TIMEOUT_MS
+      )
       return state
     },
     disconnect: () => Promise.resolve(),

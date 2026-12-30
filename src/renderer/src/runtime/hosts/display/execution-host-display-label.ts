@@ -72,6 +72,12 @@ export function selectExecutionHostDisplayLabel(
         state.runtimeEnvironments,
         relayedTarget.pairedEnvironmentId
       )?.name.trim()
+      // An SSH host no longer shared left only its id behind, which names nothing a person knows.
+      if (relayedTarget.kind === 'ssh' && machine) {
+        return (options.t ?? translate)('hosts.relayedSsh.unlisted', 'SSH host on {{machine}}', {
+          machine
+        })
+      }
       const distro = relayedTarget.hostEnvironmentId.replace(/^wsl:/, '')
       if (distro && machine) {
         return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {

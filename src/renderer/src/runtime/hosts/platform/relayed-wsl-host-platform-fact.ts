@@ -81,6 +81,14 @@ export function relayedWslHostUnavailable(
       wakeEnvironmentId: environmentId
     }
   }
+  if (view?.sshTargetId && view.relay !== 'ready') {
+    const reason = translate(
+      'hosts.relayedSsh.unreachable',
+      '{{machine}} can’t reach {{host}} right now. Connect it in SSH settings on {{machine}}, then try again.',
+      { machine, host: view.label }
+    )
+    return withheld(reason, 'reconnectServer')
+  }
   if (view && view.relay !== 'ready') {
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostUnreachable',
@@ -109,12 +117,17 @@ export function relayedWslHostPlatformFact(
   status: RuntimeStatus | null,
   statuses: RuntimeStatuses
 ): ExecutionHostPlatformFact | null {
-  if (!parseRelayedWslHostEnvironmentId(environmentId)) {
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  if (!target) {
     return null
   }
-  // Why: before its relayed status arrives, its id alone says it is a Linux distro.
+  const unavailable = relayedWslHostUnavailable(environmentId, statuses)
+  if (!unavailable && !status && target.kind === 'ssh') {
+    return null
+  }
+  // Why: before its relayed status arrives, a WSL host's id alone says it is a Linux distro.
   return (
-    relayedWslHostUnavailable(environmentId, statuses) ?? {
+    unavailable ?? {
       kind: 'known',
       platform: status?.hostPlatform ?? 'linux',
       hostKind: 'runtime'

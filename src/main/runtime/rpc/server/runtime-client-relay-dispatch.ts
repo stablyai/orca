@@ -49,7 +49,7 @@ export async function relayRuntimeClientCall(
       device,
       callerScope: call.callerScope,
       encrypted: socket !== undefined,
-      isOwnWslHost: relay
+      relaysClientsTo: relay
         ? (environmentId) => relay.runtimeHosts.owns(environmentId, socket?.connectionId)
         : null,
       methodPolicy: deps.methodPolicy

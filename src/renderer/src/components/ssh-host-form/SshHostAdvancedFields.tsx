@@ -241,6 +241,27 @@ export function SshHostAdvancedFields({
               )}
             />
           </div>
+          <div className="flex items-start justify-between gap-4 py-1 text-xs">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <Label className="text-xs font-medium">
+                {t('ssh.hostForm.shareWithPairedDevices', 'Share with paired devices')}
+              </Label>
+              <p className="text-muted-foreground">
+                {t(
+                  'ssh.hostForm.shareWithPairedDevicesHelp',
+                  'Lets desktops and browsers paired to this Orca open this host’s projects and terminals, with your access to it.'
+                )}
+              </p>
+            </div>
+            <Switch
+              checked={form.relayToPairedClients}
+              disabled={disabled}
+              onCheckedChange={() =>
+                onFormChange((f) => ({ ...f, relayToPairedClients: !f.relayToPairedClients }))
+              }
+              aria-label={t('ssh.hostForm.shareWithPairedDevices', 'Share with paired devices')}
+            />
+          </div>
         </div>
       </CollapsibleContent>
     </Collapsible>

@@ -37208,6 +37208,9 @@
       "wake": "Wake",
       "wakeFailed": "Couldn’t wake {{distro}} on {{machine}}. Check it in Orca on {{machine}}.",
       "stopped": "Stopped. Start it in Orca on {{machine}}"
+    },
+    "relayedSsh": {
+      "unreachable": "{{machine}} can’t reach {{host}} right now. Connect it in SSH settings on {{machine}}, then try again."
     }
   },
   "shell": {
@@ -37290,6 +37293,9 @@
   "web": {
     "runtime": {
       "pairServerFirst": "Pair this web client with an Orca server first."
+    },
+    "relayedHosts": {
+      "serverNotReady": "Your Orca server isn’t ready to reach this host. Reconnect to the server, then try again."
     }
   },
   "pullRequestTab": {
@@ -37854,5 +37860,25 @@
     "loadingChecks": "Loading checks",
     "noChecksYet": "No checks yet",
     "openOnProvider": "Open on {{provider}}"
+  },
+  "ssh": {
+    "serverProject": {
+      "shareFailed": "Couldn’t share this SSH host.",
+      "notShared": "Share this host to open its projects here. Every desktop and browser paired to this Orca can then use it, with your access to it.",
+      "sharing": "Sharing…",
+      "share": "Share host",
+      "shareHostFirst": "This SSH host isn’t shared with paired devices. Share it and connect it, then try again."
+    },
+    "hostForm": {
+      "shareWithPairedDevices": "Share with paired devices",
+      "shareWithPairedDevicesHelp": "Lets desktops and browsers paired to this Orca open this host’s projects and terminals, with your access to it."
+    }
+  },
+  "projects": {
+    "add": {
+      "serverSshHost": {
+        "description": "Git repository or folder on a host this server connects to"
+      }
+    }
   }
 }

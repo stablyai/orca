@@ -77,6 +77,7 @@ export function describeRelayHostListing(
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
         ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
+        ...(identity.sharedSshTargetId ? { ssh: { targetId: identity.sharedSshTargetId } } : {}),
         ...(identity.wslDistro
           ? { wsl: relayedWslHostOf(identity.wslDistro, answer, identity.idleOnDesktop) }
           : {})
@@ -118,6 +119,7 @@ export function toMobileRelayHost({
   rowChanges,
   managedOverSsh,
   vmState,
+  ssh,
   wsl
 }: DescribedRelayHost): MobileRelayHost {
   return {
@@ -133,6 +135,7 @@ export function toMobileRelayHost({
     sleepAwareEmptyChats: true,
     ...(managedOverSsh ? { managedOverSsh } : {}),
     ...(vmState ? { vmState } : {}),
+    ...(ssh ? { ssh } : {}),
     ...(wsl ? { wsl } : {})
   }
 }

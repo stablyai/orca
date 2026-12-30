@@ -64,6 +64,35 @@ export function addRuntimeSshTarget(
   return callSshTargetManagement(environmentId, 'ssh.addTarget', { target })
 }
 
+/** Shares one of the server's SSH hosts with every desktop and browser paired to it. */
+export async function shareRuntimeSshTarget(
+  environmentId: string,
+  targetId: string
+): Promise<void> {
+  const saved = (await listRuntimeEditableSshTargets(environmentId)).find(
+    (target) => target.id === targetId
+  )
+  if (!saved) {
+    throw new Error('This host was already removed.')
+  }
+  // An update replaces every editable field, so the saved ones go back with it; the host refuses
+  // any other field.
+  const {
+    id: _id,
+    generation: _generation,
+    connected: _connected,
+    connectionStatus: _connectionStatus,
+    remotePlatform: _remotePlatform,
+    managedServer: _managedServer,
+    source: _source,
+    ...editable
+  } = saved
+  await callSshTargetManagement(environmentId, 'ssh.updateTarget', {
+    targetId,
+    target: { ...editable, relayToPairedClients: true }
+  })
+}
+
 export type RuntimeSshDirectoryListing = RpcResultByMethod['ssh.browseDir']
 
 export function browseRuntimeSshDirectory(

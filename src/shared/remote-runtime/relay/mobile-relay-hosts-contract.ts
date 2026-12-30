@@ -36,7 +36,9 @@ export type MobileRelayHost = {
   managedOverSsh?: true
   /** Recipe VM lifecycle when the server is not answering; older phones fall back to `health`. */
   vmState?: ExecutionHostVmState
-  /** This desktop's own WSL host, by its distro: the only kind a paired desktop/web client reaches. */
+  /** An SSH host this computer shares with paired desktop/web clients, by its SSH target here. */
+  ssh?: { targetId: string }
+  /** This desktop's own WSL host, by its distro. Paired desktop/web clients reach it too. */
   wsl?: {
     distro: string
     /** Its Orca predates relayed desktop/web clients: they can't open it until it updates. */

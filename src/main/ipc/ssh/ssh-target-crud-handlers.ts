@@ -30,6 +30,7 @@ import {
   isManagedOrcadSshTarget,
   isRuntimeOwnedSshTarget
 } from '../../ssh/targets/ssh-target-runtime-ownership'
+import { notifySshClientSharingChanged } from '../../ssh/targets/ssh-client-sharing'
 import { connectionManager } from '../../ssh/application/ssh-application-context'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 import {
@@ -172,6 +173,9 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
     id,
     omitRendererSshTargetGeneration(updates)
   )
+  if (before?.relayToPairedClients !== updated?.relayToPairedClients) {
+    notifySshClientSharingChanged()
+  }
   // Revoke desktop-browser control immediately when permission is disabled.
   requestDesktopBrowserBridgeReconcile()
   if (isRemoteCliControlAllowed(updated)) {
