@@ -307,9 +307,7 @@ it('never leaves the destination on wider permissions than the retry chose', asy
   const { faults, move, sourceRows, destinationRows } = moveHarness()
   await move({
     ...firstInput,
-    launchSetupPatch: {
-      copy: { surface: 'terminal', launchPreferences: { permissionMode: 'full-access' } }
-    }
+    launchSetupPatch: fullAccess.launchSetupPatch
   })
   expect(destinationRows()[0]?.launchSetup).toEqual({
     surface: 'terminal',
@@ -373,7 +371,6 @@ it('finds the first copy again after both hosts change their pairing revision', 
     await moveAtRevision(2, { ...firstInput, prompt: 'Summarize merged pull requests.' })
   ).toMatchObject({ saved: { ok: true }, originalRemoved: true })
   expect(sourceRows()).toEqual([])
-  expect(destinationRows()).toHaveLength(1)
   expect(destinationRows()).toMatchObject([
     { id: copyId, prompt: 'Summarize merged pull requests.' }
   ])
@@ -401,25 +398,21 @@ async function sessionHarness() {
   return harness
 }
 
-function expectMoved(
-  {
-    sourceRows,
-    destinationRows
-  }: Pick<ReturnType<typeof moveHarness>, 'sourceRows' | 'destinationRows'>,
-  copy: object
-) {
+type MoveHarness = ReturnType<typeof moveHarness>
+
+function expectMoved({ sourceRows, destinationRows }: MoveHarness, copy: object) {
   expect(sourceRows()).toEqual([])
   expect(destinationRows()).toMatchObject([copy])
 }
 
-function expectMovedWithEdits({
-  sourceRows,
-  destinationRows
-}: Pick<ReturnType<typeof moveHarness>, 'sourceRows' | 'destinationRows'>) {
-  expect(sourceRows()).toEqual([])
-  expect(destinationRows()).toHaveLength(1)
-  expect(destinationRows()[0]?.prompt).toBe('Summarize merged pull requests.')
-  expect(destinationRows()[0]?.launchSetup?.launchPreferences?.permissionMode).toBe('ask')
+const askOnly = { launchSetup: { launchPreferences: { permissionMode: 'ask' } } }
+
+function expectMovedWithEdits(harness: MoveHarness) {
+  expectMoved(harness, { prompt: 'Summarize merged pull requests.', ...askOnly })
+}
+
+function endFaults({ faults }: MoveHarness) {
+  faults.rejectDelete = faults.loseCreateReply = faults.loseUpdateReply = false
 }
 
 it('keeps the first try’s prompt and narrower permissions when a later form edits nothing', async () => {
@@ -449,8 +442,12 @@ it('edits launch arguments without restoring the source’s wider permissions', 
   expect(harness.destinationRows()[0]?.launchSetup?.agentArgs).toBe('--verbose')
 })
 
-it('returns to the confirmed copy after a later form’s update reply was lost', async () => {
+it.each([
+  ['the confirmed copy', {}, 'Summarize merged pull requests.'],
+  ['an edit made on the copy', { prompt: 'EDITED ON COPY' }, 'EDITED ON COPY']
+])('returns to %s after a later form’s update reply was lost', async (_to, onCopy, prompt) => {
   const harness = await sessionHarness()
+  harness.updateCopy(onCopy)
   harness.faults.rejectDelete = false
   harness.faults.loseUpdateReply = true
   await harness.saveSession((draft) => ({ ...draft, prompt: 'Delete stale branches.' }))
@@ -458,7 +455,7 @@ it('returns to the confirmed copy after a later form’s update reply was lost',
   expect(harness.sourceRows()).toHaveLength(1)
   harness.faults.loseUpdateReply = false
   await harness.saveSession(unedited)
-  expectMovedWithEdits(harness)
+  expectMoved(harness, { prompt, ...askOnly })
 })
 
 it('undoes a later form’s lost edit back to the confirmed copy', async () => {
@@ -521,19 +518,6 @@ it('reapplies a repeated edit over what the copy was changed to', async () => {
   expectMovedWithEdits(harness)
 })
 
-it('returns to an edit made on the copy after a later form’s update reply was lost', async () => {
-  const harness = await sessionHarness()
-  harness.updateCopy({ prompt: 'EDITED ON COPY' })
-  harness.faults.rejectDelete = false
-  harness.faults.loseUpdateReply = true
-  await harness.saveSession((draft) => ({ ...draft, prompt: 'Delete stale branches.' }))
-  expect(harness.destinationRows()).toMatchObject([{ prompt: 'Delete stale branches.' }])
-  expect(harness.sourceRows()).toHaveLength(1)
-  harness.faults.loseUpdateReply = false
-  await harness.saveSession(unedited)
-  expectMoved(harness, { prompt: 'EDITED ON COPY' })
-})
-
 it('takes what changed on either host between two forms', async () => {
   const harness = await sessionHarness()
   harness.updateSource({
@@ -583,8 +567,7 @@ it.each([
     expect(harness.sourceRows()).toHaveLength(1)
     harness.updateCopy(onCopy)
     harness.updateSource({ enabled: false, name: 'Weekly report' })
-    harness.faults.loseCreateReply = false
-    harness.faults.rejectDelete = false
+    endFaults(harness)
     await harness.saveSession(unedited)
     expectMoved(harness, {
       prompt,
@@ -605,8 +588,7 @@ it('keeps a later form’s narrower permissions when the first create never land
   harness.faults.loseCreateReply = true
   await harness.saveSession(editPromptAndPermissions)
   expect(harness.sourceRows()).toHaveLength(1)
-  harness.faults.loseCreateReply = false
-  harness.faults.rejectDelete = false
+  endFaults(harness)
   await harness.saveSession(unedited)
   expectMovedWithEdits(harness)
 })
@@ -622,10 +604,7 @@ it('saves what a later form shows when the copy was deleted to undo the move', a
   harness.deleteCopy()
   harness.faults.rejectDelete = false
   await harness.saveSession(unedited)
-  expectMoved(harness, {
-    prompt: 'Summarize open issues.',
-    launchSetup: { launchPreferences: { permissionMode: 'ask' } }
-  })
+  expectMoved(harness, { prompt: 'Summarize open issues.', ...askOnly })
 })
 
 it('saves what a form shows when the copy was deleted between two tries', async () => {
@@ -651,8 +630,7 @@ it('keeps a second try’s narrower permissions when only its create landed', as
     return editPromptAndPermissions(draft)
   })
   expect(harness.sourceRows()).toHaveLength(1)
-  harness.faults.loseCreateReply = false
-  harness.faults.rejectDelete = false
+  endFaults(harness)
   await harness.saveSession(unedited)
   expectMovedWithEdits(harness)
 })
@@ -763,8 +741,7 @@ it.each(['never landed', 'landed without a reply'])(
     harness.updateCopy(askOnCopy)
     harness.faults.loseUpdateReply = false
     await harness.saveSession(unedited)
-    expect(harness.sourceRows()).toEqual([])
-    expect(harness.destinationRows()[0]?.launchSetup?.launchPreferences?.permissionMode).toBe('ask')
+    expectMoved(harness, askOnly)
   }
 )
 
@@ -830,8 +807,7 @@ it.each(['lost its reply', 'was confirmed'])(
         return opus(draft)
       },
       (draft) => {
-        harness.faults.loseUpdateReply = false
-        harness.faults.rejectDelete = false
+        endFaults(harness)
         return opus(draft)
       }
     )
@@ -842,3 +818,35 @@ it.each(['lost its reply', 'was confirmed'])(
     })
   }
 )
+
+it('keeps permissions narrowed on the copy when a new form follows a lost retry', async () => {
+  const harness = moveHarness()
+  harness.updateSource(fullAccess)
+  await harness.saveSession(unedited, (draft) => {
+    harness.updateCopy(askOnCopy)
+    harness.faults.loseUpdateReply = true
+    return opus(draft)
+  })
+  endFaults(harness)
+  await harness.saveSession(unedited)
+  expectMoved(harness, askOnly)
+})
+
+it('keeps permissions put back on the copy after a failed try', async () => {
+  const harness = moveHarness()
+  harness.updateSource(askOnCopy)
+  await harness.saveSession(
+    unedited,
+    (draft) => {
+      harness.updateCopy(fullAccess)
+      harness.faults.rejectDelete = false
+      rejectNextCreate()
+      return opus(draft)
+    },
+    (draft) => {
+      harness.updateCopy(askOnCopy)
+      return draft
+    }
+  )
+  expectMoved(harness, askOnly)
+})

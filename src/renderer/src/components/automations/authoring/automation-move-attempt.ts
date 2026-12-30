@@ -14,24 +14,21 @@ import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/stru
 
 export type AutomationMoveInput = Omit<AutomationCreateInput, 'creationKey'>
 
-/** The source at the last confirmed try, and its copy as last seen. */
+/** A source and its copy, less this move's own writes that a later try may still undo. */
 export type AutomationMoveSnapshot = { source: Automation; copy: Automation }
 
 export type AutomationMoveAttempt = {
   creationKey: string
-  /** The source that a copy whose create reply was lost came from. */
-  source: Automation
-  /** The first try's definition, compared against until a copy is confirmed. */
-  input: AutomationMoveInput
-  /** Fields that may differ there, including writes whose reply was lost. */
-  unconfirmed: Set<keyof AutomationMoveInput>
-  /** The last confirmed definition and every one sent since; any of them may be what the copy holds. */
+  /** The copy as last read or confirmed; null until one is known. */
+  seen: Automation | null
+  /** Every definition sent since, any of which may have landed without a reply. */
   sent: AutomationMoveInput[]
-  confirmed: AutomationMoveSnapshot | null
   /** Identifies the form session of the last try. */
   draftAtOpen: AutomationDraft | null
-  /** What that session's edits apply to; null when it started from the source alone. */
-  resumedFrom: AutomationMoveSnapshot | null
+  /** What that session's edits apply to. */
+  openedFrom: AutomationMoveSnapshot
+  /** What the next session's edits will apply to; null until a copy is known. */
+  confirmed: AutomationMoveSnapshot | null
 }
 
 /** No pairing revision or row key: either can change between tries and would lose the attempt. */
@@ -63,10 +60,12 @@ const FIELD_GROUPS: readonly (readonly (keyof AutomationMoveInput)[])[] = [
   TIMEZONE_FIELDS
 ]
 
-function fieldGroups(
-  keys: readonly (keyof AutomationMoveInput)[]
+function definitionGroups(
+  definition: AutomationMoveInput
 ): readonly (readonly (keyof AutomationMoveInput)[])[] {
   const grouped = FIELD_GROUPS.flat()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: All keys come from the definition.
+  const keys = Object.keys(definition) as (keyof AutomationMoveInput)[]
   return [...FIELD_GROUPS, ...keys.filter((key) => !grouped.includes(key)).map((key) => [key])]
 }
 
@@ -87,75 +86,52 @@ function copyHolds(
   )
 }
 
-export function trackAutomationMoveRevision(
-  { input, unconfirmed, confirmed, sent }: AutomationMoveAttempt,
-  definition: AutomationMoveInput
-): void {
-  sent.push(definition)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: All keys come from the two definitions.
-  const keys = Object.keys({ ...input, ...definition }) as (keyof AutomationMoveInput)[]
-  // Pausing the original to stop double runs must not pause the copy.
-  const revisable = keys.filter((key) => key !== 'enabled')
-  for (const group of fieldGroups(revisable)) {
-    const held = confirmed
-      ? copyHolds(confirmed.copy, definition, group)
-      : group.every((key) => structuralValuesEqualIgnoringUndefined(input[key], definition[key]))
-    if (!held) {
-      group.forEach((key) => unconfirmed.add(key))
-    }
+/** False when these fields were changed on the copy itself since it was last seen. */
+export function copyHoldsOwnFields(
+  { seen, sent }: AutomationMoveAttempt,
+  copy: Automation,
+  fields: readonly (keyof Automation)[]
+): boolean {
+  if (seen && fields.every((key) => structuralValuesEqualIgnoringUndefined(copy[key], seen[key]))) {
+    return true
   }
-}
-
-/** False when someone else changed these fields on the copy since. */
-export function copyHoldsSentRevision(
-  { unconfirmed, sent }: AutomationMoveAttempt,
-  copy: Automation,
-  fields: readonly string[]
-): boolean {
-  const keys = [...unconfirmed].filter((key) => fields.includes(key))
-  return keys.length > 0 && sent.some((definition) => copyHolds(copy, definition, keys))
-}
-
-/** Like copyHoldsSentRevision, for a form whose own tries may have written any field. */
-export function copyHoldsSentDefinition(
-  { sent }: AutomationMoveAttempt,
-  copy: Automation,
-  fields: readonly string[]
-): boolean {
+  const names: readonly string[] = fields
   return sent.some((definition) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: All keys come from the definition.
-    const groups = fieldGroups(Object.keys(definition) as (keyof AutomationMoveInput)[])
-    const keys = groups.flat().filter((key) => fields.includes(key))
+    const sentKeys = definitionGroups(definition).flat()
+    const keys = sentKeys.filter((key) => names.includes(key))
     return copyHolds(copy, definition, keys)
   })
 }
 
-/** Drops fields the replayed create shows the copy already holds. */
-export function settleAutomationMoveRevision(
-  { unconfirmed }: AutomationMoveAttempt,
+/** What to write to the copy a replayed create returned: only what this try changes. */
+export function revisedAutomationMoveFields(
+  { seen }: AutomationMoveAttempt,
   definition: AutomationMoveInput,
   copy: Automation
-): void {
-  for (const group of fieldGroups([...unconfirmed])) {
-    if (copyHolds(copy, definition, group)) {
-      group.forEach((key) => unconfirmed.delete(key))
-    }
-  }
+): Set<keyof AutomationMoveInput> {
+  const revised = definitionGroups(definition).filter(
+    (group) =>
+      // Pausing the original to stop double runs must not pause the copy.
+      !group.includes('enabled') &&
+      !copyHolds(copy, definition, group) &&
+      !(seen && copyHolds(seen, definition, group))
+  )
+  return new Set(revised.flat())
 }
 
-/** The update that makes `copy` equal `definition`; updates ignore undefined, so clears are explicit. */
+/** The update that makes these fields of `copy` equal `definition`; updates ignore undefined, so clears are explicit. */
 export function automationMoveRevision(
-  { unconfirmed }: AutomationMoveAttempt,
+  fields: ReadonlySet<keyof AutomationMoveInput>,
   definition: AutomationMoveInput,
   copy: Automation
 ): AutomationUpdateInput {
   const updates: AutomationUpdateInput = Object.fromEntries(
-    [...unconfirmed].map((key) => [key, definition[key]])
+    [...fields].map((key) => [key, definition[key]])
   )
-  if (unconfirmed.has('setupDecision')) {
+  if (fields.has('setupDecision')) {
     updates.setupDecision = definition.setupDecision ?? (copy.setupDecision ? 'skip' : undefined)
   }
-  if (unconfirmed.has('launchSetupPatch')) {
+  if (fields.has('launchSetupPatch')) {
     const setup = automationCanonicalLaunchSetup(applyAutomationLaunchSetupPatch(definition))
     delete updates.extraAgentArgs
     // Older hosts refuse `copy`, and without modern settings the legacy patch replaces everything.

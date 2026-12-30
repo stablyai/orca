@@ -36,8 +36,7 @@ import {
 import {
   automationMoveKey,
   automationMoveRevision,
-  settleAutomationMoveRevision,
-  trackAutomationMoveRevision,
+  revisedAutomationMoveFields,
   type AutomationMoveAttempt,
   type AutomationMoveInput
 } from './automation-move-attempt'
@@ -208,19 +207,18 @@ export async function moveAutomationToDestination(
     rrule: canonicalAutomationSchedule(withoutIgnoredRruleParts(input.rrule))
   }
   const attempts = context.moveAttemptsRef.current
-  const attempt: AutomationMoveAttempt = attempts.get(operationKey) ?? {
+  const previous = attempts.get(operationKey)
+  const attempt: AutomationMoveAttempt = previous ?? {
     creationKey: createBrowserUuid(),
-    source,
-    input: definition,
-    unconfirmed: new Set(),
+    seen: null,
     sent: [],
-    confirmed: null,
     draftAtOpen: context.draftAtOpen,
-    resumedFrom: null
+    openedFrom: { source, copy: source },
+    confirmed: null
   }
   attempts.set(operationKey, attempt)
   // Before the create, whose own reply may be lost after it stored this revision.
-  trackAutomationMoveRevision(attempt, definition)
+  attempt.sent.push(definition)
   let saved = toDispatchResult(
     await createAutomationAtDestination(
       target.authority,
@@ -234,22 +232,22 @@ export async function moveAutomationToDestination(
   context.invalidateWrittenHost(target.entry.stableRef, 'definition')
 
   // A replayed create returns the previous copy, so bring it up to date before deleting the source.
-  settleAutomationMoveRevision(attempt, definition, saved.value)
-  if (attempt.unconfirmed.size > 0) {
+  const revised = previous && revisedAutomationMoveFields(attempt, definition, saved.value)
+  if (revised?.size) {
     saved = toDispatchResult(
       await updateAutomationAtDestination(
         owner,
         saved.value.id,
-        automationMoveRevision(attempt, definition, saved.value),
-        attempt.unconfirmed.has('projectId') ? target.destination : undefined
+        automationMoveRevision(revised, definition, saved.value),
+        revised.has('projectId') ? target.destination : undefined
       )
     )
     if (!saved.ok) {
       return { saved, originalRemoved: false }
     }
-    attempt.unconfirmed.clear()
     context.invalidateWrittenHost(target.entry.stableRef, 'definition')
   }
+  attempt.seen = saved.value
   attempt.sent = [definition]
   attempt.confirmed = { source, copy: saved.value }
 
