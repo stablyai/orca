@@ -38012,7 +38012,7 @@
     "workspacePortHostMismatch": "Este puerto se encontró en un host distinto al que ejecuta el espacio de trabajo. Vuelve a analizar primero.",
     "workspacePortSshStopUnsupported": "Todavía no se admite detener procesos en un host SSH.",
     "workspacePortNotOnServer": "Este espacio de trabajo no se ejecuta en este servidor.",
-    "gitLabJobTraceHeadOmitted": "[Salida de registro anterior omitida: el registro de este trabajo es demasiado grande para cargarse por completo.]"
+    "gitLabJobTraceHeadOmitted": "[Salida de registro anterior omitida: el registro de este job es demasiado grande para cargarse por completo.]"
   },
   "ports": {
     "relayedForwards": {

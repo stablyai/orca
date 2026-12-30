@@ -38025,7 +38025,7 @@
     "workspacePortHostMismatch": "Esta porta foi encontrada em um host diferente daquele em que o espaço de trabalho é executado. Escaneie novamente primeiro.",
     "workspacePortSshStopUnsupported": "Ainda não há suporte para parar processos em um host SSH.",
     "workspacePortNotOnServer": "Este espaço de trabalho não é executado neste servidor.",
-    "gitLabJobTraceHeadOmitted": "[Saída de log anterior omitida: o log desta tarefa é grande demais para ser carregado por completo.]"
+    "gitLabJobTraceHeadOmitted": "[Saída de log anterior omitida: o log deste job é grande demais para ser carregado por completo.]"
   },
   "ports": {
     "relayedForwards": {
