@@ -1,12 +1,9 @@
 import {
   isWindowsAbsolutePathLike,
   rebasePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
-import {
-  windowsDrivePathToLinux,
-  wslUncPathToLinux
-} from '../../../../../../shared/file-access/wsl-paths'
-import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
+} from '#shared/file-access/cross-platform-path'
+import { windowsDrivePathToLinux, wslUncPathToLinux } from '#shared/file-access/wsl-paths'
+import { toWindowsHostDrivePath } from '#shared/file-links/file-uri-path'
 
 /** Where a chat ran on this computer before its project moved to the distro's host. */
 export type WslMovedChatFolder = {

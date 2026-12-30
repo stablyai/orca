@@ -1,8 +1,8 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { taskSourceRelayedWslHost } from '#shared/work-items/task-source-relayed-wsl-host'
 
 function getSourceEnvironmentId(source: TaskSourceContext | null): string | null {
   const host = parseExecutionHostId(source?.hostId)

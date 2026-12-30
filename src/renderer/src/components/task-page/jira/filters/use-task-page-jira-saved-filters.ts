@@ -1,5 +1,5 @@
 import type { TaskPageGroups } from '../../task-page-groups'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -10,7 +10,7 @@ import type {
   JiraSavedFilterMutation,
   JiraSavedFilter,
   JiraSavedFilterState
-} from '../../../../../../shared/jira/jira-saved-filters'
+} from '#shared/jira/jira-saved-filters'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'

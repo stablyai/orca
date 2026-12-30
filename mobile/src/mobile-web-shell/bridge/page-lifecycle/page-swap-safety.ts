@@ -27,7 +27,7 @@ function unsentText(field: EditableField): string {
   return (text ?? '').trim()
 }
 
-export type PageSwapSafety = {
+type PageSwapSafety = {
   // Answers one round. When a reload waits on it, the first input or opened sheet after a safe answer calls retract
   // once, so a slow page elsewhere cannot complete the round on this page's stale yes.
   answer(requestInFlight: boolean, retract: (() => void) | null): boolean
@@ -52,7 +52,7 @@ function opensModal(records: readonly MutationRecord[]): boolean {
 // action, and no request sent before the app left (an upload, a save) still unanswered.
 // A draft is text the user typed: a page's own prefilled values (settings, an edit form) are not drafts, and React
 // keeps a controlled field's defaultValue equal to its value, so comparing the two would hide every composer.
-export function createPageSwapSafety(doc: Document): PageSwapSafety {
+function createPageSwapSafety(doc: Document): PageSwapSafety {
   // A detached search field can otherwise keep its entire sheet alive until the next resume.
   const refs = new WeakMap<EditableField, TrackedField>()
   const typed = new Map<TrackedField, string>()
@@ -136,7 +136,7 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
   }
 }
 
-export type BridgeAppPresence = {
+type BridgeAppPresence = {
   acceptAppInactive: () => void
   acceptAppResumed: (round: number, reloading: boolean) => void
   navigated: () => void

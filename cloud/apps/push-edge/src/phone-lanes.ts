@@ -3,11 +3,11 @@ import type { QueuedAlert, Receipt, ShardChange, ShardState } from './shard-stat
 
 // A lane this quiet has died with the request it ran in. Longer than two provider timeouts plus a
 // token refresh, so a slow send is not repeated.
-export const LANE_STALLED_MS = 45_000
-export const LATE_MS = 10_000
+const LANE_STALLED_MS = 45_000
+const LATE_MS = 10_000
 
 export type SendResult = (PushProviderOutcome | { status: 'covered' }) & { receipt?: Receipt }
-export type LaneCounter =
+type LaneCounter =
   | 'sent'
   | 'covered'
   | 'dead'

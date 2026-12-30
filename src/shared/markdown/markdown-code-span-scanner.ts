@@ -38,7 +38,7 @@ const LEAF_BLOCK_START = new RegExp(
 )
 
 // marked ends table body rows only at these blocks, so later ordinals and setext-like lines stay rows.
-export const PARAGRAPH_OR_TABLE_BREAK = new RegExp(
+const PARAGRAPH_OR_TABLE_BREAK = new RegExp(
   `^ {0,3}(?:${HEADING_OR_BREAK}|(?:[*+-]|1[.)])[ \\t]|${HTML_BLOCK_START})`,
   'i'
 )
@@ -52,7 +52,7 @@ export function interruptsParagraph(content: string): boolean {
   )
 }
 
-export function opensHtmlBlock(line: string): boolean {
+function opensHtmlBlock(line: string): boolean {
   return line.trimStart().startsWith('<') && PARAGRAPH_OR_TABLE_BREAK.test(line)
 }
 

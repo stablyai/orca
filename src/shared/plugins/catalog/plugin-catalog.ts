@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { pluginCatalogReleaseSchema, type PluginCatalogRelease } from './plugin-catalog-release'
@@ -9,7 +10,9 @@ import {
   marketplaceEntryFields,
   marketplaceHeaderFields,
   PLUGIN_MARKETPLACE_CATEGORY_LIMIT,
-  PLUGIN_MARKETPLACE_ENTRY_LIMIT
+  PLUGIN_MARKETPLACE_ENTRY_LIMIT,
+  shouldYieldCatalogSlice,
+  type AsyncCatalogParseOptions
 } from './plugin-marketplace'
 import {
   pluginFieldDoc,
@@ -126,36 +129,77 @@ export const pluginCatalogDocumentSchema = lazyZodSchema(() =>
   })
 )
 
+const pluginCatalogHeaderSchema = lazyZodSchema(() =>
+  pluginCatalogDocumentSchema.omit({ $schema: true }).extend({ plugins: z.array(z.unknown()) })
+)
+
+type PluginCatalogEntry = Omit<z.output<typeof pluginCatalogEntrySchema>, 'ownerId'>
+
 function rawPluginId(entry: unknown): string | undefined {
   const id = typeof entry === 'object' && entry !== null && 'id' in entry ? entry.id : undefined
   return typeof id === 'string' ? id : undefined
 }
 
+function parseTolerantCatalogEntry(
+  raw: unknown,
+  seen: Set<string>
+): PluginCatalogEntry | undefined {
+  const id = rawPluginId(raw)
+  if (id === undefined || seen.has(id) || seen.size >= PLUGIN_MARKETPLACE_ENTRY_LIMIT) {
+    return undefined
+  }
+  const parsed = pluginCatalogEntrySchema.safeParse(raw)
+  if (!parsed.success) {
+    return undefined
+  }
+  seen.add(id)
+  // Why dropped: listings are cached in a strict shape that older Orca reads back after a downgrade.
+  const { ownerId: _ownerId, ...entry } = parsed.data
+  return entry
+}
+
 /** Runtime parse of the same document: entries parse one by one, so one bad or newer entry
  *  never hides the rest; duplicates keep the first; the list is trimmed to the limit. */
 export const pluginCatalogSchema = lazyZodSchema(() =>
-  pluginCatalogDocumentSchema
-    .omit({ $schema: true })
-    .extend({ plugins: z.array(z.unknown()) })
-    .transform((catalog) => {
-      const seen = new Set<string>()
-      const plugins = catalog.plugins.flatMap((raw) => {
-        const id = rawPluginId(raw)
-        if (id === undefined || seen.has(id) || seen.size >= PLUGIN_MARKETPLACE_ENTRY_LIMIT) {
-          return []
-        }
-        const parsed = pluginCatalogEntrySchema.safeParse(raw)
-        if (!parsed.success) {
-          return []
-        }
-        seen.add(id)
-        // Why dropped: listings are cached in a strict shape that older Orca reads back after a downgrade.
-        const { ownerId: _ownerId, ...entry } = parsed.data
-        return [entry]
-      })
-      return { ...catalog, plugins }
+  pluginCatalogHeaderSchema.transform((catalog) => {
+    const seen = new Set<string>()
+    const plugins = catalog.plugins.flatMap((raw) => {
+      const entry = parseTolerantCatalogEntry(raw, seen)
+      return entry ? [entry] : []
     })
+    return { ...catalog, plugins }
+  })
 )
+
+/** Cooperative async runtime parse of `orca-catalog.json`, yielding to the event loop across slices. */
+export async function parsePluginCatalogAsync(
+  raw: unknown,
+  options?: AsyncCatalogParseOptions
+): Promise<z.ZodSafeParseResult<z.output<typeof pluginCatalogSchema>>> {
+  const header = pluginCatalogHeaderSchema.safeParse(raw)
+  if (!header.success) {
+    return pluginCatalogSchema.safeParse(raw)
+  }
+  const seen = new Set<string>()
+  const plugins: PluginCatalogEntry[] = []
+  let sliceStart = performance.now()
+  for (let index = 0; index < header.data.plugins.length; index++) {
+    if (seen.size >= PLUGIN_MARKETPLACE_ENTRY_LIMIT) {
+      break
+    }
+    const entry = parseTolerantCatalogEntry(header.data.plugins[index], seen)
+    if (entry) {
+      plugins.push(entry)
+    }
+    if (
+      shouldYieldCatalogSlice(index, header.data.plugins.length, sliceStart, options?.sliceBudgetMs)
+    ) {
+      await yieldToEventLoop()
+      sliceStart = performance.now()
+    }
+  }
+  return { success: true, data: { ...header.data, plugins } }
+}
 
 /** Why before parsing: a newer format may change fields this build would misread, so refuse it
  *  with the fix instead of a list of schema errors. */

@@ -16,7 +16,7 @@ import {
 } from './relayed-provider-ack-cursor'
 import { RelayedProviderKeptLines, relayHandOffWaitMs } from './relayed-provider-kept-lines'
 import type { RelayedProviderContinuation } from './relayed-provider-continuation'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 export type { ProviderRelayAckFloor } from './relayed-provider-ack-cursor'
 

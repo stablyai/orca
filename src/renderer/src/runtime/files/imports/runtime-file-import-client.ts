@@ -1,6 +1,6 @@
 import { joinPath } from '@/lib/path'
-import type { ImportItemResult } from '../../../../../shared/file-import/filesystem-import-result'
-import { deconflictCopyName } from '../../../../../shared/file-import/import-copy-name'
+import type { ImportItemResult } from '#shared/file-import/filesystem-import-result'
+import { deconflictCopyName } from '#shared/file-import/import-copy-name'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
@@ -24,8 +24,8 @@ import {
 } from './runtime-file-upload-client'
 import { RuntimeFolderUploadBatch } from './runtime-folder-upload-batch'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function importExternalPathsToRuntime(
   context: RuntimeFileOperationArgs,
