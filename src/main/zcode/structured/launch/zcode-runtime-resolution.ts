@@ -1,4 +1,4 @@
-import { access, open, readFile } from 'node:fs/promises'
+import { open, readFile } from 'node:fs/promises'
 import { homedir, platform } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, resolve as resolvePath, win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -8,6 +8,11 @@ import {
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { asJsonRecord } from '../../app-server/zcode-json-record'
+import {
+  fileExists,
+  findBundledElectronExecutable,
+  findDesktopExecutableBundle
+} from '../../zcode-desktop-bundle'
 
 export type ZcodeRuntimeKind = 'desktop-bundle' | 'standalone-cli'
 
@@ -26,15 +31,6 @@ const WINDOWS_UNINSTALL_VALUE_PATTERN =
 const WINDOWS_ICON_INDEX_PATTERN = /\s*,\s*[+-]?\d+$/u
 const node22Cache = new Map<string, Promise<boolean>>()
 let windowsInstallDirCache: Promise<string[]> | null = null
-
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await access(filePath)
-    return true
-  } catch {
-    return false
-  }
-}
 
 function stripOuterQuotes(value: string): string {
   const trimmed = value.trim()
@@ -264,17 +260,6 @@ export async function readBundledZcodeAppVersion(runtimePath: string): Promise<s
   return null
 }
 
-async function findBundledElectronExecutable(bundlePath: string): Promise<string | null> {
-  const resourcesDir = dirname(dirname(bundlePath))
-  if (platform() === 'darwin') {
-    const macExe = join(dirname(resourcesDir), 'MacOS', 'ZCode')
-    return (await fileExists(macExe)) ? macExe : null
-  }
-  const appRoot = dirname(resourcesDir)
-  const exe = platform() === 'win32' ? join(appRoot, 'ZCode.exe') : join(appRoot, 'zcode')
-  return (await fileExists(exe)) ? exe : null
-}
-
 async function isNode22OrNewer(nodeBin: string): Promise<boolean> {
   const cached = node22Cache.get(nodeBin)
   if (cached) {
@@ -355,11 +340,9 @@ export async function resolveZcodeRuntime(
   env: Readonly<Record<string, string>>,
   commandSettings: StructuredAgentCommandSettings = {}
 ): Promise<ResolvedZcodeRuntime> {
-  if (commandSettings.agentCmdOverrides?.zcode?.trim()) {
-    return resolveZcodeCli(env, commandSettings)
-  }
-
-  const bundlePath = await findBundledZcodeRuntime()
+  const bundlePath = commandSettings.agentCmdOverrides?.zcode?.trim()
+    ? null
+    : await findBundledZcodeRuntime()
   if (bundlePath) {
     const appVersion = (await readBundledZcodeAppVersion(bundlePath)) ?? undefined
     const bytecodeLoader = join(dirname(bundlePath), 'zcode.bytecode.cjs')
@@ -396,5 +379,18 @@ export async function resolveZcodeRuntime(
     }
   }
 
-  return resolveZcodeCli(env, commandSettings)
+  const cli = await resolveZcodeCli(env, commandSettings)
+  const desktopBundle =
+    cli.prefixArgs.length === 0 ? await findDesktopExecutableBundle(cli.command) : null
+  if (!desktopBundle) {
+    return cli
+  }
+  return {
+    kind: 'desktop-bundle',
+    command: cli.command,
+    prefixArgs: [desktopBundle],
+    bundlePath: desktopBundle,
+    appVersion: (await readBundledZcodeAppVersion(desktopBundle)) ?? undefined,
+    extraEnv: { ELECTRON_RUN_AS_NODE: '1' }
+  }
 }
