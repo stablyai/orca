@@ -312,17 +312,24 @@ it.each([['\x1b]8;;https://exa'], [undefined]])(
   }
 )
 
-it('finishes an escape that an older host left out of the image it pushed', async () => {
-  const { session } = createRemotePane(async () => null)
-  let written = ''
-  session.writePtyOutputToXterm = (data) => {
-    written += data
+it.each([
+  ['\x1b[', '31mred'],
+  ['\x1b]7;file://h/a\x1b', '\\text']
+])(
+  'finishes the escape %j that an older host left out of the image it pushed',
+  async (start, rest) => {
+    const { session } = createRemotePane(async () => null)
+    let written = ''
+    session.writePtyOutputToXterm = (data) => {
+      written += data
+    }
+    const [output, snapshotSeq] = [`abc${start}${rest}`, 3 + start.length]
+    session.replayDataCallback('abc', { snapshotSeq })
+    await vi.advanceTimersByTimeAsync(100)
+    session.dataCallback(output, { seq: output.length, rawLength: output.length })
+    expect(written).toBe(start + rest)
   }
-  session.replayDataCallback('abc', { snapshotSeq: 5 })
-  await vi.advanceTimersByTimeAsync(100)
-  session.dataCallback('abc\x1b[31mred', { seq: 11, rawLength: 11 })
-  expect(written).toBe('\x1b[31mred')
-})
+)
 
 it.each([
   ['pushed', true],
@@ -376,9 +383,13 @@ it('repaints when an older host does not tell what its image ends in', async () 
   processor.processData(`1mred${CLIPBOARD}`, callbacks, {}, { seq: 27, rawLength: 17 })
   await vi.advanceTimersByTimeAsync(100)
   expect(writes).toEqual(['one', 'one two'])
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
   answer(0, { seq: 27 })
   await vi.advanceTimersByTimeAsync(100)
-  expect(writes.at(-1)).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}`)
+  expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}`)
 })
 
 it('does not run the escape of an image with a query that an older host sends behind it', async () => {
