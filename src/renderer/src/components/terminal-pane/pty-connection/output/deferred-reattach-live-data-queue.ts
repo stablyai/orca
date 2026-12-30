@@ -1,4 +1,8 @@
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
+import {
+  EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
+  scanTerminalReplyQuerySequences
+} from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { flattenRetainedSlice } from '../../../../../../shared/text/flatten-retained-slice'
 import {
   keptSuffixMeta,
@@ -8,6 +12,7 @@ import {
 export const MAX_DEFERRED_REATTACH_LIVE_CHARS = 512 * 1024
 export const MAX_DEFERRED_REATTACH_LIVE_CHUNKS = 1_024
 
+const MAX_EVICTED_QUERIES = 64
 const COMPACTION_MIN_HEAD = 64
 
 export type DeferredReattachLiveDataChunk = {
@@ -25,6 +30,9 @@ export class DeferredReattachLiveDataQueue {
   private head = 0
   private retainedChars = 0
   private streamGeneration: number | null = null
+  private evictedQueries: string[] = []
+  private evictedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+  private evictedChars = 0
 
   enqueue(chunk: DeferredReattachLiveDataChunk): void {
     if (this.streamGeneration !== null && this.streamGeneration !== chunk.streamGeneration) {
@@ -40,6 +48,9 @@ export class DeferredReattachLiveDataQueue {
           meta: keptSuffixMeta(chunk.meta, chunk.data.length, MAX_DEFERRED_REATTACH_LIVE_CHARS)
         }
       : chunk
+    if (oversized) {
+      this.noteEvicted(chunk.data.slice(0, -MAX_DEFERRED_REATTACH_LIVE_CHARS))
+    }
     this.chunks.push(queuedChunk)
     this.retainedChars += queuedChunk.data.length
 
@@ -54,6 +65,7 @@ export class DeferredReattachLiveDataQueue {
       this.head += 1
       if (removed) {
         this.retainedChars -= removed.data.length
+        this.noteEvicted(removed.data)
         removed.ackCredit?.()
       }
       dropped = true
@@ -76,6 +88,14 @@ export class DeferredReattachLiveDataQueue {
     }
   }
 
+  /** Queries in evicted output, whose programs still wait for an answer. */
+  takeEvictedQueries(): string[] {
+    const queries = this.evictedQueries
+    this.evictedQueries = []
+    this.evictedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+    return queries
+  }
+
   takeAll(): DeferredReattachLiveDataChunk[] {
     const retained: DeferredReattachLiveDataChunk[] = []
     for (let index = this.head; index < this.chunks.length; index += 1) {
@@ -89,6 +109,7 @@ export class DeferredReattachLiveDataQueue {
   }
 
   discard(): void {
+    this.takeEvictedQueries()
     for (const chunk of this.takeAll()) {
       chunk.ackCredit?.()
     }
@@ -96,6 +117,18 @@ export class DeferredReattachLiveDataQueue {
 
   private get retainedChunkCount(): number {
     return this.chunks.length - this.head
+  }
+
+  private noteEvicted(data: string): void {
+    const { queries, state } = scanTerminalReplyQuerySequences(
+      data,
+      this.evictedChars,
+      this.evictedQueryScan
+    )
+    this.evictedChars += data.length
+    this.evictedQueryScan = state
+    this.evictedQueries.push(...queries.map((query) => query.data))
+    this.evictedQueries.splice(0, this.evictedQueries.length - MAX_EVICTED_QUERIES)
   }
 
   private compact(): void {

@@ -19,7 +19,7 @@ export type HiddenOutputRestoreSnapshotSession = PaneSessionBase &
     | 'canUseMainBufferSnapshot'
     | 'hiddenOutputSnapshotScrollRestore'
     | 'cancelSnapshotScrollRestore'
-    | 'respondToDiscardedPixelSizeQueries'
+    | 'answerQueriesInDroppedWrites'
     | 'hasLiveAgentReattachStatusOrTitleSignal'
     | 'hiddenRendererStateDirty'
     | 'isRendererPtyResizeAuthoritative'

@@ -60,7 +60,7 @@ type WritePtyOutputToXtermSession = PaneSessionBase &
     | 'isLatencySensitiveForegroundOutput'
     | 'beforeTerminalOutputWrite'
     | 'markHiddenOutputRestoreAfterGap'
-    | 'respondToDiscardedPixelSizeQueries'
+    | 'answerQueriesInDroppedWrites'
     | 'isForegroundRestoreBackpressureContext'
     | 'noteHiddenOutputRestoreFloodBackpressure'
     | 'admitRecoveryBytes'
@@ -199,10 +199,7 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
           )
           return
         }
-        // xterm never parses the dropped chunks, so their pixel-size queries need the scan.
-        for (let index = startIndex; index < chunks.length; index++) {
-          session.respondToDiscardedPixelSizeQueries(chunks[index].data)
-        }
+        session.answerQueriesInDroppedWrites(chunks.slice(startIndex))
       },
       latencySensitive,
       forceForegroundRefresh:

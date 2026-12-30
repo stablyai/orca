@@ -144,10 +144,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
                 : {})
             })
           }
-          // The snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks.
-          for (const discarded of discardTerminalOutput(session.pane.terminal)) {
-            session.respondToDiscardedPixelSizeQueries(discarded.data)
-          }
+          session.answerQueriesInDroppedWrites(discardTerminalOutput(session.pane.terminal))
           if (
             hasSnapshotDimensions &&
             (session.pane.terminal.cols !== snapshot.cols ||

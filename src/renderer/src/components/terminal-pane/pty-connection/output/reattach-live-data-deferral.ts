@@ -11,7 +11,7 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 
 type ReattachLiveDataDeferralSession = PaneSessionBase &
-  Pick<ConnectPanePtySession, 'transportStreamGeneration' | 'dataCallback'>
+  Pick<ConnectPanePtySession, 'transportStreamGeneration' | 'dataCallback' | 'answerDroppedQuery'>
 
 /** Holds live output back while reattaches paint; the last one to finish delivers it after the replay. */
 export class ReattachLiveDataDeferral {
@@ -70,6 +70,11 @@ export class ReattachLiveDataDeferral {
       return
     }
     const currentFailed = owners.get(this.session.transportStreamGeneration)?.failed === true
+    if (!currentFailed) {
+      for (const query of queue?.takeEvictedQueries() ?? []) {
+        this.session.answerDroppedQuery(query)
+      }
+    }
     this.deliver(queue?.takeAll() ?? [], currentFailed)
   }
 

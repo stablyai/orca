@@ -9,15 +9,22 @@ import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
-import {
-  isPrimaryDeviceAttributesQuerySequence,
-  isTerminalPixelSizeQuerySequence
-} from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { isPrimaryDeviceAttributesQuerySequence } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
-import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
+import {
+  replyTerminalPixelSizeQuery,
+  sendTerminalOscColorQueryReplies,
+  terminalColorSchemeReply
+} from '../../emulation/terminal-capability-replies'
+import { replyDroppedXtermQuery } from '../../emulation/dropped-query-replies'
+import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
+
+const MAX_DROPPED_WRITE_QUERIES = 64
 
 export type HiddenOutputRestoreChunk = {
+  answerDroppedQuery: (query: string) => void
+  answerQueriesInDroppedWrites: (writes: readonly { data: string }[]) => void
   answerSnapshotCoveredQueries: (
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | null | undefined
@@ -47,6 +54,7 @@ type HiddenOutputRestoreChunkSession = PaneSessionBase &
     | 'hiddenRestoreQueue'
     | 'salvageRendererQueriesFromDiscardedRestoreData'
     | 'armHiddenOutputRestoreForegroundDeadline'
+    | 'shouldAnswerPaneOscColorQueries'
   >
 
 export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSession): void {
@@ -93,12 +101,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     )
     coveredQueryHighWater = coveredEndSeq
     coveredQueryScan = mapsToSeq ? scan.state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-    const answeredQueries = scan.queries.filter(
-      (query) =>
-        isTerminalPixelSizeQuerySequence(query.data) ||
-        isPrimaryDeviceAttributesQuerySequence(query.data)
-    )
-    if (answeredQueries.length > 0) {
+    if (scan.queries.length > 0) {
       const streamGeneration = session.transportStreamGeneration
       // Drain earlier reports without disturbing the snapshot's incomplete parser tail.
       flushTerminalOutput(session.pane.terminal)
@@ -110,18 +113,48 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
         ) {
           return
         }
-        for (const query of answeredQueries) {
-          if (
-            !replyTerminalPixelSizeQuery(
-              session.pane.terminal,
-              session.sendDesktopQueryReplyImmediate,
-              query.data
-            )
-          ) {
-            session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
-          }
+        for (const query of scan.queries) {
+          session.answerDroppedQuery(query.data)
         }
       })
+    }
+  }
+
+  // A program can wait forever for any of these, so a dropped query gets the answer it would get if drawn.
+  session.answerDroppedQuery = function (query: string): void {
+    const { terminal } = session.pane
+    const send = session.sendDesktopQueryReplyImmediate
+    if (isPrimaryDeviceAttributesQuerySequence(query)) {
+      session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
+    } else if (query === '\x1b[?996n') {
+      send(terminalColorSchemeReply(terminal))
+    } else if (query.startsWith('\x1b]')) {
+      if (session.shouldAnswerPaneOscColorQueries()) {
+        sendTerminalOscColorQueryReplies(query, terminal, send)
+      }
+    } else if (!replyTerminalPixelSizeQuery(terminal, send, query)) {
+      replyDroppedXtermQuery(
+        terminal,
+        query,
+        send,
+        isPaneReplaying(session.deps.replayingPanesRef, session.pane.id)
+      )
+    }
+  }
+
+  // xterm would have answered these when it parsed them; writes thrown away before that still owe the answers.
+  session.answerQueriesInDroppedWrites = function (writes: readonly { data: string }[]): void {
+    let state = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+    let start = 0
+    const queries: string[] = []
+    for (const { data } of writes) {
+      const scan = scanTerminalReplyQuerySequences(data, start, state)
+      start += data.length
+      state = scan.state
+      queries.push(...scan.queries.map((query) => query.data))
+    }
+    for (const query of queries.slice(-MAX_DROPPED_WRITE_QUERIES)) {
+      session.answerDroppedQuery(query)
     }
   }
 
