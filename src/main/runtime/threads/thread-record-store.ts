@@ -95,26 +95,18 @@ export class ThreadRecordStore {
     )
   }
 
-  /** Under the pane while the thread is open there, else where it was, or under its own key. */
+  /** Under the pane while the thread is open there, else under its own key. An end goes over what it ends. */
   saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze): void {
     const saved = this.savedSnooze(thread)
-    const key = thread.chat || isOpen ? thread.pane : (saved?.key ?? threadKey(thread))
+    const own = ('cleared' in snooze && saved?.key) || threadKey(thread)
+    const key = thread.chat || isOpen ? thread.pane : own
     this.keepOther(key, thread)
     writeThreadSnooze(this.host.requireStore(), key, snooze, saved?.row.revision)
   }
 
-  /** The session before this one in a pane keeps its own snooze. */
-  private keepOther(pane: string, thread: ThreadIdentity): void {
-    const { store } = this.host
-    const other = store ? threadSnoozes(store)?.[pane] : undefined
-    if (typeof other === 'object' && !('cleared' in other) && !isSnoozeOf(other, thread)) {
-      const { agent, provider } = other
-      this.moveSnooze(pane, threadKey({ ...thread, agent, provider }))
-    }
-  }
-
   /** Under the same revision, so the desktop that set it can still wake it. */
-  moveSnooze(from: string, to: string): void {
+  moveSnooze(from: string, to: string, thread: ThreadIdentity): void {
+    this.keepOther(to, thread)
     const store = this.host.requireStore()
     const rows = { ...threadSnoozes(store) }
     const snooze = rows[from]
@@ -125,6 +117,16 @@ export class ThreadRecordStore {
     delete rows[from]
     rows[to] = snooze
     store.updateUI?.({ threadNotificationSnoozes: rows })
+  }
+
+  /** The session before this one in a pane keeps its own snooze. */
+  private keepOther(key: string, thread: ThreadIdentity): void {
+    const store = this.host.requireStore()
+    const other = threadSnoozes(store)?.[key]
+    if (typeof other === 'object' && !('cleared' in other) && !isSnoozeOf(other, thread)) {
+      const { agent, provider } = other
+      writeThreadSnooze(store, threadKey({ ...thread, agent, provider }), other)
+    }
   }
 
   snoozeState(thread: ThreadIdentity, row: ThreadRow | undefined, now: number): ThreadSnoozeState {
