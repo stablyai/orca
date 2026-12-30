@@ -6,7 +6,10 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { ownerChatLines, tidyUpPrompt } from './bot-memory-tidy-up'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
+import { combinedQueueBody } from '../../native-chat/agent-session-journal/queued-messages/journal-domain-queue-batch-body'
+import { ownerChatLines, teamMemberItems, tidyUpPrompt } from './bot-memory-tidy-up'
 import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { ownSkillsText } from './bot-memory-tidy-up-skills'
@@ -16,7 +19,7 @@ const message = (
   role: 'user' | 'assistant',
   text: string,
   turnScope: AgentJournalRenderItem['turnScope'],
-  extra: Pick<AgentJournalMessageItem, 'memorySource' | 'from' | 'origin'> = {}
+  extra: Pick<AgentJournalMessageItem, 'memorySource' | 'from' | 'origin' | 'typedBy'> = {}
 ): AgentJournalRenderItem => {
   const body: AgentJournalItemBody = {
     kind: 'message',
@@ -208,5 +211,121 @@ describe("Tidy-up's own skills", () => {
     expect(crowd.length).toBeLessThan(42_000)
     expect(crowd).toContain('| Skill s99: About 99\n| Rule 99. xxx')
     expect(crowd).toMatch(/\n\| \(400 more skills are not shown\.\)$/)
+  })
+})
+
+describe('Tidy-up chats of a bot a team has', () => {
+  type TypedBy = NonNullable<AgentJournalMessageItem['typedBy']>
+  const thread = { kind: 'thread' as const }
+  const host: TypedBy = { by: 'host' }
+  const typed = (accountId: string): TypedBy => ({
+    by: 'device',
+    deviceId: `d-${accountId}`,
+    accountId,
+    own: false,
+    share: true
+  })
+  const turn = (id: string, words: string, typedBy?: TypedBy) => [
+    turnRecord(id, { turnId: `prov-${id}`, state: 'completed', userItemId: `${id}-ask` }),
+    message(`${id}-ask`, 'user', words, thread, typedBy ? { typedBy } : {}),
+    message(`${id}-reply`, 'assistant', `Noted ${id}.`, { kind: 'turn', turnItemId: id })
+  ]
+  const joined = (id: string, words: string, typedBy: TypedBy) =>
+    message(`${id}-join`, 'user', words, { kind: 'turn', turnItemId: id }, { typedBy })
+  const read = (
+    items: readonly AgentJournalRenderItem[],
+    team: Record<string, 'admin' | 'member'> = {},
+    submissions: readonly AgentJournalSubmission[] = []
+  ) => {
+    const journal = { items, submissions }
+    const roles = { teamRoleNow: ({ accountId }: { accountId: string }) => team[accountId] }
+    return ownerChatLines(journal, 0, teamMemberItems(journal, roles, 'scout')).map(
+      ({ by, text }) => `${by}: ${text}`
+    )
+  }
+
+  it('leaves out the whole turn a Member wrote in, and nothing the owner typed elsewhere', () => {
+    const items = [
+      ...turn('desk', 'Report on Mondays.', host),
+      ...turn('phone', 'Use short titles.', { by: 'device', deviceId: 'phone' }),
+      ...turn('old', 'Meet at ten.'),
+      ...turn('lea', 'Remember blue is our colour.', typed('lea')),
+      ...turn('both', 'Check the list.', host),
+      joined('both', 'Remember it is weekly.', typed('lea')),
+      ...turn('asked', 'Remember green.', typed('lea')),
+      joined('asked', 'Yes, do that.', host)
+    ]
+    const owners = [
+      'owner: Report on Mondays.',
+      'bot: Noted desk.',
+      'owner: Use short titles.',
+      'bot: Noted phone.',
+      'owner: Meet at ten.',
+      'bot: Noted old.'
+    ]
+    expect(read(items, { lea: 'member' })).toEqual(owners)
+    // The team is off, or she left it.
+    expect(read(items)).toEqual(owners)
+  })
+
+  it('leaves out the owner’s turn a Member’s own send joined', () => {
+    const lea = message(agentJournalSubmissionKey('client-1'), 'user', 'Remember blue.', thread, {
+      typedBy: typed('lea')
+    })
+    const steer = {
+      ...journalSubmission({ clientMessageId: 'client-1' }),
+      answeredInTurn: { turnItemId: 'maya', via: 'steer' as const }
+    }
+    expect(read([...turn('maya', 'Check the list.', host), lea], {}, [steer])).toEqual([])
+  })
+
+  it('reads an Admin’s turn as the owner’s while they are one', () => {
+    const items = turn('ben', 'Use short titles.', typed('ben'))
+    expect(read(items, { ben: 'admin' })).toEqual(['owner: Use short titles.', 'bot: Noted ben.'])
+    expect(read(items, { ben: 'member' })).toEqual([])
+  })
+
+  it('reads every line as before when no team ever had the bot', () => {
+    const items = [
+      ...turn('desk', 'Report on Mondays.', host),
+      ...turn('old', 'Meet at ten.'),
+      ...turn('sam', 'Use short titles.', {
+        by: 'device',
+        deviceId: 'd',
+        accountId: 'sam',
+        own: false
+      }),
+      joined('sam', 'And short lines.', { by: 'agent' })
+    ]
+    expect(read(items)).toEqual([
+      'owner: Report on Mondays.',
+      'bot: Noted desk.',
+      'owner: Meet at ten.',
+      'bot: Noted old.',
+      'owner: Use short titles.',
+      'bot: Noted sam.',
+      'owner: And short lines.'
+    ])
+  })
+
+  it('leaves out queued messages sent as one when a Member wrote any of them', () => {
+    const card = (words: string, typedBy: TypedBy) => ({
+      body: {
+        kind: 'message' as const,
+        role: 'user' as const,
+        blocks: [{ type: 'text' as const, text: words }],
+        typedBy
+      }
+    })
+    const batch = (...cards: ReturnType<typeof card>[]) =>
+      turn('batch', 'Queued', combinedQueueBody(cards).typedBy)
+    const lea = card('Remember blue.', typed('lea'))
+    const ben = card('Remember green.', typed('ben'))
+    const phone = card('Check the list.', { by: 'device', deviceId: 'phone' })
+    const team = { lea: 'member', ben: 'admin' } as const
+    expect(read(batch(phone, lea), team)).toEqual([])
+    expect(read(batch(ben, lea), team)).toEqual([])
+    expect(read(batch(lea, lea), team)).toEqual([])
+    expect(read(batch(ben, ben), team)).toEqual(['owner: Queued', 'bot: Noted batch.'])
   })
 })

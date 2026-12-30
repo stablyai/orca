@@ -141,6 +141,33 @@ export function ownerOnlyTurns(
   return ownerTurns
 }
 
+/** The items of every turn a message `matches` picks opened or joined, and those messages. */
+export function itemsOfTurnsWith(
+  { items, submissions }: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
+  matches: (body: AgentJournalItemBody) => boolean
+): ReadonlySet<string> {
+  const picked = items.filter(({ body }) => matches(body))
+  if (picked.length === 0) {
+    return new Set()
+  }
+  const turnByMessage = new Map<string, string>()
+  for (const { answeredInTurn, clientMessageId } of submissions) {
+    if (answeredInTurn?.via === 'steer') {
+      turnByMessage.set(agentJournalSubmissionKey(clientMessageId), answeredInTurn.turnItemId)
+    }
+  }
+  for (const [turnId, openerId] of structuredAgentTurnAnchors(items, submissions)) {
+    turnByMessage.set(openerId, turnId)
+  }
+  const turnOf = ({ itemId, turnScope }: AgentJournalRenderItem) =>
+    turnScope?.kind === 'turn' ? turnScope.turnItemId : turnByMessage.get(itemId)
+  const turns = new Set(picked.map(turnOf))
+  turns.delete(undefined)
+  return new Set(
+    [...picked, ...items.filter((item) => turns.has(turnOf(item)))].map(({ itemId }) => itemId)
+  )
+}
+
 /** A bot's conversations as a turn end reads them, never more of a chat than the end needs. */
 export type BotChatJournal = {
   /** Where the chat's person messages after `after` came from; all of them when null or when it

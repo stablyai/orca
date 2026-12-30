@@ -34,7 +34,8 @@ import {
   type LookAroundRun
 } from '../automations/bot-background-run-history'
 import { usageLimitedUntil } from '../look-around/bot-look-around-failures'
-import { isUntaggedUserMessage, ownerOnlyTurns } from '../turns/bot-turn-rows'
+import type { BotShareRoles } from '../team-share/bot-share-roles'
+import { isUntaggedUserMessage, itemsOfTurnsWith, ownerOnlyTurns } from '../turns/bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
 export const TIDY_UP_RUN_LIMIT_MS = 10 * 60 * 1000
@@ -289,11 +290,12 @@ export function chatsSpokenInSince<T extends Pick<AgentSessionRecord, 'lastTurn'
  */
 export function ownerChatLines(
   journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  since: number
+  since: number,
+  leftOut?: ReadonlySet<string>
 ): TidyUpChat['lines'] {
   const ownerTurns = ownerOnlyTurns(journal)
   return journal.items.flatMap(({ itemId, body, observedAt, turnScope }) => {
-    if (body.kind !== 'message' || observedAt < since) {
+    if (body.kind !== 'message' || observedAt < since || leftOut?.has(itemId)) {
       return []
     }
     const owner = isUntaggedUserMessage(body)
@@ -307,6 +309,23 @@ export function ownerChatLines(
     return text && (owner || reply)
       ? [{ by: owner ? ('owner' as const) : ('bot' as const), text }]
       : []
+  })
+}
+
+/** `ownerChatLines`' `leftOut`: every turn with a message by someone a team shares the bot with, unless
+ *  they are an Admin of it now. */
+export function teamMemberItems(
+  journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
+  roles: Pick<BotShareRoles, 'teamRoleNow'>,
+  botId: string
+): ReadonlySet<string> {
+  return itemsOfTurnsWith(journal, (body) => {
+    const typedBy = body.kind === 'message' ? body.typedBy : undefined
+    if (typedBy?.by !== 'device' || !typedBy.share) {
+      return false
+    }
+    const { accountId } = typedBy
+    return ((accountId && roles.teamRoleNow({ botId, accountId })) || 'member') === 'member'
   })
 }
 
