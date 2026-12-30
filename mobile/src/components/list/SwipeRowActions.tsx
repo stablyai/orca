@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Dimensions, I18nManager, Pressable, Text } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -12,10 +12,10 @@ import Animated, {
 } from 'react-native-reanimated'
 import { feedback, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { COMMIT_VELOCITY, projectedRelease } from '../motion/gesture-release-motion'
+import { InsideListGroupContext } from './ListGroup'
 import {
   ACTION_WIDTH,
   COMMIT_EXIT_MS,
@@ -112,8 +112,8 @@ function SwipeRowActionsInner({
     guardDragRelease: (onPress: () => void) => () => void
   ) => ReactNode
 }) {
-  useBackFromEdgeOnly()
   const styles = useThemedStyles(stylesSheet)
+  const inGroup = useContext(InsideListGroupContext)
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
   const start = useSharedValue(0)
@@ -404,13 +404,16 @@ function SwipeRowActionsInner({
       ) : null}
       {/* pan-y keeps the page scrolling vertically over the row on the web. */}
       <GestureDetector gesture={pan} touchAction="pan-y">
-        <Animated.View style={rowStyle}>{children(guardPress, guardDragRelease)}</Animated.View>
+        <Animated.View style={[inGroup && styles.surface, rowStyle]}>
+          {children(guardPress, guardDragRelease)}
+        </Animated.View>
       </GestureDetector>
     </Animated.View>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
+  surface: { backgroundColor: colors.sheetGroup },
   action: {
     position: 'absolute',
     top: 0,

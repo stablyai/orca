@@ -6,25 +6,17 @@ import type { SessionStep } from '../motion/SessionStepStage'
 
 const MAX_STEPS = 5
 
-/** What Items showed when a chat was tapped there. */
-type ItemReturn = {
-  /** Opened from Activity: a full page at any width. */
-  only: boolean
-  reopen: () => void
-}
 /** The tab a step leads back from: a chat's session, or a link's page. `fileChatId`: the chat behind
  *  the file a link was tapped in. */
-type ItemChat = { id: string; sessionId?: string; pageId?: string | null; fileChatId?: string }
+type OpenedChat = { id: string; sessionId?: string; pageId?: string | null; fileChatId?: string }
 
-type Step = { item: ItemReturn | null; fromTabId: string | null; chat: ItemChat }
+type Step = { fromTabId: string | null; chat: OpenedChat }
 
-const outlivesDock = ({ item }: Step): boolean => !item || item.only
-
-/** The step Back uses: the nearest item, or chat other than this one whose tab is still there. Reads
- *  the tabs, once, only for a chat step: their list changes with every title and status. */
+/** The step Back uses: the nearest chat other than this one whose tab is still there. Reads the tabs
+ *  only while there is a step: their list changes with every title and status. */
 function backTarget(steps: readonly Step[], tabs: readonly MobileSessionTab[]): number {
-  let target = steps.findLastIndex(({ item }) => item !== null)
-  for (const { id } of target < steps.length - 1 ? tabs : []) {
+  let target = -1
+  for (const { id } of steps.length > 0 ? tabs : []) {
     if (id !== steps.at(-1)?.chat.id) {
       target = Math.max(
         target,
@@ -35,9 +27,8 @@ function backTarget(steps: readonly Step[], tabs: readonly MobileSessionTab[]): 
   return target
 }
 
-/** Back from an item's chat reopens the item; from a chat or link opened in another tab, it shows that
- *  tab. Moving to any other tab ends every step. */
-export function useItemChatReturn(
+/** Back from a chat or link opened in another tab shows that tab. Moving to any other tab ends every step. */
+export function useChatReturn(
   scope: Pick<MobileSessionGroups, 'tabState' | 'selection' | 'tabSwitching'>,
   /** The chat whose file covers it; Back closes that file first. */
   fileChat: MobileSessionTab | null,
@@ -68,7 +59,7 @@ export function useItemChatReturn(
     () => (here ? backTarget(steps, sessionTabs) : -1),
     [here, sessionTabs, steps]
   )
-  const canReturnToItem = here && targetAt !== -1
+  const canReturn = here && targetAt !== -1
   if (step && moved && !here) {
     setSteps([])
   }
@@ -81,7 +72,7 @@ export function useItemChatReturn(
       ? { switches: tabSwitchSeqRef.current, away: false }
       : { ...seen.current, away: true }
   })
-  const returnToItem = () => {
+  const returnToOpener = () => {
     const target = steps[targetAt]
     if (!step || !target) {
       return
@@ -91,29 +82,23 @@ export function useItemChatReturn(
     tabSwitchSeqRef.current += 1
     const from = sessionTabs.find((tab) => tab.id === target.fromTabId)
     if (from && from.id !== activeSessionTabId) {
-      if (!target.item) {
-        stepRef.current = { kind: 'pop', tabId: from.id, at: Date.now() }
-      }
-      // Refused, the chat being left stays; under Items that settles once the session shows again.
+      stepRef.current = { kind: 'pop', tabId: from.id, at: Date.now() }
+      // Refused, the chat being left stays.
       scope.tabSwitching.switchSessionTab(from, { fallbackTabId: step.chat.id })
       if (target.chat.fileChatId) {
         onFileReturn({ fileId: from.id, chatId: target.chat.fileChatId })
       }
     }
-    target.item?.reopen()
   }
-  /** Called as `chat` is about to show; one still opening, or refused, leaves no step. `item` is
-   *  null for a chat opened from another chat, or a link's tab. */
-  const rememberItemChat = useCallback(
-    (chat: ItemChat, item: ItemReturn | null, fromTabId = activeSessionTabIdRef.current) => {
-      if (!item && chat.id === fromTabId) {
+  /** Called as `chat` is about to show; one still opening, or refused, leaves no step. */
+  const rememberChat = useCallback(
+    (chat: OpenedChat, fromTabId = activeSessionTabIdRef.current) => {
+      if (chat.id === fromTabId) {
         return
       }
-      if (!item) {
-        stepRef.current = { kind: 'push', tabId: chat.id, at: Date.now() }
-      }
+      stepRef.current = { kind: 'push', tabId: chat.id, at: Date.now() }
       seen.current = { switches: tabSwitchSeqRef.current, away: false }
-      setSteps((held) => [...held, { item, fromTabId, chat }].slice(-MAX_STEPS))
+      setSteps((held) => [...held, { fromTabId, chat }].slice(-MAX_STEPS))
     },
     [activeSessionTabIdRef, tabSwitchSeqRef]
   )
@@ -125,22 +110,19 @@ export function useItemChatReturn(
         return
       }
       const chat = { id, pageId: linkTabRef.current.pageId, fileChatId }
-      const link = { item: null, fromTabId: activeSessionTabId, chat }
+      const link = { fromTabId: activeSessionTabId, chat }
       // With no way back, a step would only cost a search per tab-list change.
       if (backTarget([...steps, link], scope.tabState.sessionTabsRef.current) !== -1) {
-        rememberItemChat(chat, null, activeSessionTabId)
+        rememberChat(chat, activeSessionTabId)
       }
     }
   })
   return {
-    canReturnToItem,
+    canReturn,
     /** Only a chat on screen may hold native Back: a blank one that froze would have no way out. */
-    holdsBack: canReturnToItem && shown !== null,
-    returnToItem,
-    rememberItemChat,
-    stepRef,
-    /** Items now shows beside its chats, so of the items only a full-page one is still behind one. */
-    endDockedItemChats: () =>
-      setSteps((held) => (held.every(outlivesDock) ? held : held.filter(outlivesDock)))
+    holdsBack: canReturn && shown !== null,
+    returnToOpener,
+    rememberChat,
+    stepRef
   }
 }
