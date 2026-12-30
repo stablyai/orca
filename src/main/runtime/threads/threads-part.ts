@@ -189,6 +189,15 @@ export class ThreadsPart implements Threads {
     return row && standingRequests(withChatFacts(row))
   }
 
+  /** Saves how an open thread looks, for the list to show should its agent not outlive this server. */
+  keepLook(paneKey: string): void {
+    const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
+    if (row && !chatPaneKeySessionId(paneKey) && row.executionHost !== 'shared') {
+      this.noteSeen(row)
+      this.capture(row)
+    }
+  }
+
   /** Its row can outlive the tab, or go before this is told. */
   chatTabHidden(sessionId: string): void {
     const [row] = this.deps.agents.readAgentStatusOfPanes([chatPaneKey(sessionId)])
@@ -199,7 +208,7 @@ export class ThreadsPart implements Threads {
       saved &&
       isOwnerFiled(saved.workspace) &&
       !this.deps.bots.botOfWorkspace(saved.workspace) &&
-      !findThreadRecord(this.store.records(), saved)?.last
+      (findThreadRecord(this.store.records(), saved)?.last?.at ?? 0) < (saved.last?.at ?? 0)
     ) {
       this.store.put(saved)
     }
@@ -219,8 +228,8 @@ export class ThreadsPart implements Threads {
 
   async listClosed(revision?: string): Promise<ThreadsListResult> {
     const { host, catalog } = this.deps
-    const open = this.openKeys()
-    const quiet = this.chatsWithoutRow(open)
+    const { shown, held } = this.openKeys()
+    const quiet = this.chatsWithoutRow(shown)
     const listed = new Set(quiet.map(threadKey))
     const closed = Object.values(this.store.records()).filter(
       (record) => !listed.has(threadKey(record))
@@ -251,7 +260,10 @@ export class ThreadsPart implements Threads {
     const threads = closedThreads(records, {
       now,
       summaryOf: (workspace) => summaryOf(workspace) ?? undefined,
-      isOpen: (record) => open.has(threadKey(record)) || this.stillRuns(record),
+      isOpen: (record) =>
+        shown.has(threadKey(record)) ||
+        (held.has(threadKey(record)) && !this.store.isChosen(record)) ||
+        this.stillRuns(record),
       titleOf: this.titles(),
       snoozeOf: (record) => this.store.snoozeState(record, undefined, now)
     })
@@ -259,30 +271,31 @@ export class ThreadsPart implements Threads {
     return next === revision ? { revision: next, unchanged: true } : { revision: next, threads }
   }
 
-  /** Threads with a row, and those a tab still holds to resume: reopening one would start it twice. */
-  private openKeys(): ReadonlySet<string> {
+  /** `shown`: threads with a row. `held`: those a tab would resume, whether or not they have a row. */
+  private openKeys(): { shown: ReadonlySet<string>; held: ReadonlySet<string> } {
     const { host, agents } = this.deps
-    const held = (host.store?.getWorkspaceSessionHostIds() ?? []).flatMap((hostId) => {
+    const saved = (host.store?.getWorkspaceSessionHostIds() ?? []).flatMap((hostId) => {
       const session = host.store?.getWorkspaceSession(hostId)
       const tabs = new Set(
         Object.values(session?.tabsByWorktree ?? {})
           .flat()
           .map(({ id }) => id)
       )
-      return Object.values(session?.sleepingAgentSessionsByPaneKey ?? {}).filter((saved) =>
-        tabs.has(parsePaneKey(saved.paneKey)?.tabId ?? '')
+      return Object.values(session?.sleepingAgentSessionsByPaneKey ?? {}).filter(({ paneKey }) =>
+        tabs.has(parsePaneKey(paneKey)?.tabId ?? '')
       )
     })
-    const rows: NamedRow[] = [
-      ...agents.paneAgentStatuses.list(),
-      ...held.map(({ agent, ...saved }) => ({ ...saved, agentType: agent }))
-    ]
-    return new Set(
-      rows.flatMap((row) => {
-        const identity = this.identityOf(row)
-        return identity ? [threadKey(identity)] : []
-      })
-    )
+    const keysOf = (rows: readonly NamedRow[]) =>
+      new Set(
+        rows.flatMap((row) => {
+          const identity = this.identityOf(row)
+          return identity ? [threadKey(identity)] : []
+        })
+      )
+    return {
+      shown: keysOf(agents.paneAgentStatuses.list(undefined, saved)),
+      held: keysOf(saved.map(({ agent, ...session }) => ({ ...session, agentType: agent })))
+    }
   }
 
   /** A restart gives a slept chat no row, though its tab is still there. Reopening it shows that tab. */
