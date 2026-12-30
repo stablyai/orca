@@ -367,7 +367,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? pressEscape : undefined),
       send: sendDraft,
-      hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop || Boolean(hasAnnotations),
+      hasAttachments:
+        imageAttachments.length > 0 || fileDrops.preparingDrop || Boolean(hasAnnotations),
       ...(!editSession && steerHead ? { steerHead } : {}),
       editNewestQueued,
       ...sendButton,

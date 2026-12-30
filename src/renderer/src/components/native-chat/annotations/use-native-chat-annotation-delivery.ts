@@ -45,11 +45,10 @@ async function withdrawAnnotationSend(
   sessionId: string,
   clientMessageId: string
 ): Promise<boolean> {
-  const result = await callStructuredAgentSession(
-    target,
-    'agentSession.withdrawUnrecordedSend',
-    { sessionId, clientMessageId }
-  )
+  const result = await callStructuredAgentSession(target, 'agentSession.withdrawUnrecordedSend', {
+    sessionId,
+    clientMessageId
+  })
   return result.withdrawn
 }
 
