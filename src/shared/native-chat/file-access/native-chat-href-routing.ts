@@ -1,7 +1,10 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import { isHtmlFilePath } from '../../file-links/html-file-url'
 import {
   encodeLocalPathHashes,
   fileLinkFragmentIndex,
+  formatFileLinkLocation,
+  type ParsedFileLinkLocation,
   isBareFileLinkLocation,
   parseFileLinkLocation,
   type LineHashLocation
@@ -31,13 +34,17 @@ const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
 /** Location text keeps reply parsing; known tool paths retain every filename character. */
 export function createNativeChatFileHref(
   pathText: string,
-  pathKind: 'location' | 'literal' = 'location',
-  anchor?: string
+  pathKind: 'location' | 'literal' = 'location'
 ): string {
   const prefix =
     pathKind === 'literal' ? NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX : NATIVE_CHAT_FILE_HREF_PREFIX
-  const href = `${prefix}${encodeWellFormedURIComponent(pathText)}`
-  return anchor ? `${href}#${encodeWellFormedURIComponent(anchor)}` : href
+  return `${prefix}${encodeWellFormedURIComponent(pathText)}`
+}
+
+export function nativeChatLocationHref(link: ParsedFileLinkLocation & { anchor?: string }): string {
+  const href = createNativeChatFileHref(formatFileLinkLocation(link))
+  // Literal hashes in the path are escaped. Only the fragment has a raw separator.
+  return link.anchor ? `${href}#${encodeWellFormedURIComponent(link.anchor)}` : href
 }
 
 function decodeNativeChatFileHref(
@@ -83,6 +90,10 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
   const suffixIndex =
     hashIndex === -1 ? queryIndex : queryIndex === -1 ? hashIndex : Math.min(hashIndex, queryIndex)
   const pathText = suffixIndex === -1 ? value : value.slice(0, suffixIndex)
+  if (isHtmlFilePath(pathText)) {
+    const start = value.indexOf('#', pathText.length)
+    return { pathText, hash: start === -1 ? '' : value.slice(start + 1) }
+  }
   const hash =
     hashIndex === -1
       ? ''
@@ -97,6 +108,7 @@ function toFileRoute(
   hash: string,
   includeAnchor: boolean
 ): NativeChatHrefRoute {
+  const html = hash !== '' && isHtmlFilePath(pathText)
   const requireCompleteFragment =
     includeAnchor &&
     hash !== '' &&
@@ -105,14 +117,14 @@ function toFileRoute(
         parseFileLinkLocation(encodedPathText)?.pathText ?? encodedPathText
       )
     )
-  const fragment = parseNativeChatLineFragment(hash, requireCompleteFragment)
+  const fragment = parseNativeChatLineFragment(hash, html || requireCompleteFragment)
   if (!fragment) {
     return {
       kind: 'file',
       pathText,
       line: null,
       column: null,
-      ...(includeAnchor && hash ? { anchor: hash } : {})
+      ...((includeAnchor || html) && hash ? { anchor: hash } : {})
     }
   }
   return {
@@ -143,19 +155,16 @@ function routeHref(href: string | null | undefined, includeAnchor: boolean): Nat
       ? { kind: 'file', pathText, line: null, column: null, pathKind: 'literal' }
       : { kind: 'none' }
   }
+  const split = trimmed.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX) ? trimmed.indexOf('#', 1) : -1
+  const anchor = split < 0 ? '' : decodeURIComponentOrOriginal(trimmed.slice(split + 1))
+  if (split >= 0) {
+    trimmed = trimmed.slice(0, split)
+  }
   let isLiteralFileLocation = false
-  let anchor: string | undefined
   for (let depth = 0; depth < MAX_NATIVE_CHAT_FILE_HREF_DECODES; depth += 1) {
-    // The wrapped path is encoded, so a later raw `#` can only start its heading.
-    const anchorIndex = trimmed.indexOf('#', 1)
-    const encodedFileHref = decodeNativeChatFileHref(
-      anchorIndex === -1 ? trimmed : trimmed.slice(0, anchorIndex)
-    )
+    const encodedFileHref = decodeNativeChatFileHref(trimmed)
     if (!encodedFileHref) {
       break
-    }
-    if (anchorIndex !== -1) {
-      anchor = decodeURIComponentOrOriginal(trimmed.slice(anchorIndex + 1))
     }
     trimmed = encodedFileHref.trim()
     isLiteralFileLocation = true
@@ -170,7 +179,7 @@ function routeHref(href: string | null | undefined, includeAnchor: boolean): Nat
       pathText: trimmed,
       line: null,
       column: null,
-      ...(includeAnchor && anchor ? { anchor } : {})
+      ...(anchor && (includeAnchor || isHtmlFilePath(trimmed)) ? { anchor } : {})
     }
   }
   if (trimmed.startsWith('#')) {

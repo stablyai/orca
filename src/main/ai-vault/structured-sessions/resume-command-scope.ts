@@ -43,6 +43,10 @@ type OwnershipScopeCheck =
   | { kind: 'unconditional'; ownership: StructuredProviderSessionOwnership }
   | { kind: 'cwd'; ownership: StructuredProviderSessionOwnership; provider: StructuredAgentId }
 
+function ownedLaunchDirectory(ownership: StructuredProviderSessionOwnership): string | undefined {
+  return ownership.launchDirectory?.trim() ? ownership.launchDirectory : undefined
+}
+
 export async function assertLegacyAiVaultResumeCommandAllowed(
   command: string | readonly string[],
   ensureHost: () => Promise<void>,
@@ -156,7 +160,7 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
       if (check.kind === 'unconditional') {
         throw resumeOwnershipError(check.ownership)
       }
-      const pinned = check.ownership.launchDirectory?.trim()
+      const pinned = ownedLaunchDirectory(check.ownership)
       if (!pinned) {
         break
       }
@@ -177,12 +181,12 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
       const check = checks[cursor]!
       if (
         check.kind === 'unconditional' ||
-        (wave.length > 0 && check.ownership.launchDirectory?.trim())
+        (wave.length > 0 && ownedLaunchDirectory(check.ownership))
       ) {
         break
       }
       wave.push(check)
-      if (!check.ownership.launchDirectory?.trim()) {
+      if (!ownedLaunchDirectory(check.ownership)) {
         const workspaceId = check.ownership.workspaceId
         if (!dirByWorkspaceId.has(workspaceId)) {
           waveUnpinnedIds.add(workspaceId)
@@ -202,7 +206,7 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
     const toPrecompute = new Map<string, { provider: StructuredAgentId; cwd: string }>()
     for (const check of wave) {
       const chatCwd =
-        check.ownership.launchDirectory?.trim() ||
+        ownedLaunchDirectory(check.ownership) ||
         dirByWorkspaceId.get(check.ownership.workspaceId) ||
         null
       const termKeys = termKeysByProvider.get(check.provider)!
@@ -234,7 +238,7 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
 
     for (const check of wave) {
       const chatCwd =
-        check.ownership.launchDirectory?.trim() ||
+        ownedLaunchDirectory(check.ownership) ||
         dirByWorkspaceId.get(check.ownership.workspaceId) ||
         null
       if (!chatCwd || (await directoryMatches(check.provider, chatCwd))) {

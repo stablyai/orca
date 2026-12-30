@@ -42,6 +42,18 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
+    const pathText = 'D:\\demo\\check.ps1'
+    const links = (text: string) => extractTerminalFileLinks(text, true)
+    expect(links(`所在位置 ${pathText}:3 字符: 5`)).toMatchObject([
+      { pathText, line: 3, column: 5 }
+    ])
+    expect(links(`${pathText}:3 字符: 5`)).toMatchObject([{ pathText, line: 3, column: null }])
+    expect(links(`所在位置 ${pathText}:3:7 字符: 5`)).toMatchObject([
+      { pathText, line: 3, column: 7 }
+    ])
+  })
+
   it('reads the line R prints after `#`, but not when letters follow it', () => {
     const locations = (text: string): string[] =>
       extractTerminalFileLinks(text).map((link) => `${link.pathText}:${link.line}`)

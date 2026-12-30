@@ -6,6 +6,23 @@ import { resolveFileLinkPath } from '@/components/terminal-pane/links/files/term
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 
 describe('resolveNativeChatFileLink', () => {
+  it('keeps HTML fragments separate from literal hashes in authored and detected Windows links', () => {
+    const tree = {
+      type: 'root',
+      children: [
+        { type: 'link', url: 'file:///C:/repo/C%23/story.html#final/characters' },
+        { type: 'text', value: 'file:///C:/repo/C%23/story.html#final/settings' }
+      ]
+    }
+    linkNativeChatFilePaths(tree, ({ pathText }) => pathText === 'C:/repo/C#/story.html', true)
+    const context = { worktreeId: 'w', worktreePath: 'C:/repo', runtimeEnvironmentId: null }
+    const page = { absolutePath: 'C:/repo/C#/story.html', line: null, column: null }
+    expect(tree.children.map(({ url }) => resolveNativeChatFileLink(url, context))).toEqual([
+      { ...page, htmlHash: '#final/characters' },
+      { ...page, htmlHash: '#final/settings' }
+    ])
+  })
+
   it.each(['E:\\repo', '\\\\wsl.localhost\\Ubuntu\\home\\u\\p', '\\\\nas\\share\\repo'])(
     'opens detected /E:/ text in %s where the existence check looked',
     (worktreePath) => {
@@ -75,7 +92,9 @@ describe('resolveNativeChatFileLink', () => {
       'file:///repo/plan.md#budget',
       'plan%23budget.md',
       'plan.md#l2-cache',
-      'plan.md#L10C5-L20C3'
+      'plan.md#L10C5-L20C3',
+      'page.html#%EC%98%88%EC%82%B0',
+      'page.html:10#budget'
     ].map((url) => {
       const link = { type: 'link', url, children: [{ type: 'text', value: 'a' }] }
       linkNativeChatFilePaths(
@@ -99,7 +118,10 @@ describe('resolveNativeChatFileLink', () => {
       { ...top, absolutePath: '/repo/plan.md', anchor: 'budget' },
       { ...top, absolutePath: '/repo/plan#budget.md' },
       { ...top, absolutePath: '/repo/plan.md', anchor: 'l2-cache' },
-      { absolutePath: '/repo/plan.md', line: 10, column: 5 }
+      { absolutePath: '/repo/plan.md', line: 10, column: 5 },
+      // A page's fragment is for the browser, never a heading.
+      { ...top, absolutePath: '/repo/page.html', htmlHash: '#%EC%98%88%EC%82%B0' },
+      { absolutePath: '/repo/page.html', line: 10, column: null }
     ])
   })
 })
