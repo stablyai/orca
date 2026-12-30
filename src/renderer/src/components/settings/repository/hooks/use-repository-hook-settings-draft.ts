@@ -80,6 +80,8 @@ export function useRepositoryHookSettingsDraft({
   const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
   const localCommandsDraftDirtyRef = useRef(false)
   const scriptSaveFailedRef = useRef(false)
+  const hidesStoredScriptRef = useRef(false)
+  const [hiddenScriptReads, setHiddenScriptReads] = useState(0)
   const localCommandsAutosaveTimerRef = useRef<number | null>(null)
   const persistRef = useRef(onUpdateHookSettings)
   const lastPersistRef = useRef<void | Promise<unknown>>(undefined)
@@ -123,6 +125,10 @@ export function useRepositoryHookSettingsDraft({
           onSaveFailedRef.current?.()
           return
         }
+        if (hidesStoredScriptRef.current) {
+          // Read after a render, so this save's own answer is in the stored settings.
+          setHiddenScriptReads((reads) => reads + 1)
+        }
         setScriptSaveStatus((shown) => ({
           ...(shown.setup && { setup: 'saved' }),
           ...(shown.archive && { archive: 'saved' })
@@ -154,6 +160,8 @@ export function useRepositoryHookSettingsDraft({
     delete unsaved.setupAgentStartupPolicy
     delete unsaved.commandSourcePolicy
     const next = withScripts(stored, unsaved)
+    hidesStoredScriptRef.current =
+      next.scripts.setup !== stored.scripts.setup || next.scripts.archive !== stored.scripts.archive
     if (!areHookSettingsDraftsEqual(hookSettingsDraftRef.current, next)) {
       hookSettingsDraftRef.current = next
       setHookSettingsDraft(next)
@@ -242,10 +250,12 @@ export function useRepositoryHookSettingsDraft({
     localCommandsRepoIdentityRef.current = repoHostIdentity
     localCommandsPersistForRepoRef.current = onUpdateHookSettings
     unsavedChangeRef.current = {}
+    hidesStoredScriptRef.current = false
     hookSettingsDraftRef.current = next
     setHookSettingsDraft(next)
   }, [
     flushScriptDraft,
+    hiddenScriptReads,
     onUpdateHookSettings,
     repo.hookSettings,
     repoHostIdentity,

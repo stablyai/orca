@@ -83,4 +83,11 @@ it('keeps a script whose save failed until it is saved, then shows what others s
 
   rerender({ repo: storing('from elsewhere') })
   expect(shown()).toBe('from elsewhere')
+
+  act(() => result.current.updateScriptDraft('setup', 'typed again'))
+  blur()
+  rerender({ repo: storing('stored during the save') })
+  expect(shown()).toBe('typed again')
+  await act(async () => answer(true))
+  expect(shown()).toBe('stored during the save')
 })
