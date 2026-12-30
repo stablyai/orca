@@ -5,11 +5,11 @@ import {
   readOpenCode2TranscriptPage,
   readOpenCode2TranscriptSignal
 } from './transcript-opencode2-sqlite'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { openCodeTranscriptPageLimit } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { openCodeTranscriptPageLimit } from '#shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
 import { columnExists, tableExists } from '../../../sqlite/sqlite-schema-probes'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { rowsOf, rowsWithinBudget } from './transcript-opencode-row-budget'

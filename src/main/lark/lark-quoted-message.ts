@@ -1,5 +1,5 @@
 // Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and attachments.
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { formatInboundPromptWithAttachments } from '../external-conversations/connector-inbound-attachments'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { isOwnLarkMessage } from './lark-action-context'
