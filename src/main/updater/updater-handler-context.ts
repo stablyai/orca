@@ -101,7 +101,7 @@ export function createUpdaterHandlerContext(
     isLocalBuildCheck: () => feed.source === 'local',
     // Explicit pinned jumps may target versions older than the running build.
     isPinnedBuildCheck: () => feed.isPinnedBuild,
-    shouldHandleUpdaterErrorEvent: () => results.ownsUpdaterError(),
+    shouldHandleUpdaterErrorEvent: () => !downloads.isCancelled && results.ownsUpdaterError(),
     clearUpdateAvailableEventPending: (attemptId) => attempts.clearAvailableEventPending(attemptId),
     isActiveUpdateCheckAttempt: (attemptId) => attempts.isActive(attemptId),
     markUpdateCheckEventAttempt: () => attempts.markEvent(),
@@ -118,7 +118,7 @@ export function createUpdaterHandlerContext(
     isAwaitingMacStaging: () => installer.isAwaitingMacStaging(),
     isMacStagingDeferredToInstall: () => quitTimeInstall.isMacStagingDeferred(),
     shouldAcceptDownloadedUpdate: (version, obsolete) =>
-      quitTimeInstall.acceptsDownload(version, obsolete),
+      quitTimeInstall.acceptsDownload(version, obsolete || downloads.isCancelled),
     watchMacStaging: (version) => macStaging.start(version),
     shouldDeferMacQuitForInstall: () => settings.installMode === 'interactive',
     recordCompletedUpdateCheck: () => schedule.recordCompletedCheck(),

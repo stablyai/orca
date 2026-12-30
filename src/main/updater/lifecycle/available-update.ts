@@ -46,6 +46,7 @@ export class AvailableUpdate {
   /** Names the version a background check offered for automatic download, if any. */
   setAutomaticOffer(version: string | null): void {
     this.automaticOfferVersion = version
+    this.automaticDownloadVersion = null
   }
 
   isAutomaticOffer(version: string): boolean {

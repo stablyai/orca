@@ -63,6 +63,7 @@ export function statusesEqual(left: UpdateStatus, right: UpdateStatus): boolean 
         right.state === 'downloading' &&
         left.version === right.version &&
         left.activeNudgeId === right.activeNudgeId &&
+        left.downloadId === right.downloadId &&
         left.percent === right.percent
       )
     case 'downloaded':

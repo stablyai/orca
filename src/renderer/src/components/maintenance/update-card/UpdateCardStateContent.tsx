@@ -49,6 +49,7 @@ export function UpdateCardStateContent({
   onMediaError,
   onMediaLoad,
   onUpdate,
+  onCancelDownload,
   onInstallRetry,
   onReadyRestart,
   onDismiss,
@@ -70,6 +71,7 @@ export function UpdateCardStateContent({
   onMediaError: () => void
   onMediaLoad: () => void
   onUpdate: () => void
+  onCancelDownload: (downloadId: number) => void
   onInstallRetry: () => void
   onReadyRestart: () => void
   onDismiss: () => void
@@ -172,10 +174,12 @@ export function UpdateCardStateContent({
     )
   }
   if (status.state === 'downloading') {
+    const { downloadId } = status
     return (
       <UpdateDownloadingContent
         version={status.version}
         percent={status.percent}
+        onCancel={downloadId === undefined ? undefined : () => onCancelDownload(downloadId)}
         changelog={changelog}
         prefersReducedMotion={prefersReducedMotion}
         mediaFailed={mediaFailed}

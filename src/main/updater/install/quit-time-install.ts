@@ -44,20 +44,24 @@ export class QuitTimeInstall {
     const { feed, teamRules } = this.updater
     if (feed.loadedUpdater && this.supported) {
       this.isMacStagingHeldForTeam = teamRules.defersMacStaging()
-      feed.loadedUpdater.autoInstallOnAppQuit = !required && !this.isMacStagingHeldForTeam
+      feed.loadedUpdater.autoInstallOnAppQuit =
+        this.hasFinishedDownload && !required && !this.isMacStagingHeldForTeam
     }
   }
 
+  beginDownload(): void {
+    // A replacement can remove the old installer even when cancelled.
+    this.hasFinishedDownload = false
+    this.applyTeamPolicy()
+  }
+
   acceptsDownload(version: string, obsolete: boolean): boolean {
-    const { feed, teamRules } = this.updater
-    // electron-updater installs its last finished download on quit, even one Orca turns down here.
-    this.hasFinishedDownload = true
-    // MacUpdater reads this flag after it emits update-downloaded, before handing the ZIP to Squirrel.
-    if (feed.loadedUpdater && teamRules.defersMacStaging()) {
-      this.isMacStagingHeldForTeam = true
-      feed.loadedUpdater.autoInstallOnAppQuit = false
-    }
-    return !obsolete && !teamRules.hold(version)
+    const { teamRules } = this.updater
+    this.hasFinishedDownload = !obsolete && !teamRules.hold(version)
+    this.isMacStagingHeldForTeam ||= teamRules.defersMacStaging()
+    // MacUpdater reads this flag immediately after update-downloaded.
+    this.applyTeamPolicy()
+    return this.hasFinishedDownload
   }
 
   /** A required download restarts on the team's deadline, so quitting must not install it. */
@@ -70,6 +74,7 @@ export class QuitTimeInstall {
     if (feed.loadedUpdater && this.supported) {
       const version = status.pendingInstallVersion()
       feed.loadedUpdater.autoInstallOnAppQuit =
+        this.hasFinishedDownload &&
         !this.isMacStagingDeferred() &&
         !teamRules.defersMacStaging() &&
         this.requiredDownloadVersion !== version &&

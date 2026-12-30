@@ -5,7 +5,8 @@ import type {
   UpdateCheckOptions
 } from '../../../shared/updater/update-status-types'
 import { RELEASE_CHANNELS, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { isFullTrustUIRenderer } from '../../ipc/ui'
+import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from '../../ipc/ui'
+import { senderIs } from '../../window/app-window-registry'
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-slot'
@@ -16,6 +17,7 @@ export const UPDATER_IPC_CHANNELS = [
   'updater:getVersion',
   'updater:check',
   'updater:download',
+  'updater:cancelDownload',
   'updater:quitAndInstall',
   'updater:getInstallReadiness',
   'updater:dismissNudge',
@@ -38,6 +40,17 @@ export function registerUpdaterHandlers(): void {
     return (await loadUpdaterService()).checkForUpdatesFromMenu(options)
   })
   ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
+  ipcMain.handle('updater:cancelDownload', async (event, downloadId: unknown) => {
+    // Only the main window hosts the update card and owns its pending restart request.
+    if (
+      !isFullTrustUIRendererMainFrame(event) ||
+      !senderIs(event.sender, 'main') ||
+      typeof downloadId !== 'number'
+    ) {
+      return false
+    }
+    return (await loadUpdaterService()).cancelDownload(downloadId)
+  })
   ipcMain.handle('updater:quitAndInstall', async () =>
     (await loadUpdaterService()).quitAndInstall()
   )

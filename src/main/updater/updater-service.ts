@@ -80,6 +80,10 @@ export function downloadUpdate(): void {
   updater.downloadUpdate()
 }
 
+export function cancelDownload(downloadId: number): boolean {
+  return updater.cancelDownload(downloadId)
+}
+
 export function quitAndInstall(): QuitAndInstallAdmission {
   return updater.quitAndInstall('manual')
 }

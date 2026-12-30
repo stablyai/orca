@@ -107,7 +107,14 @@ export type UpdateStatus = (
       /** Optional so older paired clients keep rendering "up to date". */
       unsupportedSystemUpdate?: UnsupportedSystemUpdate
     }
-  | { state: 'downloading'; percent: number; version: string; activeNudgeId?: string }
+  | {
+      state: 'downloading'
+      percent: number
+      version: string
+      activeNudgeId?: string
+      /** Present only while this transfer can be cancelled. */
+      downloadId?: number
+    }
   | {
       state: 'downloaded'
       version: string

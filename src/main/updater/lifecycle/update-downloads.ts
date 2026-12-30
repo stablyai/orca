@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
+import type * as ElectronUpdater from 'electron-updater'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -26,6 +26,10 @@ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
 export class UpdateDownloads {
+  private downloadId = 0
+  private token: ElectronUpdater.CancellationToken | null = null
+  private queuedDownload: { offer: UpdateStatus; automatic: boolean } | null = null
+
   constructor(
     private readonly updater: {
       settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
@@ -44,6 +48,23 @@ export class UpdateDownloads {
       recheck: (options?: UpdateCheckOptions) => void
     }
   ) {}
+
+  get isCancelled(): boolean {
+    return this.token?.cancelled ?? false
+  }
+
+  cancel(downloadId: number): boolean {
+    const { status, teamRules } = this.updater
+    const current = status.current
+    if (current.state !== 'downloading' || current.downloadId !== downloadId) {
+      return false
+    }
+    if (!this.token || this.token.cancelled || teamRules.requires(current.version)) {
+      return false
+    }
+    this.token.cancel()
+    return true
+  }
 
   publishOffer(
     offer: UpdateStatus,
@@ -90,8 +111,15 @@ export class UpdateDownloads {
       handoff,
       installs
     } = this.updater
-    if (download.state === 'downloading' && teamRules.requires(download.version)) {
-      status.send({ ...download, ...teamRules.requiredStatusFields() })
+    if (download.state === 'downloading') {
+      if (this.isCancelled) {
+        return
+      }
+      const downloadId = this.token && download.percent < 100 ? this.downloadId : undefined
+      const fields = teamRules.requires(download.version)
+        ? teamRules.requiredStatusFields()
+        : { downloadId }
+      status.send({ ...download, ...fields })
       return
     }
     if (download.state === 'downloaded') {
@@ -167,6 +195,11 @@ export class UpdateDownloads {
     if (!canStart) {
       return
     }
+    // A policy change can replace the offer before electron-updater releases its shared promise.
+    if (this.token) {
+      this.queuedDownload = { offer: status.current, automatic }
+      return
+    }
     const version =
       status.current.state === 'available' ? status.current.version : available.version
     if (!version || teamRules.hold(version)) {
@@ -201,27 +234,26 @@ export class UpdateDownloads {
     }
     macStaging.finish()
     available.beginDownload(version, automatic)
+    quitTimeInstall.beginDownload()
     const localBuildDownload = feed.source === 'local'
     beginMacUpdateDownload()
-    // Acknowledge acceptance before setup delays progress events so the card responds immediately.
-    const required = teamRules.requires(version)
-    status.send({
-      state: 'downloading',
-      percent: 0,
-      version,
-      ...(required ? teamRules.requiredStatusFields() : {})
-    })
+    const changelog = status.current.state === 'available' ? status.current.changelog : null
+    const { CancellationToken }: typeof ElectronUpdater = require('electron-updater')
+    const token = new CancellationToken()
+    this.token = token
+    this.downloadId++
+    this.publishProgress({ state: 'downloading', percent: 0, version })
     const startDownload = async (): Promise<void> => {
-      if (teamRules.hold(version)) {
-        available.endDownload()
-        return
-      }
-      void prestageBunAotRuntimeForUpdate(version)
       try {
+        if (teamRules.hold(version) || token.cancelled) {
+          return
+        }
         prepareElectronUpdaterProxySession()
-        await feed.autoUpdater().downloadUpdate()
+        await feed.autoUpdater().downloadUpdate(token)
       } catch (err) {
-        available.endDownload()
+        if (token.cancelled) {
+          return
+        }
         const message = errorMessage(err)
         if (localBuildDownload) {
           status.sendLocalBuildError(message)
@@ -230,6 +262,28 @@ export class UpdateDownloads {
           if (teamRules.requires(version)) {
             schedule.scheduleIn(AUTO_UPDATE_RETRY_INTERVAL_MS)
           }
+        }
+      } finally {
+        this.token = null
+        const queued = this.queuedDownload
+        this.queuedDownload = null
+        if (queued?.offer === status.current) {
+          if (queued.automatic) {
+            this.downloadOfferAutomatically()
+          } else {
+            this.download()
+          }
+        } else if (
+          token.cancelled &&
+          status.current.state === 'downloading' &&
+          macStaging.version === null
+        ) {
+          // Recheck team policy without restarting an optional automatic download.
+          const releaseUrl = available.releaseUrl ?? undefined
+          this.publishOffer(
+            { state: 'available', version, changelog, releaseUrl },
+            { eligible: false, backgroundCheck: false }
+          )
         }
       }
     }

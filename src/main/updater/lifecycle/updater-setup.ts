@@ -78,6 +78,10 @@ export class UpdaterSetup {
     this.updater.downloads.download(automatic)
   }
 
+  cancelDownload(downloadId: number): boolean {
+    return this.updater.downloads.cancel(downloadId)
+  }
+
   applyAutomaticUpdatesSetting(): void {
     const { settings, status, schedule, results, monitors, downloads } = this.updater
     if (!settings.areBackgroundChecksEnabled()) {

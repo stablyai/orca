@@ -16,6 +16,7 @@ function isAnimatedGif(url: string | undefined): boolean {
 export function UpdateDownloadingContent({
   version,
   percent,
+  onCancel,
   changelog,
   prefersReducedMotion,
   mediaFailed,
@@ -27,6 +28,7 @@ export function UpdateDownloadingContent({
 }: {
   version: string
   percent: number
+  onCancel?: () => void
   changelog: ChangelogData | null
   prefersReducedMotion: boolean
   mediaFailed: boolean
@@ -106,11 +108,18 @@ export function UpdateDownloadingContent({
       )}
       <div className="mt-4 flex flex-col gap-2">
         <Progress value={percent} className="h-1.5" />
-        <p className="text-xs text-muted-foreground">
-          {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
-            percent
-          })}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
+              percent
+            })}
+          </p>
+          {onCancel && (
+            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+              {t('common.cancel', 'Cancel')}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   )
