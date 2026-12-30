@@ -24,7 +24,12 @@ import {
   type ChatAppLineStatus,
   type ChatAppRefusal
 } from './chat-app-line'
-import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-plugin-slot'
+import {
+  chatAppPluginStaysOn,
+  logChatApp,
+  onChatAppPluginsChanged,
+  runningChatApp
+} from './chat-app-plugin-slot'
 
 /** Whoever types a name waits for it. */
 const SEARCH_MS = 5_000
@@ -152,9 +157,12 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
 
   /** Whether an account of a bot's record is connected or connects again without its owner. */
   staysOn(id: string): boolean {
-    const row = this.list().find(({ listedId: listed }) => listed === id)
-    return (
-      row !== undefined && !['signed-out', 'blocked', 'other-bot', 'removing'].includes(row.state)
+    return this.list().some(
+      ({ listedId: listed, state, pluginKey }) =>
+        listed === id &&
+        (state === 'connected' ||
+          (['connecting', 'waiting', 'plugin-stopped'].includes(state) &&
+            chatAppPluginStaysOn(pluginKey)))
     )
   }
 

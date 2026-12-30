@@ -71,6 +71,10 @@ export class FakePlugin {
   can: ChatOptionalCall[] = []
   changes: [ChatOptionalCall, string, string?][] = []
   onChange: () => ChatDone = () => ({ kind: 'done' })
+  /** Turned off by the owner. */
+  isOff = false
+  /** Given up, or refused by Orca. */
+  isErrored = false
   private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
@@ -83,7 +87,10 @@ export class FakePlugin {
     },
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
     getDiscovered: () => [INSTALLED],
-    findApprovedPlugin: () => ({ ...INSTALLED, consentFingerprint: this.version }),
+    findApprovedPlugin: () =>
+      this.isOff ? null : { ...INSTALLED, consentFingerprint: this.version },
+    workerState: () => ({ state: this.isErrored ? 'errored' : 'restarting', restarts: 0 }),
+    activationError: () => null,
     captureLog: () => () => undefined
   } as unknown as PluginService
 
