@@ -278,6 +278,10 @@ it('keeps quoted upload paths intact across Windows, Linux and a Mac with spaces
   expect(moveText(c, { root: win, windows: true, names }, linux)).toBe(
     `@"${linux}/${id}/one.png" @"${linux}/${id}/two files.txt"`
   )
+  const one = `${linux}/${id}/one.png`
+  const beside = `![a](${one}) \`${one}\` see ${one}, or ${one}.`
+  const there = `![a](<${mac}/${id}/one.png>) \`${mac}/${id}/one.png\` see "${mac}/${id}/one.png", or "${mac}/${id}/one.png".`
+  expect(moveText(beside, { root: linux, windows: false, names }, mac)).toBe(there)
 })
 
 it('refuses an upload escaping its folder even with a matching transfer checksum', async () => {
@@ -290,13 +294,10 @@ it('refuses an upload escaping its folder even with a matching transfer checksum
   const id = basename(dirname(path))
   const move = join(state, 'incoming')
   await writeFile(move, 'rows')
-  const file = await appendAssets(
-    state,
-    'source',
-    move,
-    { byteLength: 4, sha256: createHash('sha256').update('rows').digest('hex') },
-    { uploads: new Map([[id, new Set(['image.png'])]]), visuals: new Set() }
-  )
+  const file = await appendAssets(state, 'source', move, 'move', 4, {
+    uploads: new Set([id]),
+    visuals: new Set()
+  })
   const bytes = await readFile(move)
   bytes.write('../escape', bytes.lastIndexOf('image.png'))
   await writeFile(move, bytes)

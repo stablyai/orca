@@ -35,7 +35,7 @@ export type JournalForkPreparationResult =
       kind: 'complete'
       count: number
       lastItemId: string | null
-      file?: { byteLength: number; sha256: string }
+      file?: { byteLength: number }
       refs?: MoveReferences
     }
 

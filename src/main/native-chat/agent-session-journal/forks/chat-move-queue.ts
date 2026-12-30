@@ -10,7 +10,10 @@ import { readJournalDomainQueuePauseContext } from '../queued-messages/journal-d
 import { readJournalDomainLiveQueueRows } from '../queued-messages/journal-domain-queue-reads'
 import { writeJournalDomainQueueReopenMark } from '../queued-messages/journal-domain-queue-reopen-mark'
 import { queuedByPersonInOrca } from '../queued-messages/queued-message-table'
-import { journalQueueReopenBoundary } from '../queued-messages/queued-message-pause-marks'
+import {
+  createQueuePauseContext,
+  queuePauseHoldingInContext
+} from '../queued-messages/queued-message-pause'
 import { claimAgentSessionAttachmentsInTransaction } from '../../agent-session-attachments/agent-session-attachment-claims'
 
 type Target = { sessionId: string; epoch: string }
@@ -35,16 +38,29 @@ export function captureMoveQueue(db: Database.Database, target: Target) {
   if (!rows.length) {
     return []
   }
-  const { marks } = readJournalDomainQueuePauseContext(db, target, null, [])
-  const boundary = journalQueueReopenBoundary(target.epoch, marks, null)
-  const held = Math.min(boundary, marks.heldSequence ?? 0)
+  const messageIds = rows.map(({ card }) => card.messageId)
+  const { clearMembers, ...facts } = readJournalDomainQueuePauseContext(
+    db,
+    target,
+    null,
+    messageIds
+  )
+  // The failed turn's row travels, so its hold comes back by itself.
+  const everyHold = { ...facts, failedAt: 0 }
+  const all = createQueuePauseContext(everyHold, clearMembers)
+  const marks = { ...facts.marks, restartReleasedSequence: Infinity }
+  const personal = createQueuePauseContext({ ...everyHold, marks }, clearMembers)
   return rows.map(({ card }) => {
     if (!queuedByPersonInOrca(card)) {
       throw new Error('chat_move_busy')
     }
     const { messageId, body, options, optionsAgent, sentAt, followsChatModel } = card
-    const at = card.queuedAt?.epoch === target.epoch ? card.queuedAt.sequence : 0
-    const before = (n: number) => n > marks.resumedSequence && at < n
+    const waiting = { ...card, state: 'waiting', holdReason: null }
+    const mark = queuePauseHoldingInContext(personal, waiting)
+      ? ('close' as const)
+      : queuePauseHoldingInContext(all, waiting)
+        ? ('restart' as const)
+        : undefined
     return {
       messageId,
       body,
@@ -53,7 +69,7 @@ export function captureMoveQueue(db: Database.Database, target: Target) {
       sentAt,
       followsChatModel,
       holdReason: card.state === 'returned' ? QUEUED_MESSAGE_PAUSED_SEND_FAILED : card.holdReason,
-      mark: before(held) ? ('close' as const) : before(boundary) ? ('restart' as const) : undefined
+      mark
     }
   })
 }

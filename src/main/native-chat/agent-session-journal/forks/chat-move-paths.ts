@@ -1,16 +1,11 @@
-import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import {
-  referencedUploads,
+  agentSessionAttachmentReferences,
   textReferences
 } from '../../agent-session-attachments/agent-session-attachment-references'
 import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 
-export type MoveReferences = {
-  uploads: Map<string, Set<string>>
-  visuals: Set<string>
-  unclaimed?: Set<string>
-}
+export type MoveReferences = { uploads: Set<string>; visuals: Set<string> }
 type Body = JournalReplacementItem['body']
 
 export function collectMoveReferences(root: string, body: Body, refs: MoveReferences) {
@@ -23,22 +18,16 @@ export function collectMoveReferences(root: string, body: Body, refs: MoveRefere
       refs.visuals
     )
   }
-  if (
-    body.kind !== 'message' &&
-    body.kind !== 'tool-call' &&
-    body.kind !== 'question' &&
-    body.kind !== 'status'
-  ) {
-    return
-  }
-  for (const { uploadId, name } of referencedUploads(root, body)) {
-    const names = refs.uploads.get(uploadId) ?? new Set<string>()
-    names.add(name)
-    refs.uploads.set(uploadId, names)
+  if (body.kind === 'message' || body.kind === 'tool-call' || body.kind === 'question') {
+    for (const uploadId of agentSessionAttachmentReferences(root, body)) {
+      refs.uploads.add(uploadId)
+    }
   }
 }
 
 export type MovePaths = { root: string; windows: boolean; names: Map<string, string[]> }
+
+const CLOSING: Record<string, string> = { '"': '"', "'": "'", '`': '`', '<': '>' }
 
 export function moveText(text: string, source: MovePaths, target: string, raw = false) {
   const sep = target.includes('\\') ? '\\' : '/'
@@ -49,19 +38,18 @@ export function moveText(text: string, source: MovePaths, target: string, raw = 
     text,
     source.windows ? 'win32' : 'linux'
   )) {
-    if (rootStart < from || !/[\\/]/.test(text.charAt(idEnd))) {
+    const names = source.names.get(uploadId)
+    if (rootStart < from || !names) {
       continue
     }
-    const name = source.names.get(uploadId)?.find((n) => text.startsWith(n, idEnd + 1))
-    if (!name) {
-      continue
-    }
-    const end = idEnd + 1 + name.length
-    const path = [target, uploadId, name].join(sep)
-    const quote = text.charAt(rootStart - 1)
-    const quoted = (quote === '"' || quote === "'") && text.charAt(end) === quote
-    out +=
-      text.slice(from, rootStart) + (!raw && !quoted && /[\s@]/.test(path) ? `"${path}"` : path)
+    const named = /[\\/]/.test(text.charAt(idEnd))
+    const name = named && names.find((n) => text.startsWith(n, idEnd + 1))
+    const end = name ? idEnd + 1 + name.length : idEnd
+    const path = [target, uploadId, ...(name ? [name] : [])].join(sep)
+    const before = text.charAt(rootStart - 1)
+    const plain = raw || !name || CLOSING[before] === text.charAt(end) || !/[\s@]/.test(path)
+    const link = text.startsWith('](', rootStart - 2)
+    out += text.slice(from, rootStart) + (plain ? path : link ? `<${path}>` : `"${path}"`)
     from = end
   }
   return from ? out + text.slice(from) : text
@@ -95,16 +83,6 @@ export function moveBody(body: Body, source: MovePaths, target: string) {
       if (answer.attachments) {
         answer.attachments = answer.attachments.map(path)
       }
-    }
-  } else if (body.kind === 'status') {
-    const sent = botSentFilesOf(body)
-    if (sent && body.providerFrame) {
-      for (const file of sent.files) {
-        if (file.path) {
-          file.path = path(file.path)
-        }
-      }
-      body.providerFrame.payload.head = JSON.stringify(sent.files)
     }
   }
 }

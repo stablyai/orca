@@ -92,31 +92,6 @@ async function publishIfAbsent(dst: string, payload: Buffer, ctx: CopyCtx): Prom
   }
 }
 
-async function readStableImage(
-  srcHandle: FileHandle,
-  before: { dev: bigint; ino: bigint },
-  limit: number
-) {
-  const stats = await srcHandle.stat({ bigint: true })
-  const size = Number(stats.size)
-
-  const sameFile = stats.isFile() && stats.dev === before.dev && stats.ino === before.ino
-  if (!sameFile || size > limit) {
-    return null
-  }
-  const bytes = await readLocalFileBounded(srcHandle, limit, size)
-  const after = await srcHandle.stat({ bigint: true })
-  const stable =
-    after.size === stats.size &&
-    after.mtimeNs === stats.mtimeNs &&
-    after.ctimeNs === stats.ctimeNs &&
-    bytes.length === size
-  if (!stable) {
-    return null
-  }
-  return bytes
-}
-
 async function copyImage(ctx: CopyCtx, src: string, rel: string): Promise<boolean> {
   const before = await lstat(src, { bigint: true }).catch(() => null)
   if (!before?.isFile() || ctx.files <= 0 || ctx.bytes <= 0) {
@@ -139,12 +114,21 @@ async function copyImage(ctx: CopyCtx, src: string, rel: string): Promise<boolea
       }
     }
     srcHandle = await open(src, NATIVE_CHAT_VISUAL_OPEN_FLAGS)
-    const bytes = await readStableImage(
-      srcHandle,
-      before,
-      Math.min(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES, ctx.bytes)
-    )
-    if (!bytes) {
+    const stats = await srcHandle.stat({ bigint: true })
+    const size = Number(stats.size)
+    const limit = Math.min(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES, ctx.bytes)
+    const sameFile = stats.isFile() && stats.dev === before.dev && stats.ino === before.ino
+    if (!sameFile || size > limit) {
+      return false
+    }
+    const bytes = await readLocalFileBounded(srcHandle, limit, size)
+    const after = await srcHandle.stat({ bigint: true })
+    const stable =
+      after.size === stats.size &&
+      after.mtimeNs === stats.mtimeNs &&
+      after.ctimeNs === stats.ctimeNs &&
+      bytes.length === size
+    if (!stable) {
       return false
     }
     return await publishIfAbsent(join(ctx.target, rel), bytes, ctx)
@@ -156,107 +140,12 @@ async function copyImage(ctx: CopyCtx, src: string, rel: string): Promise<boolea
   }
 }
 
-function* relativeImages(html: string) {
+async function copyReferencedImages(ctx: CopyCtx, html: string): Promise<void> {
   for (const { src } of findNativeChatVisualImageRefs(html)) {
-    if (!ABSOLUTE_SRC.test(src)) {
-      yield nativeChatVisualImageSpellings(src).filter((name) => !ABSOLUTE_SRC.test(name))
-    }
-  }
-}
-
-export async function readMoveFile(folder: string, parts: string[], limit: number) {
-  try {
-    let dir = dirname(folder)
-    for (const part of ['', relative(dir, folder), ...parts.slice(0, -1)]) {
-      dir = join(dir, part)
-      if (!(await lstat(dir)).isDirectory()) {
-        throw new Error('chat_move_invalid_file')
-      }
-    }
-    const src = join(folder, ...parts)
-    const before = await lstat(src, { bigint: true })
-    if (!before.isFile() || before.nlink !== 1n) {
-      throw new Error('chat_move_invalid_file')
-    }
-    if (before.size > limit) {
-      throw new Error('chat_move_too_large')
-    }
-    const file = await open(src, NATIVE_CHAT_VISUAL_OPEN_FLAGS)
-    try {
-      const bytes = await readStableImage(file, before, limit)
-      if (!bytes) {
-        throw new Error('chat_move_invalid_file')
-      }
-      return bytes
-    } finally {
-      await file.close()
-    }
-  } catch (error) {
-    if (errCode(error) === 'ENOENT') {
-      return null
-    }
-    if (['EACCES', 'EPERM'].includes(errCode(error))) {
-      return undefined
-    }
-    throw error
-  }
-}
-
-export async function visitChatVisuals(
-  state: string,
-  id: string,
-  visuals: ReadonlySet<string>,
-  add: (name: string, bytes: Buffer) => Promise<void>
-) {
-  const folder = nativeChatScratchFolderFor(state, id)
-  const seen = new Set<string>()
-  const image = async (name: string) => {
-    if (seen.has(name)) {
-      return true
-    }
-    const parts = name.replace(/^\.\//, '').split('/')
-    if (parts.some((part) => part.startsWith('.') || !part)) {
-      return false
-    }
-    const bytes = await readMoveFile(folder, parts, NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES)
-    if (!bytes) {
-      return false
-    }
-    await add(parts.join('/'), bytes)
-    seen.add(name)
-    return true
-  }
-  for (const name of visuals) {
-    if (isNativeChatVisualImageFileName(name)) {
-      await image(name)
+    if (ABSOLUTE_SRC.test(src)) {
       continue
     }
-    const page = await readNativeChatVisualFile(folder, name)
-    if (!page.ok) {
-      if (page.error === 'not_found') {
-        continue
-      }
-      throw new Error('chat_move_invalid_file')
-    }
-    if ('html' in page) {
-      if ((await lstat(join(folder, name))).nlink !== 1) {
-        throw new Error('chat_move_invalid_file')
-      }
-      await add(name, Buffer.from(page.html))
-      for (const candidates of relativeImages(page.html)) {
-        for (const candidate of candidates) {
-          if (await image(candidate)) {
-            break
-          }
-        }
-      }
-    }
-  }
-}
-
-async function copyReferencedImages(ctx: CopyCtx, html: string): Promise<void> {
-  for (const candidates of relativeImages(html)) {
-    for (const candidate of candidates) {
+    for (const candidate of nativeChatVisualImageSpellings(src)) {
       const resolvedSrc = resolve(ctx.source, candidate)
       const rel = relative(ctx.source, resolvedSrc)
       if (
@@ -283,7 +172,8 @@ export async function copyNativeChatScratchFolder(
   sourceSessionId: string,
   targetSessionId: string,
   visualFiles: ReadonlySet<string> | undefined,
-  logger?: StructuredAgentSessionLogger
+  logger?: StructuredAgentSessionLogger,
+  limits = LIMITS
 ): Promise<void> {
   if (!stateDirectory || sourceSessionId === targetSessionId || !visualFiles?.size) {
     return
@@ -304,12 +194,12 @@ export async function copyNativeChatScratchFolder(
       sourceReal,
       target,
       targetReal: await realpath(target),
-      files: LIMITS.files,
-      bytes: LIMITS.bytes,
+      files: limits.files,
+      bytes: limits.bytes,
       seen: new Set(),
       logger
     }
-    for (const file of [...visualFiles].slice(-LIMITS.visuals)) {
+    for (const file of [...visualFiles].slice(-limits.visuals)) {
       if (ctx.files <= 0 || ctx.bytes <= 0) {
         break
       }

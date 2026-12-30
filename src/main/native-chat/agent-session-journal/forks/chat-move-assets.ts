@@ -1,11 +1,10 @@
-import { syncDirectory } from '../../../filesystem/durable-file-write'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { lstat, mkdir, open, type FileHandle } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move-params'
+import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import {
   sanitizeAgentSessionAttachmentName,
   AGENT_SESSION_ATTACHMENTS_DIR_NAME
@@ -19,27 +18,20 @@ import {
 } from '../../agent-session-attachments/agent-session-attachment-references'
 import { writeContent } from '../../agent-session-attachments/agent-session-attachment-folder-ownership'
 import {
+  nativeChatScratchFolderFor,
   nativeChatScratchFolderName,
   nativeChatScratchRootFor
 } from '../../conversation-files/native-chat-scratch-folder'
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from '../../conversation-files/native-chat-visual-file-read'
-import {
-  readMoveFile,
-  visitChatVisuals
-} from '../../conversation-files/native-chat-scratch-folder-copy'
+import { copyNativeChatScratchFolder } from '../../conversation-files/native-chat-scratch-folder-copy'
 import type { MovePaths, MoveReferences } from './chat-move-paths'
 
 const safeName = (name: string) => sanitizeAgentSessionAttachmentName(name) === name
-const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 const Entry = lazyZodSchema(() =>
   z.strictObject({
     uploadId: z.string().refine(isAgentSessionAttachmentUploadId).optional(),
     name: z.string(),
-    size: z.number().int().min(0).max(CHAT_MOVE_LIMIT),
-    sha256: z
-      .string()
-      .regex(/^[a-f0-9]{64}$/)
-      .optional()
+    size: z.number().int().min(0).max(CHAT_MOVE_LIMIT)
   })
 )
 type Entry = z.infer<typeof Entry>
@@ -47,15 +39,15 @@ const Manifest = lazyZodSchema(() =>
   z.strictObject({
     root: z.string().endsWith(AGENT_SESSION_ATTACHMENTS_DIR_NAME),
     windows: z.boolean(),
-    rows: z.strictObject({ byteLength: z.number().int().positive(), sha256: z.string() }),
+    rowBytes: z.number().int().positive(),
     entries: z.array(Entry)
   })
 )
 
 export type IncomingAssets = {
   paths: MovePaths
-  rows: { byteLength: number; sha256: string }
-  files: { path: string; offset: number; entry: Entry; version?: bigint }[]
+  rowBytes: number
+  files: { path: string; uploadId?: string; size: number }[]
 }
 
 function check(value: unknown): asserts value {
@@ -81,17 +73,41 @@ async function hashFile(path: string) {
   return hash.digest('hex')
 }
 
+/** What the other computer can store. The rest is left out, as a fork leaves out what it can't copy. */
+function fits(name: string, uploadId?: string) {
+  const parts = name.split('/')
+  return (
+    parts.every(safeName) &&
+    (uploadId
+      ? parts.length === 1
+      : isNativeChatVisualFileName(name) || isLocalNativeChatVisualImagePath(name))
+  )
+}
+
+/** Nothing there, or nothing this person may read. */
+function unreadable(error: NodeJS.ErrnoException) {
+  if (['ENOENT', 'EACCES', 'EPERM'].includes(error.code ?? '')) {
+    return null
+  }
+  throw error
+}
+
+async function openPlainFile(path: string) {
+  return (await lstat(path)).isFile() ? open(path, NATIVE_CHAT_VISUAL_OPEN_FLAGS) : null
+}
+
 /** Raw bytes follow the journal. The final length locates the index before any path is rewritten. */
 export async function appendAssets(
   state: string,
   sessionId: string,
   path: string,
-  rows: IncomingAssets['rows'],
+  id: string,
+  rowBytes: number,
   refs: MoveReferences
 ) {
   const root = agentSessionAttachmentStoreRoot(state)
   const entries: Entry[] = []
-  let byteLength = rows.byteLength
+  let byteLength = rowBytes
   const output = await open(path, 'a')
   const append = async (bytes: Buffer) => {
     byteLength += bytes.length
@@ -100,32 +116,36 @@ export async function appendAssets(
     }
     await output.writeFile(bytes)
   }
-  const add = async (name: string, bytes: Buffer | null, uploadId?: string) => {
-    if (bytes) {
-      await append(bytes)
-    }
-    entries.push({
-      uploadId,
-      name,
-      size: bytes?.length ?? 0,
-      sha256: bytes ? digest(bytes) : undefined
-    })
-  }
-  try {
-    for (const [id, names] of refs.uploads) {
-      for (const name of names) {
-        const bytes = refs.unclaimed?.has(id)
-          ? null
-          : await readMoveFile(join(root, id), [name], CHAT_MOVE_LIMIT - byteLength)
-        if (bytes !== undefined) {
-          await add(name, bytes, id)
+  const addFolder = async (folder: string, uploadId?: string) => {
+    const listed = await readdir(folder, { recursive: !uploadId }).catch(unreadable)
+    for (const file of listed ?? []) {
+      const name = file.replaceAll(sep, '/')
+      const input = fits(name, uploadId)
+        ? await openPlainFile(join(folder, file)).catch(unreadable)
+        : null
+      if (input) {
+        const start = byteLength
+        for await (const chunk of input.createReadStream()) {
+          await append(chunk)
         }
+        entries.push({ uploadId, name, size: byteLength - start })
       }
     }
-    await visitChatVisuals(state, sessionId, refs.visuals, add)
-    const index = Buffer.from(
-      JSON.stringify({ root, windows: process.platform === 'win32', rows, entries })
-    )
+  }
+  // Swept like any folder without a chat if Orca stops here.
+  const visuals = nativeChatScratchFolderFor(state, id)
+  try {
+    for (const uploadId of refs.uploads) {
+      await addFolder(join(root, uploadId), uploadId)
+    }
+    await copyNativeChatScratchFolder(state, sessionId, id, refs.visuals, undefined, {
+      visuals: Infinity,
+      files: Infinity,
+      bytes: Infinity
+    })
+    await addFolder(visuals)
+    const windows = process.platform === 'win32'
+    const index = Buffer.from(JSON.stringify({ root, windows, rowBytes, entries }))
     const length = Buffer.alloc(4)
     length.writeUInt32LE(index.length)
     await append(index)
@@ -133,25 +153,9 @@ export async function appendAssets(
     await output.sync()
   } finally {
     await output.close()
+    await rm(visuals, { recursive: true, force: true })
   }
   return { byteLength, sha256: await hashFile(path) }
-}
-
-async function publish(input: FileHandle, path: string, offset: number, entry: Entry) {
-  const bytes = await readFileHandleBytes(input, offset, entry.size)
-  check(bytes.length === entry.size && digest(bytes) === entry.sha256)
-  await writeContent(dirname(path), path, bytes, true)
-  check((await lstat(path)).isFile())
-  const file = await open(path, process.platform === 'win32' ? 'r+' : NATIVE_CHAT_VISUAL_OPEN_FLAGS)
-  try {
-    const stat = await file.stat()
-    check(stat.isFile() && stat.nlink === 1 && stat.size === entry.size)
-    check(digest(await readFileHandleBytes(file, 0, stat.size)) === entry.sha256)
-    await file.sync()
-    return (await file.stat({ bigint: true })).ctimeNs
-  } finally {
-    await file.close()
-  }
 }
 
 export async function receiveAssets(
@@ -170,58 +174,54 @@ export async function receiveAssets(
     )
     const size = (await readFileHandleBytes(input, end, 4)).readUInt32LE()
     check(size < end)
-    const { root, windows, rows, entries } = Manifest.parse(
+    const { root, windows, rowBytes, entries } = Manifest.parse(
       JSON.parse((await readFileHandleBytes(input, end - size, size)).toString())
     )
+    const uploads = agentSessionAttachmentStoreRoot(state)
+    const visuals = join(nativeChatScratchRootFor(state), nativeChatScratchFolderName(id))
     const names = new Map<string, string[]>()
-    const files: IncomingAssets['files'] = []
-    let offset = rows.byteLength
-    for (const entry of entries) {
-      const { uploadId, name, sha256 } = entry
-      const parts = name.split('/')
-      check(parts.every(safeName))
+    let offset = rowBytes
+    const places = entries.map((entry) => {
+      const { uploadId, name } = entry
+      check(fits(name, uploadId))
       if (uploadId) {
-        check(parts.length === 1)
-        const list = names.get(uploadId) ?? []
-        list.push(name)
-        names.set(uploadId, list)
-        if (!sha256) {
-          check(!entry.size)
-          continue
-        }
-      } else {
-        check(
-          sha256 && (isNativeChatVisualFileName(name) || isLocalNativeChatVisualImagePath(name))
-        )
+        names.set(uploadId, [...(names.get(uploadId) ?? []), name])
       }
-      const folder = uploadId
-        ? agentSessionAttachmentStoreRoot(state)
-        : nativeChatScratchRootFor(state)
-      const owner = uploadId ?? nativeChatScratchFolderName(id)
-      files.push({ path: join(folder, owner, name), offset, entry })
+      const at = offset
       offset += entry.size
-    }
+      return {
+        ...entry,
+        offset: at,
+        path: join(uploadId ? join(uploads, uploadId) : visuals, name)
+      }
+    })
     check(offset === end - size)
     for (const list of names.values()) {
       list.sort((a, b) => b.length - a.length)
     }
-    const directories = new Set<string>()
-    for (const item of files) {
+    const files: IncomingAssets['files'] = []
+    for (const { path, uploadId, size, offset } of places) {
+      const folder = dirname(path)
       let dir = state
-      for (const part of relative(state, dirname(item.path)).split(sep)) {
+      for (const part of relative(state, folder).split(sep)) {
         dir = join(dir, part)
         await directory(dir)
-        directories.add(dir)
       }
-      item.version = await publish(input, item.path, item.offset, item.entry)
+      const bytes = await readFileHandleBytes(input, offset, size)
+      await writeContent(folder, path, bytes)
+      check((await lstat(path)).isFile())
+      const same = (await readFile(path)).equals(bytes)
+      // Chart pictures whose names differ only in case are one file on some computers.
+      check(same || !uploadId)
+      if (uploadId) {
+        // Counts as new again, so the clean-up leaves it alone until the chat holds it.
+        await utimes(folder, new Date(), new Date())
+      }
+      if (same) {
+        files.push({ path, uploadId, size })
+      }
     }
-    for (const dir of [...directories].toReversed()) {
-      await syncDirectory(dir)
-    }
-    if (directories.size) {
-      await syncDirectory(state)
-    }
-    return { rows, paths: { root, windows, names }, files }
+    return { rowBytes, paths: { root, windows, names }, files }
   } catch (cause) {
     throw new Error('chat_move_invalid_file', { cause })
   } finally {

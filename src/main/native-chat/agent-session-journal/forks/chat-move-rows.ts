@@ -5,7 +5,6 @@ import { collectMoveReferences, moveBody, type MoveReferences } from './chat-mov
 import { MoveQueue, type MovedQueue } from './chat-move-queue'
 import type { IncomingAssets } from './chat-move-assets'
 // Runs in the journal's workers only: a row can be tens of megabytes, so main never holds one.
-import { createHash, type Hash } from 'node:crypto'
 import { closeSync, fstatSync, fsyncSync, openSync, readSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -43,7 +42,6 @@ export type JournalForkStageRows = {
 }
 export type ChatMovePlace = {
   offset: number
-  digest: Hash
   rows: number
   ended: boolean
   queue?: MovedQueue
@@ -52,10 +50,9 @@ export type ChatMovePlace = {
 /** One line for the header, one per row, one with the row count; later entries may follow it. */
 export class ChatMoveWriter {
   private readonly fd: number
-  private readonly digest = createHash('sha256')
   private byteLength = 0
 
-  private readonly refs: MoveReferences = { uploads: new Map(), visuals: new Set() }
+  private readonly refs: MoveReferences = { uploads: new Set(), visuals: new Set() }
   private readonly root: string
   constructor(
     private readonly source: { path: string; sessionId: string; installationId: string },
@@ -89,17 +86,16 @@ export class ChatMoveWriter {
       const claimed = this.db.prepare(
         'SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=? AND session_id=?'
       )
-      for (const id of this.refs.uploads.keys()) {
+      for (const id of this.refs.uploads) {
         if (!claimed.get(id, this.source.sessionId)) {
-          this.refs.unclaimed ??= new Set()
-          this.refs.unclaimed.add(id)
+          this.refs.uploads.delete(id)
         }
       }
       fsyncSync(this.fd)
       return {
         ...step,
         refs: this.refs,
-        file: { byteLength: this.byteLength, sha256: this.digest.digest('hex') }
+        file: { byteLength: this.byteLength }
       }
     }
     return step
@@ -115,7 +111,6 @@ export class ChatMoveWriter {
     if (this.byteLength > CHAT_MOVE_LIMIT) {
       throw new Error('chat_move_too_large')
     }
-    this.digest.update(bytes)
     writeFileSync(this.fd, bytes)
   }
 }
@@ -134,9 +129,7 @@ export class ChatMoveReader implements JournalForkStageRows {
     place?: ChatMovePlace
   ) {
     this.fd = openSync(source.path, 'r')
-    this.place = place
-      ? { ...place, digest: place.digest.copy() }
-      : { offset: 0, digest: createHash('sha256'), rows: 0, ended: false }
+    this.place = place ? { ...place } : { offset: 0, rows: 0, ended: false }
     if (!place) {
       try {
         this.readHeader()
@@ -164,9 +157,7 @@ export class ChatMoveReader implements JournalForkStageRows {
       }
       z.strictObject({ rows: z.literal(this.place.rows) }).parse(value)
       this.accept()
-      const {
-        assets: { rows: file, paths }
-      } = this.source
+      const { paths, rowBytes } = this.source.assets
       const queue = MoveQueue.parse(this.line(CHAT_MOVE_LIMIT))
       this.accept()
       for (const card of queue) {
@@ -181,9 +172,8 @@ export class ChatMoveReader implements JournalForkStageRows {
       }
       this.place.queue = queue
       if (
-        this.place.offset !== file.byteLength ||
-        fstatSync(this.fd).size !== this.source.file.byteLength ||
-        this.place.digest.copy().digest('hex') !== file.sha256
+        this.place.offset !== rowBytes ||
+        fstatSync(this.fd).size !== this.source.file.byteLength
       ) {
         throw new Error('the bytes differ from the sent file')
       }
@@ -208,7 +198,6 @@ export class ChatMoveReader implements JournalForkStageRows {
   }
 
   private accept(): void {
-    this.place.digest.update(this.window.subarray(0, this.lineBytes))
     this.place.offset += this.lineBytes
     this.window = this.window.subarray(this.lineBytes)
   }
@@ -227,7 +216,7 @@ export class ChatMoveReader implements JournalForkStageRows {
   }
 
   private line(limit: number): unknown {
-    const left = this.source.assets.rows.byteLength - this.place.offset
+    const left = this.source.assets.rowBytes - this.place.offset
     for (let size = BLOCK; ; size *= 16) {
       const end = this.window.indexOf(10)
       if (end + 1 > limit || (end === -1 && this.window.length > limit)) {

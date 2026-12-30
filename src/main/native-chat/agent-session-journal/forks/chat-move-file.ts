@@ -89,7 +89,8 @@ export async function packChat(
               database.stateDirectory,
               sessionId,
               path,
-              step.file!,
+              id,
+              step.file!.byteLength,
               step.refs!
             )
             return { file: { id, ...file }, installationId, ...copy.position! }

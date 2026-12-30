@@ -475,7 +475,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
       options: { model: 'sonnet' }
     })
     if (messageId === 'first') {
-      await source.write({ kind: 'queue-reopen', cause: 'close', fence: 1 })
+      await source.appendStopEvent({ reason: 'user-stop', turnId: 'tip' }, 1)
     }
   }
   await source.write({ kind: 'queue-reopen', cause: 'restart', fence: 1 })
@@ -596,12 +596,12 @@ it('moves the whole visible history without losing failed sends or publishing a 
   const store = await openTestAgentSessionRecordStore(dest)
   const database = await openTestAgentSessionDatabase(dest)
   const movedFrom = { sessionId, installationId: 'machine', label: 'Laptop' }
-  const install = async (id: string, input = file) => {
+  const install = async (id: string, input = file, swept = false) => {
     const target = await journal(dest, id)
     openJournals.push(target)
     const move = { file: input, movedFrom }
     const forkInstall = await target.stageMove(move, { ...operation, fence: 1 })
-    if (id === 'chat-move-target') {
+    if (swept) {
       await rm(join(dest, folder), { recursive: true })
     }
     await target.write({ kind: 'fork-install' }, () => ({
@@ -610,6 +610,11 @@ it('moves the whole visible history without losing failed sends or publishing a 
     }))
     return target
   }
+  const path = join(dest, 'chat-moves', `in-${file.id}`)
+  const sent = await readFile(path)
+  await expect(install('chat-move-swept', file, true)).rejects.toThrow('chat_move_invalid_file')
+  expect(store.getRecord('chat-move-swept')).toBeFalsy()
+  await writeFile(path, sent)
   const target = await install('chat-move-target')
   const picture = join(dest, folder, 'image.png')
   const cards = await target.queuedMessages.list()
@@ -634,12 +639,10 @@ it('moves the whole visible history without losing failed sends or publishing a 
   expect((await target.reads.submission('uncertain'))?.dispatchState).toBe('unknown')
   goal.status = 'paused'
   stopped.userItemId = 'orca:asked'
-  visible.find(([key]) => key === 'orca:asked')![1] = textMessage(join(dest, gone))
   const history = await target.reads.continuationContext()
   expect(history.items.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
   const again = await packChat(database, 'chat-move-target', 'machine')
   expect(again.file.byteLength).toBeGreaterThan(3500000)
-  const path = join(dest, 'chat-moves', `in-${file.id}`)
   await expect(install('chat-move-damaged', { ...file, sha256: '0'.repeat(64) })).rejects.toThrow(
     'chat_move_invalid_file'
   )
