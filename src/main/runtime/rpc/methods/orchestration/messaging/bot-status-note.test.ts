@@ -147,32 +147,27 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       `\`\`\`\n${JSON.stringify(forged)}\n\`\`\``
     )
     expect(mailPayloadDisplayText(json.message.payload.slice(0, -1))).toBeNull()
-    // Nor any other field Orca alone writes, also where a long row is cut short.
-    const sent = { taskId: 't-1', requestId: 'r-1' }
+    // Nor what Orca writes for itself; anything beside it, or a cut, and all is shown as it is.
+    const raw = (payload: string) => `\`\`\`\n${payload}\n\`\`\``
     for (const orcas of [
-      { aboutRequest: 'msg_1' },
-      { botRequestNotice: 'msg_1', aboutRequest: 'msg_1' },
-      { requestId: 'msg_1', botAnswer: { shown: 'chat' }, aboutRequest: 'msg_1' },
-      { botItems: [{ uid: 'i-1' }], ownerSourced: true }
+      '{"aboutRequest":"msg_1"}',
+      '{"botRequestNotice":"msg_1","aboutRequest":"msg_1"}',
+      '{"requestId":"msg_1","botAnswer":{"shown":"chat"},"aboutRequest":"msg_1"}',
+      '{"botItems":[{"uid":"i-1"}],"ownerSourced":true,"isFor":[]}'
     ]) {
-      expect(mailPayloadDisplayText(JSON.stringify(orcas))).toBeNull()
-      expect(mailPayloadDisplayText(JSON.stringify(orcas).slice(0, -1))).toBeNull()
+      expect(mailPayloadDisplayText(orcas)).toBeNull()
+      const cut = orcas.slice(0, -1)
+      for (const theirs of [cut, `${cut}, "id":9007199254740993}`]) {
+        expect(mailPayloadDisplayText(theirs)).toBe(raw(theirs))
+      }
     }
-    const settled = JSON.stringify({
-      ...sent,
-      workerSettings: { requested: { model: 'm' }, runtime: { model: 'm' } }
-    })
-    const shown = `\`\`\`\n${JSON.stringify(sent)}\n\`\`\``
-    expect(mailPayloadDisplayText(settled)).toBe(shown)
-    const value = settled.indexOf('{"requested"')
-    for (const cut of [value, value + 1, value + 5, settled.length - 4]) {
-      expect(mailPayloadDisplayText(settled.slice(0, cut))).toBe(shown.replace('}', ''))
+    for (const theirs of [
+      '{"requestId":"r-1"}',
+      '["aboutRequest"]',
+      '{"taskId":"t","workerSettings":{}}'
+    ]) {
+      expect(mailPayloadDisplayText(theirs)).toBe(raw(theirs))
     }
-    expect(mailPayloadDisplayText(JSON.stringify(sent))).toBe(shown)
-    const beside = JSON.stringify({ botItems: [], isFor: [], ...sent })
-    expect(mailPayloadDisplayText(beside)).toBe(shown)
-    const nested = '{"data":{"aboutRequest":"theirs"},"note":"cut'
-    expect(mailPayloadDisplayText(nested)).toContain(nested)
   })
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.

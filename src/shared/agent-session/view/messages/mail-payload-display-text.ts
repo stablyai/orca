@@ -1,48 +1,47 @@
-/** Written by Orca alone, for the receiving agent or for itself, each with what stands beside it. */
-const ORCAS_FIELDS: Record<string, readonly string[]> = {
-  botRequest: [],
-  botAnswer: ['requestId'],
-  botRequestNotice: [],
-  aboutRequest: [],
-  botItems: ['itemOwner', 'ownerSourced', 'images', 'askedInConversation', 'isFor'],
-  workerSettings: []
-}
-// In a row cut short: Orca's come first, but for the settings it adds after a sender's own.
-const STARTS_WITH_ORCAS = new RegExp(
-  `^\\{("requestId":"[^"]*","botAnswer"|"(${Object.keys(ORCAS_FIELDS).join('|')})"):`
-)
-const SETTINGS_AT_END =
-  /,"workerSettings":(?:\{(?:"(?:requested|configured|runtime)":.*|[^{}:]*))?$/s
+import { isPlainRecord } from '../../../validation/plain-record'
 
-/** What the sender wrote, without Orca's own fields; null when nothing is left. */
-function payloadForPeople(payload: string): string | null {
-  let parsed: unknown
+/** What Orca writes for itself: a field of its own, then what may stand beside it. */
+const ORCAS_OWN = [
+  ['aboutRequest'],
+  ['botAnswer', 'requestId', 'aboutRequest'],
+  ['botRequestNotice', 'aboutRequest'],
+  ['botItems', 'itemOwner', 'ownerSourced', 'images', 'askedInConversation', 'isFor'],
+  ['workerSettings']
+] as const
+
+/** Whether a complete payload holds nothing but such fields; one with anything else is shown whole. */
+function isOrcasOwn(payload: string): boolean {
   try {
-    parsed = JSON.parse(payload)
-  } catch {
-    // Not JSON, or cut short on a shortened chat row.
-    return STARTS_WITH_ORCAS.test(payload) ? null : payload.replace(SETTINGS_AT_END, '')
-  }
-  if (typeof parsed !== 'object' || parsed === null) {
-    return payload
-  }
-  if ('botRequest' in parsed) {
-    const theirs = 'senderPayload' in parsed ? parsed.senderPayload : undefined
-    return theirs === undefined || typeof theirs === 'string'
-      ? (theirs ?? null)
-      : JSON.stringify(theirs)
-  }
-  const hidden = new Set(
-    Object.entries(ORCAS_FIELDS).flatMap(([field, beside]) =>
-      field in parsed ? [field, ...beside] : []
+    const parsed: unknown = JSON.parse(payload)
+    return (
+      isPlainRecord(parsed) &&
+      ORCAS_OWN.some(
+        ([own, ...beside]) =>
+          own in parsed &&
+          Object.keys(parsed).every((key) => key === own || beside.some((one) => one === key))
+      )
     )
-  )
-  const fields = Object.entries(parsed)
-  const theirs = fields.filter(([field]) => !hidden.has(field))
-  if (theirs.length === fields.length) {
-    return payload
+  } catch {
+    return false
   }
-  return theirs.length > 0 ? JSON.stringify(Object.fromEntries(theirs)) : null
+}
+
+/** Orca's instructions to the receiving agent are not for people; the sender's own payload beside them is. */
+function payloadForPeople(payload: string): string | null {
+  if (!payload.startsWith('{"botRequest":')) {
+    return isOrcasOwn(payload) ? null : payload
+  }
+  try {
+    const request: { senderPayload?: unknown } = JSON.parse(payload)
+    const { senderPayload } = request
+    if (senderPayload === undefined) {
+      return null
+    }
+    return typeof senderPayload === 'string' ? senderPayload : JSON.stringify(senderPayload)
+  } catch {
+    // Cut short on a shortened chat row.
+    return null
+  }
 }
 
 /** A mail payload as a fenced block, or null when it is not shown. */
