@@ -9,7 +9,7 @@ import {
   type WorktreeDeleteIdentity
 } from '../deletion/worktree-delete-request'
 import type * as DeleteWorktreeFlowModule from '../deletion/delete-worktree-flow'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type WorktreeContextMenuDeleteIntent =
   | { kind: 'worktree'; worktree: WorktreeDeleteIdentity }

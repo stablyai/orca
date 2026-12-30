@@ -73,6 +73,8 @@ type Props = {
   /** Chat's math delimiters, `\(…\)` and `\[…\]` as well as `$`, as desktop chat reads them.
    *  GitHub text (PRs, Tasks, files) leaves them off, so `\[Bug\]` stays a bracket. */
   chatMath?: boolean
+  /** Expand `:shortcode:` emoji in prose outside code, math, and autolinks. */
+  emojiShortcodes?: boolean
   /** The surface under the text: `userMessage` inside your own message's bubble. */
   tone?: MarkdownToneName
   /** The content is a Slack message's drawn form: its mention links draw as mentions. */
@@ -131,6 +133,7 @@ function MobileMarkdownContent({
   streaming = false,
   fadeWords = false,
   chatMath = false,
+  emojiShortcodes = false,
   tone: toneName = 'default',
   slackMentions = false,
   scrollView,
@@ -155,7 +158,8 @@ function MobileMarkdownContent({
     onOpenFile !== undefined,
     streaming
   )
-  const text = content?.trim() ?? ''
+  // Keep the first line's indentation: it can be an indented code block.
+  const text = content?.replace(/^\uFEFF?(?:[^\S\n]*\n)*/, '').trimEnd() ?? ''
   const { root, directives, cards } = useMobileMarkdownTree(
     text,
     renderVisual !== undefined,
@@ -166,7 +170,8 @@ function MobileMarkdownContent({
       fileLinkRootName: links?.fileLinks?.rootName,
       githubRepo: links?.githubRepo,
       slackMentions,
-      slackPeople
+      slackPeople,
+      emojiShortcodes
     },
     documentImages
   )

@@ -1,4 +1,6 @@
 import { DndContext } from '@dnd-kit/core'
+import { useAppStore } from '@/store'
+import type { HideablePaneHeaderButton } from '#shared/workspace-layout/pane-header-buttons'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots, stubServerBots } from '../../../../component-fixtures/fixture-bots'
 import { publishBots, readBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
@@ -12,6 +14,8 @@ import TabBar from '../../../tab-bar/TabBar'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { NativeChatPaneHeader } from './NativeChatPaneHeader'
+
+const noop = (): void => {}
 
 function splitScene(width: number, height: number) {
   return defineFixture({
@@ -52,6 +56,47 @@ export const settings = defineFixture({
   }
 })
 
+function headerButtons(hidden: HideablePaneHeaderButton[]) {
+  return defineFixture({
+    width: 468,
+    setup: () => {
+      const { settings } = useAppStore.getState()
+      if (settings) {
+        useAppStore.setState({ settings: { ...settings, paneHeaderHiddenButtons: hidden } })
+      }
+    },
+    render: () => (
+      <div className="bg-background p-6">
+        <div
+          data-native-chat-root="true"
+          className="relative bg-chat-pane ring-1 ring-border"
+          style={{ width: 420, height: 240 }}
+        >
+          <NativeChatPaneHeader
+            tabId="fixture-chat"
+            worktreeId="fixture-workspace"
+            groupId="fixture-group"
+            nativeChat={{ sessionId: 'fixture-session', agent: 'claude' }}
+            focused
+            colorScheme={undefined}
+            handOff={{ open: noop, disabled: false }}
+          />
+        </div>
+      </div>
+    ),
+    interact: (frame) => {
+      const buttons = frame.querySelector<HTMLElement>('[data-pane-header-buttons]')!
+      const { left, bottom } = buttons.getBoundingClientRect()
+      buttons.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, clientX: left, clientY: bottom })
+      )
+    }
+  })
+}
+
+export const buttonsMenu = headerButtons([])
+export const buttonsMenuHandOffHidden = headerButtons(['hand_off'])
+
 const PAIRED_HOST: ExecutionHostId = 'runtime:fixture-server'
 const HOME = 'folder:fixture-atlas'
 const bot: Bot = {
@@ -72,8 +117,6 @@ const bot: Bot = {
   createdAt: 1,
   updatedAt: 1
 }
-const noop = (): void => {}
-
 /** The paired server's verified status; an older one lacks the Home rule. */
 function serverStatus(older: boolean): RuntimeEnvironmentStatus {
   const status: RuntimeStatus = {

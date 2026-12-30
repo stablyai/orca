@@ -1,6 +1,7 @@
 import { ChatMoveCheckParams } from '#shared/rpc-contract/chat-move/chat-move-check'
-import { checkChatMove, sourceRefusal } from './chat-move-check'
+import { chatMoveMailCheck, checkChatMove, sourceRefusal } from './chat-move-check'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { randomUUID } from 'node:crypto'
 import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { callerTabPerson } from '../../../bots/team-share/teammate-rules'
@@ -57,6 +58,8 @@ async function checkSource(ctx: RpcContext, host: Host, sessionId: string) {
   if (await sourceRefusal(ctx, host, sessionId)) {
     throw new Error('chat_move_busy')
   }
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
+  return chatMoveMailCheck(db, createChatOrcaSessionIdResolver()(sessionId))
 }
 
 async function moveHost(ctx: RpcContext, identity: ChatMoveIdentity, side: 'source' | 'target') {
@@ -119,13 +122,22 @@ export const CHAT_MOVE_METHODS = [
         const host = await moveHost(ctx, identity, 'source')
         const { sessionId } = identity
         return host.serialize(sessionId, async () => {
-          if (!host.deps.store.chatMove(sessionId)) {
-            if (!(await host.closeForMove(sessionId))) {
-              throw new Error('chat_move_busy')
-            }
-            await checkSource(ctx, host, sessionId)
-          }
-          const state = await host.deps.store.moveChat({ action: 'lock', identity, proof, label })
+          const lock = () => host.deps.store.moveChat({ action: 'lock', identity, proof, label })
+          const state = host.deps.store.chatMove(sessionId)
+            ? await lock()
+            : await host.withClosedMoveJournal(sessionId, async () => {
+                const hasUnreadMail = await checkSource(ctx, host, sessionId)
+                const saved = await lock()
+                // Mail can land while the journal worker saves the lock.
+                if (saved === 'locked' && hasUnreadMail()) {
+                  const released = await host.deps.store.moveChat({ action: 'release', identity })
+                  if (released !== 'released') {
+                    throw new Error('chat_move_changed')
+                  }
+                  throw new Error('chat_move_busy')
+                }
+                return saved
+              })
           if (state !== 'locked' && state !== 'moved') {
             throw new Error('chat_move_changed')
           }
@@ -144,10 +156,18 @@ export const CHAT_MOVE_METHODS = [
         const { answer, ...identity } = params
         const host = await moveHost(ctx, identity, 'source')
         return host.serialize(identity.sessionId, async () => {
-          const state = await host.deps.store.moveChat({
-            action: answer === 'cancelled' ? 'release' : 'finish',
-            identity
-          })
+          const { sessionId } = identity
+          const finish = () =>
+            host.deps.store.moveChat({
+              action: answer === 'cancelled' ? 'release' : 'finish',
+              identity
+            })
+          const state =
+            answer === 'cancelled' &&
+            host.hasSession(sessionId) &&
+            host.deps.store.chatMove(sessionId)?.state === 'locked'
+              ? await host.withClosedMoveJournal(sessionId, finish)
+              : await finish()
           if (state !== 'released' && state !== 'moved') {
             throw new Error('chat_move_changed')
           }

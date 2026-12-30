@@ -1,6 +1,6 @@
 import { stop as stopEsbuild } from 'esbuild'
 import { countEventLoopSources } from '../process-boundaries/event-loop-source-facts.mjs'
-import { readEventLoopSources } from '../process-boundaries/main-blocking-import-graph.mjs'
+import { eventLoopInputs } from '../process-boundaries/main-blocking-import-graph.mjs'
 import {
   checkMainBlockingApi,
   countBlockingApis
@@ -16,9 +16,9 @@ import {
 } from '../ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs'
 
 const root = process.cwd()
-const sources = await readEventLoopSources(root)
+const inputs = await eventLoopInputs(root)
 await stopEsbuild()
-const counts = await countEventLoopSources(root, sources, import.meta.filename, async () => ({
+const counts = await countEventLoopSources(root, inputs, import.meta.filename, async (sources) => ({
   syncFs: await collectMainSyncFsCounts(root, sources),
   api: countBlockingApis(sources),
   helpers: await collectMainBlockingHelperUses(root, HELPER_DEPTH, sources)

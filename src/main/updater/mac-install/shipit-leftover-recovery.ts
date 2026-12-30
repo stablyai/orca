@@ -186,7 +186,7 @@ export function prepareThisProcessShipItStaging(): Promise<boolean> | null {
   )
 }
 
-export function shipItRequestPath(): string {
+export function shipItRequestPath(homeDir: string = homedir()): string {
   const cache = `${LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId}.ShipIt`
-  return join(homedir(), 'Library', 'Caches', cache, SHIPIT_STATE_FILE)
+  return join(homeDir, 'Library', 'Caches', cache, SHIPIT_STATE_FILE)
 }

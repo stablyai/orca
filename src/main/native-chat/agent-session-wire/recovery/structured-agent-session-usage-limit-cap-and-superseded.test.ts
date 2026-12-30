@@ -261,7 +261,7 @@ describe('updateUsageLimitCancel', () => {
 it('does not auto-send for a limit copied from another computer', () => {
   const record = {
     ...makeRecord('moved'),
-    movedFrom: { installationId: 'origin', sessionId: 'before', label: 'Source' }
+    movedFrom: { installationId: 'other', sessionId: 'old', label: 'Laptop' }
   }
   const { deps } = makeTestHarness({
     records: new Map([['moved', record]]),

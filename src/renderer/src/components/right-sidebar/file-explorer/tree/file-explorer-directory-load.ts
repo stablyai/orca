@@ -16,7 +16,7 @@ import {
   type FileExplorerLoadingDirsUpdater
 } from './file-explorer-dir-load-state'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   fileExplorerWakeReadToAwait,
   noteFileExplorerRootListed,

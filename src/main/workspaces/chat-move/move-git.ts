@@ -10,11 +10,11 @@ import {
   CHECKPOINT_IDENTITY_ENV,
   CHECKPOINT_INDEX_CONFIG,
   checkpointLongPathsArgs
-} from '../../native-chat/checkpoints/git-checkpoint-env'
+} from '../../native-chat/checkpoints/git/git-checkpoint-env'
 import {
   disableLfsFilterConfigArgs,
   isValidLfsFilterName
-} from '../../native-chat/checkpoints/git-checkpoint-lfs-filters'
+} from '../../native-chat/checkpoints/git/git-checkpoint-lfs-filters'
 
 /** `git fetch --no-write-fetch-head` and `--no-auto-maintenance` need 2.29. */
 const OLDEST_GIT = [2, 29] as const
