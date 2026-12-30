@@ -25,9 +25,12 @@ const MODAL_CLI_MAX_OUTPUT_BYTES = 4 * 1024 * 1024
 const DETAIL_MAX_LENGTH = 400
 
 // Why removed: any of these would make the CLI sign in as someone else, or send the saved token
-// to a server other than Modal's.
+// to a server other than Modal's. Override headers are applied after the token headers, and
+// MODAL_IS_REMOTE makes the client drop the token and act as a container.
 const OTHER_MODAL_AUTH_ENV_KEYS = new Set([
   'MODAL_SERVER_URL',
+  'MODAL_OVERRIDE_HEADERS',
+  'MODAL_IS_REMOTE',
   'MODAL_ACCESS_TOKEN',
   'MODAL_OIDC_TOKEN_FILE',
   'MODAL_OIDC_TRUST_ID',

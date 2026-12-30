@@ -52,12 +52,22 @@ function fakeModalCli(containersJson = '[]') {
   const calls: ProcessSpec[] = []
   const run = async (spec: ProcessSpec): Promise<ProcessResult> => {
     calls.push(spec)
-    if (spec.env?.MODAL_TOKEN_SECRET !== TOKEN.tokenSecret) {
+    if (
+      spec.env?.MODAL_TOKEN_ID !== TOKEN.tokenId ||
+      spec.env?.MODAL_TOKEN_SECRET !== TOKEN.tokenSecret
+    ) {
       return failed(`AuthError: Token ${spec.env?.MODAL_TOKEN_SECRET} is invalid`)
     }
     return spec.args?.[0] === 'token' ? ok(TOKEN_INFO) : ok(containersJson)
   }
   return { calls, deps: { run, resolveProgram: async () => '/opt/bin/modal', env: {} } }
+}
+
+/** The pair in the saved file, unsealed the way this file's secret store seals it. */
+function savedToken(): unknown {
+  const saved = readFileSync(join(homeState.dir, '.orca', 'modal-token.enc'), 'utf8')
+  const sealed = Buffer.from(saved.slice('orca-modal-token:v1:encrypted:'.length), 'base64')
+  return JSON.parse(Buffer.from(sealed.toString(), 'hex').toString('utf8'))
 }
 
 describe('Modal connection through a faked modal CLI', () => {
@@ -82,7 +92,9 @@ describe('Modal connection through a faked modal CLI', () => {
       PATH: '/usr/bin',
       MODAL_ACCESS_TOKEN: 'other',
       modal_profile: 'work',
-      MODAL_SERVER_URL: 'https://elsewhere.example'
+      MODAL_SERVER_URL: 'https://elsewhere.example',
+      MODAL_OVERRIDE_HEADERS: 'x-modal-token-id:ak-OTHER',
+      MODAL_IS_REMOTE: '1'
     }
 
     await expect(connectModal(TOKEN, { ...cli.deps, env: inherited })).resolves.toEqual({
@@ -105,6 +117,7 @@ describe('Modal connection through a faked modal CLI', () => {
     expect(Buffer.from(saved.split(':').at(-1) ?? '', 'base64').toString('utf8')).not.toContain(
       'as-TESTSECRET'
     )
+    expect(savedToken()).toEqual({ tokenId: 'ak-TESTID', tokenSecret: 'as-TESTSECRET' })
     await expect(getModalConnectionStatus(cli.deps)).resolves.toEqual({
       connected: true,
       credentialProtection: 'sealed',
@@ -124,6 +137,11 @@ describe('Modal connection through a faked modal CLI', () => {
       error: 'Modal rejected this token. Check the token id and secret, then try again.',
       detail: 'AuthError: Token <token secret> is invalid'
     })
+    // A new id with the old secret is a different token, so it must not be saved either.
+    await expect(
+      connectModal({ tokenId: 'ak-OTHERID', tokenSecret: 'as-TESTSECRET' }, cli.deps)
+    ).resolves.toMatchObject({ ok: false, code: 'tokenRejected' })
+    expect(savedToken()).toEqual({ tokenId: 'ak-TESTID', tokenSecret: 'as-TESTSECRET' })
     await expect(listConnectedModalContainers({}, cli.deps)).resolves.toEqual({
       ok: true,
       containers: [{ containerId: 'ta-1', appId: null, appName: null, startedAt: null }]
