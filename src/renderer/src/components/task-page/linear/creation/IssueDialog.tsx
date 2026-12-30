@@ -47,7 +47,8 @@ export function TaskPageLinearIssueDialog({
     >
       <DialogContent
         showCloseButton={false}
-        className="sm:max-w-2xl bg-background border-border shadow-2xl p-0 overflow-hidden flex flex-col gap-0 rounded-xl"
+        surface="panel"
+        className="flex max-h-[calc(100dvh-3rem)] flex-col overflow-hidden sm:max-w-2xl"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
             event.preventDefault()
@@ -55,7 +56,7 @@ export function TaskPageLinearIssueDialog({
           }
         }}
       >
-        <div className="flex items-center justify-between border-b border-border/60 px-5 py-3 bg-muted/10">
+        <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-5 py-3 bg-muted/10">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               {t('auto.components.TaskPage.c11105dac5', 'New Issue')}
@@ -116,7 +117,7 @@ export function TaskPageLinearIssueDialog({
           </button>
         </div>
 
-        <div className="flex flex-col px-6 py-4 gap-3">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-sleek px-6 py-4 gap-3">
           {team.hint}
           <ImeInput
             autoFocus
@@ -147,7 +148,7 @@ export function TaskPageLinearIssueDialog({
           <TaskPageLinearIssueAttributes groups={groups} />
         </div>
 
-        <div className="flex items-center justify-between border-t border-border/60 px-6 py-4 bg-muted/5">
+        <div className="flex shrink-0 items-center justify-between border-t border-border/60 px-6 py-4 bg-muted/5">
           <span className="text-[10px] text-muted-foreground/60 font-medium">
             {t('auto.components.TaskPage.shortcutToSubmit', '{{shortcut}} to submit.', {
               shortcut: submitShortcutLabel
