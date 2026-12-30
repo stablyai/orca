@@ -49,6 +49,7 @@ function mount(only: boolean) {
   const chat = { type: 'agent-session' as const, id: 'tab', sessionId: 'chat' }
   const scope = mountFixture<Parameters<typeof useMobileSessionFileActions>[0]>({
     route: {},
+    screenLayout: { activePanel: null },
     connection: {},
     streams: {},
     tabState: {

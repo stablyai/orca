@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
@@ -28,7 +28,7 @@ import type {
   AntigravityAccountSectionView,
   PendingAntigravityMobileSwitch
 } from './antigravity-account-usage-view'
-import { ProviderUsageWindows } from './ProviderUsageWindows'
+import { EarlierUsageContext, ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
 
 type ProviderAccountSwitch = {
@@ -149,11 +149,12 @@ export function AntigravityAccountSection({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const earlier = useContext(EarlierUsageContext)
   if (view.rows.length === 0) {
     return null
   }
   const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
-    if (usage.kind === 'none') {
+    if (usage.kind === 'none' || (usage.kind === 'fetching' && earlier)) {
       return undefined
     }
     if (usage.kind === 'fetching') {
