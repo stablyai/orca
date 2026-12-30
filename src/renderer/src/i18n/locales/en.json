@@ -27566,6 +27566,7 @@
       "fileOwnerResolveFailed": "Failed to resolve file owner."
     },
     "agentNotes": {
+      "customCliUnavailable": "Your notes are still editable. Choose a built-in agent if available.",
       "targetSelected": "selected",
       "targetActive": "active",
       "empty": "No notes to send.",
