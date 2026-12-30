@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hasErrorCode } from '#shared/errors/errno-code'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
@@ -12,7 +12,7 @@ export async function gitRepoAccessDenied(path: string): Promise<HostCopyError |
     return null
   }
   try {
-    await stat(join(path, '.git'))
+    await lstat(join(path, '.git'))
     return null
   } catch (error) {
     return hasErrorCode(error, 'EACCES') || hasErrorCode(error, 'EPERM')
