@@ -49,6 +49,7 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
   const pending: ReadonlySet<TuiAgent> = new Set(['claude'])
   const grouped: ReadonlySet<TuiAgent> = new Set(['claude'])
   let toggledFirst: string | undefined
+  let toggledGroup: string | undefined
   const build = (
     entry: AgentPickerEntry,
     {
@@ -73,7 +74,8 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
       blankTerminal: undefined,
       agentRow: makeAgentRow,
       choiceRow: makeChoiceRow,
-      onToggle: (_group, firstNew) => {
+      onToggle: (group, firstNew) => {
+        toggledGroup = group
         toggledFirst = firstNew
       },
       onPick: noop,
@@ -85,7 +87,7 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
   expect(two?.rows).toHaveLength(2)
   expect(two?.reservedHeight).toBe(true)
 
-  // 5 arriving models: capped to 4 rows (3 models + More models (2)), expands with Fewer models.
+  // 5 arriving models: capped to 4 rows (3 models + "2 more"), then folds from its heading.
   const five = build(makeEntry(makeModels(5)))
   expect(five?.rows).toHaveLength(PENDING_GROUP_ROWS)
   expect(five?.rows.at(-1)?.key).toBe('more:claude')
@@ -94,9 +96,10 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
   expect(toggledFirst).toBe(agentPickerModelRowKey('claude', 'model-4'))
 
   const fiveExpanded = build(makeEntry(makeModels(5)), { expanded: new Set(['claude']) })
-  expect(fiveExpanded?.rows).toHaveLength(6)
-  expect(fiveExpanded?.rows.at(-1)?.key).toBe('more:claude')
-  expect(fiveExpanded?.rows.at(-1)?.toggles).toBe('open')
+  expect(fiveExpanded?.rows).toHaveLength(5)
+  toggledGroup = undefined
+  fiveExpanded?.onFold?.()
+  expect(toggledGroup).toBe('claude')
 
   // 7 arriving models with a kept model outside the top 3: keeps the pinned row visible in 4 rows.
   const seven = build(makeEntry(makeModels(7)), { keptModel: 'model-6' })
@@ -107,7 +110,7 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
   seven?.rows.at(-1)?.onSelect(false)
   expect(toggledFirst).toBe(agentPickerModelRowKey('claude', 'model-3'))
 
-  // Default row + 4 models without isDefault: 1 default + 2 models + More models (2) = 4 rows.
+  // Default row + 4 models without isDefault: 1 default + 2 models + "2 more" = 4 rows.
   const noDefaultModels = makeModels(4).map((model) => ({ ...model, isDefault: false }))
   const withDefault = build(makeEntry(noDefaultModels), {
     keptModel: 'model-1',
