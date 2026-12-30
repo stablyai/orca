@@ -28,6 +28,7 @@ export const StartedOnServer = lazyZodSchema(() =>
   z.object({
     dispatchId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
     taskId: z.string().min(1).optional(),
+    taskSpec: z.string().min(1).optional(),
     run: z.object({ id: z.string().min(1) }).optional(),
     agent: z.string().nullable().optional(),
     launch: z.unknown().optional(),

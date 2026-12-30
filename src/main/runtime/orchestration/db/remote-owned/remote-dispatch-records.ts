@@ -40,6 +40,8 @@ export type RemoteDispatchRow = {
 } & RemoteCreatorColumns
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
+/** `task_settled_here` for an attempt stopped here while its server did not answer. */
+export const STOPPED_HERE = 1
 /** `task_settled_here` for an attempt abandoned here, which a retry may follow at once. */
 export const ABANDONED_HERE = 2
 const ACTIVE_DISPATCH_STATUSES = ['pending', 'dispatched']

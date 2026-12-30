@@ -1,17 +1,31 @@
 import type { TaskRow, TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { OrchestrationError } from '../../orchestration-error'
-import { taskNotStartableError } from '../../coordinator/dispatch/task-dispatch-refusal'
+import { OrchestrationError } from '../../orchestration-error'
+import {
+  taskNotFoundError,
+  taskNotStartableError
+} from '../../coordinator/dispatch/task-dispatch-refusal'
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../dispatch-context/dispatch-circuit-breaker'
 import {
   getLiveRemotePlacement,
   retireRemotePlacement
 } from '../remote-owned/remote-placement-hold'
 import {
+  STOPPED_HERE,
   getRemoteDispatch,
   isRemoteAttemptSettledForRetry,
   type RemoteDispatchRow
 } from '../remote-owned/remote-dispatch-records'
+
+export type RemoteOnlyRetryClaim = {
+  taskId: string
+  link: {
+    run_id: string
+    environment_id: string
+    conversation_id: string
+    server_name: string | null
+  }
+}
 
 /**
  * The one claim every start of a Task passes, inside its caller's write transaction: a start here,
@@ -20,10 +34,26 @@ import {
  */
 export function claimTaskForStart(
   db: OrchestrationDb,
-  task: TaskRow,
-  start: { retryOf?: string; onServer?: string; retriesAttemptHere?: boolean }
+  task: TaskRow | undefined,
+  start: {
+    retryOf?: string
+    onServer?: string
+    retriesAttemptHere?: boolean
+    remoteOnly?: RemoteOnlyRetryClaim
+  }
 ): { priorFailures: number } {
-  const placement = getLiveRemotePlacement(db, task.id)
+  const taskId = task?.id ?? start.remoteOnly?.taskId
+  if (!taskId) {
+    throw taskNotFoundError('Task was not found.', { taskId: '' })
+  }
+  const placement = getLiveRemotePlacement(db, taskId)
+  const localPrior = start.retryOf ? db.dispatches.getDispatchContextById(start.retryOf) : undefined
+  const remoteDispatch =
+    start.retryOf && (!task || !localPrior) ? getRemoteDispatch(db, start.retryOf) : undefined
+  if (!task) {
+    assertRemoteOnlyTaskRetry(placement, remoteDispatch, start.remoteOnly, start.retryOf)
+    return { priorFailures: 0 }
+  }
   if (placement?.state === 'reserved') {
     throw taskNotStartableError(
       db,
@@ -54,28 +84,7 @@ export function claimTaskForStart(
   }
   // A retry of an attempt that ran here is checked as a retry here, wherever it is placed.
   if (start.onServer !== undefined && !start.retriesAttemptHere) {
-    if (start.retryOf === undefined) {
-      requireReadyTask(db, task)
-      return { priorFailures: 0 }
-    }
-    // The server checks the rest of the retry chain on its own attempt; here it must be the Task's latest.
-    if (placement?.dispatch_id !== start.retryOf) {
-      throw retryRefused(
-        db,
-        task,
-        start.retryOf,
-        notLatestReason(placement?.dispatch_id ?? db.dispatches.getDispatchContext(task.id)?.id)
-      )
-    }
-    if (placement.environment_id !== start.onServer) {
-      throw retryRefused(
-        db,
-        task,
-        start.retryOf,
-        `it ran on a different paired server than --on names. See which one with \`orca orchestration worker-show --dispatch ${start.retryOf}\``
-      )
-    }
-    requireRetryableStatus(db, task, start.retryOf, ['failed', 'blocked'])
+    assertRemoteServerStartClaim(db, task, placement, start.onServer, start.retryOf)
     return { priorFailures: 0 }
   }
   let priorFailures = 0
@@ -91,14 +100,14 @@ export function claimTaskForStart(
     }
     requireRetryableStatus(db, task, start.retryOf, ['failed', 'blocked'])
   } else if (start.retryOf) {
-    const prior = db.dispatches.getDispatchContextById(start.retryOf)
+    const prior = localPrior
     const priorWorker = db.workerDispatches.getWorkerDispatch(start.retryOf)
     const latest = db.dispatches.getDispatchContext(task.id)
     if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
       throw circuitBrokenError(db, task, start.retryOf, prior.failure_count, prior.last_failure)
     }
     // An attempt that ran on a paired server has no local row.
-    const priorTaskId = prior?.task_id ?? getRemoteDispatch(db, start.retryOf)?.task_id
+    const priorTaskId = prior?.task_id ?? remoteDispatch?.task_id
     if (!priorTaskId) {
       throw retryRefused(db, task, start.retryOf, 'no Dispatch has that id')
     }
@@ -233,4 +242,104 @@ function retryRefused(
     task,
     retryOf
   )
+}
+
+function assertRemoteServerStartClaim(
+  db: OrchestrationDb,
+  task: TaskRow,
+  placement: ReturnType<typeof getLiveRemotePlacement>,
+  onServer: string,
+  retryOf: string | undefined
+): void {
+  if (retryOf === undefined) {
+    requireReadyTask(db, task)
+    return
+  }
+  // The server checks the rest of the retry chain on its own attempt; here it must be the Task's latest.
+  if (placement?.dispatch_id !== retryOf) {
+    throw retryRefused(
+      db,
+      task,
+      retryOf,
+      notLatestReason(placement?.dispatch_id ?? db.dispatches.getDispatchContext(task.id)?.id)
+    )
+  }
+  if (placement.environment_id !== onServer) {
+    throw retryRefused(
+      db,
+      task,
+      retryOf,
+      `it ran on a different paired server than --on names. See which one with \`orca orchestration worker-show --dispatch ${retryOf}\``
+    )
+  }
+  requireRetryableStatus(db, task, retryOf, ['failed', 'blocked'])
+}
+
+export function remoteRetryWrongServerError(taskId: string, retryOf: string): OrchestrationError {
+  return new OrchestrationError(
+    'task_not_startable',
+    `Task ${taskId} cannot retry from Dispatch ${retryOf}: it ran on a different paired server than --on names. See which one with \`orca orchestration worker-show --dispatch ${retryOf}\`.`,
+    { taskId, retryOf, effectsApplied: false }
+  )
+}
+
+/**
+ * Pure claim validation for retrying a follow-up Task that lives only on a paired server (no local
+ * `tasks` row exists). Validates the authorized remote dispatch link, server/pairing ownership,
+ * retry recency, circuit breaker, and settled state inside `reserveRemotePlacement`'s transaction.
+ */
+function assertRemoteOnlyTaskRetry(
+  placement: ReturnType<typeof getLiveRemotePlacement>,
+  prior: RemoteDispatchRow | undefined,
+  remoteOnly: RemoteOnlyRetryClaim | undefined,
+  retryOf: string | undefined
+): void {
+  if (!remoteOnly || !retryOf) {
+    throw taskNotFoundError('Task was not found.', { taskId: remoteOnly?.taskId ?? '' })
+  }
+  const { taskId, link } = remoteOnly
+  if (placement?.state === 'reserved') {
+    throw new OrchestrationError(
+      'task_not_startable',
+      `Task ${taskId} already has a retry in progress on a paired server.`,
+      { taskId, retryOf, effectsApplied: false }
+    )
+  }
+  if (!prior || prior.run_id !== link.run_id || prior.task_id !== taskId) {
+    throw taskNotFoundError(`Task ${taskId} was not found in Run ${link.run_id}.`, {
+      taskId,
+      runId: link.run_id
+    })
+  }
+  if (prior.environment_id !== link.environment_id) {
+    throw remoteRetryWrongServerError(taskId, retryOf)
+  }
+  if (prior.conversation_id !== link.conversation_id) {
+    throw new OrchestrationError(
+      'task_not_startable',
+      `Task ${taskId} was placed through a pairing with ${link.server_name ?? link.environment_id} that was re-made or removed; create a new task to run it there. No effects were applied.`,
+      { taskId, retryOf, effectsApplied: false }
+    )
+  }
+  if (prior.status === 'circuit_broken') {
+    throw new OrchestrationError(
+      'task_not_startable',
+      `Task ${taskId} failed ${DISPATCH_CIRCUIT_BREAK_FAILURES} times, so Orca will not retry it again (last error: ${prior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
+      { taskId, retryOf, failureCount: DISPATCH_CIRCUIT_BREAK_FAILURES, effectsApplied: false }
+    )
+  }
+  if (placement?.dispatch_id && placement.dispatch_id !== retryOf) {
+    throw new OrchestrationError(
+      'task_not_startable',
+      `Task ${taskId} cannot retry from Dispatch ${retryOf}: ${notLatestReason(placement.dispatch_id)}.`,
+      { taskId, retryOf, effectsApplied: false }
+    )
+  }
+  if (!isRemoteAttemptSettledForRetry(prior) && prior.task_settled_here !== STOPPED_HERE) {
+    throw new OrchestrationError(
+      'task_not_startable',
+      `Task ${taskId} cannot retry from Dispatch ${retryOf}: ${unsettledReason(retryOf, prior.worker_state, prior.status)}.`,
+      { taskId, retryOf, effectsApplied: false }
+    )
+  }
 }

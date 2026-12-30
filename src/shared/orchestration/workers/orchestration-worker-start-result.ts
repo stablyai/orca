@@ -20,6 +20,8 @@ export type WorkerStartReceipt = {
   dispatchId: string
   /** The paired server the worker was placed on. */
   server?: { environmentId?: string; name: string }
+  /** Authoritative Task spec returned to a paired Orca retrying a server-only follow-up Task. */
+  taskSpec?: string
   state: string
   stage?: string
   turnStart?: string
