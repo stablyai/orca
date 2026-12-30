@@ -13,7 +13,7 @@ import {
 const KEPT_SURFACE_NOTICE_ID = 'feature-tip-kept-surface'
 
 /** `saved` leaves confirmation to the caller; `reported` means a notice named the agents kept on their own surface, or a later change superseded this one. */
-export type FeatureTipSurfaceResult = 'failed' | 'saved' | 'reported'
+type FeatureTipSurfaceResult = 'failed' | 'saved' | 'reported'
 
 export async function setAgentDefaultSurfaceFromFeatureTip(
   surface: AgentDefaultSurface,
