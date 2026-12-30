@@ -33,7 +33,12 @@ it('opens the Rust parameter or local variable a name means, not a same-named on
     'fn run(opts: u8) {\n    Config { |opts: 1 };\n    opts\n}',
     'fn run(opts: u8) {\n    println!("{}", self.|opts);\n}',
     'fn run(opts: u8) {\n    |opts::load();\n}',
-    'fn run(opts: u8) {\n    { const ^opts: u8 = 1; |opts }\n}'
+    'fn run(opts: u8) {\n    { const ^opts: u8 = 1; |opts }\n}',
+    'fn run(opts: u8) {\n    let ^r#opts = 2;\n    |opts\n}',
+    'fn run(^opts: u8) {\n    r#|opts\n}',
+    'type ^opts = i32;\nfn run() {\n    check!(¦x: |opts¦ x > 0);\n}',
+    'fn run(^opts: u8) {\n    check!(¦x: Vec<Vec<u8>>, y: Map<u8, opts>¦ |opts + x);\n}',
+    'fn run(opts: u8) {\n    check!(¦x: Map<u8, Vec<u8>>, ^opts: u8¦ |opts + x);\n}'
   ]
   const positionOf = (text: string, mark: string) => {
     const lines = text.slice(0, text.indexOf(mark)).split('\n')

@@ -11,7 +11,9 @@ export function findRustLocalDeclaration(
   lineNumber: number,
   column: number
 ): Node | null {
-  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+  const user =
+    findNameNodeAtCursor(tree, symbolName, lineNumber, column) ??
+    findNameNodeAtCursor(tree, `r#${symbolName}`, lineNumber, column)
   if (!user || !/^(?:shorthand_field_)?identifier$/.test(user.type) || !isPlainName(user)) {
     return null
   }
@@ -27,6 +29,11 @@ export function findRustLocalDeclaration(
     }
   }
   return null
+}
+
+/** `r#opts` and `opts` are the same name. */
+function isNamed(node: Node | null | undefined, name: string): boolean {
+  return node?.text.replace(/^r#/, '') === name
 }
 
 /** False for `opts::load`, `opts!()` and `'opts`, and in macro arguments also for `x.opts` and `opts: 1`. */
@@ -119,7 +126,7 @@ function findBoundNames(pattern: Node | null, name: string, canFail = false): No
     return []
   }
   if (/^(?:shorthand_field_)?identifier$/.test(pattern.type)) {
-    return pattern.text === name ? [pattern] : []
+    return isNamed(pattern, name) ? [pattern] : []
   }
   if (!/^(?:\w+_pattern|(?:closure_)?parameters?)$/.test(pattern.type)) {
     return []
@@ -145,11 +152,11 @@ function findMacroClosureNames(tokens: Node, from: Node, name: string): Node[] {
     }
     isPastFrom ||= token.id === from.id
     if (token.type === '|' && parameters) {
-      const bound = parameters.filter(({ text }) => text === name)
+      const bound = listParameterNames(parameters).filter((token) => isNamed(token, name))
       names = bound.length > 0 ? bound : names
       parameters = null
     } else if (parameters) {
-      parameters.push(...(token.type === 'token_tree' ? listNestedNames(token) : [token]))
+      parameters.push(token)
     } else if (token.type === '|' && !isOperand(token.previousSibling)) {
       parameters = []
     } else if (/^[,;]$/.test(token.type)) {
@@ -157,6 +164,25 @@ function findMacroClosureNames(tokens: Node, from: Node, name: string): Node[] {
     }
   }
   return names
+}
+
+/** Without the types: `a` and `b` in `a: Map<u8, c_int>, b: &'x str`. */
+function listParameterNames(tokens: Node[]): Node[] {
+  let isType = false
+  let angleDepth = 0
+  return tokens.flatMap((token) => {
+    if (/^(?:<+|>+)$/.test(token.type)) {
+      angleDepth += token.type.startsWith('<') ? token.type.length : -token.type.length
+    } else if (token.type === ':') {
+      isType = true
+    } else if (token.type === ',' && angleDepth === 0) {
+      isType = false
+    }
+    if (isType) {
+      return []
+    }
+    return token.type === 'token_tree' ? listNestedNames(token) : [token]
+  })
 }
 
 /** Without the field `x` of `Point { x: left }`. */
@@ -179,7 +205,7 @@ function declaresItem(block: Node, name: string): boolean {
   const importedName = new RegExp(`(?<![\\w])${name}\\s*[,;}]`)
   return block.namedChildren.some(
     (child) =>
-      child?.childForFieldName('name')?.text === name ||
+      isNamed(child?.childForFieldName('name'), name) ||
       (child?.type === 'use_declaration' && importedName.test(child.text))
   )
 }
