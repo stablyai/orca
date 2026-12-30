@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { RpcRequest } from '../rpc/core'
 import {
-  failure,
   linkKey,
+  notForwardedFailure,
   RelayLink,
   relayedRequestAsk,
   relayLinkOpenBudgetMs,
@@ -34,7 +34,6 @@ import {
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
 } from './relayed-phone-frames'
-import { relayRefusalCode } from './relayed-access-refusal'
 
 const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
 
@@ -99,7 +98,6 @@ export class MobileDesktopRelay {
     if (refusal) {
       return phone.reply(refusal, request.method)
     }
-    const redeem = request.method === 'bots.access.redeem'
     let link: RelayLink
     try {
       link = await this.linkFor(phone, environmentId, request.method, relayedRequestAsk(request))
@@ -108,14 +106,15 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      const target = redeem ? environmentId : undefined
-      const code = relayRefusalCode(refusal, request.method)
-      return phone.reply(failure(request.id, code, refusal.message, target), request.method)
+      return phone.reply(
+        notForwardedFailure(request.id, refusal, request.method, environmentId),
+        request.method
+      )
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
-    const redemption = link.replies.noteForwarded(request.id, {
+    const forwarding = link.replies.noteForwarded(request.id, {
       method: request.method,
       onBinaryChannel: phone.delegatedScope === 'runtime' && request.binaryChannel !== undefined,
       browserScreencast:
@@ -179,8 +178,8 @@ export class MobileDesktopRelay {
           if (settle) {
             link.replies.observeReply(request.id, settle)
           }
-        } else if (redemption) {
-          redemption.forwarded = true
+        } else if (forwarding) {
+          forwarding.forwarded = true
         }
       },
       () => {}

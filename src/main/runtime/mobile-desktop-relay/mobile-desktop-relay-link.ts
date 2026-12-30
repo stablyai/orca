@@ -91,16 +91,19 @@ export class RelayLink {
   }
 
   endRequests(error: RemoteRuntimeClientError | null): void {
-    for (const [id, { redemption, method }] of this.replies.takeOpenRequests()) {
+    for (const [id, { forwarding, method }] of this.replies.takeOpenRequests()) {
       if (!error) {
         continue
       }
       const reply = () => {
-        const target = redemption?.forwarded === false ? this.environmentId : undefined
-        this.phone.reply(failure(id, relayRefusalCode(error, method), error.message, target))
+        this.phone.reply(
+          forwarding?.forwarded === false
+            ? notForwardedFailure(id, error, method, this.environmentId)
+            : failure(id, relayRefusalCode(error, method), error.message)
+        )
       }
       // Queue overflow can close the link inside send. Wait for its admission verdict.
-      if (redemption?.forwarded === false) {
+      if (forwarding?.forwarded === false) {
         queueMicrotask(reply)
       } else {
         reply()
@@ -268,6 +271,22 @@ export function failure(
     : details
   const error = { code, message, ...(data === undefined ? {} : { data }) }
   return JSON.stringify({ id, ok: false, error, _meta: { runtimeId: null } })
+}
+
+/** A refusal of a request the relay never sent to its host. */
+export function notForwardedFailure(
+  id: string,
+  error: RemoteRuntimeClientError,
+  method: string | undefined,
+  environmentId: string
+): string {
+  return failure(
+    id,
+    relayRefusalCode(error, method),
+    error.message,
+    method === 'bots.access.redeem' ? environmentId : undefined,
+    method === 'folderWorkspace.create' ? { requestSent: false } : undefined
+  )
 }
 
 /** One deadline for everything a link does after its server is prepared (grant sync, then the

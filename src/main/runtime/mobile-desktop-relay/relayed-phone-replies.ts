@@ -11,7 +11,10 @@ const RELAY_SWALLOW_TOMBSTONE_TTL_MS = 60_000
 /** Maximum retained swallow tombstones per live relay link (oldest evicted FIFO). */
 const RELAY_MAX_SWALLOW_TOMBSTONES = 256
 
-type RelayRedemption = { forwarded: boolean }
+type RelayForwarding = { forwarded: boolean }
+
+// Clients of these act differently once they know the request never left the relay.
+const FORWARDING_TRACKED_METHODS = new Set(['bots.access.redeem', 'folderWorkspace.create'])
 
 type RelayedPhoneTextReply = {
   frame: string
@@ -27,7 +30,7 @@ export class RelayedPhoneReplies {
       hostStreamIds: number[]
       swallow: boolean
       ambiguous?: boolean
-      redemption?: RelayRedemption
+      forwarding?: RelayForwarding
       method?: string
       onBinaryChannel?: boolean
       browserScreencast?: () => boolean
@@ -53,7 +56,7 @@ export class RelayedPhoneReplies {
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
     } = {}
-  ): RelayRedemption | undefined {
+  ): RelayForwarding | undefined {
     const previous = this.openRequests.get(requestId)
     if (previous && !previous.swallow) {
       previous.cancel?.()
@@ -66,13 +69,15 @@ export class RelayedPhoneReplies {
     this.pruneSwallowTombstones()
     this.swallowTombstones.delete(requestId)
     // Reusing an in-flight ID makes it impossible to say which request was refused.
-    const redemption =
-      options.method === 'bots.access.redeem' && !this.openRequests.has(requestId)
+    const forwarding =
+      options.method &&
+      FORWARDING_TRACKED_METHODS.has(options.method) &&
+      !this.openRequests.has(requestId)
         ? { forwarded: false }
         : undefined
     this.openRequests.set(requestId, {
       hostStreamIds: [],
-      redemption,
+      forwarding,
       swallow: false,
       ambiguous: previous !== undefined,
       method: options.method,
@@ -80,7 +85,7 @@ export class RelayedPhoneReplies {
       browserScreencast: options.browserScreencast,
       rewriteStatusResult: options.rewriteStatusResult
     })
-    return redemption
+    return forwarding
   }
 
   request(
@@ -169,7 +174,7 @@ export class RelayedPhoneReplies {
     open.cancel = () => settle(undefined)
   }
 
-  takeOpenRequests(): [string, { redemption?: RelayRedemption; method?: string }][] {
+  takeOpenRequests(): [string, { forwarding?: RelayForwarding; method?: string }][] {
     const requests = [...this.openRequests].filter(([, open]) => !open.swallow)
     for (const open of this.openRequests.values()) {
       open.cancel?.()
