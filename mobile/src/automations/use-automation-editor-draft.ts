@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationDraftEdits, newAutomationDraft, type AutomationDraft } from './automation-draft'
+import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
 import {
   discardAutomationEditorDraft,
   laySavedEdits,
@@ -17,24 +18,44 @@ export const SECTION_FIELDS: Record<AutomationEditorSection, readonly string[]> 
   when: ['rrule', 'timezone']
 }
 
+/** The untouched form: a new automation's, or `current`'s, on its project once those are read. */
+export function untouchedAutomationForm(
+  current: MobileAutomation | undefined,
+  targets: AutomationTargets | null
+): AutomationDraft {
+  const form = newAutomationDraft(current)
+  const setups = targets?.setups ?? []
+  const ofRepo = setups.filter((entry) => entry.repoId === current?.projectId)
+  const target =
+    setups.find((entry) => automationSetupKey(entry) === form.setupId) ??
+    (current
+      ? !current.runContext && ofRepo.length === 1
+        ? ofRepo[0]
+        : undefined
+      : setups.find((entry) => !entry.hostId.startsWith('runtime:')))
+  return {
+    ...form,
+    setupId: target ? automationSetupKey(target) : form.setupId,
+    workspaceMode: !current && target?.kind === 'folder' ? 'existing' : form.workspaceMode
+  }
+}
+
 /** The editor's form, with the user's unsaved edits kept in a draft row and laid back over it on reopen. */
 export function useAutomationEditorDraft(
   draftKey: string,
-  current: MobileAutomation | undefined,
+  untouched: () => AutomationDraft,
   initialDraft: AutomationDraft | undefined
 ) {
-  const [saved] = useState(() => (initialDraft ? null : readAutomationEditorDraft(draftKey)))
-  const restored = useRef(saved)
+  const [opened] = useState(untouched)
+  const original = useRef(opened)
   const [draft, setDraft] = useState(
-    () => initialDraft ?? { ...newAutomationDraft(current), ...saved }
+    () => initialDraft ?? { ...opened, ...readAutomationEditorDraft(draftKey) }
   )
-  const original = useRef(newAutomationDraft(current))
 
   useEffect(() => {
-    return watchAutomationEditorDraft(draftKey, (edits) => {
-      restored.current = edits
+    return watchAutomationEditorDraft(draftKey, (edits) =>
       setDraft((form) => laySavedEdits(form, original.current, edits))
-    })
+    )
   }, [draftKey])
 
   useEffect(() => {
@@ -45,8 +66,12 @@ export function useAutomationEditorDraft(
     draft,
     setDraft,
     original,
-    // The form rebuilt from the host's values, with the saved edits on top.
-    withSavedEdits: (form: AutomationDraft): AutomationDraft => ({ ...form, ...restored.current }),
+    /** The form rebuilt from what the computer holds, with everything edited so far on top. */
+    rebase: (form: AutomationDraft) => {
+      const before = original.current
+      original.current = { ...form }
+      setDraft((now) => ({ ...form, ...automationDraftEdits(before, now) }))
+    },
     discard: () => discardAutomationEditorDraft(draftKey)
   }
 }
