@@ -108,4 +108,42 @@ describe('automatic mobile Relay pairing persistence', () => {
       rmSync(userDataPath, { recursive: true, force: true })
     }
   })
+
+  // Security: a code asked to last 10 minutes must not be the week-long one still being minted.
+  it('never answers a request with an offer in flight for another lifetime', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-pairing-lifetime-'))
+    const server = new OrcaRuntimeRpcServer({
+      runtime: new OrcaRuntimeService(),
+      userDataPath,
+      enableWebSocket: true,
+      wsPort: 0,
+      pinnedBindHost: '127.0.0.1'
+    })
+    await server.start()
+    try {
+      server.setMobileRelayPairingProvider({
+        createPairingRelay: async (relayDeviceId) => makeRelayInvite(relayDeviceId),
+        onDeviceRevokeQueued: () => {},
+        getEndpoints: async () => {
+          throw new Error('unused')
+        },
+        provisionRelay: async () => {
+          throw new Error('unused')
+        }
+      })
+      const request = (offerTtlMs: number) =>
+        server.createMobilePairingOffer({
+          connectionMode: 'automatic',
+          offerTtlMs,
+          exposure: 'as-bound'
+        })
+      const [, tenMinutes] = await Promise.all([request(7 * 24 * 60 * 60_000), request(600_000)])
+      const expiresAt = tenMinutes.available ? tenMinutes.offerExpiresAt : null
+      expect(expiresAt).toEqual(expect.any(Number))
+      expect(expiresAt).toBeLessThanOrEqual(Date.now() + 600_000)
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
 })
