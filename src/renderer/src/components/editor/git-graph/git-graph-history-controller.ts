@@ -59,9 +59,22 @@ export class GitGraphHistoryController {
   }
 
   attach(): () => void {
+    const { worktreeId } = this
     this.visible++
     if (!this.unsubscribe) {
       this.unsubscribe = useAppStore.subscribe((state, previous) => {
+        // A push or fetch in a terminal moves no worktree HEAD, only the upstream counts. The status HEAD
+        // catches a push right after its commit, which leaves those counts as they were.
+        if (
+          state.remoteStatusesByWorktree[worktreeId] !==
+            previous.remoteStatusesByWorktree[worktreeId] ||
+          state.gitStatusHeadByWorktree[worktreeId] !== previous.gitStatusHeadByWorktree[worktreeId]
+        ) {
+          this.dirty = true
+          // One status read sets both in turn, so load once after it.
+          queueMicrotask(() => this.synchronize())
+          return
+        }
         if (
           state.openFiles === previous.openFiles &&
           state.gitGraphFiltersByWorktree?.[this.worktreeId] ===

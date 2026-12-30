@@ -61,6 +61,7 @@ export function sameWslMoveOrchestratorRecord(
     JSON.stringify(a.newDistroProjects) === JSON.stringify(b.newDistroProjects) &&
     JSON.stringify(a.retakeAutomations) === JSON.stringify(b.retakeAutomations) &&
     JSON.stringify(a.notice) === JSON.stringify(b.notice) &&
+    JSON.stringify(a.unlistedWorkspaces) === JSON.stringify(b.unlistedWorkspaces) &&
     a.toldOf === b.toldOf &&
     JSON.stringify(a.toldSkipped) === JSON.stringify(b.toldSkipped) &&
     // A Retry that only clears the answer is a change: the answer gates automatic moves.
@@ -84,6 +85,7 @@ export function wslMoveStepRecordChanged(
   const {
     newDistroProjects: _current,
     notice: _currentNotice,
+    unlistedWorkspaces: _currentUnlisted,
     toldOf: _currentTold,
     toldSkipped: _currentSkipped,
     ...stepCurrent
@@ -91,6 +93,7 @@ export function wslMoveStepRecordChanged(
   const {
     newDistroProjects: _seen,
     notice: _seenNotice,
+    unlistedWorkspaces: _seenUnlisted,
     toldOf: _seenTold,
     toldSkipped: _seenSkipped,
     ...stepSeen

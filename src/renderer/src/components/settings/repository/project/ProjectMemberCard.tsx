@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
 import type { ProjectMember } from '../../../../../../shared/project/project-types'
+import { getProjectRemoteDisplay } from '@/components/repo/project-peek/project-remote-display'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
@@ -12,7 +15,7 @@ import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 type ProjectMemberCardProps = {
   member: ProjectMember
   displayPath?: string
-  remoteCanonicalKey?: string
+  remoteIdentity?: GitRemoteIdentity
   isAnchor: boolean
   cannotRemove: boolean
   saving: boolean
@@ -20,7 +23,7 @@ type ProjectMemberCardProps = {
   onUpdateDefaults?: (updates: {
     defaultRemote?: string
     defaultBaseBranch?: string
-  }) => Promise<unknown>
+  }) => Promise<boolean>
 }
 
 type RecognizedRemote = {
@@ -41,7 +44,22 @@ function formatDisplayPath(fullPath: string): string {
   return fullPath
 }
 
-function recognizeGitRemote(canonicalKey: string | undefined): RecognizedRemote | null {
+// A dotless host can be just an SSH alias. Use only a known web origin, even
+// when the alias looks like a provider or the repository has no owner segment.
+function explicitRemoteUrl(identity: GitRemoteIdentity, slug: string): string | null {
+  const address = (identity.webOrigin ?? identity.remoteUrl).trim()
+  const url = /^https?:\/\//i.test(address) ? URL.parse(address) : null
+  if (!url) {
+    return null
+  }
+  url.pathname = `/${slug}`
+  return url.origin + url.pathname
+}
+
+function recognizeGitRemote(
+  remoteIdentity: GitRemoteIdentity | undefined
+): RecognizedRemote | null {
+  const canonicalKey = remoteIdentity?.canonicalKey
   if (!canonicalKey) {
     return null
   }
@@ -52,7 +70,10 @@ function recognizeGitRemote(canonicalKey: string | undefined): RecognizedRemote 
   }
   const host = trimmed.slice(0, slashIdx).toLowerCase()
   const slug = trimmed.slice(slashIdx + 1)
-  const url = host.includes('.') ? `https://${trimmed}` : null
+  const url = host.includes('.')
+    ? (getProjectRemoteDisplay({ gitRemoteIdentity: remoteIdentity })?.webUrl ??
+      `https://${trimmed}`)
+    : explicitRemoteUrl(remoteIdentity, slug)
 
   if (host === 'github.com' || host.endsWith('.github.com')) {
     return { providerLabel: 'GitHub', repoSlug: slug, url }
@@ -78,7 +99,7 @@ function recognizeGitRemote(canonicalKey: string | undefined): RecognizedRemote 
 export function ProjectMemberCard({
   member,
   displayPath,
-  remoteCanonicalKey,
+  remoteIdentity,
   isAnchor,
   cannotRemove,
   saving,
@@ -86,31 +107,28 @@ export function ProjectMemberCard({
   onUpdateDefaults
 }: ProjectMemberCardProps): React.JSX.Element {
   const t = useTranslate()
-  const [remoteDraft, setRemoteDraft] = useState(member.defaultRemote ?? '')
-  const [baseBranchDraft, setBaseBranchDraft] = useState(member.defaultBaseBranch ?? '')
-  const [syncedRemote, setSyncedRemote] = useState(member.defaultRemote)
-  const [syncedBaseBranch, setSyncedBaseBranch] = useState(member.defaultBaseBranch)
-  if (syncedRemote !== member.defaultRemote) {
-    setSyncedRemote(member.defaultRemote)
-    setRemoteDraft(member.defaultRemote ?? '')
-  }
-  if (syncedBaseBranch !== member.defaultBaseBranch) {
-    setSyncedBaseBranch(member.defaultBaseBranch)
-    setBaseBranchDraft(member.defaultBaseBranch ?? '')
-  }
-  const remote = recognizeGitRemote(remoteCanonicalKey)
+  // What is typed and not stored yet; null shows what is stored.
+  const [remoteDraft, setRemoteDraft] = useState<string | null>(null)
+  const [baseBranchDraft, setBaseBranchDraft] = useState<string | null>(null)
+  const remoteText = remoteDraft ?? member.defaultRemote ?? ''
+  const baseBranchText = baseBranchDraft ?? member.defaultBaseBranch ?? ''
+  const remote = recognizeGitRemote(remoteIdentity)
   const commitDefaults = async (): Promise<void> => {
-    if (!onUpdateDefaults) {
+    if (!onUpdateDefaults || (remoteDraft === null && baseBranchDraft === null)) {
       return
     }
-    const nextRemote = remoteDraft.trim() || undefined
-    const nextBase = baseBranchDraft.trim() || undefined
-    if (nextRemote === member.defaultRemote && nextBase === member.defaultBaseBranch) {
-      return
+    const saved = await onUpdateDefaults({
+      defaultRemote: remoteText.trim() || undefined,
+      defaultBaseBranch: baseBranchText.trim() || undefined
+    })
+    if (saved) {
+      // The fields stay usable meanwhile, so what was typed since is kept.
+      setRemoteDraft((draft) => (draft === remoteDraft ? null : draft))
+      setBaseBranchDraft((draft) => (draft === baseBranchDraft ? null : draft))
     }
-    await onUpdateDefaults({ defaultRemote: nextRemote, defaultBaseBranch: nextBase })
   }
   useSaveBeforeWindowClose(`${remoteDraft}\0${baseBranchDraft}`, commitDefaults)
+  useSaveOnClose(() => void commitDefaults())
   const removeDisabledReason = isAnchor
     ? t(
         'settings.project.members.anchorRemoveDisabled',
@@ -197,7 +215,7 @@ export function ProjectMemberCard({
                 <span>{t('settings.project.members.defaultRemoteLabel', 'Remote')}</span>
                 <input
                   type="text"
-                  value={remoteDraft}
+                  value={remoteText}
                   onChange={(event) => setRemoteDraft(event.target.value)}
                   onBlur={() => void commitDefaults()}
                   onKeyDown={(event) => {
@@ -205,9 +223,8 @@ export function ProjectMemberCard({
                       event.currentTarget.blur()
                     }
                   }}
-                  disabled={saving}
                   placeholder={t('settings.project.members.defaultRemotePlaceholder', 'origin')}
-                  className="h-6 w-24 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+                  className="h-6 w-24 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                   aria-label={t('settings.project.members.defaultRemoteAria', 'Default git remote')}
                 />
               </label>
@@ -215,7 +232,7 @@ export function ProjectMemberCard({
                 <span>{t('settings.project.members.defaultBaseBranchLabel', 'Base branch')}</span>
                 <input
                   type="text"
-                  value={baseBranchDraft}
+                  value={baseBranchText}
                   onChange={(event) => setBaseBranchDraft(event.target.value)}
                   onBlur={() => void commitDefaults()}
                   onKeyDown={(event) => {
@@ -223,9 +240,8 @@ export function ProjectMemberCard({
                       event.currentTarget.blur()
                     }
                   }}
-                  disabled={saving}
                   placeholder={t('settings.project.members.defaultBasePlaceholder', 'Default')}
-                  className="h-6 w-32 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50"
+                  className="h-6 w-32 rounded-md border border-input bg-transparent px-2 font-mono text-2xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                   aria-label={t(
                     'settings.project.members.defaultBaseBranchAria',
                     'Default base branch'

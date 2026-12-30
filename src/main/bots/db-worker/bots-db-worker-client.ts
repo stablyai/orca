@@ -91,24 +91,16 @@ export class BotsDbWorkerClient {
   private writerWriteInFlight = 0
   private readerReady = false
   private readonly writerOpenedInodes = new Map<string, string>()
-  private readSlackIntentsEnabled?: () => boolean
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
     private readonly timeoutMs = OPERATION_TIMEOUT_MS,
-    readSlackIntentsEnabled?: () => boolean,
     readFactory: WorkerThreadFactory | null | undefined = factory === spawnBotsDbWorker
       ? spawnBotsDbReadOnlyWorker
       : null
   ) {
-    this.readSlackIntentsEnabled = readSlackIntentsEnabled
     this.queue = createBotsDbQueue(factory)
     this.readQueue = readFactory ? createBotsDbQueue(readFactory) : null
-  }
-
-  /** Binds the live host toggle reader carried on every items request (survives worker restarts). */
-  setSlackIntentsEnabledReader(read: () => boolean): void {
-    this.readSlackIntentsEnabled = read
   }
 
   /** One store call in the worker; a store's refusal comes back as the same error. */
@@ -119,14 +111,12 @@ export class BotsDbWorkerClient {
     args: unknown[],
     signal?: AbortSignal
   ): Promise<unknown> {
-    const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
     const buildRequest = (id: number): BotsDbWorkerRequest => ({
       id,
       store,
       path,
       op,
-      args,
-      ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
+      args
     })
     const display = store === 'items' && isBotItemsReadOnlyOp(op)
     const writerWrite = store !== 'items' || isBotItemsWriteOp(op)

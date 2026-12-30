@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { projectPRCheckOwner } from '../../../../src/shared/github/checks/complete-pr-check-owner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { presentPrMerge } from '../review/pull-request/actions/pr-actions-state'
@@ -115,11 +116,11 @@ export function useMobileSourceControlNextStep({
   const pr = useMemo(
     () =>
       readyPr
-        ? {
+        ? projectPRCheckOwner(readyPr.pr, {
             ...readyPr.pr,
             state: actions.resolveState(readyPr.pr.state),
             autoMergeEnabled: actions.resolveAutoMerge(readyPr.pr.autoMergeEnabled ?? false)
-          }
+          })
         : null,
     [actions, readyPr]
   )
@@ -208,6 +209,7 @@ export function useMobileSourceControlNextStep({
         provider,
         pr,
         prDetails: readyPr?.details ?? null,
+        checks: readyPr?.checks ?? null,
         createBlocked:
           status?.head !== '(initial)' &&
           reviewAbsent &&

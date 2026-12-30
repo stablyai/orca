@@ -1,4 +1,4 @@
-import type { ClientReadableSettings } from '../client/settings/client-readable-settings'
+import type { ClientReadableSettings } from '#shared/rpc-contract/client-ui/client-readable-setting-declarations'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -175,6 +175,8 @@ export type RuntimeStore = {
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
     agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
     agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
+    customAcpAgents?: GlobalSettings['customAcpAgents']
+    customCliAgents?: GlobalSettings['customCliAgents']
     agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
     agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
     terminalWindowsShell?: GlobalSettings['terminalWindowsShell']

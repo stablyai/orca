@@ -40,6 +40,7 @@ import {
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
+import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
@@ -102,6 +103,7 @@ export function BotGroupChat({
   )
   const group = data?.group ?? found
   const members = useBotGroupMembers(group ?? null)
+  const headerMembers = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
   useBotGroupRoomRead(group?.folderWorkspaceId, isVisible)
@@ -113,7 +115,7 @@ export function BotGroupChat({
   const unaskedOwnerIds = useMemo(() => unaskedOwnerPostIds(loaded), [loaded])
   const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
-  const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
+  const { room, composerGroup, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
     group,
     bots,
@@ -275,7 +277,7 @@ export function BotGroupChat({
     useBotGroupComposerTransport({
       roomId,
       threadId,
-      group,
+      group: composerGroup,
       bots: localBots,
       chosen,
       onSent,
@@ -299,7 +301,7 @@ export function BotGroupChat({
             ))
           : null}
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
-          <BotGroupChatHeader members={members} title={roomName} />
+          <BotGroupChatHeader members={headerMembers} title={roomName} />
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>

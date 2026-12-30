@@ -208,6 +208,8 @@ export function MobileNativeChatPageList({
       // A coalesced event includes reader movement on both sides of a layout adjustment.
       const pending = layoutFrom === undefined ? 0 : layoutFrom - scrollMotion.current.top
       scrollMotion.current.top = own.current - pending
+    } else if (layoutFrom === undefined && sendPin.easing()) {
+      own.current = s.scrollTop
     }
   }, [])
 
@@ -387,6 +389,10 @@ export function MobileNativeChatPageList({
       const s = scroller()
       if (!s) {
         return
+      }
+      if (own.current !== null && sendPin.easing()) {
+        // Rows undrawn or folded mid-ease shorten the chat, and the browser clamps our write to its new top.
+        own.current = Math.max(own.current, Math.min(0, s.clientHeight - s.scrollHeight))
       }
       const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
       // RN Web repeats the last scroll event 100 ms after scrolling stops; keep our write so that repeat is ours too.

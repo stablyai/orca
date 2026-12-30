@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { WorkspaceSetupSection } from '../setup/WorkspaceSetupSection'
 import { selectWorkspaceSetupCopy } from '../setup/workspace-setup-section-model'
 import {
@@ -22,6 +22,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
 import { ComposerAdvancedBranchRow } from './ComposerAdvancedBranchRow'
+import { ComposerNameRow } from './ComposerNameRow'
 import {
   PROPERTY_INPUT_CLASS,
   PROPERTY_KEY_CLASS,
@@ -87,7 +88,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
   branchNameInputId: string
   showSetupAgentStartupPolicy: boolean
-  /** The start page's Options popover, which opens and closes around every row at once. */
+  /** The start page's Options popover, which opens around every row at once and draws Name itself. */
   flat?: boolean
 }
 
@@ -140,7 +141,6 @@ export function NewWorkspaceComposerAdvancedSection({
   const t = useTranslate()
   const advancedOpen = flat || sectionOpen
   const hasOpenedAdvanced = useLatchedOpen(advancedOpen)
-  const nameInputId = useId()
   const noteInputId = useId()
   const nestUnderLabelId = useId()
   const checkoutLabelId = useId()
@@ -234,25 +234,8 @@ export function NewWorkspaceComposerAdvancedSection({
           )}
         >
           <div className={cn('flex flex-col', !flat && 'border-t border-border')}>
-            {smartNameSelection ? (
-              <div className={PROPERTY_ROW_CLASS}>
-                <label htmlFor={nameInputId} className={PROPERTY_KEY_CLASS}>
-                  {t('auto.components.NewWorkspaceComposerCard.2688050e4b', 'Name')}
-                </label>
-                <div className="flex min-w-0 items-center">
-                  <input
-                    id={nameInputId}
-                    type="text"
-                    value={name}
-                    onChange={(event) => onNameValueChange(event.target.value)}
-                    placeholder={t(
-                      'auto.components.NewWorkspaceComposerCard.0ee17638fe',
-                      'Workspace name'
-                    )}
-                    className={PROPERTY_INPUT_CLASS}
-                  />
-                </div>
-              </div>
+            {smartNameSelection && !flat ? (
+              <ComposerNameRow name={name} onNameValueChange={onNameValueChange} />
             ) : null}
 
             {branchEditable ? (
@@ -377,7 +360,6 @@ export function NewWorkspaceComposerAdvancedSection({
                               onSelectPreset={onSparseSelectPreset}
                               disabled={!canUseSparseCheckout}
                               labelId={checkoutLabelId}
-                              compact
                             />
                           </React.Suspense>
                         </div>

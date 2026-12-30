@@ -117,17 +117,28 @@ export type PartitionMergeSlice = {
   >
 }
 
-/** Merge a coalesced partial slice into `previous`, using pre-collected removed row/leaf ids from `previous`. */
-export function mergePartitionSlice(
-  previous: LoadedWorkspaceLayoutRead,
-  part: PartitionMergeSlice,
-  session: WorkspaceSessionState,
-  keys: readonly string[],
-  removedRows: readonly string[],
-  removedLeaves: readonly string[],
-  rank: ReadonlyMap<string, number> | null,
+type PartitionSliceMerge = {
+  previous: LoadedWorkspaceLayoutRead
+  part: PartitionMergeSlice
+  session: WorkspaceSessionState
+  keys: readonly string[]
+  removedRows: readonly string[]
+  removedLeaves: readonly string[]
+  rank: ReadonlyMap<string, number> | null
   allSubsumed: ReadonlyMap<string, string> | null
-): LoadedWorkspaceLayoutRead {
+}
+
+/** Merge a coalesced partial slice into `previous`, using pre-collected removed row/leaf ids from `previous`. */
+export function mergePartitionSlice({
+  previous,
+  part,
+  session,
+  keys,
+  removedRows,
+  removedLeaves,
+  rank,
+  allSubsumed
+}: PartitionSliceMerge): LoadedWorkspaceLayoutRead {
   const view = {
     // Borrows the Store's read-only view maps directly; partition readers must not mutate desktopView.
     ...pickStoredFields(session, VIEW_SESSION_FIELDS),

@@ -49,7 +49,6 @@ export type GitHubWorkItem = {
   apiHost?: string
   reviewDecision?: string | null
   reviewRequests?: GitHubAssignableUser[]
-  latestReviews?: GitHubPRReviewSummary[]
   checksSummary?: ProviderCheckSummary
   mergeable?: GitHubPRMergeableState
   mergeStateStatus?: string | null
@@ -66,20 +65,7 @@ export type GitHubAssignableUser = {
   avatarUrl?: string | null
 }
 
-export type GitHubPRReviewSummary = {
-  login: string
-  state?: string | null
-  avatarUrl?: string | null
-}
-
 type GitHubPRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
-
-export type GitHubPRReviewerRow = {
-  login: string
-  name?: string | null
-  avatarUrl?: string | null
-  stateLabel: string
-}
 
 export type GitHubRepoSources = {
   issues: GitHubOwnerRepo | null
@@ -153,6 +139,7 @@ export type LinearState = {
   name: string
   type: string
   color?: string
+  position?: number
 }
 
 export type LinearTeam = {
@@ -190,32 +177,11 @@ export type DetailComment = {
   hiddenReason?: string
 }
 
-// Unknown viewed states must reach equality checks unchanged; status stays closed because it round-trips to host validation.
-export type GitHubDetailFile = {
-  path: string
-  oldPath?: string
-  status?: 'added' | 'modified' | 'removed' | 'renamed' | 'copied' | 'changed' | 'unchanged'
-  additions?: number
-  deletions?: number
-  isBinary?: boolean
-  viewerViewedState?: string
-}
-
 export type GitHubDetailCheck = {
   name: string
   status: string
   conclusion?: string | null
   url?: string | null
-}
-
-// Consumers guard every field; too-large flags are absent when a side was not skipped.
-export type GitHubPRFileContents = {
-  original?: string
-  modified?: string
-  originalIsBinary?: boolean
-  modifiedIsBinary?: boolean
-  originalTooLarge?: boolean
-  modifiedTooLarge?: boolean
 }
 
 export type DetailPayload =
@@ -229,14 +195,8 @@ export type DetailPayload =
       commentsLoaded?: boolean
       labels: string[]
       assignees: string[]
-      reviewDecision?: string | null
-      reviewRequests: GitHubAssignableUser[]
-      latestReviews: GitHubPRReviewSummary[]
       headSha?: string
-      baseSha?: string
-      pullRequestId?: string
       checks: GitHubDetailCheck[]
-      files: GitHubDetailFile[]
     }
   | {
       provider: 'gitlab'

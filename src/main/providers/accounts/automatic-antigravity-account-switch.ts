@@ -36,11 +36,10 @@ import {
   agyStopped,
   recordAgySwitchOnlyStops
 } from './automatic-antigravity-switch-commit'
-import {
-  isProvenChargeCut,
-  type AutomaticAccountSwitchResult,
-  type AutomaticAccountSwitchSkip,
-  type HostAutomaticAccountSwitchRequest
+import type {
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
+  HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 
 export type { HostAutomaticAccountSwitchRequest }
@@ -128,7 +127,7 @@ export async function switchAntigravityAfterLimit(
     )
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
       snapshot.backups,
-      settings.accountCooldowns?.antigravity,
+      settings,
       hostTarget,
       now,
       STALE_THRESHOLD_MS,
@@ -235,7 +234,6 @@ export async function switchAntigravityAfterLimit(
           reasons,
           accountCount: snapshot.accountCount,
           triggerHop: onwardState.hop,
-          chargeTrigger: isProvenChargeCut(trigger),
           candidateAccountId: candidate.accountId
         }
       )

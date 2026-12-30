@@ -186,7 +186,6 @@
       "missingCode": "Отсутствует код сопряжения"
     },
     "pairConfirm": {
-      "backToHome": "На главный экран",
       "pairThisComputer": "Выполнить сопряжение с этим компьютером?",
       "onlyYourOwn": "Выполняйте сопряжение только с компьютером, которому доверяете.",
       "pairNamedServer": "Выполнить сопряжение ({{server}})?",
@@ -529,7 +528,7 @@
       "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
       "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
       "historyRepaired": "Часть истории этого чата не удалось загрузить.",
-      "dshSandboxKept": "Этот чат был сохранён с включённой песочницей DeepSeek Harness, поэтому команды и изменения файлов запускаются в ней. При «Полном доступе» Orca автоматически одобряет запросы на выход за её пределы. Чтобы работать без песочницы, начните новый чат."
+      "dshSandboxKept": "Этот чат был сохранён с включённой песочницей DeepSeek Harness, поэтому команды и изменения файлов запускаются в ней. При «Полном доступе» запросы на выход за её пределы одобряются автоматически. Чтобы работать без песочницы, начните новый чат."
     },
     "message": {
       "copyMessage": "Копировать сообщение",
@@ -682,13 +681,13 @@
     },
     "orcaStop": {
       "canContinue": "Вы можете продолжить этот разговор.",
-      "crash": "Во время ответа Orca на {{machine}} неожиданно завершилась.",
-      "quit": "Во время ответа Orca на {{machine}} была закрыта.",
+      "crash": "Во время ответа приложение на {{machine}} перезапустилось.",
+      "quit": "Во время ответа приложение на {{machine}} было закрыто.",
       "reboot": "{{machine}} перезагрузился во время этого ответа.",
       "rebootUnnamed": "Удалённый сервер перезагрузился во время этого ответа.",
-      "remote": "Во время ответа Orca на {{machine}} остановилась.",
+      "remote": "Во время ответа приложение на {{machine}} остановилось.",
       "unnamedServer": "удалённом сервере",
-      "update": "Во время ответа Orca на {{machine}} перезапустилась для обновления."
+      "update": "Во время ответа приложение на {{machine}} перезапустилось для обновления."
     },
     "interruptedContinue": {
       "failed": "Не удалось продолжить чат. Повторите попытку или отправьте сообщение.",
@@ -1284,10 +1283,10 @@
       "pasteHintCopyLink": "Не удалось автоматически открыть браузер. Нажмите «Копировать ссылку», откройте её в браузере, затем вставьте сюда итоговый адрес."
     },
     "restartNote": {
-      "continued": "Orca попросила агента продолжить после перезапуска.",
-      "refused": "Orca не смогла продолжить этот чат после перезапуска. Отправьте сообщение, чтобы продолжить его.",
-      "unconfirmed": "Orca попросила этого агента продолжить после перезапуска, но не смогла подтвердить, что он продолжил. Проверьте его последний ответ, прежде чем отправлять ещё одно сообщение.",
-      "notConnected": "Orca не смогла заново подключить этот чат после перезапуска, поэтому не просила агента продолжить."
+      "continued": "После перезапуска агента попросили продолжить работу.",
+      "refused": "Этот чат не удалось продолжить после перезапуска. Отправьте сообщение, чтобы продолжить.",
+      "unconfirmed": "После перезапуска этого агента попросили продолжить работу, но подтверждения, что он продолжил, нет. Проверьте его последний ответ, прежде чем отправлять новое сообщение.",
+      "notConnected": "Этот чат не удалось заново подключить после перезапуска, поэтому агента не просили продолжить работу."
     },
     "agentMessage": {
       "open": "Открыть {{name}}",
@@ -3144,7 +3143,6 @@
       "emptyState": "Файлы не найдены",
       "loadFailed": "Не удалось загрузить файлы",
       "title": "Файлы",
-      "truncatedList": "{{worktreeLabel}} — показаны первые 5000",
       "loading": "Загрузка файлов…",
       "searching": "Поиск…",
       "searchPlaceholder": "Поиск файлов",
@@ -3636,6 +3634,10 @@
       "updateAnywayLegacyChats": "Текущие чаты и терминалы могут продолжать работу. Из-за устаревшей версии сервера доставка сообщений, отправленных во время обновления, может прерваться. Дождитесь окончания обновления, прежде чем отправлять новые сообщения.",
       "updateAnywayUncounted": "Orca не удалось подсчитать терминалы на этом хосте. Обновление будет выполнено, только если там не запущен демон терминалов. Все терминалы, которые запускает сам сервер Orca, будут завершены.",
       "updateComputerFirst": "Сначала обновите {{computer}}",
+      "requiresVersion": "Требуется {{product}} {{version}} или новее",
+      "switchTo": "Переключиться на {{target}}",
+      "channelLag": "Требуется {{product}} {{version}} или новее (в канале — v{{latest}})",
+      "runItOn": "Выполните на {{host}}",
       "updateInstructions": "Инструкция по обновлению:",
       "failure": {
         "restartToInstallFailedMac": "Не удалось перезапустить приложение для установки обновления. Закройте и снова откройте Orca, затем повторите попытку.",
@@ -3856,7 +3858,21 @@
   "newWorkspace": {
     "sent": {
       "ready": "Готово",
-      "unconfirmed": "Не удалось подтвердить рабочее пространство"
+      "unconfirmed": "Не удалось подтвердить рабочее пространство",
+      "title": "Новые рабочие пространства",
+      "someReady": "Готово рабочих пространств: {{ready}} из {{total}}",
+      "creatingSeveral_one": "Создание {{count}} рабочего пространства…",
+      "creatingSeveral_other": "Создание {{count}} рабочих пространств…",
+      "creatingSeveral_few": "Создание {{count}} рабочих пространств…",
+      "creatingSeveral_many": "Создание {{count}} рабочих пространств…",
+      "allReady_one": "{{count}} рабочее пространство готово",
+      "allReady_other": "{{count}} рабочих пространства готовы",
+      "allReady_few": "{{count}} рабочих пространства готовы",
+      "allReady_many": "{{count}} рабочих пространств готовы",
+      "needAttention_one": "{{count}} рабочее пространство требует внимания",
+      "needAttention_other": "{{count}} рабочих пространства требуют внимания",
+      "needAttention_few": "{{count}} рабочих пространства требуют внимания",
+      "needAttention_many": "{{count}} рабочих пространств требуют внимания"
     },
     "loadingDrawer": {
       "downloadProgress": "Скачивание… {{progress}}",
@@ -3882,7 +3898,8 @@
       "chooseSetupScript": "Выберите, нужно ли запускать скрипт настройки.",
       "projectUnavailableOnHost": "Проект этого элемента недоступен на этом хосте.",
       "searchFailed": "Ошибка поиска",
-      "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием."
+      "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием.",
+      "jiraLinkFailed": "Не удалось загрузить эту ссылку Jira. Очистите поле и вставьте её снова."
     },
     "projectTargets": {
       "hostsConfigured": "Настроено хостов: {{count}}"
@@ -4377,7 +4394,12 @@
       "noConflicts": "Нет конфликтов"
     },
     "checkStatus": {
-      "cancelled": "Отменено"
+      "cancelled": "Отменено",
+      "actionRequired": "Требуется действие",
+      "checksNeedAction_one": "{{count}} проверка требует действий",
+      "checksNeedAction_other": "{{count}} проверки требует действий",
+      "checksNeedAction_few": "{{count}} проверки требуют действий",
+      "checksNeedAction_many": "{{count}} проверок требуют действий"
     },
     "gitlabMergeState": {
       "mergedHint": "Этот запрос на слияние уже слит",
@@ -4564,7 +4586,7 @@
     },
     "failure": {
       "accountSwitchInProgress": "Настройка {{agent}} на этом сервере меняется. Дождитесь завершения и повторите попытку.",
-      "agentCommandNotRunnable": "В поле «Команда» для {{agent}} в разделе «Настройки → Агенты» нужно указать путь к программе или её имя, по которому Orca сможет её найти, без аргументов и переменных. Измените или сбросьте значение этого поля.",
+      "agentCommandNotRunnable": "Значение поля «Команда» для {{agent}} в разделе «Настройки → Агенты» должно начинаться с имени программы, которую Orca может найти, или с пути к ней. Переменные, конвейеры и другой синтаксис оболочки не поддерживаются; для переменных используйте поле «Переменные окружения». Измените или сбросьте команду.",
       "agentCommandFailed": "Поле «Команда» для {{agent}} в разделе «Настройки → Агенты» не запустило {{agent}}: {{detail}}. Измените или сбросьте значение этого поля.",
       "antigravityAccountTypeUnsupported": "Antigravity не поддерживает выбранный тип учётной записи. Обновите Antigravity или измените тип учётной записи в разделе «Настройки».",
       "antigravityCloudProjectMissing": "Для Google Agent Platform нужен проект Google Cloud. Выполните `gcloud config set project <id>` или укажите проект в разделе «Настройки».",
@@ -4639,7 +4661,7 @@
       "hostFault": "В Orca произошла ошибка, поэтому действие не выполнено.",
       "hostFaultTryAgain": "В Orca произошла ошибка, поэтому действие не выполнено. Повторите попытку.",
       "hostDiskFull": "{{agent}} остановился, потому что на компьютере, где работает этот чат, закончилось место на диске.",
-      "hostRestarted": "Orca перезапустилась до отправки сообщения.",
+      "hostRestarted": "Приложение перезапустилось до отправки сообщения.",
       "hostStopped": "{{agent}} не завершил запуск, поэтому Orca остановила его.",
       "interactiveAgentNotSignedIn": "Войдите в {{agent}}: запустите `{{loginCommand}}` и выполните `{{slashCommand}}` на компьютере с этим чатом.",
       "launchFolderMissing": "Папка, в которой работал этот чат, больше не существует. Восстановите её, чтобы продолжить чат.",
@@ -4664,6 +4686,8 @@
       "providerRateLimited": "{{agent}} повторяет попытку из-за ограничения частоты запросов.",
       "providerUnavailable": "{{agent}} не смог ответить, поскольку сервис занят. Выберите другую модель или немного подождите и отправьте сообщение снова.",
       "providerSafetyStopped": "{{agent}} остановил этот ответ после проверки безопасности. Проверьте запрос и отправьте его снова.",
+      "providerSafetyStoppedInChat": "{{agent}} остановил этот ответ после проверки безопасности. Переформулируйте сообщение. Если это повторяется, отправьте /clear, чтобы начать заново.",
+      "providerSafetyStoppedInGroup": "{{agent}} остановил этот ответ после проверки безопасности. Переформулируйте сообщение. Если это повторяется, начните новое обсуждение.",
       "providerResponseFailed": "{{agent}} не удалось завершить этот ответ. Откройте подробности, чтобы узнать больше.",
       "providerResponseFailedQuoted": "{{agent}} не удалось завершить этот ответ: {{detail}}.",
       "selectedModel": "выбранную модель",
@@ -4721,6 +4745,19 @@
       "agentSwitchNoAccount": "Не удалось переключиться на {{targetAgent}}: здесь не выполнен вход. Войдите в учётную запись {{targetAgent}} и отправьте это сообщение ещё раз. Чат остаётся с агентом {{agent}}.",
       "agentSwitchDropsApprovals": "Агент {{targetAgent}} не может запрашивать одобрение перед действием, поэтому чат остаётся с агентом {{agent}}, пока тот запрашивает одобрение.",
       "agentSwitchFailed": "Не удалось сменить агента, поэтому чат остаётся с агентом {{agent}}.",
+      "startProgramMissing": "На компьютере с этим чатом не найдена нужная программа.",
+      "startProgramMissingStep": "Проверьте, запускается ли там {{agent}} в терминале, и отправьте сообщение ещё раз.",
+      "startNotAllowed": "Orca не разрешено запустить программу или использовать папку на компьютере с этим чатом.",
+      "startNotAllowedStep": "Проверьте там права доступа и отправьте сообщение ещё раз.",
+      "startStorageFull": "На компьютере с этим чатом у Orca закончилось место.",
+      "startStorageFullStep": "Освободите место и отправьте сообщение ещё раз.",
+      "startFolderNotPrivate": "Папка {{folder}} в папке данных Orca не является закрытой.",
+      "startFolderNotPrivateStep": "Сделайте так, чтобы владеть ею и открывать её мог только пользователь, от имени которого запущена Orca, и отправьте сообщение ещё раз.",
+      "startNoAnswer": "Компьютер с этим чатом отвечал слишком долго.",
+      "startNoAnswerStep": "Проверьте, не перегружен ли он, и отправьте сообщение ещё раз.",
+      "startNoAnswerHint": "Если это Linux, возможно, не отвечает его пользовательская служба (systemd).",
+      "startServiceRestarted": "Фоновая служба Orca перезапустилась во время запуска этого чата.",
+      "startServerLog": "Подробности — в журнале сервера logs/orcad.trace.ndjson в папке данных Orca на этом компьютере.",
       "mcpServerFailed": "Не удалось подключиться к MCP-серверу {{server}}. Подключите его снова или удалите.",
       "codexSystemHomeMissing": "Папка «Системная по умолчанию» для Codex отсутствовала при попытке запуска этого чата. На компьютере, где работает чат, откройте терминал с тем же значением HOME и выполните `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` с той же поддерживаемой установкой Codex. Когда Codex создаст ~/.codex, остановите команду и повторите попытку в чате.",
       "conversationOpenElsewhere": "Этот разговор открыт в другом окне, терминале или чате Codex. Закройте его там и повторите попытку.",
@@ -4753,7 +4790,6 @@
       "requestFailed": "Ошибка запроса: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Вернуться к рабочим деревьям",
       "backToChat": "Вернуться в чат",
       "moreActions": "Другие действия с сессией",
       "reconnectToDesktop": "Переподключиться к компьютеру",
@@ -6385,9 +6421,6 @@
       "comments_many": "{{count}} комментариев",
       "comments_one": "{{count}} комментарий",
       "comments_other": "{{count}} комментария",
-      "reopenThread": "Возобновить обсуждение",
-      "reply": "Ответить",
-      "resolveThread": "Закрыть обсуждение",
       "resolvedCommentBy": "Закрытый комментарий от {{author}}",
       "resolvedThreadBy": "Закрытое обсуждение от {{author}}",
       "sendComment": "Отправить комментарий",
@@ -6463,34 +6496,14 @@
       "moreActions": "Дополнительные действия",
       "addCommentFailed": "Не удалось добавить комментарий",
       "addLinearCommentFailed": "Не удалось добавить комментарий Linear",
-      "addReviewCommentFailed": "Не удалось добавить комментарий ревью",
       "copyLinkFailed": "Не удалось скопировать ссылку",
       "copyTextFailed": "Не удалось скопировать текст",
-      "createLinearSubIssueFailed": "Не удалось создать подзадачу Linear",
-      "createSubIssueFailed": "Не удалось создать подзадачу",
       "githubMergeConflicts": "GitHub сообщает о конфликтах слияния. Откройте в GitHub, чтобы продолжить.",
       "linearSubIssueNotFound": "Подзадача не найдена",
-      "loadAssigneesFailed": "Не удалось загрузить исполнителей",
-      "loadFileContentsFailed": "Не удалось загрузить содержимое файла",
-      "loadFileContentsUnavailable": "Невозможно загрузить содержимое файла для этого пул-реквеста.",
-      "loadLabelsFailed": "Не удалось загрузить метки",
       "loadLinearSubIssueFailed": "Не удалось загрузить подзадачу Linear",
       "mergeFailed": "Не удалось выполнить слияние",
-      "missingPrHeadSha": "Невозможно оставить комментарий без head SHA пул-реквеста.",
-      "refreshChecksFailed": "Не удалось обновить проверки",
-      "reopenThreadFailed": "Не удалось снова открыть обсуждение",
-      "replyFailed": "Не удалось отправить ответ",
-      "requestReviewersFailed": "Не удалось запросить ревьюеров",
-      "rerunChecksFailed": "Не удалось перезапустить проверки",
-      "resolveThreadFailed": "Не удалось закрыть обсуждение",
-      "syncViewedStateFailed": "Не удалось синхронизировать статус просмотра с GitHub.",
-      "syncViewedStateUnavailable": "Невозможно синхронизировать статус просмотра для этого пул-реквеста.",
-      "updateGitHubIssueFailed": "Не удалось обновить задачу GitHub",
-      "updateGitHubPullRequestFailed": "Не удалось обновить пул-реквест GitHub",
       "updateGitLabItemFailed": "Не удалось обновить элемент GitLab",
       "updateLinearIssueFailed": "Не удалось обновить задачу Linear",
-      "updateReviewThreadFailed": "Не удалось обновить обсуждение ревью",
-      "updateViewedStateFailed": "Не удалось обновить статус просмотра",
       "openWorkspace": "Открыть рабочее пространство"
     },
     "itemDetailContent": {
@@ -6510,39 +6523,10 @@
       "checksUnresolved": "Не определено"
     },
     "itemFieldEditors": {
-      "addLabels": "Метки для добавления (через запятую)",
-      "addUsernames": "Логины для добавления (через запятую)",
-      "assignees": "Исполнители",
-      "labels": "Метки",
-      "loadingAssignees": "Загрузка исполнителей…",
-      "loadingLabels": "Загрузка меток…",
-      "noAssignableUsers": "В этом репозитории не найдены пользователи, которых можно назначить исполнителями.",
-      "noLabels": "В этом репозитории нет меток.",
-      "none": "Нет",
-      "removeLabels": "Метки для удаления (через запятую)",
-      "removeUsernames": "Логины для удаления (через запятую)",
-      "saveTitle": "Сохранить заголовок",
-      "title": "Заголовок",
-      "updateAssignees": "Обновить исполнителей",
-      "updateLabels": "Обновить метки"
+      "none": "Нет"
     },
     "itemReviewSections": {
-      "binaryFile": "Двоичный файл.",
-      "changedFilesTitle": "Изменённые файлы",
-      "descriptionPlaceholder": "Описание",
-      "fileContentsUnavailable": "Содержимое файла недоступно.",
-      "hideFile": "Скрыть",
-      "loadingReviewers": "Загрузка рецензентов…",
-      "markUnviewed": "Отметить непросмотренным",
-      "markViewed": "Отметить просмотренным",
-      "noDescription": "Описания нет.",
-      "noReviewerSuggestions": "Кандидаты в рецензенты не найдены.",
-      "noReviewersRequested": "Проверка ещё ни у кого не запрошена.",
-      "requestReview": "Запросить проверку",
-      "reviewersPlaceholder": "Пригласить рецензентов",
-      "reviewersTitle": "Рецензенты",
-      "saveDescription": "Сохранить описание",
-      "viewFile": "Просмотреть"
+      "noDescription": "Описания нет."
     },
     "legacySurface": {
       "loadIssuesFailed": "Не удалось загрузить задачи из {{source}}.",
@@ -6614,42 +6598,28 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "prFileDiff": {
-      "commentOnLine": "Комментировать строку {{line}}",
-      "commentPlaceholder": "Добавьте комментарий к строке",
-      "noTextChanges": "Текстовых изменений не найдено.",
-      "showingDiffLines": "Показаны строки сравнения с 1 по {{limit}} из {{total}}."
-    },
+    "prFileDiff": {},
     "projectComments": {
       "comments_few": "{{count}} комментария",
       "comments_many": "{{count}} комментариев",
       "comments_one": "{{count}} комментарий",
       "comments_other": "{{count}} комментария",
       "discussion": "Обсуждение",
-      "editComment": "Редактировать комментарий",
       "noComments": "Комментариев нет.",
-      "reopenThread": "Открыть обсуждение заново",
-      "reply": "Ответить",
-      "resolveThread": "Закрыть обсуждение",
       "resolvedCommentBy": "Закрытый комментарий от {{author}}",
       "resolvedThreadBy": "Закрытое обсуждение от {{author}}",
       "show": "Показать"
     },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "Репозиторий {{repository}} не добавлен в Orca. Добавьте его в настольном приложении, затем обновите раздел «Задачи» в мобильном приложении.",
-      "clearType": "Сбросить тип",
       "closeItem": "Закрыть элемент",
       "copyGitHubLink": "Скопировать ссылку на GitHub",
       "copyRepository": "Скопировать имя репозитория",
       "createWorkspace": "Создать рабочее пространство",
       "draftIssue": "Черновик задачи",
       "issue": "Задача",
-      "issueType": "Тип задачи",
-      "loadingIssueTypes": "Загрузка типов задач…",
       "mergePullRequest": "Слить пул-реквест",
       "mergeRepositoryRequirement": "Для слияния добавьте этот репозиторий в Orca.",
-      "noIssueTypes": "Для этого репозитория не настроены типы задач.",
-      "noType": "Без типа",
       "openInGitHub": "Открыть на GitHub",
       "projectItem": "Элемент проекта",
       "projectSubtitle": "Проект GitHub · {{repository}}{{itemNumber}}",
@@ -6663,51 +6633,13 @@
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
     },
-    "projectFieldEditors": {
-      "clearField": "Очистить поле",
-      "completedIteration": "Завершена · {{startDate}} · {{duration}} дн.",
-      "datePlaceholder": "YYYY-MM-DD",
-      "invalidDate": "Введите дату в формате YYYY-MM-DD.",
-      "invalidNumber": "Введите корректное число.",
-      "noIterations": "Нет доступных итераций.",
-      "numberPlaceholder": "Число",
-      "projectFields": "Поля проекта",
-      "saveField": "Сохранить поле",
-      "textPlaceholder": "Текст",
-      "upcomingIteration": "Текущая или предстоящая · {{startDate}} · {{duration}} дн."
-    },
+    "projectFieldEditors": {},
     "projectMetadataEditors": {
-      "assignees": "Исполнители",
       "description": "Описание",
-      "labels": "Метки",
-      "loadingAssignees": "Загрузка исполнителей…",
-      "loadingLabels": "Загрузка меток…",
-      "noAssignableUsers": "Для этого репозитория не найдены пользователи, которых можно назначить исполнителями.",
       "noDescription": "Описания нет.",
-      "noLabels": "В этом репозитории нет меток.",
-      "none": "Нет",
-      "saveDescription": "Сохранить описание",
-      "saveTitle": "Сохранить заголовок",
       "title": "Заголовок"
     },
-    "projectReviewPanels": {
-      "binaryFile": "Двоичный файл.",
-      "changedFiles": "Изменённые файлы",
-      "checks": "Проверки",
-      "fileUnavailable": "Содержимое файла недоступно.",
-      "hideFile": "Скрыть",
-      "loadingReviewers": "Загрузка рецензентов…",
-      "markUnviewed": "Отметить непросмотренным",
-      "markViewed": "Отметить просмотренным",
-      "noChecks": "Проверки не найдены.",
-      "noReviewers": "Проверка ещё ни у кого не запрошена.",
-      "noSuggestions": "Подходящих рецензентов нет.",
-      "requestReview": "Запросить проверку",
-      "requestReviewers": "Укажите рецензентов",
-      "rerunAll": "Перезапустить все",
-      "reviewers": "Рецензенты",
-      "viewFile": "Просмотреть"
-    },
+    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Все репозитории",
       "upstreamSource": "Вышестоящий · {{slug}}",
@@ -6771,7 +6703,9 @@
       "create": "Создать",
       "fileInRow": "Где создать",
       "connectLinear": "Подключить Linear",
-      "source": "Создать в"
+      "source": "Создать в",
+      "linearTeamsFailed": "Не удалось загрузить команды Linear.",
+      "linearTeamsEmpty": "Команды Linear не найдены. Проверьте подключение к Linear на компьютере."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Пустой терминал"
@@ -6904,7 +6838,6 @@
     "runtimeHydration": {
       "loadFailed": "Не удалось загрузить настройки задач"
     },
-    "rerunUnsuccessful": "Повторить проверки",
     "searchControl": {
       "viewPlaceholder": "Поиск в этом представлении",
       "pullRequestsPlaceholder": "Поиск пул-реквестов",
@@ -6982,28 +6915,21 @@
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
-      "updateIssueSourceFailed": "Не удалось обновить источник задач"
+      "updateIssueSourceFailed": "Не удалось обновить источник задач",
+      "selectLinearTeam": "Сначала выберите команду Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Не удалось добавить проект.",
       "addRepoBeforeCreateWorkspace": "Добавьте репозиторий элемента проекта в Orca перед созданием рабочего пространства.",
-      "commentNotDeletableOnMobile": "Этот комментарий проекта нельзя удалить с мобильного устройства.",
-      "commentNotEditableOnMobile": "Этот комментарий проекта нельзя изменить с мобильного устройства.",
-      "deleteCommentFailed": "Не удалось удалить комментарий",
-      "editCommentFailed": "Не удалось изменить комментарий",
       "expectedProjectUrlOrOwnerNumber": "Ожидался URL проекта или формат owner/number.",
-      "issueTypeNotEditableOnMobile": "Этот тип задачи проекта нельзя изменить с мобильного устройства.",
       "itemNotEditableOnMobile": "Этот элемент проекта нельзя изменить с мобильного устройства.",
-      "loadIssueTypesFailed": "Не удалось загрузить типы задач",
       "loadProjectViewFailed": "Не удалось загрузить представление проекта",
       "mergePullRequestFailed": "Не удалось выполнить слияние пул-реквеста",
       "noSupportedViews": "В этом проекте нет поддерживаемых представлений.",
       "selectProjectFailed": "Не удалось выбрать проект",
       "updateGitHubItemFailed": "Не удалось обновить элемент GitHub",
       "updateGitHubStatusFailed": "Не удалось обновить статус GitHub",
-      "updateIssueTypeFailed": "Не удалось обновить тип задачи",
       "updateItemFailed": "Не удалось обновить элемент",
-      "updateProjectFieldFailed": "Не удалось обновить поле проекта",
       "updateStatusFailed": "Не удалось обновить статус"
     },
     "workspaceCreationErrors": {
@@ -7013,7 +6939,6 @@
     },
     "hostedReview": {
       "priorityUrgent": "Срочный",
-      "noReviewers": "Нет ревьюеров",
       "closePullRequestTitle": "Закрыть пул-реквест",
       "closePrConfirm": "Закрыть PR #{{number}}?",
       "closePrLabel": "Закрыть PR",
@@ -7270,6 +7195,7 @@
       "agent": "Агент",
       "project": "Проект",
       "unavailable": "Недоступно",
+      "updateNeeded": "Требуется обновление",
       "workspace": "Рабочее пространство",
       "edit": "Правка",
       "deleteAutomation": "Удалить автоматизацию",
@@ -7353,7 +7279,6 @@
       "actionFailed": "Не удалось выполнить действие на хосте. Обновите и повторите попытку.",
       "dispatched": "Отправлен",
       "skippedPrecheck": "Пропущен · предварительная проверка",
-      "skippedMissedSchedule": "Пропущен · время упущено",
       "skippedHostUnavailable": "Пропущен · хост недоступен",
       "skippedSignInNeeded": "Пропущен · требуется вход",
       "unknownResult": "Неизвестный результат",
@@ -7471,6 +7396,7 @@
       "botFolderMissing": "Папка бота больше недоступна.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустила этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
+      "mailSenderNotConfirmed": "Новое письмо подошло под это правило, но Orca не смогла подтвердить отправителя по проверкам Gmail, поэтому письмо пропущено.",
       "sessionBusy": "Сеанс занят",
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
       "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
@@ -7529,6 +7455,7 @@
       "resultsToLinear": "В задачу Linear",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка Slack",
+      "anyChannelPlaceholder": "Название канала или группы",
       "channelLabel": "Канал",
       "linearIssuePlaceholder": "Ключ задачи (например, ENG-123) или ссылка Linear",
       "channelMissing": "Введите канал для отправки результатов.",
@@ -9400,6 +9327,7 @@
       "kindGithub": "Обсуждение GitHub",
       "kindAutomation": "Запуск автоматизации",
       "kindSide": "Побочный чат",
+      "kindPlugin": "Чат-приложение",
       "personHome": "Home ({{name}})",
       "replyingState": "Отвечает",
       "showMoreWorkers_one": "Показать ещё {{count}} исполнителя",
@@ -9441,6 +9369,8 @@
       "files": "Файлы"
     },
     "failures": {
+      "agentDisabledWithAlternatives": "Агент бота «{{agent}}» отключён в настройках агентов на этом хосте. Доступные агенты на этом хосте: {{agents}}.",
+      "agentDisabledNoAlternatives": "Агент бота «{{agent}}» отключён в настройках агентов на этом хосте. Сейчас на этом хосте нет доступных агентов для запуска бота.",
       "itemsReadOnly": "Эта версия Orca старее той, что последней изменяла ваши элементы. Обновите Orca, чтобы редактировать их.",
       "lookUnfinished": "Последний осмотр не завершился.",
       "lookTimedOut": "Последний осмотр остановлен через {{minutes}} мин.",
@@ -10043,19 +9973,13 @@
       "reachGoogleUnknown": "Ваша учётная запись Google — в тех пределах, что вы разрешили при входе",
       "trust": "Добавляйте только тех, кого спокойно пустили бы за свою клавиатуру.",
       "adviceHeading": "Прежде чем делиться",
-      "fixOnlyMe": "Оставить {{name}} только себе",
-      "fixOnlyMeDetail": "Убирает людей, которых вы здесь добавили.",
-      "fixOnlyMeAction": "Оставить только меня",
       "fixGoogle": "Выключить Google для {{name}}",
       "fixGoogleDetail": "Для всех, включая вас, начиная со следующего запроса к Google.",
       "fixGoogleDone": "Google для {{name}} выключен.",
       "fixAsk": "Начинать новые разговоры в режиме «Запрашивать разрешение»",
       "fixAskDetail": "{{name}} будет чаще спрашивать перед действиями. Одобрить по-прежнему может тот, кто обратился. Уже открытые разговоры сохраняют своё разрешение.",
       "fixAskDetailCodex": "Тогда Codex работает только на чтение, пока запрос не одобрен. Одобрить по-прежнему может тот, кто обратился. Уже открытые разговоры сохраняют своё разрешение.",
-      "fixOnlyMeConfirm": "Оставить {{name}} только себе?",
-      "fixOnlyMeConfirmDetail": "Доступ к {{name}} будет закрыт для: {{people}}. Чтобы снова его выдать, понадобится ваше подтверждение.",
       "fixAskConfirm": "Начинать новые разговоры в режиме «Запрашивать разрешение»?",
-      "fixOnlyMeFailed": "Не удалось убрать {{names}}. Повторите попытку.",
       "fixAskDone": "Новые разговоры начинаются в режиме «Запрашивать разрешение».",
       "separateBot": "Отдельный бот для команды получает своё разрешение, свой переключатель Google и свои инструменты. Он всё равно работает на {{computer}} от вашего имени.",
       "whatTheyCanDo": "Что сможет делать {{person}}",
@@ -10063,6 +9987,7 @@
       "reachTeams": "Публиковать сообщения в Microsoft Teams от имени {{name}}",
       "reachTelegram": "Публиковать сообщения в Telegram от имени {{name}}",
       "reachLark": "Публиковать сообщения в Feishu / Lark от имени {{name}}",
+      "reachChatApp": "Публиковать сообщения в этом чат-приложении от имени {{name}}",
       "titleManyGroups": "Предоставить группам ({{count}}) доступ к {{name}}?",
       "titleManyRoles": "Предоставить ролям ({{count}}) доступ к {{name}}?",
       "titleMixed": "Предоставить доступ к {{name}}?",
@@ -10156,7 +10081,6 @@
         "orcaLimit": "Сейчас Orca не может добавить больше ботов в это рабочее пространство Slack. Вы всё равно можете подключить только этого."
       },
       "mentionLinePlain": "Упомяните @{{name}} в канале или личных сообщениях.",
-      "replies": "Ответы",
       "postAs": {
         "title": "Публиковать от имени",
         "changeOn": "Изменить на {{host}}",
@@ -10166,7 +10090,8 @@
         "linePlain": "Когда вы отвечаете в обсуждении Slack из Orca, ответ публикуется от имени {{name}}.",
         "approve": "Одобрить в Slack",
         "waitingOn": "Чтобы переключиться на {{name}}, {{installer}} должен одобрить это в Slack.",
-        "waiting": "Чтобы переключиться на {{name}}, нужно одобрение в Slack."
+        "waiting": "Чтобы переключиться на {{name}}, нужно одобрение в Slack.",
+        "replyAs": "Ваши ответы от имени"
       },
       "orca": {
         "only": "Подключить только {{name}}",
@@ -10185,6 +10110,9 @@
         "check": "Проверить снова",
         "denied": "Slack не разрешил это. Изменить это может только администратор Slack.",
         "noAnswer": "Администратор Slack ещё не ответил."
+      },
+      "owner": {
+        "yours": "Ваш аккаунт Slack не привязан. Привяжите его на компьютере."
       }
     },
     "cloudSignIn": {
@@ -10241,7 +10169,8 @@
     },
     "settingsView": {
       "sharing": "Общий доступ",
-      "sharingOn": "Включено"
+      "sharingOn": "Включено",
+      "effort": "Усилие"
     },
     "memory": {
       "cancel": "Отмена",
@@ -10297,8 +10226,6 @@
       "retry": "Повторить попытку",
       "searching": "Поиск…",
       "cancel": "Отмена",
-      "selectedHeading": "Выбрано",
-      "add": "Добавить",
       "cap": "Здесь можно добавить не больше {{count}} чел.",
       "addPeople": "Добавить людей",
       "ownerOnly": "Обращаться может только владелец",
@@ -10644,6 +10571,11 @@
         "search": "Поиск пользователей в Telegram",
         "heading": "Пользователи в Telegram",
         "noMatch": "Нет пользователей по запросу «{{query}}»"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Людей можно добавить сюда после того, как они напишут {{name}} в {{app}}."
       }
     },
     "lark": {
@@ -11021,6 +10953,7 @@
     "antigravityMultipleSignInRequests": "Antigravity запустил более одного запроса входа через Google.",
     "orcaAccountOrgPolicyInvalid": "На этом устройстве задана недопустимая политика организации ({{error}}). Обратитесь к ИТ-администратору.",
     "orcaAccountOrgNotApproved": "Это устройство управляется вашей организацией. Войдите с аккаунтом, принадлежащим одобренной организации.",
+    "folderInaccessible": "Нет доступа к папке: {{path}}. Проверьте права доступа и повторите попытку.",
     "claudeLoginAlreadyUsed": "Вы вошли как {{login}}, который уже используется другой учётной записью Claude. Войдите снова как {{account}}.",
     "claudeLoginMismatch": "Вы вошли как {{login}}, а не {{account}}. Войдите снова как {{account}} или добавьте учётную запись, в которую вы вошли, как новую.",
     "claudeAccountAlreadyAdded": "Эта учётная запись Claude уже добавлена.",
@@ -11268,7 +11201,8 @@
       "tryAgain": "Повторить",
       "companyRule": "Не удаётся открыть {{name}}",
       "companyRuleDetail": "Ваша компания не разрешает открывать его с телефона.",
-      "online": "В сети"
+      "online": "В сети",
+      "updateNeeded": "Нет компьютера? \nОбновите на нём Orca."
     }
   },
   "github": {
@@ -11281,6 +11215,19 @@
       "resolved": "Комментарий от {{author}} помечен как решённый",
       "spam": "Комментарий от {{author}} помечен как спам",
       "hidden": "Скрытый комментарий от {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Подключение",
+      "disconnected": "Отключён",
+      "error": "Требует внимания",
+      "provisioning": "Подготовка",
+      "resumeFailed": "Не удалось возобновить",
+      "setupFailed": "Не удалось настроить",
+      "suspended": "Приостановлено",
+      "update": "Требуется обновление",
+      "waking": "Пробуждение"
     }
   }
 }

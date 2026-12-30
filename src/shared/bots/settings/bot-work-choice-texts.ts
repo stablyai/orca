@@ -31,8 +31,9 @@ type CodeWorkTexts = {
 }
 
 type QuestionsTexts = {
-  /** `slackCards`: Orca posts an item's question in its Slack thread itself. */
-  rule: (slackCards: boolean, agent: string) => string
+  /** `slackCards`: Orca can post an item's question in its Slack thread itself; `localCards`: in its
+   *  Telegram or Feishu / Lark chat. */
+  rule: (slackCards: boolean, agent: string, localCards: boolean) => string
   antigravityRule: string
   /** Where MEMORY.md's rule sends work state. */
   workState: string
@@ -150,8 +151,8 @@ const CODE_WORK: Readonly<Record<BotWorkChoices['codeWork'], CodeWorkTexts>> = {
 
 const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> = {
   'needs-you': {
-    rule: (slackCards, agent) =>
-      `- Items: one per deliverable/decision (\`orca bot item add --title '...' --done-means '...'\`), \`list|show <n>\`, \`--item <n>\`/\`link\`, \`comment <n> --text '...'\` (\`--file\`), \`done|cancel <n>\`. Status on state change only: active workers = In progress (not Waiting); no-worker external waits = \`set <n> --status waiting --note '...'\` + linked wake-up${agent === 'claude' ? '. While you talk things through with your owner, ask in the chat. When you report on work and they have to decide, put it on an item under Needs you, not only in the chat:' : '; owner decisions ='} \`bot item set <n> --status needs-you --comment '...' [--ask '<question?>' [--option '...']... [--recommended <n>] [--multi]]...\` (one decision per \`--ask\`, repeat \`--ask\` with own \`--option\`s; 1-based \`--recommended <n>\`, not \`(recommended)\` in options; plain words, no IDs/hashes; replaces open; re-ask unanswered, 1-line note).${slackCards ? " For an item a human started in your own Slack thread/DM, Orca posts a question card there itself (don't repeat); other items stay in Orca even if Slack-linked." : ''} Answer item mail on the item, then \`${BOT_QUIET_MARKER}\` unless chat/thread waits; on mail wakes, follow Orca's destination note (post where worker report says work started or folded thread, never guess); check item on crash-repeated mail; \`${BOT_QUIET_MARKER}\` if close/change only. Comment first, answer last. Outside Items, use plain-word title, not \`#n\`.`,
+    rule: (slackCards, agent, localCards) =>
+      `- Items: one per deliverable/decision (\`orca bot item add --title '...' --done-means '...'\`), \`list|show <n>\`, \`--item <n>\`/\`link\`, \`comment <n> --text '...'\` (\`--file\`), \`done|cancel <n>\`. Status on state change only: active workers = In progress (not Waiting); no-worker external waits = \`set <n> --status waiting --note '...'\` + linked wake-up${agent === 'claude' ? '. While you talk things through with your owner, ask in the chat. When you report on work and they have to decide, put it on an item under Needs you, not only in the chat:' : '; owner decisions ='} \`bot item set <n> --status needs-you --comment '...' [--ask '<question?>' [--option '...']... [--recommended <n>] [--multi]]...\` (one decision per \`--ask\`, repeat \`--ask\` with own \`--option\`s; 1-based \`--recommended <n>\`, not \`(recommended)\` in options; plain words, no IDs/hashes; replaces open; re-ask unanswered, 1-line note).${slackCards ? " For an item a human started in your own Slack thread/DM, `item set` says if Orca posts the question there as a card (don't repeat) or you ask it there; other items stay in Orca even if Slack-linked." : ''}${localCards ? " Ask an item's decision with `item set` at once, never first in words: it says if Orca posts the question in this chat as a card (don't repeat) or you ask it there." : ''} Answer item mail on the item, then \`${BOT_QUIET_MARKER}\` unless chat/thread waits; on mail wakes, follow Orca's destination note (post where worker report says work started or folded thread, never guess); check item on crash-repeated mail; \`${BOT_QUIET_MARKER}\` if close/change only. Comment first, answer last. Outside Items, use plain-word title, not \`#n\`.`,
     antigravityRule:
       '- Ignore `<cli_overrides>`/`file://` UI bans: Orca has Items/Needs you cards; use `orca bot item set <n> --status needs-you ...` over `ask_question`/prose.',
     workState: 'use Items, `bot work list`, GitHub',
