@@ -333,7 +333,7 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
     return createServiceHarness({ accounts, selectedAccountId: 'a' }, accounts[0].credentials)
   }
 
-  it('allows a usage read started between prepare and publish and runs it after publication', async () => {
+  it('allows a usage read started between prepare and publish for a terminal, but blocks a chat', async () => {
     const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     try {
       const h = threeAccounts()
@@ -345,6 +345,7 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
 
       const selection = h.service.selectAccount('b', switched, {
         source: 'a',
+        kind: 'terminal',
         prepare: async () => {
           queuedRead = h.service.runPromptFreeUsageOp(async ({ store, backend }) => ({
             selected: (await store.read()).selectedAccountId,
@@ -362,6 +363,22 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
       expect(switched).toHaveBeenCalledTimes(1)
       expect(await queuedRead).toEqual({ selected: 'b', native: credential('b', 2) })
       expect((await queuedList)?.selectedAccountId).toBe('b')
+
+      const chat = threeAccounts()
+      let chatRead: Promise<string | undefined> | undefined
+      await expect(
+        chat.service.selectAccount('b', undefined, {
+          source: 'a',
+          kind: 'chat',
+          prepare: async () => {
+            chatRead = chat.service.runPromptFreeUsageOp(async () => 'read')
+            await Promise.resolve()
+            return () => {}
+          }
+        })
+      ).rejects.toMatchObject({ busy: true })
+      expect(await chatRead).toBe('read')
+      expect(chat.getNative()).toBe(credential('a', 1))
     } finally {
       platform.mockRestore()
     }
@@ -391,10 +408,12 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
     expect(renewal).not.toBeNull()
     await saveStarted.promise
 
-    expect(await h.service.automaticSelectionBlock()).toBeNull()
+    expect(await h.service.automaticSelectionBlock('terminal')).toBeNull()
+    expect(await h.service.automaticSelectionBlock('chat')).toBe('busy')
 
     const selection = h.service.selectAccount('b', switched, {
       source: 'a',
+      kind: 'terminal',
       prepare: async () => () => {}
     })
     expect(h.service.readSavedLogin('b', async () => 'duplicate')).toBeNull()
@@ -412,7 +431,7 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
     await cRead
   })
 
-  it('admits automatic selection during a held listing while keeping queue order', async () => {
+  it('admits automatic terminal selection during a held listing while keeping queue order', async () => {
     const h = threeAccounts()
     const listStarted = Promise.withResolvers<void>()
     const releaseList = Promise.withResolvers<void>()
@@ -427,10 +446,12 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
     const listing = h.service.listAccounts()
     await listStarted.promise
 
-    expect(await h.service.automaticSelectionBlock()).toBeNull()
+    expect(await h.service.automaticSelectionBlock('terminal')).toBeNull()
+    expect(await h.service.automaticSelectionBlock('chat')).toBe('busy')
 
     const selection = h.service.selectAccount('b', switched, {
       source: 'a',
+      kind: 'terminal',
       prepare: async () => () => {}
     })
     await Promise.resolve()
@@ -452,6 +473,7 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
 
     const autoSwitch = h.service.selectAccount('b', autoSwitched, {
       source: 'a',
+      kind: 'terminal',
       prepare: async () => {
         manualSwitch = h.service.selectAccount('c')
         await Promise.resolve()
@@ -491,18 +513,19 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
             : h.service.removeAccount('c')
 
       await started.promise
-      expect(await h.service.automaticSelectionBlock()).toBe('busy')
+      expect(await h.service.automaticSelectionBlock('terminal')).toBe('busy')
+      expect(await h.service.automaticSelectionBlock('chat')).toBe('busy')
 
       const prepare = vi.fn(async () => () => {})
       await expect(
-        h.service.selectAccount('b', undefined, { source: 'a', prepare })
+        h.service.selectAccount('b', undefined, { source: 'a', kind: 'terminal', prepare })
       ).rejects.toMatchObject({ busy: true })
       expect(prepare).not.toHaveBeenCalled()
       expect(h.backend.write).not.toHaveBeenCalled()
 
       release.resolve()
       await op
-      expect(await h.service.automaticSelectionBlock()).toBeNull()
+      expect(await h.service.automaticSelectionBlock('terminal')).toBeNull()
     }
   )
 
@@ -511,7 +534,7 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
     try {
       const h = threeAccounts()
       vi.mocked(h.backend.automaticSelection!).mockResolvedValueOnce('timeout')
-      expect(await h.service.automaticSelectionBlock()).toBe('busy')
+      expect(await h.service.automaticSelectionBlock('terminal')).toBe('busy')
 
       let sawBrief = false
       vi.mocked(h.backend.read).mockImplementationOnce(async () => {
@@ -520,13 +543,13 @@ describe('Antigravity usage reads and guarded automatic selection', () => {
       })
       const prepare = vi.fn(async () => () => {})
       await expect(
-        h.service.selectAccount('b', undefined, { source: 'a', prepare })
+        h.service.selectAccount('b', undefined, { source: 'a', kind: 'terminal', prepare })
       ).rejects.toBeInstanceOf(AntigravityKeychainAccessError)
       expect(sawBrief).toBe(true)
       expect(prepare).not.toHaveBeenCalled()
       expect(h.backend.write).not.toHaveBeenCalled()
       expect(h.getNative()).toBe(credential('a', 1))
-      expect(await h.service.automaticSelectionBlock()).toBe('keychain')
+      expect(await h.service.automaticSelectionBlock('terminal')).toBe('keychain')
     } finally {
       platform.mockRestore()
     }

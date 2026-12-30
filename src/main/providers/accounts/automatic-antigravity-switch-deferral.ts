@@ -1,7 +1,8 @@
 import {
   AntigravityAutomaticSelectionBlocked,
   AntigravitySelectionSuperseded,
-  type AntigravityAutomaticSelectionBlock
+  type AntigravityAutomaticSelectionBlock as Block,
+  type AntigravitySelectionKind as Kind
 } from '../../antigravity/credentials/native-account-selection-commit'
 import { AntigravityKeychainAccessError } from '../../antigravity/credentials/native-macos-credentials'
 import type {
@@ -41,7 +42,8 @@ const states = new WeakMap<object, ProviderState>()
 
 const keyOf = ({ trigger, cutId }: Entry) => `${cutId}|${trigger.onward?.accountId ?? ''}`
 // A terminal pane asks once per turn end and no sweep comes back for it, so its cuts keep no state.
-const isTerminal = ({ trigger }: Entry) => !trigger.record && trigger.subject?.kind === 'terminal'
+export const isTerminal = ({ trigger: t }: Pick<Entry, 'trigger'>) =>
+  !t.record && t.subject?.kind === 'terminal'
 const couldNotCheck = (trigger: AutomaticAccountSwitchCut): AutomaticAccountSwitchSkip => ({
   cut: trigger,
   reason: 'could-not-check'
@@ -199,7 +201,7 @@ export function withAgyDeferral(
 /** Starts an attempt: waiting cuts are held, cuts past a bound end, and the account service is
  *  checked before any account is read, so a wait makes no provider calls. */
 export async function openAgyAttempt<E extends Entry>(
-  service: { automaticSelectionBlock: () => Promise<AntigravityAutomaticSelectionBlock> },
+  service: { automaticSelectionBlock: (kind?: Kind) => Promise<Block> },
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
   entries: readonly E[],
   clock: () => number,
@@ -209,17 +211,23 @@ export async function openAgyAttempt<E extends Entry>(
     return { result: undefined }
   }
   const deferral = agySwitchDeferral(service, isCurrent)
-  const { due, held, expired } = deferral.split(entries, clock())
-  const settle = (result?: AutomaticAccountSwitchResult) =>
-    withAgyDeferral(
-      result,
-      expired,
-      held.map((e) => e.trigger)
-    )
+  const split = deferral.split(entries, clock())
+  let [due, expired, held] = [split.due, [...split.expired], split.held.map((e) => e.trigger)]
+  const settle = (result?: AutomaticAccountSwitchResult) => withAgyDeferral(result, expired, held)
   if (!due.length) {
     return { result: settle() }
   }
-  const block = await service.automaticSelectionBlock()
+  const [terminals, chats] = [due.filter(isTerminal), due.filter((e) => !isTerminal(e))]
+  let block = await service.automaticSelectionBlock(chats.length ? 'chat' : 'terminal')
+  if (block === 'busy' && chats.length && terminals.length && unchanged()) {
+    block = await service.automaticSelectionBlock('terminal')
+    if (!block && unchanged()) {
+      const deferred = deferral.defer(chats, clock(), false)
+      expired.push(...deferred.reasons)
+      held.push(...(deferred.deferred ?? []))
+      due = terminals
+    }
+  }
   if (!unchanged()) {
     return { result: settle() }
   }
