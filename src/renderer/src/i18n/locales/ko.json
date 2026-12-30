@@ -26974,14 +26974,26 @@
       "importing": "가져오는 중…",
       "submit": "가져오기",
       "result": {
-        "passwordsCount_one": "비밀번호 {{count}}개 추가됨",
-        "passwordsCount_other": "비밀번호 {{count}}개 추가됨",
         "cookiesCount_one": "쿠키 {{count}}개 가져옴",
         "cookiesCount_other": "쿠키 {{count}}개 가져옴",
         "historyCount_one": "페이지 {{count}}개 가져옴",
         "historyCount_other": "페이지 {{count}}개 가져옴",
         "extensionsCount": "{{count}}개 설치됨",
-        "extensionsAlready": "{{count}}개는 이미 설치됨"
+        "extensionsAlready": "{{count}}개는 이미 설치됨",
+        "sitesAdded_one": "사이트 {{count, number}}개 추가됨",
+        "sitesAdded_other": "사이트 {{count, number}}개 추가됨",
+        "pagesAdded_one": "페이지 {{count, number}}개 추가됨",
+        "pagesAdded_other": "페이지 {{count, number}}개 추가됨",
+        "cookiesFailed": "쿠키를 가져오지 못했습니다",
+        "passwordsFailed": "비밀번호를 가져오지 못했습니다",
+        "historyFailed": "방문 기록을 가져오지 못했습니다",
+        "extensionsFailed": "확장 프로그램을 설치하지 못했습니다",
+        "partial": "일부 항목을 가져오지 못했습니다",
+        "notImported": "가져오지 않음",
+        "retryLabel": "다시 시도 · {{category}}",
+        "again": "다시 시도",
+        "added_other": "{{count, number}}개 추가됨",
+        "added_one": "{{count, number}}개 추가됨"
       },
       "cookieWarning": {
         "undecryptable": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
@@ -27118,6 +27130,8 @@
       "historyShared": "Orca의 모든 브라우저 프로필에서 공유됩니다",
       "cookieDescription": "사이트 로그인 정보 및 환경설정",
       "another": "다른 브라우저",
+      "running": "{{browser}}에서 가져오는 중",
+      "stopped": "가져오기 중지됨",
       "kinds": {
         "passwords": "비밀번호",
         "cookies": "쿠키",
@@ -29940,7 +29954,6 @@
       "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} 다운로드 중…",
       "installing": "Orca {{version}} 설치 중…",
       "restarting": "Orca가 자동으로 다시 시작됩니다."
     },
@@ -35292,7 +35305,9 @@
       "composioKeyCantCreateSessions": "이 Composio 키로는 세션을 만들 수 없습니다. {{permission}} 권한이 필요합니다.",
       "composioKeyNeedsPermission": "이 Composio 키에 권한이 하나 빠져 있습니다. {{permission}} 권한이 필요합니다.",
       "composioKeyMissingPermission": "이 Composio 키에 Orca에 필요한 권한이 빠져 있습니다.",
-      "itemsReadOnly": "이 Orca는 항목을 마지막으로 변경한 Orca보다 오래된 버전입니다. 항목을 편집하려면 Orca를 업데이트하세요."
+      "itemsReadOnly": "이 Orca는 항목을 마지막으로 변경한 Orca보다 오래된 버전입니다. 항목을 편집하려면 Orca를 업데이트하세요.",
+      "agentDisabledWithAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 이 호스트에서 사용할 수 있는 에이전트: {{agents}}.",
+      "agentDisabledNoAlternatives": "봇 에이전트 \"{{agent}}\"이(가) 이 호스트의 설정 → 에이전트에서 꺼져 있습니다. 현재 이 호스트에서 실행할 수 있는 봇 에이전트가 없습니다."
     },
     "lookAroundEvery": {
       "every4h": "오전 8시~오후 8시, 4시간마다",
@@ -37331,7 +37346,8 @@
     "workspacePortStopFailed": "프로세스를 중지하지 못했습니다.",
     "workspacePortHostMismatch": "이 포트는 워크스페이스가 실행 중인 호스트와 다른 호스트에서 발견되었습니다. 먼저 다시 스캔하세요.",
     "workspacePortSshStopUnsupported": "SSH 호스트에서 프로세스 중지는 아직 지원되지 않습니다.",
-    "workspacePortNotOnServer": "이 워크스페이스는 이 서버에서 실행되지 않습니다."
+    "workspacePortNotOnServer": "이 워크스페이스는 이 서버에서 실행되지 않습니다.",
+    "gitLabJobTraceHeadOmitted": "[이전 로그 출력 생략: 이 작업 로그가 너무 커서 전체를 불러올 수 없습니다.]"
   },
   "ports": {
     "relayedForwards": {

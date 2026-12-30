@@ -27416,7 +27416,7 @@
         "history": "Historial",
         "extensions": "Extensiones"
       },
-      "completeTitle": "Importación completada",
+      "completeTitle": "Importación finalizada",
       "retry": "Reintentar",
       "done": "Listo",
       "title": "Importar datos de navegación",
@@ -27429,9 +27429,6 @@
       "importing": "Importando…",
       "submit": "Importar",
       "result": {
-        "passwordsCount_one": "{{count}} contraseña añadida",
-        "passwordsCount_many": "{{count}} contraseñas añadidas",
-        "passwordsCount_other": "{{count}} contraseñas añadidas",
         "cookiesCount_one": "{{count}} cookie importada",
         "cookiesCount_many": "{{count}} cookies importadas",
         "cookiesCount_other": "{{count}} cookies importadas",
@@ -27439,7 +27436,24 @@
         "historyCount_many": "{{count}} páginas importadas",
         "historyCount_other": "{{count}} páginas importadas",
         "extensionsCount": "Instaladas: {{count}}",
-        "extensionsAlready": "Ya instaladas: {{count}}"
+        "extensionsAlready": "Ya instaladas: {{count}}",
+        "sitesAdded_one": "{{count, number}} sitio añadido",
+        "sitesAdded_other": "{{count, number}} sitios añadidos",
+        "pagesAdded_one": "{{count, number}} página añadida",
+        "pagesAdded_other": "{{count, number}} páginas añadidas",
+        "cookiesFailed": "No se importaron las cookies",
+        "passwordsFailed": "No se importaron las contraseñas",
+        "historyFailed": "No se importó el historial",
+        "extensionsFailed": "No se instalaron las extensiones",
+        "partial": "No se importaron algunos elementos",
+        "notImported": "Sin importar",
+        "retryLabel": "Reintentar · {{category}}",
+        "again": "Reintentar",
+        "added_other": "{{count, number}} añadidas",
+        "added_one": "{{count, number}} añadida",
+        "sitesAdded_many": "{{count, number}} sitios añadidos",
+        "pagesAdded_many": "{{count, number}} páginas añadidas",
+        "added_many": "{{count, number}} añadidas"
       },
       "cookieWarning": {
         "undecryptable": "Cookies que no se pudieron descifrar: {{count}}. Prueba a cerrar el navegador o a importar un archivo de cookies.",
@@ -27589,6 +27603,8 @@
       "historyShared": "Compartido por todos tus perfiles del navegador de Orca",
       "cookieDescription": "Inicios de sesión y preferencias de sitios",
       "another": "Otro navegador",
+      "running": "Importando desde {{browser}}",
+      "stopped": "Importación detenida",
       "kinds": {
         "passwords": "contraseñas",
         "cookies": "cookies",
@@ -30518,7 +30534,6 @@
       "rateLimitedInMinutesSignedOut_many": "Se alcanzó el límite de velocidad de GitHub. Inténtalo de nuevo en aproximadamente {{count}} minutos o ejecuta `gh auth login` para que Orca pueda usar el límite más alto de tu cuenta."
     },
     "automatic": {
-      "downloading": "Descargando Orca {{version}}…",
       "installing": "Instalando Orca {{version}}…",
       "restarting": "Orca se reiniciará automáticamente."
     },
@@ -35934,7 +35949,9 @@
       "toolsChanged": "Las herramientas han cambiado desde que abriste este editor. Ciérralo y vuelve a abrirlo antes de guardar.",
       "mcpServerGone": "Este servidor ya no está en este host.",
       "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
-      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar."
+      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
+      "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
+      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
     },
     "lookAroundEvery": {
       "every4h": "Cada 4 horas, de 8:00 a 20:00",
@@ -38011,7 +38028,8 @@
     "workspacePortStopFailed": "No se pudo detener el proceso.",
     "workspacePortHostMismatch": "Este puerto se encontró en un host distinto al que ejecuta el espacio de trabajo. Vuelve a analizar primero.",
     "workspacePortSshStopUnsupported": "Todavía no se admite detener procesos en un host SSH.",
-    "workspacePortNotOnServer": "Este espacio de trabajo no se ejecuta en este servidor."
+    "workspacePortNotOnServer": "Este espacio de trabajo no se ejecuta en este servidor.",
+    "gitLabJobTraceHeadOmitted": "[Salida de registro anterior omitida: el registro de este job es demasiado grande para cargarse por completo.]"
   },
   "ports": {
     "relayedForwards": {

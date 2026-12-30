@@ -2253,12 +2253,16 @@
       "profilesCount_one": "{{count}} profile",
       "profilesCount_other": "{{count}} profiles",
       "result": {
+        "added_one": "{{count, number}} added",
+        "added_other": "{{count, number}} added",
         "cookiesCount_one": "{{count}} cookie imported",
         "cookiesCount_other": "{{count}} cookies imported",
         "historyCount_one": "{{count}} page imported",
         "historyCount_other": "{{count}} pages imported",
-        "passwordsCount_one": "{{count}} password added",
-        "passwordsCount_other": "{{count}} passwords added"
+        "pagesAdded_one": "{{count, number}} page added",
+        "pagesAdded_other": "{{count, number}} pages added",
+        "sitesAdded_one": "{{count, number}} site added",
+        "sitesAdded_other": "{{count, number}} sites added"
       },
       "sites": {
         "cookieCount_one": "{{count}} cookie",
