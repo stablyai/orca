@@ -1,7 +1,12 @@
 // `orca bot connectors`: what a bot can use where, merged live from desktop connectors and Orca Cloud.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
-import { botLarkApps, botTelegramBots, type Bot } from '../../../../../../shared/bot-types'
+import {
+  botLarkApps,
+  botPluginAccounts,
+  botTelegramBots,
+  type Bot
+} from '../../../../../../shared/bot-types'
 import {
   botConnectorServices,
   type BotConnectorWorkspace,
@@ -23,6 +28,7 @@ import {
 } from '../../../../../local-connectors/chat-actions'
 import { ownerPostTarget } from '../../../../../local-connectors/post-to-owner'
 import { telegramConnectorOn } from '../../../../../telegram/telegram-switch'
+import type { BotMessagingHosts } from '../../../../agent-session/bots/bot-removal'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { CONNECTOR_ACT_METHOD } from '../../connectors/connector-act'
 
@@ -75,7 +81,8 @@ async function ownerPostRoute(
 
 async function readLocalChatConnectors(
   bot: Bot,
-  runtime: LocalChatActionRuntime
+  runtime: LocalChatActionRuntime,
+  pluginAccountHost: BotMessagingHosts['chatAppHostLifecycle']
 ): Promise<{ services: LocalChatConnectorState[]; workspaces: BotConnectorWorkspace[] }> {
   const adapters = listLocalChatActions()
   const covered = new Set<string>()
@@ -151,6 +158,34 @@ async function readLocalChatConnectors(
       }))
     )
   }
+  const pluginAccounts = botPluginAccounts(bot)
+  if (pluginAccounts.length > 0) {
+    const host = await pluginAccountHost?.startIfConfigured()
+    const connected = new Set(
+      host
+        ?.list()
+        .flatMap(({ botId, listedId, state }) =>
+          botId === bot.id && state === 'connected' ? [listedId] : []
+        )
+    )
+    for (const { id, appName, name } of pluginAccounts) {
+      const available = connected.has(id)
+      services.push({
+        source: 'plugin',
+        name: appName,
+        actsAs: 'bot',
+        available,
+        ...(available ? {} : { unavailableReason: `Orca has no connection to ${appName} now.` }),
+        tool: 'orca bot reply',
+        detail: 'replies in waking chats'
+      })
+      workspaces.push({
+        source: 'plugin',
+        ref: `plugin:${id}:workspace`,
+        label: name ? `${appName} · ${name}` : appName
+      })
+    }
+  }
   if (!covered.has('imessage') && runtime.parts.bots.imessageHost) {
     const ownerPlace = await runtime.parts.bots.imessageHost.ownerPlace(bot.id).catch(() => null)
     if (ownerPlace) {
@@ -201,7 +236,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
       readGhSignIn(),
       act('capabilities').catch((error: unknown) => (error instanceof Error ? error : null)),
       act('places').catch((error: unknown) => (error instanceof Error ? error : null)),
-      readLocalChatConnectors(bot, runtime)
+      readLocalChatConnectors(bot, runtime, runtime.parts.bots.chatAppHostLifecycle)
     ])
     const sources =
       capabilities && !(capabilities instanceof Error) && capabilities.ok

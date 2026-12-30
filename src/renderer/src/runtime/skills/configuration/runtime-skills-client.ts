@@ -15,10 +15,8 @@ import {
   assertRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
-import {
-  withSkillSourceOwners,
-  type SkillDiscoveryReply
-} from '#shared/skills/discovery/skill-source-owner'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -49,9 +47,14 @@ export async function readSkillDiscovery(
   timeoutMs: number
 ): Promise<SkillDiscoveryResult> {
   return withSkillSourceOwners(
-    await callRuntimeRpc<SkillDiscoveryReply>(runtimeTarget, 'skills.discover', target, {
-      timeoutMs
-    })
+    await callRuntimeRpc<Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>>(
+      runtimeTarget,
+      'skills.discover',
+      target,
+      {
+        timeoutMs
+      }
+    )
   )
 }
 

@@ -275,13 +275,22 @@ export class WslUsageReporter {
       if (elapsed >= 0 && elapsed < WSL_USAGE_SNAPSHOT_INTERVAL_MS) {
         return false
       }
+      if (this.deps.telemetryEnabled?.() === false) {
+        return false
+      }
       // Stamp attempts before gathering so failed/dropped sends do not repeat the cost hourly.
       this.lastSentAt = now
       await writeFile(this.stampFile, JSON.stringify({ lastSentAt: now })).catch(() => {})
+      if (this.deps.telemetryEnabled?.() === false) {
+        return false
+      }
       const input = await (
         this.deps.gather ?? (() => gatherWslUsageSnapshotInput(this.store, this.userDataPath))
       )()
-      return track('wsl_usage_snapshot', buildWslUsageSnapshot(input))
+      return (
+        this.deps.telemetryEnabled?.() !== false &&
+        track('wsl_usage_snapshot', buildWslUsageSnapshot(input))
+      )
     } catch (error) {
       console.warn('[telemetry] wsl usage snapshot failed:', error)
       return false

@@ -646,10 +646,15 @@ describe('account_sign_in_result telemetry', () => {
         provider: 'antigravity',
         kind: 'add',
         result: 'error',
-        reason: 'unknown'
+        reason: 'save_failed'
       }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
-      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'refused' }),
+      expect.objectContaining({
+        provider: 'antigravity',
+        kind: 'add',
+        result: 'refused',
+        reason: 'subscription_required'
+      }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'cancelled' })
     ])
   })

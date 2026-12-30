@@ -2,9 +2,9 @@
 
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import type { RemoteBrowserPageSessionDeps } from './remote-browser-page-session'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 
 /** The row's own id when the host runs that page; undefined when the host has none, so create. */
 export async function adoptHostPage(

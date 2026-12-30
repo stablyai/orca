@@ -19,7 +19,7 @@ import {
 import type { TelegramRouteDecision } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
-import { TelegramClaimCodes } from './telegram-claim-codes'
+import { ClaimCodes } from '../local-connectors/claim-codes'
 import {
   defaultTelegramCredentialStorePath,
   TelegramCredentialStore,
@@ -62,7 +62,7 @@ export class TelegramHostService {
   readonly poller: TelegramPollerManager
   readonly router: TelegramRouter
   readonly bridge: TelegramBridge
-  readonly claimCodes: TelegramClaimCodes
+  readonly claimCodes: ClaimCodes
   private readonly isEnabled: () => boolean
   private readonly replies = createLocalReplyBinding('telegram', () => this.deps.replyJournal)
   private readonly botsCache = new Map<string, TelegramBotCredential>()
@@ -72,7 +72,7 @@ export class TelegramHostService {
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
     this.isEnabled = deps.isEnabled ?? telegramConnectorOn
-    this.claimCodes = new TelegramClaimCodes(deps.now)
+    this.claimCodes = new ClaimCodes(deps.now)
     this.credentialStore =
       deps.credentialStore ??
       new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
