@@ -306,6 +306,10 @@ BOTH    Added before any run, asked for by the coordinator: a silent service tog
           question or message can name it, and the launchd slot check is never reached. So rule 5 (the warning) can't pass with #94528 either. The changed rule was to apply only if the
           reading was confirmed; it wasn't, so which rule the shared build is judged by is the coordinator's decision and is written here before that run.
 
+          BOTH, final rule for the shared build, decided by the coordinator before that run; reason: run 52728479038. Judged: rules 1 to 4 and 6 above, as first written (its message and
+          button, exactly one question with nothing ended, frozen service replaced, older service with its shell and chat alive, W works again with a new shell). Stricter than "no worse
+          than v1.4.327", which is dropped. Rule 5, the warning, is recorded only: Orca can't see the older service while the current one is frozen. The missing notice is a later item.
+
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.
           "call" is what the button runs: pty.management.restart() and, for each further question, restart(nonce). "button" is the real one in Settings, Manage Sessions.
