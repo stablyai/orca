@@ -3,7 +3,10 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { captureLoginShellEnvironment } from './login-shell-environment'
+import {
+  captureLoginShellEnvironment,
+  loginShellEnvironmentRevision
+} from './login-shell-environment'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof FsPromises>()
@@ -12,6 +15,24 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+it('keeps the revision across shell bookkeeping and failed refreshes, then notices a removed key', async () => {
+  const refresh = (env: NodeJS.ProcessEnv | null) =>
+    captureLoginShellEnvironment({
+      shellOverride: 'revision-shell',
+      env: {},
+      startedAfter: Infinity,
+      spawner: async () => env
+    })
+  await refresh({ PATH: '/bin', ACCOUNT: '', SHLVL: '1' })
+  const revision = loginShellEnvironmentRevision()
+  await refresh({ PATH: '/bin', ACCOUNT: '', SHLVL: '2', _: 'env' })
+  expect(loginShellEnvironmentRevision()).toBe(revision)
+  expect((await refresh(null)).status).toBe('fallback')
+  expect(loginShellEnvironmentRevision()).toBe(revision)
+  await refresh({ PATH: '/bin' })
+  expect(loginShellEnvironmentRevision()).toBe(revision + 1)
 })
 
 it('drops only a missing drive-letter SSL_CERT_FILE from a Windows capture', async () => {

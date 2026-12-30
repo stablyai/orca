@@ -15,6 +15,7 @@ import {
   resolveProfileLoadingShell,
   withLaunchPath
 } from './hydrate-shell-path'
+import { SHELL_BOOKKEEPING_VARIABLES } from './shell-bookkeeping-variables'
 import { shellProbeDetached } from './shell-path-probe'
 import {
   keepOrcaPathEntries,
@@ -59,12 +60,18 @@ type CachedEnvironment = {
 
 const environmentCache = new Map<string, CachedEnvironment>()
 const MAX_CACHED_ENVIRONMENTS = 8
-/** Moves whenever a cached capture is replaced or dropped. */
+/** Moves whenever a cached environment changes or is dropped. */
 let cacheRevision = 0
 
 /** Lets a reader of the cached capture tell, synchronously, that what it read is still current. */
 export function loginShellEnvironmentRevision(): number {
   return cacheRevision
+}
+
+function sameShellEnvironment(previous: NodeJS.ProcessEnv, next: NodeJS.ProcessEnv): boolean {
+  const unchanged = (key: string) =>
+    previous[key] === next[key] || SHELL_BOOKKEEPING_VARIABLES.has(key)
+  return Object.keys(previous).every(unchanged) && Object.keys(next).every(unchanged)
 }
 
 function cachedEnvironment(key: string): CachedEnvironment {
@@ -381,9 +388,11 @@ export function captureLoginShellEnvironment(
           : undefined
       const rank = result.status !== 'captured' ? 0 : fromFallbackShell ? 1 : 2
       if (rank >= entry.lastRank) {
+        if (!entry.last || !sameShellEnvironment(entry.last.env, result.env)) {
+          cacheRevision++
+        }
         entry.last = result
         entry.lastRank = rank
-        cacheRevision++
       }
     })
     return capture

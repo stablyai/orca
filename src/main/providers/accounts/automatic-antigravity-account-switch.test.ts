@@ -41,6 +41,7 @@ import {
   SOURCE,
   THIRD,
   createAgyHarness as createHarness,
+  switchDuringShellRefresh,
   stopAgyHarnessRateLimits,
   storedAccount
 } from './automatic-antigravity-account-switch.test-fixture'
@@ -104,6 +105,17 @@ afterEach(async () => {
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
+
+it.each([
+  ['/bin', 'b', [], 0],
+  ['/other', 'a', ['person_or_newer_work'], 1]
+] as const)(
+  'checks a shell refresh during selection with PATH %s',
+  async (path, selected, stops, delta) => {
+    const result = await switchDuringShellRefresh(root, path)
+    expect(result).toEqual({ selected, stops, delta })
+  }
+)
 
 it.runIf(exchangeSupported)(
   'retains an external login published after the final compare and refuses another automatic write',
