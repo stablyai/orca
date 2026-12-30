@@ -73,6 +73,7 @@ export type ListUnifiedTasksRequest = {
 const DEFAULT_TASK_LIST_LIMIT = 50
 const DEFAULT_PLUGIN_TIMEOUT_MS = 15_000
 const PLUGIN_DISCOVERY_ERROR_SOURCE_ID: TaskSourceId = 'plugin:runtime/discovery'
+const PLUGIN_FALLBACK_TIMEOUT_SOURCE_ID: TaskSourceId = 'plugin:runtime/fallback'
 
 function buildRegistry(
   visibleTaskProviders: readonly TaskProvider[],
@@ -103,7 +104,8 @@ export async function listUnifiedTaskSources(
   deps: TaskSourceAggregatorDeps,
   request: ListUnifiedTaskSourcesRequest = {}
 ): Promise<ListUnifiedTaskSourcesResult> {
-  const visibleSet = new Set<TaskProvider>(deps.getVisibleTaskProviders())
+  const visibleProviders = deps.getVisibleTaskProviders()
+  const visibleSet = new Set<TaskProvider>(visibleProviders)
   const { plugins, discoveryError } = await discoverPluginTaskSourcesSafe(
     deps.listPluginTaskSources
   )
@@ -116,8 +118,17 @@ export async function listUnifiedTaskSources(
     hostId: request.hostId
   })
   const fullRegistry = buildRegistry(TASK_PROVIDERS, plugins)
+  // Match listUnifiedTasks ownership: UI-only plugins and hidden built-ins do not claim repos in auto routing.
+  const activeRegistry = buildRegistry(
+    visibleProviders,
+    plugins.filter((plugin) => plugin.hasWorker)
+  )
   const sources: UnifiedTaskSourceDescriptor[] = fullRegistry.handlers.map((handler) => {
-    const selection = fullRegistry.selectReposForSource(handler.id, repos, { mode: 'auto' })
+    const matchedRepoIds = activeRegistry.get(handler.id)
+      ? activeRegistry
+          .selectReposForSource(handler.id, repos, { mode: 'auto' })
+          .consumedRepos.map((repo) => repo.id)
+      : []
     const plugin = pluginsByKey.get(handler.id)
     if (plugin) {
       return {
@@ -129,7 +140,7 @@ export async function listUnifiedTaskSources(
         supportsList: plugin.hasWorker,
         ...(plugin.repoHosts && plugin.repoHosts.length > 0 ? { repoHosts: plugin.repoHosts } : {}),
         ...(plugin.fallback ? { fallback: true } : {}),
-        matchedRepoIds: selection.consumedRepos.map((repo) => repo.id),
+        matchedRepoIds,
         pluginKey: plugin.pluginKey,
         pluginSourceId: plugin.pluginSourceId,
         ...(!plugin.hasWorker
@@ -147,7 +158,7 @@ export async function listUnifiedTaskSources(
       scope: handler.scope,
       visible: builtinProvider ? visibleSet.has(builtinProvider) : true,
       supportsList: true,
-      matchedRepoIds: selection.consumedRepos.map((repo) => repo.id)
+      matchedRepoIds
     }
   })
 
@@ -381,6 +392,24 @@ export async function listUnifiedTasks(
         }
       }
       pendingOrphans = nextOrphans
+    }
+
+    if (pendingOrphans.size > 0 && remainingTimeoutMs() <= 0) {
+      const skipped = [...pendingOrphans.values()]
+      const skippedNames = skipped.map((repo) => repo.displayName).join(', ')
+      results.push({
+        items: [],
+        report: {
+          sourceId: PLUGIN_FALLBACK_TIMEOUT_SOURCE_ID,
+          label: 'Fallback',
+          kind: 'plugin',
+          scope: 'repo',
+          status: 'error',
+          itemCount: 0,
+          repoIds: skipped.map((repo) => repo.id),
+          message: `Fallback query skipped after deadline expired for: ${skippedNames}.`
+        }
+      })
     }
   }
 

@@ -768,5 +768,85 @@ describe('unified task source aggregator', () => {
       status: 'error',
       message: 'Acme: token expired'
     })
+
+    // UI-only plugins must not claim matchedRepoIds in tasks.sources when tasks.list queries GitHub.
+    const uiOnlyGithubPlugin: PluginTaskSourceEntry = {
+      sourceKey: 'plugin:acme.ui-gh/gh',
+      pluginKey: 'acme.ui-gh',
+      pluginSourceId: 'gh',
+      title: 'UI-only GH',
+      repoHosts: ['github.com'],
+      hasWorker: false
+    }
+    const sourcesWithUiOnly = await listUnifiedTaskSources(
+      createDeps({
+        listRepos: () => [ghRepo],
+        listPluginTaskSources: async () => [uiOnlyGithubPlugin]
+      })
+    )
+    expect(sourcesWithUiOnly.sources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ sourceId: 'github', matchedRepoIds: ['repo-gh'] }),
+        expect.objectContaining({ sourceId: uiOnlyGithubPlugin.sourceKey, matchedRepoIds: [] })
+      ])
+    )
+
+    // Case-sensitive SSH host paths keep their case even when the host process runs on Windows.
+    const sshUpper = makeRepo({
+      id: 'repo-ssh-upper',
+      displayName: 'App',
+      path: '/code/App',
+      executionHostId: 'ssh:box-1'
+    })
+    const sshLower = makeRepo({
+      id: 'repo-ssh-lower',
+      displayName: 'app',
+      path: '/code/app',
+      executionHostId: 'ssh:box-1'
+    })
+    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    try {
+      const sshCwdScoped = await listUnifiedTaskSources(
+        createDeps({ listRepos: () => [sshUpper, sshLower] }),
+        { cwd: '/code/app/src', hostId: 'ssh:box-1' }
+      )
+      expect(sshCwdScoped.scopedRepoId).toBe('repo-ssh-lower')
+      const sshRepoFlagScoped = await listUnifiedTaskSources(
+        createDeps({ listRepos: () => [sshUpper, sshLower] }),
+        { repo: '/code/app', hostId: 'ssh:box-1' }
+      )
+      expect(sshRepoFlagScoped.scopedRepoId).toBe('repo-ssh-lower')
+    } finally {
+      platformSpy.mockRestore()
+    }
+
+    // Expired deadline before fallback explicitly reports orphaned repos whose fallback was skipped.
+    let fakeNow = 1_000
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => fakeNow)
+    try {
+      const expiredFallback = await listUnifiedTasks(
+        createDeps({
+          listRepos: () => [ghRepo],
+          listPluginTaskSources: async () => [overlapPlugin],
+          queryPluginTaskSource: async () => {
+            fakeNow += 500
+            return { status: 'unsupported', message: 'No handler' }
+          }
+        }),
+        { allSources: true, timeoutMs: 100 }
+      )
+      expect(expiredFallback.sources).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            sourceId: 'plugin:runtime/fallback',
+            status: 'error',
+            repoIds: ['repo-gh'],
+            message: expect.stringContaining('orca')
+          })
+        ])
+      )
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 })

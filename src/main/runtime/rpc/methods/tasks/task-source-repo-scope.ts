@@ -24,14 +24,27 @@ function isOnCallerHost(rowHostId: string | null | undefined, callerHostId: stri
   return parseExecutionHostId(effectiveRowHost)?.kind !== 'ssh'
 }
 
-function normalizePathForMatch(rawPath: string): string {
-  const unified = rawPath.replace(/\\/g, '/').replace(/\/+$/, '')
-  return process.platform === 'win32' ? unified.toLowerCase() : unified
+const WINDOWS_DRIVE_PATH_RE = /^[A-Za-z]:\//
+
+function isCaseInsensitivePath(unifiedPath: string, hostId?: string | null): boolean {
+  if (WINDOWS_DRIVE_PATH_RE.test(unifiedPath)) {
+    return true
+  }
+  const parsedHost = parseExecutionHostId(hostId ?? LOCAL_EXECUTION_HOST_ID)
+  if (parsedHost?.kind === 'ssh') {
+    return false
+  }
+  return process.platform === 'win32'
 }
 
-function isPathInsideRoot(candidate: string, root: string): boolean {
-  const normalizedCandidate = normalizePathForMatch(candidate)
-  const normalizedRoot = normalizePathForMatch(root)
+function normalizePathForMatch(rawPath: string, hostId?: string | null): string {
+  const unified = rawPath.replace(/\\/g, '/').replace(/\/+$/, '')
+  return isCaseInsensitivePath(unified, hostId) ? unified.toLowerCase() : unified
+}
+
+function isPathInsideRoot(candidate: string, root: string, hostId?: string | null): boolean {
+  const normalizedCandidate = normalizePathForMatch(candidate, hostId)
+  const normalizedRoot = normalizePathForMatch(root, hostId)
   if (!normalizedRoot) {
     return false
   }
@@ -68,8 +81,12 @@ export function resolveRepoSelector(
   if (byId) {
     return byId
   }
-  const normalizedTarget = normalizePathForMatch(trimmed)
-  const byPath = repos.filter((repo) => normalizePathForMatch(repo.path) === normalizedTarget)
+  const byPath = repos.filter((repo) => {
+    const repoHostId = getRepoExecutionHostId(repo)
+    return (
+      normalizePathForMatch(repo.path, repoHostId) === normalizePathForMatch(trimmed, repoHostId)
+    )
+  })
   if (byPath.length > 0) {
     return pickRepoForHost(byPath, trimmed, hostId)
   }
@@ -95,9 +112,10 @@ export async function resolveScopedRepos(
     let bestRepo: Repo | undefined
     let bestLength = -1
     for (const repo of allRepos) {
+      const repoHostId = getRepoExecutionHostId(repo)
       if (
-        isOnCallerHost(getRepoExecutionHostId(repo), callerHostId) &&
-        isPathInsideRoot(options.cwd, repo.path) &&
+        isOnCallerHost(repoHostId, callerHostId) &&
+        isPathInsideRoot(options.cwd, repo.path, repoHostId) &&
         repo.path.length > bestLength
       ) {
         bestRepo = repo
@@ -114,18 +132,22 @@ export async function resolveScopedRepos(
       throw error
     }
     for (const wt of worktrees) {
-      if (isPathInsideRoot(options.cwd, wt.path) && wt.path.length > bestLength) {
-        const repo = allRepos.find((entry) => entry.id === wt.repoId)
-        if (!repo) {
-          continue
-        }
-        const hintHostId = wt.hostId ?? getRepoExecutionHostId(repo)
-        if (!isOnCallerHost(hintHostId, callerHostId)) {
-          continue
-        }
-        bestRepo = repo
-        bestLength = wt.path.length
+      if (wt.path.length <= bestLength) {
+        continue
       }
+      const repo = allRepos.find((entry) => entry.id === wt.repoId)
+      if (!repo) {
+        continue
+      }
+      const hintHostId = wt.hostId ?? getRepoExecutionHostId(repo)
+      if (
+        !isOnCallerHost(hintHostId, callerHostId) ||
+        !isPathInsideRoot(options.cwd, wt.path, hintHostId)
+      ) {
+        continue
+      }
+      bestRepo = repo
+      bestLength = wt.path.length
     }
     if (bestRepo) {
       return { repos: [bestRepo], scopedRepo: bestRepo }
