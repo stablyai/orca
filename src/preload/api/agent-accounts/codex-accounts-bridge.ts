@@ -34,6 +34,8 @@ export const codexAccountsApi = {
       activeAccountId: string | null
     }[]
   > => ipcRenderer.invoke('codexAccounts:listStalePanes', args),
+  listWslForegroundPanes: (args: { ptyIds: string[] }): Promise<Record<string, boolean>> =>
+    ipcRenderer.invoke('codexAccounts:listWslForegroundPanes', args),
   listRecordedPaneLanes: (args: { ptyIds: string[] }): Promise<Record<string, string>> =>
     ipcRenderer.invoke('codexAccounts:listRecordedPaneLanes', args),
   forgetStalePanes: (args: { ptyIds: string[] }): Promise<void> =>
