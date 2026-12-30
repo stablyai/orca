@@ -39,7 +39,7 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   recoverRewind?: NonNullable<StructuredAgentSessionAdapter['recoverRewind']>
   /** Resume the saved thread on later children after close/death. */
   restartable?: true
-  /** What a start now would run against the live child's CLI; a newer one by default. */
+  /** Whether a start now would run a newer Claude than the live child; yes by default. */
   newerCliInstalled?: () => Promise<boolean>
   /** Startup never answers; queued input cannot run. */
   starting?: true
@@ -108,7 +108,9 @@ export function createQueuedRigProvider(
     ...(options.reportsInteractionMode ? { interactionMode: options.reportsInteractionMode } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
-    newerCliInstalled: options.newerCliInstalled ?? (async () => true),
+    ...(options.agent === 'claude'
+      ? { newerCliInstalled: options.newerCliInstalled ?? (async () => true) }
+      : {}),
     ...(options.readOptions ? { readOptions: options.readOptions } : {}),
     open: (input) => {
       const link = options.linksOnOpen ? openLinks.get(input.sessionId) : undefined
