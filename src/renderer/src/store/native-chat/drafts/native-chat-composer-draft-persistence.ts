@@ -2,7 +2,10 @@
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import * as launches from './native-chat-launch-draft-checkpoint'
-import { sameNativeChatComposerDraftContent } from './native-chat-composer-draft-comparison'
+import {
+  sameNativeChatComposerDraftContent,
+  sameNativeChatComposerTargetSelection
+} from './native-chat-composer-draft-comparison'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
@@ -96,10 +99,16 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
   markScopeRefused(scopeKey, error)
 }
 
-/** Each window has its own clock, so two texts can carry the same time. */
+/** Each window has its own clock, so two edits can carry the same time. */
 export function stillHolds(stored: unknown, moved?: DraftRecord): boolean {
   const [held, was] = [parseStoredNativeChatComposerDraft(stored), moved && savedForm(moved)]
-  return !!held && held.savedAt === was?.savedAt && sameNativeChatComposerDraftContent(held, was)
+  return (
+    !!held &&
+    !!was &&
+    held.savedAt === was.savedAt &&
+    sameNativeChatComposerDraftContent(held, was) &&
+    sameNativeChatComposerTargetSelection(held.targetSelection, was.targetSelection)
+  )
 }
 
 function persist(scopeKey: string): void {
@@ -261,7 +270,9 @@ export function persistNativeChatComposerDraft(
   installFlushOnHide()
   if (records.has(scopeKey)) {
     deferredRemovals.delete(scopeKey)
-    movedRevisions.delete(scopeKey)
+    if (movedRevisions.size) {
+      movedRevisions.delete(scopeKey)
+    }
   }
   if (!load.hydrated && append && !load.editedBeforeLoad.has(scopeKey)) {
     appendBeforeLoad(scopeKey, append)
