@@ -23,6 +23,10 @@ import {
   type BotsRevealEntry
 } from './bots-sidebar-reveal-dom'
 import { botsFolded } from './reveal-bot-sidebar-row'
+import {
+  botRevealSourceTarget,
+  preservesBotFoldsOnReveal
+} from './bots-sidebar-reveal-folds'
 import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
@@ -220,7 +224,7 @@ export function useBotsSidebarReveal(
       }
       beforeRevealRef.current()
       const store = useAppStore.getState()
-      const folds = keyboardBot ? store.collapsedGroups : undefined
+      const folds = preservesBotFoldsOnReveal(detail) ? store.collapsedGroups : undefined
       const plan = planBotsRevealTarget(target, entriesRef.current, folds, detail?.keepFolds)
       for (const key of plan.toUnfold) {
         if (key === BOTS_GROUP_KEY ? botsFolded(store) : store.collapsedGroups.has(key)) {
@@ -240,8 +244,10 @@ export function useBotsSidebarReveal(
       }
       const entry: LiveRequest = {
         request: next,
-        // A keyboard reveal that kept the bot folded still tracks the chat or line in front.
-        sourceKey: sidebarRevealTargetKey(keyboardBot ? target : plan.target),
+        // A preserve-folds reveal still tracks the chat or line in front after its plan is row-only.
+        sourceKey: sidebarRevealTargetKey(
+          botRevealSourceTarget(detail, target, plan.target)
+        ),
         revealedDepth: 0,
         revealedElement: null,
         glow: detail?.highlight !== false,
