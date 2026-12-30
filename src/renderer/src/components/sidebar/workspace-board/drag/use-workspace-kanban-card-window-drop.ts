@@ -7,7 +7,7 @@ import {
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import { workspaceDropHighlightSource } from '../../worktree-list/drag/sidebar-window-drop'
 import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'

@@ -1,8 +1,8 @@
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
@@ -15,7 +15,7 @@ import { IdlePaneSweep } from './idle-pane-sweep'
 import { isQuietForQuiescence } from './quiet-foreground-quiescence'
 import { ReattachedRestTitleReads } from './reattached-rest-title'
 
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { TerminalWaiter } from './terminal-waiter'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 

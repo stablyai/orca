@@ -48,7 +48,7 @@ export type ActResponse =
 
 export type ChatActParams = {
   sessionId: string
-  source?: ChatAppSource
+  source?: ChatAppSource | 'plugin'
   verb: string
   ref?: string
   args: ConnectorActionArgs
@@ -293,7 +293,9 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           ? reg.formatResult(verb, value)
           : isCoreChatVerb(verb)
             ? formatCoreActionResult(verb, value, { formatFindLine: reg.formatFindLine })
-            : 'Done.'
+            : value.target
+              ? refViewLine(value.target)
+              : 'Done.'
       )
     }
   }

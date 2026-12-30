@@ -192,7 +192,8 @@ export function openDetectedFilePath(
       const opened = await window.api.shell.openFilePath(
         mappedFilePath,
         LOCAL_EXECUTION_HOST_ID,
-        location
+        location,
+        pageDestination === 'system' ? deps.htmlHash : undefined
       )
       if (opened || !isCurrentRequest()) {
         return

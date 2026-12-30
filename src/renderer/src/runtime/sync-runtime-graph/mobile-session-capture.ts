@@ -1,4 +1,4 @@
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { serializePaneTree } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
 import type { AppState } from '@/store/types'
 import type { MobileSessionWorktreeInputs, MountedTerminalSurfaceCapture } from './types'
@@ -7,7 +7,7 @@ import {
   findRegisteredTerminalTab,
   type RegisteredTerminalTab
 } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 
 export function narrowRecordByKeys<T>(
   source: Record<string, T> | undefined,
