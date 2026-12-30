@@ -3,7 +3,7 @@
 import type {
   AgentJournalApprovalItem,
   AgentJournalPromptOption
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 import {
   closedApproval,
@@ -11,8 +11,8 @@ import {
   type WorkerApprovalDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 /** Masks dispatch capability tokens in an approval summary and reports whether any match crossed a line break. */

@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'

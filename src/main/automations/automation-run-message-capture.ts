@@ -1,21 +1,21 @@
 // The run Orca records on a bot automation run's message, from the same inputs its text is composed from.
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   MAX_AUTOMATION_EVENT_TEXT_LENGTH,
   type AutomationRunEvent
-} from '../../shared/automation-event-triggers'
-import { onceRunEnding } from '../../shared/automation-once'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+} from '#shared/automation-event-triggers'
+import { onceRunEnding } from '#shared/automation-once'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   botAutomationFacts,
   type BotAutomationFactsSource
-} from '../../shared/bots/automations/bot-automation-rows'
+} from '#shared/bots/automations/bot-automation-rows'
 import type {
   AutomationRunMessage,
   AutomationRunMessageEvent
-} from '../../shared/automations/automation-run-message'
-import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
+} from '#shared/automations/automation-run-message'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { AutomationEventAsker } from './automation-event-prompt'
 
 function runEvent(

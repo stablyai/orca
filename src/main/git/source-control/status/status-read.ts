@@ -3,17 +3,17 @@ import type {
   GitStatusEntry,
   GitStatusResult,
   GitUpstreamStatus
-} from '../../../../shared/git/status/git-status-types'
-import { resolveGitStatusLimit } from '../../../../shared/git/status/git-status-limit'
-import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { beginGitStatusLineStatsCacheWrite } from '../../../../shared/git/status/git-status-line-stats-write-token'
+} from '#shared/git/status/git-status-types'
+import { resolveGitStatusLimit } from '#shared/git/status/git-status-limit'
+import { stableInFlightKey } from '#shared/concurrency/in-flight-promise-dedupe'
+import { beginGitStatusLineStatsCacheWrite } from '#shared/git/status/git-status-line-stats-write-token'
 import {
   clearGitStatusLineStatsCacheKey,
   reuseOrRecomputeGitStatusLineStats
-} from '../../../../shared/git/status/git-status-line-stats-cache'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/git/status/git-status-line-stats-cache'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
 import { readIgnoreCaseForStatus } from './status-untracked-directories'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
@@ -28,9 +28,9 @@ import {
   readOperationRunIdentity,
   readStableRunIdentity
 } from '../mutations/operation-run-identity'
-import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
-import { getPublishTargetDisplayName } from '../../../../shared/git/remotes/git-publish-target-status'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { parseUnmergedEntry } from '#shared/git/status/git-status-conflict-entries'
+import { getPublishTargetDisplayName } from '#shared/git/remotes/git-publish-target-status'
+import { errorMessage } from '#shared/errors/error-message'
 import { doesBranchOwnPushTargetSync } from '../../remotes/worktree-push-target-ownership'
 import {
   getShortBranchName,

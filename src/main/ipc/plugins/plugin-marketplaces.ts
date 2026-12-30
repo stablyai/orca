@@ -4,13 +4,13 @@ import {
 } from '../../plugins/catalog/plugin-update-approval'
 import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
 import {
   catalogV2GitSourceSchema,
   pluginMarketplaceGitSourceSchema
-} from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
 import type { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
 import type { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import { PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN } from '../../plugins/catalog/plugin-marketplace-store'
@@ -19,8 +19,8 @@ import type { PluginService } from '../../plugins/plugin-service'
 import { PLUGIN_AUTO_UPDATE_INTERVAL_MS } from '../../plugins/catalog/plugin-auto-updater'
 import { createStaleMarketplaceRefresh } from '../../plugins/catalog/plugin-marketplace-stale-refresh'
 import { pluginViewListing } from '../../plugins/catalog/plugin-marketplace-projection'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { pluginFileTypeSchema } from '../../../shared/plugins/contributions/plugin-file-type'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { pluginFileTypeSchema } from '#shared/plugins/contributions/plugin-file-type'
 import { findPluginFileTypeSuggestion } from '../../plugins/catalog/plugin-file-type-suggestion'
 import { refreshInstalledPluginCatalog } from '../../plugins/catalog/plugin-marketplace-shared-refresh'
 

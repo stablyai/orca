@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { isCodexSubscriptionAuth } from '../credentials/codex-account-identity'
 import { readCodexAuthIdentity } from '../credentials/codex-auth-identity'

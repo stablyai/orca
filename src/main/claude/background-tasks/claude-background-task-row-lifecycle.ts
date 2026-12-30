@@ -1,13 +1,13 @@
 import type { ClaudeTaskInvocation } from './claude-task-invocations'
-import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalProducerLinkage } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   canReplaceBackgroundTaskState,
   isSettledBackgroundTaskState
-} from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import { usageLimitedWorkflowAgents } from '../child-work/claude-workflow-progress'
 import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
-import { classifyClaudeBackgroundTaskKind } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
+import { classifyClaudeBackgroundTaskKind } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import {
   liveClaudeTaskRunState,
   record,

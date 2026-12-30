@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import type { PluginThemeContribution } from '../../../shared/plugins/contributions/plugin-content-pack-contributions'
+import type { PluginThemeContribution } from '#shared/plugins/contributions/plugin-content-pack-contributions'
 import type {
   PluginIconThemeArtifact,
   PluginIconThemeMetadata,
   PluginIconThemeRegistration
-} from '../../../shared/plugins/artifacts/plugin-icon-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-icon-theme-artifact'
 import { PLUGIN_ICON_THEME_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import {
   readContainedPluginArtifactText,
@@ -41,7 +41,7 @@ export class PluginIconThemeRegistry {
           PLUGIN_ICON_THEME_MAX_BYTES
         )
         const { PLUGIN_ICON_SVG_MAX_BYTES, parsePluginIconThemeArtifact, pluginIconThemeIconRefs } =
-          await import('../../../shared/plugins/artifacts/plugin-icon-theme-artifact')
+          await import('#shared/plugins/artifacts/plugin-icon-theme-artifact')
         const artifact = parsePluginIconThemeArtifact(text)
         // Why the tree hash: SVGs load lazily, so it stands in for their bytes across updates.
         // Dev folders have no tree hash, so in-place SVG edits are caught by file stats instead.
@@ -125,7 +125,7 @@ async function statIconFiles(
 
 async function materialize(descriptor: IconThemeDescriptor): Promise<PluginIconThemeRegistration> {
   const { PLUGIN_ICON_SVG_MAX_BYTES, isPlausiblePluginIconSvg, pluginIconThemeIconRefs } =
-    await import('../../../shared/plugins/artifacts/plugin-icon-theme-artifact')
+    await import('#shared/plugins/artifacts/plugin-icon-theme-artifact')
   const { artifact } = descriptor
   const paths = [...new Set(pluginIconThemeIconRefs(artifact))]
   const svgs: string[] = []
