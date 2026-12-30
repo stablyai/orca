@@ -56,7 +56,21 @@ export function findRepeatedRows(
     }
     found = [start, end]
   }
-  return found
+  return found ?? findWholeOldAtLiveStart(old, live, screenStart)
+}
+
+/** Few or equal rows have no unique row to compare, but live that starts with all of them misses nothing. */
+function findWholeOldAtLiveStart(
+  old: readonly string[],
+  live: readonly string[],
+  screenStart: number
+): [start: number, end: number] | null {
+  const lastText = old.findLastIndex((row) => row.trim() !== '')
+  let end = 0
+  while (end <= lastText && end < live.length && old[end] === live[end]) {
+    end++
+  }
+  return end > 0 && (end > lastText || (screenStart > 0 && end >= screenStart)) ? [0, end] : null
 }
 
 function indexUniqueRows(rows: readonly string[]): Map<string, number> {
