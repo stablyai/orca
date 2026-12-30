@@ -102,7 +102,9 @@ export class ClaudeCommandOutputTails {
         if (!file && ++attempts >= MAX_LOCATE_ATTEMPTS) {
           break
         }
-        const read = file ? await readClaudeTaskOutputTail(file, TAIL_BYTES, seen) : null
+        // Finding the file took a moment: the command may have ended, or nobody looks any more.
+        const wanted = tail.stopped || !this.deps.sink.shown() ? null : file
+        const read = wanted ? await readClaudeTaskOutputTail(wanted, TAIL_BYTES, seen) : null
         if (tail.stopped) {
           return
         }
