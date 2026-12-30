@@ -57,11 +57,13 @@ export function PortableBackends(): React.JSX.Element | null {
         <Button
           size="sm"
           variant="outline"
-          onClick={() =>
-            void window.api.shell
-              .openPath(inventory.folder, LOCAL_EXECUTION_HOST_ID)
-              .catch(() => setOpenError(true))
-          }
+          onClick={() => {
+            setOpenError(false)
+            void window.api.shell.openInFileManager(inventory.folder, LOCAL_EXECUTION_HOST_ID).then(
+              (result) => setOpenError(!result.ok),
+              () => setOpenError(true)
+            )
+          }}
         >
           {t('portableBackends.open', 'Open folder')}
         </Button>

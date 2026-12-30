@@ -78,23 +78,25 @@ export async function stagePortableUpdate(
       program: getTarProgram(),
       args: ['-xf', '..\\download.zip', '--strip-components', '2', 'Orca/app'],
       cwd: staging,
-      timeoutMs: 10 * 60_000
+      timeoutMs: 10 * 60_000,
+      signal
     })
+    signal.throwIfAborted()
     if (unpacked.code !== 0) {
       throw new Error(`Could not unpack the portable update: ${unpacked.stderr.trim()}`)
     }
-    signal.throwIfAborted()
     await refreshLauncher()
     const verified = await runProcess({
       program: launcherPath(),
       args: ['--stage', version],
       cwd: portableRoot,
-      timeoutMs: 5 * 60_000
+      timeoutMs: 5 * 60_000,
+      signal
     })
+    signal.throwIfAborted()
     if (verified.code !== 0) {
       throw new Error(verified.stderr.trim() || 'Could not verify the portable update.')
     }
-    signal.throwIfAborted()
     stagedVersion = version
   } finally {
     await rm(archive, { force: true }).catch(() => undefined)

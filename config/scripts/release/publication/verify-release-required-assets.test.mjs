@@ -3,7 +3,9 @@ import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
   getRequiredReleaseAssetNames,
-  verifyRequiredReleaseAssets
+  verifyRequiredReleaseAssets,
+  WINDOWS_X64_PORTABLE_ASSET,
+  WINDOWS_X64_PORTABLE_CHECKSUM_ASSET
 } from './verify-release-required-assets.mjs'
 import {
   WINDOWS_ARM64_BLOCKMAP_ASSET,
@@ -67,10 +69,15 @@ describe('verify-release-required-assets', () => {
   it('requires byte-identical stable*.yml bridge manifests and verifies carried-forward Windows ARM64 triples', async () => {
     const tag = 'v1.4.306'
     const triple = makeArm64Triple('1.4.304')
-    const requiredNames = getRequiredReleaseAssetNames(tag)
+    const requiredNames = getRequiredReleaseAssetNames(tag, { requireWindowsPortable: true })
 
     expect(requiredNames).toContain(WINDOWS_X64_BRIDGE_MANIFEST_ASSET)
     expect(requiredNames).toContain(WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET)
+    expect(requiredNames).toContain(WINDOWS_X64_PORTABLE_ASSET)
+    expect(requiredNames).toContain(WINDOWS_X64_PORTABLE_CHECKSUM_ASSET)
+    expect(getRequiredReleaseAssetNames(tag)).not.toContain(WINDOWS_X64_PORTABLE_ASSET)
+    const portableArchive = Buffer.from('portable-archive')
+    const portableSha256 = createHash('sha256').update(portableArchive).digest('hex')
 
     const buildMockFetch = ({
       overrideArm64Exe,
@@ -78,6 +85,8 @@ describe('verify-release-required-assets', () => {
       overrideArm64Manifest,
       overrideArm64BridgeManifest,
       overrideX64BridgeManifest,
+      overridePortableArchive,
+      overridePortableChecksum,
       omitAssets = []
     } = {}) => {
       const assets = []
@@ -107,6 +116,12 @@ describe('verify-release-required-assets', () => {
           body = overrideArm64Exe ?? triple.exeBytes
         } else if (name === WINDOWS_ARM64_BLOCKMAP_ASSET) {
           body = overrideArm64Blockmap ?? triple.blockmapBytes
+        } else if (name === WINDOWS_X64_PORTABLE_ASSET) {
+          body = overridePortableArchive ?? portableArchive
+        } else if (name === WINDOWS_X64_PORTABLE_CHECKSUM_ASSET) {
+          body =
+            overridePortableChecksum ??
+            Buffer.from(`${portableSha256}  ${WINDOWS_X64_PORTABLE_ASSET}\n`)
         }
         bodies.set(id, body)
         assets.push({ id, name, size: body.length, state: 'uploaded' })
@@ -129,6 +144,7 @@ describe('verify-release-required-assets', () => {
       repo: 'stablyai/orca',
       tag,
       token: 'test-token',
+      requireWindowsPortable: true,
       requireFreshWindowsArm64: false,
       fetchImpl: buildMockFetch()
     })
@@ -144,6 +160,7 @@ describe('verify-release-required-assets', () => {
         repo: 'stablyai/orca',
         tag,
         token: 'test-token',
+        requireWindowsPortable: true,
         requireFreshWindowsArm64: true,
         fetchImpl: buildMockFetch()
       })
@@ -156,6 +173,7 @@ describe('verify-release-required-assets', () => {
         repo: 'stablyai/orca',
         tag,
         token: 'test-token',
+        requireWindowsPortable: true,
         requireFreshWindowsArm64: false,
         fetchImpl: buildMockFetch({ overrideArm64Exe: wrongExe })
       })
@@ -166,6 +184,7 @@ describe('verify-release-required-assets', () => {
         repo: 'stablyai/orca',
         tag,
         token: 'test-token',
+        requireWindowsPortable: true,
         requireFreshWindowsArm64: false,
         fetchImpl: buildMockFetch({
           overrideArm64Blockmap: makeBlockmap(triple.exeBytes.length + 7)
@@ -178,6 +197,7 @@ describe('verify-release-required-assets', () => {
         repo: 'stablyai/orca',
         tag,
         token: 'test-token',
+        requireWindowsPortable: true,
         fetchImpl: buildMockFetch({ omitAssets: [WINDOWS_X64_BRIDGE_MANIFEST_ASSET] })
       })
     ).rejects.toThrow(/Missing:.*stable\.yml/)
@@ -187,6 +207,7 @@ describe('verify-release-required-assets', () => {
         repo: 'stablyai/orca',
         tag,
         token: 'test-token',
+        requireWindowsPortable: true,
         fetchImpl: buildMockFetch({ omitAssets: [WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET] })
       })
     ).rejects.toThrow(/Missing:.*stable-arm64\.yml/)
@@ -196,6 +217,7 @@ describe('verify-release-required-assets', () => {
         repo: 'stablyai/orca',
         tag,
         token: 'test-token',
+        requireWindowsPortable: true,
         fetchImpl: buildMockFetch({
           overrideX64BridgeManifest: Buffer.from('version: 1.4.306\n\n')
         })
@@ -207,10 +229,55 @@ describe('verify-release-required-assets', () => {
         repo: 'stablyai/orca',
         tag,
         token: 'test-token',
+        requireWindowsPortable: true,
         fetchImpl: buildMockFetch({
           overrideArm64BridgeManifest: Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
         })
       })
     ).rejects.toThrow(/stable-arm64\.yml is not byte-identical to latest-arm64\.yml/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        requireWindowsPortable: true,
+        fetchImpl: buildMockFetch({ omitAssets: [WINDOWS_X64_PORTABLE_ASSET] })
+      })
+    ).rejects.toThrow(/Missing:.*orca-windows-x64-portable\.zip/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        requireWindowsPortable: true,
+        fetchImpl: buildMockFetch({ omitAssets: [WINDOWS_X64_PORTABLE_CHECKSUM_ASSET] })
+      })
+    ).rejects.toThrow(/Missing:.*orca-windows-x64-portable\.zip\.sha256/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        requireWindowsPortable: true,
+        fetchImpl: buildMockFetch({
+          overridePortableArchive: Buffer.from('tampered-portable-archive')
+        })
+      })
+    ).rejects.toThrow(/orca-windows-x64-portable\.zip sha256/)
+
+    await expect(
+      verifyRequiredReleaseAssets({
+        repo: 'stablyai/orca',
+        tag,
+        token: 'test-token',
+        requireWindowsPortable: true,
+        fetchImpl: buildMockFetch({
+          overridePortableChecksum: Buffer.from('not-a-checksum')
+        })
+      })
+    ).rejects.toThrow(/does not list the SHA-256/)
   })
 })

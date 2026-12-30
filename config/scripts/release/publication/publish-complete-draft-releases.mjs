@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 
 import { execFileSync } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { verifyRequiredReleaseAssets } from './verify-release-required-assets.mjs'
 
 const API_VERSION = '2022-11-28'
 const RELEASE_CUT_AUTHOR = 'github-actions[bot]'
 const DESKTOP_RC_TAG_PATTERN = /^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$/
+const WINDOWS_PORTABLE_PACKAGER =
+  'config/scripts/desktop-distribution/windows/package-windows-portable.ps1'
 
 export function isReleaseCutDraft(release) {
   return (
@@ -78,6 +80,7 @@ export async function publishCompleteDraftReleases({
   token,
   fetchImpl = fetch,
   verifyReleaseAssets = verifyRequiredReleaseAssets,
+  requireWindowsPortable = existsSync(WINDOWS_PORTABLE_PACKAGER),
   isDraftBuiltFromCurrentRef = ({ tag }) => isTagBuiltFromCurrentRef(tag),
   log = console.log
 }) {
@@ -106,7 +109,7 @@ export async function publishCompleteDraftReleases({
     }
 
     try {
-      await verifyReleaseAssets({ repo, tag, token })
+      await verifyReleaseAssets({ repo, tag, token, requireWindowsPortable })
     } catch (error) {
       const reason = error instanceof Error ? error.message.split('\n')[0] : String(error)
       skipped.push({ tag, reason })
