@@ -385,7 +385,7 @@ describe('R1490 real-start Codex resume routing', () => {
     })
   })
 
-  it('isolates simultaneous old System repairs and continues after a failure', async () => {
+  it('repairs B while A is busy and continues on A after a failure', async () => {
     const env = await setupSeededHomes({
       automaticAccountSwitching: false,
       codexShareHistoryAcrossAccounts: false
@@ -393,11 +393,10 @@ describe('R1490 real-start Codex resume routing', () => {
     const transcriptPath = join(env.systemHome, 'sessions', DAY_REL)
     await mkdir(dirname(transcriptPath), { recursive: true })
     await link(env.rolloutA, transcriptPath)
-    const old = {
-      ...env.args,
-      savedCodexAccountId: 'acc-a',
-      providerSession: { ...env.args.providerSession, transcriptPath }
-    }
+    await symlink(join(env.homeA, 'sessions'), join(env.homeB, 'sessions'), 'junction')
+    const providerSession = { ...env.args.providerSession, transcriptPath }
+    const start = (savedCodexAccountId: string) =>
+      env.prepare({ ...env.args, savedCodexAccountId, providerSession })
     const read = names.lstatIfPresent
     const system = await read(transcriptPath)
     let busy = false
@@ -405,21 +404,24 @@ describe('R1490 real-start Codex resume routing', () => {
       if (path === transcriptPath) {
         return system
       }
+      if (path !== env.rolloutA) {
+        return busy ? system : null
+      }
       if (busy) {
-        throw new Error('storage saturated')
+        return null
       }
       busy = true
-      try {
-        return await read(path)
-      } finally {
+      return read(path).finally(() => {
         busy = false
-      }
+      })
     })
+    const launches = await Promise.all([start('acc-a'), start('acc-b')])
+    expect(launches).toMatchObject([{ codexHomePath: env.homeA }, { codexHomePath: env.homeB }])
     vi.spyOn(names, 'sameFile').mockImplementationOnce(() => {
       throw new Error('identity unavailable')
     })
-    const first = expect(env.prepare(old)).rejects.toThrow('identity unavailable')
-    const second = env.prepare(old)
+    const first = expect(start('acc-a')).rejects.toThrow('identity unavailable')
+    const second = start('acc-a')
     await first
     expect(await second).toMatchObject({ codexHomePath: env.homeA })
   })
@@ -585,8 +587,7 @@ describe('R1490 real-start Codex resume routing', () => {
 
   it('does not seed a discovered path on an ID-only History launch', async () => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })
-    const { prepare } = env
-    const launch = prepareCodexResumeHome(prepare, {
+    const launch = prepareCodexResumeHome(env.prepare, {
       launchAgent: 'codex',
       providerSession: { key: 'session_id', id: THREAD_ID },
       target: { runtime: 'host' }
