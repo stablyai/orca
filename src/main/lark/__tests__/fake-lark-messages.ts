@@ -260,16 +260,18 @@ export function handleFakeHistoryHttp(params: {
   if (chatMetaMatch && params.method === 'GET') {
     const chatId = decodeURIComponent(chatMetaMatch[1]!)
     const chat = (params.app.chats ?? []).find((c) => c.chatId === chatId)
-    params.sendJson(params.res, 200, {
-      code: 0,
-      data: {
-        chat_id: chatId,
-        name: chat?.name ?? chatId,
-        chat_mode: chat?.chatMode ?? 'group',
-        group_message_type: chat?.groupMessageType ?? 'chat'
-      }
-    })
-    return true
+    if (chat && (chat.chatMode !== undefined || chat.groupMessageType !== undefined)) {
+      params.sendJson(params.res, 200, {
+        code: 0,
+        data: {
+          chat_id: chatId,
+          name: chat.name ?? chatId,
+          chat_mode: chat.chatMode ?? 'group',
+          group_message_type: chat.groupMessageType ?? 'chat'
+        }
+      })
+      return true
+    }
   }
   if (params.path === '/open-apis/application/v6/scopes' && params.method === 'GET') {
     if (params.app.scopesError) {

@@ -116,15 +116,10 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus !== 401 &&
   !isLarkCardContentRefusal(error)
 
-type ThreadFallbackSet = {
-  has: (key: string) => boolean
-  add: (key: string) => unknown
-}
-
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
 export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
-  replyInThreadDisabled: ThreadFallbackSet | undefined,
+  replyInThreadDisabled: Set<string> | undefined,
   appId: string,
   chatId: string,
   handlesTextRefusal = false
@@ -201,15 +196,9 @@ export async function openLarkGroupThread(
   disabledChats: Set<string>,
   isCurrent?: () => boolean
 ): Promise<{ threadId: string; statusMessageId?: string }> {
-  const replyInThreadDisabled: ThreadFallbackSet = isCurrent
-    ? {
-        has: (key) => disabledChats.has(key),
-        add: (key) => {
-          if (isCurrent()) {
-            disabledChats.add(key)
-          }
-        }
-      }
+  const key = chatKey(routed.app.appId, routed.event.chatId)
+  const replyInThreadDisabled = isCurrent
+    ? new Set(disabledChats.has(key) ? [key] : [])
     : disabledChats
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
@@ -236,6 +225,9 @@ export async function openLarkGroupThread(
     }
     return { messageId: '', threadId: undefined }
   })
+  if (isCurrent && replyInThreadDisabled.has(key) && isCurrent()) {
+    disabledChats.add(key)
+  }
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
