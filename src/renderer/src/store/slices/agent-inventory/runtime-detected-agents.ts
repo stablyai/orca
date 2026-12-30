@@ -11,7 +11,6 @@ import { emitAgentInventoryRefreshed } from './agent-inventory-refresh-events'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { AGENT_INVENTORY_STALE_MS } from './local-agent-inventory-stale-refresh'
-import { sameAgentList } from './local-agent-inventory-refresh'
 import {
   getRuntimeAgentInventoryEnvironmentId,
   getRuntimeAgentInventoryKey
@@ -35,7 +34,7 @@ export type RuntimeDetectedAgentsSlice = {
     worktreeId?: string | null,
     options?: { userInitiated?: boolean }
   ) => Promise<TuiAgent[]>
-  /** Silently re-lists an inventory older than 30s; a failure keeps the current list. */
+  /** Silently re-lists an inventory older than 30s; only adds agents, never removes them. */
   refreshRuntimeDetectedAgentsIfStale: (
     environmentId: string,
     worktreeId?: string | null
@@ -354,14 +353,16 @@ export const createRuntimeDetectedAgentsSlice: (
       const ownsList = () => staleRefreshPromises.get(key) === pending
       const pending: Promise<void> = detectOnHost(get(), environmentId, worktreeId, true)
         .then((agents) => {
-          // Hosts also answer [] when a WSL lookup fails, so it never clears a known list.
+          // The host may answer from a PATH its login shell never completed, so a missing agent is no proof of removal.
           if (!ownsList() || agents.length === 0) {
             return
           }
-          if (sameAgentList(get().runtimeDetectedAgentIds[key], agents)) {
+          const known = get().runtimeDetectedAgentIds[key] ?? []
+          const added = agents.filter((agent) => !known.includes(agent))
+          if (added.length === 0) {
             latestOutcome.set(key, 'successful')
           } else {
-            commitDetection(key, agents, false)
+            commitDetection(key, [...known, ...added], false)
           }
         })
         .catch(() => {})
