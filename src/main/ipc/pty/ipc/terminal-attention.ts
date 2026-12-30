@@ -26,7 +26,7 @@ export function installPtyTerminalAttentionIpcHandler(deps: {
       const attention: Record<string, RuntimeTerminalAttention> = {}
       for (const id of ids) {
         if (typeof id === 'string' && id.length > 0) {
-          attention[id] = runtime.getTerminalAttention(id)
+          attention[id] = runtime.parts.views.getTerminalAttention(id)
         }
       }
       return attention

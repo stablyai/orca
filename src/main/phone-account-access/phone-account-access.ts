@@ -47,6 +47,8 @@ export type PhoneAccountAccessDeps = {
   /** Null until this computer has its pairing key. */
   computer: () => Pick<ComputerRegisterRequest, 'name' | 'platform' | 'publicKey'> | null
   onComputerReady: (listener: () => void) => () => void
+  /** The sign-in service knows this computer's key, or could not be told now. Never rejects. */
+  keyTold: () => Promise<unknown>
   passes: Pick<PhonePassVerifier, 'verify'>
   mintCode: (
     deviceName: string | undefined,
@@ -200,6 +202,12 @@ export class PhoneAccountAccess {
       return REGISTER_INTERVAL_MS
     }
     void this.phones.signOutRemoved()
+    // First, as phones list only a computer whose key the sign-in service knows.
+    await this.deps.keyTold()
+    // A pairing reset meanwhile gave this computer another key.
+    if (this.serving !== serving || this.deps.computer()?.publicKey !== computer.publicKey) {
+      return 0
+    }
     const body: ComputerRegisterRequest = {
       v: 1,
       ...computer,

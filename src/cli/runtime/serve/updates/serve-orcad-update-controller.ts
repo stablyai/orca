@@ -33,6 +33,8 @@ export type SupervisedOrcadOutcome =
   /** The exit is an ordinary one for the service loop to judge. */
   | 'none'
   | 'stop'
+  /** Failed foreground cutover or blocked boot that must exit nonzero instead of 0. */
+  | 'failed'
   /** Start the next generation now, without counting a failure. */
   | 'again'
   | 'activated'
@@ -115,7 +117,7 @@ export function createSupervisedOrcadUpdate(
         return
       case 'fenced':
         log(`[serve] Stopping supervision: ${result.reason}`)
-        outcome = 'stop'
+        outcome = options.args.supervise === true ? 'stop' : 'failed'
         return
       case 'unresolved':
         log(`[serve] ${result.reason}`)
@@ -125,6 +127,10 @@ export function createSupervisedOrcadUpdate(
 
   const blocked = async (boot: SupervisedOrcadBootBlocked): Promise<number> => {
     log(`[serve] ${boot.diagnostic}`)
+    if (options.args.supervise !== true) {
+      outcome = 'failed'
+      return 1
+    }
     if (!boot.retry) {
       outcome = 'stop'
       return 0
@@ -167,10 +173,15 @@ export function createSupervisedOrcadUpdate(
       const failure: OrcadBunFailure | null = silence
         ? { kind: 'conclusive', reason: silence }
         : bunServerFailure(exit, Date.now() - bun.startedAt)
-      if (failure && (await bunFailures.note(bun.version, failure))?.leavesBun) {
+      if (
+        failure &&
+        (await bunFailures.note(bun.version, failure))?.leavesBun &&
+        options.args.supervise === true
+      ) {
         outcome = 'again'
       }
     }
+    const currentOutcome = (): SupervisedOrcadOutcome => outcome
     let code: number
     try {
       if (adopted) {
@@ -217,14 +228,15 @@ export function createSupervisedOrcadUpdate(
       // A server ended by a signal may still have left a request that must be refused on the record.
       await settle(exit)
       await leaveFailedBun()
-      if (outcome === 'none') {
+      const finalOutcome = currentOutcome()
+      if (finalOutcome === 'none') {
         throw error
       }
-      return 0
+      return finalOutcome === 'failed' ? 1 : 0
     }
     await settle(exit)
     await leaveFailedBun()
-    return code
+    return currentOutcome() === 'failed' ? 1 : code
   }
 
   return {
@@ -292,7 +304,7 @@ export async function createSupervisedOrcadUpdateForLaunch(
   if (!base) {
     return null
   }
-  const spawnChild = shouldRedactSupervisedStdout(true)
+  const spawnChild = shouldRedactSupervisedStdout(options.args.supervise === true)
     ? redactingSpawn(spawnProcess)
     : spawnProcess
   return createSupervisedOrcadUpdate({

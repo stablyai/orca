@@ -82,6 +82,81 @@ it('cancels a paused chat on owner Stop and leaves the pause notice for the next
   await bridge.disconnect()
 })
 
+it('drops a refused message once its sender is told, and keeps it while they are not', async () => {
+  const { reader, add } = fixture()
+  disconnect(reader.state, reader.connection, reader.target)
+  const replies: string[] = []
+  const runs: string[] = []
+  let now = start
+  let messagesUp = false
+  let reachable = false
+  const call = workerCommands(
+    reader.state,
+    reader.path,
+    async (_, text) => {
+      if (!messagesUp) {
+        return 'not-ready'
+      }
+      replies.push(text)
+      return undefined
+    },
+    () => now
+  )
+  const { binding } = await call({ kind: 'open', setup: { ...reader.target, botId: 'scout' } })
+  if (!binding) {
+    throw new Error('binding')
+  }
+  const unexpected = async (): Promise<never> => {
+    throw new Error('unexpected')
+  }
+  const bridge = createIMessageBridge(binding, {
+    bot: () => ({ id: 'scout', name: 'Scout', agent: 'claude', members: [], paused: false }),
+    host: () => ({}),
+    journal: () => null,
+    call,
+    now: () => now,
+    seam: {
+      signal: new AbortController().signal,
+      watch: () => () => {},
+      replyTarget: () => null,
+      linkedChat: () => null,
+      start: async (_, conversation, id) => {
+        runs.push(id)
+        return {
+          conversation,
+          initial: reachable
+            ? { outcome: 'accepted' }
+            : { outcome: 'refused', reason: 'agent_not_reachable' }
+        }
+      },
+      send: unexpected,
+      answer: unexpected,
+      cancel: unexpected
+    }
+  })
+  const poll = async () => {
+    now += 3000
+    await bridge.poll()
+  }
+  add('question', 0)
+  await poll()
+  await poll()
+  expect(runs).toHaveLength(2)
+  messagesUp = true
+  await poll()
+  expect(replies).toEqual([expect.stringContaining('reach the agent in Orca')])
+  reachable = true
+  await poll()
+  await poll()
+  expect(runs).toHaveLength(3)
+  add('question', 0, now)
+  await poll()
+  expect(new Set(runs).size).toBe(2)
+  expect(runs).toHaveLength(4)
+  expect(replies).toHaveLength(1)
+  await bridge.disconnect()
+})
+
 it.each([false, true])('recovers Stop on a full page, legacy=%s', async (legacy) => {
   const { reader, writer, add } = fixture()
   disconnect(reader.state, reader.connection, reader.target)
@@ -256,7 +331,7 @@ it.each([
         },
         send: async (_host, _key, _id, msg) => {
           if (msg.text === 'first' && !messagesReady) {
-            return { outcome: 'refused', reason: 'agent_not_reachable' }
+            return { outcome: 'refused', reason: 'delivery_backlog_full' }
           }
           turns.push(msg.text)
           return { outcome: 'accepted' }

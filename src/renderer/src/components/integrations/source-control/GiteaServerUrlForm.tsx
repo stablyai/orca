@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useCallback, useState } from 'react'
 import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -7,10 +8,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  useServerSettingValue,
-  type HostSettingsReply
-} from '@/components/settings/host-scope/use-host-setting'
+import { useServerSettingValue } from '@/components/settings/host-scope/use-host-setting'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting

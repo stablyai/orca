@@ -15,9 +15,24 @@ export type AgentModelCatalogProgress = ((
   observePreparedStamp?: (stamp: string) => void
 }
 
+/** Process-only listings can verify inventory, but cannot disprove a profile's default. */
+export type CatalogEnvironmentStatus = { cachedOnly: boolean; stampPrefix: string }
+export const PROCESS_CATALOG_STAMP = 'process:'
+
+/** A process fallback is not evidence that the user's launch environment changed. */
+export class PendingCatalogEnvironment extends Error {
+  constructor(readonly firstRun?: Promise<void>) {
+    super('The launch profile is unavailable for comparison')
+  }
+}
+
 export type AgentModelCatalogResolvedProbe = {
   identity: unknown
   inputStamp?: string
+  /** The other listing scope with the same command and settings. */
+  alternateInputStamp?: string
+  /** Adds the models this program can run but doesn't list; never saved. */
+  withPublished?: (listed: AgentModelCatalogSuccess['models']) => AgentModelCatalogSuccess['models']
   /** `operation` owns the run; it defaults to the one the invocation was resolved under. */
   run: (
     signal?: AbortSignal,

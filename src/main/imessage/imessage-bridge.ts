@@ -1,6 +1,7 @@
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { canonicalPeer } from '#shared/imessage-address'
 import type { Bot } from '#shared/bot-types'
+import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -219,15 +220,22 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         reply: replyStamp
       })
       if (result.outcome !== 'accepted') {
-        if (
-          result.reason === 'agent_not_reachable' ||
-          result.reason === 'disk_full' ||
-          result.reason === 'delivery_backlog_full'
-        ) {
-          return 'hold-messages'
-        }
         console.warn('[imessage] admission failed', result.outcome, result.reason)
-        return
+        const sentence =
+          result.outcome === 'refused' && connectorRefusalSentence(result, process.platform)
+        const told =
+          sentence &&
+          (await reply(row.key, `refused:${row.key}`, sentence).catch((e: unknown) =>
+            console.warn('[imessage] refusal notice failed', e)
+          ))
+        // Once told, the person sends again: a later try here would answer twice.
+        if (told !== 'submitted' && told !== 'already-attempted') {
+          return result.reason === 'agent_not_reachable' ||
+            result.reason === 'disk_full' ||
+            result.reason === 'delivery_backlog_full'
+            ? 'hold-messages'
+            : undefined
+        }
       }
     }
     if (active) {

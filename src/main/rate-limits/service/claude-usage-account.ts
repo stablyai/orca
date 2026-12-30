@@ -2,14 +2,20 @@ import type {
   ProviderRateLimits,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasNoClaudePlan } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  onClaudeSavedLoginUseChanged,
+  withoutEndlessClaudeWait
+} from '../../claude-accounts/runtime-auth/claude-saved-login-use'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import {
   claudeOAuthUsageDisabledResult,
   isClaudeNonSubscriptionUsage
 } from '../providers/claude/claude-usage-result'
+import { resolveClaudeUsageHomeKey } from '../providers/claude/claude-usage-holds'
 import type { ActiveReadings } from './active-readings'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -67,6 +73,8 @@ type ClaudeLogin = {
   checkStartedAt?: number
   configDir: string | null
   home: string | undefined
+  /** Where a refusal of this login's usage reads is held. */
+  holdKey: string
   provenance: string
   readingAccount?: UsageReadingAccount
 }
@@ -83,7 +91,6 @@ export class ClaudeUsageAccount {
   lastCheckedAt: number | null = null
   // Capture account attribution once per cycle instead of rerunning auth preparation on every post.
   login: ClaudeLogin | null = null
-  resetInFlight = false
   private abortController = new AbortController()
 
   constructor(
@@ -93,7 +100,16 @@ export class ClaudeUsageAccount {
       credentialWatcher: CredentialChangeWatcher
       coord: InactiveClaudeCoordinatorState
     }
-  ) {}
+  ) {
+    // Why now: a reading that waits for Claude is not polled again until its login changes.
+    onClaudeSavedLoginUseChanged(() => {
+      const shown = deps.readings.current.claude
+      const settled = shown && withoutEndlessClaudeWait(shown)
+      if (settled !== shown) {
+        deps.readings.set('claude', settled)
+      }
+    })
+  }
 
   /** Fires when the account is switched or its OAuth usage is turned off. */
   get signal(): AbortSignal {
@@ -162,6 +178,7 @@ export class ClaudeUsageAccount {
       fresh.status !== 'ok' &&
       fresh.status !== 'unavailable' &&
       fresh.usageMetadata?.failureKind !== 'missing-credentials' &&
+      !hasNoClaudePlan(fresh) &&
       !isClaudeNonSubscriptionUsage(fresh) &&
       current &&
       !hasKnownProvenanceChange(current, fresh) &&
@@ -174,7 +191,7 @@ export class ClaudeUsageAccount {
     }
     // Setup-token/no-OAuth-scope sign-ins can only update via live statusline; keep non-reset live windows.
     const keptLive = keepLiveClaudeOnMissingOAuthScope(fresh, current, Date.now())
-    return keptLive ?? this.mergeAlongsideLive(fresh, previous, current)
+    return keptLive ?? withoutEndlessClaudeWait(this.mergeAlongsideLive(fresh, previous, current))
   }
 
   mergeAlongsideLive(
@@ -186,7 +203,6 @@ export class ClaudeUsageAccount {
       fresh,
       before,
       current,
-      claudeResetInFlight: this.resetInFlight,
       now: Date.now(),
       applyStalePolicy: (next, prev) => applyStalePolicy(next, prev)
     })
@@ -214,6 +230,7 @@ export class ClaudeUsageAccount {
           readUserClaudeConfigDir(process.env)
       ),
       home: authPreparation?.configDir,
+      holdKey: resolveClaudeUsageHomeKey(authPreparation),
       provenance: authPreparation?.provenance ?? 'system',
       readingAccount: authPreparation?.readingAccount
     }

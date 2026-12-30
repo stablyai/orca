@@ -27,6 +27,7 @@ import {
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import { refusalOf } from './external-conversation-chain'
 import { refused, type Delivery } from './external-conversation-types'
 /** The pane key a chat's status row is published under: its conversation's. */
@@ -68,13 +69,11 @@ export type ConversationChatHost = {
   onChanged: (listener: () => void) => () => void
 }
 
-export function runtimeChatHost(runtime: {
-  ensureStructuredAgentSessionHost: () => Promise<void>
-}): ConversationChatHost {
+export function runtimeChatHost(runtime: ChatHostRuntime): ConversationChatHost {
   return {
     current: getStructuredAgentSessionHost,
     ensure: async () => {
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return getStructuredAgentSessionHost()
     },
     onChanged: onStructuredAgentSessionHostChanged
