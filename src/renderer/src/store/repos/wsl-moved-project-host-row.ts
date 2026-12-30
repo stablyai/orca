@@ -16,7 +16,7 @@ import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 
-export type WslMovedHostRowCatalog = {
+type WslMovedHostRowCatalog = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
