@@ -5,6 +5,7 @@ import {
   type AgentModelPickerSectionContent as Section
 } from './AgentModelPickerSection'
 import { pickerModelName, rowDetail } from './agent-launch-model-label'
+import { agentBotsIcon } from './AgentModelPickerBotsIcon'
 import { agentStartBlocked, agentUnavailableLabel } from './agent-model-start-detail'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
@@ -171,9 +172,7 @@ export function agentModelHomeSections({
               key: `more:${entry.agent}`,
               label: open
                 ? t('agentPicker.fewerModels', 'Fewer models')
-                : t('agentPicker.moreModelsWithCount', 'More models ({{total}})', {
-                    total: hiddenCount
-                  }),
+                : t('agentPicker.countMore', '{{count}} more', { count: hiddenCount }),
               toggles: open ? ('open' as const) : ('closed' as const),
               onSelect: () =>
                 onToggle(
@@ -188,6 +187,8 @@ export function agentModelHomeSections({
   const group = (entry: AgentPickerEntry): Section => {
     const reserved = pendingGroups?.has(entry.agent) === true
     const rows = listedRows(entry, false, reserved ? PENDING_GROUP_ROWS : undefined)
+    // Its heading folds it, which stays in view however long the list.
+    const fold = rows.at(-1)?.toggles === 'open' ? rows.pop() : undefined
     const loading = !agentPickerListsModels(entry) && entry.catalogRead === 'pending'
     return {
       key: entry.agent,
@@ -198,7 +199,9 @@ export function agentModelHomeSections({
       ),
       rows: rows.length || loading ? rows : [agentRow(entry)],
       loading,
-      reservedHeight: reserved || loading
+      reservedHeight: reserved || loading,
+      onFold: fold && (() => fold.onSelect(false)),
+      jumps: [{ key: entry.agent, label: entry.label, icon: entry.agent }]
     }
   }
   /** One row for good: models that load later open under it instead of moving the rows below. */
@@ -223,11 +226,17 @@ export function agentModelHomeSections({
   const contacts = choices.filter((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
   const contactsShown = contacts.filter((choice) => expanded.has(BOTS) || !choice.searchOnly)
   const hidden = contacts.length - contactsShown.length
-  const others = entries.filter((entry) => !grouped.has(entry.agent)).flatMap(line)
+  const botsTitle = t('agentPicker.bots', 'Bots')
+  const ungrouped = entries.filter((entry) => !grouped.has(entry.agent))
   return [
     {
       key: BOTS,
-      title: t('agentPicker.bots', 'Bots'),
+      title: botsTitle,
+      onFold:
+        expanded.has(BOTS) && contacts.some((choice) => choice.searchOnly)
+          ? () => onToggle(BOTS)
+          : undefined,
+      jumps: [{ key: BOTS, label: botsTitle, icon: agentBotsIcon(contacts) }],
       rows: [
         ...contactsShown.map(choiceRow),
         ...(hidden
@@ -248,7 +257,13 @@ export function agentModelHomeSections({
       title: grouped.size
         ? t('agentPicker.otherAgents', 'Other agents')
         : t('agentPicker.agents', 'Agents'),
-      rows: others
+      rows: ungrouped.flatMap(line),
+      jumps: ungrouped.map(({ agent, label }) => ({
+        key: agentPickerModelRowKey(agent),
+        label,
+        icon: agent,
+        isRow: true
+      }))
     },
     { key: 'blank', rows: blankTerminal ? [choiceRow(blankTerminal)] : [] }
   ].filter((section) => section.rows.length > 0 || ('loading' in section && section.loading))

@@ -1,24 +1,16 @@
-import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type Ref
-} from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
-import { OverlayFocusScope } from '@/components/ui/use-overlay-focus-scope'
-import { overlayFocusContains } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   AgentModelPickerSearchTrailing,
   AgentModelPickerSection,
   AgentModelPickerSkeleton,
+  type AgentModelPickerSectionContent as Section,
   type AgentModelPickerRow as Row
 } from './AgentModelPickerSection'
+import { AgentModelPickerBotSetup, AgentModelPickerCard } from './AgentModelPickerCard'
+import { AgentModelPickerRail } from './AgentModelPickerRail'
 import { AgentModelPickerSetup } from './AgentModelPickerSetup'
 import { AgentModelPickerSetupDock } from './AgentModelPickerSetupDock'
 import { AgentPickerRowIcon } from './AgentPickerRowIcon'
@@ -30,6 +22,9 @@ import { agentModelSearchSections } from './agent-model-search-rows'
 import { agentStartDetail } from './agent-model-start-detail'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
+import { tabThroughModelPicker, useDismissModelPickerOutside } from './agent-model-picker-focus'
+import { useAgentModelListScroll } from './use-agent-model-list-scroll'
+import { useAgentModelRail, type AgentModelJump } from './use-agent-model-rail'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
 import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
 import { useGroupedAgents } from './use-picker-grouped-agents'
@@ -53,7 +48,6 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 
 const NO_CHOICES: readonly AgentPickerChoice[] = []
-const TAB_STOPS = 'input, button, [role="slider"]'
 /** Long enough to cross the gap between the list and the setup card. */
 const LEAVE_MS = 200
 
@@ -89,28 +83,9 @@ export function AgentModelPicker({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const menu = useContext(OverlayFocusScope)
-  useEffect(() => {
-    // A control can stop pointerdown before Radix sees it. The portaled setup belongs to this menu.
-    const dismissOutside = ({ target }: PointerEvent): void => {
-      const content = menu?.current
-      if (
-        content?.dataset.state === 'open' &&
-        content.style.pointerEvents !== 'none' &&
-        target instanceof Element &&
-        target.closest('[data-agent-launch-picker-trigger]')?.getAttribute('aria-controls') !==
-          content.id &&
-        !overlayFocusContains(content, target)
-      ) {
-        onClose()
-      }
-    }
-    document.addEventListener('pointerdown', dismissOutside, true)
-    return () => document.removeEventListener('pointerdown', dismissOutside, true)
-  }, [menu, onClose])
+  useDismissModelPickerOutside(onClose)
   const root = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const browsed = useRef(false)
   const [query, setQuery] = useState(initialQuery)
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [keptFrom, setKeptFrom] = useState<AgentModelIdentity>()
@@ -192,6 +167,7 @@ export function AgentModelPicker({
     icon: choice.icon,
     label: choice.label,
     detail,
+    bot: choice.bot,
     current: choice.checked ?? choice.id === currentKey,
     onSelect: choice.onSelect
   })
@@ -244,8 +220,17 @@ export function AgentModelPicker({
     rows.find((row) => row.current)?.key,
     query.trim()
   )
+  const [heldKey, setHeldKey] = useState<string>()
+  const picked = rows.find((row) => row.current)
+  const lit = rows.find((row) => row.key === highlight.lit)
+  // A row that only shows more rows sets nothing, so the card stays on the one before it.
+  const litOrHeld =
+    lit?.toggles && !lit.setup ? (rows.find((row) => row.key === heldKey) ?? picked) : lit
   // Under the list, the setup is reached across other rows, so it stays the picked model's.
-  const shown = rows.find((row) => (beside ? row.key === highlight.lit : row.current))
+  const shown = beside ? litOrHeld : picked
+  if (shown && shown.key !== heldKey) {
+    setHeldKey(shown.key)
+  }
   const shownEntry = shown?.disabled ? undefined : shown?.setup?.entry
   const shownPatch =
     shown?.setup?.patch !== undefined && !shown.current && shown.key !== edited
@@ -268,7 +253,7 @@ export function AgentModelPicker({
   const search = (next: string): void => {
     setQuery(next)
     setEdited(undefined)
-    browsed.current = false
+    scroll.restart()
   }
   /** False inside a menu the card opened, whose keys only bubble through here. */
   const isOurs = (target: EventTarget): boolean =>
@@ -281,25 +266,12 @@ export function AgentModelPicker({
   const focusSearch = (): void =>
     root.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
 
-  // Opens on the picked row and follows it only until the user looks around.
-  useLayoutEffect(() => {
-    const scroller = list.current
-    if (!scroller || browsed.current) {
-      return
-    }
-    const row = searching
-      ? null
-      : scroller.querySelector<HTMLElement>('[cmdk-item][data-current="true"]')
-    if (!row) {
-      scroller.scrollTop = 0
-      return
-    }
-    const box = scroller.getBoundingClientRect()
-    const at = row.getBoundingClientRect()
-    if (at.top < box.top || at.bottom > box.bottom) {
-      scroller.scrollTop += at.top - box.top - (box.height - at.height) / 2
-    }
-  }, [query, searching, grouped, currentKey, rows.length])
+  const scroll = useAgentModelListScroll(
+    list,
+    searching,
+    JSON.stringify([query, Boolean(grouped), currentKey, rows.length]),
+    pointer.stop
+  )
 
   const select = (row: Row, close: boolean): void => {
     if (row.toggles) {
@@ -315,6 +287,25 @@ export function AgentModelPicker({
     if (close || row.current) {
       onClose()
     }
+  }
+  const jumps = searching ? [] : sections.flatMap((section) => section.jumps ?? [])
+  const rail = useAgentModelRail({
+    list,
+    root,
+    setupPanel,
+    jumps,
+    enabled: beside && jumps.length > 1
+  })
+  const jump = (to: AgentModelJump): void => {
+    clearTimeout(leaving.current)
+    scroll.browse()
+    highlight.move(to.isRow ? to.key : undefined)
+    rail.jump(to)
+  }
+  const fold = ({ key, onFold }: Section): void => {
+    scroll.backToHeading(key)
+    onFold?.()
+    focusSearch()
   }
   const onEnter = (event: KeyboardEvent): void => {
     if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {
@@ -344,16 +335,8 @@ export function AgentModelPicker({
     if (event.key !== 'Tab' || isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
       return
     }
-    const stops = [
-      ...(root.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? []),
-      // Beside the list, the card is in a popover of its own.
-      ...(beside ? (setupPanel.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? []) : [])
-    ].filter((stop) => stop.tabIndex >= 0 && !stop.matches(':disabled, [aria-disabled="true"]'))
-    const at = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1
-    event.preventDefault()
-    event.stopPropagation()
-    const next = event.shiftKey ? Math.max(at, 0) - 1 : at + 1
-    stops.at(next % stops.length)?.focus({ preventScroll: true })
+    // Under the list, the card is already within the root.
+    tabThroughModelPicker(event, [root.current, beside ? setupPanel.current : null])
   }
   const onKeyDown = (event: KeyboardEvent): void => {
     highlight.endKey()
@@ -385,29 +368,33 @@ export function AgentModelPicker({
       focusSearch()
     }
   }
-  const setup =
-    shownEntry && shownDraft && shownEntry.surfaces.length > 0 ? (
-      <div
-        ref={setupPanel}
-        onPointerEnter={() => clearTimeout(leaving.current)}
-        onPointerLeave={(event) => {
-          if (!event.buttons && !setupPanel.current?.contains(document.activeElement)) {
-            leave()
-          }
-        }}
-      >
-        <AgentModelPickerSetup
-          draftScope={draftScope}
-          selected={shown?.current || shown?.key === edited}
-          entry={shownEntry}
-          draft={shownDraft}
-          disabled={disabled}
-          onEdit={(edit) => editShown(applyAgentPickerEdit(shownEntry, shownDraft, edit))}
-          onSurface={(surface) => editShown(switchSurface(shownEntry, shownDraft, surface))}
-          onDone={onClose}
-        />
-      </div>
-    ) : null
+  const controls = shown?.bot ? (
+    <AgentModelPickerBotSetup runsOn={shown.bot.runsOn} />
+  ) : shownEntry && shownDraft && shownEntry.surfaces.length > 0 ? (
+    <AgentModelPickerSetup
+      draftScope={draftScope}
+      selected={shown?.current || shown?.key === edited}
+      entry={shownEntry}
+      draft={shownDraft}
+      disabled={disabled}
+      onEdit={(edit) => editShown(applyAgentPickerEdit(shownEntry, shownDraft, edit))}
+      onSurface={(surface) => editShown(switchSurface(shownEntry, shownDraft, surface))}
+      onDone={onClose}
+    />
+  ) : null
+  const setup = controls ? (
+    <div
+      ref={setupPanel}
+      onPointerEnter={() => clearTimeout(leaving.current)}
+      onPointerLeave={(event) => {
+        if (!event.buttons && !setupPanel.current?.contains(document.activeElement)) {
+          leave()
+        }
+      }}
+    >
+      {controls}
+    </div>
+  ) : null
   const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
   const searchLabel = choices.some((choice) => choice.id !== AGENT_SETTINGS_CHOICE)
     ? t('agentPicker.searchBotsAndModels', 'Search bots and models')
@@ -429,6 +416,7 @@ export function AgentModelPicker({
         {...highlight.command}
         onPointerMoveCapture={(event) => {
           clearTimeout(leaving.current)
+          scroll.rest(event)
           if (beside && pointer.headed(event)) {
             event.stopPropagation()
             return
@@ -445,12 +433,17 @@ export function AgentModelPicker({
           highlight.command.onPointerMoveCapture()
         }}
         onPointerLeave={() => {
+          scroll.rest(null)
           pointer.stop()
           leave()
         }}
         onKeyDownCapture={(event) => {
           if (event.key.startsWith('Arrow') || event.key === 'End') {
-            browsed.current = true
+            scroll.browse()
+          }
+          if (movesHighlight(event)) {
+            scroll.rest(null)
+            rail.release()
           }
           highlight.command.onKeyDownCapture(event)
           onEnter(event)
@@ -473,13 +466,9 @@ export function AgentModelPicker({
         />
         <CommandList
           ref={list}
-          className="max-h-none min-h-0 flex-1 scroll-py-1"
-          onWheel={() => {
-            browsed.current = true
-          }}
-          onPointerMove={() => {
-            browsed.current = true
-          }}
+          className="agent-model-list scrollbar-sleek-persistent max-h-none min-h-0 flex-1 scroll-pt-8 scroll-pb-7"
+          onWheel={scroll.browse}
+          onPointerMove={scroll.browse}
         >
           {sections.map((section) => (
             <AgentModelPickerSection
@@ -489,6 +478,7 @@ export function AgentModelPicker({
               shownRef={shownRow}
               disabled={disabled}
               onSelect={(row) => select(row, false)}
+              onFold={fold}
             />
           ))}
           {!searching && !grouped ? (
@@ -518,8 +508,18 @@ export function AgentModelPicker({
         hasQuery={Boolean(query)}
         onClose={onClose}
       >
-        {setup}
+        {shown && setup ? <AgentModelPickerCard row={shown}>{setup}</AgentModelPickerCard> : null}
       </AgentModelPickerSetupDock>
+      {beside && jumps.length > 1 ? (
+        <AgentModelPickerRail
+          rail={rail}
+          rootRef={root}
+          jumps={jumps}
+          hasQuery={Boolean(query)}
+          onJump={jump}
+          onClose={onClose}
+        />
+      ) : null}
     </div>
   )
 }

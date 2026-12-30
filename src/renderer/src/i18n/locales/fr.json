@@ -31496,7 +31496,11 @@
     "bots": "Bots",
     "models": "Modèles",
     "searchBotsAndModels": "Rechercher des bots et des modèles",
-    "countMore": "{{count}} de plus"
+    "countMore": "{{count}} de plus",
+    "showFewer": "Afficher moins",
+    "jumpTo": "Aller à",
+    "runsOn": "Fonctionne avec",
+    "botOwnSettings": "Les bots utilisent le modèle et le raisonnement de leurs propres réglages."
   },
   "wslMove": {
     "entry": {

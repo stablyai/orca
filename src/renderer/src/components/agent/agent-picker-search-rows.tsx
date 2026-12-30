@@ -40,6 +40,8 @@ export type AgentPickerChoice = {
   searchDetail?: string
   /** Too many to list: only a search shows it. */
   searchOnly?: boolean
+  /** A bot or group, and what a bot runs on. */
+  bot?: { runsOn?: string }
   onSelect: () => void
 }
 

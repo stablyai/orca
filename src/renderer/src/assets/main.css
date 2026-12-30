@@ -3352,6 +3352,47 @@ html.native-shell body > .status-bar-change-notice-card {
   box-shadow: none;
 }
 
+/* The model picker's list: a scrollbar no wider than its rows' inset, so the lit row stays centered,
+   and a bottom edge that fades until the list ends. */
+@property --agent-model-list-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes agent-model-list-fade {
+  from,
+  85% {
+    --agent-model-list-fade: 28px;
+  }
+  to {
+    --agent-model-list-fade: 0px;
+  }
+}
+
+.agent-model-list {
+  scrollbar-gutter: stable;
+  mask-image: linear-gradient(
+    to bottom,
+    black calc(100% - var(--agent-model-list-fade)),
+    transparent
+  );
+  animation: agent-model-list-fade linear both;
+  animation-timeline: scroll(self);
+}
+
+.agent-model-list.scrollbar-sleek::-webkit-scrollbar {
+  width: 6px;
+}
+
+.agent-model-list.scrollbar-sleek::-webkit-scrollbar-thumb {
+  border-width: 1px;
+}
+
+.agent-model-list.scrollbar-sleek:not(:hover)::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
 /* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
 @keyframes orca-palette-skeleton-shimmer {
   0% {

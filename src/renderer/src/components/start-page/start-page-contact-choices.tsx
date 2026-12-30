@@ -9,6 +9,9 @@ import { BotGroupFaces } from '@/components/bots/groups/BotGroupFaces'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { botSettingsModelLabel } from '@/components/settings/bots/bot-settings-model-label'
+import type { Bot } from '#shared/bot-types'
 import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
 import type { StartPageContact } from '@/lib/workspace/creation/start-page-contact-pick'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -38,6 +41,9 @@ function ContactPicture({ contact }: { contact: StartPageContact | undefined }):
   )
 }
 
+const botRunsOn = ({ agent, launch }: Bot): string =>
+  botSettingsModelLabel(agent, undefined, launch?.model)?.label ?? getAgentLabel(agent)
+
 /** Bots and groups atop the box's own agent menu; past the first two, its search or a click finds them. */
 function useStartPageContactChoices(
   { offered, list, pickedKey, onPick }: StartPageContactsProps,
@@ -60,6 +66,7 @@ function useStartPageContactChoices(
               ? t('agentPicker.contactGroup', 'Bot group')
               : t('agentPicker.contactBot', 'Bot'),
           icon: <ContactPicture contact={contact} />,
+          bot: 'bot' in contact.source ? { runsOn: botRunsOn(contact.source.bot) } : {},
           checked: contact.key === pickedKey,
           leading: listed,
           searchOnly: !listed,
@@ -71,6 +78,7 @@ function useStartPageContactChoices(
         id: pickedKey,
         label: pickedName,
         icon: <ContactPicture contact={undefined} />,
+        bot: {},
         checked: true,
         leading: true,
         onSelect: () => onPick(null)

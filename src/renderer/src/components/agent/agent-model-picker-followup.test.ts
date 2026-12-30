@@ -94,9 +94,8 @@ it('keeps pending group row count, reserved height, and expand/fold controls sta
   expect(toggledFirst).toBe(agentPickerModelRowKey('claude', 'model-4'))
 
   const fiveExpanded = build(makeEntry(makeModels(5)), { expanded: new Set(['claude']) })
-  expect(fiveExpanded?.rows).toHaveLength(6)
-  expect(fiveExpanded?.rows.at(-1)?.key).toBe('more:claude')
-  expect(fiveExpanded?.rows.at(-1)?.toggles).toBe('open')
+  expect(fiveExpanded?.rows).toHaveLength(5)
+  expect(fiveExpanded?.onFold).toBeDefined()
 
   // 7 arriving models with a kept model outside the top 3: keeps the pinned row visible in 4 rows.
   const seven = build(makeEntry(makeModels(7)), { keptModel: 'model-6' })

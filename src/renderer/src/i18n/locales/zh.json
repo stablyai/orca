@@ -30815,7 +30815,11 @@
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜索 Bots 和模型",
-    "countMore": "还有 {{count}} 个"
+    "countMore": "还有 {{count}} 个",
+    "showFewer": "显示较少",
+    "jumpTo": "跳转到",
+    "runsOn": "运行模型",
+    "botOwnSettings": "Bot 使用各自设置中的模型和推理。"
   },
   "wslMove": {
     "entry": {

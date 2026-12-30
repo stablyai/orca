@@ -15,7 +15,9 @@ type NativeChatEffortSliderProps = {
   /** Shown as the level when there are no stops. */
   emptyReason?: string
   /** The level column fits the widest of these, so the track starts at one place for every agent and level. */
-  labelSizers: readonly string[]
+  labelSizers?: readonly string[]
+  /** Goes over the track with the level at its other end, rather than the level beside it. */
+  heading?: string
   /** Announced when the value is not one of the stops (unknown yet, or set elsewhere). */
   unsetLabel?: string
   /** Shown as the level, and announced unless `unsetLabel` says otherwise, when the value is no stop. */
@@ -30,6 +32,7 @@ type NativeChatEffortSliderProps = {
 
 /** Why 22px: the thumb's width; the first and last stops sit under its centre at each end. */
 const THUMB_PX = 22
+const NO_SIZERS: readonly string[] = []
 const KEY_STEPS: Readonly<Record<string, number>> = {
   ArrowRight: 1,
   ArrowUp: 1,
@@ -53,7 +56,8 @@ export function NativeChatEffortSlider({
   onValueChange,
   ariaLabel,
   emptyReason,
-  labelSizers,
+  labelSizers = NO_SIZERS,
+  heading,
   unsetLabel,
   unsetText,
   disabled,
@@ -120,28 +124,40 @@ export function NativeChatEffortSlider({
     return { f: fraction, index: Math.round(fraction * (count - 1)) }
   }
 
+  const levelText = current?.label ?? (empty ? undefined : unsetText) ?? '—'
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-2', className)}>
-      {/* Capped so a very long reported name truncates instead of squeezing the track away. */}
-      <span aria-hidden className="relative grid max-w-24 shrink-0 text-xs font-medium">
-        {labelSizers.map((label, sizer) => (
-          <span key={sizer} className="invisible col-start-1 row-start-1 whitespace-nowrap">
-            {label}
-          </span>
-        ))}
-        <span
-          className={cn(
-            'col-start-1 row-start-1 truncate transition-opacity duration-180 ease-out motion-reduce:transition-none',
-            // Overlaid on the sizers so a longer unknown name truncates instead of moving the track.
-            labelSizers.length > 0 && 'absolute inset-0',
-            off ? 'text-muted-foreground' : 'text-foreground',
-            dimmed && !off && 'opacity-50'
-          )}
-          title={current?.label}
-        >
-          {current?.label ?? (empty ? undefined : unsetText) ?? '—'}
+    <div
+      className={cn('flex min-w-0 flex-1', heading ? 'flex-col' : 'items-center gap-2', className)}
+    >
+      {heading ? (
+        <span aria-hidden className="flex items-baseline justify-between gap-3 text-xs">
+          <span className="font-medium">{heading}</span>
+          <span className="truncate text-muted-foreground">{levelText}</span>
         </span>
-      </span>
+      ) : (
+        <>
+          {/* Capped so a very long reported name truncates instead of squeezing the track away. */}
+          <span aria-hidden className="relative grid max-w-24 shrink-0 text-xs font-medium">
+            {labelSizers.map((label, sizer) => (
+              <span key={sizer} className="invisible col-start-1 row-start-1 whitespace-nowrap">
+                {label}
+              </span>
+            ))}
+            <span
+              className={cn(
+                'col-start-1 row-start-1 truncate transition-opacity duration-180 ease-out motion-reduce:transition-none',
+                // Overlaid on the sizers so a longer unknown name truncates instead of moving the track.
+                labelSizers.length > 0 && 'absolute inset-0',
+                off ? 'text-muted-foreground' : 'text-foreground',
+                dimmed && !off && 'opacity-50'
+              )}
+              title={current?.label}
+            >
+              {levelText}
+            </span>
+          </span>
+        </>
+      )}
       <div
         ref={track}
         role="slider"
@@ -158,7 +174,7 @@ export function NativeChatEffortSlider({
         tabIndex={off ? undefined : 0}
         data-dragging={drag?.moved || undefined}
         // Growing by less than 1 takes that share of the free space.
-        style={{ flex: `${reach} 1 ${THUMB_PX}px` }}
+        style={heading ? undefined : { flex: `${reach} 1 ${THUMB_PX}px` }}
         className={cn(
           'group/effort relative h-7 min-w-0 touch-none select-none outline-none',
           off ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',

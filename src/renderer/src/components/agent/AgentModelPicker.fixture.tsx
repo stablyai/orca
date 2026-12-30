@@ -188,6 +188,7 @@ function Picker({
       label: name,
       icon: <Bot className="size-4" />,
       searchDetail: 'Bot',
+      bot: { runsOn: index % 2 ? 'GPT-6.1-Sol' : 'Opus 5.6' },
       leading: index < 2,
       searchOnly: index >= 2 && pick.bot !== name,
       checked: pick.bot === name,

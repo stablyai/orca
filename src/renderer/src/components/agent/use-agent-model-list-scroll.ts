@@ -1,0 +1,77 @@
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+
+/** Opens the list on the picked row, and lights whatever a scroll brings under a resting pointer. */
+export function useAgentModelListScroll(
+  list: RefObject<HTMLDivElement | null>,
+  searching: boolean,
+  /** Changes with whatever can move the picked row. */
+  contentKey: string,
+  onRowUnderPointer: () => void
+) {
+  const browsed = useRef(false)
+  const pointer = useRef<{ x: number; y: number } | null>(null)
+
+  // Opens on the picked row and follows it only until the user looks around.
+  useLayoutEffect(() => {
+    const scroller = list.current
+    if (!scroller || browsed.current) {
+      return
+    }
+    const row = searching
+      ? null
+      : scroller.querySelector<HTMLElement>('[cmdk-item][data-current="true"]')
+    if (!row) {
+      scroller.scrollTo({ top: 0 })
+      return
+    }
+    const box = scroller.getBoundingClientRect()
+    const at = row.getBoundingClientRect()
+    if (at.top < box.top || at.bottom > box.bottom) {
+      scroller.scrollBy({ top: at.top - box.top - (box.height - at.height) / 2 })
+    }
+  }, [list, searching, contentKey])
+
+  useEffect(() => {
+    const scroller = list.current
+    if (!scroller) {
+      return
+    }
+    const onScroll = (): void => {
+      if (!pointer.current) {
+        return
+      }
+      const { x: clientX, y: clientY } = pointer.current
+      const row = document.elementFromPoint(clientX, clientY)?.closest('[cmdk-item]')
+      if (row && scroller.contains(row) && row.getAttribute('data-selected') !== 'true') {
+        onRowUnderPointer()
+        row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX, clientY }))
+      }
+    }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', onScroll)
+  }, [list, onRowUnderPointer])
+
+  return {
+    browse: (): void => {
+      browsed.current = true
+    },
+    /** Before a group folds, whose rows are about to go from above the ones in view. */
+    backToHeading: (key: string): void => {
+      browsed.current = true
+      const scroller = list.current
+      const group = scroller?.querySelector(`[data-jump="${CSS.escape(key)}"]`)
+      if (scroller && group) {
+        const above = group.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+        scroller.scrollBy({ top: Math.min(0, above) })
+      }
+    },
+    /** A new search starts from the top again. */
+    restart: (): void => {
+      browsed.current = false
+    },
+    /** Where the pointer rests; `null` once it left or keys took over. */
+    rest: (at: { clientX: number; clientY: number } | null): void => {
+      pointer.current = at && { x: at.clientX, y: at.clientY }
+    }
+  }
+}
