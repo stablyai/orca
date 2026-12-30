@@ -54,3 +54,17 @@ export function browserSitePermissionsFor(
   const sitePermission = SITE_PERMISSION_BY_ELECTRON_PERMISSION[permission]
   return sitePermission ? [sitePermission] : null
 }
+
+/** Remote-driven or clipboard-disabled sessions deny reads unless the site is explicitly allowed. */
+export function deniesRemoteDrivenClipboardRead(
+  permission: string,
+  options: { clipboardRead?: boolean },
+  remoteDriven: boolean,
+  siteAllowsClipboardRead: boolean
+): boolean {
+  return (
+    permission === 'clipboard-read' &&
+    !siteAllowsClipboardRead &&
+    (options.clipboardRead === false || remoteDriven)
+  )
+}

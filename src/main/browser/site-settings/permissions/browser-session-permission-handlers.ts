@@ -8,6 +8,7 @@ import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { hasSystemMediaAccess, requestSystemMediaAccess } from './browser-media-access'
 import {
+  deniesRemoteDrivenClipboardRead,
   isAutoGrantedBrowserSessionPermission,
   browserSitePermissionsFor
 } from './browser-session-permission-policy'
@@ -26,18 +27,6 @@ import {
   allowsBrowserWebAuthnPermission,
   installBrowserWebAuthnAccessHandlers
 } from '../../webauthn/browser-webauthn-access'
-
-// Pages another machine drives must not read the desktop clipboard.
-function deniesRemoteDrivenClipboardRead(
-  permission: string,
-  webContentsId: number | undefined,
-  options: BrowserSessionPermissionOptions
-): boolean {
-  return (
-    permission === 'clipboard-read' &&
-    (options.clipboardRead === false || isRemoteCliDrivenGuest(webContentsId))
-  )
-}
 
 type RestrictedFileSystemAccessListener = (
   event: Electron.Event,
@@ -108,6 +97,12 @@ export function installBrowserSessionPermissionHandlers(
       ? sessionBrowserSitePermissions(partition)
       : savedBrowserSitePermissions(profile.id)
   registerBrowserSessionSitePermissions(sess, siteMemory)
+  const siteAllowsClipboardRead = (pageUrl: string | null, frameOrigin: string | null): boolean =>
+    isBrowserSitePermissionAllowed({
+      source: { pageUrl, frameOrigin },
+      memory: siteMemory,
+      permissions: ['clipboard']
+    })
   registerBrowserSessionNotificationGrant(sess, (pageUrl) =>
     isBrowserSitePermissionAllowed({
       source: { pageUrl, frameOrigin: pageUrl },
@@ -136,7 +131,14 @@ export function installBrowserSessionPermissionHandlers(
         permission,
         rawUrl
       })
-    if (deniesRemoteDrivenClipboardRead(permission, webContents.id, options)) {
+    if (
+      deniesRemoteDrivenClipboardRead(
+        permission,
+        options,
+        isRemoteCliDrivenGuest(webContents.id),
+        siteAllowsClipboardRead(rawUrl, rawUrl)
+      )
+    ) {
       notifyDenied()
       callback(false)
       return
@@ -184,7 +186,20 @@ export function installBrowserSessionPermissionHandlers(
     )
   })
   sess.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-    if (deniesRemoteDrivenClipboardRead(permission, webContents?.id, options)) {
+    const source = {
+      // Service-worker checks have no WebContents; use their requesting origin.
+      pageUrl: webContents?.getURL() ?? requestingOrigin,
+      // Checks supply the frame's inherited origin.
+      frameOrigin: requestingOrigin
+    }
+    if (
+      deniesRemoteDrivenClipboardRead(
+        permission,
+        options,
+        isRemoteCliDrivenGuest(webContents?.id),
+        siteAllowsClipboardRead(source.pageUrl, source.frameOrigin)
+      )
+    ) {
       return false
     }
     if (allowsBrowserWebAuthnPermission(permission, details)) {
@@ -195,12 +210,6 @@ export function installBrowserSessionPermissionHandlers(
       details?.mediaType ? [details.mediaType] : undefined
     )
     if (sitePermissions) {
-      const source = {
-        // Service-worker checks have no WebContents; use their requesting origin.
-        pageUrl: webContents?.getURL() ?? requestingOrigin,
-        // Checks supply the frame's inherited origin.
-        frameOrigin: requestingOrigin
-      }
       if (sitePermissions.includes('local-network')) {
         return answerBrowserLocalNetworkCheck({
           requester: webContents,
