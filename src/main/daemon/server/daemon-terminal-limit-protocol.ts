@@ -1,5 +1,6 @@
 import {
   isConfiguredTerminalLimit,
+  type HostTerminalOccupancy,
   type TerminalLimitStatus
 } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import type { HostTerminalPolicy } from '../admission/host-terminal-policy'
@@ -9,7 +10,8 @@ export function answerTerminalLimitRequest(
   request: { type: string; payload?: unknown },
   policy: HostTerminalPolicy,
   nonce: string,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  readUsage: () => HostTerminalOccupancy
 ): Promise<TerminalLimitStatus> | undefined {
   if (request.type !== 'terminalLimitStatus' && request.type !== 'setTerminalLimit') {
     return undefined
@@ -33,7 +35,11 @@ export function answerTerminalLimitRequest(
       }
       return policy.save(update.maxTerminals, isCurrent, nonce, deadline)
     }
-    return policy.status(nonce, isCurrent, deadline)
+    const status = await policy.status(nonce, isCurrent, deadline)
+    if (!isCurrent()) {
+      throw new Error('Terminal host changed. Refresh the setting and try again.')
+    }
+    return { ...status, usage: readUsage() }
   }
   return work()
 }
