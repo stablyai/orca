@@ -24671,6 +24671,7 @@
       },
       "notices": {
         "contextCleared": "Контекст очищен",
+        "hook": "Хук: {{reason}}",
         "compaction": "Контекст сокращён",
         "details": "Подробности",
         "plan": "План",
@@ -28725,6 +28726,10 @@
         "close": "Закрыть",
         "closeAgent": "Закрыть агента"
       }
+    },
+    "paneHeader": {
+      "split": "Разделить",
+      "buttons": "Кнопки заголовка"
     }
   },
   "dashboardPopout": {

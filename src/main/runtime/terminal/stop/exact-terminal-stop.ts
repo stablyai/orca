@@ -6,10 +6,10 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { TerminalIntentionalStops } from './terminal-intentional-stops'
 import type { ReadyGraphWorkspaces } from './worktree-terminal-stop'
-import { setsEqual } from '../identity/runtime-worktree-binding-index'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { setTimeout as delay } from 'node:timers/promises'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../lifecycle/pty-controller-inventory-budget'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 // Overlapping inventories can invalidate post-stop checks; retry within a fresh list budget before calling confirmed exits unverifiable.
 const POST_STOP_LIVENESS_RETRY_MS = PTY_CONTROLLER_LIST_TIMEOUT_MS
