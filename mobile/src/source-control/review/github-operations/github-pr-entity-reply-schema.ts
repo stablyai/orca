@@ -169,6 +169,7 @@ const checkSummarySchema = z
     pending: prCount('pending'),
     neutral: prCount('neutral'),
     cancelled: salvagedOptional('cancelled', z.number().int().nonnegative()),
+    actionRequired: salvagedOptional('actionRequired', z.number().int().nonnegative()),
     scope: z.literal('pipeline').optional()
   })
   .transform((summary): ProviderCheckSummary => ({
@@ -183,6 +184,9 @@ const checkSummarySchema = z
       (count) => count !== undefined
     )
       ? { cancelled: summary.cancelled }
+      : {}),
+    ...(summary.actionRequired !== undefined && summary.actionRequired <= (summary.pending ?? 0)
+      ? { actionRequired: summary.actionRequired }
       : {}),
     ...(summary.scope ? { scope: summary.scope } : {})
   }))

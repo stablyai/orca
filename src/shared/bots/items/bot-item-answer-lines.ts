@@ -1,5 +1,6 @@
 // The owner's answers to an ask of several questions, as one comment: one line per question, each
-// written as a quick reply of several questions writes it ("Question → answer"). Older clients post
+// written as a quick reply of several questions writes it ("Question → answer"), and an answer's further
+// lines indented under it (`botItemReplyLines` keeps them together). Older clients post
 // each line as its own comment; both read the same way.
 // Hosts keep the waiting ask that pairing works out from what this file reads, writes or limits: any change
 // to it bumps WAITING_ASK_RULES (src/main/bots/items/bot-item-waiting-ask-keep.ts).
@@ -8,11 +9,16 @@ import {
   botItemLineHeads,
   botItemQuestionLine,
   botItemQuickReplyText,
+  botItemReplyLines,
+  botItemReplyLineText,
   type BotItemDecision,
   type BotItemQuestionShape
 } from './bot-item-ask'
 import { botItemCommentImages } from './bot-items'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+
+/** An answer under its question: `botItemReplyLines` reads the indented lines as one with the first. */
+const indentAnswer = (words: string): string => words.replace(/\n(?!\n)/g, '\n  ')
 
 type NamedAnswerLine = { lineIndex: number; head: string; words: string }
 
@@ -22,8 +28,8 @@ export function botItemNamedAnswerLines(
   text: string
 ): (NamedAnswerLine | null)[] {
   const named: (NamedAnswerLine | null)[] = shape.decisions.map(() => null)
-  text.split('\n').forEach((rawLine, lineIndex) => {
-    const line = rawLine.trim()
+  botItemReplyLines(text).forEach((rawLine, lineIndex) => {
+    const line = botItemReplyLineText(rawLine)
     const heads = botItemLineHeads(shape, line)
     let best = -1
     heads.forEach((head, index) => {
@@ -61,7 +67,7 @@ function answerLines(
   return shape.decisions
     .flatMap((decision, index) => {
       const head = `${botItemQuestionLine(decision.question)} →`
-      const words = normalizeAnswerLine(answers[index] ?? '')
+      const words = indentAnswer((answers[index] ?? '').trim())
       if (!words) {
         return keepsPlace(index) ? [head] : []
       }
@@ -109,7 +115,9 @@ export function botItemAnswer(
   const text = typeof reply.text === 'string' ? reply.text.trim() : ''
   const recorded = Array.isArray(reply.decisions)
   const line = recorded ? null : botItemNamedAnswerLines(shape, text)[index]
-  const ownReply = line ? { ...reply, text: `${line.head} ${line.words}`.trim() } : reply
+  const ownReply = line
+    ? { ...reply, text: `${line.head} ${indentAnswer(line.words)}`.trim() }
+    : reply
   const picks = botItemPickedReplies(shape, ownReply)[index] ?? []
   if (picks.length > 0) {
     return { words: picks.map((pick) => pick.label).join(', '), picked: true }
@@ -131,8 +139,8 @@ export function botItemAnswer(
   }
 }
 
-/** Whether a line's words pick the decision's quick replies once their labels collapse spaces, as a
- *  sent answer line writes them. */
+/** Whether a line's words pick the decision's quick replies once their labels collapse spaces, as
+ *  older builds sent them. */
 function picksNormalizedReplies(decision: BotItemDecision | undefined, words: string): boolean {
   if (!decision?.replies.some(({ label }) => normalizeAnswerLine(label) !== label)) {
     return false
@@ -207,8 +215,7 @@ export function botItemWordsBesideAnswers(
   if (taken.size === 0) {
     return null
   }
-  const rest = text
-    .split('\n')
+  const rest = botItemReplyLines(text)
     .filter((_, at) => !taken.has(at))
     .join('\n')
     .trim()

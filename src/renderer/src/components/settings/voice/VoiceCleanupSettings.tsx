@@ -18,6 +18,7 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -143,6 +144,7 @@ export function VoiceCleanupSettings({
     }
   }
   useSaveBeforeWindowClose(correctionDraft, saveCorrectionWord)
+  useSaveOnClose(() => void saveCorrectionWord())
 
   const missingCommand = showCustomCommand && !config.customAgentCommand.trim()
   const showError = attemptedEnable && !agentId

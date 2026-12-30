@@ -27,6 +27,12 @@ describe('internal addresses with paths or query params', () => {
     ['10.5:3000', 'http://10.0.0.5:3000/'],
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
+    // Why: an ideographic full stop from a CJK keyboard sent this to search instead of GitHub.
+    ['github。com', 'https://github.com/'],
+    ['github。com?q=1', 'https://github.com/?q=1'],
+    // Why: a space inside a query value sent the whole address to the search engine.
+    ['github.com/search?q=react hooks', 'https://github.com/search?q=react%20hooks'],
+    ['你好。thanks', 'https://www.google.com/search?q=%E4%BD%A0%E5%A5%BD%E3%80%82thanks'],
     ['report.pdf?token=x', 'https://report.pdf/?token=x'],
     ['wiki.acme', 'https://wiki.acme/'],
     ['localhost', 'http://localhost/'],

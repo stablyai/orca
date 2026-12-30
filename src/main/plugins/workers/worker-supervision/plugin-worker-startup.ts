@@ -22,6 +22,8 @@ export type PluginWorkerSpawnSpec = {
   allowProposed?: true
   /** Not reaped when idle: Orca waits on it (hooks), so a cold start must not be on that path. */
   keepWarm?: true
+  /** Keeps a chat app connected: always restarted, never beside its predecessor, closed gently. */
+  holdsConnection?: true
 }
 
 /** A requested worker and the checks every spawn of it, including crash restarts, must pass. */
@@ -29,6 +31,8 @@ export type PluginWorkerAdmission = {
   spec: PluginWorkerSpawnSpec
   assertApproved: () => void
   verifyBeforeSpawn?: () => Promise<void>
+  /** Runs before a connection holder counts as running; throws when Orca refuses it. */
+  checkReady?: (handle: PluginWorkerHandle) => void
 }
 
 export type PluginWorkerFactory = (options: {
@@ -38,6 +42,7 @@ export type PluginWorkerFactory = (options: {
   entryPath: string
   grantedCapabilities: readonly PluginCapabilityKind[]
   allowProposed?: boolean
+  holdsConnection?: boolean
   executeHostCall: PluginWorkerHostCallExecutor
   onPanelPost?: (post: PluginWorkerPanelPost) => void
   log: PluginWorkerLogSink
@@ -64,6 +69,8 @@ export async function startPluginWorkerAttempt(options: {
   log: PluginWorkerLogSink
   assertActive: () => void
   verifyBeforeSpawn?: () => Promise<void>
+  checkReady?: (handle: PluginWorkerHandle) => void
+  close: (handle: PluginWorkerHandle) => Promise<void>
   onExit: (worker: StartedPluginWorker, code: number | null) => void
 }): Promise<StartedPluginWorker> {
   const lease = await options.slots.acquire(options.signal)
@@ -83,12 +90,14 @@ export async function startPluginWorkerAttempt(options: {
       entryPath: options.entryPath,
       grantedCapabilities: options.spec.grantedCapabilities,
       allowProposed: options.spec.allowProposed === true,
+      holdsConnection: options.spec.holdsConnection === true,
       executeHostCall: options.executeHostCall,
       onPanelPost: options.onPanelPost,
       log: options.log,
       signal: options.signal
     })
     options.assertActive()
+    options.checkReady?.(handle)
     let startCompleted = false
     let earlyExit = false
     let earlyExitCode: number | null = null
@@ -114,7 +123,7 @@ export async function startPluginWorkerAttempt(options: {
     return worker
   } catch (error) {
     if (handle) {
-      await handle.dispose().catch(() => undefined)
+      await options.close(handle)
     }
     throw error
   } finally {

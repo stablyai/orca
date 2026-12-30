@@ -3,7 +3,7 @@ import type Database from '../sqlite/sync-database'
 import { extractString } from '#shared/text/trimmed-string'
 import { ensureNumber } from '../usage/source-input/usage-record-coercion'
 import { parseOpenCodeUsageRow } from './opencode-usage-row-parsing'
-import { columnExists, tableExists } from './schema-helpers'
+import { columnExists, tableExists } from '../sqlite/sqlite-schema-probes'
 
 export type OpenCodeUsageRow = {
   id: string

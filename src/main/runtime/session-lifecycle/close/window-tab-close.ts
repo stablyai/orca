@@ -6,13 +6,6 @@ import type { MobileSessionTabCloseOptions } from './mobile-session-tab-close-ou
 import type { SavedTerminalClose } from './saved-terminal-close'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
 
-type AnsweringNotifier = RuntimeNotifier & Required<Pick<RuntimeNotifier, 'closeTerminalTab'>>
-
-/** Whether the window says when it closed a tab; some notifiers only pass the close on. */
-export function answersTabCloses(notifier: RuntimeNotifier | null): notifier is AnsweringNotifier {
-  return Boolean(notifier?.closeTerminalTab)
-}
-
 /** One close handed to the window that shows the tab. */
 export type WindowTabClosing = {
   /** Settles after the renderer's pin guard, retirement and forced session flush. */
@@ -37,7 +30,7 @@ export class WindowTabClose {
   ) {}
 
   begin(
-    notifier: AnsweringNotifier,
+    notifier: Pick<RuntimeNotifier, 'closeTerminalTab'>,
     {
       worktreeId,
       tab: { parentTabId },
@@ -94,7 +87,7 @@ export class WindowTabClose {
 function relayOptions({
   localPtyTeardownOwnedExternally,
   force
-}: MobileSessionTabCloseOptions): [Parameters<AnsweringNotifier['closeTerminalTab']>[2]?] {
+}: MobileSessionTabCloseOptions): [Parameters<RuntimeNotifier['closeTerminalTab']>[2]?] {
   return localPtyTeardownOwnedExternally || force
     ? [
         {

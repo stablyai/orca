@@ -27,6 +27,8 @@ export type DiffSection = {
   saveConflict?: true
   /** Kept across a Git change for its unsaved edit; reload once that edit is gone. */
   baselineStale?: true
+  /** Taken over from a closed tab and not read since; a commit in between must not empty it. */
+  unreadSinceReopen?: true
   diffResult: GitDiffResult | null
   encodingKey?: string
   operation?: ReturnType<typeof acquireEditorFileOperation>
