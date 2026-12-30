@@ -75,7 +75,7 @@ export function registerMainProcessIpcHandlers(): void {
     }).finally(() => {
       // Only the pass after terminal reconnect leaves every restored worker terminal resolvable.
       if (options?.afterReconnect === true) {
-        state.core.runtime?.startupWorkerAuthority.finish()
+        state.core.runtime?.parts.orchestration.startupWorkerAuthority.finish()
         void state.core.runtime?.parts.recovery.reportWorkerStopsAcrossRestartOnce()
       }
     })
@@ -116,6 +116,10 @@ export function registerMainProcessIpcHandlers(): void {
     if (accessRequest) {
       return { kind: 'access-request', ...accessRequest }
     }
+    const accountLink = state.deepLinks.consumeAccountLink()
+    if (accountLink) {
+      return { kind: 'account-link', ...accountLink }
+    }
     const botShareId = state.deepLinks.consumeBotShare()
     if (botShareId) {
       return { kind: 'bot-share', shareId: botShareId }
@@ -140,8 +144,8 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingQuitAndStopAllSessions', (event) =>
     consumeQuitAndStopAllSessionsRequest(event.sender.id)
   )
-  ipcMain.handle('ui:quitAfterStoppingAllSessions', (event) =>
-    quitAfterRendererStoppedAllSessions(event.sender.id)
+  ipcMain.handle('ui:quitAfterStoppingAllSessions', (event, backendIncarnation?: string) =>
+    quitAfterRendererStoppedAllSessions(event.sender.id, backendIncarnation)
   )
   ipcMain.handle('ui:consumePendingPluginInstallLink', () => state.pluginInstallLinks.consume())
   // Pull delivers cold-start Open With and proves the listener is ready for later pushes.

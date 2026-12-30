@@ -1,10 +1,10 @@
 // Reopen on a workspace a server's frames draw: that server's main keeps the closed-tab stack and makes the tab.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   RuntimeReopenedClientBrowserTab,
   RuntimeSessionTabsReopenClosedResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { useAppStore } from '../../../store/index'
@@ -31,7 +31,8 @@ export type ServerClosedTabReopen = 'reopened' | 'none' | 'failed' | 'unsupporte
 
 export async function reopenServerClosedTab(
   environmentId: string,
-  worktreeId: string
+  worktreeId: string,
+  current: () => boolean
 ): Promise<ServerClosedTabReopen> {
   if (
     !serverLayoutApplyRoute(environmentId, worktreeId) ||
@@ -53,7 +54,7 @@ export async function reopenServerClosedTab(
       })
     )
   } catch (error) {
-    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_289)) {
       return 'unsupported'
     }
     console.warn('[closed-tab-reopen] server reopen failed:', error)
@@ -61,13 +62,16 @@ export async function reopenServerClosedTab(
   }
   const clientTab = clientBrowserTabOf(result)
   if (clientTab) {
-    reopenOwnBrowserTab(worktreeId, clientTab)
+    reopenOwnBrowserTab(worktreeId, clientTab, current())
     return 'reopened'
   }
   if (!isReopened(result)) {
     return 'none'
   }
   await waitForLayoutFrame(result.frameSeq, environmentId)
+  if (!current()) {
+    return 'reopened'
+  }
   // Focus is this window's own: show the tab the server's frame just drew.
   const tabId = serverLayoutApplyRoute(environmentId, worktreeId)?.desktopTabId(result.tabId)
   const state = useAppStore.getState()
@@ -120,14 +124,18 @@ function isReopened(result: unknown): result is Extract<
 }
 
 /** This desktop's own browser tab, which its webview runs: made again here, as it was made first. */
-function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrowserTab): void {
+function reopenOwnBrowserTab(
+  worktreeId: string,
+  tab: RuntimeReopenedClientBrowserTab,
+  activate: boolean
+): void {
   const state = useAppStore.getState()
-  if (state.reopenClosedBrowserTab(worktreeId, tab.browserTabId) || !tab.url) {
+  if (state.reopenClosedBrowserTab(worktreeId, tab.browserTabId, activate) || !tab.url) {
     return
   }
   // This window's own list lost it (a relaunch): open its page again with what main kept.
   const created = state.createBrowserTab(worktreeId, tab.url, {
-    activate: true,
+    activate,
     browserRuntimeEnvironmentId: null,
     sessionProfileId: tab.profileId ?? null,
     ...(tab.groupId ? { targetGroupId: tab.groupId } : {})

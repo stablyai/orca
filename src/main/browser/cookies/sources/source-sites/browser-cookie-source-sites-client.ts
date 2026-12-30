@@ -77,6 +77,16 @@ export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): P
   }
 }
 
+export async function countProfilePasswordsInWorker(
+  directory: string
+): Promise<number | undefined> {
+  const result = await queue.dispatch(
+    (id) => ({ id, kind: 'profile-count', directory }),
+    WORKER_TIMEOUT_MS
+  )
+  return result.kind === 'profile-count' ? result.count : undefined
+}
+
 const inFlight = new Map<string, Promise<BrowserCookieSourceSitesResult>>()
 
 /** A source profile's sites for the chosen-sites import, read by a worker thread. */
