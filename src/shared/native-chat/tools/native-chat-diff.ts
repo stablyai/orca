@@ -87,9 +87,10 @@ function scanDiffStructure(
       continue
     }
     // Content lines in a patch envelope always start with a space, + or -.
-    if (isPatchEnvelope && line.startsWith('*** ')) {
-      metaIndices.add(index)
-      inHunk = false
+    if (isPatchEnvelope) {
+      if (line.startsWith('*** ')) {
+        metaIndices.add(index)
+      }
       continue
     }
     if (line.startsWith('@@')) {
