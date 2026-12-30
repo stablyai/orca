@@ -43,6 +43,12 @@ export function connectorPromptText(
   return { masked, text, how }
 }
 
+/** Not an approval, nor what Orca itself asks: those are decided where one sees who decides. */
+export const takesTypedChoice = (
+  prompt: ConnectorPrompt
+): prompt is Extract<ConnectorPrompt, { kind: 'question' }> =>
+  prompt.kind === 'question' && prompt.raisedBy !== 'orca'
+
 type Slot<C> = {
   externalId: string
   promptId: string
@@ -60,7 +66,11 @@ export class ConnectorPromptCards<C> {
   private readonly latestTurnAt = new Map<string, number>()
   private readonly settled = new Set<string>()
 
-  constructor(private readonly cardKey: (card: C) => string) {}
+  constructor(
+    private readonly cardKey: (card: C) => string,
+    /** For an app without buttons: a question with choices is answered by typing one. */
+    private readonly typesChoices = false
+  ) {}
 
   isSettled(key: string): boolean {
     return this.settled.has(key)
@@ -116,7 +126,9 @@ export class ConnectorPromptCards<C> {
     const slot: Slot<C> = {
       externalId,
       promptId,
-      takesWords: event.prompt.kind === 'unsupported' && event.prompt.byReply === true,
+      takesWords:
+        (event.prompt.kind === 'unsupported' && event.prompt.byReply === true) ||
+        (this.typesChoices && takesTypedChoice(event.prompt)),
       survivesTurnEnd: isAsyncQuestionPrompt(event.prompt),
       card: null,
       retired: null
