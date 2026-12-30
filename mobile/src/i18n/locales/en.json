@@ -7734,6 +7734,7 @@
       "kindGithub": "GitHub thread",
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
+      "kindPlugin": "Chat app",
       "personHome": "{{name}}’s Home",
       "replyingState": "Replying",
       "showMoreWorkers_one": "Show {{count}} more worker",
@@ -8185,6 +8186,7 @@
       "reachTeams": "Post in Microsoft Teams as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reachLark": "Post in Feishu / Lark as {{name}}",
+      "reachChatApp": "Post in this chat app as {{name}}",
       "titleManyGroups": "Give {{count}} groups access to {{name}}?",
       "titleManyRoles": "Give {{count}} roles access to {{name}}?",
       "titleMixed": "Give access to {{name}}?",
@@ -9564,6 +9566,11 @@
         "search": "Search people in Telegram",
         "heading": "People in Telegram",
         "noMatch": "No person matching “{{query}}”"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "People can be added here once they have written to {{name}} in {{app}}."
       }
     },
     "lark": {

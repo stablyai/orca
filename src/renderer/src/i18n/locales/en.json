@@ -33009,6 +33009,7 @@
       "reachTeams": "Post in Microsoft Teams as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
       "reachLark": "Post in Feishu / Lark as {{name}}",
+      "reachChatApp": "Post in this chat app as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
@@ -34940,6 +34941,7 @@
       "kindGithub": "GitHub thread",
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
+      "kindPlugin": "Chat app",
       "waiting": "Waiting for you",
       "closedOn": "closed {{date}}",
       "sayHi": "Say hi to {{name}}",
@@ -35913,6 +35915,17 @@
         "notYet": "Reconnect Telegram to add people."
       },
       "setupTitle": "Set up Telegram"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "People can be added here once they have written to {{name}} in {{app}}."
+      },
+      "removeTitle": "Remove {{app}}?",
+      "removeNote": "Its login is deleted, and nobody can ask {{name}} there any more. The plugin stays installed.",
+      "removeConfirm": "Remove",
+      "removeFailed": "Could not remove {{app}}.",
+      "through": "Through the plugin {{plugin}}",
+      "removeAction": "Remove {{app}}…"
     },
     "lark": {
       "setup": {
