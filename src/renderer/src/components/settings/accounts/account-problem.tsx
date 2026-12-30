@@ -3,6 +3,7 @@ import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '../../ui/button'
 import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
+import { useTrackAccountAction } from './account-action-telemetry'
 import { AccountTextTooltip } from './account-cut-text'
 
 /** Why an account can't be used right now, one sentence per line, and the command that fixes it. */
@@ -48,6 +49,7 @@ export function SignInAgainButton({
   onSignIn: () => void
 }): React.JSX.Element {
   const label = useTranslate()('accounts.codex.signInAgain', 'Sign in again')
+  const trackAction = useTrackAccountAction()
   return (
     <AccountTextTooltip text={problem.lines[0]}>
       <Button
@@ -58,6 +60,7 @@ export function SignInAgainButton({
         disabled={disabled}
         onClick={(event) => {
           event.stopPropagation()
+          trackAction('sign_in_again')
           onSignIn()
         }}
       >
@@ -71,8 +74,9 @@ export function SignInAgainButton({
 /** The same button for a login Orca can't renew itself: it opens what to do. */
 export function SignInStepsButton({ identity, problem }: SignInAgain): React.JSX.Element {
   const label = useTranslate()('accounts.codex.signInAgain', 'Sign in again')
+  const trackAction = useTrackAccountAction()
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => open && trackAction('sign_in_again')}>
       <AccountTextTooltip text={problem.lines[0]}>
         <PopoverTrigger asChild>
           <Button
