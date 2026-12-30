@@ -2280,6 +2280,7 @@ async function cost() {
   for (const r of ['node', 'bun']) plan.push([r, 'leave', 1])
   const extra = process.env.HANG_EXTRA
   if (extra === 'named') plan.splice(0, 99, ['node', 'none', 1], ['bun', 'none', 1], ['bun', 'restart', 1], ['node', 'restart', 1], ['node', 'leave', 1], ['bun', 'leave', 1])
+  if (extra === 'who') plan.splice(0, 99, ['node', 'none', 1], ['bun', 'none', 1], ['bun', 'thaw', 1], ['node', 'thaw', 1])
   if (extra === 'reopen') plan.splice(0, 99, ...[1, 2, 3].flatMap((n) => (n % 2 ? ['node', 'bun'] : ['bun', 'node']).map((r) => [r, 'thaw', n])))
   // process.kill(pid, 0) refuses root's `login` and would call it gone.
   const here = (pid) => sh(`/bin/ps -o pid= -p ${exact(pid)}`) !== ''
@@ -2302,7 +2303,7 @@ async function cost() {
     await m.quit()
     await delay(25_000)
     const tree = below(d.pid), gone = {}
-    const names = Object.fromEntries(tree.map((x) => [x, sh(`/bin/ps -o user=,args= -p ${x}`).replace(/\s+/g, ' ').slice(0, 150)]))
+    const names = Object.fromEntries(tree.map((x) => [x, sh(`/bin/ps -ww -o ppid=,user=,args= -p ${x}`).replace(/\s+/g, ' ').replaceAll(UD, 'UD').replace(/UD\/daemon-host\/macos\/\S+?\/app.noindex\/Orca Agents.app\/Contents\//, '').slice(0, 330)]))
     say(`COST ${why}: processes ${JSON.stringify(names)}`)
     if (how !== 'none') process.kill(exact(d.pid), 'SIGSTOP')
     const t = Date.now(), s = (from = t) => Math.round((Date.now() - from) / 100) / 10

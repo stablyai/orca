@@ -166,6 +166,8 @@ COST    Added before any run, asked for by the coordinator. "frozen" FAILED on v
           Added before the next run: names of the processes; root's processes are looked up with ps (kill(pid, 0) may not see them); "none", the same without a stop, shows what ends
           anyway; "thaw" then quits and reopens. Judged: after reopening the same shell with all 3,100 rows on both. A process ending or staying on Bun only, that "none"
           doesn't show too, is a Bun-only fault unless its name shows it is part of the service's own start. More ending on Node only is reported. Both runs reported.
+          Run 52826289013, "reopen" job: after quitting and reopening, the same shell with all 3,100 rows, 6 of 6, both daemons, 11.5 to 15.2 s. The count still FAILED: 2 helper
+          processes ended on Node, 1 on Bun; the names were cut off before the part that tells them apart. One short run more ("who") notes whole command lines. Rule unchanged.
 
 KILLED  Added before any run. Is a Bun service that the app itself ends counted as a crash? Service: published v1.4.326 on Bun with one chat, no terminals.
           Its address files are then removed, so it can only be ended by force. NEW is published v1.4.327 (no fix) or a signed adhoc build of the PR (FIX=1).
