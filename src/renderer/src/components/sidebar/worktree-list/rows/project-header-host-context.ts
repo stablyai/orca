@@ -22,11 +22,43 @@ import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts
 import { getHostContextLabel } from '../../../../../../shared/worktree/row-display/host-context-labels'
 import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host/execution-host-registry-entry'
 import type { SshConnectionState } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { EphemeralVmLifecycleSlice } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 export type ProjectHeaderHostContext = {
   hostId: ExecutionHostId
   label: string
   detail: string
+  workspaceName?: string
+}
+
+function singleProjectWorkspaceId(
+  rows: readonly HostSectionRow[],
+  index: number,
+  hostId: ExecutionHostId
+): string | undefined {
+  const row = rows[index]
+  if (row.type !== 'header' || !row.repo || row.count !== 1) {
+    return undefined
+  }
+  if (row.worktreeIds || row.hostWorktreeIds) {
+    const ids = row.worktreeIds ?? row.hostWorktreeIds?.get(hostId)
+    return ids?.length === 1 ? ids[0] : undefined
+  }
+  // Expanded headers can leave membership on the item row, after any notices.
+  for (let i = index + 1; i < rows.length; i++) {
+    const item = rows[i]
+    if (item.type === 'header' || item.type === 'host-header') {
+      break
+    }
+    if (item.type === 'item') {
+      const { worktree } = item
+      return item.sectionKey === row.key && (!worktree.hostId || worktree.hostId === hostId)
+        ? worktree.id
+        : undefined
+    }
+  }
+  return undefined
 }
 
 export function getProjectHeaderHostContexts(args: {
@@ -37,6 +69,7 @@ export function getProjectHeaderHostContexts(args: {
   sshConnectionStates?: ReadonlyMap<string, Pick<SshConnectionState, 'managedServer'>>
   repoMap: Map<string, Repo>
   projectGrouping?: ProjectGroupingModel
+  ephemeralVmWorkspaceNames?: EphemeralVmLifecycleSlice['ephemeralVmWorkspaceNames']
 }): ReadonlyMap<string, ProjectHeaderHostContext> {
   const hostRegistry = new Map(args.hosts.map((host) => [host.id, host]))
   annotateManagedOrcadExecutionHosts({
@@ -71,7 +104,7 @@ export function getProjectHeaderHostContexts(args: {
   const candidates = new Map<string, ProjectHeaderHostContext>()
   const sectionLabels = new Map<string, string>()
   const hostsByLabel = new Map<string, Set<ExecutionHostId>>()
-  for (const row of args.rows) {
+  for (const [index, row] of args.rows.entries()) {
     if (row.type === 'host-header') {
       break
     }
@@ -127,14 +160,24 @@ export function getProjectHeaderHostContexts(args: {
     const hostId = canonicalHostId(ownerHostId)
     labelHosts.add(hostId)
     const host = hostOf(hostId)
+    const workspaceId = args.ephemeralVmWorkspaceNames?.size
+      ? singleProjectWorkspaceId(args.rows, index, ownerHostId)
+      : undefined
+    const workspaceName = workspaceId
+      ? args.ephemeralVmWorkspaceNames?.get(composeWorktreeHostIdentity(ownerHostId, workspaceId))
+      : undefined
     candidates.set(row.key, {
       hostId,
+      ...(workspaceName ? { workspaceName } : {}),
       label: host?.label ?? getHostContextLabel(hostId),
       detail: host?.detail ?? getHostContextLabel(hostId)
     })
   }
-  // Only colliding names across machines need a host label.
+  // Recipe workspaces keep their machine label alongside the workspace title.
   return new Map(
-    [...candidates].filter(([key]) => (hostsByLabel.get(sectionLabels.get(key)!)?.size ?? 0) > 1)
+    [...candidates].filter(
+      ([key, context]) =>
+        context.workspaceName || (hostsByLabel.get(sectionLabels.get(key)!)?.size ?? 0) > 1
+    )
   )
 }

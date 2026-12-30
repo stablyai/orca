@@ -91,6 +91,7 @@ export function renderWorktreeSectionHeaderRow(
   )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
+  const title = hostContext?.workspaceName ?? label
   // The glyph and its tint come from the same checkout.
   const iconRepo = row.iconRepo ?? row.repo
   const repoHeaderColor = resolveProjectGroupHeaderColor({
@@ -144,21 +145,22 @@ export function renderWorktreeSectionHeaderRow(
         (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
       )}
     >
-      <ProjectHeaderHostTooltip label={label} context={hostContext}>
-        <RepoHeaderMenuScope
-          repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
-          iconRepo={row.iconRepo}
-          hostRepos={row.hostRepos}
-          label={label}
-          projectGroups={ctx.projectGroups}
-          actions={ctx.projectActions}
-        >
+      <RepoHeaderMenuScope
+        repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
+        iconRepo={row.iconRepo}
+        hostRepos={row.hostRepos}
+        label={label}
+        projectGroups={ctx.projectGroups}
+        actions={ctx.projectActions}
+      >
+        {/* The tooltip trigger needs the header element so it can attach focus and hover handlers. */}
+        <ProjectHeaderHostTooltip label={label} context={hostContext}>
           <div
             id={getWorktreeOptionId(row.key)}
             // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
             role={canToggle ? 'button' : hostContext ? 'group' : undefined}
             tabIndex={canToggle ? 0 : undefined}
-            aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
+            aria-label={hostContext ? `${title} — ${hostContext.label}` : undefined}
             aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
             {...drag.headerAttributes}
             data-workspace-status-drop-target={headerWorkspaceStatus ? '' : undefined}
@@ -246,7 +248,7 @@ export function renderWorktreeSectionHeaderRow(
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
-                    {label}
+                    {title}
                   </div>
                   {isPinnedHeader || ctx.foldBesideTitle ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
@@ -279,8 +281,8 @@ export function renderWorktreeSectionHeaderRow(
               </SectionHeaderActions>
             )}
           </div>
-        </RepoHeaderMenuScope>
-      </ProjectHeaderHostTooltip>
+        </ProjectHeaderHostTooltip>
+      </RepoHeaderMenuScope>
     </div>
   )
 }
