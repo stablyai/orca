@@ -46,6 +46,7 @@ export type WslMoveQuiesceDeps = {
     workspaceIds: readonly string[],
     pausedIds: readonly string[]
   ) => Promise<WslMoveSleepResult>
+  listPanes: () => readonly WslMoveRestoreHintPane[]
   /** Include degraded-mode PTYs absent from daemon censuses. */
   livePtyIds: (workspaceIds: readonly string[]) => readonly string[]
   /** The name the user knows a terminal by; null for one in no saved tab. */
@@ -117,6 +118,7 @@ async function chatsBlockingWslMovePause(
 
 export type WslMoveQuiesceRefusalReason =
   | 'terminals-blocked'
+  | 'terminals-changed'
   | 'quiesce-in-progress'
   | 'fence-failed'
   | 'renderer-unavailable'
@@ -219,6 +221,11 @@ async function quiesceUnderLock(
     const fencedGate = assessWslMoveTerminals(await deps.gateInputs())
     if (fencedGate.verdict === 'blocked') {
       return refuse({ reason: 'terminals-blocked', blockers: fencedGate.blockers })
+    }
+    // A tab opened or restarted since the first Sleep: the move holds no history for it.
+    const paused = new Set(scope.panes.map(({ sessionId }) => decodeSavedLocalPtyId(sessionId)))
+    if (deps.listPanes().some(({ sessionId }) => !paused.has(decodeSavedLocalPtyId(sessionId)))) {
+      return refuse({ reason: 'terminals-changed' })
     }
   } catch (error) {
     return refuse({ reason: 'quiesce-failed', detail: errorMessage(error) })
