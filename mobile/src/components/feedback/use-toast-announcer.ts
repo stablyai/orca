@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import type { ToastContent } from './toast-content'
 
@@ -14,4 +14,18 @@ export function useToastAnnouncer(): (toast: ToastContent) => void {
       void announceRef.current(action ? `${message}. ${action.label}` : message)
     }
   }, [])
+}
+
+/** Reads a toast out once, when it is first on screen; one its screen never draws stays unspoken. */
+export function useAnnounceShownToast(toast: ToastContent | null, shown: boolean): void {
+  const announce = useToastAnnouncer()
+  const announcedRef = useRef<ToastContent | null>(null)
+  useEffect(() => {
+    if (toast === null) {
+      announcedRef.current = null
+    } else if (shown && announcedRef.current !== toast) {
+      announcedRef.current = toast
+      announce(toast)
+    }
+  }, [announce, shown, toast])
 }
