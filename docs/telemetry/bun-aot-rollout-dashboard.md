@@ -16,11 +16,11 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 ## Tracked Events
 
-| Event                       | Key Properties                                                                                          | Emitted From                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                      | `src/main/telemetry/client.ts`                    |
-| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`, `daemon_app_version_match?`      | `src/main/bun-runtime/bun-aot-runtime-manager.ts` |
-| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?` | Desktop helper spawners / startup                 |
+| Event                       | Key Properties                                                                                                          | Emitted From                                      |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                                      | `src/main/telemetry/client.ts`                    |
+| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`, `daemon_app_version_match?`, `ended_by_restart?` | `src/main/bun-runtime/bun-aot-runtime-manager.ts` |
+| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?`                 | Desktop helper spawners / startup                 |
 
 ---
 
@@ -251,7 +251,7 @@ Never turn these two on (CI rejects it): every app that reads them has the slow 
 
 The `*-daemon-v2` and `*-daemon-v3` names are retired and must never be used: 1.4.323 reads v2 but has an older, slower daemon, and 1.4.324 reads v3 but starts a crashed daemon on Bun again, so the next crash loses terminals once more. CI rejects any entry with these names, even one at 0.
 
-From v4 on, one crash of a running Bun terminal daemon sends the next ones of that app version to Node, also when the app was closed at the time. `auto_disabled` rows then carry `error_code = 'jit_daemon_crashed'`, or `jit_daemon_hung` when Orca had to end a daemon that no longer answered. Quitting, updates, idle stops, restarts from the app, signing out and restarting the computer do not count.
+From v4 on, one crash of a running Bun terminal daemon sends the next ones of that app version to Node, also when the app was closed at the time. `auto_disabled` rows then carry `error_code = 'jit_daemon_crashed'`, or `jit_daemon_hung` when Orca had to end a daemon that no longer answered. On macOS a restart from the app counts as `jit_daemon_hung` too, but only if the daemon was silent at that moment; the row then has `ended_by_restart = true`. Quitting, updates, idle stops, restarts of a daemon that answers, signing out and restarting the computer do not count.
 
 A daemon can outlive an update. The version that started it is then the one that moves to Node, not the version that finds the crash. `daemon_app_version_match` on these two rows says which it was: `different` means the crashed daemon came from another version than the row's `app_version`, so leave those rows out when you judge that version. `unknown` means the daemon did not record its version; it counts against the current one. The event never says which other version it was.
 
