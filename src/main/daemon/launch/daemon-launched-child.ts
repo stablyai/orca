@@ -1,7 +1,6 @@
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { dirname } from 'node:path'
 import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-scope'
 import {
   daemonEndpointUnavailableReasonForExit,
@@ -234,9 +233,7 @@ async function launchDaemonChildAttempt(
         ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`, { cause: error })
         : error
       try {
-        if (await terminateLaunchedDaemonChild(child)) {
-          await removeBunDaemonRun(dirname(pidPath), launchNonce)
-        }
+        await terminateLaunchedDaemonChild(child)
       } catch (cleanupError) {
         reject(
           new DaemonStartupCleanupError(
