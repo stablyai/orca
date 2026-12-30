@@ -11,12 +11,24 @@ export function createListingNameMatcher(tokens: readonly string[] | undefined) 
     return undefined
   }
   const matcher = createFileNameFilterMatcher(tokens)
+  const matchKind = (
+    path: string,
+    chunkIsLowercase: boolean,
+    chunkIsComposed: boolean,
+    allowInitials = true
+  ) => {
+    const lowerPath = chunkIsLowercase ? path : lowerFileNameFilterText(path)
+    return matcher.matchKind(
+      lowerPath,
+      chunkIsComposed ? lowerPath : undefined,
+      allowInitials ? path : undefined
+    )
+  }
   return {
     usesUnicode: matcher.usesUnicode,
-    matches(path: string, chunkIsLowercase: boolean, chunkIsComposed: boolean): boolean {
-      const lowerPath = chunkIsLowercase ? path : lowerFileNameFilterText(path)
-      return matcher.matches(lowerPath, chunkIsComposed ? lowerPath : undefined)
-    }
+    matchKind,
+    matches: (path: string, chunkIsLowercase: boolean, chunkIsComposed: boolean) =>
+      matchKind(path, chunkIsLowercase, chunkIsComposed) !== false
   }
 }
 

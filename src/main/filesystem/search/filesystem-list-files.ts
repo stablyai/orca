@@ -44,6 +44,21 @@ import {
   resolveListingRelativePath
 } from './filesystem-listing-filenames'
 
+function prioritizeLiteralMatches(
+  files: ReadonlySet<string>,
+  initials: ReadonlySet<string>,
+  maxResults: number | undefined
+): string[] {
+  const result = Array.from(files)
+  for (const path of initials) {
+    if (maxResults !== undefined && result.length >= maxResults) {
+      break
+    }
+    result.push(path)
+  }
+  return result
+}
+
 export async function listQuickOpenFiles(
   rootPath: string,
   store: Store,
@@ -76,6 +91,9 @@ export async function listQuickOpenFiles(
   const inventoryBudget =
     maxResults === undefined && maxSerializedBytes === undefined ? new FileInventoryBudget() : null
   const files = new Set<string>()
+  // Initials may fill spare slots, but must never stop rg before a later literal hit.
+  const initials = new Set<string>()
+  let initialsBytes = 0
   let serializedBytes = 2
   const children: FilesystemListingProcess[] = []
   // WSL rg may emit absolute Linux paths; distro identity comes from UNC paths or project runtime.
@@ -110,13 +128,31 @@ export async function listQuickOpenFiles(
           return false
         }
         parseablePathCount++
-        if (
-          !includePath(relPath) ||
-          nameMatcher?.matches(relPath, chunkIsLowercase, chunkIsComposed) === false
-        ) {
+        if (!includePath(relPath) || files.has(relPath)) {
           return false
         }
-        if (files.has(relPath)) {
+        const kind = nameMatcher?.matchKind(
+          relPath,
+          chunkIsLowercase,
+          chunkIsComposed,
+          maxResults === undefined || files.size + initials.size < maxResults
+        )
+        if (kind === false) {
+          return false
+        }
+        if (kind === 'initials' && !inventoryBudget) {
+          if (initials.has(relPath)) {
+            return false
+          }
+          if (maxSerializedBytes !== undefined) {
+            const bytes =
+              serializedQuickOpenPathBytes(relPath) + (files.size + initials.size ? 1 : 0)
+            if (serializedBytes + initialsBytes + bytes > maxSerializedBytes) {
+              return false
+            }
+            initialsBytes += bytes
+          }
+          initials.add(relPath)
           return false
         }
         if (maxResults !== undefined && files.size >= maxResults) {
@@ -290,7 +326,7 @@ export async function listQuickOpenFiles(
     finishFilesystemListingProcesses(children)
     throw err instanceof RipgrepUnavailableError ? bundledRipgrepUnavailableError() : err
   }
-  const result = Array.from(files).slice(0, maxResults)
+  const result = prioritizeLiteralMatches(files, initials, maxResults)
   return maxSerializedBytes === undefined
     ? result
     : limitQuickOpenFilesBySerializedBytes(result, maxSerializedBytes)
