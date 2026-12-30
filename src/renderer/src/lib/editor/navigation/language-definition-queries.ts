@@ -23,6 +23,16 @@ const DESTRUCTURED_NAMES = [OBJECT_PATTERN_NAMES, ARRAY_PATTERN_NAMES]
   ])
   .join('\n  ')
 
+const OBJECT_TYPE_MEMBERS = `(object_type [
+  (method_signature name: (property_identifier) @outline_name)
+  (property_signature name: (property_identifier) @outline_name)
+])`
+
+// `A & B & { c: 1 }` nests to the left, one level per `&`, so members are found up to four levels deep.
+const ALIASED_OBJECT_TYPES = [0, 1, 2, 3, 4]
+  .map((depth) => '(intersection_type '.repeat(depth) + OBJECT_TYPE_MEMBERS + ')'.repeat(depth))
+  .join('\n  ')
+
 export const TS_COMMON_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (generator_function_declaration name: (identifier) @name)
@@ -37,8 +47,9 @@ export const TS_COMMON_DEFINITIONS = `
   (method_definition name: (property_identifier) @name)
   (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
+  (class_body (method_signature name: [(property_identifier) (private_property_identifier)] @name))
   (interface_declaration body: (interface_body [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
-  (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
+  (type_alias_declaration value: [${ALIASED_OBJECT_TYPES}])
   (public_field_definition name: (property_identifier) @name)
   (public_field_definition name: (private_property_identifier) @name)
   (required_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
@@ -159,6 +170,10 @@ export const JAVA_DEFINITIONS = `
   (method_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
   (compact_constructor_declaration name: (identifier) @outline_name)
+  (record_declaration parameters: (formal_parameters [
+    (formal_parameter name: (identifier) @outline_name)
+    (spread_parameter (variable_declarator name: (identifier) @outline_name))
+  ]))
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
   (enum_constant name: (identifier) @outline_name)
@@ -237,6 +252,7 @@ export const CSHARP_DEFINITIONS = `
   (interface_declaration name: (identifier) @name)
   (enum_declaration name: (identifier) @name)
   (record_declaration name: (identifier) @name)
+  (record_declaration (parameter_list [(parameter name: (identifier) @outline_name) name: (identifier) @outline_name]))
   (delegate_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
   (local_function_statement name: (identifier) @outline_name)

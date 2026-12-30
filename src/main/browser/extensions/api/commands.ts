@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { rendererKeybindings } from '../../../window/renderer-focus-mirror'
 import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
 import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { isFloatingWorkspaceKeybindingActionId } from '#shared/settings/floating-workspace-cohort'
@@ -13,8 +14,12 @@ import {
   readBrowserExtensionCommands,
   shortcutMatchesInput
 } from '../actions/browser-extension-commands'
+import {
+  MAX_LOCALIZED_BATCH_CHARS,
+  MAX_LOCALIZED_CHARS
+} from '../installation/browser-extension-manifest'
+import { localizeCommandDescriptions } from '../installation/browser-extension-manifest-client'
 import { grantBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
-import { localizeManifestString } from '../installation/browser-extension-manifest'
 import {
   defineBrowserExtensionMethod,
   registerBrowserExtensionNamespace
@@ -26,8 +31,13 @@ import {
 import { runBrowserExtensionToolbarAction } from '../actions/browser-extension-toolbar'
 import { noteBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 
-function isOrcaShortcut(input: Electron.Input): boolean {
-  const overrides = browserManager.getKeybindingOverrides()
+function isOrcaShortcut(contents: Electron.WebContents, input: Electron.Input): boolean {
+  const page = browserManager.getRendererContextForGuest(contents.id)
+  const overrides = rendererKeybindings(
+    page?.renderer,
+    browserManager.getKeybindingOverrides(),
+    page && browserManager.getWorktreeIdForTab(page.browserPageId)
+  )
   const floatingActive = browserManager.getFloatingWorkspaceShortcutsActive()
   return KEYBINDING_DEFINITIONS.some(
     (definition) =>
@@ -64,7 +74,7 @@ export function observeBrowserExtensionCommands(contents: Electron.WebContents):
     const session = contents.session
     const browserProfileId = getBrowserExtensionProfileIdForSession(session)
     const match = browserProfileId ? findCommand(session, input) : null
-    if (!browserProfileId || !match || isOrcaShortcut(input)) {
+    if (!browserProfileId || !match || isOrcaShortcut(contents, input)) {
       return
     }
     event.preventDefault()
@@ -93,19 +103,37 @@ export function observeBrowserExtensionCommands(contents: Electron.WebContents):
 export function registerCommandsNamespace(): void {
   registerBrowserExtensionNamespace('commands', {
     methods: {
-      getAll: defineBrowserExtensionMethod(z.tuple([]), async (caller) => {
-        const manifest = caller.extension.manifest
-        return Promise.all(
-          readBrowserExtensionCommands(manifest, process.platform).map(async (command) => ({
-            name: command.name,
-            description: await localizeManifestString(
-              caller.extension.path,
-              manifest ?? {},
-              command.description
-            ),
-            shortcut: command.shortcut
-          }))
+      getAll: defineBrowserExtensionMethod(z.tuple([]), async ({ extension }) => {
+        const commands = readBrowserExtensionCommands(extension.manifest, process.platform).map(
+          ({ name, description, shortcut }) => ({ name, description, shortcut })
         )
+        // Chromium skips dotted command names. Expanding other descriptions twice corrupts literal tokens.
+        const locale = extension.manifest?.default_locale
+        if (typeof locale === 'string') {
+          let remaining = MAX_LOCALIZED_BATCH_CHARS
+          const raw = commands.filter(({ name, description }) => {
+            if (
+              description.length > Math.min(remaining, MAX_LOCALIZED_CHARS) ||
+              !name.includes('.') ||
+              !description.includes('__MSG_')
+            ) {
+              return false
+            }
+            remaining -= description.length
+            return true
+          })
+          if (raw.length) {
+            const labels = await localizeCommandDescriptions(
+              extension.path,
+              locale,
+              raw.map((command) => command.description)
+            )
+            raw.forEach((command, index) => {
+              command.description = labels[index]
+            })
+          }
+        }
+        return commands
       })
     },
     events: ['onCommand']

@@ -20,7 +20,7 @@ import { defineMethod } from '../core'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
-  const service = runtime.getWebhooks()
+  const service = runtime.parts.commands.automations.getWebhooks()
   if (!service) {
     throw new Error('webhooks_unavailable')
   }
@@ -85,7 +85,10 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookSample,
-    handler: async ({ hookId, operationId }, { runtime }) =>
+    handler: async (
+      { hookId, operationId },
+      { runtime }
+    ): Promise<RpcResultByMethod['webhooks.sample']> =>
       webhooks(runtime).sample(hookId, operationId)
   }),
   defineMethod({
@@ -95,9 +98,12 @@ export const WEBHOOK_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookPause,
     // One hook per automation, so pausing either is the same. pending: the cloud hasn't confirmed yet.
-    handler: async ({ hookId, paused }, { runtime }) => {
+    handler: async (
+      { hookId, paused },
+      { runtime }
+    ): Promise<RpcResultByMethod['webhooks.pause']> => {
       const automation = webhooks(runtime).automationOf(hookId)
-      await runtime.updateAutomation(automation.id, { enabled: !paused })
+      await runtime.parts.commands.automations.update(automation.id, { enabled: !paused })
       return { paused, pending: await webhooks(runtime).lifecyclePending(hookId) }
     }
   }),
@@ -107,10 +113,10 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookDelete,
-    handler: async ({ hookId }, { runtime }) => {
+    handler: async ({ hookId }, { runtime }): Promise<RpcResultByMethod['webhooks.delete']> => {
       // The cloud deletes the hook once nothing here lists its rule.
       await dropWebhookRule<Promise<unknown>>(webhooks(runtime).automationOf(hookId), {
-        setTriggers: (id, on) => runtime.updateAutomation(id, { on }),
+        setTriggers: (id, on) => runtime.parts.commands.automations.update(id, { on }),
         remove: (id) => deleteAutomationRecordingCancelledWait(runtime, id, undefined)
       })
       return { removed: true, pending: await webhooks(runtime).lifecyclePending(hookId) }
@@ -122,7 +128,8 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookReveal,
-    handler: async ({ hookId }, { runtime }) => webhooks(runtime).reveal(hookId)
+    handler: async ({ hookId }, { runtime }): Promise<RpcResultByMethod['webhooks.reveal']> =>
+      webhooks(runtime).reveal(hookId)
   }),
   defineMethod({
     name: 'webhooks.rotate',
@@ -130,7 +137,10 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookRotate,
-    handler: async ({ hookId, ...body }, { runtime }) => webhooks(runtime).rotate(hookId, body)
+    handler: async (
+      { hookId, ...body },
+      { runtime }
+    ): Promise<RpcResultByMethod['webhooks.rotate']> => webhooks(runtime).rotate(hookId, body)
   }),
   defineMethod({
     name: 'webhooks.secret',
@@ -138,6 +148,7 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookSecret,
-    handler: async (params, { runtime }) => webhooks(runtime).setSecret(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['webhooks.secret']> =>
+      webhooks(runtime).setSecret(params)
   })
 ]

@@ -159,11 +159,16 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
     return rej('scan broke')()
   }
   const rt = O(
-    { onClientEvent: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn)) },
+    {},
     {
       parts: {
         commands: { hostPRCache: null },
-        events: { notifyWorkspaceCleanupRunFinished: () => {} },
+        events: {
+          clientEvents: {
+            on: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn))
+          },
+          notifyWorkspaceCleanupRunFinished: () => {}
+        },
         overview: { getWorktreePs: onScan }
       }
     }
@@ -219,7 +224,8 @@ describe('bot outcome telemetry invariants', () => {
     ]
     eq(got, [1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0])
     const store = await startTelemetry(true)
-    registerTelemetryHandlers(store)
+    const { ipcMain } = await import('electron')
+    registerTelemetryHandlers(store, { registrar: ipcMain })
     const ipc = ipcHandlers.get('telemetry:track')!
     const ansOk = { operation: 'answer', result: 'answered' }
     const iR = [

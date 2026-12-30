@@ -1,0 +1,92 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { showOpenFailureToast } from '../open/worktree-open-failure-toast'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { deleteThreadWorkspaces, type ThreadDeleteModalData } from './thread-workspace-delete'
+
+async function showFiles(path: string): Promise<void> {
+  const result = await window.api.shell
+    .openInFileManager(path, LOCAL_EXECUTION_HOST_ID)
+    .catch(() => ({ ok: false, reason: 'launch-failed' }) as const)
+  if (!result.ok) {
+    showOpenFailureToast(result, false)
+  }
+}
+
+export default function DeleteThreadDialog(): React.JSX.Element {
+  const t = useTranslate()
+  const modalData = useAppStoreKey('modalData')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: requestThreadDelete is the only opener of 'delete-thread'.
+  const { targets, name, keptFolders, keepsFilesOn } = modalData as ThreadDeleteModalData
+  const count = targets.length
+  const hosts = keepsFilesOn
+    .map((hostId) => selectExecutionHostDisplayLabel(useAppStore.getState(), hostId))
+    .join(', ')
+  const description = [
+    t(
+      'threads.deleteWorkspace',
+      'This closes all tabs, stops running tasks and discards unsent messages. Saved sessions are kept.'
+    ),
+    keptFolders.length > 0 && t('threads.filesKept', 'Files made here are kept.'),
+    hosts && t('threads.filesStayOnHost', 'Files on {{hosts}} are kept.', { hosts })
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const confirm = (): void => {
+    appStoreActions.closeModal()
+    void deleteThreadWorkspaces(targets)
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && appStoreActions.closeModal()}>
+      <DialogContent size="confirm" scrollable>
+        <DialogHeader>
+          <DialogTitle className="break-words">
+            {count > 1
+              ? t('threads.deleteCountTitle', 'Delete {{count}} threads?', { count })
+              : t('threads.deleteTitle', 'Delete thread “{{title}}”?', { title: name })}
+          </DialogTitle>
+          <DialogDescription className="break-words">{description}</DialogDescription>
+        </DialogHeader>
+        {count > 1 && keptFolders.length > 0 ? (
+          <ul className="text-[13px]">
+            {keptFolders.map(({ name: folderName, path }) => (
+              <li key={path} className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate">{folderName}</span>
+                <Button variant="ghost" size="sm" onClick={() => void showFiles(path)}>
+                  {t('threads.showFiles', 'Show files')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <DialogFooter>
+          {count === 1 && keptFolders.length > 0 ? (
+            <Button variant="ghost" size="sm" onClick={() => void showFiles(keptFolders[0].path)}>
+              {t('threads.showFiles', 'Show files')}
+            </Button>
+          ) : null}
+          <Button variant="outline" size="sm" onClick={() => appStoreActions.closeModal()}>
+            {t('common.cancel', 'Cancel')}
+          </Button>
+          <Button variant="destructive" size="sm" onClick={confirm}>
+            {count > 1
+              ? t('threads.deleteCount', 'Delete {{count}} threads', { count })
+              : t('threads.delete', 'Delete thread')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

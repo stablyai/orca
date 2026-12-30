@@ -20,6 +20,55 @@ const MANUAL: SshTarget = {
 const DEV_BOX = 'Host dev-box\n  HostName 192.0.2.10\n  Port 2222\n'
 const REFUSED = { ok: false, reason: 'ssh-alias-required', host: '192.0.2.10', port: 2222 }
 
+it('tells VS Code and Cursor whether an SSH path is a file or a folder', async () => {
+  const target: SshTarget = { ...MANUAL, source: 'ssh-config' }
+  const args = async (command: string, path: string, targetIsDirectory?: boolean) => {
+    const result = await resolveRemoteSshEditorLaunchSpec(command, path, target, {
+      platform: 'linux',
+      targetIsDirectory
+    })
+    return result.ok ? result.launchSpec.spawnArgs : result
+  }
+  const remote = ['--remote', 'ssh-remote+dev-box']
+  const cursor = '/opt/editor/bin/cursor'
+  expect(await args(CODE, '/home/me/next.js', true)).toEqual([...remote, '/home/me/next.js/'])
+  expect(await args(CODE, '/home/me/next.js', false)).toEqual([...remote, '/home/me/next.js'])
+  expect(await args(CODE, '/home/me/next.js')).toEqual([...remote, '/home/me/next.js'])
+  expect(await args(cursor, '/home/me/example.com', true)).toEqual([
+    '--new-window',
+    ...remote,
+    '/home/me/example.com/'
+  ])
+  expect(await args(cursor, '/home/me/example.com', false)).toEqual([
+    '--new-window',
+    ...remote,
+    '/home/me/example.com'
+  ])
+  expect(await args(CODE, '/srv/app', true)).toEqual([...remote, '/srv/app'])
+  expect(await args(CODE, '/srv/next.js/app', true)).toEqual([...remote, '/srv/next.js/app'])
+  expect(await args(CODE, 'C:\\next.js\\app', true)).toEqual([...remote, 'C:\\next.js\\app/'])
+  const windowsFolder = 'C:\\src\\next.js\\'
+  expect(await args(CODE, windowsFolder, true)).toEqual([...remote, `${windowsFolder}/`])
+  expect(await args(CODE, '/srv/app.js/', true)).toEqual([...remote, '/srv/app.js/'])
+  expect(await args('/opt/editor/bin/zed', '/home/me/next.js', true)).toEqual([
+    'ssh://dev-box/home/me/next.js'
+  ])
+  expect(await args(CODE, '/home/me/Makefile')).toEqual([...remote, '/home/me/Makefile'])
+  expect(await args(cursor, '/home/me/Makefile', false)).toEqual([
+    '--new-window',
+    ...remote,
+    '--goto',
+    '/home/me/Makefile'
+  ])
+  for (const file of ['/home/me/Makefile', 'C:\\repo\\Makefile', 'C:/repo/Makefile']) {
+    expect(await args(CODE, file, false)).toEqual([...remote, '--goto', file])
+  }
+  // --goto would read the suffix as a line number.
+  for (const file of ['/home/me/notes:1', 'C:\\repo\\notes:1']) {
+    expect(await args(CODE, file, false)).toEqual([...remote, file])
+  }
+})
+
 it('lets Zed inherit the configured SSH port unless the manual port is explicit', () => {
   const target = { ...MANUAL, configHost: MANUAL.host, port: 22 }
   expect(resolveZedSshUrl(target, '/srv/app')).toEqual({

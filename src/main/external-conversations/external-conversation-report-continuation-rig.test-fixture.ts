@@ -17,6 +17,7 @@ import { conversationReplyFill } from './external-conversation-reply-fill'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import {
   assistantMessageItem,
   openReportContinuationStore,
@@ -149,19 +150,20 @@ export function createReportContinuationRig() {
       recovery.turnEnded(turn.sessionId)
       return filledTurn
     }
-    seam = new ExternalConversationSeam({
-      store: backing.store,
-      receipts: new DeliveryReceipts(() => backing.orchDb),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: (key) => (key === PANE_KEY ? currentRow : null),
-      onAgentPaneChange: (listener) => {
-        paneListeners.add(listener)
-        return () => paneListeners.delete(listener)
-      },
-      replyFill: () => liveFill,
-      actsForOf: () => 'owner',
-      promptsAudience: () => true
-    })
+    seam = new ExternalConversationSeam(
+      quietSeamDeps({
+        store: backing.store,
+        receipts: new DeliveryReceipts(() => backing.orchDb),
+        readHookRow: (key) => (key === PANE_KEY ? currentRow : null),
+        onAgentPaneChange: (listener) => {
+          paneListeners.add(listener)
+          return () => paneListeners.delete(listener)
+        },
+        replyFill: () => liveFill,
+        actsForOf: () => 'owner',
+        promptsAudience: () => true
+      })
+    )
     release = seam.watch(host, (event) => {
       if (event.kind !== 'snapshot') {
         events.push(event)

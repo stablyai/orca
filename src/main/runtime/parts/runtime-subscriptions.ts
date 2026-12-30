@@ -17,6 +17,7 @@ import * as BotHosts from '../construction/lazy-bot-runtime-hosts'
 import { installRuntimeTerminalViewAttributes } from '../construction/runtime-terminal-view-attributes'
 import { watchPairedServerAskListening } from '../orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { botChatTakingMail } from '../rpc/methods/bots/chats/chat-reach'
+import { resultPlaceLookup } from '../../bots/runs/bot-result-place'
 import { withLocalTriggerRefs } from '../../local-connectors/message-trigger-refs'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
@@ -31,9 +32,14 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   parts.window.graphSyncCallbacks.push(() =>
     parts.recovery.terminalWorkerRestartResume.recheckHeldPanes()
   )
-  parts.commands.automation.botChat = (bot, id) => botChatTakingMail(parts.host.service, bot, id)
-  parts.commands.automation.localTriggerRefs = (bot, on, saved) =>
+  parts.commands.automationController.botChat = async (bot, id) => {
+    const chat = await botChatTakingMail(parts.host.service, bot, id)
+    const link = chat && parts.bots.getExternalConversationSeam()?.linkForSession(chat.sessionId)
+    return chat && { title: chat.title, inThread: link?.bot?.kind === 'bot' }
+  }
+  parts.commands.automationController.localTriggerRefs = (bot, on, saved) =>
     withLocalTriggerRefs(parts.host.service, bot, on, saved)
+  parts.commands.automationController.resultPlaces = resultPlaceLookup(parts.host.service)
   followAgentChanges(parts)
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))
@@ -97,18 +103,21 @@ function publishHostChanges({ host, catalog, events, commands, bots }: RuntimePa
   // Every listed bot carries these, and a computer without bots still tells its other windows.
   onSettingsChanged?.((updates) => {
     if (updates.botCodeWork ?? updates.botQuestions ?? updates.botWorkIntro) {
-      service.notifyConnectorStatusChanged()
+      service.parts.bots.notifyConnectorStatusChanged()
     }
   })
   watchManualAccountSwitches(service, store)
   events.wireActivityMarkChanges()
   announceAgentCliUpdatesFinished(emit)
   announceCodexHistorySizeChanges(() => events.workspaceChanges.notifyCodexHistorySizeChanged())
-  commands.automation.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(service)
+  commands.automationController.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(service)
   withBotHosts((hosts) => {
     bots.setBotSessions(hosts.botSessionHooks(service))
     bots.setBotChatTree(hosts.runtimeBotChatTreeIndex(service))
-    commands.automation.botChat = hosts.withGroupRoomChats(service, commands.automation.botChat)
+    commands.automationController.botChat = hosts.withGroupRoomChats(
+      service,
+      commands.automationController.botChat
+    )
     hosts.followBotPermissionDefault(service, onSettingsChanged)
   })
   watchPairedServerAskListening(service, onSettingsChanged)
