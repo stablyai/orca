@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
   WslHostFailedStep,
+  WslHostHang,
   WslHostFailureReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
@@ -43,11 +44,14 @@ export type WslMoveHostReadiness =
   | 'kept-disconnected'
   // `setupError`: adding or connecting it was tried and may work later; the error's own text.
   // `maybeStopped`: the distro isn't proven to run past the failure, so a stop may have caused it.
+  // `slept`: the computer slept during it, so the failure says nothing about the host.
   | {
       failed: WslHostFailureReason
       setupError?: string
       step?: WslHostFailedStep
+      hang?: WslHostHang
       maybeStopped?: true
+      slept?: true
     }
 
 /**
@@ -71,7 +75,12 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'host-unverified' }
   | { kind: 'distro-stopped' }
   | { kind: 'host-kept-disconnected' }
-  | { kind: 'host-failed'; reason: WslHostFailureReason; step?: WslHostFailedStep }
+  | {
+      kind: 'host-failed'
+      reason: WslHostFailureReason
+      step?: WslHostFailedStep
+      hang?: WslHostHang
+    }
   | { kind: 'backoff-over-a-day' }
   | { kind: 'still-parked' }
 
@@ -146,7 +155,7 @@ export type WslMoveOrchestratorPorts = {
     stillWanted: () => boolean,
     /** The preview's mapped drives (refused if they map elsewhere by now) and what it showed moving. */
     fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>,
-    /** `user` for the user's own step (Move, Retry); any wake is `auto`. Telemetry only. */
+    /** `user` for the user's own step (Move, Retry); any wake is `auto`. A failed `user` step holds the bridge online. */
     initiator: WslMoveInitiator,
     /** Runs once the port's own waits are over and the move is still wanted, just before it starts. */
     prepare?: () => Promise<void>

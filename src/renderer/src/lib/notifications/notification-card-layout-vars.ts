@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
 import { NOTIFICATION_CARD_STACK_HEIGHT_VAR } from './notification-card-stack-height'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Why not :root: an inherited var change there restyles the whole document; only the cards and toaster read these.
 const readers = new Set<HTMLElement>()

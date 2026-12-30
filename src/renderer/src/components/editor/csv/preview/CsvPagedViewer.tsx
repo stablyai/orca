@@ -15,7 +15,7 @@ import { openCsvHttpLink } from '../csv-link-routing'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { formatCsvPreviewError } from '../csv-preview-error-message'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const CSV_SNIFF_PREFIX_BYTES = 64 * 1024
 

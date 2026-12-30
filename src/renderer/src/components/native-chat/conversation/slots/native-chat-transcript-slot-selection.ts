@@ -1,16 +1,16 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatMessagesWaitingBehindLiveTurn } from '#shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import { botUpdateMemberIds } from './native-chat-bot-chat-folds'
-import { positionsRevisedFrom } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+import { positionsRevisedFrom } from '#shared/agent-session/view/revised-in-place-lists'
 import {
   noteStreamedTextStage,
   rowsBesideStreamedText,
   stageBesideStreamedText
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
   switch (slot.kind) {

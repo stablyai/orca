@@ -1,4 +1,4 @@
-import type { PtyCellSize } from '../../../../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import { admitTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { hasPreHandlerPtyExit } from '../delivery/pty-pre-handler-buffer'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'

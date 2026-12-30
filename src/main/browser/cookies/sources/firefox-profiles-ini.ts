@@ -1,4 +1,4 @@
-import { firefoxRegisteredName } from '../../../../shared/browser/import/firefox-profile-labels'
+import { firefoxRegisteredName } from '#shared/browser/import/firefox-profile-labels'
 import { createHash } from 'node:crypto'
 import { join, posix, win32 } from 'node:path'
 
