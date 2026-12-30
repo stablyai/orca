@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import type { ComposerGroups } from '../composer-groups'
-import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
+import { pickerRepos } from '#shared/project/catalog/hidden-projects'
 
 export function useRepoSelectionDefaults(
   groups: Pick<

@@ -3,10 +3,10 @@ import type { TerminalResumeState } from '../session/streaming/terminal-stream-r
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { TerminalWebViewHandle } from './terminal-webview-contract'
 
-export const TERMINAL_FOREGROUND_RECOVERY_DELAY_MS = 120
+const TERMINAL_FOREGROUND_RECOVERY_DELAY_MS = 120
 
 // Deferred means disconnected at foreground; retry after reconnect or a blanked WKWebView stays stale.
-export type TerminalForegroundRecoveryOutcome = 'recovered' | 'deferred' | 'skipped'
+type TerminalForegroundRecoveryOutcome = 'recovered' | 'deferred' | 'skipped'
 
 type TerminalForegroundRecoveryOptions = {
   activeHandleRef: RefObject<string | null>

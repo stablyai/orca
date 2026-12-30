@@ -3,14 +3,14 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { botErrorText } from '../core/bot-presentation'
-import { botGroupRoomConcerned } from '../../../../../shared/bots/core/bot-change-scope'
+import { botGroupRoomConcerned } from '#shared/bots/core/bot-change-scope'
 import {
   earlierBotGroupPage,
   readBotGroupTranscript,
   reduceBotGroupTranscript,
   type BotGroupTranscript,
   type ReadRoom
-} from '../../../../../shared/bots/groups/bot-group-transcript'
+} from '#shared/bots/groups/bot-group-transcript'
 
 // Kept warm across tab switches so unmounting hidden rooms never flashes "Loading group…".
 const MAX_CACHED_ROOM_TRANSCRIPTS = 16
