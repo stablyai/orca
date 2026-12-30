@@ -1,9 +1,4 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { readChangedSources } from '../../git/pr-diff-base/changed-sources.mjs'
 import { readModuleExportFacts } from './module-export-facts.mjs'
-
-const SOURCE = /\.[cm]?[jt]sx?$/
 
 const EXPLAINS_EXPORT = /\bexported\b|\bexport (?:for|so)\b/i
 
@@ -18,51 +13,46 @@ function commentAbove(text, comments, start) {
   return text.slice(from, start)
 }
 
+/** The export statement up to its name and the character after it, which no longer name shares. */
+function textThroughName(source, start, name) {
+  const word = new RegExp(String.raw`(?<![\w$])${name.replace(/\$/g, '\\$&')}(?![\w$])`, 'g')
+  word.lastIndex = start
+  return source.slice(start, (word.exec(source)?.index ?? start) + name.length + 1)
+}
+
 /**
- * Exports that only their own file reads, if this change added the `export` or removed the last other reader.
- * `ownFile` holds every such export in the tree. Code moved between changed files is not new.
+ * Exports in `ownFile`, the ones that only their own file reads, that no changed file had at the base.
+ * So code may move between changed files. `changes` holds each changed file's text now and at the base.
  */
-export function findNewOwnFileExports(root, comparisonBase, ownFile, { modules, resolve }) {
-  const changes = readChangedSources(root, comparisonBase, (file) => SOURCE.test(file))
+export function findNewOwnFileExports(changes, ownFile) {
   const exportedBefore = new Set()
-  const readBefore = new Set()
-  const markRead = (file, name) => {
-    if (file && !readBefore.has(`${file}\0${name}`)) {
-      readBefore.add(`${file}\0${name}`)
-      modules.get(file)?.stars.forEach((specifier) => markRead(resolve(file, specifier), name))
-    }
-  }
   for (const { basePath, baseSource } of changes) {
-    if (baseSource === null) {
-      continue
-    }
-    const { exports, uses } = readModuleExportFacts(basePath, baseSource)
-    exports.forEach(({ name }) => exportedBefore.add(name))
-    for (const [specifier, name] of uses) {
-      const target = resolve(basePath, specifier)
-      if (target !== basePath) {
-        markRead(target, name)
-      }
+    if (baseSource !== null) {
+      readModuleExportFacts(basePath, baseSource).exports.forEach(({ name }) =>
+        exportedBefore.add(name)
+      )
     }
   }
-  const changed = new Set(changes.map(({ file }) => file))
-  const isAdded = (file, name) => changed.has(file) && !exportedBefore.has(name)
-  const isNew = ({ file, name }) => readBefore.has(`${file}\0${name}`) || isAdded(file, name)
-  const newByFile = Map.groupBy(ownFile.filter(isNew), ({ file }) => file)
-  return [...newByFile].flatMap(([file, entries]) => {
-    const source = readFileSync(path.join(root, file), 'utf8')
+  return changes.flatMap(({ file, source, basePath, baseSource }) => {
+    const names = new Set(
+      ownFile
+        .filter((entry) => entry.file === file && !exportedBefore.has(entry.name))
+        .map(({ name }) => name)
+    )
+    // A base file that git could not read would make every export look new.
+    if (names.size === 0 || source === null || (basePath && baseSource === null)) {
+      return []
+    }
     const { exports, comments } = readModuleExportFacts(file, source)
-    const starts = new Map(exports.map(({ name, start }) => [name, start]))
-    // An overloaded function is listed once per signature.
-    return [...new Set(entries.map(({ name }) => name))].flatMap((name) => {
-      const start = starts.get(name)
+    return [...names].flatMap((name) => {
+      const { start } = exports.find((entry) => entry.name === name)
       if (EXPLAINS_EXPORT.test(commentAbove(source, comments, start))) {
         return []
       }
-      const text = source.slice(start).split(/\r?\n/, 1)[0]
       const line = source.slice(0, start).split('\n').length
-      // A lost reader leaves this text as it was, so it cannot look like a revert.
-      return [{ file, name, line, restores: isAdded(file, name) ? [{ file, text }] : null }]
+      return [
+        { file, name, line, restores: [{ file, text: textThroughName(source, start, name) }] }
+      ]
     })
   })
 }

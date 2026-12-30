@@ -179,7 +179,7 @@ export async function readModuleGraph(root) {
   const modules = await readFacts(root, files, sources)
   const variants = platformVariants(modules)
   markReadExports(modules, resolve, variants)
-  return { sources, modules, variants, resolve }
+  return { sources, modules, variants }
 }
 
 function platformVariants(modules) {
