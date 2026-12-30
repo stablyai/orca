@@ -94,7 +94,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     connState,
     statusIdentityKey,
     worktreeId,
-    setActionError,
+    // A refused file's error waits to be seen: only a new action clears it.
+    setActionError: setWorkflowError,
     onStatusLoadSuccess: clearCommitFailureRecovery
   })
   const { screenState, branchCompareState, mountedRef, setRootRef, loadStatus, settings } = loaders

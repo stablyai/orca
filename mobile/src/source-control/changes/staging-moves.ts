@@ -31,29 +31,55 @@ function sideOf(entry: MobileGitStatusEntry): StagingSide | undefined {
   return entry.area === 'untracked' ? 'unstaged' : entry.area
 }
 
+// Unstaging one of these leaves it untracked.
+function isNewInIndex({ status }: MobileGitStatusEntry): boolean {
+  return status === 'added' || status === 'copied' || status === 'renamed'
+}
+
 /** The rows as Git will list them once `moves` have landed. */
 export function withStagingMoves(
   entries: MobileGitStatusEntry[],
   moves: readonly StagingMove[]
 ): MobileGitStatusEntry[] {
-  if (moves.length === 0) {
-    return entries
+  let shown = entries
+  // In the order they were tapped: a move can take one half of a rename that an earlier one split.
+  for (let start = 0; start < moves.length;) {
+    const { to } = moves[start]!
+    const turn = moves.findIndex((move, index) => index > start && move.to !== to)
+    const end = turn === -1 ? moves.length : turn
+    shown = movedTo(shown, to, new Set(moves.slice(start, end).map((move) => move.path)))
+    start = end
   }
-  const sides = new Map(moves.map((move) => [move.path, move.to]))
+  return shown
+}
+
+function movedTo(
+  entries: MobileGitStatusEntry[],
+  to: StagingSide,
+  paths: ReadonlySet<string>
+): MobileGitStatusEntry[] {
+  const moving = entries.filter((entry) => paths.has(entry.path))
   // A partly staged file has a row on each side, and the move leaves one.
-  const there = new Set(
-    entries.filter((entry) => sides.get(entry.path) === sideOf(entry)).map((entry) => entry.path)
+  const there = new Set(moving.filter((entry) => sideOf(entry) === to).map((entry) => entry.path))
+  const leftNew = new Set(
+    to === 'unstaged'
+      ? moving
+          .filter((entry) => entry.area === 'staged' && isNewInIndex(entry))
+          .map((entry) => entry.path)
+      : []
   )
   return entries.flatMap((entry) => {
-    const to = sides.get(entry.path)
     const side = sideOf(entry)
-    if (to === undefined || side === undefined || side === to) {
+    if (!paths.has(entry.path) || side === undefined) {
       return [entry]
+    }
+    if (side === to) {
+      return leftNew.has(entry.path) ? [] : [entry]
     }
     if (to === 'staged' && !isMobileGitStageableEntry(entry)) {
       return [entry]
     }
-    if (there.has(entry.path)) {
+    if (there.has(entry.path) && !leftNew.has(entry.path)) {
       return []
     }
     return to === 'staged' ? [stagedRow(entry)] : unstagedRows(entry)
@@ -69,7 +95,7 @@ function stagedRow(entry: MobileGitStatusEntry): MobileGitStatusEntry {
 }
 
 function unstagedRows(entry: MobileGitStatusEntry): MobileGitStatusEntry[] {
-  if (entry.status !== 'added' && entry.status !== 'copied' && entry.status !== 'renamed') {
+  if (!isNewInIndex(entry)) {
     return [{ ...entry, area: 'unstaged' }]
   }
   const { oldPath, ...file } = entry

@@ -171,6 +171,11 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
                 <Text style={styles.actionErrorText}>{threadCommentActions.error}</Text>
               </View>
             ) : null}
+            {controller.stagingError ? (
+              <View style={styles.actionError}>
+                <Text style={styles.actionErrorText}>{controller.stagingError}</Text>
+              </View>
+            ) : null}
             {controller.actionError ? (
               <View style={styles.actionError}>
                 <Text style={styles.actionErrorText}>{controller.actionError}</Text>

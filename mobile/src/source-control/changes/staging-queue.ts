@@ -36,13 +36,14 @@ const IDLE: StagingState = { moves: [], failure: null }
 /**
  * Stages and unstages one workspace's files in the order they were tapped. The rows move at once,
  * Git's index takes one write at a time, and status is read once Git has them all. It outlives the
- * screen, so leaving never drops a tap.
+ * screen, so going back to another screen of the same page never drops a tap.
  */
 export class StagingQueue {
   private state = IDLE
   private unsent: StagingMove[] = []
   private sending: Promise<void> | null = null
   private runs = 0
+  private refusals = 0
   private client: RpcClient | null = null
   private readonly listeners = new Set<() => void>()
 
@@ -67,11 +68,12 @@ export class StagingQueue {
 
   /** Resolves once Git has answered every tap; false when it refused one of them. */
   readonly settled = async (): Promise<boolean> => {
-    const { failure } = this.state
+    // Counted, because the shown failure can be cleared while other files are still being sent.
+    const { refusals } = this
     while (this.sending !== null) {
       await this.sending
     }
-    return this.state.failure === failure
+    return this.refusals === refusals
   }
 
   add(client: RpcClient | null, moves: readonly StagingMove[]): void {
@@ -140,6 +142,7 @@ export class StagingQueue {
     } catch (error) {
       const failed = new Set(moves)
       const before = this.state.failure
+      this.refusals += 1
       this.update({
         moves: this.state.moves.filter((move) => !failed.has(move)),
         failure: {
