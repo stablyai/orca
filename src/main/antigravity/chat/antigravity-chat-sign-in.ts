@@ -1,8 +1,9 @@
 // Signs agy itself in from Orca: `agy login --no-browser` (`agy acp --login` on an agy without it)
 // on this host prints Google's link, which only the starting client sees, and reads back the code
-// that client pastes; both speak that one-line protocol. One flow per host. Its login is agy's own
+// that client pastes, then may ask for a plan. One flow per host. Its login is agy's own
 // Google login, the one terminal agy and Antigravity chats on agy's login use.
 
+import { agyPlanPrompt } from '../login/agy-plan-prompt'
 import { waitForAgyLoginExit } from '../login/agy-login-exit'
 import { randomUUID } from 'node:crypto'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -27,6 +28,7 @@ import * as signInTelemetry from '../../telemetry/account-sign-in-telemetry'
 
 // Google's sign-in page stays usable about this long.
 const FLOW_DEADLINE_MS = 300_000
+const PLAN_INPUT_MS = 60_000
 const OUTPUT_TAIL_CHARS = 4_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 
@@ -41,6 +43,8 @@ type Flow = {
   done: Promise<void>
   attempt: ReturnType<typeof signInTelemetry.createSignInAttempt>
   refused?: boolean
+  reason?: signInTelemetry.SignInReason
+  plan?: signInFailure.PlanResponse
   link?: string
   hostOpenedBrowser?: boolean
   agy?: ChildProcessWithoutNullStreams
@@ -87,7 +91,7 @@ function publish(
     antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   }
   if (settled(next.phase)) {
-    current.attempt.finish(outcome)
+    current.attempt.finish(outcome, current.reason ?? 'unknown', current.plan === 'single')
     current.ended.abort()
   }
 }
@@ -148,10 +152,10 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
         publish(current, { phase: 'signedIn' }, host.profile ? undefined : 'signedIn')
         clearTimeout(deadline)
         await host.signedIn(current.intent)
-        current.attempt.finish('ok')
+        current.attempt.finish('ok', undefined, current.plan === 'single')
       }
     } else if (!current.ended.signal.aborted) {
-      const outcome = failure.verificationRequired || current.refused ? 'refused' : undefined
+      const outcome = current.refused ? 'refused' : 'error'
       publish(current, { phase: 'failed', ...failure }, undefined, outcome)
     }
   } catch (error) {
@@ -160,11 +164,18 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
         (!host.profile && error instanceof Error && error.message) || signInFailure.SIGN_IN_FAILED
       console.warn('[antigravity] agy sign-in failed:', message)
       const outcome = signInTelemetry.classifySignInError(error)
+      if (outcome === 'refused') {
+        current.reason = 'unknown'
+      }
       publish(current, { phase: 'failed', error: message }, undefined, outcome)
     }
   } finally {
     clearTimeout(deadline)
-    current.attempt.finish('error')
+    current.attempt.finish(
+      'error',
+      signedIn ? 'save_failed' : (current.reason ?? 'unknown'),
+      current.plan === 'single'
+    )
     current.ended.abort()
     if (!host.profile && !signedIn && current.agy) {
       await host.afterFailedSignIn?.()
@@ -182,7 +193,9 @@ async function logIn(
   host: AntigravityChatSignInHost
 ): Promise<signInFailure.AgyLoginFailureInfo | null> {
   const { signal } = current.ended
+  current.reason = 'launch_failed'
   const launch = await host.agy(signal)
+  current.reason = undefined
   const { prefixArgs = [], proxyFallbackReason } = launch
   if (host.profile) {
     const { runProfileLogin } = await import('../profiles/antigravity-profile-login')
@@ -205,8 +218,10 @@ async function logIn(
       !signal.aborted &&
       signInFailure.isUnsupportedAgyLoginCommand(login.tail)
     const exit = fallback ? await run(['acp', ...acp, '--login']) : login
-    current.refused = Boolean(exit && signInFailure.agyLoginRefusal(exit.tail))
-    return signInFailure.agyLoginExitFailureInfo(exit, proxyFallbackReason)
+    const failure = signInFailure.agyLoginExitFailureInfo(exit, proxyFallbackReason, current.plan)
+    current.refused = failure?.refused
+    current.reason = failure?.reason
+    return failure?.info ?? null
   }
 }
 
@@ -221,10 +236,31 @@ async function runAgyLogin(
   // `--no-browser` keeps agy from opening a browser on this host; `acp --login` may open one.
   current.hostOpenedBrowser = args[0] === 'acp' && agyOpensHostBrowser(env)
   current.attempt.setWay(current.hostOpenedBrowser ? 'browser' : 'pasted_code')
+  current.reason = 'launch_failed'
   const agy = spawnProcess({ program: command, args: [...prefixArgs, ...args], env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
   let tailTruncated = false
+  let planOutput = ''
+  const readPlan = (text: string) => {
+    if (!current.answered || agy.stdin.writableEnded || signal.aborted) {
+      return
+    }
+    planOutput = (planOutput + text).slice(-OUTPUT_TAIL_CHARS)
+    const choices = agyPlanPrompt(planOutput)
+    if (!choices) {
+      return
+    }
+    // Keep menu labels out of subsequent error classification and logs.
+    tail = ''
+    if (choices.length === 1) {
+      current.plan = 'single'
+      agy.stdin.end('1\n')
+    } else {
+      current.plan = choices.length ? 'plan_multiple' : 'plan_unrecognized'
+      agy.stdin.end()
+    }
+  }
   let pending = ''
   const read = (chunk: Buffer | string): void => {
     const text = chunk.toString()
@@ -242,9 +278,14 @@ async function runAgyLogin(
   agy.stdout.setEncoding('utf8')
   agy.stderr.setEncoding('utf8')
   agy.stdout.on('data', read)
+  agy.stdout.on('data', readPlan)
   agy.stderr.on('data', read)
   agy.stdin.on('error', () => {})
+  agy.once('spawn', () => {
+    current.reason = undefined
+  })
   const exit = await waitForAgyLoginExit(agy, signal)
+  current.reason = undefined
   if (exit.code === 0 && !signal.aborted) {
     return null
   }
@@ -252,7 +293,9 @@ async function runAgyLogin(
   if (!signal.aborted) {
     const exitLabel =
       exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
-    const summary = signInFailure.agyLoginLogSummary(tail, { truncated: tailTruncated })
+    const summary = current.plan
+      ? ''
+      : signInFailure.agyLoginLogSummary(tail, { truncated: tailTruncated })
     console.warn(
       `[antigravity] agy ${args.join(' ')} exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
     )
@@ -322,7 +365,15 @@ export async function completeAntigravityChatSignIn(
     )
   }
   current.answered = true
-  current.agy.stdin.end(`${answer}\n`)
+  const { stdin } = current.agy
+  stdin.write(`${answer}\n`)
+  // EOF releases an unfamiliar prompt without cutting short a slow code exchange.
+  const inputDeadline = setTimeout(() => {
+    if (!stdin.writableEnded) {
+      stdin.end()
+    }
+  }, PLAN_INPUT_MS)
+  current.agy.once('close', () => clearTimeout(inputDeadline))
   publish(current, { phase: 'verifying' })
   return readAntigravityChatSignInStatus(owner).flow
 }

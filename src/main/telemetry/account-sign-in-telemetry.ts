@@ -7,6 +7,7 @@ import { SIGN_IN_REPLACED } from '../runtime/caller-owned-sign-in-flows'
 import { track } from './client'
 
 type Result = Props['result']
+export type SignInReason = NonNullable<Props['reason']>
 export type SignInOutcome = Exclude<Result, 'ok'>
 type Target = { accountId?: string; runtime?: string }
 type Stoppable = { signal: AbortSignal; stopped?: () => string | null }
@@ -48,11 +49,19 @@ export function createSignInAttempt(
   let activeWay = way
   return {
     setWay: (next: Props['way']) => void (activeWay = next),
-    finish: (result?: Result): void => {
+    finish: (result?: Result, reason?: SignInReason, planSingleAnswered?: boolean): void => {
       if (!done && result) {
         done = true
         try {
-          track('account_sign_in_result', { provider, kind, way: activeWay, result, runtime })
+          track('account_sign_in_result', {
+            provider,
+            kind,
+            way: activeWay,
+            result,
+            runtime,
+            ...(reason && (result === 'error' || result === 'refused') ? { reason } : {}),
+            ...(planSingleAnswered ? { plan_single_answered: true } : {})
+          })
         } catch {}
       }
     }

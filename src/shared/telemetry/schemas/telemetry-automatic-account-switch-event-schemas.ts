@@ -361,9 +361,32 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
       kind: z.enum(['add', 'sign_in_again']),
       way: z.enum(['browser', 'copy_link', 'device', 'pasted_code']),
       result: z.enum(RES),
+      reason: z
+        .enum([
+          'plan_multiple',
+          'plan_unrecognized',
+          'no_plan',
+          'subscription_required',
+          'verification_required',
+          'ineligible',
+          'invalid_grant',
+          'oauth_denied',
+          'save_failed',
+          'network',
+          'launch_failed',
+          'unknown'
+        ])
+        .optional(),
+      plan_single_answered: z.literal(true).optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
+    .refine(
+      ({ provider, result, reason, plan_single_answered }) =>
+        (reason === undefined && plan_single_answered === undefined) ||
+        (provider === 'antigravity' &&
+          (reason === undefined || result === 'error' || result === 'refused'))
+    )
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
