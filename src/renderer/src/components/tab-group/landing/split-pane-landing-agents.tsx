@@ -3,13 +3,17 @@ import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '../../../store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
-import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
+import {
+  getDetectionTargetIdentityForWorktree,
+  readAgentInventoryForTarget
+} from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { CommandEmpty, CommandGroup, CommandItem } from '@/components/ui/command'
 import {
@@ -155,8 +159,11 @@ export function LandingAgentResults({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const detectionTarget = useAgentDetectionTargetForWorktree(worktreeId)
-  const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget, {
-    observationGroup: { worktreeId, groupId }
+  const model = useNewTabAgentMenuRows(worktreeId, true, detectionTarget)
+  // An offline host is not asked again after a failed check, so the menu rows would stay loading.
+  const inventoryFailed = useAppStateValue((state) => {
+    const inventory = detectionTarget && readAgentInventoryForTarget(state, detectionTarget)
+    return inventory?.ids === null && inventory.state === 'failed'
   })
   const runLaunch = useTabAgentMenuLaunch({
     worktreeId,
@@ -178,7 +185,7 @@ export function LandingAgentResults({
       : []
   useLandingResultsChange(matches.map(rowId), onResultsChange)
   if (matches.length === 0) {
-    return filesLoading || model.state === 'loading' ? null : (
+    return filesLoading || (model.state === 'loading' && !inventoryFailed) ? null : (
       <CommandEmpty>
         {t('components.tabGroup.splitPaneLanding.noMatches', 'No matches')}
       </CommandEmpty>
