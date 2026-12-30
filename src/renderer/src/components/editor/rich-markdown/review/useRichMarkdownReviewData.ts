@@ -3,7 +3,7 @@ import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/
 import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
-import { isAbsolutePathLike } from '../../view-mode/editor-panel-file-mode'
+import { isAbsolutePathLike } from '@/components/editor/view-mode/editor-panel-file-mode'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
@@ -46,8 +46,7 @@ export function useRichMarkdownReviewData({
     if (!markdownAnnotationFilePath) {
       return getRelativePathInsideRoot(filePath, worktreeRoot)
     }
-    // Why: Code mode files an absolute-path tab's notes (chat scratch, outside the worktree) under
-    // that path verbatim; normalizing it here would hide those notes from this surface.
+    // Code mode saves notes on a file outside the workspace under its absolute path, unchanged.
     if (isAbsolutePathLike(markdownAnnotationFilePath)) {
       return markdownAnnotationFilePath
     }
@@ -60,14 +59,16 @@ export function useRichMarkdownReviewData({
     if (!markdownAnnotationsEnabled || sourceRelativePath === null) {
       return []
     }
-    const matchesPath = pathSpellingMatcher(
-      sourceRelativePath,
-      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
-    )
+    const foldsSpellings = lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+    const matchesPath = pathSpellingMatcher(sourceRelativePath, foldsSpellings)
+    // Older versions saved a rich note on an absolute path under its normalized form.
+    const matchesOldPath = isAbsolutePathLike(sourceRelativePath)
+      ? pathSpellingMatcher(normalizeRelativePath(sourceRelativePath, filePath), foldsSpellings)
+      : null
     return (allDiffComments ?? [])
-      .filter((comment) => matchesPath(comment.filePath))
+      .filter((comment) => matchesPath(comment.filePath) || matchesOldPath?.(comment.filePath))
       .filter(isMarkdownComment)
-  }, [allDiffComments, markdownAnnotationsEnabled, sourceRelativePath, worktreeId])
+  }, [allDiffComments, filePath, markdownAnnotationsEnabled, sourceRelativePath, worktreeId])
   const markdownReviewNotes = useMemo(
     () => sortMarkdownReviewNotes(markdownComments),
     [markdownComments]

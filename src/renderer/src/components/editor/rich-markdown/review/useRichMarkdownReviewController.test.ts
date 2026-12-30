@@ -104,25 +104,25 @@ it('gives a half-typed note to the next rich editor of its view, on its text, an
   afterCancel.leave()
 })
 
-it('keys an absolute-path tab note like Code mode, so both surfaces share it', () => {
-  // Why: a chat-scratch tab's relativePath is absolute; Code mode stores notes under it verbatim.
-  // Rich stripped the leading slash, hiding those notes here while Code Mode showed them.
-  const scratchPath =
-    '/home/user/.config/orca/chat-scratch/0123456789abcdef0123456789abcdef/plan.md'
+it('keeps the notes on a file outside the workspace, from Code mode and from older versions', () => {
+  const scratchPath = '/home/user/chat-scratch/plan.md'
+  const noteSavedUnder = (filePath: string) => ({
+    id: filePath,
+    worktreeId: 'wt',
+    filePath,
+    source: 'markdown' as const,
+    lineNumber: 3,
+    body: 'Ship it.',
+    createdAt: 0,
+    side: 'modified' as const
+  })
   const { result, unmount } = renderHook(() =>
     useRichMarkdownReviewData({
       allDiffComments: [
-        {
-          id: 'note-1',
-          worktreeId: 'wt',
-          filePath: scratchPath,
-          source: 'markdown',
-          lineNumber: 3,
-          body: 'Ship it.',
-          createdAt: 0,
-          side: 'modified'
-        }
-      ],
+        scratchPath,
+        'home/user/chat-scratch/plan.md',
+        'home/user/chat-scratch/other.md'
+      ].map(noteSavedUnder),
       filePath: scratchPath,
       markdownAnnotationFilePath: scratchPath,
       markdownAnnotationsEnabled: true,
@@ -131,7 +131,10 @@ it('keys an absolute-path tab note like Code mode, so both surfaces share it', (
       worktreeRoot: null
     })
   )
-  expect(result.current.sourceRelativePath).toBe(scratchPath)
-  expect(result.current.markdownComments.map((comment) => comment.id)).toEqual(['note-1'])
+  expect(result.current.sourceRelativePath).toBe('/home/user/chat-scratch/plan.md')
+  expect(result.current.markdownComments.map((comment) => comment.id)).toEqual([
+    '/home/user/chat-scratch/plan.md',
+    'home/user/chat-scratch/plan.md'
+  ])
   unmount()
 })
