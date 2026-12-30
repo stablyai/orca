@@ -1948,7 +1948,6 @@
       "downloading": "{{agent}} をダウンロード中",
       "unpacking": "{{agent}} を展開中",
       "checking": "ダウンロードを確認中",
-      "downloaded": "{{done}} MB",
       "progressOf": "{{total}} MB 中 {{done}} MB",
       "failed": "インストールに失敗しました。もう一度お試しください。",
       "unavailable": "{{agent}} はこのホストでは利用できません。",

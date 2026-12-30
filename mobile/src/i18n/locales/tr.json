@@ -1882,7 +1882,6 @@
       "downloading": "{{agent}} indiriliyor",
       "unpacking": "{{agent}} arşivden çıkarılıyor",
       "checking": "İndirme kontrol ediliyor",
-      "downloaded": "{{done}} MB",
       "progressOf": "{{done}} / {{total}} MB",
       "failed": "Kurulum başarısız oldu. Yeniden deneyin.",
       "unavailable": "{{agent}} bu ana makinede kullanılamıyor.",

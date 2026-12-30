@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import * as z from 'zod'
 import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { MANAGED_RUNTIME_INSTALL_MOBILE_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-launch/installation/managed-runtime-install'
 import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
@@ -97,6 +97,7 @@ export function useMobileAgentInstall(input: {
   const t = useMobileTranslation()
   const { client, worktreeId, shown } = input
   const agent = input.agent ?? ''
+  const name = tuiAgentDisplayName(agent) ?? agent
   const gates = useOptionalHostProtocolGates()
   const publishes = useRouteCapability(AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY)
   const installs = useRouteCapability(MANAGED_RUNTIME_INSTALL_MOBILE_RUNTIME_CAPABILITY)
@@ -207,7 +208,7 @@ export function useMobileAgentInstall(input: {
   }, [shown, agent])
 
   if (managedState && client) {
-    const card = mobileManagedInstallCard(displayName(agent), managedState, t)
+    const card = mobileManagedInstallCard(name, managedState, t)
     const operationId = managedState.operation?.id
     return (
       card && {
@@ -248,12 +249,7 @@ export function useMobileAgentInstall(input: {
   }
   return {
     agent,
-    card: mobileTerminalInstallCard(
-      displayName(agent),
-      install?.phase ?? null,
-      Boolean(command),
-      t
-    ),
+    card: mobileTerminalInstallCard(name, install?.phase ?? null, Boolean(command), t),
     busy: false,
     act: () => {
       if (command) {
@@ -265,8 +261,4 @@ export function useMobileAgentInstall(input: {
       }
     }
   }
-}
-
-function displayName(agent: string): string {
-  return isTuiAgent(agent) ? TUI_AGENT_DISPLAY_NAMES[agent] : agent
 }

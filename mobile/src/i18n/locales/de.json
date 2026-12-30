@@ -1954,7 +1954,6 @@
       "downloading": "{{agent}} wird heruntergeladen",
       "unpacking": "{{agent}} wird entpackt",
       "checking": "Download wird überprüft",
-      "downloaded": "{{done}} MB",
       "progressOf": "{{done}} von {{total}} MB",
       "failed": "Installation fehlgeschlagen. Erneut versuchen.",
       "unavailable": "{{agent}} ist auf diesem Host nicht verfügbar.",

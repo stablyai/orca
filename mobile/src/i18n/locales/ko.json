@@ -1948,7 +1948,6 @@
       "downloading": "{{agent}} 다운로드 중",
       "unpacking": "{{agent}} 압축 해제 중",
       "checking": "다운로드 확인 중",
-      "downloaded": "{{done}}MB",
       "progressOf": "{{total}}MB 중 {{done}}MB",
       "failed": "설치하지 못했습니다. 다시 시도하세요.",
       "unavailable": "{{agent}}은(는) 이 호스트에서 사용할 수 없습니다.",

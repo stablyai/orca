@@ -5530,7 +5530,6 @@
       "downloading": "Downloading {{agent}}",
       "unpacking": "Unpacking {{agent}}",
       "checking": "Checking the download",
-      "downloaded": "{{done}} MB",
       "progressOf": "{{done}} of {{total}} MB",
       "failed": "Installation failed. Try again.",
       "unavailable": "{{agent}} is not available on this host.",

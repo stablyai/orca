@@ -1994,7 +1994,6 @@
       "downloading": "Загрузка {{agent}}",
       "unpacking": "Распаковка {{agent}}",
       "checking": "Проверка загрузки",
-      "downloaded": "{{done}} МБ",
       "progressOf": "{{done}} из {{total}} МБ",
       "failed": "Не удалось установить. Повторите попытку.",
       "unavailable": "{{agent}} недоступен на этом компьютере.",

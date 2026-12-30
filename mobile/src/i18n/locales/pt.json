@@ -2010,7 +2010,6 @@
       "downloading": "Baixando {{agent}}",
       "unpacking": "Descompactando {{agent}}",
       "checking": "Verificando o download",
-      "downloaded": "{{done}} MB",
       "progressOf": "{{done}} de {{total}} MB",
       "failed": "A instalação falhou. Tente novamente.",
       "unavailable": "O {{agent}} não está disponível neste host.",

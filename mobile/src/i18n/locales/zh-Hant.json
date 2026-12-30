@@ -1878,7 +1878,6 @@
       "downloading": "正在下載 {{agent}}",
       "unpacking": "正在解壓縮 {{agent}}",
       "checking": "正在檢查下載內容",
-      "downloaded": "{{done}} MB",
       "progressOf": "{{done}} / {{total}} MB",
       "failed": "安裝失敗。請再試一次。",
       "unavailable": "{{agent}} 無法在此主機上使用。",

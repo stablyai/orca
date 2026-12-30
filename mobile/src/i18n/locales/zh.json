@@ -1878,7 +1878,6 @@
       "downloading": "正在下载 {{agent}}",
       "unpacking": "正在解压 {{agent}}",
       "checking": "正在检查下载内容",
-      "downloaded": "{{done}} MB",
       "progressOf": "{{done}} / {{total}} MB",
       "failed": "安装失败，请重试",
       "unavailable": "{{agent}} 在此主机上不可用",

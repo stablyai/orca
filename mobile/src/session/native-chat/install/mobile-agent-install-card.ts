@@ -121,14 +121,12 @@ export function mobileManagedInstallCard(
         percent:
           operation.phase === 'downloading' && total ? Math.min(100, (done / total) * 100) : null,
         detail:
-          operation.phase !== 'downloading'
-            ? ''
-            : total === null
-              ? t('chat.install.downloaded', '{{done}} MB', { done: megabytes(done) })
-              : t('chat.install.progressOf', '{{done}} of {{total}} MB', {
-                  done: megabytes(done),
-                  total: megabytes(total)
-                })
+          operation.phase === 'downloading' && total !== null
+            ? t('chat.install.progressOf', '{{done}} of {{total}} MB', {
+                done: megabytes(done),
+                total: megabytes(total)
+              })
+            : ''
       },
       action: { kind: 'cancel', label: cancel, short: cancel }
     }

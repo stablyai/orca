@@ -10,12 +10,8 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MobileAgentInstall } from './use-mobile-agent-install'
 
 /** The composer keeps its words but takes and sends none until the agent is there. */
-export function mobileInstallComposerLock(install: MobileAgentInstall | null): {
-  disabled?: true
-  fieldLocked?: true
-} {
-  return install ? { disabled: true, fieldLocked: true } : {}
-}
+export const mobileInstallComposerLock = (install: MobileAgentInstall | null) =>
+  install ? { disabled: true, fieldLocked: true } : {}
 
 /** The empty chat's view while its agent is missing. */
 export function MobileNativeChatInstallHero({ install }: { install: MobileAgentInstall }) {
