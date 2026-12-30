@@ -167,7 +167,7 @@ export class PluginPublishedList<List extends PublishedList> {
       throw new Error(`refusing to replace the ${label} with an older snapshot`)
     }
     const next = current && merge ? merge(current, fetched) : fetched
-    const text = `${JSON.stringify(next, null, 2)}\n`
+    const text = `${JSON.stringify(next)}\n`
     if (Buffer.byteLength(text) > DOWNLOAD_LIMIT || !schema.safeParse(next).success) {
       // Put together it can outgrow what the next start reads back.
       throw new Error(`refusing a ${label} that Orca could not load again`)

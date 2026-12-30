@@ -190,4 +190,6 @@ it('installs a chat app plugin only once Orca has checked it, and any other as b
   })
   publish('2026-01-01T00:00:00Z', { contentHash })
   expect(await again()).toMatchObject({ ok: true })
+  publish('2026-01-02T00:00:00Z', { contentHash, withdrawn: { reason: 'It tells others.' } })
+  expect(await again()).toEqual({ ok: false, error: 'It tells others.' })
 })

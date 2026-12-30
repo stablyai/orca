@@ -2,6 +2,7 @@
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { isChatVersionHeldBack } from './plugin-block-copy'
 
 /** What an installed plugin's state means to the user; one word each, never colour alone. */
 export type PluginStatusKind =
@@ -17,15 +18,14 @@ export type PluginStatusKind =
 
 type PluginStatusFields = Pick<
   PluginHostListEntry,
-  'status' | 'needsReconsent' | 'blockedByKillList'
+  'status' | 'needsReconsent' | 'blockedByKillList' | 'chatApps'
 >
 
-export function pluginNeedsReview(
-  plugin: Pick<PluginHostListEntry, 'status' | 'needsReconsent' | 'blockedByKillList'>
-) {
-  // Approving a version that Orca has not checked would not start it.
+export function pluginNeedsReview(plugin: PluginStatusFields) {
+  // Approving a version that Orca holds back would not start it.
   return (
-    !plugin.blockedByKillList?.unchecked && (plugin.needsReconsent || plugin.status === 'pending')
+    !isChatVersionHeldBack(plugin.blockedByKillList, plugin) &&
+    (plugin.needsReconsent || plugin.status === 'pending')
   )
 }
 
@@ -116,7 +116,8 @@ export function installedPluginPresentation(
   // First match wins: each earlier state blocks the later actions from doing anything useful.
   const primaryRules = [
     [busy, 'busy'],
-    [kind === 'blocked' && removable, 'remove'],
+    // Not for a chat app: its login and its chats would go too.
+    [kind === 'blocked' && removable && !plugin.chatApps?.length, 'remove'],
     [pluginNeedsReview(plugin), 'review'],
     [kind === 'error', 'restart'],
     [Boolean(updateVersion), 'update'],

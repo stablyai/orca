@@ -193,7 +193,8 @@ export async function buildPluginList(
       const worker = service.workerState(plugin.pluginKey)
       const activationError = service.activationError(plugin.pluginKey)
       const killListEntry =
-        service.options.getPluginKillListEntry?.(plugin.pluginKey) ?? chatAppApprovalNotice(plugin)
+        service.options.getPluginKillListEntry?.(plugin.pluginKey) ??
+        (service.chatAppNotice ?? chatAppApprovalNotice)(plugin)
       const releasePolicyError =
         activation === 'disabled' && !killListEntry
           ? installedPluginReleasePolicyError(plugin)
