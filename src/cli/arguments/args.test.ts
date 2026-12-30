@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { describe, expect, it, vi } from 'vitest'
+import { AUTOMATION_HANDLERS } from '../automations/automations'
 import { getScheduleFlag } from '../automations/automation-handler-flags'
+import type { HandlerContext } from '../dispatch/dispatch'
 import { formatCommandHelp } from '../discovery/help'
 import { COMMAND_SPECS } from '../specs'
 import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
@@ -46,6 +52,102 @@ describe('parseArgs', () => {
     expect(read('edit', '2f9e1c', '--trigger', 'hourly', '--trigger', 'daily')?.rrule).toBe(
       'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
     )
+  })
+
+  it('documents and handles automations edit --prompt-file, --prompt, --enabled, and --disabled', async () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const helpSpec = findCommandSpec(
+      COMMAND_SPECS,
+      resolveHelpPath(parseArgs(['automations', 'edit', '--help'], paths, COMMAND_SPECS)) ?? []
+    )
+    const help = helpSpec ? formatCommandHelp(helpSpec) : ''
+    const usageLine = help.split('\n').find((line) => line.startsWith('Usage:')) ?? ''
+    expect(usageLine).toContain('--prompt <text> | --prompt-file <path|->')
+    expect(usageLine).toContain('--enabled | --disabled')
+    expect(help).toContain('--prompt-file <path|->')
+
+    const dir = await mkdtemp(join(tmpdir(), 'orca-automations-edit-'))
+    const originalStdin = Object.getOwnPropertyDescriptor(process, 'stdin')!
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const runEdit = async (
+      argv: string[],
+      calls: { method: string; params: Record<string, unknown> }[] = []
+    ) => {
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(['automations', 'edit', ...argv], paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: automations edit accesses only call and isRemote.
+      const client = {
+        isRemote: false,
+        call: async (method: string, params: Record<string, unknown>) => {
+          calls.push({ method, params })
+          if (method === 'automation.show') {
+            return {
+              ok: true,
+              result: { automation: { id: '2f9e1c', precheck: null, workspaceMode: 'new_per_run' } }
+            }
+          }
+          return { ok: true, result: { automation: { id: '2f9e1c' } } }
+        }
+      } as unknown as HandlerContext['client']
+      await AUTOMATION_HANDLERS['automations edit']({
+        flags: parsed.flags,
+        client,
+        cwd: dir,
+        json: true
+      })
+      return calls
+    }
+
+    try {
+      await writeFile(join(dir, 'prompt.md'), 'Step 1\nStep 2 with "quotes"\n')
+      await writeFile(join(dir, 'blank.md'), '  \n\t\n')
+
+      const fromFile = await runEdit(['2f9e1c', '--prompt-file', 'prompt.md'])
+      expect(fromFile.at(-1)).toMatchObject({
+        method: 'automation.update',
+        params: { id: '2f9e1c', updates: { prompt: 'Step 1\nStep 2 with "quotes"\n' } }
+      })
+
+      Object.defineProperty(process, 'stdin', {
+        value: Readable.from([Buffer.from('Piped step 1\nPiped step 2\n')]),
+        configurable: true
+      })
+      const fromStdin = await runEdit(['2f9e1c', '--prompt-file', '-'])
+      expect(fromStdin.at(-1)).toMatchObject({
+        method: 'automation.update',
+        params: { id: '2f9e1c', updates: { prompt: 'Piped step 1\nPiped step 2\n' } }
+      })
+
+      const toggled = await runEdit(['2f9e1c', '--disabled'])
+      expect(toggled.at(-1)).toMatchObject({
+        method: 'automation.update',
+        params: { id: '2f9e1c', updates: { enabled: false, prompt: undefined } }
+      })
+
+      for (const [argv, message] of [
+        [
+          ['2f9e1c', '--prompt', 'inline', '--prompt-file', 'prompt.md'],
+          'Use either --prompt or --prompt-file, not both'
+        ],
+        [['2f9e1c', '--prompt', ''], '--prompt requires non-whitespace text'],
+        [['2f9e1c', '--prompt-file', 'blank.md'], 'Missing --prompt: blank.md is empty'],
+        [['2f9e1c', '--prompt-file', 'missing.md'], 'Could not read']
+      ] as const) {
+        const calls: { method: string; params: Record<string, unknown> }[] = []
+        await expect(runEdit([...argv], calls)).rejects.toMatchObject({
+          code: 'invalid_argument',
+          message: expect.stringContaining(message)
+        })
+        expect(calls).toEqual([])
+      }
+    } finally {
+      Object.defineProperty(process, 'stdin', originalStdin)
+      logSpy.mockRestore()
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('requires a value for repeatable valueFlags overrides such as gmail label --remove', () => {

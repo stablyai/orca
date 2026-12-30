@@ -10,6 +10,7 @@ import { canonicalAutomationSchedule } from '../../shared/automations/scheduling
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import { readTextOrFileFlag } from '../arguments/command-body-input'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
@@ -91,6 +92,20 @@ export function getOptionalProviderFlag(
     throw new RuntimeClientError('invalid_argument', `Unknown provider: ${provider}`)
   }
   return provider
+}
+
+export async function getOptionalPromptOrFileFlag(
+  flags: Map<string, string | boolean>,
+  cwd: string
+): Promise<string | undefined> {
+  const prompt = await readTextOrFileFlag(flags, cwd, 'prompt', false)
+  if (prompt === undefined) {
+    return undefined
+  }
+  if (!prompt.trim()) {
+    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
+  }
+  return prompt
 }
 
 function getTimeFlag(flags: Map<string, string | boolean>): { hour: number; minute: number } {
