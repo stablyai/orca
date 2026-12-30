@@ -2,8 +2,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
-import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type {
   ConversationEvent,

@@ -4,7 +4,7 @@ import {
   CONNECTOR_CLIENT_LIMITS,
   ConnectorDelivery,
   type ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'

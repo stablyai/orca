@@ -2,7 +2,7 @@ import {
   getPreferredPairingOffer,
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   readManagedOrcadPublishedKey,
   readManagedOrcadPublishedPort,
@@ -20,7 +20,7 @@ import { OrcadCrashLoopError, wakeManagedOrcadUnlessCrashLooping } from './orcad
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 

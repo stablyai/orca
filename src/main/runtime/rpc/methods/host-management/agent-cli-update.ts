@@ -2,7 +2,7 @@ import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-d
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
 import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
-import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AgentCliConsentGetParams,
   AgentCliConsentSetParams,
@@ -11,7 +11,7 @@ import {
   AgentCliAutoResultParams,
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
-} from '../../../../../shared/rpc-contract/host-management/agent-cli-update-params'
+} from '#shared/rpc-contract/host-management/agent-cli-update-params'
 import {
   checkAgentCliUpdates,
   onAgentCliUpdateFinished,
