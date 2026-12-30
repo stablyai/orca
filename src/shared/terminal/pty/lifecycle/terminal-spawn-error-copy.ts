@@ -1,4 +1,7 @@
 // Host-published English copy; the renderer matches it to show a translation (#9194).
+export const WORKSPACE_GIT_MISSING_HINT =
+  'Orca could not find Git on PATH. Install Git or add it to PATH, then restart Orca.'
+
 export const PTY_ALLOCATION_HINT =
   'Your system cannot allocate any more pty devices. Close some terminals you are not using, in Orca or another program, then try again.'
 

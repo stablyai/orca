@@ -20,6 +20,7 @@ import { resolveWorktreeLaunchHost } from '../../workspaces/catalog/worktree-lau
 import type { RuntimeWorkspaceSelection } from '../../workspaces/runtime-workspace-selection'
 import { resolveCreatedWorktreeTerminalTarget } from './runtime-created-worktree-terminal-target'
 import { triggerWorktreeLaunchPushTargetMaterialization } from './runtime-terminal-spawn-push-target-materialization'
+import { explainTerminalWorkspaceMiss } from './terminal-workspace-git-error'
 import type { ResolvedTerminalWorkspaceLaunchTarget } from './terminal-workspace-launch-target'
 
 type LaunchOptions = {
@@ -148,7 +149,7 @@ export class TerminalWorkspaceTargets {
         ((await blockedWslDistroForPath(saved.path)) ||
           (await probeRecoveredStartupCwdDirectory(saved.path)))
       if (!there) {
-        throw error
+        explainTerminalWorkspaceMiss(this.sources.getStore(), selector, error)
       }
       return saved
     }
