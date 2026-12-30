@@ -56,7 +56,13 @@ const loosePath = (workspace: string): string =>
 type LastRow = NamedRow &
   Pick<
     AgentStatusIpcPayload,
-    'prompt' | 'state' | 'stateStartedAt' | 'turnStartedAt' | 'commandOnly' | 'mainAgent'
+    | 'prompt'
+    | 'personSentAt'
+    | 'state'
+    | 'stateStartedAt'
+    | 'turnStartedAt'
+    | 'commandOnly'
+    | 'mainAgent'
   >
 
 export class ThreadsPart implements Threads {
