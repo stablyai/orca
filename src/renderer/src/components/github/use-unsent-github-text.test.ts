@@ -10,6 +10,7 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { writeNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitHubWorkItemTarget } from '../../../../shared/github/work-items/work-item-target'
 import { useUnsentGitHubText } from './use-unsent-github-text'
@@ -105,3 +106,26 @@ it('brings an unsent review back on the next run, and nothing of it once it is s
   expect((await disk.loadAll()).size).toBe(0)
   clearNativeChatComposerDraftsForTests()
 })
+
+it.each([true, false])(
+  'keeps what another window typed during a send that ends with %s',
+  async (posted) => {
+    let answer: (posted: boolean) => void = () => {}
+    let page = openReview(14)
+    act(() => page.result.current.setBody('First'))
+    act(() => {
+      void page.result.current.send(() => new Promise((resolve) => (answer = resolve)))
+    })
+    page.unmount()
+    act(() =>
+      writeNativeChatDraftCache(
+        'review-comment:local\0acme/widgets\0pr\x0014\0review',
+        JSON.stringify({ body: 'First, and more', verdict: 'COMMENT' })
+      )
+    )
+    await act(async () => answer(posted))
+    page = openReview(14)
+    expect(page.result.current).toMatchObject({ body: 'First, and more', sending: false })
+    act(() => page.result.current.discard())
+  }
+)

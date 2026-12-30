@@ -58,14 +58,25 @@ function savedForm(text: UnsentReviewText | undefined): string {
 function followSaved(key: string): void {
   const saved = readNativeChatDraftCache(key)
   const text = unsentTexts.get(key)
-  if (text?.sending || saved === savedForm(text)) {
+  if (saved === savedForm(text)) {
     return
   }
+  const sending = text?.sending ?? false
   try {
-    unsentTexts.set(key, { ...SavedReviewText.parse(JSON.parse(saved)), sending: false })
+    unsentTexts.set(key, { ...SavedReviewText.parse(JSON.parse(saved)), sending })
   } catch {
-    unsentTexts.delete(key)
+    if (sending) {
+      unsentTexts.set(key, { ...EMPTY, sending })
+    } else {
+      unsentTexts.delete(key)
+    }
   }
+}
+
+function subscribeToSaved(key: string): () => void {
+  return isSaved(key)
+    ? subscribeToNativeChatComposerDraft(key, () => followSaved(key))
+    : () => undefined
 }
 
 function read(key: string): UnsentReviewText {
@@ -136,12 +147,15 @@ async function send(key: string, post: () => Promise<boolean>): Promise<boolean>
     return false
   }
   write(key, { sending: true })
+  // The box can close while its send runs.
+  const unfollow = subscribeToSaved(key)
   let posted = false
   let sent = false
   try {
     posted = await post()
     sent = posted && read(key).body === body
   } finally {
+    unfollow()
     if (sent) {
       forget(key)
     } else if (unsentTexts.has(key)) {
@@ -160,13 +174,12 @@ function useSubscribe(key: string) {
   return useCallback(
     (listener: () => void) => {
       const unsubscribe = unsentTexts.subscribeKey(key, listener)
-      const follow = (): void => followSaved(key)
-      const unfollow = isSaved(key) ? subscribeToNativeChatComposerDraft(key, follow) : undefined
-      if (unfollow) {
-        follow()
+      const unfollow = subscribeToSaved(key)
+      if (isSaved(key)) {
+        followSaved(key)
       }
       return () => {
-        unfollow?.()
+        unfollow()
         unsubscribe()
         discardLeftBlank(key)
       }
