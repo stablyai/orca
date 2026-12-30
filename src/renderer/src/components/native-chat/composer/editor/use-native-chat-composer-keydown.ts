@@ -56,6 +56,7 @@ export type UseNativeChatComposerKeyDownArgs = {
   chordSteersHead?: boolean
   /** What the alternate chord does for a typed draft, when it differs from a plain send. */
   alternateSend?: NativeChatFollowUpBehavior | undefined
+  cancelDrop?: () => void
   /** Set where the box is a page's, not a chat's: Escape goes to the page, and either send chord sends. */
   onPageEscape?: () => void
   /** Shared hold tracker from the chord preview hook. */
@@ -85,6 +86,7 @@ export function useNativeChatComposerKeyDown({
   editNewestQueued,
   chordSteersHead = false,
   alternateSend,
+  cancelDrop,
   onPageEscape,
   chordHold,
   setActiveSuggestion,
@@ -103,6 +105,10 @@ export function useNativeChatComposerKeyDown({
           event.preventDefault()
         }
         return
+      }
+      // A picker can consume this Escape before it reaches the chat's interrupt handler.
+      if (event.key === 'Escape') {
+        cancelDrop?.()
       }
       // An open layer that keeps focus here, like the context card, already spent this Escape closing
       // itself; a layer around the composer (a launch panel) leaves an open picker to take it.
@@ -180,6 +186,9 @@ export function useNativeChatComposerKeyDown({
 
       if (event.key === 'Escape') {
         event.preventDefault()
+        if (cancelDrop) {
+          return
+        }
         // The editor claims every Escape for itself, so the page cannot see one it was not told of.
         if (onPageEscape) {
           onPageEscape()
@@ -288,6 +297,7 @@ export function useNativeChatComposerKeyDown({
       editNewestQueued,
       chordSteersHead,
       alternateSend,
+      cancelDrop,
       onPageEscape,
       chordHold,
       setActiveSuggestion,

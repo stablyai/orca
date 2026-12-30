@@ -2,6 +2,7 @@
 // too), shared by the `@` list, the pills and Send's check, so each bot is read once per composer.
 // A composing chat's reads live while a composer of it is mounted, and only its composers hear them.
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotChatRow } from '../../../../../shared/bots/chats/bot-chat-row'
@@ -19,6 +20,7 @@ type Entry = { ref: BotRef; read: BotMentionChatsRead; inFlight: boolean; again:
 type CallerReads = {
   caller: string | null
   entries: Map<string, Entry>
+  drops: Map<string, AbortSignal>
   snapshot: ReadonlyMap<string, BotMentionChatsRead>
   listeners: Set<() => void>
 }
@@ -31,7 +33,13 @@ const callerKey = (caller: string | null): string => caller ?? ''
 function readsOf(caller: string | null): CallerReads {
   let reads = callers.get(callerKey(caller))
   if (!reads) {
-    reads = { caller, entries: new Map(), snapshot: NO_READS, listeners: new Set() }
+    reads = {
+      caller,
+      entries: new Map(),
+      drops: new Map(),
+      snapshot: NO_READS,
+      listeners: new Set()
+    }
     callers.set(callerKey(caller), reads)
   }
   return reads
@@ -53,18 +61,50 @@ function settle(reads: CallerReads, entry: Entry, read: BotMentionChatsRead): vo
   changed(reads)
 }
 
-export function readBotMentionChats(ref: BotRef, caller: string | null) {
-  return callBotRpc(ref, 'bots.chats', {
-    botId: ref.id,
-    ...(caller ? { callerSessionId: caller } : {}),
-    all: true
-  })
+function readBotMentionChats(ref: BotRef, caller: string | null, signal?: AbortSignal) {
+  return callBotRpc(
+    ref,
+    'bots.chats',
+    { botId: ref.id, ...(caller ? { callerSessionId: caller } : {}), all: true },
+    signal ? { signal, abortableLocal: true } : undefined
+  )
+}
+
+/** A drop owns its cancellation, but a fresh answer also repairs the picker and Send. */
+export async function readBotMentionChatsForDrop(ref: BotRef, caller: string, signal: AbortSignal) {
+  const reads = callers.get(callerKey(caller))
+  if (!reads) {
+    return null
+  }
+  const key = botRefKey(ref)
+  reads.drops.set(key, signal)
+  // On hosts without subscriptions only the caller's wait can be cancelled.
+  const result = await waitForPromiseWithSignal(
+    readBotMentionChats(ref, caller, signal),
+    signal
+  ).catch(() => null)
+  if (reads.drops.get(key) !== signal) {
+    return null
+  }
+  reads.drops.delete(key)
+  if (!result || signal.aborted || callers.get(callerKey(caller)) !== reads) {
+    return null
+  }
+  const previous = reads.entries.get(key)
+  if (previous) {
+    // Retire any older read without letting its late reply overwrite these permissions.
+    const entry = { ...previous, inFlight: false, again: false }
+    reads.entries.set(key, entry)
+    settle(reads, entry, { status: 'ready', rows: result.chats })
+  }
+  return result
 }
 
 /** Reads the bot's chats again; a read already running is followed by one more. */
 export function requestBotMentionChats(ref: BotRef, caller: string | null): void {
   const reads = readsOf(caller)
   const key = botRefKey(ref)
+  reads.drops.delete(key)
   let entry = reads.entries.get(key)
   if (!entry) {
     entry = {

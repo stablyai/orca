@@ -43,6 +43,7 @@ export function useNativeChatComposerEditSession({
   setNotice,
   disabled,
   sendHeld,
+  checkingBotDrop,
   submission,
   peekSendClassification,
   completeItem
@@ -62,6 +63,7 @@ export function useNativeChatComposerEditSession({
   setNotice: (text: string) => void
   disabled: boolean
   sendHeld: boolean
+  checkingBotDrop: boolean
   /** Enter's send, and whether Enter would deliver the draft to the agent as a message rather than run it as a command. */
   submission: {
     send: (intent?: NativeChatComposerSendIntent) => void
@@ -148,6 +150,10 @@ export function useNativeChatComposerEditSession({
   const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey, sendUnshown)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
+      // Dictation would queue this press and replay it after the drop check has finished.
+      if (checkingBotDrop) {
+        return
+      }
       if (!editSession) {
         sendOrQueue(intent)
         return
@@ -156,7 +162,7 @@ export function useNativeChatComposerEditSession({
         editSession.save()
       }
     },
-    [disabled, editSession, sendHeld, sendOrQueue]
+    [checkingBotDrop, disabled, editSession, sendHeld, sendOrQueue]
   )
   const submit = useLatestHandler(() => send())
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.

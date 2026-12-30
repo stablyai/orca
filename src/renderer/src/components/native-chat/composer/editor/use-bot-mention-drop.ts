@@ -1,8 +1,7 @@
 import { useContext, useLayoutEffect, useState, type RefObject } from 'react'
 import { botMentionOffersChat, botMentionTokens } from '#shared/bots/turns/bot-mention-context'
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { mentionLead } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
-import { readBotMentionChats } from '@/components/bots/chats/bot-mention-chats-read'
+import { readBotMentionChatsForDrop } from '@/components/bots/chats/bot-mention-chats-read'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -89,10 +88,7 @@ export function useBotMentionDrop({
       setPending(request)
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)])
       document.activeElement?.addEventListener('blur', () => request.abort(), { signal })
-      const result = await waitForPromiseWithSignal(
-        readBotMentionChats(bot, sessionId),
-        signal
-      ).catch(() => null)
+      const result = await readBotMentionChatsForDrop(bot, sessionId, signal)
       const cancelled = request.signal.aborted
       setPending((active) => (active === request ? null : active))
       const current = resolve(sessionId, bot, chatId)

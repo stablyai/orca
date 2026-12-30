@@ -203,7 +203,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       draftScopeKey,
       setNotice
     })
-    const preparingDrop = fileDrops.preparingDrop || Boolean(cancelDrop)
+    const checkingBotDrop = Boolean(cancelDrop)
+    const preparingDrop = fileDrops.preparingDrop || checkingBotDrop
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       insertBotMention,
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
@@ -323,7 +324,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
       ...mentions.sendHold,
-      mentionHold: mentions.sendHeld || Boolean(cancelDrop),
+      mentionHold: mentions.sendHeld || checkingBotDrop,
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
@@ -338,6 +339,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         agent,
         disabled,
         sendHeld,
+        checkingBotDrop,
         ...picker,
         structuredTransport,
         sendStructured,
@@ -381,7 +383,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       ...(!editSession && steerHead ? { steerHead } : {}),
       editNewestQueued,
       ...sendButton,
-      onPageEscape: cancelDrop ?? launchPrompt?.toolbar?.onEscape,
+      cancelDrop,
+      onPageEscape: launchPrompt?.toolbar?.onEscape,
       chordHold: steerChord.hold,
       setActiveSuggestion: mentions.navigateSuggestion,
       setDraft,
