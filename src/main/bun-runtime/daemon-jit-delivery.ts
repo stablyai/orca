@@ -165,7 +165,10 @@ export function startDaemonJitDelivery(): void {
       }
       if (isPermanent) {
         await writeBunAotDisabledAfterFailureMarker(userDataPath, version, code, helper)
-        await forgetKeptDaemonJit(userDataPath, version).catch(() => {})
+        // Without the marker (full disk) the count must still end the next start's check for good.
+        if (await hasBunAotDisabledAfterFailureMarker(userDataPath, version, helper)) {
+          await forgetKeptDaemonJit(userDataPath, version).catch(() => {})
+        }
       } else if (!waitingForNextStart.has(version)) {
         retryLater(version)
       }
