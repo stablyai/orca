@@ -86,7 +86,7 @@ export async function sendClientAsk(args: {
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
-  const { askers, recordAsk } = await peerMailSendingAskers(
+  const { sendingFor, recordAsk } = await peerMailSendingAskers(
     runtime,
     args.orchestrationCaller,
     caller,
@@ -142,7 +142,7 @@ export async function sendClientAsk(args: {
     ...(params.priority ? { priority: params.priority } : {}),
     ...(params.threadId ? { threadId: params.threadId } : {}),
     sender: peerMailSender(runtime, caller.address),
-    ...(askers ? { askers } : {}),
+    ...sendingFor,
     rootSession: clientAskRootSession(db, caller.address)
   }
   const bindGroupMail = await groupMailBinding

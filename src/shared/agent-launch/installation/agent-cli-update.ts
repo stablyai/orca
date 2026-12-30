@@ -33,6 +33,9 @@ export type AgentCliUpdateAgent = (typeof AGENT_CLI_UPDATE_AGENTS)[number]
 /** What a check without `agents` answers, so clients that predate the list never see an agent they can't name. */
 export const LEGACY_AGENT_CLI_UPDATE_AGENTS: readonly AgentCliUpdateAgent[] = ['claude', 'codex']
 
+/** The CLIs whose models can need a newer version. */
+export const AGENT_CLI_MODEL_REQUIREMENT_AGENTS = ['claude', 'codex'] as const
+
 export function isAgentCliUpdateAgent(agent: string): agent is AgentCliUpdateAgent {
   return AGENT_CLI_UPDATE_AGENTS.some((known) => known === agent)
 }
@@ -77,7 +80,8 @@ export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpda
 }
 
 export type AgentCliUpdateRunResult =
-  | { ok: true }
+  /** `version` is the one installed after it; absent when unread or the host predates it. */
+  | { ok: true; version?: string }
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
   | {
       ok: false
@@ -102,5 +106,7 @@ export type AgentCliChannelLag = {
 export type AgentCliUpdateCheckResult = {
   updates: AgentCliUpdate[]
   current?: AgentCliUpdateAgent[]
+  /** The versions of the `current` agents; absent from hosts that predate it. */
+  installed?: Partial<Record<AgentCliUpdateAgent, string>>
   channelLags?: AgentCliChannelLag[]
 }

@@ -216,6 +216,18 @@ export function agentLaunchSetupOptionRows(
           }
     )
   }
+  // The live Pi session can report Off even when only Low and Medium can be set.
+  if (entry.agent === 'pi' && draft.surface === 'chat' && effortDefault === false) {
+    const current = draft.choices.options?.effort
+    const levels = models.find((model) => model.id === currentModel)?.efforts
+    if (current && levels?.length && !levels.some((level) => level.value === current)) {
+      return rows.map((row) =>
+        row.id === 'effort' && row.kind.type === 'select' && row.settable
+          ? { ...row, kind: { ...row.kind, currentValue: current, choices: levels } }
+          : row
+      )
+    }
+  }
   const offersDefault =
     effortDefault === 'unless-known'
       ? !models.find((model) => model.id === currentModel)?.defaultEffort

@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { PLUGIN_CHAT_APP_LIMIT } from '../contributions/plugin-chat-app-contribution'
 import { PLUGIN_COMMAND_LIMIT } from '../contributions/plugin-command-contribution'
 import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
-import { pluginCommandIdSchema } from '../manifest/plugin-manifest-fields'
+import { pluginCommandIdSchema, pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginWorkerPanelPostSchema } from './plugin-panel-bridge-protocol'
@@ -49,7 +50,11 @@ export const pluginWorkerInitSchema = lazyZodSchema(() =>
     /** Worker-side early refusals only; host rechecks every call regardless of declared grants. */
     grantedCapabilities: z.array(z.enum(PLUGIN_CAPABILITY_KINDS)),
     /** A development plugin: `host.has` also answers for proposed methods. */
-    allowProposed: z.boolean().optional()
+    allowProposed: z.boolean().optional(),
+    /** The plugin keeps a chat app connected: it gets `orca.chat`. */
+    holdsConnection: z.boolean().optional(),
+    /** How long `deactivate` may take; absent means {@link PLUGIN_WORKER_SHUTDOWN_GRACE_MS}. */
+    shutdownGraceMs: z.number().int().positive().optional()
   })
 )
 
@@ -70,7 +75,11 @@ export const pluginWorkerDeliverParamsSchema = lazyZodSchema(() =>
 export const pluginWorkerReadySchema = lazyZodSchema(() =>
   z.object({
     /** Command ids the worker registered handlers for (⊆ manifest commands). */
-    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
+    commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
+    /** Ids passed to `orca.chat.register`; only from a worker that has `orca.chat`. */
+    chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional(),
+    /** Those of them that have a `signIn`. */
+    chatSignIns: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional()
   })
 )
 
@@ -85,6 +94,7 @@ export const pluginWorkerFatalSchema = lazyZodSchema(() =>
   z.object({ error: z.string().max(8192) })
 )
 
+export type PluginWorkerReady = z.infer<typeof pluginWorkerReadySchema>
 export type PluginWorkerInit = z.infer<typeof pluginWorkerInitSchema>
 
 const pluginWorkerChildEventSchema = lazyZodSchema(() =>
@@ -116,6 +126,8 @@ export const PLUGIN_WORKER_READY_TIMEOUT_MS = 10_000
 export const PLUGIN_WORKER_INVOKE_TIMEOUT_MS = 30_000
 /** Bounds deactivate on shutdown: the parent SIGKILLs after it, and an orphaned worker exits after it. */
 export const PLUGIN_WORKER_SHUTDOWN_GRACE_MS = 2_000
+/** The same bound for a worker that holds a chat app connection. */
+export const PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS = 5_000
 /** Dispose idle workers and refork on their next trigger. */
 export const PLUGIN_WORKER_IDLE_REAP_MS = 5 * 60_000
 /** How often the main process sweeps for idle workers. */
