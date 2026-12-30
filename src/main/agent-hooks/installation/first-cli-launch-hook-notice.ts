@@ -56,7 +56,7 @@ export function bindFirstCliLaunch(deps: NonNullable<typeof desktop>): void {
 }
 
 // Chat onboarding is an automatic hold. An explicit off never opens on launch.
-export function canLiftChatHookHold(settings: AgentStatusHooksSettings, agent: TuiAgent): boolean {
+function canLiftChatHookHold(settings: AgentStatusHooksSettings, agent: TuiAgent): boolean {
   const admission = settings?.agentHookAdmission
   return (
     admission?.version === 3 &&
