@@ -1,11 +1,18 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TerminalCreation } from './terminal-creation'
+import { OwnedMobileTerminals } from './owned-mobile-terminals'
+import { TerminalWorkspaceTargets } from './terminal-workspace-targets'
 import { dispatchPtySpawn } from '../../../ipc/pty/spawn/spawn-dispatch'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProjectTerminalSpawnAdmission } from '../stop/project-terminal-spawn-admission'
 import { WorktreeTerminalLeases } from '../stop/worktree-terminal-leases'
 import { hostSleepKey } from '../stop/worktree-terminal-sleep-key'
 import type { TerminalCreationHost, TerminalCreationStarts } from './terminal-creation-contract'
+
+const materializeWorktreePushTargetRemote = vi.hoisted(() => vi.fn(async () => ({})))
+vi.mock('../../../git/remotes/worktree-push-target-materialization', () => ({
+  materializeWorktreePushTargetRemote
+}))
 
 function makeCreationHarness(args: {
   initialInstanceId: string | undefined
@@ -407,5 +414,212 @@ describe('expected checkout enforcement (#89648)', () => {
       )
     ).rejects.toThrow('checkout_identity_changed')
     expect(h.providerSpawn).not.toHaveBeenCalled()
+  })
+})
+
+describe('deferred push-target materialization ordering (#89648)', () => {
+  const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 25))
+  const expectedCheckout = {
+    recordedInstanceId: 'inst-original',
+    recordedCreatedAt: '2026-12-28 12:00:00'
+  }
+
+  function makeTargetBackedHarness(args: {
+    initialInstanceId: string
+    swapDuringCheck?: () => string
+  }) {
+    let instanceId = args.initialInstanceId
+    const worktreeId = 'repo-1::/synthetic/wt-push-target'
+    const publications: unknown[] = []
+    const spawns: unknown[] = []
+    const createTerminalCalls: unknown[] = []
+    const repo = { id: 'repo-1', path: '/synthetic/repo', connectionId: null }
+    const store = {
+      getSettings: () => ({}),
+      getRepos: () => [repo],
+      getRepo: () => repo,
+      peekWorktreeMetaForHost: (id: string, hostId: string) =>
+        id === worktreeId && hostId === 'local' ? { instanceId } : undefined,
+      getWorkspaceSession: () => ({}),
+      parts: {
+        ptyBindings: {
+          admitTerminalPane: async (admission: unknown) => {
+            publications.push(admission)
+            return 'admitted' as const
+          },
+          withdrawTerminalPane: async () => null
+        }
+      }
+    }
+    const targets = new TerminalWorkspaceTargets({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers launch scope resolution.
+      getStore: () => store as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: git worktree case skips folder selection.
+      selection: { resolveFolder: () => null, folderLaunchScope: async () => null } as never,
+      folderToWorktree: () => {
+        throw new Error('unexpected folder')
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal git worktree row with deferred push target.
+      resolveGitWorktree: async () =>
+        ({
+          id: worktreeId,
+          repoId: 'repo-1',
+          path: '/synthetic/wt-push-target',
+          instanceId,
+          createdAt: Date.parse('2026-12-28T12:00:00.250Z'),
+          pushTarget: {
+            remoteName: 'fork',
+            remoteUrl: 'https://github.com/synthetic-owner/synthetic-fork.git',
+            branchName: 'feature-synthetic',
+            remoteCreated: false
+          }
+        }) as never,
+      savedLocalWorktree: () => null,
+      showWorktree: async () => {
+        throw new Error('unexpected showWorktree')
+      }
+    })
+    const resolveLaunchScope: TerminalCreationHost['resolveLaunchScope'] = (...scopeArgs) =>
+      targets.scopeOf(...scopeArgs)
+    const ptyController = {
+      spawn: vi.fn(async (spawnOpts: Record<string, unknown>) => {
+        spawns.push(spawnOpts)
+        return { id: 'pty-push-1', incarnationId: 'inc-push-1', title: 'Synthetic' }
+      })
+    }
+    const creation = new TerminalCreation(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal controller covers spawn.
+        getPtyController: () => ptyController as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers admission.
+        getStore: () => store as never,
+        resolveLaunchScope,
+        getWorkspaceSession: () => null,
+        getShownGroupId: () => undefined,
+        handleForPaneSpawn: (paneKey) => `term_${paneKey}`,
+        getWindowNotifier: () => null,
+        createInWindow: async () => {
+          throw new Error('unexpected createInWindow')
+        }
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal starts covers TerminalCreation.create.
+      {
+        launches: {
+          resolveCreateOptions: async (_ws: unknown, opts: Record<string, unknown>) => opts,
+          checkFreshStart: async () => {
+            if (args.swapDuringCheck) {
+              instanceId = args.swapDuringCheck()
+            }
+          }
+        },
+        launchRecords: { startNow: () => 0, savedResultOf: () => ({}), record: () => {} },
+        inputs: {
+          firstPaneSize: () => ({ cols: 80, rows: 24 }),
+          workspaceEnv: (_ws: unknown, env: Record<string, string>) => env
+        },
+        agentTeams: {
+          prepare: async () => ({
+            plan: null,
+            sequencedStartupCommand: undefined,
+            effectiveLaunchConfig: undefined
+          }),
+          acceptOutcome: () => {},
+          acceptFresh: () => {},
+          release: () => {}
+        },
+        paneStarts: { spawnArgs: () => ({}) },
+        spawned: {
+          assertRegistrationAllowed: () => {},
+          bind: () => {},
+          record: () => null,
+          issueHandle: () => 'term-push-1',
+          executionHostMetadata: () => ({})
+        },
+        sessionTabs: { publish: () => {} },
+        agentLaunches: { deliverFollowup: async (terminal: unknown) => terminal },
+        workspacesAwaitingAgentTab: new Set<string>()
+      } as unknown as TerminalCreationStarts
+    )
+    const owned = new OwnedMobileTerminals(
+      {
+        resolveLaunchScope,
+        createTerminal: async (selector, opts) => {
+          createTerminalCalls.push({ selector, opts })
+          return creation.create(selector, opts)
+        },
+        dedupeCreate: async () => {
+          throw new Error('unexpected dedupeCreate')
+        },
+        getLivePty: () =>
+          ({
+            pty: {
+              ptyId: 'pty-push-1',
+              incarnationId: 'inc-push-1',
+              title: 'Synthetic',
+              launchAgent: null
+            }
+          }) as never,
+        registerPty: () => {},
+        paneOfPty: () => ({ tabId: 'tab-1', leafId: 'leaf-1' }) as never,
+        getManualTitle: () => null,
+        getOrphanStopHost: () => ({}) as never
+      },
+      {
+        mainStoresLayout: () => false,
+        getSnapshot: () => undefined,
+        storeSnapshot: (_id, snapshot) => snapshot,
+        publish: (snapshot) => snapshot,
+        getWorkspaceSession: () => null
+      }
+    )
+    return { worktreeId, creation, owned, publications, spawns, createTerminalCalls }
+  }
+
+  beforeEach(() => {
+    materializeWorktreePushTargetRemote.mockClear()
+  })
+
+  it('skips push-target materialization on refused desktop and owned-mobile creates', async () => {
+    for (const cfg of [
+      { initialInstanceId: 'inst-replaced' },
+      { initialInstanceId: 'inst-original', swapDuringCheck: () => 'inst-replaced' }
+    ]) {
+      const desktop = makeTargetBackedHarness(cfg)
+      await expect(
+        desktop.creation.create(`id:${desktop.worktreeId}`, { expectedCheckout })
+      ).rejects.toThrow('checkout_identity_changed')
+      await flushMicrotasks()
+      expect(materializeWorktreePushTargetRemote).not.toHaveBeenCalled()
+      expect(desktop.publications).toHaveLength(0)
+      expect(desktop.spawns).toHaveLength(0)
+    }
+
+    const mobile = makeTargetBackedHarness({ initialInstanceId: 'inst-replaced' })
+    await expect(
+      mobile.owned.create(mobile.worktreeId, false, undefined, { expectedCheckout })
+    ).rejects.toThrow('checkout_identity_changed')
+    await flushMicrotasks()
+    expect(materializeWorktreePushTargetRemote).not.toHaveBeenCalled()
+    expect(mobile.createTerminalCalls).toHaveLength(0)
+    expect(mobile.publications).toHaveLength(0)
+    expect(mobile.spawns).toHaveLength(0)
+  })
+
+  it('materializes push target exactly once for matching owned-mobile create and preserves ordinary create', async () => {
+    const matched = makeTargetBackedHarness({ initialInstanceId: 'inst-original' })
+    await matched.owned.create(matched.worktreeId, false, undefined, { expectedCheckout })
+    await flushMicrotasks()
+    expect(matched.createTerminalCalls).toHaveLength(1)
+    expect(matched.publications).toHaveLength(1)
+    expect(matched.spawns).toHaveLength(1)
+    expect(materializeWorktreePushTargetRemote).toHaveBeenCalledTimes(1)
+
+    materializeWorktreePushTargetRemote.mockClear()
+    const ordinary = makeTargetBackedHarness({ initialInstanceId: 'inst-original' })
+    await ordinary.creation.create(`id:${ordinary.worktreeId}`)
+    await flushMicrotasks()
+    expect(ordinary.publications).toHaveLength(1)
+    expect(ordinary.spawns).toHaveLength(1)
+    expect(materializeWorktreePushTargetRemote).toHaveBeenCalledTimes(1)
   })
 })
