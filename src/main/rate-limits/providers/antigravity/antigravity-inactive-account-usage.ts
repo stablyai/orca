@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../../../telemetry/agy-account-result'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -318,6 +319,9 @@ function probeFailure(
 ): InactiveAntigravityReadResult {
   if (!profile) {
     return { kind: 'error' }
+  }
+  if (result.proxyError || result.timedOut) {
+    countAgy('offline')
   }
   const failure = result.proxyError
     ? antigravityUsageFailed(result.proxyError, 'network', at)

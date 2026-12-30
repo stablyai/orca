@@ -1,3 +1,4 @@
+import type { EventProps } from './telemetry-event-classification'
 import type { SidebarChoiceContext } from './schemas/telemetry-worktree-card-event-schemas'
 import type { BrowserExtensionsBannerAssignment } from '../browser/extensions/browser-extensions-banner'
 import type { AgentDashboardSurface } from './schemas/telemetry-agent-dashboard-event-schemas'
@@ -65,6 +66,10 @@ export type TelemetrySettings = {
   agentHookRanLongDay?: number
   /** UTC day `claude_added_model_refused` was last reported; at most one a day. */
   addedModelRefusedDay?: number
+  agyAccounts?: {
+    day: number
+    counts: EventProps<'agy_account_result'>['counts']
+  }
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number

@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {
@@ -148,6 +149,7 @@ export async function recordInactiveAntigravityUsageReadings(
         read.folder !== undefined &&
         !(await confirmProfileUsage(read, renew ? fresh : null).catch(() => false))
       ) {
+        countAgy('stale_choice')
         continue
       }
       const emailAtRead = saved.email
@@ -165,6 +167,9 @@ export async function recordInactiveAntigravityUsageReadings(
       }
       input.onActive?.()
       if (input.onActive && input.limits && readingNeedsSignIn(input.limits)) {
+        if (read) {
+          countAgy('renewal')
+        }
         saved.signedOutAt = input.limits.updatedAt
         mutated = true
       }

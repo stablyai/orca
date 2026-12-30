@@ -1,3 +1,4 @@
+import { privateAntigravityAccountsEnabled } from '../antigravity/accounts/agy-account-selection'
 // All main/IPC telemetry shares shutdown → sampling → burst cap → consent → validation → capture ordering. Cap before settings reads to bound renderer flood cost; disable person profiles per capture because the Node SDK lacks an init-time equivalent.
 
 import { createHash, randomUUID } from 'node:crypto'
@@ -16,6 +17,7 @@ import { bindAgentHookTelemetrySession, syncFirstHookHeardListener } from './age
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
 import {
+  isBeforeSharingResumed,
   isConsentEnvOverridden,
   resolveConsent,
   recordSharingAtLaunch,
@@ -24,6 +26,7 @@ import {
 import * as postHogStart from './posthog-client-start'
 import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
+import { bindAgyAccountResults, flushAgyAccountResults } from './agy-account-result'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as remote from './remote-outcome-rollup'
 import {
@@ -94,6 +97,7 @@ const appOpened = createAppOpenedTracker(
     // Repo count zero identifies the pre-repo cohort.
     const tracked = track('app_opened', { ...getCohortAtEmit(), ...platformProps })
     if (tracked) {
+      flushAgyAccountResults()
       flushPickerAccepts(Date.now(), storeRef, track)
       remote.flushRemoteOutcomes()
     }
@@ -125,6 +129,15 @@ export function initTelemetry(
   appOpenedSkippedForLaunch = false
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
+  bindAgyAccountResults(
+    store,
+    () => privateAntigravityAccountsEnabled() && isTelemetryEnabled(),
+    (summary) => {
+      if (!isBeforeSharingResumed(telemetrySettings(), summary.usage_day)) {
+        track('agy_account_result', summary)
+      }
+    }
+  )
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
   bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
   postHogStart.resetStart()
