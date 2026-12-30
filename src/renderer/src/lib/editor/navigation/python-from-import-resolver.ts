@@ -30,6 +30,7 @@ type FollowReexport = (params: ResolveDirectImportParams) => Promise<SymbolDefin
 export type PythonFromImportResolution = {
   targets: SymbolDefinitionTarget[]
   foundExisting: boolean
+  probeFailed?: boolean
   probedCandidates: readonly string[]
   probedSubmoduleCandidates: readonly string[]
 }
@@ -59,6 +60,9 @@ export async function resolvePythonFromImport(
   const exists = await probePathsExistChunked(paths, host.pathsExist, signal)
   if (signal?.aborted) {
     return { targets: [], foundExisting: false, ...probed }
+  }
+  if (!exists) {
+    return { targets: [], foundExisting: false, probeFailed: true, ...probed }
   }
 
   const parentIndex = activeCandidates.findIndex((_, index) => exists[index])

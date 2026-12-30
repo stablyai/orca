@@ -1,7 +1,7 @@
 import type { ResolveDirectImportParams } from './direct-import-definition-resolver'
 import {
   buildRelativeImportCandidates,
-  resolveFirstExistingCandidatePaths
+  probeFirstExistingCandidatePath
 } from './import-candidate-paths'
 import { findPythonNamedBinding } from './language-import-match'
 import { scanSameFileDefinitions } from './navigation-worker-client'
@@ -108,14 +108,20 @@ async function resolveStarImportTarget(
     : (findPythonAbsoluteSymbolImport(`from ${specifier} import ${name}`, name, {
         currentRelativePath: moduleRelativePath
       })?.candidates ?? [])
-  const directTarget = await resolveFirstExistingCandidatePaths(
+  const directResult = await probeFirstExistingCandidatePath(
     worktreePath,
     candidates,
     host.pathsExist,
-    host.readFile
+    host.readFile,
+    signal
   )
-  if (directTarget || signal?.aborted || specifier.startsWith('.')) {
-    return directTarget
+  if (
+    directResult.target ||
+    directResult.probeFailed ||
+    signal?.aborted ||
+    specifier.startsWith('.')
+  ) {
+    return directResult.target
   }
   const workspaceRoots = await loadPythonWorkspaceRoots(
     worktreePath,
@@ -132,12 +138,14 @@ async function resolveStarImportTarget(
       onlyRoots: workspaceRoots
     })?.candidates ?? []
   ).filter((c) => !seen.has(c))
-  return resolveFirstExistingCandidatePaths(
+  const workspaceResult = await probeFirstExistingCandidatePath(
     worktreePath,
     extraCandidates,
     host.pathsExist,
-    host.readFile
+    host.readFile,
+    signal
   )
+  return workspaceResult.target
 }
 
 /** Whether `from module import *` can bind `name`: `__all__` decides when it is only plain lists, otherwise any public name. */

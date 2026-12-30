@@ -271,18 +271,24 @@ export function toModuleStartTarget(module: {
   }
 }
 
-/** Probes path existence in chunks of at most `PATH_EXISTENCE_BATCH_MAX` paths per host call. */
+/**
+ * Probes path existence in chunks of at most `PATH_EXISTENCE_BATCH_MAX` paths per host call.
+ * Returns `null` when aborted or when any chunk rejects or returns a mismatched flag count.
+ */
 export async function probePathsExistChunked(
   filePaths: readonly string[],
   pathsExist: (filePaths: string[]) => Promise<boolean[]>,
   signal?: AbortSignal
-): Promise<boolean[]> {
-  if (filePaths.length === 0 || signal?.aborted) {
+): Promise<boolean[] | null> {
+  if (signal?.aborted) {
+    return null
+  }
+  if (filePaths.length === 0) {
     return []
   }
   if (filePaths.length <= PATH_EXISTENCE_BATCH_MAX) {
-    const flags = await pathsExist([...filePaths]).catch(() => [])
-    return signal?.aborted ? [] : flags
+    const flags = await pathsExist([...filePaths]).catch(() => null)
+    return signal?.aborted || !flags || flags.length !== filePaths.length ? null : flags
   }
   const chunks: string[][] = []
   for (let offset = 0; offset < filePaths.length; offset += PATH_EXISTENCE_BATCH_MAX) {
@@ -294,22 +300,29 @@ export async function probePathsExistChunked(
     !results ||
     results.some((chunkFlags, idx) => chunkFlags.length !== chunks[idx].length)
   ) {
-    return []
+    return null
   }
   return results.flat()
 }
 
-export async function resolveFirstExistingCandidatePaths(
+export async function probeFirstExistingCandidatePath(
   worktreePath: string,
   relCandidates: readonly string[],
   pathsExist: (filePaths: string[]) => Promise<boolean[]>,
-  readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
-): Promise<{ filePath: string; relativePath: string } | null> {
-  if (relCandidates.length === 0) {
-    return null
+  readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
+  signal?: AbortSignal
+): Promise<{ target: { filePath: string; relativePath: string } | null; probeFailed: boolean }> {
+  if (signal?.aborted || relCandidates.length === 0) {
+    return { target: null, probeFailed: false }
   }
   const absCandidates = relCandidates.map((rel) => joinWorktreePath(worktreePath, rel))
-  const existsFlags = await probePathsExistChunked(absCandidates, pathsExist)
+  const existsFlags = await probePathsExistChunked(absCandidates, pathsExist, signal)
+  if (signal?.aborted) {
+    return { target: null, probeFailed: false }
+  }
+  if (!existsFlags) {
+    return { target: null, probeFailed: true }
+  }
   for (let i = 0; i < existsFlags.length; i += 1) {
     if (!existsFlags[i]) {
       continue
@@ -320,11 +333,29 @@ export async function resolveFirstExistingCandidatePaths(
     // A bare extensionless hit can be a directory (e.g. `./widgets`); verify it is readable as a file.
     if (!lastSeg.includes('.') && readFile) {
       const probe = await readFile(abs).catch(() => null)
+      if (signal?.aborted) {
+        return { target: null, probeFailed: false }
+      }
       if (!probe) {
         continue
       }
     }
-    return { filePath: abs, relativePath: rel }
+    return { target: { filePath: abs, relativePath: rel }, probeFailed: false }
   }
-  return null
+  return { target: null, probeFailed: false }
+}
+
+export async function resolveFirstExistingCandidatePaths(
+  worktreePath: string,
+  relCandidates: readonly string[],
+  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
+): Promise<{ filePath: string; relativePath: string } | null> {
+  const { target } = await probeFirstExistingCandidatePath(
+    worktreePath,
+    relCandidates,
+    pathsExist,
+    readFile
+  )
+  return target
 }

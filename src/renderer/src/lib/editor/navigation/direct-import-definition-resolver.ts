@@ -3,8 +3,8 @@ import {
   isModuleFileExactlyOnDisk,
   isModuleFilePath,
   joinWorktreePath,
+  probeFirstExistingCandidatePath,
   probePathsExistChunked,
-  resolveFirstExistingCandidatePaths,
   toModuleStartTarget
 } from './import-candidate-paths'
 import {
@@ -205,6 +205,7 @@ export async function resolveDirectImportDefinitions(
     if (
       family === 'python' &&
       !attempt.foundExisting &&
+      !attempt.probeFailed &&
       !(params.passive && !params.includePythonModules && langImport.isModuleTarget)
     ) {
       const workspaceHits = await resolvePythonWorkspaceFallback(
@@ -248,6 +249,7 @@ export async function resolveDirectImportDefinitions(
 type LanguageImportAttempt = {
   targets: SymbolDefinitionTarget[]
   foundExisting: boolean
+  probeFailed?: boolean
   probedCandidates: readonly string[]
   probedSubmoduleCandidates?: readonly string[]
 }
@@ -333,6 +335,9 @@ async function resolveLanguageImportCandidates(
     if (signal?.aborted) {
       return { targets: [], foundExisting: false, probedCandidates }
     }
+    if (!flags) {
+      return { targets: [], foundExisting: false, probeFailed: true, probedCandidates }
+    }
     const limit = Math.min(flags.length, candidates.length)
     const maxReads = params.passive ? 1 : MAX_MULTI_CANDIDATE_FILES
     let checked = 0
@@ -387,14 +392,18 @@ async function resolveLanguageImportCandidates(
     return { targets: [], foundExisting, probedCandidates }
   }
 
-  const resolved = await resolveFirstExistingCandidatePaths(
+  const { target: resolved, probeFailed } = await probeFirstExistingCandidatePath(
     worktreePath,
     candidates,
     host.pathsExist,
-    host.readFile
+    host.readFile,
+    signal
   )
-  if (signal?.aborted || !resolved) {
+  if (signal?.aborted) {
     return { targets: [], foundExisting: false, probedCandidates }
+  }
+  if (!resolved) {
+    return { targets: [], foundExisting: false, probeFailed, probedCandidates }
   }
   if (langImport.isModuleTarget) {
     return { targets: [toModuleStartTarget(resolved)], foundExisting: true, probedCandidates }

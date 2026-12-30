@@ -557,40 +557,16 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     const files: Record<string, string> = {
       '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["services/*"]\n',
       '/repo/services/billing/src/billing/__init__.py': '',
-      '/repo/services/billing/src/billing/users.py': [
-        'class User:',
-        '    """Billing account holder."""',
-        '    pass',
-        ''
-      ].join('\n'),
-      '/repo/services/billing/tests/unit/deep/test.py': [
-        'from billing.users import User',
-        'from billing import users',
-        'User(); users.User',
-        ''
-      ].join('\n')
+      '/repo/services/billing/src/billing/users.py':
+        'class User:\n    """Billing account holder."""\n    pass\n',
+      '/repo/services/billing/tests/unit/deep/test.py':
+        'from billing.users import User\nfrom billing import users\nUser(); users.User\n'
     }
-    const host: DefinitionSearchHost = {
-      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
-      readFile: async (p) => (files[p] ? { content: files[p] } : null),
-      pathsExist: async (paths) => paths.map((p) => p in files),
-      listDir: createVirtualListDir(files)
-    }
+    const host = createVirtualPyHost(files)
     const testPath = 'services/billing/tests/unit/deep/test.py'
-    const sourceText = files[`/repo/${testPath}`]
     const lineText = 'User(); users.User'
     const symbolHover = await resolveSymbolHoverPreview(
-      {
-        worktreePath: '/repo',
-        filePath: `/repo/${testPath}`,
-        relativePath: testPath,
-        languageId: 'python',
-        sourceText,
-        lineText,
-        lineNumber: 3,
-        column: 1,
-        symbolName: 'User'
-      },
+      createPyReq(files, testPath, lineText, 1, 'User', 3),
       host,
       () => 'python'
     )
@@ -598,17 +574,7 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     expect(symbolHover?.docComment).toBe('Billing account holder.')
 
     const qualifiedHover = await resolveSymbolHoverPreview(
-      {
-        worktreePath: '/repo',
-        filePath: `/repo/${testPath}`,
-        relativePath: testPath,
-        languageId: 'python',
-        sourceText,
-        lineText,
-        lineNumber: 3,
-        column: lineText.lastIndexOf('User') + 1,
-        symbolName: 'User'
-      },
+      createPyReq(files, testPath, lineText, lineText.lastIndexOf('User') + 1, 'User', 3),
       host,
       () => 'python'
     )
@@ -623,34 +589,14 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
 
     const files: Record<string, string> = {
       '/repo/backend/python/app/myapp/__init__.py': 'from myapp import users\n',
-      '/repo/backend/python/app/myapp/users.py': [
-        'class User:',
-        '    """Non-src app user."""',
-        '    pass',
-        ''
-      ].join('\n'),
+      '/repo/backend/python/app/myapp/users.py':
+        'class User:\n    """Non-src app user."""\n    pass\n',
       '/repo/backend/python/app/myapp/handlers/view.py': 'from myapp import users\nusers.User\n'
-    }
-    const host: DefinitionSearchHost = {
-      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
-      readFile: async (p) => (files[p] ? { content: files[p] } : null),
-      pathsExist: async (paths) => paths.map((p) => p in files),
-      listDir: createVirtualListDir(files)
     }
     const viewPath = 'backend/python/app/myapp/handlers/view.py'
     const hover = await resolveSymbolHoverPreview(
-      {
-        worktreePath: '/repo',
-        filePath: `/repo/${viewPath}`,
-        relativePath: viewPath,
-        languageId: 'python',
-        sourceText: files[`/repo/${viewPath}`],
-        lineText: 'users.User',
-        lineNumber: 2,
-        column: 7,
-        symbolName: 'User'
-      },
-      host,
+      createPyReq(files, viewPath, 'users.User', 7, 'User'),
+      createVirtualPyHost(files),
       () => 'python'
     )
     expect(hover?.locationLabel).toBe('backend/python/app/myapp/users.py:1')
@@ -660,13 +606,8 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
   it('resolves trailing flat-layout uv workspace members and chunks pathsExist batches to <= 128', async () => {
     const files: Record<string, string> = {
       '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["libs/*"]\n',
-      '/repo/app.py': [
-        'import pkg18.mod as m',
-        'from pkg18.mod import Thing',
-        'from pkg18 import mod',
-        'm; Thing; mod',
-        ''
-      ].join('\n')
+      '/repo/app.py':
+        'import pkg18.mod as m\nfrom pkg18.mod import Thing\nfrom pkg18 import mod\nm; Thing; mod\n'
     }
     for (let i = 1; i <= 18; i += 1) {
       const pkg = `pkg${String(i).padStart(2, '0')}`
@@ -674,33 +615,16 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     }
     files['/repo/libs/pkg18/pkg18/mod.py'] = 'class Thing:\n    pass\n'
 
-    const host: DefinitionSearchHost = {
-      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
-      readFile: async (p) => (files[p] ? { content: files[p] } : null),
-      pathsExist: async (paths) => {
-        if (paths.length > 128) {
-          throw new Error(`pathsExist batch exceeded 128 (${paths.length})`)
-        }
-        return paths.map((p) => p in files)
-      },
-      listDir: createVirtualListDir(files)
-    }
-    const sourceText = files['/repo/app.py']
+    const host = createVirtualPyHost(files, async (paths) => {
+      if (paths.length > 128) {
+        throw new Error(`pathsExist batch exceeded 128 (${paths.length})`)
+      }
+      return paths.map((p) => p in files)
+    })
     const lineText = 'm; Thing; mod'
-    const resolveApp = (symbolName: string) =>
+    const resolveApp = (sym: string) =>
       resolveSymbolDefinitions(
-        {
-          worktreePath: '/repo',
-          filePath: '/repo/app.py',
-          relativePath: 'app.py',
-          languageId: 'python',
-          sourceText,
-          lineText,
-          lineNumber: 4,
-          column: lineText.indexOf(symbolName) + 1,
-          symbolName,
-          disableWorkspaceSearch: true
-        },
+        createPyReq(files, 'app.py', lineText, lineText.indexOf(sym) + 1, sym, 4),
         host
       )
 
@@ -729,20 +653,15 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
 
     let rejectFirstChunk = true
     let sawFullChunk = false
-    const host: DefinitionSearchHost = {
-      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
-      readFile: async (p) => (files[p] ? { content: files[p] } : null),
-      pathsExist: async (paths) => {
-        if (paths.length === 128) {
-          sawFullChunk = true
-          if (rejectFirstChunk) {
-            throw new Error('chunk 1 failed')
-          }
+    const host = createVirtualPyHost(files, async (paths) => {
+      if (paths.length === 128) {
+        sawFullChunk = true
+        if (rejectFirstChunk) {
+          throw new Error('chunk 1 failed')
         }
-        return paths.map((p) => p in files)
-      },
-      listDir: createVirtualListDir(files)
-    }
+      }
+      return paths.map((p) => p in files)
+    })
     const req = createPyReq(files, 'app.py', 'target()', 1, 'target')
 
     expect(await resolveSymbolDefinitions(req, host)).toEqual([])
@@ -765,12 +684,7 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       '/repo/backend/python/app/main.py': 'from .myapp import users\nusers\n',
       '/repo/entry.py': 'from backend.python.app.myapp import users\nusers.User\n'
     }
-    const host: DefinitionSearchHost = {
-      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
-      readFile: async (p) => (files[p] ? { content: files[p] } : null),
-      pathsExist: async (paths) => paths.map((p) => p in files),
-      listDir: createVirtualListDir(files)
-    }
+    const host = createVirtualPyHost(files)
     const mainReq = createPyReq(files, 'backend/python/app/main.py', 'users', 1, 'users')
     const entryReq = createPyReq(files, 'entry.py', 'users.User', 1, 'users')
     const hoverReq = createPyReq(files, 'entry.py', 'users.User', 7, 'User')
@@ -793,14 +707,65 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       })
     ).toBe('reexport')
   })
+
+  it('does not fall through to workspace fallback when a primary pathsExist probe fails', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["libs/*"]\n',
+      '/repo/pkg/mod.py': 'def target():\n    return 1\n',
+      '/repo/star_pkg/__init__.py': 'from pkg.mod import *\n',
+      '/repo/libs/member/src/pkg/mod.py': 'def target():\n    return 2\n',
+      '/repo/a.py': 'from pkg.mod import target\ntarget()\n',
+      '/repo/b.py': 'import pkg.mod as m\nm\n',
+      '/repo/c.py': 'from star_pkg import target\ntarget()\n'
+    }
+    let rejectPrimary = true
+    const host = createVirtualPyHost(files, async (paths) => {
+      if (rejectPrimary && paths.includes('/repo/pkg/mod.py')) {
+        throw new Error('primary probe failed')
+      }
+      return paths.map((p) => p in files)
+    })
+    const fromReq = createPyReq(files, 'a.py', 'target()', 1, 'target')
+    const importReq = createPyReq(files, 'b.py', 'm', 1, 'm')
+    const starReq = createPyReq(files, 'c.py', 'target()', 1, 'target')
+
+    expect(await resolveSymbolDefinitions(fromReq, host)).toEqual([])
+    expect(await resolveSymbolDefinitions(importReq, host)).toEqual([])
+    expect(await resolveSymbolDefinitions(starReq, host)).toEqual([])
+
+    clearDefinitionResolutionCache()
+    rejectPrimary = false
+    expect(await resolveSymbolDefinitions(fromReq, host)).toMatchObject([
+      { relativePath: 'pkg/mod.py', line: 1 }
+    ])
+    expect(await resolveSymbolDefinitions(importReq, host)).toMatchObject([
+      { relativePath: 'pkg/mod.py', line: 1, isModule: true }
+    ])
+    expect(await resolveSymbolDefinitions(starReq, host)).toMatchObject([
+      { relativePath: 'pkg/mod.py', line: 1 }
+    ])
+  })
 })
+
+function createVirtualPyHost(
+  files: Record<string, string>,
+  pathsExist: DefinitionSearchHost['pathsExist'] = async (paths) => paths.map((p) => p in files)
+): DefinitionSearchHost {
+  return {
+    searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+    readFile: async (p) => (files[p] ? { content: files[p] } : null),
+    pathsExist,
+    listDir: createVirtualListDir(files)
+  }
+}
 
 function createPyReq(
   files: Record<string, string>,
   relativePath: string,
   lineText: string,
   column: number,
-  symbolName: string
+  symbolName: string,
+  lineNumber = 2
 ) {
   return {
     worktreePath: '/repo',
@@ -809,7 +774,7 @@ function createPyReq(
     languageId: 'python',
     sourceText: files[`/repo/${relativePath}`],
     lineText,
-    lineNumber: 2,
+    lineNumber,
     column,
     symbolName,
     disableWorkspaceSearch: true
