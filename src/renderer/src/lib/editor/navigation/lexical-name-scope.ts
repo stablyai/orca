@@ -6,9 +6,26 @@ const PATTERN_TYPE =
 const PATTERN_DEFAULT_FIELDS: Readonly<Record<string, string>> = {
   assignment_pattern: 'right',
   object_assignment_pattern: 'right',
+  required_parameter: 'value',
+  optional_parameter: 'value',
   default_parameter: 'value',
   typed_default_parameter: 'value'
 }
+/** Parts of a function or class that belong to the scope around it. */
+const OUTER_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  function_declaration: ['name'],
+  generator_function_declaration: ['name'],
+  function_signature: ['name'],
+  function_definition: ['name', 'return_type'],
+  class_definition: ['name', 'superclasses'],
+  default_parameter: ['value'],
+  typed_default_parameter: ['value', 'type'],
+  typed_parameter: ['type'],
+  for_in_clause: ['right']
+}
+const OUTER_FIELD_OWNER =
+  /^(?:function_declaration|generator_function_declaration|function_signature|function_definition|class_definition|lambda)$/
+const COMPREHENSION_TYPE = /^(?:\w+_comprehension|generator_expression)$/
 const BINDING_PARENT_TYPE =
   /^(?:formal_parameters|parameters|lambda_parameters|case_clause|with_item)$/
 const BINDING_FIELDS: Readonly<Record<string, string>> = {
@@ -52,21 +69,73 @@ export function findNameNodeAtCursor(
   )
 }
 
+export type NameBinding = { node: Node; scope: Node }
+
 /** TypeScript, JavaScript and Python nodes that bind `name` where `user` stands; imports are left out. */
-export function findNameBindings(sourceText: string, name: string, user: Node): Node[] {
-  const bindings: Node[] = []
+export function findNameBindings(sourceText: string, name: string, user: Node): NameBinding[] {
+  const { rootNode } = user.tree
+  const bindings: NameBinding[] = []
+  // An assignment after `global name` sets the module's; after `nonlocal name` an outer function's, found by itself.
+  const declaredScopes = new Map<number, Node | null>()
+  let globalReader: Node | null = null
   for (const node of matchingNames(sourceText, name, user.tree)) {
-    const binder = findBinder(node)
-    const scope = binder && findBindingScope(binder)
-    if (scope && isInScope(scope, user)) {
-      bindings.push(node)
+    const declaration = /^(global|nonlocal)_statement$/.exec(node.parent?.type ?? '')?.[1]
+    const binder = declaration ? null : findBinder(node)
+    const scope = declaration ? findScope(node) : binder && findBindingScope(binder)
+    // The index checks are cheap; `isInScope` climbs the tree for every use of the name.
+    if (
+      !scope ||
+      scope.startIndex > user.startIndex ||
+      scope.endIndex < user.endIndex ||
+      isInBodyAfter(scope, node, user) ||
+      !isInScope(scope, user)
+    ) {
+      continue
+    }
+    if (!declaration) {
+      bindings.push({ node, scope })
+      continue
+    }
+    declaredScopes.set(scope.id, declaration === 'global' ? rootNode : null)
+    if (declaration === 'global' && scope.startIndex > (globalReader ?? rootNode).startIndex) {
+      globalReader = scope
     }
   }
-  return bindings
+  return bindings.flatMap(({ node, scope }) => {
+    const declaredScope = declaredScopes.has(scope.id) ? declaredScopes.get(scope.id) : scope
+    // Where `user` reads the module's name, the functions around that `global` do not bind it.
+    const isSkipped =
+      globalReader &&
+      declaredScope?.id !== rootNode.id &&
+      scope.startIndex <= globalReader.startIndex
+    return declaredScope && !isSkipped ? [{ node, scope: declaredScope }] : []
+  })
+}
+
+/** In `function run(first = opts) { var opts }`, the default cannot read the body's `opts`. */
+function isInBodyAfter(scope: Node, node: Node, user: Node): boolean {
+  const body = scope.childForFieldName('body')
+  return body !== null && node.startIndex >= body.startIndex && user.endIndex <= body.startIndex
+}
+
+/** The bindings in the nearest scope around `user`, which hide those further out. */
+export function pickInnermostBindings(bindings: NameBinding[], user: Node): NameBinding[] {
+  for (let node: Node | null = user; node; node = node.parent) {
+    const { id } = node
+    const inScope = bindings.filter(({ scope }) => scope.id === id)
+    if (inScope.length > 0) {
+      return inScope
+    }
+  }
+  return []
 }
 
 function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): Generator<Node> {
   for (let at = sourceText.indexOf(name); at !== -1; at = sourceText.indexOf(name, at + 1)) {
+    // Most hits for a short name are inside other words, and a tree lookup is far slower than this check.
+    if (/[\w$]/.test(sourceText.charAt(at - 1) + sourceText.charAt(at + name.length))) {
+      continue
+    }
     const node = rootNode.descendantForIndex(at)
     if (node?.startIndex === at && node.text === name) {
       yield node
@@ -133,14 +202,34 @@ function findBindingScope(binder: Node): Node | null {
   return scope
 }
 
-/** Whether `user` can name what `scope` holds. A Python class body hides its names from the functions and classes inside it. */
+/** Whether `user` can name what `scope` holds. A Python class body hides its names from the functions, classes and
+ * comprehensions inside it. A function's own name, a Python default as in `def run(limit=limit)`, and what the first `for`
+ * of a comprehension loops over are read outside it. */
 export function isInScope(scope: Node, user: Node): boolean {
   let isHidden = false
+  let isReadOutside = false
   let node = user
   while (node.id !== scope.id) {
     const { parent } = node
     if (!parent) {
       return false
+    }
+    if (
+      OUTER_FIELDS[parent.type]?.some((field) => parent.childForFieldName(field)?.id === node.id)
+    ) {
+      isReadOutside = true
+    }
+    const isComprehension = COMPREHENSION_TYPE.test(parent.type)
+    if (isComprehension) {
+      const firstClause = parent.namedChildren.find((child) => child?.type === 'for_in_clause')
+      isReadOutside &&= firstClause?.id === node.id
+      isHidden ||= !isReadOutside && parent.id !== scope.id
+    }
+    if (isReadOutside && (isComprehension || OUTER_FIELD_OWNER.test(parent.type))) {
+      if (parent.id === scope.id) {
+        return false
+      }
+      isReadOutside = false
     }
     isHidden ||=
       /^(?:function_definition|class_definition|lambda)$/.test(parent.type) &&
@@ -160,7 +249,10 @@ function findBinder(name: Node): Node | null {
   let { parent } = node
   while (parent && PATTERN_TYPE.test(parent.type)) {
     const defaultField = PATTERN_DEFAULT_FIELDS[parent.type]
-    if (defaultField && parent.childForFieldName(defaultField)?.id === node.id) {
+    if (
+      (defaultField && parent.childForFieldName(defaultField)?.id === node.id) ||
+      isReadInPythonPattern(node, parent)
+    ) {
       return null
     }
     node = parent
@@ -174,12 +266,33 @@ function findBinder(name: Node): Node | null {
     return name.parent?.type === 'as_pattern_target' ? node : null
   }
   if (BINDING_PARENT_TYPE.test(parent.type)) {
-    return node
+    // `with lock:` only reads the name; `as` binds one.
+    return parent.type === 'with_item' && node.type !== 'as_pattern' ? null : node
   }
   const field = BINDING_FIELDS[parent.type]
   if (!field || parent.childForFieldName(field)?.id !== node.id) {
     return null
   }
+  // `for (item of items)` without `const`, `let` or `var` assigns a variable declared elsewhere.
+  if (parent.type === 'for_in_statement' && !parent.childForFieldName('kind')) {
+    return null
+  }
   // A declaration's name belongs to the scope around it; a parameter, loop variable or named expression to the node itself.
   return field === 'name' && !NAMED_EXPRESSION_TYPE.test(parent.type) ? parent : node
+}
+
+/** `Failure` in `except Failure as e`, and `Point`, `x` and `Color` in `case Point(x=0) | Color.RED`. */
+function isReadInPythonPattern(node: Node, parent: Node): boolean {
+  switch (parent.type) {
+    case 'as_pattern':
+      return node.type !== 'case_pattern' && parent.firstNamedChild?.id === node.id
+    case 'class_pattern':
+      return node.type === 'dotted_name'
+    case 'keyword_pattern':
+      return parent.firstNamedChild?.id === node.id
+    case 'dotted_name':
+      return parent.namedChildCount > 1
+    default:
+      return false
+  }
 }

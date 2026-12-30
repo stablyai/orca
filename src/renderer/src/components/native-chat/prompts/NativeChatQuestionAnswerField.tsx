@@ -17,7 +17,7 @@ import { NativeChatComposerNotices } from '../composer/controls/NativeChatCompos
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
-/** The typed answer row; pencil shares the radio column, and single-question cards place Skip/Submit at its right end. */
+/** The typed answer row; a pencil in the number column marks it, and single-question cards put Skip/Submit at its right end. */
 export function NativeChatQuestionAnswerField({
   step,
   multiline,
@@ -103,12 +103,12 @@ export function NativeChatQuestionAnswerField({
           onPointerChoose()
         }}
         className={cn(
-          'flex items-start gap-2.5 rounded-lg transition-colors has-[textarea:focus-visible]:ring-ring has-[textarea:focus-visible]:ring-inset',
+          'flex items-start gap-3 rounded-md transition-colors has-[textarea:focus-visible]:ring-ring has-[textarea:focus-visible]:ring-inset',
           compactField
-            ? 'mx-4 mt-1 shrink-0 border border-question-answer-border bg-question-answer-surface px-2.5 py-1.75 hover:border-foreground/24 hover:bg-foreground/6 has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-transparent has-[textarea:focus-visible]:ring-1'
+            ? 'mx-5 mt-1 shrink-0 border border-question-answer-border bg-question-answer-surface px-2.5 py-1.75 hover:border-foreground/24 hover:bg-foreground/6 has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:bg-transparent has-[textarea:focus-visible]:ring-1'
             : cn(
                 'px-2 hover:bg-foreground/5 has-[textarea:focus-visible]:ring-2',
-                inline ? 'min-w-32 flex-1 py-1.5' : 'mx-2 mt-0.5 shrink-0 py-1.75'
+                inline ? 'min-w-32 flex-1 py-1.5' : 'mx-3 mt-1.5 shrink-0 py-1.75'
               )
         )}
       >
@@ -116,7 +116,7 @@ export function NativeChatQuestionAnswerField({
           <Pencil
             aria-hidden="true"
             data-native-chat-question-pencil
-            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            className="mx-0.5 mt-0.5 size-4 shrink-0 text-muted-foreground"
           />
         )}
         {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
@@ -206,7 +206,7 @@ export function NativeChatQuestionAnswerField({
       </div>
       <NativeChatComposerNotices
         notices={notice ? [notice] : []}
-        className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-4')}
+        className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-5')}
       />
     </>
   )
