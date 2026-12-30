@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { requestChatMove } from '@/runtime/native-chat/requests/chat-move'
+import {
+  clearChatMoveRun,
+  readChatMoveRun,
+  runChatMove,
+  subscribeChatMoveRuns
+} from '@/runtime/native-chat/chat-move-runs'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { retainNativeChatHostOutage } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
 import { useAppStore } from '@/store'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import { useRuntimeHostDisconnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useRuntimeHostConfirmedConnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ChatMoveResult } from '#shared/rpc-contract/chat-move/chat-move-start'
+import { useNativeChatHostOutage } from '../host-access/use-native-chat-host-outage'
 import { useSessionFeed } from '../session/status/structured-agent-session-status-hooks'
 import { NativeChatActionButton } from '../composer/controls/NativeChatActionButton'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
@@ -66,77 +72,82 @@ export function useNativeChatMovedPlace({
     (state) => environmentOfInstallation(state, movedTo?.installationId),
     null
   )
-  const disconnected = useRuntimeHostDisconnected(environmentId || null)
-  // One pane can show another chat later, so an answer counts only for the place it was asked for.
-  const place = movedTo ? `${sessionId}:${movedTo.sessionId}:${movedTo.state}` : ''
-  const [reached, setReached] = useState<{ place: string; answer?: ChatMoveResult | 'gone' }>()
-  const answer = reached?.place === place ? reached.answer : undefined
-  const asked = reached?.place === place
-  const reachable = environmentId !== null && !disconnected
+  const connected = useRuntimeHostConfirmedConnected(environmentId || null)
+  const there = useMemo(
+    (): RuntimeClientTarget | null =>
+      environmentId ? { kind: 'environment', environmentId } : null,
+    [environmentId]
+  )
+  // Said only once a lost connection lasts, as in any chat on that computer.
+  const outage = useNativeChatHostOutage(there)
+  useEffect(
+    () => (environmentId ? retainNativeChatHostOutage(environmentId) : undefined),
+    [environmentId]
+  )
+  const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
+  // One pane can show another chat later, so what was tried counts only for its own place.
+  const place = movedTo ? `${sessionId}:${movedTo.sessionId}` : ''
+  const [followed, setFollowed] = useState<{ place: string; failed: boolean }>()
+  const followedHere = followed?.place === place ? followed : undefined
+  const reachable = environmentId === '' || connected
+  const unreachable = environmentId === null || outage !== null
 
   const ask = useCallback(
     async (action: 'resolve' | 'retry' | 'keep') => {
-      if (!movedTo) {
-        return
-      }
-      const from = target.kind === 'environment' ? target.environmentId : null
-      setReached({ place })
-      const result = await readComputerName(target)
-        .then((sourceLabel) =>
-          requestChatMove({
-            action,
-            sessionId,
-            from,
-            to: environmentId || null,
-            sourceLabel,
-            targetLabel: movedTo.label
-          })
-        )
-        .catch((): ChatMoveResult => ({ state: 'failed', reason: 'invalid' }))
-      // Busy: an earlier request still runs and brings the answer.
-      if (result.reason !== 'busy') {
-        setReached((latest) => (latest?.place === place ? { place, answer: result } : latest))
+      if (movedTo) {
+        await runChatMove({
+          action,
+          sessionId,
+          from: target.kind === 'environment' ? target.environmentId : null,
+          to: environmentId || null,
+          sourceLabel: await readComputerName(target),
+          targetLabel: movedTo.label
+        })
       }
     },
-    [environmentId, movedTo, place, sessionId, target]
+    [environmentId, movedTo, sessionId, target]
   )
 
+  const state = movedTo?.state
   useEffect(() => {
-    if (!movedTo) {
+    if (state === undefined) {
       return
     }
     if (!isVisible) {
       // Opening it again asks again.
-      setReached(undefined)
-      return
-    }
-    if (asked || !reachable) {
-      return
-    }
-    if (movedTo.state === 'locked') {
+      clearChatMoveRun(sessionId)
+      setFollowed(undefined)
+    } else if (state === 'locked' && !run && reachable) {
       void ask('resolve')
+    }
+  }, [ask, isVisible, reachable, run, sessionId, state])
+
+  const continuesAs = state === 'moved' ? movedTo?.sessionId : undefined
+  const follow = Boolean(continuesAs && isVisible && reachable && !followedHere)
+  useEffect(() => {
+    if (!follow || !continuesAs) {
       return
     }
-    setReached({ place })
+    setFollowed({ place, failed: false })
     void followMovedChat(
       { sessionId, tabId },
-      {
-        sessionId: movedTo.sessionId,
-        target: environmentId ? { kind: 'environment', environmentId } : { kind: 'local' }
-      }
+      { sessionId: continuesAs, target: there ?? { kind: 'local' } }
     )
       .catch(() => false)
       .then((opened) => {
         if (!opened) {
-          setReached((latest) => (latest?.place === place ? { place, answer: 'gone' } : latest))
+          setFollowed((latest) => (latest?.place === place ? { place, failed: true } : latest))
         }
       })
-  }, [ask, asked, environmentId, isVisible, movedTo, place, reachable, sessionId, tabId])
+  }, [continuesAs, follow, place, sessionId, tabId, there])
 
-  if (!movedTo) {
+  const asking = run && !run.result ? run.params.action : undefined
+  // Busy: another window runs the move, and its end shows in the chat's own state.
+  const moving = asking === 'start' || asking === 'retry' || run?.result?.reason === 'busy'
+  if (!movedTo && !moving) {
     return null
   }
-  const computer = movedTo.label
+  const computer = movedTo?.label ?? run?.params.targetLabel
   const say = (notice: Pick<NativeChatComposerNotice, 'text' | 'action'>, unsure = false) => ({
     sendBlockedReason: notice.text,
     notices: [
@@ -145,7 +156,7 @@ export function useNativeChatMovedPlace({
         : { ...notice, key: 'chat-move', kind: 'move' as const }
     ]
   })
-  if (movedTo.state === 'moved') {
+  if (state === 'moved') {
     const line = say({
       text: t('components.native-chat.move.continuesOn', 'Continues on {{computer}}', { computer }),
       action: environmentId
@@ -153,19 +164,19 @@ export function useNativeChatMovedPlace({
             label: t('components.native-chat.move.connect', 'Connect'),
             onClick: () =>
               void connectRuntimeHostAndReloadProjects(environmentId).then(() =>
-                setReached(undefined)
+                setFollowed(undefined)
               )
           }
         : undefined
     })
-    return reachable && answer === undefined ? { ...line, notices: [] } : line
+    return unreachable || followedHere?.failed ? line : { ...line, notices: [] }
   }
   const tryAgain = {
     label: t('components.native-chat.move.tryAgain', 'Try again'),
     onClick: () => void ask('retry')
   }
-  const reason = typeof answer === 'object' ? answer.reason : undefined
-  if (reason === 'absent') {
+  const keeping = asking === 'keep'
+  if (keeping || run?.result?.reason === 'absent') {
     const keep = t('components.native-chat.move.keepHere', 'Keep it here')
     return say(
       {
@@ -174,13 +185,21 @@ export function useNativeChatMovedPlace({
         }),
         action: {
           ...tryAgain,
-          status: <NativeChatActionButton label={keep} onClick={() => void ask('keep')} />
+          disabled: keeping,
+          status: (
+            <NativeChatActionButton
+              label={keep}
+              disabled={keeping}
+              onClick={() => void ask('keep')}
+            />
+          )
         }
       },
       true
     )
   }
-  if (!reachable || answer !== undefined) {
+  const unsure = run?.result?.state === 'locked' || run?.result?.state === 'failed'
+  if (!moving && (unreachable || unsure)) {
     return say(
       {
         text: t(
