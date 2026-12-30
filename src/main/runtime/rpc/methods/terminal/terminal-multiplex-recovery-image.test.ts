@@ -573,3 +573,33 @@ it('keeps the start of a clipboard write when a full queue drops what is in fron
 
   expect(await settle()).toContain(`${start}AAAA\x07`)
 })
+
+it('joins no output from both sides of a pause, and keeps what the older part needs', async () => {
+  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { ingestion, screens } = runtime.parts
+  const captured = Promise.withResolvers<void>()
+  markHiddenRendererPty(stream.ptyId)
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async () => {
+    await captured.promise
+    return { data: 'IMAGE', cols: 80, rows: 24, seq: 0, source: 'headless' }
+  })
+  const answered = state.sendRequestedSnapshot(stream, { requestId: 1 })
+  const print = (text: string): void => void ingestion.onPtyData(stream.ptyId, text, NOW)
+  print('older')
+  receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused: true })
+  print('\x1b]52;c;aGk=\x07lost')
+  receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused: false })
+  print('newer')
+  expect(stream.unreadOutput?.reader.settledSeq).toBe(0)
+  captured.resolve()
+  await answered
+
+  expect(events.filter(Array.isArray).map(([, text]) => text)).toEqual([
+    expect.stringContaining('scrollback'),
+    'IMAGE',
+    'older',
+    'newer'
+  ])
+})

@@ -4,7 +4,7 @@ import {
   sendSnapshotFrames,
   serializeBudgetedMobileSnapshot
 } from './terminal-snapshot-publication'
-import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
+import { pushOutputAfterSnapshot } from './terminal-stream-replay'
 import { isMovedPaneHistorySessionId } from '#shared/orcad-migration/orcad-migration-terminal-history'
 import {
   MOBILE_SUBSCRIBE_SCROLLBACK_ROWS,
@@ -170,12 +170,7 @@ export async function publishMultiplexInitialSnapshot(
     )
   }
   if (!initialOutputOverflowed) {
-    for (const chunk of pendingOutput) {
-      const uncovered = getOutputAfterSnapshotSeq(chunk, snapshotOutputSeq)
-      if (uncovered) {
-        stream.outputBatcher.push(uncovered.data, uncovered.meta)
-      }
-    }
+    pushOutputAfterSnapshot(stream, pendingOutput, snapshotOutputSeq)
   }
   stream.pendingOutputBytes = 0
   stream.pendingOutputOverflowed = false
