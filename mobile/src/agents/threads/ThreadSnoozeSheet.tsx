@@ -34,7 +34,7 @@ function choiceLabel(id: ThreadSnoozeChoiceId, t: Translate): string {
 
 type SheetProps = {
   visible: boolean
-  /** The thread's title. */
+  /** The thread's workspace. */
   subtitle: string
   onClose: () => void
   onSnooze: (until: number) => void
