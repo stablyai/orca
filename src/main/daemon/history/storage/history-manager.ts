@@ -192,7 +192,9 @@ export class HistoryManager {
     this.registerWriter(sessionId, recoveryFreeze)
     const writer = this.writers.get(sessionId)
     if (writer) {
-      this.updateMeta(sessionId, { endedAt: null, exitCode: null })
+      this.updateMeta(sessionId, { endedAt: null, exitCode: null }, () => {
+        writer.endUncleared = true
+      })
     }
   }
 
@@ -274,6 +276,10 @@ export class HistoryManager {
         // The next full save stamps it again.
         await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel).catch(() => {})
       }
+      // Quit tries each file once and takes no extra write.
+      if (checkpoint.result === 'committed' && !opts?.tryOnce) {
+        await writer.clearEnd()
+      }
       if (checkpoint.result === 'retryable') {
         this.onWriteError?.(sessionId, checkpoint.error)
       }
@@ -320,6 +326,10 @@ export class HistoryManager {
   /** The files lack some of its output; ending its terminal now would lose that. */
   hasUnsavedOutput(sessionId: string): boolean {
     return this.savingWriter(sessionId)?.hasUnsavedOutput === true
+  }
+
+  async isLogCut(sessionId: string): Promise<boolean> {
+    return (await this.savingWriter(sessionId)?.isLogCut()) === true
   }
 
   keptOutput(sessionId: string): KeptOutput | null {
@@ -378,9 +388,13 @@ export class HistoryManager {
     }
   }
 
-  private updateMeta(sessionId: string, updates: Partial<SessionMeta>): void {
+  private updateMeta(
+    sessionId: string,
+    updates: Partial<SessionMeta>,
+    onLocked?: () => void
+  ): void {
     try {
-      updateTerminalHistoryMeta(this.sessionDir(sessionId), updates)
+      updateTerminalHistoryMeta(this.sessionDir(sessionId), updates, onLocked)
     } catch (err) {
       this.handleWriteError(sessionId, err)
     }

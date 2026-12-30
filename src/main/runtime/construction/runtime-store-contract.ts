@@ -24,6 +24,7 @@ export type RuntimeStoreParts = {
   projects: StorePart<'projects'>
   terminalConversationCopies?: StorePart<'terminalConversationCopies'>
   mobileTabSelections?: Partial<StorePart<'mobileTabSelections'>>
+  hostRepoCatalogSnapshots?: Partial<StorePart<'hostRepoCatalogSnapshots'>>
 }
 
 export type RuntimeStore = {

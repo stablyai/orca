@@ -2,6 +2,11 @@
 // computer's own group (its Enable switch, connectors, Google and Composio key).
 import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 import React, { useSyncExternalStore } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  isEphemeralVmRuntimeEnvironment,
+  isListedRemoteServer
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { ChevronRight, Laptop, Server, UserRound } from 'lucide-react'
 import {
   ACCOUNT_CONNECTORS,
@@ -32,6 +37,7 @@ import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_WORK_CHOICES_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -48,7 +54,7 @@ import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
 import { connectorSummary, discordConnectorSummary } from './bot-settings-connector-summary'
 import { useBotSettingsServerDetail } from './bot-settings-server-detail'
-import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
+import { ServerUpdateLink, PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
@@ -274,7 +280,13 @@ function useServerAccountLine(computer: BotSettingsComputer): string | null {
     : t('settings.bots.group.signInChanged', 'Orca sign-in changed')
 }
 
-function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
+function ServerGroup({
+  computer,
+  canReviewUpdate
+}: {
+  computer: BotSettingsComputer
+  canReviewUpdate: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const relayed = useSyncExternalStore(
     subscribeRelayedWslHosts,
@@ -284,6 +296,14 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
   const { detail, wake } = useBotSettingsServerDetail(computer, t, relayed)
   if (detail === null) {
     return <LiveServerGroup computer={computer} />
+  }
+  if (!relayed && computer.state === 'update-needed' && canReviewUpdate) {
+    return (
+      <div className="space-y-1 text-settings-detail">
+        <BotHostGroup icon={Server} title={computer.name} detail={null} />
+        <ServerUpdateLink>{detail}</ServerUpdateLink>
+      </div>
+    )
   }
   return (
     <BotHostGroup icon={Server} title={computer.name} detail={detail}>
@@ -358,13 +378,17 @@ function ComposioKeySection({ computer }: { computer: BotSettingsComputer }): Re
   )
 }
 
+type LocalServers = {
+  environmentIds: string[]
+  updateHosts: ReadonlySet<ExecutionHostId>
+}
+
 /** The servers this computer is paired to and the hosts of agents shared with it, each with its
  *  switch for messages to bots here. */
-function LocalPairedServers(): React.JSX.Element | null {
-  const environments = useAppStoreKey('runtimeEnvironments')
+function LocalPairedServers(catalog: LocalServers): React.JSX.Element | null {
   const sharedIds = useSharedBotHosts().map((host) => host.environmentId)
   const { servers, setAccess } = usePairedServerAgentAccess([
-    ...environments.map((environment) => environment.id),
+    ...catalog.environmentIds,
     ...sharedIds
   ])
   // A shared agent's host reads as the sidebar names it: a rename, else its owner's computer.
@@ -374,25 +398,39 @@ function LocalPairedServers(): React.JSX.Element | null {
       .join('\n')
   ).split('\n')
   const labelOf = new Map(sharedIds.map((id, index) => [id, sharedLabels[index]]))
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
+  )
+  const renames = getHostDisplayLabelOverrides({ hostSettingOverrides })
   return (
     <PairedServerAgentAccessSection
-      servers={[...servers.values()].map((server) =>
-        server.sharedAgentName && labelOf.get(server.environmentId)
-          ? { ...server, serverName: labelOf.get(server.environmentId)! }
-          : server
-      )}
+      updateHosts={catalog.updateHosts}
+      servers={[...servers.values()].map((server) => {
+        if (server.sharedAgentName && labelOf.get(server.environmentId)) {
+          return { ...server, serverName: labelOf.get(server.environmentId)! }
+        }
+        const rename = renames.get(toRuntimeExecutionHostId(server.environmentId))
+        return rename ? { ...server, serverName: rename } : server
+      })}
       onChange={(server, allowed) => setAccess(server.environmentId, allowed)}
     />
   )
 }
 
 /** This computer's group: its connectors, Google and Composio key; its switch is at the top. */
-function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
+function LocalGroup({
+  computer,
+  servers
+}: {
+  computer: BotSettingsComputer
+  servers: LocalServers
+}): React.JSX.Element {
   const email = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.email ?? null)
   return (
     <BotHostGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
-      <LocalPairedServers />
+      <LocalPairedServers {...servers} />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection computer={computer} />
@@ -400,10 +438,36 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
   )
 }
 
-export function BotComputerGroup({
-  computer
+export function BotComputerGroups({
+  computers
 }: {
-  computer: BotSettingsComputer
+  computers: readonly BotSettingsComputer[]
 }): React.JSX.Element {
-  return computer.local ? <LocalGroup computer={computer} /> : <ServerGroup computer={computer} />
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const localServers = React.useMemo(() => {
+    const desktop = !isPairedWebClientWindow()
+    const updateHosts = new Set<ExecutionHostId>()
+    const environmentIds = environments.map((env) => {
+      if (desktop && isListedRemoteServer(env) && !isEphemeralVmRuntimeEnvironment(env)) {
+        updateHosts.add(toRuntimeExecutionHostId(env.id))
+      }
+      return env.id
+    })
+    return { environmentIds, updateHosts }
+  }, [environments])
+  return (
+    <>
+      {computers.map((computer) =>
+        computer.local ? (
+          <LocalGroup key={computer.hostId} computer={computer} servers={localServers} />
+        ) : (
+          <ServerGroup
+            key={computer.hostId}
+            computer={computer}
+            canReviewUpdate={localServers.updateHosts.has(computer.hostId)}
+          />
+        )
+      )}
+    </>
+  )
 }
