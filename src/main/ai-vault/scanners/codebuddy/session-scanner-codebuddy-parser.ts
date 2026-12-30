@@ -7,6 +7,7 @@ import type { FileWithMtime, ResumableSessionParseState } from '../../session-sc
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
   accumulatorSessionIdentity,
+  cloneSessionAccumulator,
   createAccumulator,
   finalizeSession,
   sessionIdFromFileName,
@@ -50,10 +51,7 @@ export function cloneCodebuddySessionParseState(
   state: CodebuddySessionParseState
 ): CodebuddySessionParseState {
   return {
-    accumulator: {
-      ...state.accumulator,
-      previewMessages: [...state.accumulator.previewMessages]
-    },
+    accumulator: cloneSessionAccumulator(state.accumulator),
     aiTitle: state.aiTitle,
     firstUserTitle: state.firstUserTitle
   }

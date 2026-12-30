@@ -33,15 +33,47 @@ const PREVIEW_ROLES: ReadonlySet<string> = new Set<AiVaultSessionPreviewMessage[
   'unknown'
 ])
 
+type SessionAccumulatorSnapshot = Omit<SessionAccumulator, 'messages'>
+
+function clonePreviewMessage(message: AiVaultSessionPreviewMessage): AiVaultSessionPreviewMessage {
+  return {
+    role: message.role,
+    text: message.text,
+    timestamp: message.timestamp
+  } satisfies Record<keyof AiVaultSessionPreviewMessage, unknown> & AiVaultSessionPreviewMessage
+}
+
 /** Plain data only: the message sink is runtime-only and is rebound on restore. */
 export function sessionAccumulatorSnapshot(
   accumulator: SessionAccumulator
-): Omit<SessionAccumulator, 'messages'> {
-  const { messages: _messages, ...snapshot } = accumulator
+): SessionAccumulatorSnapshot {
   return {
-    ...snapshot,
-    previewMessages: snapshot.previewMessages.map((message) => ({ ...message }))
-  }
+    agent: accumulator.agent,
+    sessionId: accumulator.sessionId,
+    title: accumulator.title,
+    fallbackTitle: accumulator.fallbackTitle,
+    cwd: accumulator.cwd,
+    branch: accumulator.branch,
+    model: accumulator.model,
+    filePath: accumulator.filePath,
+    createdAt: accumulator.createdAt,
+    updatedAt: accumulator.updatedAt,
+    modifiedAt: accumulator.modifiedAt,
+    messageCount: accumulator.messageCount,
+    totalTokens: accumulator.totalTokens,
+    previewMessages: accumulator.previewMessages.map(clonePreviewMessage),
+    previewMessagesTruncated: accumulator.previewMessagesTruncated,
+    antigravityOpeningPrompt: accumulator.antigravityOpeningPrompt,
+    antigravitySubagent: accumulator.antigravitySubagent,
+    copilotCumulativeShutdownTokens: accumulator.copilotCumulativeShutdownTokens,
+    sessionOrigin: accumulator.sessionOrigin,
+    firstUserPrompt: accumulator.firstUserPrompt,
+    lastUserPrompt: accumulator.lastUserPrompt,
+    queuedMessageCount: accumulator.queuedMessageCount,
+    subagentTranscriptCount: accumulator.subagentTranscriptCount,
+    earliestTimestampMs: accumulator.earliestTimestampMs,
+    latestTimestampMs: accumulator.latestTimestampMs
+  } satisfies Record<keyof SessionAccumulatorSnapshot, unknown> & SessionAccumulatorSnapshot
 }
 
 /** Snapshots come from disk: anything off-shape is a miss that costs one full parse. */
@@ -65,43 +97,40 @@ export function readSessionAccumulatorSnapshot(
   ) {
     return null
   }
-  const accumulator: SessionAccumulator = {
+  // Keep exact createAccumulator field order to preserve a single monomorphic shape.
+  return {
+    agent,
+    messages,
+    sessionId: value.sessionId,
+    title: readNullableString(value.title),
+    fallbackTitle: readNullableString(value.fallbackTitle),
+    cwd: readNullableString(value.cwd),
+    branch: readNullableString(value.branch),
+    model: readNullableString(value.model),
+    filePath,
+    createdAt: readNullableString(value.createdAt),
+    updatedAt: readNullableString(value.updatedAt),
+    modifiedAt: value.modifiedAt,
+    messageCount: Number(value.messageCount),
+    totalTokens: Number(value.totalTokens),
+    previewMessages: value.previewMessages.map(clonePreviewMessage),
+    previewMessagesTruncated: value.previewMessagesTruncated,
+    antigravityOpeningPrompt: undefined,
+    antigravitySubagent: undefined,
+    copilotCumulativeShutdownTokens: undefined,
     sessionOrigin:
       value.sessionOrigin === 'main' ||
       value.sessionOrigin === 'orca' ||
       value.sessionOrigin === 'codex'
         ? value.sessionOrigin
         : undefined,
-    agent,
-    messages,
-    sessionId: value.sessionId,
-    filePath,
-    modifiedAt: value.modifiedAt,
-    previewMessages: value.previewMessages.map((message) => ({ ...message })),
-    previewMessagesTruncated: value.previewMessagesTruncated,
-    title: null,
-    fallbackTitle: null,
-    cwd: null,
-    branch: null,
-    model: null,
-    createdAt: null,
-    updatedAt: null,
-    firstUserPrompt: null,
-    lastUserPrompt: null,
-    messageCount: 0,
-    totalTokens: 0,
-    queuedMessageCount: 0,
-    subagentTranscriptCount: 0,
-    earliestTimestampMs: 0,
-    latestTimestampMs: 0
-  }
-  for (const field of NULLABLE_STRING_FIELDS) {
-    accumulator[field] = readNullableString(value[field])
-  }
-  for (const field of NUMBER_FIELDS) {
-    accumulator[field] = Number(value[field])
-  }
-  return accumulator
+    firstUserPrompt: readNullableString(value.firstUserPrompt),
+    lastUserPrompt: readNullableString(value.lastUserPrompt),
+    queuedMessageCount: Number(value.queuedMessageCount),
+    subagentTranscriptCount: Number(value.subagentTranscriptCount),
+    earliestTimestampMs: Number(value.earliestTimestampMs),
+    latestTimestampMs: Number(value.latestTimestampMs)
+  } satisfies Record<keyof SessionAccumulator, unknown> & SessionAccumulator
 }
 
 function isPreviewMessage(value: unknown): value is AiVaultSessionPreviewMessage {

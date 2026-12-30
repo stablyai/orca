@@ -272,7 +272,7 @@ export function scopeCwdStampOf(entry: PersistedSessionParseCacheEntry): Session
     sizeBytes: entry.sizeBytes,
     platform: entry.platform,
     cwd: entry.session?.cwd ?? null,
-    ...(entry.sidecar === undefined ? {} : { sidecar: entry.sidecar })
+    sidecar: entry.sidecar
   }
 }
 

@@ -80,13 +80,18 @@ function maxTurnTokens(
     return turn
   }
   return {
-    ...turn,
+    sessionId: turn.sessionId,
+    timestamp: turn.timestamp,
+    model: turn.model,
+    cwd: turn.cwd,
+    gitBranch: turn.gitBranch,
+    dedupeKey: turn.dedupeKey,
     inputTokens,
     outputTokens,
     cacheReadTokens,
     cacheWriteTokens,
     cacheWrite1hTokens
-  }
+  } satisfies Record<keyof ClaudeUsageParsedSourceTurn, unknown> & ClaudeUsageParsedSourceTurn
 }
 
 export async function projectClaudeUsageScanFile(
@@ -149,9 +154,16 @@ export async function projectClaudeUsageScanFile(
   const attributed = await attributeClaudeUsageTurns(newTurns, worktreeLookup)
   let attributedIndex = 0
   for (const turn of newTurns) {
-    const attribution = Number.isNaN(new Date(turn.timestamp).getTime())
-      ? undefined
-      : attributed[attributedIndex++]
+    // attributeClaudeUsageTurns drops only invalid timestamps; valid ones align in order without re-parsing Date.
+    const next = attributed[attributedIndex]
+    const attribution =
+      next !== undefined &&
+      next.timestamp === turn.timestamp &&
+      next.sessionId === turn.sessionId &&
+      next.cwd === turn.cwd &&
+      next.model === turn.model
+        ? attributed[attributedIndex++]
+        : undefined
     if (turn.dedupeKey) {
       owned.append(
         turn.dedupeKey,
@@ -166,6 +178,9 @@ export async function projectClaudeUsageScanFile(
           : null
       )
     }
+  }
+  if (attributedIndex !== attributed.length) {
+    throw new Error('Claude usage attribution alignment mismatch.')
   }
   const appended = aggregateClaudeUsage(attributed)
   mergeClaudeSessions(sessions, appended.sessions)

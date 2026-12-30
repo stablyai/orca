@@ -55,18 +55,61 @@ export function innerWordsExpression(
 
 const NOT_MID_WORD = '(?!(?<=[a-z0-9])[a-z0-9])'
 
+function columnText(value: unknown): string {
+  if (typeof value === 'string') {
+    return value
+  }
+  return value == null ? '' : String(value)
+}
+
 /** Pieces match in any order and from any word, so the message must also write each word out. */
 export function writesInnerWords(
   db: SyncDatabase,
   words: readonly string[]
 ): (rowid: number) => boolean {
-  const patterns = words
-    .filter((word) => identifierShadowTerms(word.toLowerCase(), 1).length > 0)
-    .map((word) => escapeRegex(word.replace(FULL_STOPS, '')))
-    .map((word) => new RegExp(`${NOT_MID_WORD}${word}${NOT_MID_WORD}`, 'i'))
+  const patterns: RegExp[] = []
+  let anyNewline = false
+  for (const word of words) {
+    if (identifierShadowTerms(word.toLowerCase(), 1).length === 0) {
+      continue
+    }
+    const trimmed = word.replace(FULL_STOPS, '')
+    if (trimmed.includes('\n')) {
+      anyNewline = true
+    }
+    patterns.push(new RegExp(`${NOT_MID_WORD}${escapeRegex(trimmed)}${NOT_MID_WORD}`, 'i'))
+  }
+  if (patterns.length === 0) {
+    return () => true
+  }
   const message = db.prepare('SELECT user_text, assistant_text FROM messages_fts WHERE rowid = ?')
   return (rowid) => {
-    const text = Object.values(message.get(rowid) ?? {}).join('\n')
-    return patterns.every((pattern) => pattern.test(text))
+    const row = message.get(rowid)
+    if (!row) {
+      for (let i = 0; i < patterns.length; i++) {
+        if (!patterns[i]!.test('')) {
+          return false
+        }
+      }
+      return true
+    }
+    const userText = columnText(row.user_text)
+    const assistantText = columnText(row.assistant_text)
+    if (anyNewline) {
+      const combined = `${userText}\n${assistantText}`
+      for (let i = 0; i < patterns.length; i++) {
+        if (!patterns[i]!.test(combined)) {
+          return false
+        }
+      }
+      return true
+    }
+    for (let i = 0; i < patterns.length; i++) {
+      const pattern = patterns[i]!
+      if (!pattern.test(userText) && !pattern.test(assistantText)) {
+        return false
+      }
+    }
+    return true
   }
 }

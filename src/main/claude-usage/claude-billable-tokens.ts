@@ -41,16 +41,32 @@ export function minTokenTotals(
   }
 }
 
+export function cloneTokenTotals(tokens: ClaudeUsageTokenTotals): ClaudeUsageTokenTotals {
+  return {
+    inputTokens: tokens.inputTokens,
+    outputTokens: tokens.outputTokens,
+    cacheReadTokens: tokens.cacheReadTokens,
+    cacheWriteTokens: tokens.cacheWriteTokens,
+    cacheWrite1hTokens: tokens.cacheWrite1hTokens
+  } satisfies Record<keyof ClaudeUsageTokenTotals, unknown> & ClaudeUsageTokenTotals
+}
+
 export function addBillableTokens(
   left: ClaudeBillableTokens,
   right: ClaudeBillableTokens
 ): ClaudeBillableTokens {
-  const sum = addTokenTotals(left, right)
   const longContext =
     left.longContext && right.longContext
       ? addTokenTotals(left.longContext, right.longContext)
       : (left.longContext ?? right.longContext)
-  return longContext ? { ...sum, longContext } : sum
+  return {
+    inputTokens: left.inputTokens + right.inputTokens,
+    outputTokens: left.outputTokens + right.outputTokens,
+    cacheReadTokens: left.cacheReadTokens + right.cacheReadTokens,
+    cacheWriteTokens: left.cacheWriteTokens + right.cacheWriteTokens,
+    cacheWrite1hTokens: left.cacheWrite1hTokens + right.cacheWrite1hTokens,
+    longContext
+  }
 }
 
 export const NO_TOKENS: Readonly<ClaudeUsageTokenTotals> = {
@@ -70,15 +86,12 @@ export function addLongContext(
     return
   }
   const next = addTokenTotals(target.longContext ?? NO_TOKENS, share, sign)
-  if (
+  target.longContext =
     next.inputTokens === 0 &&
     next.outputTokens === 0 &&
     next.cacheReadTokens === 0 &&
     next.cacheWriteTokens === 0 &&
     next.cacheWrite1hTokens === 0
-  ) {
-    delete target.longContext
-  } else {
-    target.longContext = next
-  }
+      ? undefined
+      : next
 }

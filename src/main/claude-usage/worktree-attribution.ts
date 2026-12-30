@@ -78,12 +78,26 @@ export async function buildWorktreeLookup(
   return lookup
 }
 
+type ResolvedTurnLocation = {
+  repoId: string | null
+  worktreeId: string | null
+  projectKey: string
+  projectLabel: string
+}
+
+const UNSCOPED_LOCATION: ResolvedTurnLocation = {
+  repoId: null,
+  worktreeId: null,
+  projectKey: 'unscoped',
+  projectLabel: defaultUsageProjectLabel(null)
+}
+
 export async function attributeClaudeUsageTurns(
   turns: ClaudeUsageParsedTurn[],
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>
 ): Promise<ClaudeUsageAttributedTurn[]> {
   const attributed: ClaudeUsageAttributedTurn[] = []
-  const worktreeByCwd = new Map<string, ClaudeUsageWorktreeRef | null>()
+  const locationByCwd = new Map<string, ResolvedTurnLocation>()
 
   for (const turn of turns) {
     const day = localDayFromTimestamp(turn.timestamp)
@@ -91,36 +105,47 @@ export async function attributeClaudeUsageTurns(
       continue
     }
 
-    let repoId: string | null = null
-    let worktreeId: string | null = null
-    let projectKey = 'unscoped'
-    let projectLabel = defaultUsageProjectLabel(turn.cwd)
-
+    let location: ResolvedTurnLocation = UNSCOPED_LOCATION
     if (turn.cwd) {
-      let worktree = worktreeByCwd.get(turn.cwd)
-      if (worktree === undefined) {
+      let cached = locationByCwd.get(turn.cwd)
+      if (cached === undefined) {
         const canonicalCwd = await canonicalizePath(turn.cwd)
-        worktree = findContainingWorktree(canonicalCwd, worktreeLookup)
-        worktreeByCwd.set(turn.cwd, worktree)
+        const worktree = findContainingWorktree(canonicalCwd, worktreeLookup)
+        cached = worktree
+          ? {
+              repoId: worktree.repoId,
+              worktreeId: worktree.worktreeId,
+              projectKey: `worktree:${worktree.worktreeId}`,
+              projectLabel: worktree.displayName
+            }
+          : {
+              repoId: null,
+              worktreeId: null,
+              projectKey: `cwd:${normalizeComparablePath(turn.cwd)}`,
+              projectLabel: defaultUsageProjectLabel(turn.cwd)
+            }
+        locationByCwd.set(turn.cwd, cached)
       }
-      if (worktree) {
-        repoId = worktree.repoId
-        worktreeId = worktree.worktreeId
-        projectKey = `worktree:${worktreeId}`
-        projectLabel = worktree.displayName
-      } else {
-        projectKey = `cwd:${normalizeComparablePath(turn.cwd)}`
-      }
+      location = cached
     }
 
     attributed.push({
-      ...turn,
+      sessionId: turn.sessionId,
+      timestamp: turn.timestamp,
+      model: turn.model,
+      cwd: turn.cwd,
+      gitBranch: turn.gitBranch,
+      inputTokens: turn.inputTokens,
+      outputTokens: turn.outputTokens,
+      cacheReadTokens: turn.cacheReadTokens,
+      cacheWriteTokens: turn.cacheWriteTokens,
+      cacheWrite1hTokens: turn.cacheWrite1hTokens,
       day,
-      projectKey,
-      projectLabel,
-      repoId,
-      worktreeId
-    })
+      projectKey: location.projectKey,
+      projectLabel: location.projectLabel,
+      repoId: location.repoId,
+      worktreeId: location.worktreeId
+    } satisfies Record<keyof ClaudeUsageAttributedTurn, unknown> & ClaudeUsageAttributedTurn)
   }
 
   return attributed

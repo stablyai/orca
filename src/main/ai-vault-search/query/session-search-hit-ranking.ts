@@ -53,10 +53,22 @@ export function rankSessionHits(
   /** Title matches: those found with no message hit, and the test for the message hits. */
   titled?: { sessions: readonly SessionRow[]; fit: (session: SessionRow) => AiVaultTitleFit }
 ): RankedSession[] {
-  const seen = new Set(sessions.map((session) => session.id))
-  const titleOnly = titled?.sessions.filter((session) => !seen.has(session.id)) ?? []
+  let candidates: readonly SessionRow[] = sessions
+  if (titled && titled.sessions.length > 0) {
+    const seen = new Set<number>()
+    for (const session of sessions) {
+      seen.add(session.id)
+    }
+    const combined: SessionRow[] = sessions.slice()
+    for (const session of titled.sessions) {
+      if (!seen.has(session.id)) {
+        combined.push(session)
+      }
+    }
+    candidates = combined
+  }
   const scored = collapseDuplicates(
-    [...sessions, ...titleOnly].map((session) => {
+    candidates.map((session) => {
       const message = matches.get(session.id) ?? null
       return {
         session,
@@ -114,12 +126,22 @@ function collapseDuplicates(scored: Candidate[]): Candidate[] {
       collapsed.push(group[0]!)
       continue
     }
-    const winner = group.reduce((best, entry) => (isNewer(entry, best) ? entry : best))
+    let winner = group[0]!
+    let titleFit = winner.titleFit
+    for (let i = 1; i < group.length; i++) {
+      const entry = group[i]!
+      if (isNewer(entry, winner)) {
+        winner = entry
+      }
+      titleFit = closerAiVaultTitleFit(titleFit, entry.titleFit)
+    }
     collapsed.push({
-      ...winner,
+      session: winner.session,
+      message: winner.message,
+      score: winner.score,
       duplicateCount: group.length,
-      titleFit: group.map((entry) => entry.titleFit).reduce(closerAiVaultTitleFit)
-    })
+      titleFit
+    } satisfies Record<keyof Candidate, unknown> & Candidate)
   }
   return collapsed
 }

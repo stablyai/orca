@@ -79,7 +79,12 @@ export class SessionParseCacheDatabase {
     const read = this.run((db) => readScopeCwdRows(db, paths, 'read'), undefined, paths.length)
     const found = parsed ?? new Map<string, SessionScopeCwdLookup>()
     for (const [path, row] of read ?? []) {
-      found.set(path, { ...found.get(path), ...row })
+      const existing = found.get(path)
+      if (existing) {
+        existing.read = row.read
+      } else {
+        found.set(path, row)
+      }
     }
     return { found, parsed: parsed !== undefined, read: read !== undefined }
   }

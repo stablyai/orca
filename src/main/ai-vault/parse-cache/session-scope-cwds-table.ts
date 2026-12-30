@@ -27,25 +27,33 @@ export function readScopeCwdRows(
   channel: 'parsed' | 'read'
 ): Map<string, SessionScopeCwdLookup> {
   const found = new Map<string, SessionScopeCwdLookup>()
+  const isParsed = channel === 'parsed'
+  const table = isParsed ? 'rows' : 'scope_cwds'
+  const cwdColumn = isParsed ? "json_extract(session, '$.cwd')" : 'cwd'
+  const validityClause = isParsed ? `AND (${VALID_SESSION})` : ''
   for (let start = 0; start < paths.length; start += SCOPE_LOOKUP_CHUNK) {
     const chunk = paths.slice(start, start + SCOPE_LOOKUP_CHUNK)
     const marks = chunk.map(() => '?').join(',')
-    for (const [table, key, cwdColumn] of [
-      ['rows', 'parsed', "json_extract(session, '$.cwd')"],
-      ['scope_cwds', 'read', 'cwd']
-    ] as const) {
-      if (key !== channel) {
-        continue
-      }
-      const rows = db
-        .prepare(
-          `SELECT path, mtime_ms, size_bytes, platform, sidecar, ${cwdColumn} AS cwd FROM ${table} WHERE path IN (${marks}) ${key === 'parsed' ? `AND (${VALID_SESSION})` : ''}`
-        )
-        .all(...chunk)
-      for (const row of rows) {
-        const stamp = parseScopeCwdStamp(row)
-        if (stamp && typeof row.path === 'string') {
-          found.set(row.path, { ...found.get(row.path), [key]: stamp })
+    const rows = db
+      .prepare(
+        `SELECT path, mtime_ms, size_bytes, platform, sidecar, ${cwdColumn} AS cwd FROM ${table} WHERE path IN (${marks}) ${validityClause}`
+      )
+      .all(...chunk)
+    for (const row of rows) {
+      const stamp = parseScopeCwdStamp(row)
+      if (stamp && typeof row.path === 'string') {
+        const existing = found.get(row.path)
+        if (existing) {
+          if (isParsed) {
+            existing.parsed = stamp
+          } else {
+            existing.read = stamp
+          }
+        } else {
+          found.set(
+            row.path,
+            isParsed ? { parsed: stamp, read: undefined } : { parsed: undefined, read: stamp }
+          )
         }
       }
     }
@@ -117,6 +125,6 @@ function parseScopeCwdStamp(row: Record<string, unknown>): SessionScopeCwdStamp 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only ever compared for equality with process.platform, so an unknown value is a miss, not a misuse.
     platform: platform as NodeJS.Platform,
     cwd,
-    ...(sidecar === undefined ? {} : { sidecar })
+    sidecar
   }
 }

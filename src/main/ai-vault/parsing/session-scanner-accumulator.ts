@@ -104,7 +104,7 @@ export function cloneSessionAccumulator(accumulator: SessionAccumulator): Sessio
     subagentTranscriptCount: accumulator.subagentTranscriptCount,
     earliestTimestampMs: accumulator.earliestTimestampMs,
     latestTimestampMs: accumulator.latestTimestampMs
-  }
+  } satisfies Record<keyof SessionAccumulator, unknown> & SessionAccumulator
 }
 
 // Use only when the accumulator contains all parser state; closure state needs a custom resume implementation.

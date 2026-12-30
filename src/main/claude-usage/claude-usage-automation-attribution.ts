@@ -58,8 +58,16 @@ function estimateLocationsCostUsd(
 ): number | null {
   let costUsd = 0
   for (const location of locations) {
-    for (const row of location.byModel ?? [{ ...location, model: sessionModel }]) {
-      const rowCostUsd = estimateCostUsd(row.model, row) ?? estimateCostUsd(sessionModel, row)
+    if (location.byModel) {
+      for (const row of location.byModel) {
+        const rowCostUsd = estimateCostUsd(row.model, row) ?? estimateCostUsd(sessionModel, row)
+        if (rowCostUsd === null) {
+          return null
+        }
+        costUsd += rowCostUsd
+      }
+    } else {
+      const rowCostUsd = estimateCostUsd(sessionModel, location)
       if (rowCostUsd === null) {
         return null
       }

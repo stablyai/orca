@@ -58,7 +58,7 @@ export async function mayBeInScope(
         sizeBytes: fileVersionStamp(file) ?? null,
         platform,
         cwd: read.cwd,
-        ...(file.sidecar === undefined ? {} : { sidecar: file.sidecar })
+        sidecar: file.sidecar
       })
     }
     known = resolve()
