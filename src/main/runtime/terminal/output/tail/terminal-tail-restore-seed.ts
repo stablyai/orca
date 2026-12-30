@@ -7,6 +7,7 @@ import {
   type TerminalLineRing
 } from './terminal-line-ring'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
+import { applyTerminalLineControls } from './terminal-tail-line-controls'
 import { appendCompletedTerminalTranscript } from './terminal-tail-state'
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
 
@@ -96,6 +97,17 @@ export function applyRestoredTerminalTailSeedToTargets(
   return seedAttachedToPty
 }
 
+function restoreCutPartialSurvived(
+  cutPartialStart: boolean,
+  normalizedText: string,
+  partialLine: string
+): boolean {
+  if (!cutPartialStart || partialLine.length === 0) {
+    return false
+  }
+  return applyTerminalLineControls(normalizedText, normalizedText.length).cutContentSurvived
+}
+
 export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTailSeed | null {
   let bounded = text
   let sliced = false
@@ -130,6 +142,11 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     tail.newlyCompletedLines,
     tail.newCompleteLines
   )
+  const cutPartialSurvived = restoreCutPartialSurvived(
+    cutPartialStart,
+    normalized.text,
+    tail.partialLine
+  )
   return {
     lines: tail.lines,
     transcriptLines: transcript.lines,
@@ -139,10 +156,8 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     redrawCursor: tail.redrawCursor,
     truncated: sliced || tail.truncated || transcript.truncated,
     cutLineNumbers: [
-      ...(tail.firstCompletedLineCut ? [0] : []),
-      ...(tail.partialLineCut || (cutPartialStart && tail.partialLine.length > 0)
-        ? [tail.newCompleteLines]
-        : [])
+      ...tail.newlyCompletedCutLineOffsets,
+      ...(tail.partialLineCut || cutPartialSurvived ? [tail.newCompleteLines] : [])
     ],
     linesTotal: tail.newCompleteLines,
     preview: null

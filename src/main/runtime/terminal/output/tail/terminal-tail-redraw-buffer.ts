@@ -19,26 +19,46 @@ import {
   type RetainedTerminalRow
 } from './terminal-tail-redraw-row'
 
+function rowStartsCut(
+  index: number,
+  previousCompletedCutRows: readonly number[] | undefined
+): boolean {
+  return previousCompletedCutRows !== undefined && previousCompletedCutRows.includes(index)
+}
+
+function recordCompletedCut(offsets: number[], cut: boolean, lineOffset: number): void {
+  if (cut) {
+    offsets.push(lineOffset)
+  }
+}
+
+function retainedCompletedCutOffsets(offsets: readonly number[], droppedLines: number): number[] {
+  return offsets.filter((offset) => offset >= droppedLines)
+}
+
 export function appendNormalizedToMultilineTailBufferUnwindowed(
   previousLines: string[],
   boundedPreviousPartialLine: string,
   normalizedChunk: string,
   previousPartialLineCut: boolean,
-  previousRedrawCursor: RetainedTailRedrawCursor | null
+  previousRedrawCursor: RetainedTailRedrawCursor | null,
+  previousCompletedCutRows?: readonly number[]
 ): {
   lines: string[]
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   partialLineCut: boolean
-  firstCompletedLineCut: boolean
+  newlyCompletedCutLineOffsets: number[]
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
   const partialRow = retainedRow(boundedPreviousPartialLine, false, previousPartialLineCut)
   const rows: RetainedTerminalRow[] = [
-    ...previousLines.map((line) => retainedRow(line, true)),
+    ...previousLines.map((line, index) =>
+      retainedRow(line, true, rowStartsCut(index, previousCompletedCutRows))
+    ),
     partialRow
   ]
   let cursorRow = previousRedrawCursor
@@ -47,10 +67,11 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   let cursorColumn = previousRedrawCursor?.column ?? boundedPreviousPartialLine.length
   let newCompleteLines = 0
   const newlyCompletedLines: string[] = []
+  const newlyCompletedCutLineOffsets: number[] = []
   let newlyCompletedLineCharacters = 0
   let newlyCompletedLineStart = 0
+  let droppedCompletedLines = 0
   let truncated = previousPartialLineCut
-  let firstCompletedLineCut = false
   let droppedLeadingRows = false
 
   const retainNewlyCompletedLine = (line: string): void => {
@@ -62,6 +83,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     ) {
       newlyCompletedLineCharacters -= newlyCompletedLines[newlyCompletedLineStart]!.length
       newlyCompletedLineStart += 1
+      droppedCompletedLines += 1
     }
     // Why: a single PTY chunk can carry unbounded newlines; compact in batches while retaining the suffix needed for stable pagination.
     if (newlyCompletedLineStart >= MAX_TAIL_LINES) {
@@ -117,9 +139,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     if (char === '\n') {
       ensureCursorRow()
       const row = rows[cursorRow]!
-      if (newCompleteLines === 0 && row === partialRow && row.cut) {
-        firstCompletedLineCut = true
-      }
+      recordCompletedCut(newlyCompletedCutLineOffsets, row.cut, newCompleteLines)
       row.completed = true
       newCompleteLines += 1
       retainNewlyCompletedLine(retainedRowSnapshot(row))
@@ -173,19 +193,25 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   }
 
   spliceTrimmedRows()
-  return finalizeRetainedTerminalRows({
+  const finalized = finalizeRetainedTerminalRows({
     rows,
     cursorRow,
     cursorColumn,
     initialTruncated: truncated,
     initialDroppedLeadingRows: droppedLeadingRows,
     newCompleteLines,
-    firstCompletedLineCut,
     newlyCompletedLines:
       newlyCompletedLineStart > 0
         ? newlyCompletedLines.slice(newlyCompletedLineStart)
         : newlyCompletedLines
   })
+  return {
+    ...finalized,
+    newlyCompletedCutLineOffsets: retainedCompletedCutOffsets(
+      newlyCompletedCutLineOffsets,
+      droppedCompletedLines
+    )
+  }
 }
 
 function isRedrawControlCode(code: number): boolean {
@@ -204,7 +230,6 @@ function finalizeRetainedTerminalRows(input: {
   initialTruncated: boolean
   initialDroppedLeadingRows: boolean
   newCompleteLines: number
-  firstCompletedLineCut: boolean
   newlyCompletedLines: string[]
 }): {
   lines: string[]
@@ -212,7 +237,6 @@ function finalizeRetainedTerminalRows(input: {
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   partialLineCut: boolean
-  firstCompletedLineCut: boolean
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
@@ -223,7 +247,6 @@ function finalizeRetainedTerminalRows(input: {
     initialTruncated,
     initialDroppedLeadingRows,
     newCompleteLines,
-    firstCompletedLineCut,
     newlyCompletedLines
   } = input
   let truncated = initialTruncated
@@ -303,7 +326,6 @@ function finalizeRetainedTerminalRows(input: {
     redrawCursor,
     truncated,
     partialLineCut,
-    firstCompletedLineCut,
     droppedLeadingRows,
     newCompleteLines,
     newlyCompletedLines

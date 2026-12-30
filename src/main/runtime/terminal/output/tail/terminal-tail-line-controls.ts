@@ -184,6 +184,24 @@ function cutSurvivedInSlice(cutLength: number, start: number, end: number): bool
   return cutLength > start && end > start
 }
 
+function sourceCutSurvived(
+  cutActive: boolean,
+  cutLength: number,
+  index: number,
+  cursor: number,
+  currentLength: number
+): boolean {
+  return cutActive && index < cutLength && cursor >= currentLength
+}
+
+function cutActiveAfterWrite(cutActive: boolean, overwrote: boolean): boolean {
+  return overwrote ? false : cutActive
+}
+
+function cutActiveAfterClear(cutActive: boolean, cleared: boolean): boolean {
+  return cleared ? false : cutActive
+}
+
 function createCutSlots(cutLength: number): boolean[] | null {
   return cutLength > 0 ? [] : null
 }
@@ -255,7 +273,7 @@ export function applyTerminalLineControls(
             text,
             cursorColumn: text.length,
             hadControl: true,
-            cutContentSurvived: cutSurvivedInSlice(cutLength, skip, latestRedraw.length)
+            cutContentSurvived: false
           }
         }
         if (isTrailingEraseToLineEnd(latestRedraw, nextEsc)) {
@@ -264,7 +282,7 @@ export function applyTerminalLineControls(
             text,
             cursorColumn: text.length,
             hadControl: true,
-            cutContentSurvived: cutSurvivedInSlice(cutLength, skip, nextEsc)
+            cutContentSurvived: false
           }
         }
       }
@@ -281,6 +299,7 @@ export function applyTerminalLineControls(
 
   const chars: string[] = []
   const cutSlots = createCutSlots(cutLength)
+  let cutActive = cutLength > 0
   let cursor = 0
   const moveCursorTo = (nextCursor: number): void => {
     cursor = clampTerminalPreviewCursor(nextCursor)
@@ -329,16 +348,20 @@ export function applyTerminalLineControls(
           const eraseEnd = cursor > 0 && isLowSurrogate(codeAt(chars, cursor)) ? cursor - 1 : cursor
           chars.length = eraseEnd
           truncateCutSlots(cutSlots, eraseEnd)
+          cutActive = cutActiveAfterClear(cutActive, eraseEnd === 0)
         } else if (mode === 1) {
           const deleteCount = Math.min(cursor + 1, chars.length)
           const eraseEnd = isLowSurrogate(codeAt(chars, deleteCount))
             ? deleteCount + 1
             : deleteCount
+          const clearedAll = eraseEnd === chars.length
           chars.fill(' ', 0, eraseEnd)
           blankCutSlots(cutSlots, eraseEnd)
+          cutActive = cutActiveAfterClear(cutActive, clearedAll)
         } else if (mode === 2) {
           chars.length = 0
           truncateCutSlots(cutSlots, 0)
+          cutActive = false
         }
       } else if (parsed.final === 'G' || parsed.final === '`') {
         moveCursorTo((parsed.firstParam ?? 1) - 1)
@@ -348,7 +371,9 @@ export function applyTerminalLineControls(
         moveCursorTo(cursor + (parsed.firstParam ?? 1))
       }
     } else {
-      writeChar(char, index < cutLength)
+      const overwrote = cursor < chars.length
+      writeChar(char, sourceCutSurvived(cutActive, cutLength, index, cursor, chars.length))
+      cutActive = cutActiveAfterWrite(cutActive, overwrote)
     }
   }
   return {

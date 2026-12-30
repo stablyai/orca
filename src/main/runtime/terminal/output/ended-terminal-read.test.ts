@@ -203,6 +203,33 @@ it('clears truncation when cursor up discards a cut partial line', async () => {
   })
 })
 
+it('marks every redraw completion that still contains cut content', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(5_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\n\x1b[A\rZ\n', 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: [`Z${'x'.repeat(3_999)}`],
+    truncated: true
+  })
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: [`Z${'x'.repeat(3_999)}`],
+    truncated: true
+  })
+
+  const split = await terminalThatPrinted('')
+  split.runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(5_000), 2)
+  split.runtime.parts.ingestion.onPtyData('pty-1', '\n', 3)
+  split.runtime.parts.ingestion.onPtyData('pty-1', '\x1b[A\rZ\n', 4)
+  expect(await split.runtime.parts.queries.readTerminal(split.handle, { cursor: 1 })).toMatchObject(
+    {
+      tail: [`Z${'x'.repeat(3_999)}`],
+      truncated: true
+    }
+  )
+})
+
 it('shifts cut line markers when a continued pane or handle raises its line count', () => {
   const pty = {
     tailLinesTotal: 0,
@@ -257,6 +284,14 @@ it('marks a partial line whose start the restore size limit cut', () => {
   expect(seed).not.toBeNull()
   expect(seed!.truncated).toBe(true)
   expect(seed!.cutLineNumbers).toContain(seed!.linesTotal)
+})
+
+it('clears restore cut state when replay replaces the sliced line', () => {
+  const seed = buildRestoredTerminalTailSeed(`PREFIX${'\x1b[31m'.repeat(53_000)}\x1b[1G\x1b[2Kdone`)
+
+  expect(seed).not.toBeNull()
+  expect(seed!.partialLine).toBe('done')
+  expect(seed!.cutLineNumbers).not.toContain(seed!.linesTotal)
 })
 
 it.each(['is closed', 'loses its workspace'])(

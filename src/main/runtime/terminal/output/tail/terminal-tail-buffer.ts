@@ -22,6 +22,11 @@ import {
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
 
+type TailBufferContext = {
+  owner?: TerminalLineRingOwner
+  previousCompletedCutRows?: readonly number[]
+}
+
 function partialLineCutLength(
   previousPartialWasCut: boolean,
   newCompleteLines: number,
@@ -30,22 +35,24 @@ function partialLineCutLength(
   return previousPartialWasCut && newCompleteLines === 0 ? previousPartialLength : 0
 }
 
-function firstCompletedLineCutSurvived(
+function completedCutLineOffsets(
   previousPartialWasCut: boolean,
   newCompleteLines: number,
   omittedNewCompleteLines: number,
   firstCompletedRaw: string | undefined,
   previousPartialLength: number
-): boolean {
+): number[] {
   if (
     !previousPartialWasCut ||
     newCompleteLines === 0 ||
     omittedNewCompleteLines > 0 ||
     firstCompletedRaw === undefined
   ) {
-    return false
+    return []
   }
   return applyTerminalLineControls(firstCompletedRaw, previousPartialLength).cutContentSurvived
+    ? [0]
+    : []
 }
 
 function partialLineCutSurvived(
@@ -54,6 +61,18 @@ function partialLineCutSurvived(
   partialResult: { cutContentSurvived: boolean }
 ): boolean {
   return previousPartialWasCut && newCompleteLines === 0 && partialResult.cutContentSurvived
+}
+
+function suffixCompletedCutRows(
+  previousCompletedCutRows: readonly number[] | undefined,
+  prefixLength: number
+): number[] {
+  if (!previousCompletedCutRows || previousCompletedCutRows.length === 0) {
+    return []
+  }
+  return previousCompletedCutRows
+    .filter((row) => row >= prefixLength)
+    .map((row) => row - prefixLength)
 }
 
 /**
@@ -71,17 +90,18 @@ export function appendNormalizedToTailBuffer(
   previousRedrawCursor: RetainedTailRedrawCursor | null = null,
   normalizedHasVerticalControl?: boolean,
   previousPartialLineCut = false,
-  owner?: TerminalLineRingOwner
+  context?: TailBufferContext
 ): {
   lines: TerminalLineRing
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   partialLineCut: boolean
-  firstCompletedLineCut: boolean
+  newlyCompletedCutLineOffsets: number[]
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
+  const owner = context?.owner
   const targetLines =
     owner !== undefined ? previousLines.ensureWritableForOwner(owner) : previousLines
   if (normalizedChunk.length === 0) {
@@ -91,7 +111,7 @@ export function appendNormalizedToTailBuffer(
       redrawCursor: previousRedrawCursor,
       truncated: false,
       partialLineCut: previousPartialLineCut,
-      firstCompletedLineCut: false,
+      newlyCompletedCutLineOffsets: [],
       newCompleteLines: 0,
       newlyCompletedLines: []
     }
@@ -124,7 +144,7 @@ export function appendNormalizedToTailBuffer(
         keepsPartial ? previousRedrawCursor : null,
         normalizedHasVerticalControl,
         keepsPartial ? previousPartialWasCut : false,
-        owner
+        context
       )
     }
   }
@@ -137,7 +157,7 @@ export function appendNormalizedToTailBuffer(
       normalizedChunk,
       previousPartialWasCut,
       previousRedrawCursor,
-      owner
+      context
     )
   }
 
@@ -168,7 +188,7 @@ export function appendNormalizedToTailBuffer(
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - newlyCompletedLines.length
-  const firstCompletedLineCut = firstCompletedLineCutSurvived(
+  const newlyCompletedCutLineOffsets = completedCutLineOffsets(
     previousPartialWasCut,
     newCompleteLines,
     omittedNewCompleteLines,
@@ -241,7 +261,7 @@ export function appendNormalizedToTailBuffer(
     redrawCursor,
     truncated,
     partialLineCut,
-    firstCompletedLineCut,
+    newlyCompletedCutLineOffsets,
     newCompleteLines,
     newlyCompletedLines
   }
@@ -256,17 +276,19 @@ function appendNormalizedToMultilineTailBuffer(
   normalizedChunk: string,
   previousPartialLineCut: boolean,
   previousRedrawCursor: RetainedTailRedrawCursor | null,
-  owner?: TerminalLineRingOwner
+  context?: TailBufferContext
 ): {
   lines: TerminalLineRing
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   partialLineCut: boolean
-  firstCompletedLineCut: boolean
+  newlyCompletedCutLineOffsets: number[]
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
+  const owner = context?.owner
+  const previousCompletedCutRows = context?.previousCompletedCutRows
   const windowRows =
     maxUpwardCursorReach(
       normalizedChunk,
@@ -279,7 +301,8 @@ function appendNormalizedToMultilineTailBuffer(
       boundedPreviousPartialLine,
       normalizedChunk,
       previousPartialLineCut,
-      previousRedrawCursor
+      previousRedrawCursor,
+      previousCompletedCutRows
     )
     let nextLines = previousLines
     if (unwindowed.lines.length > 0 || nextLines.length > 0) {
@@ -296,7 +319,7 @@ function appendNormalizedToMultilineTailBuffer(
       redrawCursor: unwindowed.redrawCursor,
       truncated: unwindowed.truncated,
       partialLineCut: unwindowed.partialLineCut,
-      firstCompletedLineCut: unwindowed.firstCompletedLineCut,
+      newlyCompletedCutLineOffsets: unwindowed.newlyCompletedCutLineOffsets,
       newCompleteLines: unwindowed.newCompleteLines,
       newlyCompletedLines: unwindowed.newlyCompletedLines
     }
@@ -308,7 +331,8 @@ function appendNormalizedToMultilineTailBuffer(
     boundedPreviousPartialLine,
     normalizedChunk,
     previousPartialLineCut,
-    previousRedrawCursor
+    previousRedrawCursor,
+    suffixCompletedCutRows(previousCompletedCutRows, prefixLength)
   )
   const nextLines = previousLines.isReadonlyEmpty
     ? createTerminalLineRing({ trackSentinels: true, owner })
@@ -329,7 +353,7 @@ function appendNormalizedToMultilineTailBuffer(
     redrawCursor: windowed.redrawCursor,
     truncated: windowed.truncated || builtTruncated,
     partialLineCut: windowed.partialLineCut,
-    firstCompletedLineCut: windowed.firstCompletedLineCut,
+    newlyCompletedCutLineOffsets: windowed.newlyCompletedCutLineOffsets,
     newCompleteLines: windowed.newCompleteLines,
     newlyCompletedLines: windowed.newlyCompletedLines
   }

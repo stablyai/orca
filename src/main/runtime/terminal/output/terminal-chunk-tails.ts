@@ -166,11 +166,44 @@ export class TerminalChunkTails {
   }
 }
 
+function previousCompletedCutRows(
+  record: Pick<
+    RuntimePtyWorktreeRecord | RuntimeLeafRecord,
+    'tailBuffer' | 'tailCutLineNumbers' | 'tailLinesTotal'
+  >
+): number[] {
+  const oldestLine = record.tailLinesTotal - record.tailBuffer.length
+  const rows: number[] = []
+  for (const lineNumber of record.tailCutLineNumbers) {
+    if (lineNumber >= oldestLine && lineNumber < record.tailLinesTotal) {
+      rows.push(lineNumber - oldestLine)
+    }
+  }
+  return rows
+}
+
+function addCompletedCutLineMarkers(
+  cutLineNumbers: readonly number[],
+  firstLineNumber: number,
+  offsets: readonly number[]
+): number[] {
+  const next = [...cutLineNumbers]
+  for (const offset of offsets) {
+    const lineNumber = firstLineNumber + offset
+    if (!next.includes(lineNumber)) {
+      next.push(lineNumber)
+    }
+  }
+  return next
+}
+
 function appendToTail(
   record: RuntimePtyWorktreeRecord | RuntimeLeafRecord,
   normalized: NormalizedChunk
 ): void {
-  const previousLineCut = record.tailCutLineNumbers.at(-1) === record.tailLinesTotal
+  const previousLinesTotal = record.tailLinesTotal
+  const previousLineCut = record.tailCutLineNumbers.at(-1) === previousLinesTotal
+  const previousCompletedCuts = previousCompletedCutRows(record)
   const tail = appendNormalizedToTailBuffer(
     record.tailBuffer,
     record.tailPartialLine,
@@ -178,7 +211,7 @@ function appendToTail(
     record.tailRedrawCursor,
     normalized.hasVerticalControl,
     previousLineCut,
-    record
+    { owner: record, previousCompletedCutRows: previousCompletedCuts }
   )
   const transcript = appendCompletedTerminalTranscript(
     record.tailTranscriptBuffer,
@@ -194,11 +227,13 @@ function appendToTail(
   record.tailRedrawCursor = tail.redrawCursor
   record.tailTruncated = record.tailTruncated || tail.truncated || transcript.truncated
   let cutLineNumbers = record.tailCutLineNumbers.filter(
-    (lineNumber) => lineNumber !== record.tailLinesTotal
+    (lineNumber) => lineNumber !== previousLinesTotal
   )
-  if (tail.firstCompletedLineCut && cutLineNumbers.at(-1) !== record.tailLinesTotal) {
-    cutLineNumbers = [...cutLineNumbers, record.tailLinesTotal]
-  }
+  cutLineNumbers = addCompletedCutLineMarkers(
+    cutLineNumbers,
+    previousLinesTotal,
+    tail.newlyCompletedCutLineOffsets
+  )
   record.tailLinesTotal += tail.newCompleteLines
   if (tail.partialLineCut && cutLineNumbers.at(-1) !== record.tailLinesTotal) {
     cutLineNumbers = [...cutLineNumbers, record.tailLinesTotal]
