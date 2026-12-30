@@ -29,6 +29,7 @@ export function useActivityWindowData(): boolean {
     const frames = openAppStoreLayoutFrames({
       target: { kind: 'local' },
       draws: drawsEveryWorkspace,
+      receivesTerminalExits: false,
       onFlushed: () => {
         if (!layoutShown) {
           layoutShown = true
@@ -60,6 +61,10 @@ export function useActivityWindowData(): boolean {
       void actions.fetchOrcaProfiles()
       void actions.fetchKeybindings().catch(() => {})
       await actions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+      // fetchSettings logs and resolves on failure; without settings the Activity-off close check never runs.
+      if (useAppStore.getState().settings === null) {
+        throw new Error('Settings are unread')
+      }
       const persistedUI = await window.api.ui.get()
       if (disposed) {
         return
