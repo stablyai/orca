@@ -26,6 +26,8 @@ it('keeps declared icons within the repository, including through symlinks', asy
     expect(await readDeclaredRepoAppearance(root)).toEqual({
       repoIcon: { type: 'lucide', name: 'Server' }
     })
+    await writeFile(join(root, 'orca.yaml'), 'icon: lucide:Fish\nbadgeColor: "#ABC"\n')
+    expect(await readDeclaredRepoAppearance(root)).toEqual({ badgeColor: '#aabbcc' })
     await writeFile(join(root, 'orca.yaml'), 'icon: ../outside/logo.png\n')
     expect(await readDeclaredRepoAppearance(root)).toEqual({})
     await symlink(outside, join(root, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')

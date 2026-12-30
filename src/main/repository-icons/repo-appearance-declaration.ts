@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { extname, relative, sep } from 'node:path'
-import { sanitizeRepoIcon, type RepoIcon } from '#shared/repository/appearance/repo-icon'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
+import { isRepoLucideIconName } from '#shared/repository/appearance/repo-lucide-icon-names'
 import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
 import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
@@ -32,7 +33,8 @@ async function containedFile(root: string, path: string): Promise<string | null>
 
 async function declaredIcon(root: string, icon: string): Promise<RepoIcon | null> {
   if (icon.startsWith('lucide:')) {
-    return sanitizeRepoIcon({ type: 'lucide', name: icon.slice('lucide:'.length) }) ?? null
+    const name = icon.slice('lucide:'.length)
+    return isRepoLucideIconName(name) ? { type: 'lucide', name } : null
   }
   if (!['.png', '.webp'].includes(extname(icon).toLowerCase())) {
     return null

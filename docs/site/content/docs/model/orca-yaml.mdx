@@ -33,7 +33,7 @@ The `.cache` directory must already exist and be gitignored in the primary check
 
 All keys are optional. Script, title, command, and path values must be strings; Orca trims them and drops empty or oversized values. Invalid fields are skipped while valid siblings still apply. Unknown keys do not configure additional behavior.
 
-For a project added from a local checkout, `icon` and `badgeColor` provide initial appearance defaults. Choose a Lucide icon by its PascalCase name or a PNG/WebP file inside the repository.
+For a project added from a local checkout, `icon` and `badgeColor` provide initial appearance defaults. Choose a supported Lucide icon by its PascalCase name or a PNG/WebP file inside the repository. Supported names are `Folder`, `Code2`, `SquareTerminal`, `Bot`, `Package`, `Database`, `Globe`, `Server`, `Cpu`, `Layers`, `Braces`, `Rocket`, `Wrench`, `Briefcase`, `Building2`, `Palette`, `Gauge`, `Sparkles`, `Shapes`, `Box`. Unsupported names are ignored so automatic icon detection can continue.
 
 ```yaml
 icon: lucide:Server
