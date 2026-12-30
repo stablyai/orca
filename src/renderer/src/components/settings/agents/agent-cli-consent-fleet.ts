@@ -9,6 +9,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { isRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import {
   agentCliUpdateHostKey,
@@ -152,8 +153,10 @@ export function useConsentFleet(scope: SettingsHostScope) {
     [environments, remotes, local]
   )
   const picked = aliases.get(agentCliUpdateHostKey(scope.target))
+  const localRename = useLocalHostRename()
   const machines = hosts.map((host) => ({
     ...host,
+    name: host.id ? host.name : (localRename ?? host.name),
     consent: host.id && !local && cache.has('') ? null : cache.get(host.key)
   }))
   const current = scope.available ? machines.find((m) => m.key === picked?.key) : undefined

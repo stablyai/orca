@@ -3,6 +3,7 @@
 // once, since Slack, Linear and GitHub belong to an account rather than a computer.
 import { useSyncExternalStore } from 'react'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -23,7 +24,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
@@ -78,9 +78,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
         .join('\n')
     )
   ).split('\n')
-  const localRename = useAppStoreKey('settings', (settings) =>
-    getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
-  )
+  const localRename = useLocalHostRename()
   const servers = [...listed, ...tooOld].flatMap((hostId, index): BotSettingsComputer[] =>
     !isBotSettingsServer(hostId)
       ? []

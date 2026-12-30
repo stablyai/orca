@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readMcpServerList } from '@/runtime/mcp-servers/mcp-servers-client'
 
@@ -28,7 +29,7 @@ export function McpEmptyHost({
   onCopyFromLocal: (localIds: readonly string[], localName: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const localName = translateLocalExecutionHostLabel(undefined, t)
+  const localName = useLocalHostRename() ?? translateLocalExecutionHostLabel(undefined, t)
   // Ids of this computer's own servers, when it has any and Settings shows another host.
   const [localIds, setLocalIds] = useState<string[]>([])
   const remote = target.kind === 'environment'

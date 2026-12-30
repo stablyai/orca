@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
+import { useLocalHostRename, useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getProviderAccountScope, type ProviderHostScope } from './provider-account-scope'
 
@@ -10,5 +10,11 @@ export function useScopeServerName(target: RuntimeClientTarget): string | null {
 
 export function useProviderAccountScope(target: RuntimeClientTarget): ProviderHostScope {
   const t = useTranslate()
-  return getProviderAccountScope(target, useScopeServerName(target), t)
+  const serverName = useScopeServerName(target)
+  const localRename = useLocalHostRename() ?? null
+  return getProviderAccountScope(
+    target,
+    target.kind === 'environment' ? serverName : localRename,
+    t
+  )
 }
