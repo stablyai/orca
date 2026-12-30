@@ -28,7 +28,7 @@ import {
 } from '../../worktree/visibility/visibility-sources'
 import { normalizeRepoBadgeColor } from '../../repository/appearance/repo-badge-color'
 import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
-import { sanitizeRepoUpstream } from '#shared/repository/repo-row-normalization'
+import { sanitizeRepoUpstream } from '../../repository/repo-row-normalization'
 
 type RepoUpdateField = keyof z.infer<typeof RepoUpdateParams>['updates']
 

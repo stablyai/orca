@@ -11,7 +11,7 @@ import {
 } from './project-catalog-row-normalization'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
 import type { Project, ProjectHostSetup } from '../project-types'
-import { normalizeRepoRow } from '#shared/repository/repo-row-normalization'
+import { normalizeRepoRow } from '../../repository/repo-row-normalization'
 import type { Repo } from '../../repository/repo-types'
 import type { RuntimeClientTarget } from '../../remote-runtime/host-catalog/runtime-client-target'
 
