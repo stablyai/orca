@@ -10,7 +10,7 @@ import type {
   PublishedWorkspaceLayout
 } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { errorMessage } from '#shared/errors/error-message'
-import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
+import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
 import type { StartedPty } from '../recovery/restored-pane-start'
 import { bindingOf, PaneLiveFacts, type AwaitedBind } from './pane-live-facts'
 
@@ -20,6 +20,8 @@ export type PaneStartFact = {
   exitCode?: number
   /** Main's memory only: repeats a first start an unreadable account refused, which no record holds. */
   again?: (worktreeId: string) => Promise<StartedPty>
+  /** The typed error said an account was unreadable: `again` stays. */
+  unreadable?: true
 }
 
 /** A pane's start status, given the pane's current binding (`bindingOf`). */
@@ -27,10 +29,13 @@ export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFac
 
 export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {
   /** Only a start an unreadable account refused stays repeatable, through each repeat of it. */
-  override set(paneKey: string, { again, ...fact }: PaneStartFact, awaits?: AwaitedBind): void {
-    const repeats =
-      fact.status === 'starting' || findDataAccountRefusal(fact.reason)?.reason === 'unreadable'
-    const kept = repeats ? (again ?? this.peek(paneKey)?.again) : undefined
+  override set(
+    paneKey: string,
+    { again, unreadable, ...fact }: PaneStartFact,
+    awaits?: AwaitedBind
+  ): void {
+    const kept =
+      fact.status === 'starting' || unreadable ? (again ?? this.peek(paneKey)?.again) : undefined
     super.set(paneKey, kept ? { ...fact, again: kept } : fact, awaits)
   }
 }
@@ -217,5 +222,11 @@ export function paneStartFailure(error: unknown, automatic = false): PaneStartFa
   if (automatic && parseTerminalSpawnDeferral(reason)) {
     return { status: 'sleeping', reason }
   }
-  return { status: reason === NEWER_DAEMON_HOLD_ERROR ? 'held' : 'failed', reason }
+  return {
+    status: reason === NEWER_DAEMON_HOLD_ERROR ? 'held' : 'failed',
+    reason,
+    ...(error instanceof DataAccountError && error.reason === 'unreadable'
+      ? { unreadable: true }
+      : {})
+  }
 }

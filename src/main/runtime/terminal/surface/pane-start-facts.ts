@@ -12,6 +12,7 @@ import {
 } from './pane-start-statuses'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PaneStartArgsOf } from '../launch/runtime-pane-admission'
 
@@ -38,6 +39,23 @@ export class PaneStartFacts {
     if (this.startStatuses.peek(from)?.status === 'exited') {
       this.startStatuses.move(from, to, ptyId)
     }
+  }
+
+  /** Their panes are gone for good; a closed pane binds no terminal that would end these facts. */
+  forget(paneKeys: readonly string[] = []): void {
+    for (const paneKey of paneKeys) {
+      this.startStatuses.clear(paneKey)
+      this.launchStatuses.clear(paneKey)
+      this.resumeOutcomes.clear(paneKey)
+    }
+  }
+
+  forgetListed(list: Pick<RuntimeMobileSessionTabsSnapshot, 'tabs'> | undefined): void {
+    this.forget(
+      list?.tabs.flatMap((row) =>
+        row.type === 'terminal' ? [`${row.parentTabId}:${row.leafId}`] : []
+      )
+    )
   }
 
   /** The live start facts main lays over each published pane. */

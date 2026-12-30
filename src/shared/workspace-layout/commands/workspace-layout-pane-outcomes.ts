@@ -19,6 +19,8 @@ export type LayoutStoppedPty = { ptyId: string; worktreeId: string; incarnationI
 export type LayoutEffects = {
   stopPtyIds: string[]
   stoppedPtys?: LayoutStoppedPty[]
+  /** Panes a committed close removed, also those with no terminal. */
+  closedPaneKeys?: string[]
   startPaneKeys: string[]
   /** A held restore leaves a sleeping agent available for an explicit wake. */
   heldPaneStart?: true

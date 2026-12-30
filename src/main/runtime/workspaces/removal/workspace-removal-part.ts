@@ -206,11 +206,12 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
   }
 
   private dropWorkspaceState(worktreeId: string, lastPublicationEpoch: string | undefined): void {
-    const { window, browser, tabs } = this.deps
+    const { window, browser, records, tabs } = this.deps
     this.disownWindowTerminals(worktreeId)
     const removedPublicationEpoch =
       lastPublicationEpoch ?? window.graphAuthority.rendererGeneration ?? undefined
     tabs.fenceRemovedTabList(worktreeId, removedPublicationEpoch ? { removedPublicationEpoch } : {})
+    records.paneStarts.forgetListed(tabs.mobileSessionTabsByWorktree.get(worktreeId))
     tabs.mobileSessionTabsByWorktree.delete(worktreeId)
     tabs.agentStatusHeartbeat.removeWorktree(worktreeId)
     tabs.acceptedWindowSnapshots.delete(worktreeId)

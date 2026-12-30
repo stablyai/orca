@@ -187,8 +187,10 @@ it('starts a refused conversation from history again as it was asked, until its 
   const agentEnv = { ORCA_DATA_ACCOUNT_ID: 'aaaaaaaa-0000-4000-8000-000000000001' }
   const resumeProviderSession = { key: 'session_id' as const, id: 'ses_history' }
   const leafOf = (tabId: string) => `33333333-3333-4333-8333-33333333333${tabId.at(-1)}`
-  const open = (tabId: string, reason: 'removed' | 'unreadable') => {
-    nextSpawns.push({ error: new DataAccountError('opencode', reason) })
+  const open = (tabId: string, refusal: 'removed' | 'unreadable' | Error) => {
+    nextSpawns.push({
+      error: refusal instanceof Error ? refusal : new DataAccountError('opencode', refusal)
+    })
     return launches
       .createTerminal(`id:${WORKTREE_ID}`, {
         tabId,
@@ -245,9 +247,10 @@ it('starts a refused conversation from history again as it was asked, until its 
   nextSpawns.push({ error: new Error('spawn EACCES') })
   await tryAgain('tab-4')
   await open('tab-5', 'removed')
+  await open('tab-7', new Error("Couldn't read the OpenCode account"))
   const againOf = (tabId: string) =>
     records.paneStarts.startStatuses.peek(`${tabId}:${leafOf(tabId)}`)?.again
-  expect([againOf('tab-4'), againOf('tab-5')]).toEqual([undefined, undefined])
+  expect(['tab-4', 'tab-5', 'tab-7'].map(againOf)).toEqual([undefined, undefined, undefined])
 
   await open('tab-6', 'unreadable')
   await layout.applyLayoutCommand({
@@ -255,6 +258,7 @@ it('starts a refused conversation from history again as it was asked, until its 
     workspace: WORKTREE_ID,
     tabIds: ['tab-6']
   })
+  expect(records.paneStarts.startStatuses.peek(`tab-6:${leafOf('tab-6')}`)).toBeNull()
   const starts = spawn.mock.calls.length
   const paneKey = `tab-6:${leafOf('tab-6')}`
   expect(
