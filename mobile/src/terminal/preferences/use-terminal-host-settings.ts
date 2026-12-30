@@ -21,13 +21,15 @@ export function useTerminalHostSettings({ connection }: Pick<MobileSessionGroups
       return
     }
     let stale = false
-    let version = 0
+    let started = 0
+    let landed = 0
     const read = () => {
-      const current = ++version
+      const order = ++started
       void readHostSettingsReply(hostReadClient(client))
         .then((res) => {
           const parsed = terminalHostSettingsRead.interpret(res)
-          if (!stale && current === version && parsed.accepted) {
+          if (!stale && order > landed && parsed.accepted) {
+            landed = order
             setTerminalHostSettings((c) =>
               c?.scrollbackRows === parsed.value.scrollbackRows &&
               c.wordSeparator === parsed.value.wordSeparator &&
