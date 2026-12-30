@@ -271,9 +271,11 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
     metafile: true,
     logLevel: 'silent',
     jsx: 'automatic',
-    // Fallback mobile nodePaths shares React but cannot override already-resolved shared imports; Zod needs its own alias.
     nodePaths: [join(mobileDir, 'node_modules')],
     alias: {
+      // Linked packages can resolve their own React before nodePaths. Hooks and the renderer must share it.
+      react: join(mobileDir, 'node_modules', 'react'),
+      'react-dom': join(mobileDir, 'node_modules', 'react-dom'),
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': PAGE_ASYNC_STORAGE_MODULE,
       zod: MOBILE_ZOD_PACKAGE,
