@@ -48,17 +48,19 @@ export function onOverlayBackendConnection(connected: boolean, getState: () => A
     return
   }
   // The local store is back. The server may never reconnect to send another frame.
-  let pending: Promise<boolean> | undefined
+  let pending: { fields: readonly unknown[]; result: Promise<boolean> } | undefined
   flushRecovering = () => {
-    if (pending) {
-      return pending
-    }
     if (!recovering.size) {
-      return Promise.resolve(true)
+      return pending?.result ?? Promise.resolve(true)
+    }
+    const state = getState()
+    const fields = [state.openFiles, state.editorDrafts, state.strandedEditorDrafts]
+    if (pending && sameValues(pending.fields, fields)) {
+      return pending.result
     }
     const writes = [...recovering].map(async ([id, left]) => {
       const texts = new Map([...left].map(([key, { file }]) => [key, file]))
-      heldDraftEntries(getState(), id).drafts.forEach((file, key) => texts.set(key, file))
+      heldDraftEntries(state, id).drafts.forEach((file, key) => texts.set(key, file))
       if (!texts.size) {
         return true
       }
@@ -72,11 +74,14 @@ export function onOverlayBackendConnection(connected: boolean, getState: () => A
       await save(id, { draftsSet })
       return true
     })
-    pending = Promise.allSettled(writes).then((results) => {
-      pending = undefined
+    const result = Promise.allSettled(writes).then((results) => {
+      if (pending?.fields === fields) {
+        pending = undefined
+      }
       return results.every((result) => result.status === 'fulfilled' && result.value)
     })
-    return pending
+    pending = { fields, result }
+    return result
   }
   void flushRecovering()
 }
