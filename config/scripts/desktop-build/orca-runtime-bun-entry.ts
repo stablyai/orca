@@ -74,7 +74,7 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
     ) {
       const { enableTerminalPreview } =
         await import('../../../src/main/daemon/resident/preview-entry')
-      enableTerminalPreview(remainingArgs)
+      await enableTerminalPreview(remainingArgs)
     }
     const { dispatchOrcadInternalMainChild } =
       await import('../orcad-distribution/server-bundle/orcad-internal-child-dispatch')

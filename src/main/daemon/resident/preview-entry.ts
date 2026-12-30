@@ -1,5 +1,4 @@
-import { realpathSync } from 'node:fs'
-import { writeFile, rename } from 'node:fs/promises'
+import { realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, basename, join } from 'node:path'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { parseArgs } from '../launch/daemon-command-arguments'
@@ -24,7 +23,7 @@ export function probeTerminalPreview(): void {
   }
 }
 
-export function enableTerminalPreview(args: string[]): void {
+export async function enableTerminalPreview(args: string[]): Promise<void> {
   const { socketPath: socket, tokenPath: token, pidPath, appVersion } = parseArgs(args)
   const home = process.env.HOME
   const base = home && dirname(home)
@@ -35,7 +34,7 @@ export function enableTerminalPreview(args: string[]): void {
   const runtime = join(data, 'daemon')
   if (
     process.env.ORCA_USER_DATA_PATH !== data ||
-    realpathSync(runtime) !== runtime ||
+    (await realpath(runtime)) !== runtime ||
     !pidPath ||
     socket !== resolveDaemonUnixSocketPath(runtime, basename(socket)) ||
     dirname(token) !== runtime ||
@@ -48,12 +47,17 @@ export function enableTerminalPreview(args: string[]): void {
   configure('trial')
   const status = join(runtime, 'terminal-preview.json')
   const tmp = `${status}.${process.pid}`
-  let previous = ''
-  let busy = false
-  async function publish() {
-    if (busy) {
-      return
+  let scheduled = true
+  let dirty = false
+  function changed() {
+    dirty = true
+    if (!scheduled) {
+      scheduled = true
+      setTimeout(() => void publish(), 1200).unref()
     }
+  }
+  async function publish() {
+    dirty = false
     const next = `${JSON.stringify(
       {
         build: appVersion,
@@ -74,20 +78,18 @@ export function enableTerminalPreview(args: string[]): void {
       null,
       2
     )}\n`
-    if (previous === next) {
-      return
-    }
-    busy = true
     try {
       await writeFile(tmp, next, { mode: 0o600 })
       await rename(tmp, status)
-      previous = next
     } catch {
       // Status reporting is optional and must never delay a terminal.
     } finally {
-      busy = false
+      scheduled = false
+      if (dirty) {
+        changed()
+      }
     }
   }
+  group.changed = changed
   void publish()
-  setInterval(publish, 1500).unref()
 }

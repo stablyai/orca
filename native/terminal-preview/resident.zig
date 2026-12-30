@@ -93,7 +93,8 @@ fn mouseFlags(t: *TermModel) u32 {
         .urxvt => 4,
         else => 0,
     };
-    return event | (format << 8);
+    const focus: u32 = @intFromBool(t.modes.get(.focus_event));
+    return event | (format << 8) | (focus << 16);
 }
 
 export fn read_state(handle: Handle, data: *[21]u32) callconv(.c) c_int {

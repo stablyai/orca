@@ -1,9 +1,9 @@
-type TerminalLineCell = {
+export type TerminalLineCell = {
   getChars(): string
   getWidth(): number
 }
 
-type TerminalLine<Cell extends TerminalLineCell> = {
+export type TerminalLine<Cell extends TerminalLineCell> = {
   readonly length: number
   getCell(column: number, reusableCell?: Cell): Cell | undefined
   translateToString(trimRight?: boolean, startColumn?: number, endColumn?: number): string

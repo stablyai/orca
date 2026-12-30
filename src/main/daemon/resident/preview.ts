@@ -1,5 +1,4 @@
 import { buildFreshShellAfterHistorySequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
-import type { Terminal } from '@xterm/headless'
 import type { Model } from './bridge'
 import { readTerminalCursorLineContext } from '#shared/terminal/input/terminal-cursor-line-context'
 import {
@@ -93,8 +92,34 @@ class Line {
     return s
   }
 }
-function withGrid<T>(b: Model, read: (terminal: Terminal) => T, first?: (b: Model) => boolean) {
-  const [x, y, r, cols, rows, pending, alt] = b.stats()
+function gridView(b: Model, grid: Line[]) {
+  const [x, y, , cols, rows, pending, alt] = b.stats()
+  const type: 'alternate' | 'normal' = alt ? 'alternate' : 'normal'
+  const active = {
+    cursorX: x + pending,
+    cursorY: y,
+    baseY: 0,
+    viewportY: 0,
+    type,
+    length: rows,
+    getLine: (idx: number): Line | undefined => grid[idx],
+    getNullCell: () => new Cell()
+  }
+  return {
+    cols,
+    rows,
+    buffer: { active, normal: active },
+    modes: { showCursor: b.visible, sendFocusMode: b.reportsFocus }
+  }
+}
+
+// Row references are valid only for the synchronous read.
+function withGrid<T>(
+  b: Model,
+  read: (terminal: ReturnType<typeof gridView>) => T,
+  first?: (b: Model) => boolean
+) {
+  const [, , r, cols, rows, , alt] = b.stats()
   const size = cols * rows * 4 + rows + 2048
   if (frame.length < size) {
     frame = new Uint32Array(size)
@@ -111,24 +136,7 @@ function withGrid<T>(b: Model, read: (terminal: Terminal) => T, first?: (b: Mode
     } else if (r === b.limit && first?.(b)) {
       grid.push(new Line(rows, cols, true))
     }
-    const active = {
-      cursorX: x + pending,
-      cursorY: y,
-      baseY: 0,
-      viewportY: 0,
-      type: alt ? 'alternate' : 'normal',
-      length: rows,
-      getLine: (idx: number) => grid[idx],
-      getNullCell: () => new Cell()
-    }
-    // Synchronous facade for the stock viewport readers. No row escapes the read callback.
-    const adapter = {
-      cols,
-      rows,
-      buffer: { active, normal: active },
-      modes: { showCursor: b.visible }
-    }
-    return read(adapter as unknown as Terminal)
+    return read(gridView(b, grid))
   } finally {
     frame.fill(0, 0, n)
   }

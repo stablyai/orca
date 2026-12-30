@@ -5,7 +5,8 @@ import {
   type EmulatorRecreateOptions,
   type SuspendedEmulatorCheckpoint
 } from '../sessions/suspended-emulator-checkpoint'
-import { Resident, counters, group, restorable } from './emulator'
+import { Resident, restorable } from './emulator'
+import { counters, group } from './activity'
 import { reject } from './input'
 import { fitsSnapshot } from './snapshot'
 import { register } from './registration'
@@ -45,12 +46,14 @@ function unsupported(opts: HeadlessEmulatorOptions) {
 function freshSession(opts: HeadlessEmulatorOptions) {
   if (unsupported(opts)) {
     counters.startedStock++
+    group.changed?.()
     return null
   }
   try {
     return new Resident(opts)
   } catch {
     counters.bypassed++
+    group.changed?.()
     return null
   }
 }

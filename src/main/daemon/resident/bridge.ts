@@ -101,11 +101,14 @@ export class Model {
   get visible() {
     return this.stats()[9] === 1
   }
+  get reportsFocus() {
+    return !!(this.stats()[12] & 65536)
+  }
   modes() {
     const st = this.stats(),
       alt = !!st[6],
       event = st[12] & 255,
-      encoding = st[12] >>> 8
+      encoding = (st[12] >>> 8) & 255
     const mouseTrackingMode = (['none', 'x10', 'vt200', 'drag', 'any'] as const)[event] ?? 'none'
     const mode = this.keyboard
     return {

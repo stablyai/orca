@@ -1,7 +1,7 @@
+import { counters, group } from './activity'
 import { fitsReply, replyRoom, type ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import { noteParsedOutput } from '../emulation/quiet-output-memory-release'
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
-import { projectResidentVisibleProjection } from '../sessions/suspended-emulator-checkpoint'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import {
@@ -20,27 +20,13 @@ import { firstLineText, project, shellPosition } from './preview'
 import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import {
   packCheckpoint,
+  projectResidentVisibleProjection,
   type SuspendedEmulatorCheckpoint
 } from '../sessions/suspended-emulator-checkpoint'
 import { type PromptPhase, scanPrompt, disallowed, reject, answerless } from './input'
 import { readRegisters, populateTerminal } from './transfer'
 
 declare const Bun: { deepEquals(a: unknown, b: unknown): boolean }
-const reasons: Record<string, number> = {}
-const journal = { flipped: 0, reasons }
-export const counters = {
-  restoreDenied: {} as Record<string, number>,
-  opened: 0,
-  restore: 0,
-  writes: 0,
-  input: 0,
-  firstFits: 0,
-  startedStock: 0,
-  journal,
-  aborted: 0,
-  bypassed: 0
-}
-export const group = { size: 0 }
 export const restorable = new WeakSet<SuspendedEmulatorCheckpoint>()
 
 const buffer = new Uint8Array(3 * 131072)
@@ -102,6 +88,7 @@ export class Resident {
     this.native = this.open(opts.cols, opts.rows)
     group.size++
     counters.opened++
+    group.changed?.()
   }
   private open(cols: number, rows: number) {
     return new Model(cols, rows, this.limit)
@@ -113,6 +100,7 @@ export class Resident {
     this.native.close()
     this.native = undefined
     group.size--
+    group.changed?.()
   }
   private unavailable() {
     if (!this.failed) {
@@ -212,7 +200,8 @@ export class Resident {
     }
     this.fallback = copy
     this.release()
-    journal.flipped++
+    counters.journal.flipped++
+    const { reasons } = counters.journal
     reasons[reason] = (reasons[reason] ?? 0) + 1
     return copy
   }
@@ -277,6 +266,7 @@ export class Resident {
       }
       counters.input += kept.length
       counters.writes++
+      group.changed?.()
       noteParsedOutput(kept.length)
       this.debt += kept.length
       if (this.debt >= 4096) {
@@ -412,6 +402,7 @@ export class Resident {
         if (next) {
           if (this.consumed) {
             counters.firstFits++
+            group.changed?.()
           }
           this.native.close()
           this.native = next

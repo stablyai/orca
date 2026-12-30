@@ -1,4 +1,24 @@
-import type { IBufferCell, IBufferLine, Terminal } from '@xterm/headless'
+import type { TerminalLine, TerminalLineCell } from './terminal-line-applied-columns'
+
+type StyledCell = TerminalLineCell & {
+  isBgDefault(): boolean | number
+  isInverse(): boolean | number
+  isUnderline(): boolean | number
+  isOverline(): boolean | number
+  isStrikethrough(): boolean | number
+}
+
+type HistoryGrid<Cell extends StyledCell> = {
+  cols: number
+  rows: number
+  buffer: {
+    normal: {
+      baseY: number
+      getNullCell(): Cell
+      getLine(row: number): TerminalLine<Cell> | undefined
+    }
+  }
+}
 
 function viewportRows(rows: number): number {
   return Math.max(1, Math.floor(Number.isFinite(rows) ? rows : 24))
@@ -27,7 +47,11 @@ export function buildFreshShellViewportSequence(rows: number, ownerIsConpty: boo
     : `${groundAtRow(viewportRows(rows))}\r\n`
 }
 
-function rowHasVisibleStyling(line: IBufferLine, cols: number, cell: IBufferCell): boolean {
+function rowHasVisibleStyling<Cell extends StyledCell>(
+  line: TerminalLine<Cell>,
+  cols: number,
+  cell: Cell
+): boolean {
   for (let col = 0; col < cols; col++) {
     const attr = line.getCell(col, cell)
     if (
@@ -45,8 +69,8 @@ function rowHasVisibleStyling(line: IBufferLine, cols: number, cell: IBufferCell
 }
 
 /** Place a new POSIX shell below the last recovered row, including styled blank cells. */
-export function buildFreshShellAfterHistorySequence(
-  terminal: Pick<Terminal, 'buffer' | 'cols' | 'rows'>
+export function buildFreshShellAfterHistorySequence<Cell extends StyledCell>(
+  terminal: HistoryGrid<Cell>
 ): string {
   const {
     cols,

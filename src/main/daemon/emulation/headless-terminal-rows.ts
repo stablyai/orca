@@ -1,8 +1,10 @@
-import type { IBufferCell, IBufferLine, Terminal } from '@xterm/headless'
+import type { Terminal } from '@xterm/headless'
 import {
   getClippedTerminalLineColumns,
   isWideGlyphWrapPadding,
   translateClippedTerminalLine,
+  type TerminalLine,
+  type TerminalLineCell,
   type TerminalGridReadOptions
 } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import type { RuntimeTerminalRowMetadata } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -10,7 +12,23 @@ import type { TerminalPaneColumns } from '#shared/terminal/input/terminal-compos
 
 export type HeadlessTerminalRow = { text: string; metadata: RuntimeTerminalRowMetadata }
 
-function terminalRowRange(terminal: Terminal, limit?: number) {
+type VisibleGrid<Cell extends TerminalLineCell> = {
+  cols: number
+  rows: number
+  buffer: {
+    active: {
+      length: number
+      viewportY: number
+      getNullCell(): Cell
+      getLine(row: number): (TerminalLine<Cell> & { isWrapped: boolean }) | undefined
+    }
+  }
+}
+
+function terminalRowRange<Cell extends TerminalLineCell>(
+  terminal: VisibleGrid<Cell>,
+  limit?: number
+) {
   const buffer = terminal.buffer.active
   return {
     buffer,
@@ -22,7 +40,9 @@ function terminalRowRange(terminal: Terminal, limit?: number) {
   }
 }
 
-export function readHeadlessTerminalVisibleRange(terminal: Terminal) {
+export function readHeadlessTerminalVisibleRange<Cell extends TerminalLineCell>(
+  terminal: VisibleGrid<Cell>
+) {
   const buffer = terminal.buffer.active
   const start = buffer.viewportY
   return {
@@ -42,8 +62,8 @@ export function readHeadlessTerminalLines(terminal: Terminal, limit?: number): s
 }
 
 /** A viewport row that shows only `text` in one pane's columns and is as painted in the others. */
-export function readHeadlessTerminalRowBesidePane(
-  terminal: Terminal,
+export function readHeadlessTerminalRowBesidePane<Cell extends TerminalLineCell>(
+  terminal: VisibleGrid<Cell>,
   row: number,
   { start, end }: TerminalPaneColumns,
   text: string
@@ -74,8 +94,8 @@ export function readHeadlessTerminalBottomLines(
   return lines.toReversed()
 }
 
-export function readHeadlessTerminalRows(
-  terminal: Terminal,
+export function readHeadlessTerminalRows<Cell extends TerminalLineCell>(
+  terminal: VisibleGrid<Cell>,
   limit?: number,
   options?: TerminalGridReadOptions
 ): HeadlessTerminalRow[] {
@@ -105,9 +125,9 @@ export function readHeadlessTerminalRows(
 }
 
 /** After a shrink, cells past `cols` stay in a line until a repaint clears them, so cut rows at the grid edge. */
-function createGridLineTranslator(terminal: Terminal) {
-  let reusableCell: IBufferCell | undefined
-  return (line: IBufferLine | undefined, trimRight: boolean): string => {
+function createGridLineTranslator<Cell extends TerminalLineCell>(terminal: VisibleGrid<Cell>) {
+  let reusableCell: Cell | undefined
+  return (line: TerminalLine<Cell> | undefined, trimRight: boolean): string => {
     if (!line || line.length <= terminal.cols) {
       return line?.translateToString(trimRight) ?? ''
     }
@@ -119,7 +139,9 @@ function createGridLineTranslator(terminal: Terminal) {
   }
 }
 
-function readHeadlessTerminalGridRows(terminal: Terminal): HeadlessTerminalRow[] {
+function readHeadlessTerminalGridRows<Cell extends TerminalLineCell>(
+  terminal: VisibleGrid<Cell>
+): HeadlessTerminalRow[] {
   const { buffer, start, end } = terminalRowRange(terminal)
   const translateGridLine = createGridLineTranslator(terminal)
   const rows: HeadlessTerminalRow[] = []
