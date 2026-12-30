@@ -33,6 +33,10 @@ export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
   if (page === null) {
     return null
   }
+  if (page === 'clone' && flow.cloneForm.host) {
+    const subtitle = t('hostFolders.onHost', 'On {{host}}', { host: flow.cloneForm.host.label })
+    return <CloneRepositoryView flow={flow} subtitle={subtitle} />
+  }
   if (!host) {
     // The chosen computer dropped out: say so and offer the way out, never another computer's views.
     return (

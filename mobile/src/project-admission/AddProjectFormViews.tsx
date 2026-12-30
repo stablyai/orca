@@ -120,7 +120,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           <MobileStateView
             icon={CircleAlert}
             title={t('projectAdmission.cloneLost', 'Lost touch with {{host}}', {
-              host: flow.host?.label ?? ''
+              host: (form.host ?? flow.host)?.label ?? ''
             })}
             message={t(
               'projectAdmission.cloneLostMessage',
