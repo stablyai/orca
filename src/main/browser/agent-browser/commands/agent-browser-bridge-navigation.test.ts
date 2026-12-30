@@ -142,11 +142,16 @@ describe('AgentBrowserBridge', () => {
     const wc = mockWebContents(100, 'https://example.com/builds', 'Builds')
     webContentsFromIdMock.mockReturnValue(wc)
     const file = 'https://example.com/app.zip'
-    const gotoWhileDownloading = (url: string | null, contents = wc, state = 'progressing') => {
+    const gotoWhileDownloading = (
+      url: string | null,
+      contents = wc,
+      state = 'progressing',
+      defaultPrevented = false
+    ) => {
       wc.loadURL.mockImplementationOnce(async () => {
         if (url) {
           const item = { getState: () => state, getURL: () => url, getURLChain: () => [url] }
-          const event = { defaultPrevented: false }
+          const event = { defaultPrevented }
           setTimeout(() => wc.session.emit('will-download', event, item, contents), 5)
         }
         throw Object.assign(new Error(`ERR_FAILED (-2) loading '${file}'`), { errno: -2 })
@@ -162,7 +167,8 @@ describe('AgentBrowserBridge', () => {
       gotoWhileDownloading(null),
       gotoWhileDownloading('https://example.com/other.zip'),
       gotoWhileDownloading(file, otherPage),
-      gotoWhileDownloading(file, wc, 'cancelled')
+      gotoWhileDownloading(file, wc, 'cancelled'),
+      gotoWhileDownloading(file, wc, 'progressing', true)
     ]) {
       await expect(failed).rejects.toThrow('ERR_FAILED (-2)')
     }
