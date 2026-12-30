@@ -38,12 +38,15 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['agent', 'read'],
     summary: 'Read what an agent said, by its Orca session ID',
     rootHelp: { section: 'Agents' },
-    usage: 'orca agent read <id> [--limit <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit'],
+    usage: 'orca agent read <id> [--limit <n>] [--no-tools] [--before <cursor>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit', 'no-tools', 'before'],
+    booleanFlags: ['no-tools'],
     positionalArgs: ['id'],
     notes: [
       "Reads the conversation, not a terminal screen: a chat's history, or a terminal agent's own transcript. The agent need not be running, and reading never starts it.",
-      '--limit is the number of newest entries (default 20, at most 100).',
+      '--limit is the number of newest entries (default and maximum 100), printed oldest first.',
+      '--no-tools leaves out tool calls before counting, so --limit counts only the other entries.',
+      '--before reads the entries before an earlier chat read, using the `nextCursor` it returned. No `nextCursor` means nothing older is left; a chat never reads past its latest /clear. Terminal agents have no cursor.',
       'The output can start with a state for the latest turn this history records: `working` means it shows an unfinished turn, so its reply may not be there yet. A terminal agent that exited mid-turn may keep reading `working`; check `orca agent show`. No state means unknown, never done. `orca agent list` and `show` report the last state known to Orca, which may differ.',
       'A terminal agent can be read while Orca knows where its transcript is: while it is open, or asleep in a workspace. On Windows, a sleeping agent that ran in WSL can be read once its tab is reopened.'
     ],

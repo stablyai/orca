@@ -25,7 +25,11 @@ export const AgentShowParams = lazyZodSchema(() =>
 export const AgentReadParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing agent ID'),
-    limit: z.number().int().positive().max(AGENT_READ_MAX_LIMIT).optional()
+    limit: z.number().int().positive().max(AGENT_READ_MAX_LIMIT).optional(),
+    /** False leaves tool calls out before `limit` counts. */
+    includeTools: z.boolean().optional(),
+    /** A chat read's `nextCursor`. */
+    before: z.string().min(1).optional()
   })
 )
 

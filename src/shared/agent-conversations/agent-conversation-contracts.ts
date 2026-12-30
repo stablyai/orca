@@ -47,8 +47,13 @@ export type AgentShowResult = {
 
 export type AgentReadTool = { name: string; state?: string }
 
-/** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */
-export type AgentReadEntry = AgentReadEntryBody & { shortened?: true }
+/** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole.
+ *  `timestamp` is epoch ms. Older hosts send neither `id` nor `timestamp`. */
+export type AgentReadEntry = AgentReadEntryBody & {
+  id?: string
+  timestamp?: number
+  shortened?: true
+}
 
 type AgentReadEntryBody =
   /** `tools`: the tool calls a transcript message made, folded into its one entry. */
@@ -71,9 +76,11 @@ export type AgentReadResult = {
   entries: AgentReadEntry[]
   /** Conversation content was omitted or an entry was shortened. */
   limited: boolean
+  /** Pass as `before` for the entries before these; absent when none are left. Chats only. */
+  nextCursor?: string
 }
 
-export const AGENT_READ_DEFAULT_LIMIT = 20
+export const AGENT_READ_DEFAULT_LIMIT = 100
 export const AGENT_READ_MAX_LIMIT = 100
 
 /** Codes `orca agent` refusals carry in `--json`; the message says what to do. */

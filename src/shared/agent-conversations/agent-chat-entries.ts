@@ -29,9 +29,14 @@ export function agentChatEntryOf(
   item: AgentJournalRenderItem,
   waiting: (itemId: string) => boolean
 ): AgentReadEntry | null {
-  if (!isAgentChatEntryKind(item)) {
-    return null
-  }
+  const entry = isAgentChatEntryKind(item) ? entryBodyOf(item, waiting) : null
+  return entry && { id: item.itemId, timestamp: item.observedAt, ...entry }
+}
+
+function entryBodyOf(
+  item: AgentJournalRenderItem,
+  waiting: (itemId: string) => boolean
+): AgentReadEntry | null {
   const { body } = item
   if (body.kind === 'message') {
     const text = body.blocks

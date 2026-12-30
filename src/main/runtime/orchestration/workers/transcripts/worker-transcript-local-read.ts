@@ -7,7 +7,10 @@ import {
 } from '../../../../native-chat/transcript-tail-reader'
 import { TAIL_CHUNK_BYTES } from '../../../../native-chat/transcript-watching/transcript-tail-boundary'
 import type { nativeChatTurnEvidenceObserverForAgent } from '../../../../native-chat/transcript-decoding/transcript-turn-evidence'
-import { nativeChatDecodedMessages } from '../../../../native-chat/transcript-decoding/transcript-decoded-line'
+import {
+  nativeChatDecodedMessages,
+  type NativeChatDecodedLine
+} from '../../../../native-chat/transcript-decoding/transcript-decoded-line'
 import { wholeLineCount } from '../../../../native-chat/transcript-decoding/transcript-line-groups'
 import { transcriptFallbackId } from '../../../../native-chat/transcript-streaming/transcript-fallback-id'
 import {
@@ -33,23 +36,33 @@ export async function readInitialLocalWorkerTranscriptPage(
   filePath: string,
   limit: number,
   decode: NativeChatLineDecoder,
-  turnObserver: ReturnType<typeof nativeChatTurnEvidenceObserverForAgent>
+  turnObserver: ReturnType<typeof nativeChatTurnEvidenceObserverForAgent>,
+  textOnly = false
 ): Promise<LocalTranscriptReadResult> {
   const before = await readLocalTranscriptSourceIdentity(filePath)
   if (!before) {
     return { ok: false, reason: 'transcript_unreadable', warnings: [] }
   }
+  // The page keeps text only, but the turn evidence still needs the whole decoded line.
+  let whole: NativeChatDecodedLine = null
   const page = await readNativeChatTranscriptTailFile(
     filePath,
     limit,
-    decode,
+    textOnly
+      ? (line, fallbackId) => {
+          whole = decode(line, fallbackId)
+          return nativeChatDecodedMessages(whole).flatMap(textOnlyMessage)
+        }
+      : decode,
     false,
     undefined,
     null,
     undefined,
     undefined,
     false,
-    turnObserver?.observe
+    textOnly && turnObserver
+      ? (line, fallbackId, offset) => turnObserver.observe(line, fallbackId, offset, whole)
+      : turnObserver?.observe
   )
   const after = await readLocalTranscriptSourceIdentity(filePath)
   if (workerTranscriptSourceChanged(before, after, page.consumedTo, filePath)) {
@@ -79,6 +92,16 @@ export async function readInitialLocalWorkerTranscriptPage(
     warnings: recordWarnings(page.malformedRecordCount, page.oversizedRecordCount),
     ...(turn ? { turn } : {})
   }
+}
+
+function textOnlyMessage(message: NativeChatMessage): NativeChatMessage[] {
+  if (message.role === 'reasoning' || message.role === 'tool') {
+    return []
+  }
+  const blocks = message.blocks.filter(
+    (block) => block.type === 'text' && block.text.trim().length > 0
+  )
+  return blocks.length > 0 ? [{ ...message, blocks }] : []
 }
 
 export async function readForwardLocalWorkerTranscriptPage(

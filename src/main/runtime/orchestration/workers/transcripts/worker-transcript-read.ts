@@ -64,6 +64,10 @@ export async function readWorkerTranscript(args: {
   wslDistro?: string
   offset?: number
   limit?: number
+  /** Raises the most messages one read may ask for. */
+  maxLimit?: number
+  /** A first page of messages with text, without their tool calls; `limit` counts only those. */
+  textOnly?: boolean
   /** Prior file identity from the cursor owner, when it retains that evidence. */
   expectedSourceFingerprint?: string
   /** Hash of the bounded content immediately before a cursor offset. */
@@ -96,12 +100,16 @@ export async function readWorkerTranscript(args: {
   if (!filePath) {
     return { ok: false, reason: 'transcript_missing', warnings: [] }
   }
-  const limit = clampWorkerTranscriptLimit(args.limit)
+  const limit = clampWorkerTranscriptLimit(args.limit, args.maxLimit)
   const resolvedPath = filePath
   const read = () => readResolvedWorkerTranscript(resolvedPath, decode, limit, args)
   // A first read of an unchanged file serves its settled page; any other read scans.
   return args.offset === undefined && args.expectedSourceFingerprint === undefined
-    ? readInitialWorkerTranscriptReusing(resolvedPath, [limit, decode], read)
+    ? readInitialWorkerTranscriptReusing(
+        resolvedPath,
+        [limit, decode, args.textOnly ? 'text' : 'all'],
+        read
+      )
     : read()
 }
 
@@ -185,7 +193,7 @@ async function readResolvedWorkerTranscript(
   limit: number,
   args: Pick<
     Parameters<typeof readWorkerTranscript>[0],
-    'agent' | 'offset' | 'expectedSourceFingerprint' | 'expectedBoundaryCheckpoint'
+    'agent' | 'offset' | 'textOnly' | 'expectedSourceFingerprint' | 'expectedBoundaryCheckpoint'
   >
 ): Promise<WorkerTranscriptReadResult> {
   try {
@@ -197,7 +205,8 @@ async function readResolvedWorkerTranscript(
             filePath,
             limit,
             decode,
-            nativeChatTurnEvidenceObserverForAgent(args.agent)
+            nativeChatTurnEvidenceObserverForAgent(args.agent),
+            args.textOnly
           )
         : await readForwardLocalWorkerTranscriptPage(
             filePath,
