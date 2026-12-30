@@ -58,16 +58,16 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
   const [error, setError] = useState<string | null>(null)
   const mountedRef = useMountedRef()
   const latestChoiceRef = useRef(0)
-  /** The silent service answered instead of being ended, so its panes reopen once the questions end. */
-  const answeredRef = useRef(false)
+  /** The silent service answered or was replaced, so its panes reopen once the questions end. */
+  const reopenPanesRef = useRef(false)
 
   const changePending = useCallback(
     (kind: PendingConfirm): void => {
       setError(null)
       const choice = ++latestChoiceRef.current
       if (kind !== 'restart') {
-        if (kind === null && answeredRef.current) {
-          answeredRef.current = false
+        if (kind === null && reopenPanesRef.current) {
+          reopenPanesRef.current = false
           notifyTerminalServiceReachable()
         }
         setPending(kind)
@@ -122,8 +122,15 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
       const result = await window.api.pty.management.restart(approval?.adoptedNonce)
       terminalsRestarted = result.success || result.reason === 'relay-failed'
       if (terminalsRestarted) {
-        answeredRef.current = false
+        reopenPanesRef.current = false
         notifyTerminalServiceReachable()
+      }
+      if (
+        !result.success &&
+        approval?.silent &&
+        (result.reason === 'confirmation-required' || result.reason === 'stale')
+      ) {
+        reopenPanesRef.current = true
       }
       if (result.success) {
         outcome = null
@@ -139,9 +146,6 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
         next = {
           adoptedNonce: result.adoptedNonce,
           relay: approval?.relay ? 'confirm' : undefined
-        }
-        if (approval?.silent) {
-          answeredRef.current = true
         }
         outcome = null
       } else if (result.reason === 'relay-failed') {
