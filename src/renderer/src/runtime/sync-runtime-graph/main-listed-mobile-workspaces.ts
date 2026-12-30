@@ -6,7 +6,7 @@ import {
   ownWorkspaceKeys
 } from '@/lib/workspace/ownership/own-workspace-entries'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { isRendererLayoutCacheOracleEnabled } from '../workspace-layout/testing/renderer-open-files-oracle-harness'
 import { verifyMemoizedView } from '../workspace-layout/testing/renderer-memo-oracles'
 import { getMobileSessionWorktreeIds, graphState } from './graph-state'

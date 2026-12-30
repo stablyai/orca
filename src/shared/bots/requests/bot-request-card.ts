@@ -8,7 +8,7 @@ import type {
   AgentJournalPlainStatusItem
 } from '../../agent-session/journal/agent-session-journal-types'
 
-export const BOT_REQUEST_CARD_PRESENTATION = 'bot-request'
+const BOT_REQUEST_CARD_PRESENTATION = 'bot-request'
 
 /** How long an ask waits for its result after it is sent; the asked bot often accepts at once and
  *  reports hours later. */
@@ -24,7 +24,7 @@ export function botRequestCardRereads(
   return !settled || sentAt === null || now - sentAt < BOT_ASK_WAIT_HOURS * 3_600_000
 }
 
-export const BotRequestCardSchema = lazyZodSchema(() =>
+const BotRequestCardSchema = lazyZodSchema(() =>
   z.object({
     toBotId: z.string().min(1),
     toBotName: z.string().min(1).max(200),
@@ -45,7 +45,7 @@ export const BotRequestCardSchema = lazyZodSchema(() =>
 export type BotRequestCard = z.infer<typeof BotRequestCardSchema>
 
 /** How a sent request stands, as Orca recorded it; null while nothing has. */
-export type BotRequestCardOutcome = 'answered' | 'posted' | 'unanswered' | 'dropped' | null
+type BotRequestCardOutcome = 'answered' | 'posted' | 'unanswered' | 'dropped' | null
 
 /** What the card reads: the outcome, the answer, the mail that carried them, and the chat it was sent to. */
 export type BotRequestCardReading = {
@@ -61,7 +61,7 @@ export type BotRequestCardReading = {
 }
 
 /** The line a client that can't draw the card shows instead. */
-export function botRequestCardText(card: BotRequestCard): string {
+function botRequestCardText(card: BotRequestCard): string {
   const computer = card.client ? card.client.computer.trim() || 'a paired computer' : null
   const to = computer ? `${card.toBotName} on ${computer}` : card.toBotName
   if (!card.messageId) {
