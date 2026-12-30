@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -105,10 +106,19 @@ export function MobilePendingButton({
         </>
       ) : (
         <>
-          {/* The content keeps the button's size while it spins. */}
-          {icon ? <View style={pending && styles.hidden}>{icon}</View> : null}
+          {/* Keep the button sized and its Android views mounted as pending toggles opacity (RN #60018). */}
+          {icon ? (
+            <View collapsable={Platform.OS !== 'android'} style={pending && styles.hidden}>
+              {icon}
+            </View>
+          ) : null}
           {iconOnly ? null : labelContent ? (
-            <View style={[styles.labelContent, pending && styles.hidden]}>{labelContent}</View>
+            <View
+              collapsable={Platform.OS !== 'android'}
+              style={[styles.labelContent, pending && styles.hidden]}
+            >
+              {labelContent}
+            </View>
           ) : (
             <Text style={[labelStyle, pending && styles.hidden]} numberOfLines={numberOfLines}>
               {label}
