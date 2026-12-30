@@ -31,22 +31,28 @@ export function buildGoGroupEntryPattern(name: string): string {
 }
 
 /** Regex source, for ripgrep and JavaScript, for lines that declare `name` (also a source). */
-export function buildDeclarationPattern(name: string, family?: LanguageFamilyId): string {
+export function buildDeclarationPattern(
+  name: string,
+  family?: LanguageFamilyId,
+  boundary: 'word' | 'delimiter' = 'word'
+): string {
+  const beforeKeyword = boundary === 'delimiter' ? '(?:^|\\W)' : '\\b'
+  const afterKeyword = boundary === 'delimiter' ? '(?:$|\\W)' : '\\b'
   // An indented const, let or var is mostly a local, and those would fill the cap again.
-  const keyword = `(?:\\b(?:${NAMED_BLOCK_KEYWORDS})|(?:^|\\S\\s+)(?:${VARIABLE_KEYWORDS}))\\s+`
+  const keyword = `(?:${beforeKeyword}(?:${NAMED_BLOCK_KEYWORDS})|(?:^|\\S\\s+)(?:${VARIABLE_KEYWORDS}))\\s+`
   const ownerOrReceiver = '(?:[\\w:.]*[:.]|\\([^)\\n]{0,160}\\)\\s*)?'
   const typeParameters = '(?:<[^()\\n]{0,160}>)?'
   const returnType = '(?::(?:[^;=\\n]|=>){0,160})?'
-  const modifiersAndType = `\\b(?:${MEMBER_MODIFIERS})\\s(?:[^:;=(){}\\n]{0,160}[^\\w$.])?`
+  const modifiersAndType = `${beforeKeyword}(?:${MEMBER_MODIFIERS})\\s(?:[^:;=(){}\\n]{0,160}[^\\w$.])?`
   // Not `[ \t]*` before the name: ripgrep expands it, loses its literal prefilter and takes 15 s.
   const alternatives = [`${keyword}${ownerOrReceiver}(${name})(?::?$|:?[^\\w$:])`]
   if (!family || family === 'rust') {
-    alternatives.push(`\\bmacro_rules!\\s*(${name})(?:$|[^\\w$])`)
+    alternatives.push(`${beforeKeyword}macro_rules!\\s*(${name})(?:$|[^\\w$])`)
   }
   // In Python this shape is a call: `async with name(`.
   if (family !== 'python') {
     alternatives.push(
-      `${modifiersAndType}(${name})${typeParameters}\\s*(?:[(;=:]|\\{\\s*(?:get|set|init)\\b)`
+      `${modifiersAndType}(${name})${typeParameters}\\s*(?:[(;=:]|\\{\\s*(?:get|set|init)${afterKeyword})`
     )
   }
   // In Ruby this shape is a call with a block.
