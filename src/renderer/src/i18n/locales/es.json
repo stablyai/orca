@@ -20539,13 +20539,7 @@
             "4d2f9f13a7": "No se pudo crear el perfil.",
             "3ccd29d771": "Cambiado al perfil {{value0}}",
             "569bce8eb1": "Crear",
-            "bf648471c5": "Creando…",
-            "c5f0e4d3b2a1_one": "Se importó {{value0}} cookie de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_many": "Se importaron {{value0}} cookies de {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "Se importaron {{value0}} cookies de {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "Se importó {{value0}} cookie de {{value1}}.",
-            "d6a1f5e4c3b2_many": "Se importaron {{value0}} cookies de {{value1}}.",
-            "d6a1f5e4c3b2_other": "Se importaron {{value0}} cookies de {{value1}}."
+            "bf648471c5": "Creando…"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "Adjuntar a IA",
@@ -27531,6 +27525,9 @@
       "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}.",
       "folder": {
         "expired": "Vuelve a elegir la carpeta del perfil para continuar."
+      },
+      "files": {
+        "expired": "Elige de nuevo el archivo exportado para continuar."
       }
     },
     "passkey": {
@@ -29052,6 +29049,7 @@
       "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con la cuenta seleccionada. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex.",
       "title": "Cuenta de Codex cambiada",
       "keepOld": "Mantener anterior",
+      "unavailable": "Reiniciar no está disponible aquí. Para usar la cuenta nueva, abre una terminal nueva e inicia Codex allí. Elige «{{keepOld}}» para continuar en esta.",
       "heldProgram": "{{program}} se está ejecutando en su terminal en {{workspace}}. No se detuvo nada.",
       "heldShell": "Todavía hay otro programa o shell ejecutándose en su terminal en {{workspace}}. No se detuvo nada.",
       "heldTitleMany": "No se reiniciaron {{count}} terminales",

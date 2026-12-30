@@ -1039,6 +1039,9 @@
       "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor.",
       "folder": {
         "expired": "Devam etmek için profil klasörünü yeniden seçin."
+      },
+      "files": {
+        "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       }
     },
     "passkey": {
@@ -21423,10 +21426,6 @@
             "3ccd29d771": "{{value0}} profiline geçildi",
             "569bce8eb1": "Oluştur",
             "bf648471c5": "Oluşturuluyor…",
-            "c5f0e4d3b2a1_one": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
-            "c5f0e4d3b2a1_other": "{{value1}} ({{value2}}) konumundan {{value0}} çerez içe aktarıldı.",
-            "d6a1f5e4c3b2_one": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
-            "d6a1f5e4c3b2_other": "{{value1}} konumundan {{value0}} çerez içe aktarıldı.",
             "zoom": "Yakınlaştırma",
             "zoomOut": "Uzaklaştır",
             "zoomIn": "Yakınlaştır",
@@ -28513,6 +28512,7 @@
       "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
       "keepOld": "Koru",
+      "unavailable": "Yeniden başlatma burada kullanılamıyor. Yeni hesabı kullanmak için yeni bir terminal açıp Codex'i orada başlatın. Bu terminalde devam etmek için “{{keepOld}}” seçeneğini belirleyin.",
       "heldProgram": "{{workspace}} içindeki terminalinde {{program}} çalışıyor. Hiçbir şey durdurulmadı.",
       "heldShell": "{{workspace}} içindeki terminalinde başka bir program veya kabuk hâlâ çalışıyor. Hiçbir şey durdurulmadı.",
       "heldTitleMany": "{{count}} terminal yeniden başlatılmadı",
