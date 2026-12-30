@@ -37584,7 +37584,9 @@
   },
   "wslDriveWorktreeMove": {
     "offlineGit": {
-      "where": "Bu çalışma alanı çevrimdışı; Git'i bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde çalıştırın. Orada klasöre şu komutla gidin:"
+      "where": "Bu çalışma alanı çevrimdışı; Git'i bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde çalıştırın. Orada klasöre şu komutla gidin:",
+      "remove": "Bu çalışma alanı çevrimdışıyken “{{button}}” yeterli değildir, çünkü Git kaydını tutar. Bunu bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde çalıştırın. Klasörü yok sayılan dosyalarla birlikte siler ve commit edilmemiş değişiklikler varsa reddeder:",
+      "removeSubmodules": "Bu çalışma alanı çevrimdışıyken “{{button}}” yeterli değildir, çünkü Git kaydını tutar. Önce saklamak istediklerinizi, alt modüllerin içindekiler dahil, commit edip push edin. Alt modüller checkout edilmişse Git çalışma alanını yalnızca git worktree remove --force . ile kaldırır; bu komut commit edilmemiş dosyaları ve push etmediğiniz alt modül commit'lerini de siler. Komutu bir {{distro}} terminalinde, örneğin bu projenin ana çalışma alanındaki bir terminalde çalıştırın. Orada klasöre şu komutla gidin:"
     },
     "filesAndMore": "{{names}} ve {{more}} tane daha",
     "card": {

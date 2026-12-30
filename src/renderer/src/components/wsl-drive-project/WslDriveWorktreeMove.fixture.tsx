@@ -88,7 +88,9 @@ const gitBlocked = {
       canMove: false,
       blocker: { kind: 'worktree-inside', path: '/home/alex/outer/tmp/inner' }
     },
-    { path: worktrees[1].path, canMove: false, blocker: { kind: 'lfs' } }
+    { path: worktrees[1].path, canMove: false, blocker: { kind: 'lfs' } },
+    { path: '/home/alex/with modules', canMove: false, blocker: { kind: 'submodules' } },
+    { path: '/home/alex/gone', canMove: false, blocker: { kind: 'folder-missing' } }
   ],
   chats: [{ path: worktrees[0].path, name: 'Fix CSV escaping', isOpen: true }]
 } satisfies React.ComponentProps<typeof WslDriveWorktreeMoveCard>['plan']
