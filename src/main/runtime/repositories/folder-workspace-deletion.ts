@@ -201,6 +201,7 @@ export async function deleteFolderWorkspaceRow(
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {
+      deps.forgetWorktreeCreate?.(folderWorkspaceKey(folderWorkspaceId))
       deps.notifyReposChanged()
       // The same removal a worktree announces, so its consumers end work held there too.
       if (workspace) {

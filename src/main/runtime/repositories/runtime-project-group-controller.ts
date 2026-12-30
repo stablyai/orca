@@ -177,8 +177,13 @@ export class RuntimeProjectGroupController {
       .map((folder) => folder.id)
     const deleted = store.deleteProjectGroup(groupId)
     if (deleted) {
+      const remainingFolderWorkspaceIds = new Set(
+        store.getFolderWorkspaces().map((folder) => folder.id)
+      )
       for (const folderWorkspaceId of deletedFolderWorkspaceIds) {
-        this.deps.forgetWorktreeCreate?.(folderWorkspaceKey(folderWorkspaceId))
+        if (!remainingFolderWorkspaceIds.has(folderWorkspaceId)) {
+          this.deps.forgetWorktreeCreate?.(folderWorkspaceKey(folderWorkspaceId))
+        }
       }
       this.deps.notifyReposChanged()
     }

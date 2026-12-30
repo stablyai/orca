@@ -73,10 +73,7 @@ export function registerProjectGroupHandlers(
       }
       readonly tabs: Pick<SessionTabListsPart, 'migrateClientSessionTabSelections'>
       readonly projects: {
-        readonly projectGroups: Pick<
-          RuntimeProjectGroupController,
-          'assertGroupHasNoLiveChildWorker' | 'assertGroupWorkspacesDeleted'
-        >
+        readonly projectGroups: Pick<RuntimeProjectGroupController, 'deleteGroup'>
       }
       readonly window: {
         readonly windowOwnership: Pick<
@@ -141,20 +138,15 @@ export function registerProjectGroupHandlers(
     return updated
   })
 
-  ipc.handle('projectGroups:delete', (_event, rawArgs: unknown): boolean => {
+  ipc.handle('projectGroups:delete', async (_event, rawArgs: unknown): Promise<boolean> => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupDelete,
       rawArgs,
       'invalid_project_group_delete_args'
     )
-    if (args.workspacesDeletedFirst) {
-      runtime.parts.projects.projectGroups.assertGroupWorkspacesDeleted(args.groupId)
-    }
-    runtime.parts.projects.projectGroups.assertGroupHasNoLiveChildWorker(args.groupId)
-    const deleted = store.deleteProjectGroup(args.groupId)
-    if (deleted) {
-      notifyReposChanged(mainWindow)
-    }
+    const { deleted } = await runtime.parts.projects.projectGroups.deleteGroup(args.groupId, {
+      workspacesDeletedFirst: args.workspacesDeletedFirst
+    })
     return deleted
   })
 
