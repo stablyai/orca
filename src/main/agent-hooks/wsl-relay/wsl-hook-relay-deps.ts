@@ -3,8 +3,8 @@ import { bindRemoteClaudeInterruptReconciliation } from '../transport/ssh-agent-
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { AGENT_STATUS_LEGACY_UNADVERTISED_PEER_CAPABILITIES } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
+import { isAgentStatusHooksEnabled } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { AGENT_STATUS_LEGACY_UNADVERTISED_PEER_CAPABILITIES } from '#shared/agent-status/transport/agent-status-legacy-adapter'
 import { agentHookServer } from '../server/agent-hook-server'
 import {
   createLocalPtyInventoryReader,
@@ -19,7 +19,7 @@ import {
   getOpenCodePluginSource
 } from '../../opencode/status-hooks/plugin-source/status-plugin-module-source'
 import { getPiAgentStatusExtensionSource } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 import {
   resolveWslHookRelayBundle,
@@ -32,11 +32,11 @@ import {
   deferUntilWslDistroRunning,
   isWslDistroRunning
 } from '../../wsl/discovery/wsl-background-distro-gate'
-import { isWslAgentHookRelayEnabled } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import { isWslAgentHookRelayEnabled } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { wslLocalPtyPresence, type WslLocalPtyPresence } from './wsl-local-pty-presence'
 import { readDaemonWslSessions, type DaemonWslSessionVerdict } from './wsl-daemon-pane-sessions'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
-import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
+import type { WslHookInstallProps } from '#shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
 import { isDesktopProfileTelemetryOwner } from '../../startup/profile-startup/desktop-profile-instance-lock'
 import { isTelemetryEnabled, track } from '../../telemetry/client'
 

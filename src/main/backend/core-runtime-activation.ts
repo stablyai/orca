@@ -429,6 +429,9 @@ export async function activateBackendRuntime(
       (await runtime.parts.browser.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup
   })
+  const { startOrcadUpdateSchedule } =
+    await import('../orcad/host-runtime/orcad-update-schedule-host')
+  startOrcadUpdateSchedule(runtime, profileStore, () => agentHookServer.getStatusSnapshot())
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
   const accountServices = accountLaunch?.services ?? null
   const fenceCloudForRelaunch = (): void => {

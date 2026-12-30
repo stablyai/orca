@@ -1,6 +1,6 @@
 // The row a `worktree.ps` listing counts a terminal in, for `viewer`: a teammate's own terminals
 // in the row of the Home they run in (the runtime's `ptysVisibleTo` gives the terminals).
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { teammateOfPty } from '../../terminal/records/runtime-terminal-state-records'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import {

@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import { BrowserError } from '../../browser-error'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { beginViewportSetting, type ViewportAttempt } from '../../cdp/debugger/guest-cdp-metrics'

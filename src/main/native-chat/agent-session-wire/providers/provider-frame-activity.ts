@@ -1,9 +1,9 @@
-import type { AgentSessionTurnRetryActivity } from '../../../../shared/agent-session/agent-session-wire'
-import { normalizeOptionalField } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
+import { normalizeOptionalField } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   NATIVE_CHAT_COMPACTING_ACTIVITY,
   formatNativeChatDuration
-} from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,

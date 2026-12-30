@@ -1,10 +1,10 @@
 // The failure a terminal agent's turn ended on, worded as a chat worker's is.
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { claudeStopFailureFact } from '../../../../claude/structured/journal/claude-usage-limits'
 import type {
   AutomaticSwitchProvider,
