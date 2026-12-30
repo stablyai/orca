@@ -192,6 +192,30 @@ describe('Codex commands that outlive their turn', () => {
     ])
   })
 
+  it('never points a command at the process of a later turn that reused its ID', async () => {
+    const tracker = new CodexBackgroundTaskTracker(PRIMARY)
+    tracker.observe(started('reused', { command: 'sleep 60' }))
+    tracker.observe(turnCompleted('turn-1'))
+    tracker.observe(started('reused', { command: 'sleep 900' }, 'turn-2'))
+    tracker.observe(started('other', { command: 'sleep 901', processId: '13' }, 'turn-2'))
+    tracker.observe(turnCompleted('turn-2'))
+    const list = () => ({
+      data: [
+        { itemId: 'reused', processId: '12', command: 'sleep 900' },
+        { itemId: 'other', processId: '13', command: 'sleep 901' }
+      ],
+      nextCursor: null
+    })
+
+    await settlerFor(tracker, [list])()
+    tracker.beginTerminalStopProbe()
+    tracker.settleTerminalStopProbe('supported')
+
+    expect(
+      tracker.backgroundProcesses(['codex-command:primary:reused', 'codex-command:primary:other'])
+    ).toEqual([{ threadId: PRIMARY, processId: '13' }])
+  })
+
   it('settles a processId command on failed turn end once Codex no longer lists it', async () => {
     const delivered: unknown[] = []
     const tracker = new CodexBackgroundTaskTracker(PRIMARY, undefined, {

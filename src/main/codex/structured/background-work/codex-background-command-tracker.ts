@@ -32,6 +32,8 @@ type Command = {
   processId?: string
   /** A start with a process ID, or a listing, proves a process ran, so an unlisted one has ended. */
   ranProcess: boolean
+  /** Another turn started a command under this ID, so a listing by item may name that one's process. */
+  idReused?: boolean
   /** This accepted start; every restatement of the command carries the same one. */
   occurrence: StructuredCommandOccurrence
 }
@@ -81,7 +83,9 @@ export class CodexBackgroundCommandTracker {
       return this.end(key)
     }
     // A duplicate start leaves the first occurrence and its text untouched.
-    if (this.commands.has(key)) {
+    const existing = this.commands.get(key)
+    if (existing) {
+      existing.idReused ||= command.turnId !== existing.turnId
       return null
     }
     command.occurrence = createStructuredCommandOccurrence(parsed.exact)
@@ -177,7 +181,7 @@ export class CodexBackgroundCommandTracker {
     return terminals.flatMap(({ threadId, itemId, processId, command: text }) => {
       const command =
         itemId === undefined ? undefined : this.commands.get(this.commandKey(threadId, itemId))
-      if (!command || command.processId !== undefined) {
+      if (!command || command.processId !== undefined || command.idReused) {
         return []
       }
       command.processId = processId
