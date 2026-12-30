@@ -13,10 +13,10 @@ type Row = {
 }
 type FakeState = {
   worktreesByRepo: Record<string, Row[]>
-  detectedWorktreesByRepo: Record<string, never>
+  detectedWorktreesByRepo: Record<string, { worktrees: Row[] }>
   filterRepoIds: string[]
   sortEpoch: number
-  removeWorktree: (target: Row) => Promise<{ ok: true }>
+  removeWorktree: (target: { id: string; executionHostId: string }) => Promise<{ ok: true }>
 }
 type Args = Parameters<typeof removeOrphanProjectState>
 
@@ -39,8 +39,14 @@ function makeStore(initial: string[], publishDuringForget: Record<string, string
       if (published) {
         publish(published)
       }
-      state.worktreesByRepo = {
-        orphan: state.worktreesByRepo.orphan.filter((w) => w.id !== target.id)
+      const survives = (row: Row): boolean =>
+        row.id !== target.id || (row.hostId ?? LOCAL_EXECUTION_HOST_ID) !== target.executionHostId
+      state.worktreesByRepo = { orphan: state.worktreesByRepo.orphan.filter(survives) }
+      const detected = state.detectedWorktreesByRepo.orphan
+      if (detected) {
+        state.detectedWorktreesByRepo = {
+          orphan: { worktrees: detected.worktrees.filter(survives) }
+        }
       }
       return { ok: true }
     }
@@ -122,6 +128,32 @@ describe('removeOrphanProjectState', () => {
     expect(await failedRemovalFilter(['other'])).toEqual(['other'])
     expect(await failedRemovalFilter(['other', 'orphan'])).toEqual(['other', 'orphan'])
   })
+
+  test.each(['before', 'during'])(
+    "restores the host's rows after a failed removal beside same-id rows another host listed %s it",
+    async (listed) => {
+      const store = makeStore([], {})
+      const local = { id: 'a', repoId: 'orphan' }
+      const twin = { id: 'a', repoId: 'orphan', hostId: 'ssh:box' }
+      const publish = (rows: Row[]): void => {
+        store.state.worktreesByRepo = { orphan: rows }
+        store.state.detectedWorktreesByRepo = { orphan: { worktrees: rows } }
+      }
+      publish(listed === 'before' ? [local, twin] : [local])
+      const removeForHost = async () => {
+        publish([twin])
+        throw new Error('write failed')
+      }
+      vi.stubGlobal('window', { api: { repos: { removeForHost } } })
+
+      await expect(
+        removeOrphanProjectState(store.set, store.get, 'orphan', LOCAL_EXECUTION_HOST_ID)
+      ).rejects.toThrow('write failed')
+
+      expect(store.state.worktreesByRepo.orphan).toEqual([twin, local])
+      expect(store.state.detectedWorktreesByRepo.orphan.worktrees).toEqual([twin, local])
+    }
+  )
 
   const registered = { ok: true, result: { repo: { id: 'orphan' } } }
   const refusal = (code: string) => ({ ok: false, error: { code, message: code } })

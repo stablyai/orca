@@ -36,6 +36,9 @@ async function forgetOrphanProject(
   const worktreesToRestore = new Map<string, Worktree>()
   const detectedToRestore = new Map<string, DetectedWorktree>()
   let detectedSnapshot: DetectedWorktreeListResult | undefined
+  // Why: another host can list a worktree with the same id.
+  const isHostRow = (row: Worktree, worktreeId: string): boolean =>
+    row.id === worktreeId && worktreeBelongsToHost(row, hostId)
   // Why: a refresh can publish a host row mid-removal; loop until none is left so each gets teardown.
   const forgetHostWorktrees = async (): Promise<void> => {
     for (;;) {
@@ -65,12 +68,12 @@ async function forgetOrphanProject(
       for (const worktreeId of pendingIds) {
         handledIds.add(worktreeId)
         for (const worktree of selectWorktreesByRepo(state)[repoId] ?? []) {
-          if (worktree.id === worktreeId) {
+          if (isHostRow(worktree, worktreeId)) {
             worktreesToRestore.set(worktree.id, worktree)
           }
         }
         for (const worktree of detected?.worktrees ?? []) {
-          if (worktree.id === worktreeId) {
+          if (isHostRow(worktree, worktreeId)) {
             detectedToRestore.set(worktree.id, worktree)
           }
         }
@@ -101,18 +104,12 @@ async function forgetOrphanProject(
       const restoredWorktrees = [...currentWorktrees]
       const restoredDetected = [...(currentDetected?.worktrees ?? [])]
       for (const worktree of worktreesToRestore.values()) {
-        if (
-          worktreeBelongsToHost(worktree, hostId) &&
-          !restoredWorktrees.some((row) => row.id === worktree.id)
-        ) {
+        if (!restoredWorktrees.some((row) => isHostRow(row, worktree.id))) {
           restoredWorktrees.push(worktree)
         }
       }
       for (const worktree of detectedToRestore.values()) {
-        if (
-          worktreeBelongsToHost(worktree, hostId) &&
-          !restoredDetected.some((row) => row.id === worktree.id)
-        ) {
+        if (!restoredDetected.some((row) => isHostRow(row, worktree.id))) {
           restoredDetected.push(worktree)
         }
       }
