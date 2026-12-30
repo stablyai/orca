@@ -10,6 +10,7 @@ import type {
   PluginPanelCaller,
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginChatConnection, PluginChatConnectInput } from './plugin-worker-chat-connections'
 
 /** A worker answer that failed, with the code the worker (or the host) gave. */
 export type PluginWorkerRequestError = Error & { code: PluginErrorCode }
@@ -31,9 +32,17 @@ export type PluginWorkerHostCallExecutor = (
   signal?: AbortSignal
 ) => Promise<PluginHostCallOutcome>
 
+export type PluginWorkerChatHandle = {
+  /** Chat app ids the worker registered on activate. */
+  apps: readonly string[]
+  connect(input: PluginChatConnectInput): Promise<PluginChatConnection>
+}
+
 export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
+  /** `orca.chat`; only for a worker that holds a connection. */
+  chat?: PluginWorkerChatHandle
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
   deliverEvent(event: PluginEventName, payload: unknown): void
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */
@@ -61,7 +70,7 @@ export type StartPluginWorkerOptions = {
   grantedCapabilities: readonly PluginCapabilityKind[]
   /** A development plugin, whose `host.has` also answers for proposed methods. */
   allowProposed?: boolean
-  /** Gets longer to close, and takes the processes it started with it. */
+  /** Gets `orca.chat` and longer to close, and takes the processes it started with it. */
   holdsConnection?: boolean
   executeHostCall: PluginWorkerHostCallExecutor
   /** `orca.panels.post` from this worker, already shape-checked. */
