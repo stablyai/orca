@@ -23,7 +23,11 @@ const isBareShell = ({ command }: ProcessTableRow): boolean =>
     .trim()
     .split(/\s+/)
     .slice(1)
-    .every((word) => word.startsWith('-') && !/^-\w*c$/.test(word))
+    .every((word) => word.startsWith('-') && !/^-\w*[cs]\w*$/.test(word))
+
+/** `sh -c claude` has nothing left to do once the agent ends; a script or a list of commands may. */
+const runsOneCommand = ({ command }: ProcessTableRow): boolean =>
+  isShellProcess(nameOf(command)) && /\s-\w*c\s[^;&|\n]+$/.test(command)
 
 const LAUNCHER = /^(node|nodejs|bunx?|deno|npm|p?npx|pnpm|yarn|uvx?|python[\d.]*|env|caffeinate)$/i
 
@@ -60,7 +64,7 @@ export function runsOnlyAgent(
   const startsAgent = (row: ProcessTableRow, started: ProcessTableRow): boolean =>
     isAgent(row) ||
     isBareShell(row) ||
-    (row.pgid === started.pgid && (isShellProcess(nameOf(row.command)) || isLauncher(row)))
+    (row.pgid === started.pgid && (runsOneCommand(row) || isLauncher(row)))
   const agents = [...all.values()].filter(
     (row) => inTerminal(row) && row.pgid === root.tpgid && isAgent(row)
   )

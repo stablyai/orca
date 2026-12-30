@@ -28,6 +28,8 @@ describe('whether closing a terminal ends only its agent', () => {
     expect(alone(row(30, SHELL, 'bash deploy.sh'))).toBe(false)
     // It left the terminal, but not the shell.
     expect(alone(row(30, SHELL, 'server', 30, -1))).toBe(false)
+    // It reads a script from a file, which its command does not say.
+    expect(alone(row(30, SHELL, 'bash -s'))).toBe(false)
     // A server in a shell that left the terminal.
     expect(alone(row(30, SHELL, 'bash -i', 30, 30), row(31, 30, 'node api.js', 31, 30))).toBe(false)
     // A recorder with a terminal of its own.
@@ -77,7 +79,11 @@ describe('whether closing a terminal ends only its agent', () => {
         'claude'
       )
     expect(from('node /usr/bin/claude-wrapper')).toBe(true)
+    expect(from('sh -c claude --continue')).toBe(true)
     expect(from('python3 -i')).toBe(false)
+    // More steps can follow the agent.
+    expect(from('bash deploy.sh')).toBe(false)
+    expect(from('bash -c claude; make deploy')).toBe(false)
   })
 
   it('knows the helpers that zsh prompts keep running', () => {
