@@ -1,3 +1,6 @@
+import { hasAsyncQuestionDraft } from './native-chat-async-question-draft'
+import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
 import {
   useCallback,
@@ -80,12 +83,25 @@ export type SubmittedAsyncAnswer = {
   omitted: ReadonlySet<string>
 }
 
+/** One async question's card: `promptKey` is its identity, `memoryKey` keeps its typed answer. */
+export function asyncQuestionCardKeys({
+  ownerKey,
+  prompt
+}: {
+  ownerKey: string
+  prompt: AskPrompt
+}): { promptKey: string; memoryKey: string } {
+  const promptKey = JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)])
+  return { promptKey, memoryKey: `async-question:${promptKey}` }
+}
+
 function shownDesktopAsyncQuestions(
   contributors: readonly AsyncQuestionContributor[],
   messages: readonly NativeChatMessage[] | null,
   host: StructuredAgentSessionAsyncQuestionSkip,
   sourceScope: string,
-  submittedAnswer?: SubmittedAsyncAnswer
+  submittedAnswer?: SubmittedAsyncAnswer,
+  holdsDraft?: (messageId: string, rows: readonly AsyncQuestionContributor[]) => boolean
 ): readonly AsyncQuestionContributor[] {
   let shown = shownStructuredAgentSessionAsyncQuestions(contributors, messages, host)
   if (!shown.length || !messages?.some(isSavedDirectSend)) {
@@ -113,6 +129,10 @@ function shownDesktopAsyncQuestions(
           row.questions.some((question) => quotedByQueuedAnswer(question, texts))
       )
     ) {
+      // Another device's answer can quote this card while this tab has an unfinished reply.
+      if (!omitted && holdsDraft?.(message.id, shown)) {
+        continue
+      }
       if (upcoming.size === 0 && !omitted?.size) {
         return []
       }
@@ -187,6 +207,17 @@ export function useNativeChatAsyncQuestions({
   }, [structure])
   const skippedThrough = skip?.skippedThrough
   const awaiting = skip?.awaiting
+  const ownerKey = JSON.stringify([scopeKey, viewKey])
+  const aggregate = useCallback(
+    (rows: readonly AsyncQuestionContributor[], texts?: readonly string[]) =>
+      aggregateAsyncQuestions(
+        rows,
+        sourceScope,
+        hidden,
+        heldSteers.length ? [...(texts ?? []), ...heldSteers.map((card) => card.text)] : texts
+      ),
+    [sourceScope, hidden, heldSteers]
+  )
   const contributors = useMemo(
     () =>
       shownDesktopAsyncQuestions(
@@ -194,19 +225,35 @@ export function useNativeChatAsyncQuestions({
         settled ? structure : null,
         { awaiting, skippedThrough },
         sourceScope,
-        submittedAnswer
+        submittedAnswer,
+        (messageId, rows) => {
+          if (!viewTab || scan?.pendingAnswerId !== messageId) {
+            return false
+          }
+          const prompt = aggregate(rows, queuedTexts)
+          return (
+            !!prompt &&
+            hasAsyncQuestionDraft(viewTab, asyncQuestionCardKeys({ ownerKey, prompt }).memoryKey)
+          )
+        }
       ),
-    [scan, awaiting, settled, structure, skippedThrough, sourceScope, submittedAnswer]
+    [
+      scan,
+      awaiting,
+      settled,
+      structure,
+      skippedThrough,
+      sourceScope,
+      submittedAnswer,
+      aggregate,
+      queuedTexts,
+      viewTab,
+      ownerKey
+    ]
   )
   const promptForQueue = useCallback(
-    (texts?: readonly string[]) =>
-      aggregateAsyncQuestions(
-        contributors,
-        sourceScope,
-        hidden,
-        heldSteers.length ? [...(texts ?? []), ...heldSteers.map((card) => card.text)] : texts
-      ),
-    [contributors, sourceScope, hidden, heldSteers]
+    (texts?: readonly string[]) => aggregate(contributors, texts),
+    [aggregate, contributors]
   )
   const prompt = useMemo(() => promptForQueue(queuedTexts), [promptForQueue, queuedTexts])
   useEffect(() => {
@@ -243,10 +290,10 @@ export function useNativeChatAsyncQuestions({
       return ids
     },
     announcement,
-    answerPending: scan?.answerPending === true,
+    answerPending: scan?.pendingAnswerId !== undefined,
     heldSteers,
     blocking: scan?.blocking ?? null,
     dismiss,
-    ownerKey: JSON.stringify([scopeKey, viewKey])
+    ownerKey
   }
 }

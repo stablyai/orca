@@ -2,8 +2,6 @@ import { asyncQuestionSourceScope } from '../../../../../shared/native-chat/inpu
 import { structuredAgentSessionHostKey } from '../../../runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { useStructuredAgentSession } from '../session/structured/use-structured-agent-session'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
-import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   KEPT_PROMPT_VIEWS,
@@ -25,6 +23,7 @@ import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
 import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 import {
+  asyncQuestionCardKeys,
   type SubmittedAsyncAnswer,
   useNativeChatAsyncQuestions
 } from './use-native-chat-async-questions'
@@ -287,17 +286,7 @@ export function nativeChatStructuredAsyncQuestion(
   )
 }
 
-/** One async question's card: `promptKey` is its identity, `memoryKey` keeps its typed answer. */
-export function asyncQuestionCardKeys({
-  ownerKey,
-  prompt
-}: {
-  ownerKey: string
-  prompt: AskPrompt
-}): { promptKey: string; memoryKey: string } {
-  const promptKey = JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)])
-  return { promptKey, memoryKey: `async-question:${promptKey}` }
-}
+export { asyncQuestionCardKeys }
 
 /** Where a structured chat's async questions come from: the host's journal at this epoch. */
 export function structuredAsyncQuestionSource(
