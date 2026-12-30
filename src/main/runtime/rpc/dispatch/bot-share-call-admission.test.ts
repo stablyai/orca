@@ -368,7 +368,7 @@ const StatusEvent = z.discriminatedUnion('type', [
 ])
 
 /** `marked` also notes the chats no terminal may copy. */
-async function streamStatus(marked = false): Promise<string[]> {
+async function streamStatus(marked = false, signal?: AbortSignal): Promise<string[]> {
   const streamed: string[] = []
   await dispatcher.dispatchStreamingObjects(
     { id: 'r1', authToken: '', method: 'agentSession.subscribeStatus', params: undefined },
@@ -395,7 +395,8 @@ async function streamStatus(marked = false): Promise<string[]> {
       pairedDeviceId: 'share-device',
       clientKind: 'runtime',
       clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY],
-      connectionId: 'share-connection'
+      connectionId: 'share-connection',
+      ...(signal ? { signal } : {})
     }
   )
   return streamed
@@ -631,6 +632,39 @@ describe('the share guard', () => {
     expect(streamed).toHaveLength(1)
     runtime.parts.events.emitClientEvent({ type: 'botsChanged', kinds: ['bot'] })
     expect(streamed).toEqual([`status:${chat} no-copy`, `status:${chat}`])
+  })
+
+  it('republishes copy eligibility on worker assignment changes and stops after unsubscribe', async () => {
+    const chat = SESSIONS.find((session) => session.bot === SHARED)!.id
+    let workerChat = false
+    const host = getStructuredAgentSessionHost()!
+    Object.assign(host.deps, {
+      isBotHome: () => false,
+      isWorkerChat: () => workerChat
+    })
+    Object.assign(host, {
+      subscribeStatus: ({ emit }: { emit: (event: unknown) => void }) => {
+        emit({ type: 'status', session: { sessionId: chat, agent: 'claude' } })
+        return () => {}
+      }
+    })
+    const abort = new AbortController()
+    const streamed = await streamStatus(true, abort.signal)
+    expect(streamed).toEqual([`status:${chat}`])
+
+    workerChat = true
+    runtime.parts.events.emitClientEvent({ type: 'botsChanged', kinds: ['workers'] })
+    expect(streamed).toEqual([`status:${chat}`, `status:${chat} no-copy`])
+
+    workerChat = false
+    runtime.parts.events.emitClientEvent({ type: 'agentOrchestrationChanged' })
+    expect(streamed).toEqual([`status:${chat}`, `status:${chat} no-copy`, `status:${chat}`])
+
+    abort.abort()
+    workerChat = true
+    runtime.parts.events.emitClientEvent({ type: 'agentOrchestrationChanged' })
+    runtime.parts.events.emitClientEvent({ type: 'botsChanged', kinds: ['workers'] })
+    expect(streamed).toHaveLength(3)
   })
 
   it('answers a teammate’s status with its protocol and capabilities, nothing of this computer', async () => {

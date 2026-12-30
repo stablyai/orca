@@ -102,11 +102,18 @@ export async function prepareAiVaultSessionResume(
   }
   const copied = await copyStructuredChatConversation(args)
   if (copied) {
+    if (!isWslUncPath(args.filePath)) {
+      assertLegacyAiVaultResumeAllowed(args)
+    }
     return copied
   }
   await prepareAntigravitySlotTerminalResume(args, options.getUserDataPath?.())
-  return withInstalledOpenCode2Command(
+  const result = await withInstalledOpenCode2Command(
     args,
     (await options.prepareSessionResume?.(args)) ?? { useRealCodexHome: false }
   )
+  if (!isWslUncPath(args.filePath)) {
+    assertLegacyAiVaultResumeAllowed(args)
+  }
+  return result
 }

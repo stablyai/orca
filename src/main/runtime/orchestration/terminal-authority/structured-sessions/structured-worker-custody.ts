@@ -288,14 +288,19 @@ export function structuredWorkerChatLookup(
         written ? `AND ${column} IN (SELECT value FROM json_each(?))` : ''
       const rows = db.db
         .prepare(
-          `SELECT process_incarnation AS incarnation FROM dispatch_contexts
+          `SELECT process_incarnation AS incarnation, assignee_orca_session_id AS sessionId FROM dispatch_contexts
             WHERE assignee_orca_session_id IS NOT NULL ${among('id')}
-          UNION SELECT process_incarnation FROM worker_terminal_resources
+          UNION SELECT process_incarnation, NULL FROM worker_terminal_resources
             WHERE process_incarnation IS NOT NULL ${among('owner_dispatch_id')}`
         )
         .all(...(written ? [written, written] : []))
-      for (const { incarnation } of rows) {
-        chats.incarnations.add(String(incarnation))
+      for (const { incarnation, sessionId } of rows) {
+        if (typeof incarnation === 'string' && incarnation.length > 0) {
+          chats.incarnations.add(incarnation)
+        }
+        if (typeof sessionId === 'string' && sessionId.length > 0) {
+          chats.incarnations.add(structuredWorkerProcessIncarnation(sessionId))
+        }
       }
       chats.written.clear()
       workerChatsByDb.set(db, chats)

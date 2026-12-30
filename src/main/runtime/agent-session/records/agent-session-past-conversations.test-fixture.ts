@@ -64,7 +64,9 @@ export function releasedChat(
 
 export function attachStoreHost(
   store: object,
-  chats: Pick<StructuredAgentSessionHost['deps'], 'isWorkerChat' | 'resolveWorkspacePath'> = {},
+  chats: Pick<StructuredAgentSessionHost['deps'], 'isWorkerChat' | 'resolveWorkspacePath'> & {
+    adapter?: Partial<StructuredAgentSessionHost['deps']['adapter']>
+  } = {},
   members: Partial<Pick<StructuredAgentSessionHost, 'savedContent'>> = {}
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only these host members.

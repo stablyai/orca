@@ -1,9 +1,16 @@
 // Resolve tab conversations through Session History so both surfaces share switch eligibility.
 
+import { useCallback, useSyncExternalStore } from 'react'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import type { Bot } from '#shared/bot-types'
+import { ALL_EXECUTION_HOSTS_SCOPE } from '#shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { isBotPage } from '@/lib/bots/workspaces/bot-workspace'
-import { chatRefusesTerminalCopy } from './native-chat-cli-fork-refusal'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
 import {
@@ -50,6 +57,62 @@ export type TabSessionHistorySubject = {
       providerSessionId: string
     }
 )
+
+function statusFeedOf(hostScope: ExecutionHostScope | null) {
+  const target = hostScope ? structuredAgentSessionTargetForHost(hostScope) : null
+  return target ? getStructuredAgentSessionStatusFeed(target) : null
+}
+
+/** Qualify bot-home checks with the chat's host so matching folder ids on another host never collide. */
+function isBotHomeOnHost(
+  workspaceId: string,
+  hostScope: ExecutionHostScope | null | undefined,
+  bots?: readonly Bot[]
+): boolean {
+  const hostId = hostScope && hostScope !== ALL_EXECUTION_HOSTS_SCOPE ? hostScope : undefined
+  if (bots !== undefined) {
+    return findBotByWorkspace(bots, workspaceId, hostId) !== null
+  }
+  return readBotsEnabled() && findBotByWorkspace(readBots(), workspaceId, hostId) !== null
+}
+
+/** What this client can tell by itself, for a host too old to say. */
+export function isKnownBotOrWorkerChat(
+  workspaceId: string,
+  sessionId: string,
+  hostScope?: ExecutionHostScope | null
+): boolean {
+  const row = useAppStore.getState().agentStatusByPaneKey.get(chatPaneKey(sessionId))
+  return row?.orchestration !== undefined || isBotHomeOnHost(workspaceId, hostScope)
+}
+
+/** Whether no terminal may have a copy of the chat: a bot's or worker's, or one whose status has not
+ *  arrived to tell. */
+export function chatRefusesTerminalCopy(
+  hostScope: ExecutionHostScope | null,
+  workspaceId: string,
+  sessionId: string
+): boolean {
+  const status = statusFeedOf(hostScope)?.getSnapshot().get(sessionId)
+  return (
+    !status || (status.noTerminalCopy ?? isKnownBotOrWorkerChat(workspaceId, sessionId, hostScope))
+  )
+}
+
+export function useChatRefusesTerminalCopy(
+  hostScope: ExecutionHostScope | null,
+  workspaceId: string,
+  sessionId: string
+): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      statusFeedOf(hostScope)?.subscribeSession(sessionId, listener) ?? (() => {}),
+    [hostScope, sessionId]
+  )
+  return useSyncExternalStore(subscribe, () =>
+    chatRefusesTerminalCopy(hostScope, workspaceId, sessionId)
+  )
+}
 
 /** Skips lookups on hosts where the row's gate can never pass, so no remote scan runs for nothing. */
 function canHostOfferTabSessionMove(hostScope: ExecutionHostScope): boolean {
@@ -132,13 +195,16 @@ export type NativeChatCliForkIdentity = {
 
 export function resolveNativeChatCliForkIdentity(
   state: AppState,
-  args: { tab: Pick<TerminalTab, 'id' | 'worktreeId'>; nativeChat: NativeChatTabSession }
+  args: {
+    tab: Pick<TerminalTab, 'id' | 'worktreeId'>
+    nativeChat: NativeChatTabSession
+    bots?: readonly Bot[]
+  }
 ): NativeChatCliForkIdentity | null {
-  const { nativeChat, tab } = args
+  const { nativeChat, tab, bots } = args
   if (
     !nativeChat.agent ||
     !agentForksConversations(nativeChat.agent) ||
-    isBotPage(tab.worktreeId) ||
     !resolveAiVaultTargetWorkspacePath(state, tab.worktreeId)
   ) {
     return null
@@ -147,8 +213,32 @@ export function resolveNativeChatCliForkIdentity(
     getAiVaultResumeWorkspaceExecutionHostId(state, tab.worktreeId),
     tab.worktreeId
   ).defaultExecutionHostScope
-  return canHostOfferTabSessionMove(executionHostScope)
-    ? { workspaceId: tab.worktreeId, sessionId: nativeChat.sessionId, executionHostScope }
+  if (
+    !canHostOfferTabSessionMove(executionHostScope) ||
+    isBotHomeOnHost(tab.worktreeId, executionHostScope, bots)
+  ) {
+    return null
+  }
+  return { workspaceId: tab.worktreeId, sessionId: nativeChat.sessionId, executionHostScope }
+}
+
+/** Resolves a chat's fork subject independently of status arrival so reactive callers can subscribe. */
+export function resolveNativeChatCliForkSubject(
+  state: AppState,
+  args: {
+    tab: Pick<TerminalTab, 'id' | 'worktreeId'>
+    nativeChat: NativeChatTabSession
+    bots?: readonly Bot[]
+  }
+): Extract<TabSessionHistorySubject, { kind: 'chat' }> | null {
+  const identity = resolveNativeChatCliForkIdentity(state, args)
+  return identity
+    ? {
+        kind: 'chat',
+        workspaceId: identity.workspaceId,
+        sessionId: identity.sessionId,
+        request: resolveAiVaultPanelSessionListRequest(state, identity.workspaceId)
+      }
     : null
 }
 
@@ -171,22 +261,17 @@ export function resolveTabSessionHistorySubject(
   }
   if (args.nativeChat) {
     // A chat tab's only move is opening a copy in its CLI.
-    const identity = resolveNativeChatCliForkIdentity(state, {
-      ...args,
+    const subject = resolveNativeChatCliForkSubject(state, {
+      tab: args.tab,
       nativeChat: args.nativeChat
     })
-    return identity &&
+    return subject &&
       !chatRefusesTerminalCopy(
-        identity.executionHostScope,
-        identity.workspaceId,
-        identity.sessionId
+        subject.request.executionHostScope,
+        subject.workspaceId,
+        subject.sessionId
       )
-      ? {
-          kind: 'chat',
-          workspaceId: identity.workspaceId,
-          sessionId: identity.sessionId,
-          request: resolveAiVaultPanelSessionListRequest(state, identity.workspaceId)
-        }
+      ? subject
       : null
   }
   // Match the title’s pane-conversation identity, but require a running agent before offering a move.

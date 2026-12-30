@@ -3,9 +3,9 @@ import { SquareTerminal } from 'lucide-react'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { Bot } from '#shared/bot-types'
 import { useAppStore } from '@/store'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useWorkspaceAgents } from '@/lib/bots/workspaces/bot-workspace'
 import type { AppState } from '@/store/types'
 import {
   selectFolderWorkspaces,
@@ -17,10 +17,10 @@ import {
   runNativeChatCliFork,
   useNativeChatCliForkPending
 } from '../../../tab-bar/session-actions/native-chat-cli-fork-run'
-import { useChatRefusesTerminalCopy } from '../../../tab-bar/session-actions/native-chat-cli-fork-refusal'
 import {
   resolveTabSessionHistorySubject,
   resolveNativeChatCliForkIdentity,
+  useChatRefusesTerminalCopy,
   type NativeChatCliForkIdentity,
   type NativeChatTabSession
 } from '../../../tab-bar/session-actions/tab-session-history-switch'
@@ -29,7 +29,8 @@ function createExecutionHostSelector(
   tabId: string,
   worktreeId: string,
   sessionId: string,
-  agent: NativeChatTabSession['agent']
+  agent: NativeChatTabSession['agent'],
+  bots: readonly Bot[]
 ) {
   let worktrees: AppState['worktreesByRepo'] | undefined
   let folders: AppState['folderWorkspaces'] | undefined
@@ -48,7 +49,8 @@ function createExecutionHostSelector(
       scope =
         resolveNativeChatCliForkIdentity(state, {
           tab: { id: tabId, worktreeId },
-          nativeChat: { sessionId, agent }
+          nativeChat: { sessionId, agent },
+          bots
         })?.executionHostScope ?? null
       worktrees = nextWorktrees
       folders = nextFolders
@@ -72,15 +74,11 @@ export function NativeChatResumeInCliButton({
   const confirm = useContext(ConfirmationDialogContext)
   const tab = { id: tabId, worktreeId }
   const { sessionId, agent: nativeAgent } = nativeChat
-  const bots = useBots()
   // A workspace can stop or start being a bot's home while its chat stays open.
-  const isBotHome = useBotsEnabled() && findBotByWorkspace(bots, worktreeId) !== null
+  const workspaceAgents = useWorkspaceAgents(worktreeId)
   const selectExecutionHost = useMemo(
-    () =>
-      isBotHome
-        ? () => null
-        : createExecutionHostSelector(tabId, worktreeId, sessionId, nativeAgent),
-    [isBotHome, tabId, worktreeId, sessionId, nativeAgent]
+    () => createExecutionHostSelector(tabId, worktreeId, sessionId, nativeAgent, workspaceAgents),
+    [tabId, worktreeId, sessionId, nativeAgent, workspaceAgents]
   )
   const executionHostScope = useAppStore(selectExecutionHost)
   const refused = useChatRefusesTerminalCopy(executionHostScope, worktreeId, nativeChat.sessionId)

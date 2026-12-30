@@ -22,7 +22,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
-import { assertTerminalCopyAllowed } from './structured-chat-copy-refusal'
+import { assertTerminalCopyAllowed } from './structured-session-ownership'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import type { JournalSavedContent } from '../../native-chat/agent-session-journal/forks/journal-domain-fork-reads'
 

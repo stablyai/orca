@@ -130,6 +130,40 @@ describe('structuredWorkerOwesWork', () => {
     expect(isWorkerChat(RECORD)).toBe(true)
   })
 
+  it('recognizes adopted worker chats keyed by assignee_orca_session_id with null process_incarnation', () => {
+    const opened = worker([])
+    const run = opened.runs.createRun({
+      objective: 'adopted-objective',
+      coordinatorHandle: 'term_coordinator_2',
+      coordinatorPaneKey: 'tab_coordinator_2:22222222-2222-4222-8222-222222222222'
+    })
+    const task = opened.tasks.createTask({ spec: 'adopted-work', runId: run.id })
+    const initialAdopted = { ...RECORD, sessionId: 'adopted-worker-initial' }
+    opened.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_orca_session_id, process_incarnation, status)
+         VALUES ('dispatch_adopted_1', ?, ?, ?, NULL, 'dispatched')`
+      )
+      .run(run.id, task.id, initialAdopted.sessionId)
+
+    const isWorkerChat = structuredWorkerChatLookup(
+      () => opened,
+      () => null
+    )
+    const laterAdopted = { ...RECORD, sessionId: 'adopted-worker-later' }
+    expect(isWorkerChat(initialAdopted)).toBe(true)
+    expect(isWorkerChat(laterAdopted)).toBe(false)
+
+    opened.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_orca_session_id, process_incarnation, status)
+         VALUES ('dispatch_adopted_2', ?, ?, ?, NULL, 'dispatched')`
+      )
+      .run(run.id, task.id, laterAdopted.sessionId)
+    noteWorkerDispatchWritten(opened, 'dispatch_adopted_2')
+    expect(isWorkerChat(laterAdopted)).toBe(true)
+  })
+
   // Publishing the chats of a host without the database looked for its file once per chat.
   it.each([100, 1000])('looks for the database once for a publication of %i chats', (count) => {
     let looked = 0

@@ -217,10 +217,20 @@ export const AI_VAULT_METHODS = [
       }
       const copied = await copyStructuredChatConversation(args)
       if (copied) {
+        if (!isWslUncPath(args.filePath)) {
+          assertLegacyAiVaultResumeAllowed(args)
+        }
         return copied
       }
       await prepareAntigravitySlotTerminalResume(args)
-      return withInstalledOpenCode2Command(args, await runtime.prepareAiVaultSessionResume(args))
+      const result = await withInstalledOpenCode2Command(
+        args,
+        await runtime.prepareAiVaultSessionResume(args)
+      )
+      if (!isWslUncPath(args.filePath)) {
+        assertLegacyAiVaultResumeAllowed(args)
+      }
+      return result
     }
   }),
   defineMethod({

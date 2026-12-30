@@ -13,7 +13,7 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
-import { refusesTerminalCopy } from '../../../../../ai-vault/structured-sessions/structured-chat-copy-refusal'
+import { refusesTerminalCopy } from '../../../../../ai-vault/structured-sessions/structured-session-ownership'
 import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
@@ -181,10 +181,16 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
           }
         }
       })
-      // A bot can leave a chat, or take one, while the chat itself reports nothing new.
+      // A bot or worker assignment can change while the chat itself reports nothing new.
       const stopRoster = ctx.runtime.parts.events.clientEvents.on(
         (event) => {
-          if (event.type !== 'botsChanged' || event.kinds?.includes('bot') === false) {
+          const relevant =
+            event.type === 'agentOrchestrationChanged' ||
+            (event.type === 'botsChanged' &&
+              (event.kinds === undefined ||
+                event.kinds.includes('bot') ||
+                event.kinds.includes('workers')))
+          if (!relevant) {
             return
           }
           for (const { session, membership } of published.values()) {

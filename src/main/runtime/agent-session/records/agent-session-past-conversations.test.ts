@@ -5,6 +5,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { prepareStructuredChatCliFork } from '../../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import { prepareAiVaultSessionResume } from '../../../ipc/ai-vault/ai-vault-resume'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { AI_VAULT_METHODS } from '../../rpc/methods/history/ai-vault'
+import { noClientBrowserPages } from '../../rpc/testing/no-client-browser-pages.test-fixtures'
 import { historyRowOwnershipLookup } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import {
   assertLegacyAiVaultResumeAllowed,
@@ -429,6 +433,108 @@ describe('past conversations of a chat', () => {
     } finally {
       await rm(home, { recursive: true, force: true })
     }
+  })
+
+  it('refuses legacy IPC and RPC forks when the chat becomes a worker during async preparation', async () => {
+    const store = await storeOf(
+      releasedChat('chat-mine', 'claude', ['m-1']),
+      releasedChat('chat-opencode', 'claude', ['oc-1'], {
+        provider: 'opencode',
+        accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } },
+        providerHandleChain: [
+          {
+            linkId: 'link-oc-0',
+            origin: 'created',
+            mintedAtFence: 2,
+            observedAt: 1_700_000_000_000,
+            handle: { transport: 'acp', agent: 'opencode', nativeId: 'oc-1' }
+          }
+        ]
+      })
+    )
+    let worker = false
+    attachStoreHost(store, {
+      isWorkerChat: () => worker,
+      adapter: {
+        copyConversation: async () => {
+          worker = true
+          return { sessionId: 'oc-copy-1', filePath: '/c/oc-copy-1.json' }
+        }
+      }
+    })
+
+    const claudeArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'claude' as const,
+      sessionId: 'm-1',
+      filePath: '/c/m-1.jsonl',
+      fork: true
+    }
+    const opencodeArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'opencode' as const,
+      sessionId: 'oc-1',
+      filePath: '/c/oc-1.json',
+      fork: true
+    }
+
+    // IPC standard preparation path
+    worker = false
+    await expect(
+      prepareAiVaultSessionResume(claudeArgs, {
+        prepareSessionResume: async () => {
+          worker = true
+          return { useRealCodexHome: false }
+        }
+      })
+    ).rejects.toThrow('This chat cannot be copied to a new CLI.')
+
+    // IPC adapter-copy path (opencode)
+    worker = false
+    await expect(prepareAiVaultSessionResume(opencodeArgs, {})).rejects.toThrow(
+      'This chat cannot be copied to a new CLI.'
+    )
+
+    // RPC dispatcher for both paths
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareSessionResume handler reads only these runtime members.
+    const runtime = {
+      parts: {
+        host: { getRuntimeId: () => 'test-runtime' },
+        browser: noClientBrowserPages,
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+      },
+      prepareAiVaultSessionResume: async () => {
+        worker = true
+        return { useRealCodexHome: false }
+      }
+    } as unknown as ConstructorParameters<typeof RpcDispatcher>[0]['runtime']
+    const dispatcher = new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })
+
+    worker = false
+    const rpcClaude = await dispatcher.dispatch({
+      id: 'rpc-legacy-claude',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: claudeArgs
+    })
+    expect(rpcClaude).toMatchObject({
+      ok: false,
+      error: { message: 'This chat cannot be copied to a new CLI.' }
+    })
+
+    worker = false
+    const rpcOpenCode = await dispatcher.dispatch({
+      id: 'rpc-legacy-opencode',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: opencodeArgs
+    })
+    expect(rpcOpenCode).toMatchObject({
+      ok: false,
+      error: { message: 'This chat cannot be copied to a new CLI.' }
+    })
   })
 
   it('gives a shared conversation to its active chat, and hides it only with its last chat', async () => {

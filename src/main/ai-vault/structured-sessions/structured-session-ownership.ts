@@ -26,13 +26,13 @@ import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-displ
 import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/view/structured-chat-row-name'
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
-import { assertTerminalCopyAllowed, refusesTerminalCopy } from './structured-chat-copy-refusal'
 import { historyRowsOfChatsNamed } from './structured-chat-name-search'
 import {
   redactForTransport,
   type SessionSearchTransport
 } from '../../../shared/ai-vault/search/ai-vault-search-transport'
 import type { AiVaultPrepareSessionResumeArgs } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   historyRowOfDeletedChat,
@@ -330,4 +330,30 @@ function refuseLegacyWriter(ownership: StructuredProviderSessionOwnership): neve
       ? 'agent_session_conflict'
       : 'agent_session_ownership_unknown'
   )
+}
+
+type CopyRefusalChatHost = {
+  deps: Pick<StructuredAgentSessionHost['deps'], 'isBotHome' | 'isWorkerChat'> & {
+    store: Pick<StructuredAgentSessionHost['deps']['store'], 'getConversation'>
+  }
+}
+
+/** A bot's or worker's chat: a terminal copy would show the instructions Orca gave its agent. */
+export function refusesTerminalCopy(
+  sessionId: string,
+  host: CopyRefusalChatHost | null = getStructuredAgentSessionHost()
+): boolean {
+  const chat = host?.deps.store.getConversation(sessionId)
+  return (
+    !!chat &&
+    (host?.deps.isBotHome?.(chat.location.workspaceId) === true ||
+      host?.deps.isWorkerChat?.(chat) === true)
+  )
+}
+
+/** Orca offers no such copy, so only an older client or a direct call reads this. */
+export function assertTerminalCopyAllowed(sessionId: string): void {
+  if (refusesTerminalCopy(sessionId)) {
+    throw new Error('This chat cannot be copied to a new CLI.')
+  }
 }

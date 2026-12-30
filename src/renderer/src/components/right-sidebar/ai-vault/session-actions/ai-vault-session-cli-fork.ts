@@ -1,6 +1,6 @@
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmNativeChatCliForkQueuedPrompts } from '@/components/tab-bar/session-actions/native-chat-cli-fork-queued'
-import { isKnownBotOrWorkerChat } from '@/components/tab-bar/session-actions/native-chat-cli-fork-refusal'
+import { isKnownBotOrWorkerChat } from '@/components/tab-bar/session-actions/tab-session-history-switch'
 import { claimNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-pending'
 import { translate } from '@/i18n/i18n'
 import {
@@ -36,7 +36,8 @@ import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vaul
 
 /** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
 export function aiVaultSessionCliForkWorktreeId(
-  session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'>,
+  session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'> &
+    Partial<Pick<AiVaultSession, 'executionHostId'>>,
   resume: { worktreeId: string | null | undefined; disabled: boolean }
 ): string | null {
   if (
@@ -44,7 +45,8 @@ export function aiVaultSessionCliForkWorktreeId(
     (session.structuredSession.noTerminalCopy ??
       isKnownBotOrWorkerChat(
         session.structuredSession.workspaceId,
-        session.structuredSession.sessionId
+        session.structuredSession.sessionId,
+        session.executionHostId ?? LOCAL_EXECUTION_HOST_ID
       )) ||
     resume.disabled ||
     !resume.worktreeId
