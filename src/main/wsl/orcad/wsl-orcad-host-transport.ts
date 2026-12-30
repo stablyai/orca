@@ -30,7 +30,8 @@ import { uploadDirectoryIntoWsl, wslGuestSourcePath } from '../filesystem/wsl-di
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
 import {
   noteWslDistroLaunched,
-  noteWslDistroMayHaveStopped
+  noteWslDistroMayHaveStopped,
+  readWslDistroRunningState
 } from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import { ORCAD_WSL_DISTRO_GUID_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
@@ -40,7 +41,11 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
-import { isNoBootRefusal } from './connection/wsl-orcad-connection-errors'
+import {
+  isNoBootRefusal,
+  WslDistroStoppedInSetUpError,
+  WslDistroUnverifiableConnectError
+} from './connection/wsl-orcad-connection-errors'
 
 export type WslOrcadHostTransport = OrcadHostTransport & {
   getTarget(): WslOrcadHostTarget
@@ -76,6 +81,15 @@ export type WslOrcadHostTransportOptions = {
 }
 
 const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
+
+async function assertRunsForSecondTry(distro: string): Promise<void> {
+  const state = await readWslDistroRunningState(distro, { startedAfter: performance.now() })
+  if (state !== 'running') {
+    throw state === 'stopped'
+      ? new WslDistroStoppedInSetUpError(distro)
+      : new WslDistroUnverifiableConnectError(distro)
+  }
+}
 
 /** Reuse loops for stdin-free probes; stdin consumers get dedicated wsl.exe children. WSL is a Linux host without SFTP, so transfers use exec. */
 export function createWslOrcadHostTransport(
@@ -205,6 +219,10 @@ export function createWslOrcadHostTransport(
         const line = fenced(command)
         if (execOptions?.ownProcess) {
           loops?.giveUp()
+          // Gated transports prove it at the spawn. A user's click may be old by now (a sleep, a stop).
+          if (spawnProofs.size === 0) {
+            await assertRunsForSecondTry(target.distro)
+          }
         }
         const looped = await loops?.run(line, execOptions?.signal)
         if (looped) {
