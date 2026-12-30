@@ -174,6 +174,19 @@ function reconcileBlock(
 }
 
 /** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */
+/** A loop, because `\n+$` takes quadratic time on a long run of blank lines. */
+function trimOuterNewlines(text: string | null): string | null {
+  let start = 0
+  let end = text?.length ?? 0
+  while (start < end && text?.[start] === '\n') {
+    start += 1
+  }
+  while (end > start && text?.[end - 1] === '\n') {
+    end -= 1
+  }
+  return text?.slice(start, end) ?? null
+}
+
 export function reconcileRichMarkdownBlockSource(
   editor: Editor,
   originalSource: string,
@@ -239,9 +252,7 @@ export function reconcileRichMarkdownBlockSource(
       return {
         // The edited block has no outer newlines; as an edit, they take a hidden table cell along.
         canonical:
-          canonicalBlocks?.[index].source ??
-          roundTrip?.(block.source)?.replace(/^\n+|\n+$/g, '') ??
-          null,
+          canonicalBlocks?.[index].source ?? trimOuterNewlines(roundTrip?.(block.source) ?? null),
         roundTrip,
         timeLeft: 'proves' in proof ? proof.timeLeft : undefined
       }
