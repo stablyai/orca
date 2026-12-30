@@ -15,7 +15,7 @@ import {
 } from '../../../../../../shared/bots/connectors/bot-connectors-view'
 import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../../../shared/connectors/external-conversation-link'
-import { pluginWorkspaceRef } from '../../../../../../shared/connectors/plugin-chat-accounts'
+import { pluginWorkspaceRef } from '#shared/connectors/plugin-chat-accounts'
 import { BotConnectors } from '../../../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
