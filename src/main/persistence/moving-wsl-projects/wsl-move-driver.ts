@@ -57,6 +57,7 @@ import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save
 import { stopIfWslMoveChanged } from './execution/wsl-move-driver-unchanged'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
+import { wslMoveHostDrop } from './execution/wsl-move-host-drop'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
 import { resetWslMoveToZero } from './cutover-recovery/wsl-move-reset'
 import {
@@ -97,7 +98,10 @@ export async function moveProjectsToWslHost(
           afterMove.checkUnlisted = unlistedWslMoveWorkspacesCheck(tracked, prepared)
         })
           .catch((error: unknown) =>
-            putBack(tracked, null, migrationId, errorMessage(error), error)
+            putBack(tracked, null, migrationId, errorMessage(error), {
+              distro: request.distro,
+              error
+            })
           )
           .finally(() => {
             releaseWslMoveRun(request.distro, running)
@@ -230,7 +234,7 @@ async function runMove(
       return wslMoveQuiesceRefusal(quiesced)
     }
     const result = await moveQuiesced(deps, host, quiesced.cutover, prepared, running, slept).catch(
-      (error: unknown) => putBack(deps, host, migrationId, errorMessage(error), error)
+      (error: unknown) => putBack(deps, host, migrationId, errorMessage(error), { distro, error })
     )
     // The projects this start left say why in the result: an automatic move has no dialog.
     return withWslMoveLeftOnSource(result, prepared)
@@ -317,9 +321,16 @@ async function putBack(
   host: WslMoveHost | null,
   migrationId: string,
   detail: string,
-  cause?: unknown
+  failure?: { distro: string; error: unknown }
 ): Promise<WslMoveResult> {
-  const failed = { migrationId, errorCode: wslMoveErrorCode(cause) }
+  const cause = failure?.error
+  // Before the reset, whose own calls to the host may fail for another reason.
+  const hostDrop = failure && wslMoveHostDrop(failure.distro, cause)
+  const failed = {
+    migrationId,
+    errorCode: wslMoveErrorCode(cause),
+    ...(hostDrop ? { hostDrop } : {})
+  }
   unlockWslMoveWindowsWithoutCommit(migrationId)
   let reset: Awaited<ReturnType<typeof resetWslMoveToZero>>
   try {
