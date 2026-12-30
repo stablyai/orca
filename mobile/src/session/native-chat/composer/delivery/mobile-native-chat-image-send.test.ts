@@ -11,7 +11,11 @@ it('stops at the first image the terminal refuses and reports the paste as faile
         if (method === 'terminal.send' && image) {
           pasted.push(image)
         }
-        return { id: 'rpc', ok: true, result: { send: { accepted: image !== 'b.png' } } }
+        return {
+          id: 'rpc',
+          ok: true,
+          result: { terminal: {}, send: { accepted: image !== 'b.png' } }
+        }
       }
     },
     agent: 'claude',

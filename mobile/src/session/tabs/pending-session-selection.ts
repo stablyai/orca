@@ -30,7 +30,7 @@ type MovedTerminalSelection = {
 }
 
 // Outlasts the host's wait for the terminal's exit, which the chat's own start follows.
-const MOVED_TERMINAL_WAIT_MS = 40_000
+export const MOVED_TERMINAL_WAIT_MS = 40_000
 
 export function movedTerminalSelection(
   shown: MobileSessionTab | undefined,

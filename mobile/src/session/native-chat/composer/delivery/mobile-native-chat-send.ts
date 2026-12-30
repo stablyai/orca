@@ -17,7 +17,9 @@ import {
 
 import {
   parseUnsentTerminalInput,
-  type readUnsentTerminalInput
+  readUnsentTerminalInput,
+  type TerminalInputRead,
+  type UnsentTerminalInput
 } from '../../../../../../src/shared/agent-session/view/unsent-terminal-input'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -95,7 +97,15 @@ export function openMobileNativeChatSendBudget(): number {
   return Date.now() + MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS
 }
 
-type TerminalDraftRead = Parameters<typeof readUnsentTerminalInput>[0]
+/** What the read proves is on the line; null when the host couldn't look. A host that predates
+ *  `composer` names only a line it could read. */
+export function unsentMobileTerminalInput(
+  read: TerminalInputRead | null | undefined
+): UnsentTerminalInput | null {
+  return read && !read.composer && read.source !== 'screen-unavailable'
+    ? parseUnsentTerminalInput(read.draft ?? '')
+    : readUnsentTerminalInput(read)
+}
 
 /** The agent's input line as its host reads it; undefined when the host can't say. */
 export async function readMobileTerminalDraft(
@@ -103,11 +113,11 @@ export async function readMobileTerminalDraft(
   terminal: string,
   timeoutMs = MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS,
   rows = 1
-): Promise<TerminalDraftRead> {
+): Promise<TerminalInputRead | undefined> {
   try {
     const response = await nativeChatTerminalDraftRead.request(
       client,
-      { terminal, screen: true, limit: rows },
+      { terminal, screen: true, limit: rows, composer: true },
       { timeoutMs, budgetSpansConnect: true }
     )
     const result = nativeChatTerminalDraftRead.interpret(response)
@@ -122,17 +132,18 @@ export async function readMobileNativeChatInputClear(args: {
   terminal: string
   deadline: number
   seededText?: string
-  /** For a write that asks nothing: null rather than a clear that deletes a picture or paste. */
+  /** For a write that asks nothing: null rather than a clear that deletes what can't be saved. */
   keepsLoss?: boolean
 }): Promise<string | null> {
-  let draft: string | undefined
   const timeoutMs = Math.min(MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS, args.deadline - Date.now())
-  if (timeoutMs > 0) {
-    // Older or unreadable hosts still send using the bounded maximum clear.
-    draft = (await readMobileTerminalDraft(args.client, args.terminal, timeoutMs))?.draft
-  }
+  const read =
+    timeoutMs > 0 ? await readMobileTerminalDraft(args.client, args.terminal, timeoutMs) : undefined
+  const unsent = unsentMobileTerminalInput(read)
+  // A line the host can't read whole takes the bounded maximum clear, once someone agreed to it.
+  const draft = read?.composer?.line === null ? undefined : read?.draft
   if (
-    (args.keepsLoss && parseUnsentTerminalInput(draft ?? '').loss) ||
+    !unsent ||
+    (args.keepsLoss && unsent.loss) ||
     [draft, args.seededText].some(
       (text) => text !== undefined && countAgentTuiInputLines(text) > AGENT_TUI_CLEAR_MAX_LINES
     )

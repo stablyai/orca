@@ -39,7 +39,7 @@ import { withRememberedNativeChatIdentity } from '../native-chat/conversation/mo
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import {
   deliverTerminalWords,
-  keepClosedTerminalDrafts
+  followMovedTerminalDrafts
 } from '../native-chat/composer/drafts/mobile-unsent-terminal-words'
 import { recordMobileNativeChatTabSessions } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { pruneMobileNativeChatTabDrafts } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
@@ -151,10 +151,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         !result.clientHostedPagesUnreconciled &&
         !result.agentSessionsUnverifiable
       ) {
-        keepClosedTerminalDrafts(hostId, worktreeId, currentSessionTabs, nextTabs)
         pruneMobileNativeChatTabDrafts(hostId, worktreeId, result.tabs, [
           ...nextTabs.map((tab) => tab.id),
           ...phoneOwnedTabIds,
+          ...followMovedTerminalDrafts(hostId, worktreeId, currentSessionTabs, nextTabs),
           ...selectionClaims
         ])
       }

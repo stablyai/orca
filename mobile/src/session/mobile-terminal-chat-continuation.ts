@@ -18,7 +18,6 @@ import {
 import { nativeChatTerminalWrite } from '../terminal/session/mobile-session-terminal-operations'
 import {
   holdTerminalWords,
-  rekeyKeptWords,
   type HeldTerminalWords
 } from './native-chat/composer/drafts/mobile-unsent-terminal-words'
 import { readMobileTerminalDraft } from './native-chat/composer/delivery/mobile-native-chat-send'
@@ -58,6 +57,9 @@ export type MobileTerminalChatContinuationScope = Pick<
 const PROBE_TIMEOUT_MS = 5_000
 // The host's create judges writers again, so a slow exit only costs a refusal the user can retry.
 const EXIT_WAIT_MS = 10_000
+// Long enough for a dropped link to come back.
+const LOST_CLOSE_CHECKS = 5
+const LOST_CLOSE_CHECK_MS = 2_000
 
 /** The phone's "Resume in new chat" on a terminal: the same keep/close rule and host checks as the
  *  desktop's, then one chat create that takes the conversation over. Resolves once settled. */
@@ -82,39 +84,12 @@ export async function continueMobileTerminalInChat(
   scope.creation.setCreating(true)
   // Armed before anything awaits, so a tab the user picks meanwhile supersedes the chat.
   scope.selection.pendingSelectionRef.current = launchedSelection(lock, {}, null)
-  let closed = false
-  let closeAsked = false
+  /** Null when nobody can say. */
+  let closed: boolean | null = false
   let kept: HeldTerminalWords | undefined
   let fresh = false
   try {
-    const inspect = async (terminal: string): Promise<TerminalProcessInspection> => {
-      const reply = await terminalProcessInspect.request(
-        client,
-        { terminal, scanChildProcesses: true },
-        { timeoutMs: PROBE_TIMEOUT_MS }
-      )
-      const inspection = terminalProcessInspect.interpret(reply)
-      if (!inspection) {
-        throw new Error('inspection unavailable')
-      }
-      return inspection
-    }
-    // Unlike desktop, the phone has no running-process prompt to fall back on, so it acts only on
-    // the host's proof of what the pane runs: an unanswered check (slow link), or work running
-    // under no name, closes nothing.
-    const probeClose = async () => {
-      const [probe] = await probePtyRunningWorkWithInspection(
-        [source.terminal],
-        { timeoutMs: PROBE_TIMEOUT_MS },
-        inspect
-      )
-      return !probe ||
-        probe.verdict === 'unverifiable' ||
-        (probe.verdict === 'live' && !probe.foregroundProcess)
-        ? { probe, close: null }
-        : { probe, close: cliChatResumeCloseFromProbe(probe, source.agent) }
-    }
-    const { probe, close } = await probeClose()
+    const { probe, close } = await probeTerminalClose(client, source)
     if (close === null) {
       report(copy.uncheckable())
       return
@@ -129,7 +104,12 @@ export async function continueMobileTerminalInChat(
       return
     }
     if (closes) {
-      kept = holdTerminalWords(scope.route.hostId, scope.route.worktreeId, source.providerSessionId)
+      kept = holdTerminalWords(
+        scope.route.hostId,
+        scope.route.worktreeId,
+        source.tab.id,
+        source.providerSessionId
+      )
       const ready = await readyTerminalForChat(terminalChatMove(client, scope, source, kept.keep))
       if (ready.kind !== 'ready') {
         if (ready.kind !== 'declined') {
@@ -141,10 +121,12 @@ export async function continueMobileTerminalInChat(
       }
       // The preflight took a round trip, so the pane may now run something else, or its agent
       // another conversation; only this conversation's agent is the user's to stop.
-      const recheck = await probeClose()
+      const recheck = await probeTerminalClose(client, source)
+      const holds = await ready.holds()
       const live = liveTerminalTab(scope, source)
       if (
         recheck.close !== 'close' ||
+        !holds ||
         !ready.mayClose() ||
         live?.terminal !== source.terminal ||
         hasUnsettledOrchestrationDispatch(live.agentStatus?.orchestration)
@@ -152,22 +134,13 @@ export async function continueMobileTerminalInChat(
         report(copy.terminalChanged())
         return
       }
-      // Asked before the close so the host is already watching when the pane goes.
-      const exited = terminalExitWait
-        .request(
-          client,
-          { terminal: source.terminal, for: 'exit', timeoutMs: EXIT_WAIT_MS },
-          { timeoutMs: EXIT_WAIT_MS + 2_000 }
-        )
-        .catch(() => undefined)
-      closeAsked = true
-      closed = await scope.closeActions.handleCloseSessionTab(source.tab, [source.tab.id], {
-        expectedTerminal: source.terminal
-      })
+      closed = await closeSettledTerminal(client, scope, source)
       if (!closed) {
+        if (closed === null) {
+          report(copy.unconfirmed())
+        }
         return
       }
-      await exited
     }
     const useCliSource =
       !closes &&
@@ -211,15 +184,8 @@ export async function continueMobileTerminalInChat(
       )
     }
     if (result.kind === 'created') {
-      if (fresh) {
-        // This chat has no conversation yet to know the words by.
-        rekeyKeptWords(
-          scope.route.hostId,
-          scope.route.worktreeId,
-          source.providerSessionId,
-          result.sessionId
-        )
-      }
+      kept?.leave(result.sessionId)
+      kept = undefined
       scope.selection.pendingSelectionRef.current = withLaunchReply(
         scope.selection.pendingSelectionRef.current,
         lock,
@@ -235,24 +201,94 @@ export async function continueMobileTerminalInChat(
       report(
         copy.failed(
           refusalWords(result.refusal, result.message || undefined, hostUpdate),
-          closed && !fresh
+          closed === true && !fresh
         )
       )
     }
   } catch {
     report(closed ? copy.unconfirmed() : copy.failed(copy.tryAgain(), false))
   } finally {
-    await kept?.settle(async () => {
-      // A close whose answer was lost may have happened: the words then wait for the chat.
-      const left = !closeAsked || (!closed && (await readTerminal(client, source)))
-      return Boolean(left)
-    })
+    if (closed) {
+      kept?.leave()
+    } else if (closed === null) {
+      kept?.wait()
+    } else if (kept) {
+      const seen = await readTerminal(client, source)
+      kept.stay(seen?.composer?.line ?? seen?.draft ?? null)
+    }
     scope.selection.pendingSelectionRef.current = withoutUnansweredLaunch(
       scope.selection.pendingSelectionRef.current,
       lock
     )
     releaseTerminalCreateLock(scope.creation, lock)
   }
+}
+
+/** Unlike desktop, the phone has no running-process prompt to fall back on, so it acts only on
+ *  the host's proof of what the pane runs: an unanswered check (slow link), or work running
+ *  under no name, closes nothing. */
+async function probeTerminalClose(client: RpcClient, source: MobileTerminalChatContinuation) {
+  const inspect = async (terminal: string): Promise<TerminalProcessInspection> => {
+    const reply = await terminalProcessInspect.request(
+      client,
+      { terminal, scanChildProcesses: true },
+      { timeoutMs: PROBE_TIMEOUT_MS }
+    )
+    const inspection = terminalProcessInspect.interpret(reply)
+    if (!inspection) {
+      throw new Error('inspection unavailable')
+    }
+    return inspection
+  }
+  const [probe] = await probePtyRunningWorkWithInspection(
+    [source.terminal],
+    { timeoutMs: PROBE_TIMEOUT_MS },
+    inspect
+  )
+  return !probe ||
+    probe.verdict === 'unverifiable' ||
+    (probe.verdict === 'live' && !probe.foregroundProcess)
+    ? { probe, close: null }
+    : { probe, close: cliChatResumeCloseFromProbe(probe, source.agent) }
+}
+
+/** Closes the terminal and waits for its agent to exit; null when nobody can say whether it went. */
+async function closeSettledTerminal(
+  client: RpcClient,
+  scope: MobileTerminalChatContinuationScope,
+  source: MobileTerminalChatContinuation
+): Promise<boolean | null> {
+  // Asked before the close so the host is already watching when the pane goes.
+  const exited = terminalExitWait
+    .request(
+      client,
+      { terminal: source.terminal, for: 'exit', timeoutMs: EXIT_WAIT_MS },
+      { timeoutMs: EXIT_WAIT_MS + 2_000 }
+    )
+    .catch(() => undefined)
+  const reply = await scope.closeActions.handleCloseSessionTab(source.tab, [source.tab.id], {
+    expectedTerminal: source.terminal
+  })
+  const closed = reply ?? ((await isTabGone(scope, source)) || null)
+  if (closed) {
+    await exited
+  }
+  return closed
+}
+
+/** Whether the host's tabs say the terminal went, after a close whose reply was lost. */
+async function isTabGone(
+  scope: MobileTerminalChatContinuationScope,
+  source: MobileTerminalChatContinuation
+): Promise<boolean> {
+  for (let attempt = 0; attempt < LOST_CLOSE_CHECKS; attempt += 1) {
+    await scope.tabReconciliation.fetchSessionTabs()
+    if (!liveTerminalTab(scope, source)) {
+      return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, LOST_CLOSE_CHECK_MS))
+  }
+  return false
 }
 
 const readTerminal = (client: RpcClient, { terminal }: MobileTerminalChatContinuation) =>

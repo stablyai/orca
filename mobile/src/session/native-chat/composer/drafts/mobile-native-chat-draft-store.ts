@@ -9,7 +9,6 @@ import {
   removeMobileNativeChatDraftImages,
   closeMobileNativeChatEditInputs,
   mobileNativeChatDraftDestination,
-  mobileNativeChatDraftDestinationScopes,
   pruneMobileNativeChatTabInputs,
   pruneMobileNativeChatDraftSkills,
   readMobileNativeChatDraftInputs,
@@ -29,7 +28,7 @@ import {
   type MobileNativeChatDraftQuestion
 } from './mobile-native-chat-draft-table'
 import './mobile-native-chat-draft-source'
-import { isKeptUnsentTabId } from './mobile-kept-unsent-tab-id'
+import { keptUnsentKeys, keptUnsentTabId } from './mobile-kept-unsent-tab-id'
 import type { MobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
 import {
   readMobileNativeChatInFlightSend,
@@ -269,14 +268,6 @@ export function closeMobileNativeChatTabDraft(scope: string): void {
   }
 }
 
-function keptUnsentTabIds(hostId: string, worktreeId: string): string[] {
-  const prefix = `${hostId}\0${worktreeId}\0`
-  return mobileNativeChatDraftDestinationScopes()
-    .filter((scope) => scope.startsWith(prefix))
-    .map((scope) => scope.slice(prefix.length))
-    .filter(isKeptUnsentTabId)
-}
-
 export function pruneMobileNativeChatTabDrafts(
   hostId: string,
   worktreeId: string,
@@ -287,7 +278,7 @@ export function pruneMobileNativeChatTabDrafts(
   const retained = [
     ...listedTabs.map((tab) => tab.id),
     ...keptTabIds,
-    ...keptUnsentTabIds(hostId, worktreeId),
+    ...keptUnsentKeys(hostId, worktreeId).map(([, key]) => keptUnsentTabId(key)),
     ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, chats)
   ]
   let changed = false

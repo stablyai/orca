@@ -13,7 +13,6 @@ import { sessionTerminalClose } from '../../terminal/session/mobile-session-term
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
-import { keepClosedTerminalDrafts } from '../native-chat/composer/drafts/mobile-unsent-terminal-words'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { translate } from '../../i18n/mobile-i18n'
@@ -193,14 +192,15 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     }
   }
 
-  /** True once the host closed the tab. `closingTogether` names every tab going with this one (a
+  /** True once the host closed the tab; null when a move's close got no reply, so the caller asks
+   *  the host's tabs. `closingTogether` names every tab going with this one (a
    *  split's panes), so the landing is outside them. `expectedTerminal` refuses a pane now running
    *  another terminal; send it only to hosts advertising continue-terminal-in-chat. */
   async function handleCloseSessionTab(
     tab: MobileSessionTab,
     closingTogether: readonly string[] = [tab.id],
     options: { expectedTerminal?: string; ignoreMissing?: boolean } = {}
-  ): Promise<boolean> {
+  ): Promise<boolean | null> {
     // An orphaned markdown draft tab no longer exists on the host; confirm discard instead of a doomed close RPC.
     if (tab.type === 'markdown' && orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
       setDiscardMarkdownTarget?.(tab)
@@ -252,10 +252,8 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         keepTab(reply.ok ? undefined : reply.error)
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
-        if (options.expectedTerminal) {
-          // Its chat takes what was unsent here.
-          keepClosedTerminalDrafts(hostId, worktreeId, [tab], [])
-        } else if (chatScope && response.value.retirementConfirmed) {
+        // A terminal moving to a chat gives that chat what was unsent here.
+        if (!options.expectedTerminal && chatScope && response.value.retirementConfirmed) {
           closeMobileNativeChatTabDraft(chatScope)
         }
         if (tab.type === 'markdown') {
@@ -322,6 +320,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         closed = true
       }
     } catch {
+      if (options.expectedTerminal) {
+        return null
+      }
       keepTab()
     } finally {
       if (closingTerminal) {

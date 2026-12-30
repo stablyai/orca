@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
@@ -32,9 +33,10 @@ import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-ke
 import { seedMobileCreatedChatDraft } from './mobile-created-chat-draft'
 import {
   deliverTerminalWords,
-  holdTerminalWords,
-  keepClosedTerminalDrafts
+  followMovedTerminalDrafts,
+  holdTerminalWords
 } from './mobile-unsent-terminal-words'
+import { flushMobileNativeChatDraftSave } from './mobile-native-chat-draft-persistence'
 import { readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
 import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 
@@ -227,26 +229,69 @@ it('returns the photos and files of a rejected send once each, after ones attach
   act(() => renderer.unmount())
 })
 
-it("keeps a moved terminal's unsent words until its chat is listed", async () => {
-  const at = (tabId: string) => readMobileNativeChatDraftText(`host\0moved\0${tabId}`)
-  const terminal = {
-    type: 'terminal' as const,
-    id: 'terminal-tab',
-    title: 'Claude',
-    nativeChatIdentity: { agent: 'claude' as const, sessionId: 'conversation' }
+const movedTerminal = {
+  type: 'terminal' as const,
+  id: 'terminal-tab',
+  title: 'Claude',
+  isActive: false,
+  nativeChatIdentity: {
+    terminal: 'term',
+    agent: 'claude',
+    sessionId: 'conversation',
+    transcriptPath: null
   }
-  const words = holdTerminalWords('host', 'moved', 'conversation')
+}
+const chatTab = (id: string, conversationId?: string) => ({
+  type: 'agent-session' as const,
+  id,
+  sessionId: `session-${id}`,
+  title: 'Claude',
+  isActive: false,
+  agent: 'claude' as const,
+  ...(conversationId ? { conversationId } : {})
+})
+
+it("keeps a moved terminal's unsent words, over an empty read too, until its chat is listed", async () => {
+  const at = (tabId: string) => readMobileNativeChatDraftText(`host\0moved\0${tabId}`)
+  const words = holdTerminalWords('host', 'moved', 'terminal-tab', 'conversation')
   expect(await words.keep('typed in the terminal')).toBe(true)
+  expect(await words.keep('')).toBe(true)
   setMobileNativeChatDraftText('host\0moved\0terminal-tab', 'typed on the phone')
-  await words.settle(() => false)
+  words.leave()
 
   // The terminal closed and its chat is not there yet: a list without either prunes tab drafts.
-  keepClosedTerminalDrafts('host', 'moved', [terminal], [])
   pruneMobileNativeChatTabDrafts('host', 'moved', [], [])
   await deliverTerminalWords('host', 'moved', [])
-  await deliverTerminalWords('host', 'moved', [
-    { type: 'agent-session', id: 'chat-tab', sessionId: 'chat', conversationId: 'conversation' }
-  ])
+  await deliverTerminalWords('host', 'moved', [movedTerminal])
+  await deliverTerminalWords('host', 'moved', [chatTab('chat-tab', 'conversation')])
   expect(at('chat-tab')).toContain('typed in the terminal')
   expect(at('chat-tab')).toContain('typed on the phone')
+})
+
+it('keeps moved words saved while the storage refuses their new place', async () => {
+  const words = holdTerminalWords('host', 'refused', 'terminal-tab', 'conversation')
+  expect(await words.keep('typed in the terminal')).toBe(true)
+  words.leave()
+  const refuse = vi.spyOn(AsyncStorage, 'setItem').mockRejectedValue(new Error('full'))
+  await deliverTerminalWords('host', 'refused', [chatTab('chat-tab', 'conversation')])
+  await flushMobileNativeChatDraftSave('host\0refused\0chat-tab')
+  refuse.mockRestore()
+  const saved = await readLegacySlot('orca:terminalDrafts:host:refused')
+  expect([...saved.values()].map((draft) => draft.text)).toEqual(['typed in the terminal'])
+})
+
+it("gives a gone terminal's draft only to a chat that opens in its place", () => {
+  const at = (tabId: string) => readMobileNativeChatDraftText(`host\0gone\0${tabId}`)
+  const other = { ...movedTerminal, id: 'other-terminal' }
+  const older = chatTab('older-chat', 'conversation')
+  setMobileNativeChatDraftText('host\0gone\0terminal-tab', 'typed on the phone')
+  const tabs = [movedTerminal, other, older]
+  expect(followMovedTerminalDrafts('host', 'gone', tabs, [other, older])).toEqual(['terminal-tab'])
+  expect([at('other-terminal'), at('older-chat')]).toEqual(['', ''])
+  // Its conversation is only known a list later.
+  const unnamed = chatTab('chat-tab')
+  const named = chatTab('chat-tab', 'conversation')
+  followMovedTerminalDrafts('host', 'gone', [other, older], [other, older, unnamed])
+  followMovedTerminalDrafts('host', 'gone', [other, older, unnamed], [other, older, named])
+  expect(at('chat-tab')).toBe('typed on the phone')
 })

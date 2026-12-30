@@ -1,29 +1,54 @@
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
+import { MOVED_TERMINAL_WAIT_MS } from '../../../tabs/pending-session-selection'
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
+import { readMobileNativeChatOfflineSends } from '../delivery/mobile-native-chat-offline-sends'
+import { hasMobileNativeChatDraftDestination } from './mobile-native-chat-draft-inputs'
 import {
   flushMobileNativeChatDraftSave,
   loadMobileNativeChatDrafts
 } from './mobile-native-chat-draft-persistence'
 import { moveMobileNativeChatTabDraft } from './mobile-native-chat-draft-move'
 import {
+  closeMobileNativeChatTabDraft,
   readMobileNativeChatDraftText,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
-import { keptUnsentTabId } from './mobile-kept-unsent-tab-id'
+import {
+  forgetKeptUnsentScope,
+  keptUnsentKeys,
+  keptUnsentTabId,
+  noteKeptUnsentScope
+} from './mobile-kept-unsent-tab-id'
 
-const scopeOf = (hostId: string, worktreeId: string, key: string): string =>
-  mobileNativeChatScopeKey(hostId, worktreeId, keptUnsentTabId(key))!
+const scopeOf = (hostId: string, worktreeId: string, tabId: string): string =>
+  mobileNativeChatScopeKey(hostId, worktreeId, tabId)!
 
-// Words whose terminal may still take them back: a snapshot must not put them in a composer yet.
+const hasUnsent = (scope: string): boolean =>
+  hasMobileNativeChatDraftDestination(scope) || readMobileNativeChatOfflineSends(scope).length > 0
+
+/** One save holds both sides, so a write that fails leaves the draft saved where it was. */
+function moveUnsent(from: string, to: string): void {
+  if (hasUnsent(from)) {
+    moveMobileNativeChatTabDraft(from, to)
+    noteKeptUnsentScope(to)
+  }
+  forgetKeptUnsentScope(from)
+}
+
+// Words whose terminal may still take them back: a tab list must not put them in a composer yet.
 const held = new Set<string>()
 
 export type HeldTerminalWords = {
-  /** Saves these words in place of an earlier call's; false unless storage has them. */
+  /** False unless storage has every word seen so far; a line that reads empty takes none back. */
   keep: (words: string) => Promise<boolean>
-  /** Forgets them if the terminal still has them; otherwise they go to the tab showing their
-   *  terminal or conversation. */
-  settle: (stillInTerminal: () => Promise<boolean> | boolean) => Promise<void>
+  /** The terminal stays: words its line still shows need no copy, the rest go to its composer. */
+  stay: (line: string | null) => void
+  /** The terminal closed: its words and its composer's draft wait for this chat, or for the one
+   *  that shows its conversation. */
+  leave: (sessionId?: string) => void
+  /** Nobody can say which: the words alone wait for the conversation's chat. */
+  wait: () => void
 }
 
 /** Saves words typed in a terminal before anything there is cleared or closed. `key` is the
@@ -31,25 +56,53 @@ export type HeldTerminalWords = {
 export function holdTerminalWords(
   hostId: string,
   worktreeId: string,
-  key: string
+  tabId: string,
+  key = tabId
 ): HeldTerminalWords {
-  const scope = scopeOf(hostId, worktreeId, key)
-  let earlier: string | undefined
+  const scope = scopeOf(hostId, worktreeId, keptUnsentTabId(key))
+  const tabScope = scopeOf(hostId, worktreeId, tabId)
+  let before = ''
+  let kept = ''
   held.add(scope)
   return {
     keep: async (words) => {
-      if (!(await loadMobileNativeChatDrafts(hostId, worktreeId).catch(() => false))) {
-        return false
+      if (words && words !== kept) {
+        if (!(await loadMobileNativeChatDrafts(hostId, worktreeId).catch(() => false))) {
+          return false
+        }
+        // Only a line that still has the saved words takes their place.
+        if (!kept || !words.includes(kept)) {
+          before = readMobileNativeChatDraftText(scope)
+        }
+        setMobileNativeChatDraftText(scope, appendReturnedDraftText(before, words))
+        noteKeptUnsentScope(scope)
+        kept = words
       }
-      earlier ??= readMobileNativeChatDraftText(scope)
-      const text = words ? appendReturnedDraftText(earlier, words) : earlier
-      setMobileNativeChatDraftText(scope, text)
-      return text === '' || flushMobileNativeChatDraftSave(scope, text).catch(() => false)
+      return (
+        !kept ||
+        flushMobileNativeChatDraftSave(scope, readMobileNativeChatDraftText(scope)).catch(
+          () => false
+        )
+      )
     },
-    settle: async (stillInTerminal) => {
-      if ((await stillInTerminal()) && earlier !== undefined) {
-        setMobileNativeChatDraftText(scope, earlier)
+    stay: (line) => {
+      held.delete(scope)
+      if (kept && line?.includes(kept)) {
+        setMobileNativeChatDraftText(scope, before)
+        if (!before) {
+          closeMobileNativeChatTabDraft(scope)
+        }
       }
+      moveUnsent(scope, tabScope)
+    },
+    leave: (sessionId) => {
+      held.delete(scope)
+      moveUnsent(tabScope, scope)
+      if (sessionId) {
+        moveUnsent(scope, scopeOf(hostId, worktreeId, keptUnsentTabId(sessionId)))
+      }
+    },
+    wait: () => {
       held.delete(scope)
     }
   }
@@ -61,36 +114,7 @@ type ListedTab = Pick<MobileSessionTab, 'type' | 'id'> &
       Pick<Extract<MobileSessionTab, { type: 'terminal' }>, 'agentStatus' | 'nativeChatIdentity'>
   >
 
-const conversationOf = (tab: ListedTab): string | null | undefined =>
-  tab.type === 'terminal'
-    ? (tab.agentStatus?.providerSession?.id ?? tab.nativeChatIdentity?.sessionId)
-    : undefined
-
-/** Keeps what was unsent in terminals that went under their conversations, for the chats that take
- *  them over, whichever device moved them. */
-export function keepClosedTerminalDrafts(
-  hostId: string,
-  worktreeId: string,
-  before: readonly MobileSessionTab[],
-  after: readonly MobileSessionTab[]
-): void {
-  const listed = new Set(after.map((tab) => tab.id))
-  for (const tab of before) {
-    const conversation = listed.has(tab.id) ? undefined : conversationOf(tab)
-    if (conversation) {
-      const to = scopeOf(hostId, worktreeId, conversation)
-      moveMobileNativeChatTabDraft(scopeOf(hostId, worktreeId, tab.id), to)
-      moveMobileNativeChatTabDraft(mobileNativeChatScopeKey(hostId, worktreeId, tab.id)!, to)
-    }
-  }
-}
-
-/** For a chat that started afresh, which only its own id names. */
-export function rekeyKeptWords(hostId: string, worktreeId: string, from: string, to: string): void {
-  moveMobileNativeChatTabDraft(scopeOf(hostId, worktreeId, from), scopeOf(hostId, worktreeId, to))
-}
-
-/** Gives kept words to the tab that shows their terminal or conversation, also after a restart. */
+/** Gives kept words to the tab that shows their terminal or chat, also after a restart. */
 export async function deliverTerminalWords(
   hostId: string,
   worktreeId: string,
@@ -99,18 +123,65 @@ export async function deliverTerminalWords(
   if (!(await loadMobileNativeChatDrafts(hostId, worktreeId).catch(() => false))) {
     return
   }
-  for (const tab of tabs) {
-    const keys =
-      tab.type === 'agent-session'
-        ? [tab.conversationId, tab.sessionId]
-        : tab.type === 'terminal'
-          ? [tab.id, conversationOf(tab)]
-          : []
-    for (const key of keys) {
-      const from = key && scopeOf(hostId, worktreeId, key)
-      if (from && !held.has(from)) {
-        moveMobileNativeChatTabDraft(from, mobileNativeChatScopeKey(hostId, worktreeId, tab.id)!)
-      }
+  for (const [scope, key] of keptUnsentKeys(hostId, worktreeId)) {
+    const tab = tabs.find((listed) =>
+      listed.type === 'agent-session'
+        ? listed.sessionId === key || listed.conversationId === key
+        : listed.type === 'terminal' && listed.id === key
+    )
+    if (tab && !held.has(scope)) {
+      moveUnsent(scope, scopeOf(hostId, worktreeId, tab.id))
     }
   }
+}
+
+/** Terminals with a draft that went, maybe because another device moved them to a chat. */
+const gone = new Map<
+  string,
+  { conversationId: string; until: number; otherTabs: ReadonlySet<string> }
+>()
+
+/** Hands a gone terminal's draft to the chat that opened in its place, never to a tab that was
+ *  already there; returns the terminals still waiting for theirs. */
+export function followMovedTerminalDrafts(
+  hostId: string,
+  worktreeId: string,
+  before: readonly ListedTab[],
+  after: readonly ListedTab[]
+): string[] {
+  const prefix = `${hostId}\0${worktreeId}\0`
+  const listed = new Set(after.map((tab) => tab.id))
+  for (const tab of before) {
+    if (tab.type !== 'terminal' || listed.has(tab.id)) {
+      continue
+    }
+    const conversationId = tab.agentStatus?.providerSession?.id ?? tab.nativeChatIdentity?.sessionId
+    const scope = scopeOf(hostId, worktreeId, tab.id)
+    if (conversationId && hasUnsent(scope)) {
+      const otherTabs = new Set(before.map((other) => other.id))
+      gone.set(scope, { conversationId, until: Date.now() + MOVED_TERMINAL_WAIT_MS, otherTabs })
+    }
+  }
+  const waiting: string[] = []
+  for (const [scope, { conversationId, until, otherTabs }] of gone) {
+    if (!scope.startsWith(prefix)) {
+      continue
+    }
+    const tabId = scope.slice(prefix.length)
+    const chat = after.find(
+      (tab) =>
+        tab.type === 'agent-session' &&
+        tab.conversationId === conversationId &&
+        !otherTabs.has(tab.id)
+    )
+    if (chat) {
+      moveMobileNativeChatTabDraft(scope, scopeOf(hostId, worktreeId, chat.id))
+    }
+    if (chat || listed.has(tabId) || Date.now() > until) {
+      gone.delete(scope)
+    } else {
+      waiting.push(tabId)
+    }
+  }
+  return waiting
 }

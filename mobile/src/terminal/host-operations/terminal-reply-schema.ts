@@ -7,7 +7,10 @@ export const terminalComposerDraftSchema = z.looseObject({
     z.looseObject({
       draft: salvagedOptional('draft', z.string()),
       tail: salvagedOptional('tail', z.array(z.string())),
-      draftIncomplete: salvagedOptional('draftIncomplete', z.literal(true)),
+      composer: salvagedOptional(
+        'composer',
+        z.looseObject({ line: z.string().nullable(), typed: z.number() })
+      ),
       source: salvagedOptional('source', z.enum(['stream', 'screen', 'screen-unavailable']))
     })
   )

@@ -26,6 +26,7 @@ import {
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
+import { noteKeptUnsentScope } from './mobile-kept-unsent-tab-id'
 import { moveMobileNativeChatTabDraft } from './mobile-native-chat-draft-move'
 import { setMobileNativeChatDraftSource } from './mobile-native-chat-draft-persistence'
 import {
@@ -73,6 +74,7 @@ setMobileNativeChatDraftSource({
     return saved
   },
   restore: (scope, saved) => {
+    noteKeptUnsentScope(scope)
     registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
     restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
     const current = readMobileNativeChatDraft(scope, null)

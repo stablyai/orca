@@ -329,7 +329,6 @@ export function useMobileNativeChatImageAttachments({
 
   const sendNativeChat = useMobileNativeChatUnsentGuard({
     client: structuredNativeChat || connState !== 'connected' ? null : client,
-    agent,
     activeHandleRef,
     scopeKey,
     readSeededLaunchDraft,
