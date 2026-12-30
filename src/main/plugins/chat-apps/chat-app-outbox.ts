@@ -149,11 +149,21 @@ export class ChatAppOutbox {
   }
 
   /** The post that is changed while the assistant works; undefined when there is nothing to change. */
-  async working(account: string, externalId: string, text: string, replyTo: string) {
+  async working(
+    account: string,
+    externalId: string,
+    text: string,
+    replyTo: string,
+    buttons?: ChatOutgoing['buttons']
+  ) {
     const open = this.open.get(account)
-    const post = { ...newPost(text), working: true as const }
+    const working = () => ({ ...newPost(text), working: true as const })
     const options = { replyTo, joins: true as const }
-    const result = open && (await this.send(open, externalId, post, options))
+    const post = { ...working(), ...(buttons ? { buttons } : {}) }
+    let result = open && (await this.send(open, externalId, post, options))
+    if (open && buttons && result?.kind === 'never' && result.why === 'refused') {
+      result = await this.send(open, externalId, working(), options)
+    }
     if (result?.kind !== 'done' || !result.id) {
       return undefined
     }

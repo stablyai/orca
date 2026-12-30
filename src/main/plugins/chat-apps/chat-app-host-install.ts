@@ -97,7 +97,7 @@ export function installChatAppHost(options: {
         store: new ChatAppAccountStore(credentialFilePath()),
         inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, filesFolder }),
         outbox,
-        presses: new ChatAppPresses({ ...deps, outbox, questions }),
+        presses: new ChatAppPresses({ ...deps, outbox, questions, working }),
         clearPluginData
       })
     },
