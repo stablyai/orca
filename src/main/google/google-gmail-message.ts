@@ -145,6 +145,7 @@ export function bodyParts(payload: Part | undefined, plainVersions?: PlainVersio
 function preferHtml(
   group: Part,
   readable: Part[],
+  besideHtml: Set<Part>,
   isSkipped: (part: Part) => boolean,
   plainVersions: PlainVersions
 ): Part[] {
@@ -154,12 +155,17 @@ function preferHtml(
     (part) => part.mimeType === 'text/html' && (isAlternative || !plainVersions.has(part))
   )
   const replaced = readable.filter(
-    (part) => part.mimeType === 'text/plain' && (isAlternative || group.parts?.includes(part))
+    (part) =>
+      part.mimeType === 'text/plain' &&
+      (isAlternative ? !besideHtml.has(part) : group.parts?.includes(part))
   )
   if (html.length === 0 || (!isAlternative && replaced.length === 0)) {
     return readable
   }
-  const plain = isAlternative ? textParts(group, isSkipped) : replaced
+  // Plain text kept beside the HTML shows on its own, so the fallback must not repeat it.
+  const plain = isAlternative
+    ? textParts(group, isSkipped).filter((part) => !besideHtml.has(part))
+    : replaced
   html.forEach((part) => plainVersions.set(part, [plain, ...(plainVersions.get(part) ?? [])]))
   return readable.filter((part) => !replaced.includes(part))
 }
@@ -180,12 +186,16 @@ function textParts(
   }
   const children = part.parts ?? []
   const sections = new Set<Part>()
+  const besideHtml = new Set<Part>()
   const found = children.flatMap((child) => {
     const parts = textParts(child, isSkipped, plainVersions)
     if (child.mimeType === 'multipart/alternative') {
       for (const section of parts) {
         sections.add(section)
       }
+    }
+    if (parts.some((shown) => shown.mimeType === 'text/html')) {
+      parts.forEach((shown) => besideHtml.add(shown))
     }
     return parts
   })
@@ -195,7 +205,7 @@ function textParts(
   }
   const readable = found.filter((child) => !isBlankPlain(child))
   if (plainVersions) {
-    return preferHtml(part, readable, isSkipped, plainVersions)
+    return preferHtml(part, readable, besideHtml, isSkipped, plainVersions)
   }
   // Many senders put the plain and HTML versions of one text directly under multipart/mixed.
   const plain = readable.filter((child) => child.mimeType === 'text/plain')

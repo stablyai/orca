@@ -169,6 +169,32 @@ describe('readGmail formats', () => {
     expect((await read(outer(image, image, whole), 'html-text')).body).toBe('Whole\nFirst\nSecond')
   })
 
+  it('keeps plain text beside an HTML version inside an outer alternative', async () => {
+    const outer = (html: string, ...plain: Part[]): Message => ({
+      id: 'm1',
+      threadId,
+      payload: {
+        mimeType: 'multipart/alternative',
+        parts: [
+          ...plain,
+          {
+            mimeType: 'multipart/mixed',
+            parts: [versions('Body', html), part('text/plain', 'Footer')]
+          }
+        ]
+      }
+    })
+    const image = '<img src="cid:logo">'
+    const rich = '<p>Rich</p>'
+    const whole = part('text/plain', 'Whole')
+    expect((await read(outer(rich))).body).toBe('Body\nFooter')
+    expect((await read(outer(rich), 'html-text')).body).toBe('Rich\nFooter')
+    expect((await read(outer(rich), 'html')).body).toBe(`${rich}\nFooter`)
+    expect((await read(outer(rich, whole), 'html-text')).body).toBe('Rich\nFooter')
+    expect((await read(outer(image), 'html-text')).body).toBe('Body\nFooter')
+    expect((await read(outer(image, whole), 'html-text')).body).toBe('Whole\nBody\nFooter')
+  })
+
   it('still reads bare plain and HTML siblings as versions of one text', async () => {
     const message = mixed(
       versions('Body', '<img src="cid:logo">'),
