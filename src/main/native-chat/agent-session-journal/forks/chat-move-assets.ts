@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { lstat, mkdir, open, readdir, readFile, rm, utimes } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, rm, utimes, type FileHandle } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import { z } from 'zod'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
@@ -67,25 +66,59 @@ async function directory(path: string) {
   check((await lstat(path)).isDirectory())
 }
 
-/** Whether these bytes can lie here without replacing anything. */
-async function isFreeOrSame(path: string, bytes: Buffer) {
+/** Whether the bytes with this hash can lie here without replacing anything. */
+async function isFreeOrSame(path: string, hash: () => Promise<string>) {
   try {
     return (
       (await lstat(dirname(path))).isDirectory() &&
       (await lstat(path)).isFile() &&
-      (await readFile(path)).equals(bytes)
+      (await hashFile(path)) === (await hash())
     )
   } catch (error) {
     return isENOENT(error)
   }
 }
 
-async function hashFile(path: string) {
+const PIECE = 256 * 1024
+const SYNC_STEP = 8 * 1024 * 1024
+
+/** One reused buffer: a large or a new one for every piece holds up the main thread. */
+async function* pieces(file: FileHandle, from = 0, end = Infinity) {
+  const buffer = Buffer.allocUnsafeSlow(PIECE)
+  for (let at = from; at < end;) {
+    const { bytesRead } = await file.read(buffer, 0, Math.min(PIECE, end - at), at)
+    if (!bytesRead) {
+      return
+    }
+    at += bytesRead
+    yield buffer.subarray(0, bytesRead)
+  }
+}
+
+/** Reaches the disk in steps: all of it at the end holds up every other chat's save. */
+function steadyWriter(file: FileHandle) {
+  let unsynced = 0
+  return async (bytes: Buffer) => {
+    await file.writeFile(bytes)
+    unsynced += bytes.length
+    if (unsynced >= SYNC_STEP) {
+      await file.sync()
+      unsynced = 0
+    }
+  }
+}
+
+async function hashPieces(file: FileHandle, from?: number, end?: number) {
   const hash = createHash('sha256')
-  for await (const chunk of createReadStream(path)) {
-    hash.update(chunk)
+  for await (const piece of pieces(file, from, end)) {
+    hash.update(piece)
   }
   return hash.digest('hex')
+}
+
+async function hashFile(path: string) {
+  const file = await open(path, 'r')
+  return hashPieces(file).finally(() => file.close())
 }
 
 /** What the other computer can store. The rest is left out, as a fork leaves out what it can't copy. */
@@ -124,12 +157,13 @@ export async function appendAssets(
   const entries: Entry[] = []
   let byteLength = rowBytes
   const output = await open(path, 'a')
+  const write = steadyWriter(output)
   const append = async (bytes: Buffer) => {
     byteLength += bytes.length
     if (byteLength > CHAT_MOVE_LIMIT) {
       throw new Error('chat_move_too_large')
     }
-    await output.writeFile(bytes)
+    await write(bytes)
   }
   const addFolder = async (folder: string, uploadId?: string) => {
     const listed = await readdir(folder, { recursive: !uploadId }).catch(unreadable)
@@ -140,8 +174,12 @@ export async function appendAssets(
         : null
       if (input) {
         const start = byteLength
-        for await (const chunk of input.createReadStream()) {
-          await append(chunk)
+        try {
+          for await (const piece of pieces(input)) {
+            await append(piece)
+          }
+        } finally {
+          await input.close()
         }
         entries.push({ uploadId, name, size: byteLength - start })
       }
@@ -222,8 +260,8 @@ async function receive(
     const ids = new Map<string, string>()
     for (const { uploadId, name, size, offset } of places) {
       if (uploadId && !ids.has(uploadId)) {
-        const bytes = await readFileHandleBytes(input, offset, size)
-        if (!(await isFreeOrSame(join(uploads, uploadId, name), bytes))) {
+        const hash = () => hashPieces(input, offset, offset + size)
+        if (!(await isFreeOrSame(join(uploads, uploadId, name), hash))) {
           ids.set(uploadId, randomUUID())
         }
       }
@@ -238,10 +276,15 @@ async function receive(
         dir = join(dir, part)
         await directory(dir)
       }
-      const bytes = await readFileHandleBytes(input, offset, size)
-      await writeContent(folder, path, bytes)
+      await writeContent(folder, path, async (part) => {
+        const write = steadyWriter(part)
+        for await (const piece of pieces(input, offset, offset + size)) {
+          await write(piece)
+        }
+        await part.sync()
+      })
       check((await lstat(path)).isFile())
-      const same = (await readFile(path)).equals(bytes)
+      const same = (await hashFile(path)) === (await hashPieces(input, offset, offset + size))
       // Names that differ only in case are one file on some computers; the first one stays.
       if (uploadId) {
         // Counts as new again, so the clean-up leaves it alone until the chat holds it.
