@@ -9203,6 +9203,9 @@
               "legacy": {
                 "unverified": "La versión antigua del entorno de ejecución del host no pudo confirmar el cierre de las terminales. El espacio de trabajo se mantuvo abierto; actualiza el host y vuelve a intentarlo."
               },
+              "output": {
+                "unsaved": "No se pudo guardar en el disco parte de la salida de las terminales, por lo que el espacio de trabajo se mantuvo abierto. Comprueba el espacio libre en disco y vuelve a intentarlo."
+              },
               "twin": {
                 "unattributed": "Orca no pudo determinar qué host ejecuta las terminales de este espacio de trabajo, por lo que el espacio de trabajo se mantuvo abierto. Vuelve a conectar sus hosts e inténtalo de nuevo."
               },
