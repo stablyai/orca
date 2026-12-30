@@ -152,7 +152,7 @@ it('does not bring back rows cleared in a woken terminal before its first save',
     await print(sessionId, row, row + 1000)
     await adapter['parts'].checkpoints.writeSessionCheckpoint(sessionId, periodic)
   }
-  await adapter.shutdown(sessionId, { keepHistory: true })
+  await adapter.shutdown(sessionId, { keepHistory: true, immediate: true })
   await adapter.spawn({ ...size, sessionId })
   harness.subprocess.emitData('\x1b[2J\x1b[3J\x1b[H')
   for (let row = 8000; row < 44_000; row += 6000) {
