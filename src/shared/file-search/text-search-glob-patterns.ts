@@ -123,7 +123,9 @@ export function withUnicodeSpellings(globs: string[]): string[] {
 /** rg rejects a class whose range runs backwards, as `t-i` does in `[post-id]`. */
 function hasBackwardsRange(glob: string): boolean {
   return [...glob.matchAll(/\\.|\[[!^]?([^\]]+)\]/gs)].some(([, members = '']) =>
-    [...members.matchAll(/(.)-(.)/gsu)].some(([, first, last]) => first > last)
+    [...members.matchAll(/(.)-(.)/gsu)].some(
+      ([, first, last]) => (first.codePointAt(0) ?? 0) > (last.codePointAt(0) ?? 0)
+    )
   )
 }
 
