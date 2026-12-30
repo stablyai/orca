@@ -117,6 +117,8 @@ export type WslMoveOrchestratorPorts = {
   ) => Promise<WslMoveHostReadiness>
   /** The user's Remove of the distro's host has not proven its server stopped. */
   hostRemovalPending: (distro: string) => boolean | Promise<boolean>
+  /** Whether a move could still take a project after this check or move; true when unsure. */
+  leavesProjects: (distro: string, result: WslMovePreview | WslMoveResult) => boolean
   /** Whether the distro has a WSL host record or bridge projects; a distro with neither is pruned. */
   isDistroInUse: (distro: string, check?: WslMoveInUseCheck) => boolean | Promise<boolean>
   /**

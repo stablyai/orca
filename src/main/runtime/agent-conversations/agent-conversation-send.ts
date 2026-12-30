@@ -77,7 +77,7 @@ export async function sendToAgentConversation(
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now ? 'now' : 'queue',
-      ...(request.now ? { steerWithRunningTurnOptions: true } : {}),
+      ...(request.now ? { steerWithRunningTurnOptions: true } : { queueBehindFailure: true }),
       personsMessage: true
     }
   })
