@@ -1,3 +1,4 @@
+import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
@@ -152,10 +153,6 @@ export function restoreMobileAnnotations(
   return restored
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function parseMobileNativeChatDraftAnnotation(
   value: Record<string, unknown>
 ): MobileNativeChatDraftAnnotation | null {
@@ -193,7 +190,7 @@ export function parseMobileNativeChatDraftAnnotations(
   const seen = new Set<string>()
   const parsed: MobileNativeChatDraftAnnotation[] = []
   for (const item of value) {
-    if (!isRecord(item)) {
+    if (!isPlainRecord(item)) {
       continue
     }
     const annotation = parseMobileNativeChatDraftAnnotation(item)

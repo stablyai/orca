@@ -1,3 +1,4 @@
+import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
 import { sendIdentity, type SendIdentity } from '../delivery/mobile-native-chat-send-key'
 import {
   consumeSubmittedMobileAnnotations,
@@ -20,10 +21,6 @@ export type MobileNativeChatSavedTabAnnotations = {
   readonly inFlight?: readonly MobileNativeChatSavedInFlightAnnotation[]
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseSavedInFlightAnnotations(value: unknown): MobileNativeChatSavedInFlightAnnotation[] {
   if (!Array.isArray(value)) {
     return []
@@ -31,7 +28,7 @@ function parseSavedInFlightAnnotations(value: unknown): MobileNativeChatSavedInF
   const seen = new Set<string>()
   const parsed: MobileNativeChatSavedInFlightAnnotation[] = []
   for (const item of value) {
-    if (!isRecord(item) || typeof item.id !== 'string' || !item.id.trim()) {
+    if (!isPlainRecord(item) || typeof item.id !== 'string' || !item.id.trim()) {
       continue
     }
     if (
@@ -72,9 +69,9 @@ export function isSavedAnnotationsValue(
   value: unknown
 ): value is Record<string, unknown> & { tabs: Record<string, unknown> } {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     value.v === MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION &&
-    isRecord(value.tabs)
+    isPlainRecord(value.tabs)
   )
 }
 
@@ -83,7 +80,7 @@ export type LegacyAnnotationsState =
   | { legacyUnread: readonly string[] }
 
 export function legacyAnnotationsState(value: unknown): LegacyAnnotationsState | undefined {
-  if (!isRecord(value) || value.v !== MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION) {
+  if (!isPlainRecord(value) || value.v !== MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION) {
     return undefined
   }
   if (value.legacyClearPending === true) {
@@ -109,7 +106,7 @@ export function parseSavedAnnotations(
     return saved
   }
   for (const [tabId, entry] of Object.entries(value.tabs)) {
-    if (!isRecord(entry)) {
+    if (!isPlainRecord(entry)) {
       continue
     }
     const annotations = parseMobileNativeChatDraftAnnotations(entry.annotations)
