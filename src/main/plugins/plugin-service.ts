@@ -11,6 +11,7 @@ import {
   discoverPlugins,
   getPluginsDataDir,
   getUserPluginsDir,
+  isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from './discovery/plugin-discovery'
@@ -32,6 +33,7 @@ import {
   collectApprovedWorkerSpecs,
   isApprovedWorkerSpec
 } from './workers/worker-admission/plugin-worker-reconciliation'
+import { pluginHoldsConnection } from './workers/worker-admission/plugin-chat-app-connection'
 import type { PluginRunState } from './workers/worker-supervision/plugin-supervisor'
 import {
   isPluginApproved,
@@ -348,13 +350,27 @@ export class PluginService {
     this.notifyChanged(true)
   }
 
-  async dispose(): Promise<void> {
+  /** For an exit that skips the quit teardown: a plugin's connection must not outlive this app. */
+  async closeConnections(): Promise<void> {
+    const holdsConnection = this.installed.discovered.some(
+      (plugin) => !isInvalidDiscoveredPlugin(plugin) && pluginHoldsConnection(plugin.manifest)
+    )
+    if (holdsConnection) {
+      await this.dispose()
+    }
+  }
+
+  /** `closeWithinMs` shortens the time each worker gets to close. */
+  async dispose(closeWithinMs?: number): Promise<void> {
     this.disposed = true
     this.housekeeping.dispose()
     this.panels.dispose()
     this.panelBridge.dispose()
     // Why stop workers first: a refresh may be waiting on a worker slot only shutdown releases.
-    await Promise.all([this.workerController.dispose(), this.refreshChain.catch(() => undefined)])
+    await Promise.all([
+      this.workerController.dispose(closeWithinMs),
+      this.refreshChain.catch(() => undefined)
+    ])
     await this.audit.flush()
   }
 }

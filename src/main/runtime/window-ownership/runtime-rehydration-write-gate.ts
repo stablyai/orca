@@ -6,8 +6,8 @@ import {
   collectOwnedTabAndLeafIds,
   isOwnedBySender,
   type WorkspaceOwnerLookup
-} from './window-view-record-fence'
-import type { WorkspaceShareLookup } from './window-view-split-fence'
+} from './window-view/window-view-record-fence'
+import type { WorkspaceShareLookup } from './window-view/window-view-split-fence'
 
 const UNHYDRATED_DROP_SENTINEL = '__orca_unhydrated_workspace__'
 

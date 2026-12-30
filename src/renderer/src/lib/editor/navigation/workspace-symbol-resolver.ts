@@ -6,6 +6,7 @@ import type {
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import { isTestCodePath } from '#shared/git/status/test-code-path'
+import { isRuntimeFileSearchTextWithinLimit } from '@/runtime/files/search/runtime-file-search-bounds'
 import { createParsedLineReader } from './parsed-source-lines'
 import {
   buildDeclarationPattern,
@@ -183,13 +184,14 @@ export async function searchWorkspaceSymbols(
         request.signal
       )
       .catch(() => null)
-  const declarationPattern = buildDeclarationPattern(anyCaseName)
   const canBePythonName = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
-  const declarations = await searchDeclarations(
-    canBePythonName
-      ? `${declarationPattern}|${buildPythonAssignmentPattern(anyCaseName)}`
-      : declarationPattern
-  )
+  const assignments = canBePythonName ? `|${buildPythonAssignmentPattern(anyCaseName)}` : ''
+  // Unicode \b can slow ripgrep down tenfold. Use explicit delimiters when they fit.
+  const fastPattern = buildDeclarationPattern(anyCaseName, undefined, 'delimiter')
+  const declarationPattern = isRuntimeFileSearchTextWithinLimit(fastPattern + assignments)
+    ? fastPattern
+    : buildDeclarationPattern(anyCaseName)
+  const declarations = await searchDeclarations(declarationPattern + assignments)
   let declarationFiles = declarations?.files ?? []
   // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
   if (
