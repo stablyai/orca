@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useMemo, useState } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { Keyboard, View, Text, Pressable } from 'react-native'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../../components/composer-input/TextField'
 import { FieldTextInput } from '../../../components/composer-input/FieldTextInput'
@@ -144,9 +144,14 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
       on ? [...current, modifier] : current.filter((item) => item !== modifier)
     )
 
+  const closePicker = () => {
+    // Its field stays while it fades out, where one more typed letter would pick again.
+    Keyboard.dismiss()
+    setPickingKey(false)
+  }
   const pickKey = (key: string) => {
     setShortcutKey(key)
-    setPickingKey(false)
+    closePicker()
   }
 
   return (
@@ -155,7 +160,7 @@ export function CustomKeyModal({ visible, onClose, onKeysChanged }: Props) {
         <Fragment key="key">
           <SheetHeader
             title={t('components.customKeyModal.key', 'Key')}
-            onBack={{ label: t('common.back', 'Back'), onPress: () => setPickingKey(false) }}
+            onBack={{ label: t('common.back', 'Back'), onPress: closePicker }}
           />
           <SectionHeader
             title={t('components.customKeyModal.letterOrSymbol', 'Letter, number or symbol')}
