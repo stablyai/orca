@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mailPayloadDisplayText } from '#shared/agent-session/view/messages/mail-payload-display-text'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { journalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
+import * as lineage from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import { botChat } from '../federation/sending-bot-turn.test-fixture'
+import { settleBotRequestTurn } from './bot-request-outcome'
 import { closeEndedHandoffs } from './bot-handoff-end'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
@@ -9,8 +12,11 @@ import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots/requests/request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import {
+  botChatSessionMock,
+  cards,
   DOCS_CHAT,
   memoryBotItemsRemote,
+  message,
   RANGER_CHAT,
   RANGER_THREAD,
   sessionsOf,
@@ -264,6 +270,82 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     const other = await send(RANGER_THIRD_CHAT, 'Check the appendix')
     await mail.reply(RANGER_THIRD_CHAT, { id: other, body: 'Appendix checked' })
     expect(await finish(other, true, 'unrelated')).toEqual([])
+  })
+
+  it('keeps a quiet handoff in the owner’s /clear successor once and out of a teammate Home', async () => {
+    vi.mocked(mail.runtime.parts.bots.getExternalConversationSeam).mockReturnValue(null)
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_CHAT, {
+      actsFor: [{ kind: 'owner' }]
+    })
+    const answer = async (chat: string, body: string) => {
+      const { message: request } = await mail.sent(RANGER_CHAT, {
+        to: 'bot:Ranger',
+        chat,
+        type: 'handoff',
+        body: 'Check the draft'
+      })
+      await mail.reply(chat, { id: request.id, body })
+      return request.id
+    }
+    const owner = await answer(RANGER_THREAD, 'Draft checked')
+    const teammate = await answer(RANGER_THIRD_CHAT, 'Other result')
+    const root = testOrcaSessionId('00000009')
+    mail.bots[0]!.chatSessionId = root
+    mail.bots[0]!.shares = [
+      {
+        kind: 'account',
+        shareId: 'share',
+        accountId: 'teammate',
+        email: 'team@example.com',
+        addedAt: 1,
+        acceptedAt: 2,
+        homeSessionId: RANGER_THIRD_CHAT
+      }
+    ]
+    vi.spyOn(lineage, 'readAgentSessionRecordStore').mockReturnValue({
+      getRecord: () => null,
+      listRecords: () => [
+        {
+          ...botChat('Home', root).record,
+          conversationCommand: {
+            command: 'clear',
+            phase: 'committed',
+            state: 'completed',
+            operationId: 'clear',
+            callerKey: 'owner',
+            replacementSessionId: RANGER_THREAD
+          }
+        }
+      ]
+    })
+    const host = await botChatSessionMock.requireStructuredHost()
+    vi.spyOn(botChatSessionMock, 'requireStructuredHost').mockResolvedValue({
+      ...host,
+      journalReads: async (sessionId) => {
+        const messageId = sessionId === RANGER_THREAD ? owner : teammate
+        const opener = message('opener', {
+          from: { orchestration: { message: 'mail-notice', messages: [{ messageId }] } }
+        })
+        return {
+          ...(await host.journalReads(sessionId)),
+          turnAttribution: async () => ({ messages: [opener] }),
+          input: async () => ({
+            results: [
+              { kind: 'newest-turn', turn: { turnId: 'done', state: 'completed' } },
+              { kind: 'pending-submissions', submissions: [] }
+            ]
+          })
+        }
+      }
+    })
+    const finish = (chat: string) =>
+      settleBotRequestTurn(mail.runtime, chat, 'done', { outcome: 'success', quiet: true })
+    await finish(RANGER_THREAD)
+    await finish(RANGER_THREAD)
+    await finish(RANGER_THIRD_CHAT)
+    expect(cards.filter((card) => card.sessionId !== RANGER_CHAT)).toEqual([
+      { sessionId: RANGER_THREAD, body: { kind: 'status', text: 'Draft checked' } }
+    ])
   })
 
   it('a result sent twice: the first wakes the asker, the outcome is recorded once, and the card shows one result', async () => {

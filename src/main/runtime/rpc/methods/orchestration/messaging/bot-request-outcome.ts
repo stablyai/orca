@@ -5,6 +5,8 @@
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
+import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botRequestRecord } from './bot-request-record'
@@ -193,7 +195,9 @@ async function settleBotRequests(
       requestIds,
       turnMailIds,
       inheritsRuns,
-      quietHome: ended.quiet === true && bot.chatSessionId === sessionId
+      quietHome:
+        ended.quiet === true &&
+        botHomeOfSession(bot, sessionId, createChatOrcaSessionIdResolver()) === 'owner'
     })
     for (const text of replies) {
       writeInChat(sessionId, { kind: 'status', text }, 'handoff-reply')
