@@ -12,6 +12,7 @@ import { managedProviderSummary } from '../managed-provider-summary'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { getCodexAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
+import { systemDefaultLabel } from '../system-default-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 
@@ -67,7 +68,7 @@ function CodexAccounts({
     visibleCodexAccounts,
     wslCapabilitiesLoading
   } = model
-  const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  const systemLabel = systemDefaultLabel(t)
   const showSystem = match(
     systemLabel,
     model.systemCodexIdentity?.email,

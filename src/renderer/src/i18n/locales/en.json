@@ -29264,7 +29264,6 @@
       "add": "Copy setup command",
       "refresh": "Refresh accounts",
       "upgrade": "If accounts do not appear, update or restart the Orca host.",
-      "system": "System default",
       "remove": "Remove",
       "removeTitle": "Remove managed account?",
       "removeFilesInUse": "Another program is still using this account's files. Close it, then try again.",
