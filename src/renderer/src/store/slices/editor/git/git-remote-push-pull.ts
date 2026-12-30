@@ -3,7 +3,7 @@ import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-op
 import { toast } from 'sonner'
 import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
 import { warnPullAutostashConflict } from './git-pull-autostash-warning'
-import type { GitPullResult } from '../../../../../../shared/git/status/git-status-types'
+import type { GitPullResult } from '#shared/git/status/git-status-types'
 import {
   fetchRuntimeGit,
   pullRuntimeGit,

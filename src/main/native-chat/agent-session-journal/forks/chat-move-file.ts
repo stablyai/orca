@@ -21,7 +21,7 @@ const transfers = new Map<string, { users: number; usedAt: number; removing?: tr
 const STALE_TRANSFER_MS = 60 * 60 * 1000
 
 /** Holds the file from before its first open until after its last close, so no cleanup takes it. */
-async function holdTransfer<T>(path: string, run: () => Promise<T>): Promise<T> {
+export async function holdTransfer<T>(path: string, run: () => Promise<T>): Promise<T> {
   const transfer = transfers.get(path) ?? { users: 0, usedAt: 0 }
   if (transfer.removing) {
     throw new Error('chat_move_removed')
@@ -33,6 +33,9 @@ async function holdTransfer<T>(path: string, run: () => Promise<T>): Promise<T> 
   } finally {
     transfer.users--
     transfer.usedAt = Date.now()
+    if (!transfer.users && transfer.removing) {
+      await removeTransfer(path)
+    }
   }
 }
 
@@ -62,27 +65,41 @@ async function removeTransfer(path: string): Promise<void> {
 }
 
 /** Either side's end of a transfer, however it went. */
-export async function discardChatFile(root: string, file: ChatMoveFile): Promise<void> {
-  await removeTransfer(chatMovePath(root, file, 'in'))
-  await removeTransfer(chatMovePath(root, file, 'out'))
+export async function discardChatFile(root: string, file: Pick<ChatMoveFile, 'id'>): Promise<void> {
+  for (const side of ['in', 'out'] as const) {
+    const path = chatMovePath(root, file, side)
+    const active = transfers.get(path)
+    if (active?.users) {
+      active.removing = true
+    } else if (!active?.removing) {
+      await removeTransfer(path)
+    }
+  }
 }
 
 export async function packChat(
   database: JournalSqlDatabase,
   sessionId: string,
-  installationId: string
+  installationId: string,
+  signal?: AbortSignal
 ) {
   const id = randomUUID()
   const path = chatMovePath(database.stateDirectory, { id }, 'out')
   return holdTransfer(path, async () => {
     try {
       await removeUnusedTransfers(database.stateDirectory)
-      const copy = await database.prepareForkCopy({
-        source: { capability: 'move', sessionId, installationId, path }
-      })
+      signal?.throwIfAborted()
+      const copy = await database.prepareForkCopy(
+        {
+          source: { capability: 'move', sessionId, installationId, path }
+        },
+        signal
+      )
       try {
         for (;;) {
+          signal?.throwIfAborted()
           const step = await copy.next()
+          signal?.throwIfAborted()
           if (step.kind === 'complete') {
             const { appendAssets } = await import('./chat-move-assets')
             const file = await appendAssets(

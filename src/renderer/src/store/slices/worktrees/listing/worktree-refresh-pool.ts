@@ -1,4 +1,4 @@
-import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { WORKTREE_REFRESH_CONCURRENCY } from './worktree-slice-constants'
 
 // Let local listings already in the IPC queue share a render without waiting for slow scans.

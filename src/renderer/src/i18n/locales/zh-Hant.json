@@ -11029,9 +11029,7 @@
           "973741a871": "讓現有的 Gemini CLI 工作階段保持可用。Gemini 憑證不會讓你登入 Antigravity。",
           "0c64dc2a64": "Gemini CLI（舊版）",
           "3d245ef7d9": "Codex 報告此登入已過時",
-          "589eba1eee": "需要重新驗證",
           "b4c9450319": "在你於此新增帳戶前，{{value0}} 會使用預設的 Codex 登入資訊。",
-          "93c47b333a": "需要登入",
           "f2a265f8c7": "系統預設",
           "94d351af4a": "AI 帳戶",
           "ef91cfa06b": "Codex",
@@ -11049,10 +11047,7 @@
           "0b4591ff93": "選擇查看及新增 Claude 和 Codex 帳戶的位置。",
           "0c67a2a1aa": "WSL 在此電腦上不可用。",
           "2cd197025c": "在 {{value0}} 或 WSL 中查看及新增帳戶。",
-          "fd62f37c24": "{{value0}} 上的 Codex 登入資訊已過期。",
           "e4a28e8894": "開始新工作階段前，請先在 {{value0}} 上重新登入 Codex。",
-          "75ca9b718e": "Codex 報告目前使用的帳戶需要重新登入。請先重新進行身分驗證，再啟動新的 Codex 工作階段。",
-          "e05d0ff737": "使用 {{value0}} 上的 Claude 登入資訊。",
           "8e6f0cb1d8": "MiniMax Cookie 未儲存。",
           "8d61637a77": "MiniMax Cookie 已儲存。",
           "b43e761fe5": "MiniMax Cookie 更新失敗。",
@@ -23734,7 +23729,7 @@
         "startServiceRestarted": "此聊天啟動時，Orca 的背景服務重新啟動了。",
         "startServerLog": "更多資訊請查看該電腦上 Orca 資料目錄中的伺服器記錄 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
-        "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 Codex 的「系統預設」資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
+        "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 「Codex CLI 登入」的資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
         "autoPermissionUnavailable": "{{agent}} 在此電腦或帳戶上不提供「替我核准」。請選擇其他權限，然後重新傳送你的訊息。",
         "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
         "conversationHeldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。請關閉其他 Codex 聊天，等待約兩分鐘後再試一次。",
@@ -28995,7 +28990,6 @@
       "adcTitle": "gcloud 憑證",
       "environment": "環境變數",
       "googleLogin": "Google 登入",
-      "expired": "已過期",
       "expiredUnused": "已於 {{date}} 過期 · 未儲存",
       "expiredOn": "已於 {{date}} 過期",
       "signInAgain": "重新登入",
@@ -29089,18 +29083,14 @@
       "nextLaunch": "{{value0}} → {{value1}}。你下次啟動的 Claude 終端機將使用它。正在執行的 Claude 終端機會保留其帳戶。",
       "systemDefault": "系統預設",
       "unnamedAccount": "Claude 帳戶",
-      "systemDefaultNamed": "系統預設：{{value0}}",
       "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登入資訊。",
       "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登入需要重新登入。",
-      "systemDefaultSignInHelp": "請在 {{value0}} 的新終端機中執行 claude auth login，然後重新整理用量。",
       "systemDefaultIsSaved": "系統預設已登入為 {{value0}}，它同時也是一個已儲存的帳戶。較早版本的 Orca 可能已將那個登入資訊複製到那裡。如果它不是你自己的登入資訊，請選擇系統預設並執行 claude /login。",
       "systemDefaultIsSavedDismiss": "關閉",
       "signInRequired": "請重新登入以使用此帳戶",
-      "signInAgain": "重新登入",
       "usageSignInLabel": "重新登入",
       "usageSignInMessage": "此帳戶需要你重新登入。",
       "signIn": "登入",
-      "moreSignInOptions": "更多登入選項",
       "copySignInLink": "改為複製登入連結",
       "signInLinkCopyFailed": "無法複製連結。",
       "switchSessions": {
@@ -29172,14 +29162,15 @@
       "organizationSuffix": "組織 ···{{suffix}}",
       "personalOrganization": "個人",
       "signedInAsOther": "目前登入的是 {{value0}}。請重新登入以使用此帳戶",
-      "signedInAsOtherInfo": "需要注意 · 目前登入的是 {{value0}}",
-      "signedInAsOtherShort": "目前登入的是 {{value0}}"
+      "signedInAsOtherShort": "目前登入的是 {{value0}}",
+      "systemDefaultSignInSteps": "請在 {{value0}} 的新終端機中執行此指令，然後重新整理用量。"
     },
     "codex": {
       "usageSignInLabel": "已登出",
       "usageSignInMessage": "登入即可查看用量。",
       "usageSignInSettingsMessage": "開啟「設定 → 帳戶」進行登入。",
-      "signInAgain": "重新登入"
+      "signInAgain": "重新登入",
+      "signInBeforeSessions": "請先重新登入，再啟動新的 Codex 工作階段。"
     },
     "managedData": {
       "description": "在 Orca 主機上執行此命令。你的選擇適用於該主機上明確發起的新啟動。直接 SSH 轉送與 Windows 主機上的 WSL 啟動使用各自的憑證。",
@@ -29187,7 +29178,6 @@
       "add": "複製設定指令",
       "refresh": "重新整理帳戶",
       "upgrade": "如果帳戶未顯示，請更新或重新啟動 Orca 主機。",
-      "system": "系統預設",
       "remove": "移除",
       "removeTitle": "移除受管理的帳戶？",
       "removeFilesInUse": "另一個程式仍在使用此帳號的檔案。請關閉該程式後再試一次。",
@@ -29241,16 +29231,19 @@
       "handle": "調整 {{account}} 的順序",
       "moveDown": "向下移動",
       "moveUp": "向上移動",
-      "saveFailed": "無法儲存帳戶順序"
+      "saveFailed": "無法儲存帳戶順序",
+      "drag": "拖曳以設定優先順序"
     },
     "automaticSwitch": {
       "saveFailed": "無法儲存自動切換帳戶設定",
       "title": "自動切換帳戶",
-      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。"
+      "codexSystemDefaultNote": "自動切換只會切換至儲存在 Orca 中的帳戶。",
+      "offForOne": "已對 {{value0}} 關閉",
+      "offForTwo": "已對 {{value0}} 和 {{value1}} 關閉",
+      "offForMany": "已對 {{value0}} 個供應商關閉"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",
-      "noOtherCodexAccount": "{{agent}} 用量已用完，且沒有其他已儲存的 {{agent}} 帳戶可切換。自動切換只會切換至儲存在 Orca 中的帳戶，不會切換至「系統預設」。",
+      "noOtherAccount": "{{agent}} 用量已用完。Orca 找不到其他已儲存的 {{agent}} 帳戶可切換。",
       "allCoolingDown": "所有已儲存的 {{agent}} 帳戶用量皆已用完。任一帳戶重設後，此對話會繼續。",
       "allCoolingDownModel": "所有已儲存的 {{agent}} 帳戶都已達到 {{model}} 的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
       "allCoolingDownUnnamedModel": "所有已儲存的 {{agent}} 帳戶都已達到此模型的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
@@ -29262,10 +29255,11 @@
       "staysOnProfile": "此對話會繼續使用 {{from}}。新對話將使用 {{to}}。"
     },
     "pause": {
-      "pause": "自動切換時略過此帳戶",
-      "resume": "允許自動切換至此帳戶",
       "badge": "已暫停",
-      "badgeTooltip": "自動切換時會略過此帳戶"
+      "badgeTooltip": "自動切換時會略過此帳戶",
+      "pauseSwitching": "暫停參與自動切換",
+      "resumeSwitching": "恢復自動切換",
+      "inUse": "使用中，已暫停參與自動切換"
     },
     "rowMenu": {
       "moreActions": "更多操作",
@@ -29315,14 +29309,12 @@
       "codexSessions": "只有新的 Codex 工作階段會使用所選帳戶。",
       "details": "詳細資訊",
       "done": "完成",
-      "include": "納入自動切換",
       "keep": "執行中的工作階段會留在原本的帳戶上。",
       "loadError": "無法載入帳戶",
       "loading": "正在載入帳戶…",
       "more": "更多提供者",
       "multiple": "{{value0}} 個使用中",
       "noWsl": "此主機上無法使用 WSL。",
-      "order": "當 Claude、Codex 或 Antigravity 有兩個或更多已儲存的帳戶時，可拖曳以設定優先順序。仍可手動切換至已暫停的帳戶。",
       "pending": "請先完成或取消目前的登入。",
       "refresh": "重新整理 Claude 與 Codex 用量",
       "restart": "符合條件的工作階段會以新帳戶重新啟動，並中斷進行中的工作。",
@@ -29342,6 +29334,11 @@
     },
     "usage": {
       "otherAccount": "其他帳戶"
+    },
+    "cliLogin": {
+      "add": "加入 Orca",
+      "addHint": "再登入一次，自動切換即可使用此帳戶。",
+      "name": "{{agent}} CLI 登入"
     }
   },
   "fileSearch": {
@@ -30946,6 +30943,7 @@
       "counts": "專案：{{projects}} · 工作區：{{workspaces}} · 終端機：{{terminals}} · 聊天：{{chats}}",
       "whatHappens": "你的檔案會留在原處。終端機會在同一個資料夾中重新啟動；其輸出、殼層歷程記錄和代理程式對話都會保留。",
       "whyHost": "工作將在 Linux 中、緊鄰你的檔案執行，因此終端機、Git 和檔案變更會更快、更可靠。你的專案不會改變。",
+      "staysUsable": "在此期間，你可以繼續從 Windows 使用這些專案。",
       "projects": "{{distro}} 中的專案",
       "folderBadge": "資料夾",
       "notMoving": "不移動",
