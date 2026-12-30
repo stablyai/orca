@@ -3,8 +3,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   nativeChatEscapeStopBehavior,
   type NativeChatEscapeStopBehavior
-} from '../../../../../shared/native-chat/input/composer/native-chat-escape-stop'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/native-chat/input/composer/native-chat-escape-stop'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'

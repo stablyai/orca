@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   NATIVE_CHAT_ESCAPE_CONFIRM_MS,
   nativeChatEscapeStopBehavior
-} from '../../../../../../shared/native-chat/input/composer/native-chat-escape-stop'
+} from '#shared/native-chat/input/composer/native-chat-escape-stop'
 
 /** What Escape does to a running turn, by setting: by default the first press arms Stop and a second one stops. */
 export function useNativeChatEscapeStop(args: {

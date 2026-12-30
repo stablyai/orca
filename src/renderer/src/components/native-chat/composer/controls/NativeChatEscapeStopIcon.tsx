@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { Square } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { NATIVE_CHAT_ESCAPE_CONFIRM_MS } from '../../../../../../shared/native-chat/input/composer/native-chat-escape-stop'
+import { NATIVE_CHAT_ESCAPE_CONFIRM_MS } from '#shared/native-chat/input/composer/native-chat-escape-stop'
 
 const ESCAPE_KEYCAP = 'Esc'
 const RING_TIME: CSSProperties = { animationDuration: `${NATIVE_CHAT_ESCAPE_CONFIRM_MS}ms` }
