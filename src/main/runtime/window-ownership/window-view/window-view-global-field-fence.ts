@@ -113,16 +113,27 @@ function mergeActiveWorktreeIdsOnShutdown(
   return [...merged]
 }
 
-function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
-  next: WorkspaceSessionPatch,
-  field: K,
-  storedMap: Readonly<Record<string, unknown>> | undefined,
-  incomingMap: Readonly<Record<string, unknown>> | undefined,
-  isOwned: (key: string) => boolean,
-  isPatch: boolean,
-  onForeignRejected?: () => void,
+type RuntimeLayoutFieldMerge = {
+  next: WorkspaceSessionPatch
+  field: keyof WorkspaceSessionPatch
+  storedMap: Readonly<Record<string, unknown>> | undefined
+  incomingMap: Readonly<Record<string, unknown>> | undefined
+  isOwned: (key: string) => boolean
+  isPatch: boolean
+  onForeignRejected?: () => void
   canDropStored?: (key: string) => boolean
-): void {
+}
+
+function mergeRuntimeLayoutField({
+  next,
+  field,
+  storedMap,
+  incomingMap,
+  isOwned,
+  isPatch,
+  onForeignRejected,
+  canDropStored
+}: RuntimeLayoutFieldMerge): void {
   if (isPatch) {
     if (incomingMap === undefined) {
       return
@@ -274,28 +285,28 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     if (!has(field)) {
       continue
     }
-    mergeRuntimeLayoutField(
+    mergeRuntimeLayoutField({
       next,
       field,
-      stored[field],
-      incoming[field],
-      ownsWorkspace,
+      storedMap: stored[field],
+      incomingMap: incoming[field],
+      isOwned: ownsWorkspace,
       isPatch,
       onForeignRejected,
-      canDropWorkspace
-    )
+      canDropStored: canDropWorkspace
+    })
   }
   if (has('terminalLayoutsByTabId')) {
-    mergeRuntimeLayoutField(
+    mergeRuntimeLayoutField({
       next,
-      'terminalLayoutsByTabId',
-      stored.terminalLayoutsByTabId,
-      incoming.terminalLayoutsByTabId,
-      ownsTab,
+      field: 'terminalLayoutsByTabId',
+      storedMap: stored.terminalLayoutsByTabId,
+      incomingMap: incoming.terminalLayoutsByTabId,
+      isOwned: ownsTab,
       isPatch,
       onForeignRejected,
-      canDropTab
-    )
+      canDropStored: canDropTab
+    })
   }
 }
 

@@ -5,6 +5,7 @@ import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-ho
 /** A chat app whose plugin runs now. A new process of the plugin has a new `chat`. */
 export type RunningChatApp = {
   chat: PluginWorkerChatHandle
+  name: string
   /** Keys of the login that are secret. */
   secretKeys: (loginKeys: readonly string[]) => string[]
 }
@@ -45,7 +46,7 @@ export function runningChatApp(pluginKey: string, app: string): RunningChatApp |
     return null
   }
   const plain = new Set(entry.fields?.filter(({ secret }) => !secret).map(({ key }) => key))
-  return { chat, secretKeys: (keys) => keys.filter((key) => !plain.has(key)) }
+  return { chat, name: entry.name, secretKeys: (keys) => keys.filter((key) => !plain.has(key)) }
 }
 
 export function logChatApp(pluginKey: string, line: string): void {

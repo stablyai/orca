@@ -195,6 +195,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'shares'
     | 'slackPending'
     | 'teamsCompanies'
+    | 'pluginAccounts'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -343,6 +344,10 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     // On every update, as Slack's: an add that lands after a disconnect lets nobody in later.
     const companyIds = next.teamsCompanies.map((company) => company.companyId)
     next.members = membersStillIn(next.members, 'teams', companyIds)
+  }
+  if (next.pluginAccounts) {
+    const accountIds = next.pluginAccounts.map((account) => account.id)
+    next.members = membersStillIn(next.members, 'plugin', accountIds)
   }
   if (rest.telegramBots) {
     const telegramBotIds = rest.telegramBots.map((entry) => entry.telegramBotId)
