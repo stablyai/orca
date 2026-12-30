@@ -243,7 +243,8 @@ const NO_PAIRED_ASKS: readonly PairedServerAskCard[] = []
 // The panel lists the cards; they are answered in the Home chat.
 const ignoreAnswerError = (): void => {}
 
-/** Every ask the phone reads, and the tab's count: those asks plus `itemCount`. */
+/** Every ask the phone reads, answered ones while their line shows, and the tab's count: those still
+ *  waiting plus `itemCount`. */
 export function usePhoneNeedsYouAsks({
   client,
   chats,
@@ -289,10 +290,11 @@ export function usePhoneNeedsYouAsks({
       pairedAsks
     )
   }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
-  // Answered here: gone from the list and its count until the reads move on or a newer approval opens.
-  const asks = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker)
+  // Answered here: off the count at once, and off the list until the reads move on or a newer approval opens.
+  const asks = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker, true)
+  const waiting = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker)
   const scope = useMemo(() => botOthersWorkScope(others), [others])
-  const own = asks.filter((ask) => !isOthersAsk(ask, scope)).length
+  const own = waiting.filter((ask) => !isOthersAsk(ask, scope)).length
   return { asks, count: botNeedsYouCount(own, itemCount) }
 }
 

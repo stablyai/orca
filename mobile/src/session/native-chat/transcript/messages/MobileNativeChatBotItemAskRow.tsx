@@ -237,12 +237,10 @@ export function MobileNativeChatBotItemAskRow({
                   ready.findIndex((reply) => reply.label === label)
                 )
             }))
-          : [
-              // Not before the read: its ready answers would take Answer's place under a finger.
-              (live.read || readIsLate) &&
-                answer && { label: t('chat.question.answer', 'Answer'), onPress: answer }
-            ]
+          : [answer && { label: t('chat.question.answer', 'Answer'), onPress: answer }]
       }
+      // Ready answers would take Answer's place under a finger.
+      actionsUnread={!live.read && !readIsLate && answer !== null}
       settled={
         live.kind === 'open' ? null : (
           <AnsweredQuestion

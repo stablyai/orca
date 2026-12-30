@@ -168,8 +168,10 @@ export function MobileBotGroupItems({
       visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
     [visible, members]
   )
-  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
-  const needsYouShown = needsYou.length + asks.length
+  // With the answered ones whose line still shows.
+  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey, undefined, true)
+  const waitingItems = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const needsYouShown = waitingItems.length + read.waitingAsks.length
 
   const page = pager.page
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null

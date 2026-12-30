@@ -1,6 +1,6 @@
 // What an item opens over the bot panel: a row's long-press menu hanging from the row (the desktop's
 // hover ✓ and ⋯), then the sheets its steps open: the status picker, Move to for a selection, Waiting with what it waits on, Stale's Cancel all, and
-// Snooze. Cancel, like every other move, happens at once.
+// Snooze.
 import { useState, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import {
@@ -91,7 +91,7 @@ export function MobileBotItemSheets({
   /** Long-press → Select starts multi-select with this row checked. */
   onSelect: ((item: BotItem) => void) | null
   onOpenChat: (item: BotItem) => void
-  /** Resolves true once the host took the change. */
+  /** Resolves true once the host took the change, or at once for a close, which its toast can undo. */
   move: (items: readonly BotItem[], to: BotItemStatus, reason?: string) => Promise<boolean>
   /** Snoozes until a time, or brings back with null; resolves true once the host took it. */
   snooze: (items: readonly BotItem[], until: number | null) => Promise<boolean>
@@ -152,8 +152,9 @@ export function MobileBotItemSheets({
       ? [
           {
             id: 'cancel',
-            label: t('bots.items.menu.cancelShort', 'Cancel'),
+            label: t('bots.items.menu.cancelItem', 'Cancel item'),
             icon: CircleSlash,
+            destructive: true,
             onPress: () => void move([row], 'canceled')
           }
         ]

@@ -119,7 +119,8 @@ export function MobileBotItemsTab({
     () => groupBotItems(shown, staleDays, now, seenEventId),
     [shown, staleDays, now, seenEventId]
   )
-  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  // With the answered ones whose line still shows.
+  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey, undefined, true)
   const asking = asks.length + needsYou.length > 0
   const filtered = filter.needsYou
   const below = filtered ? null : after

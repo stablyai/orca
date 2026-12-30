@@ -304,7 +304,8 @@ export function useMobileBotGroupItems({
     [version, members, shownKey, scope, groupChatIds, needsYouOnly, now]
   )
   // Answered here under the member-prefixed keys the group's rows answer with.
-  const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
+  const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker, true)
+  const waitingAsks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
   const isUnseen = (item: BotItem) => {
     const owner = ownerOf.get(item.uid)
     const seen = owner ? readOf(owner)?.read?.seenEventId : undefined
@@ -393,6 +394,7 @@ export function useMobileBotGroupItems({
     byDispatch,
     workerChatByBot,
     asks,
+    waitingAsks,
     askBots,
     isUnseen,
     allRead,

@@ -8002,7 +8002,7 @@
         "done": "Done",
         "changeStatus": "Change status",
         "openChat": "Open {{chat}}",
-        "cancelShort": "Cancel"
+        "cancelItem": "Cancel item"
       },
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
