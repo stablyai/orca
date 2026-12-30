@@ -8,7 +8,6 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
-import { getRuntimeGitDiff } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { mapBufferRangeToHead } from '../blame/blame-line-mapping'
 import { formatPathLineReference } from '../contextual-copy/line-copy-path'
@@ -17,6 +16,7 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRemoteUrlLineRange } from '../contextual-copy/selection-copy'
+import { readCommittedText } from './committed-file-text'
 import { resolveRemoteFileUrlTarget } from './remote-file-url-target'
 
 type MonacoGutterContextMenuProps = {
@@ -103,16 +103,10 @@ export function MonacoGutterContextMenu({
             const range = getRemoteUrlLineRange(line, selection)
             const lines = getLines()
             // The link shows committed code, where local edits have not moved the lines yet.
-            const head = await getRuntimeGitDiff(
-              resolved.git,
-              { filePath: resolved.relativePath, staged: false, compareAgainstHead: true },
-              { wakeWslDistro: true }
-            ).catch(() => null)
+            const headText = await readCommittedText(resolved.git, resolved.relativePath)
             const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
               relativePath: resolved.relativePath,
-              ...(lines && head?.kind === 'text'
-                ? mapBufferRangeToHead(head.originalContent, lines, range)
-                : range)
+              ...(lines && headText !== null ? mapBufferRangeToHead(headText, lines, range) : range)
             })
             if (url && isCurrent()) {
               window.api.ui.writeClipboardText(url)

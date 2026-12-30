@@ -4,6 +4,8 @@ import { withoutByteOrderMark } from '../../../../../shared/text/byte-order-mark
 /** Pathological diffs give up rather than stall typing; blame then hides until the next edit. */
 const DIFF_TIMEOUT_MS = 50
 const RANGE_DIFF_TIMEOUT_MS = 10
+/** Above this, splitting and comparing the lines alone can take longer than a frame. */
+const MAX_RANGE_DIFF_LINES = 50_000
 
 export const UNCOMMITTED_LINE = -1
 
@@ -150,7 +152,13 @@ export function mapBufferRangeToHead(
   bufferLines: string[],
   range: LineRange
 ): LineRange {
+  if (bufferLines.length > MAX_RANGE_DIFF_LINES) {
+    return range
+  }
   const head = splitBlameLines(headText)
+  if (head.lines.length > MAX_RANGE_DIFF_LINES) {
+    return range
+  }
   const mapping = mapSharedLinesToHead(head, bufferLines)
   const headCount = head.finalEditorGitLine ?? (head.gitLines?.at(-1) ?? head.lines.length - 1) + 1
   if (!mapping || headCount === 0) {
