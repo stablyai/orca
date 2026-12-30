@@ -139,6 +139,7 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { paneHeaderEventSchemas } from './schemas/telemetry-pane-header-event-schemas'
 import * as appRailSchemas from './schemas/telemetry-app-rail-event-schemas'
 import * as sshHostServer from './schemas/telemetry-ssh-host-server-event-schemas'
 import { remoteOutcomesEventSchemas } from './schemas/telemetry-remote-outcomes-event-schemas'
@@ -216,6 +217,7 @@ export const eventSchemas = {
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  ...paneHeaderEventSchemas,
   bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
