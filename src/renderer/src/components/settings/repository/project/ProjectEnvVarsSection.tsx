@@ -118,8 +118,11 @@ export function ProjectEnvVarsSection({
       setFieldError(t('settings.project.env.invalidNameShort', 'Use A–Z, 0–9, and _'))
       return
     }
-    if (Object.hasOwn(envVars, key)) {
-      setFieldError(t('settings.project.env.duplicateName', '{{key}} already exists', { key }))
+    const existing = Object.keys(envVars).find((name) => name.toUpperCase() === key)
+    if (existing !== undefined) {
+      setFieldError(
+        t('settings.project.env.duplicateName', '{{key}} already exists', { key: existing })
+      )
       return
     }
     setFieldError(null)

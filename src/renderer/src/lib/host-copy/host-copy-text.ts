@@ -63,6 +63,8 @@ export function hostCopyCodedText(
   t: Translate = translate
 ): string {
   switch (code) {
+    case 'gitLabJobTraceHeadOmitted':
+      return t('hostCopy.gitLabJobTraceHeadOmitted', HOST_COPY.gitLabJobTraceHeadOmitted)
     case 'gitAmInProgress':
       return t('hostCopy.gitAmInProgress', HOST_COPY.gitAmInProgress)
     case 'noMergeInProgress':

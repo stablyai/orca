@@ -247,3 +247,18 @@ describe('Codex tools run from a script', () => {
     expect(JSON.stringify(rows)).not.toContain('held back')
   })
 })
+
+it('keeps a failed Codex turn as a notice without adding a reply or importing it twice', () => {
+  const complete = (error: unknown) =>
+    JSON.stringify({
+      type: 'event_msg',
+      payload: { type: 'task_complete', turn_id: 'turn', error }
+    })
+  const line = complete({ codex_error_info: 'usage_limit_exceeded', message: 'Limit reached.' })
+  expect(decodeCodexTranscriptLine(line, 'id')).toMatchObject({
+    role: 'system',
+    blocks: [{ type: 'text', text: 'Limit reached.', tone: 'error' }]
+  })
+  expect(decodeCodexTranscriptLine(line, 'id', { historyImport: true })).toBeNull()
+  expect(decodeCodexTranscriptLine(complete(null), 'id')).toBeNull()
+})
