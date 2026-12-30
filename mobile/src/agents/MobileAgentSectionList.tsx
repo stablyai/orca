@@ -29,7 +29,12 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors, useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { prStateWord } from '../source-control/review/pull-request/checks/pr-checks-presentation'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
-import { isThreadPlaceSection, NO_PULL_REQUEST, type AgentListGroupBy } from './agent-list-model'
+import {
+  isThreadPlaceSection,
+  NO_PULL_REQUEST,
+  type AgentListGroupBy,
+  type AgentListSectionKind
+} from './agent-list-model'
 import {
   AGENT_LIST_PAGE,
   GROUPS_PER_PAGE,
@@ -46,6 +51,9 @@ import {
 import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 
 const sameNow = (now: number) => now
+/** Whether the section's heading says which computer its rows are on. */
+const namesComputer = (kind: AgentListSectionKind, several: boolean) =>
+  kind === 'desktop' || (several && (kind === 'workspace' || kind === 'project'))
 const foldKeyOf = (section: AgentListWindowSection) => section.key
 const isClosed = (section: AgentListWindowSection) => !section.open
 const withData = (
@@ -135,13 +143,16 @@ export function MobileAgentSectionList(props: {
               handlers={handlers}
               visibilityKey={item.key}
               simple
-              under={section.section.kind}
+              headed={{
+                project: section.section.kind === 'project',
+                computer: namesComputer(section.section.kind, props.nameDesktop)
+              }}
             />
           </View>
         </FoldRow>
       )
     },
-    [actions, handlers, hostById, styles, phaseOf, reduced]
+    [actions, handlers, hostById, props.nameDesktop, styles, phaseOf, reduced]
   )
 
   const groupsShown = Math.min(GROUPS_PER_PAGE, listWindow.groupsRemaining)
@@ -382,7 +393,7 @@ function AgentSectionHeading(props: {
       : seenAgo
         ? t('agents.sections.seenAgo', 'Seen {{ago}} ago', { ago: seenAgo })
         : t('agents.sections.seenJustNow', 'Seen just now')
-    : props.nameDesktop && (section.kind === 'workspace' || section.kind === 'project')
+    : section.kind !== 'desktop' && namesComputer(section.kind, props.nameDesktop)
       ? desktop
       : undefined
   return (

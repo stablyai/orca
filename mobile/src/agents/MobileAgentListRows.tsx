@@ -134,8 +134,8 @@ type AgentListRowProps = {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
-  /** On Threads, the section it is in: a heading that names its project or computer says that for it. */
-  under?: AgentListSection['kind']
+  /** On Threads, what the heading above already names. */
+  headed?: Readonly<{ project: boolean; computer: boolean }>
 }
 
 // Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
@@ -179,12 +179,13 @@ function AgentListRowContent(props: AgentListRowProps) {
   const origins =
     slot && row.depth === 0 && !row.entry.bot
       ? [
-          props.under === 'project' ? null : repo || row.entry.workspaceName,
+          props.headed?.project ? null : repo || row.entry.workspaceName,
           executionHost?.label,
-          props.under !== 'desktop' && (props.nameDesktop || !executionHost) ? desktop : null
+          !props.headed?.computer && (props.nameDesktop || !executionHost) ? desktop : null
         ].filter(Boolean)
       : undefined
-  const origin = origins?.join(' · ')
+  // With both named above, its workspace says where it is.
+  const origin = origins && (origins.join(' · ') || row.entry.workspaceName)
   const spokenTitle = (origins && markdownPreviewLine(title)) || title
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
