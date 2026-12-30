@@ -11,6 +11,8 @@ export class CheckpointNeeds {
   readonly continuity = new Set<string>()
   /** Running shells that began on their old rows; until a first take the files hold nothing newer. */
   readonly seeded = new Set<string>()
+  /** The files still carry the take numbers of an earlier shell on the same tab. */
+  readonly otherShellFiles = new Set<string>()
   /** Rows on disk, wrapped ones counted once in the log; unknown until this app's first full save. */
   readonly savedRows = new Map<string, number>()
   readonly lastFullAt = new Map<string, number>()
@@ -55,6 +57,7 @@ export class CheckpointNeeds {
     this.dirty.delete(sessionId)
     this.dropOwed(sessionId)
     this.seeded.delete(sessionId)
+    this.otherShellFiles.delete(sessionId)
     this.savedRows.delete(sessionId)
     this.lastFullAt.delete(sessionId)
     this.dropHeldScreens(sessionId)
@@ -72,6 +75,7 @@ export class CheckpointNeeds {
     this.live.clear()
     this.continuity.clear()
     this.seeded.clear()
+    this.otherShellFiles.clear()
     this.savedRows.clear()
     this.sleptScreens.clear()
     this.refusedScreens.clear()

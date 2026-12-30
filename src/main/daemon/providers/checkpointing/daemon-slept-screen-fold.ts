@@ -21,6 +21,7 @@ import {
   replayPendingRecords
 } from './daemon-durable-history-snapshot'
 import { restoreSegments } from './daemon-history-row-join'
+import { lastSavedTake } from './daemon-take-output'
 
 /** The text a save builds on when the files lack some of it: the daemon keeps only the newest rows,
  *  and joining them to older ones must lose neither. `seq` is the last output take already in it. */
@@ -34,6 +35,8 @@ export type SleptScreen = {
   seq: number
   /** Differs from `seq` when output after it could not be read. */
   lastReadSeq?: number
+  /** Output between the segments and the records is missing. */
+  missesOutput?: boolean
 }
 
 export type RefusedScreen = {
@@ -58,25 +61,30 @@ export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
 export function sleptScreenOfFiles(
   files: ColdRestoreInfo | null,
   kept: KeptOutput | null,
-  take: { seq: number; snapshot: TerminalSnapshot }
+  take: RefusedScreen
 ): SleptScreen | undefined {
   if (!files && !kept) {
     return undefined
   }
-  const savedSeq = files?.pendingOutputSeq ?? 0
-  const isFirstTake = (kept?.seq ?? take.seq) === 1
+  const firstSeq = kept?.seq ?? take.seq
+  const savedTake = lastSavedTake(files, firstSeq - 1)
+  const lastClearSeq = take.lastClearSeq ?? 0
+  const isClearedSince = kept !== null && lastClearSeq > savedTake && lastClearSeq < kept.seq
+  const shown = isClearedSince ? null : files
+  const missesOutput = kept !== null && files !== null && savedTake !== kept.seq - 1
   return {
-    segments: !files
+    segments: !shown
       ? []
-      : isFirstTake
-        ? getRecoveredHistorySeedSegments(files, take.snapshot.historySeedShellPosition)
-        : restoreSegments(files),
+      : firstSeq === 1
+        ? getRecoveredHistorySeedSegments(shown, take.snapshot.historySeedShellPosition)
+        : restoreSegments(shown),
     records: kept?.records,
-    cols: files?.cols ?? take.snapshot.cols,
-    rows: files?.rows ?? take.snapshot.rows,
+    cols: shown?.cols ?? take.snapshot.cols,
+    rows: shown?.rows ?? take.snapshot.rows,
     cwd: files?.cwd ?? null,
-    seq: kept?.seq ?? savedSeq,
-    lastReadSeq: kept?.seq ?? files?.lastReadSeq
+    seq: kept?.seq ?? files?.pendingOutputSeq ?? 0,
+    lastReadSeq: missesOutput ? savedTake : (kept?.seq ?? savedTake),
+    missesOutput
   }
 }
 
@@ -164,15 +172,19 @@ export async function foldOnSleptScreen(
         return null
       }
     }
-    if (slept.records && !(await replayPendingRecords(replay, slept.records))) {
+    const drained = take.overflowed ? undefined : take.drainedRecords
+    const follows = drained !== undefined && take.seq === slept.seq + 1
+    // The live screen holds what is missing before the kept output, so that joins with it.
+    const keptBeforeLive = follows && slept.missesOutput ? (slept.records ?? []) : null
+    if (slept.records && !keptBeforeLive && !(await replayPendingRecords(replay, slept.records))) {
       return null
     }
-    if (!take.overflowed && take.drainedRecords && take.seq === slept.seq + 1) {
+    if (follows && !keptBeforeLive) {
       const folded = await rebaseLiveOnReplay(
         emulator,
         replay,
         live,
-        take.drainedRecords,
+        drained,
         slept.cwd ?? undefined
       )
       // It hands back the live snapshot itself when it fails.
@@ -181,7 +193,7 @@ export async function foldOnSleptScreen(
     return await joinDrainedOnReplay(emulator, replay, {
       sessionId,
       liveSnapshot: live,
-      pendingRecords: take.overflowed ? [] : (take.drainedRecords ?? []),
+      pendingRecords: [...(keptBeforeLive ?? []), ...(drained ?? [])],
       clearsOlderRows: (take.lastClearSeq ?? 0) > (slept.lastReadSeq ?? slept.seq),
       resizeModel,
       baseCwd: slept.cwd

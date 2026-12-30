@@ -147,6 +147,7 @@ export class DaemonPtyCheckpointPersistence {
       return 'deferred'
     }
     this.parts.deepSaves.noteAppended(sessionId, take.records)
+    this.parts.needs.otherShellFiles.delete(sessionId)
     if (!this.parts.sessions.wslDistros.has(sessionId)) {
       const probedCwd = await readDaemonLiveSleepCwd(this.parts.client, sessionId)
       if (probedCwd) {
@@ -281,6 +282,7 @@ export class DaemonPtyCheckpointPersistence {
       const held = wasUnsaved
         ? await this.held.screenFor(sessionId, read, {
             seq: take.seq,
+            lastClearSeq: take.lastClearSeq,
             snapshot: take.snapshot
           })
         : this.parts.needs.sleptScreens.get(sessionId)
@@ -390,6 +392,7 @@ export class DaemonPtyCheckpointPersistence {
       this.parts.needs.lastFullAt.set(sessionId, Date.now())
       this.parts.needs.savedRows.set(sessionId, snapshot.scrollbackLines + snapshot.rows)
       this.parts.needs.dropHeldScreens(sessionId)
+      this.parts.needs.otherShellFiles.delete(sessionId)
       this.parts.needs.unreadableFiles.delete(sessionId)
       this.parts.needs.live.delete(sessionId)
       this.parts.needs.continuity.delete(sessionId)
@@ -449,6 +452,7 @@ export class DaemonPtyCheckpointPersistence {
         requiredPreviousPendingOutputSeq: opts.requiredPreviousPendingOutputSeq,
         joinsOverGap: opts.joinsOverGap,
         lastClearSeq: opts.lastClearSeq,
+        isOtherShell: this.parts.needs.otherShellFiles.has(sessionId),
         wslDistro: this.parts.sessions.wslDistros.get(sessionId),
         resizeModel: this.parts.historyManager?.hostingResizeModel()
       }

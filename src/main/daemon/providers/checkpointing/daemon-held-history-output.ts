@@ -104,7 +104,7 @@ export class DaemonHeldHistoryOutput {
       return null
     }
     const kept = this.parts.historyManager?.keptOutput(sessionId)
-    return await this.parts.historyReader.detectColdRestore(sessionId, {
+    const files = await this.parts.historyReader.detectColdRestore(sessionId, {
       ignoreCleanEnd: true,
       throwIfLocked,
       withoutBatchSeq: kept?.followsLog
@@ -112,12 +112,15 @@ export class DaemonHeldHistoryOutput {
         : this.parts.needs.refusedScreens.get(sessionId)?.withoutBatchSeq,
       wslDistro: this.parts.sessions.wslDistros.get(sessionId)
     })
+    return files && this.parts.needs.otherShellFiles.has(sessionId)
+      ? { ...files, pendingOutputSeq: 0, lastReadSeq: 0 }
+      : files
   }
 
   async screenFor(
     sessionId: string,
     read: HistoryFilesRead,
-    take: { seq: number; snapshot: TerminalSnapshot }
+    take: RefusedScreen
   ): Promise<SleptScreen | undefined> {
     const files = read.startsOver ? null : read.files
     const { sleptScreens, refusedScreens } = this.parts.needs

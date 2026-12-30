@@ -166,6 +166,9 @@ export class DaemonPtySpawnResult {
         historyManager?.recordRestoredStart(sessionId, effectiveCwd)
       }
     }
+    if (result.isNew) {
+      needs.otherShellFiles.add(sessionId)
+    }
     if (cachedRestore?.kind === 'cold') {
       recordRestoredStart()
       return finalizeSpawnResult({
@@ -286,6 +289,7 @@ export class DaemonPtySpawnResult {
           ? { quarantineUnreadableRecovery: true }
           : {})
       })
+      needs.otherShellFiles.delete(sessionId)
       if (!seededFromMemory) {
         needs.savedRows.set(sessionId, 0)
       } else {

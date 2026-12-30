@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
+import { TerminalHistoryLockedError } from '../../history/restoration/history-reader'
 import { readHistoryDepthFrom } from '../../history/restoration/terminal-history-depth'
 import { readWslMoveSleptScrollbackFromHistory } from '../../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
 
@@ -142,6 +143,62 @@ it.each([
   const saved = await harness.adapter['parts'].historyReader!.detectColdRestore(sessionId)
   expect(rowsIn(saved?.snapshotAnsi)).toEqual(upTo(4400).slice(clear ? 4100 : 0))
 })
+
+it('does not bring back rows cleared in a woken terminal before its first save', async () => {
+  const { adapter } = harness
+  const sessionId = 'woken'
+  await adapter.spawn({ ...size, sessionId })
+  for (let row = 0; row < 8000; row += 1000) {
+    await print(sessionId, row, row + 1000)
+    await adapter['parts'].checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  }
+  await adapter.shutdown(sessionId, { keepHistory: true })
+  await adapter.spawn({ ...size, sessionId })
+  harness.subprocess.emitData('\x1b[2J\x1b[3J\x1b[H')
+  for (let row = 8000; row < 44_000; row += 6000) {
+    await print(sessionId, row, row + 6000, 'x'.repeat(60))
+  }
+  await adapter.disconnectOnly()
+
+  const rows = rowsIn(
+    (await adapter['parts'].historyReader!.detectColdRestore(sessionId))?.snapshotAnsi
+  )
+  expect(rows[0]).toBeGreaterThanOrEqual(8000)
+  expect(rows.at(-1)).toBe(43_999)
+})
+
+it.each(['', '\x1b[2J\x1b[3J\x1b[H'])(
+  'fills the gap of a lost reply when the files are locked right after it, after %j',
+  async (clear) => {
+    const sessionId = 'gap-locked'
+    await harness.adapter.spawn({ ...size, sessionId })
+    await print(sessionId, 0, 4100)
+    await harness.adapter.spawn({ ...size, sessionId })
+    const { checkpoints, client, historyReader, needs } = harness.adapter['parts']
+    const save = async (): Promise<string> => {
+      needs.lastFullAt.clear()
+      return await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+    }
+    harness.subprocess.emitData(clear)
+    await print(sessionId, 4100, 4200)
+    const request = client.request.bind(client)
+    vi.spyOn(client, 'request').mockImplementationOnce(async (...args) => {
+      await request(...args)
+      throw new Error('lost reply')
+    })
+    await expect(save()).rejects.toThrow('lost')
+    await print(sessionId, 4200, 4300)
+    vi.spyOn(historyReader!, 'detectColdRestore').mockRejectedValueOnce(
+      new TerminalHistoryLockedError()
+    )
+    expect(await save()).toBe('deferred')
+    await print(sessionId, 4300, 4400)
+    expect(await save()).toBe('done')
+
+    const saved = await historyReader!.detectColdRestore(sessionId)
+    expect(rowsIn(saved?.snapshotAnsi)).toEqual(upTo(4400).slice(clear ? 4100 : 0))
+  }
+)
 
 it('keeps a joined burst within the chosen depth', async () => {
   readHistoryDepthFrom(() => 25_000)

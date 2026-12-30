@@ -11,6 +11,7 @@ import { isValidTerminalHistorySize } from '../../history/restoration/terminal-h
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
 import { asStartedInAlternate, readDrainedOutputScreen } from './daemon-drained-output-screen'
+import { lastSavedTake } from './daemon-take-output'
 import {
   joinLiveOnReplay,
   readLiveRows,
@@ -38,6 +39,8 @@ export async function foldDurableHistorySnapshot(opts: {
   /** Output between the files and live is missing: keep both, instead of live alone. */
   joinsOverGap?: boolean
   lastClearSeq?: number
+  /** The files still carry the take numbers of an earlier shell. */
+  isOtherShell?: boolean
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, pendingRecords } = opts
   const requiredSeq = opts.requiredPreviousPendingOutputSeq
@@ -46,7 +49,10 @@ export async function foldDurableHistorySnapshot(opts: {
   const continueLogReplay =
     pendingRecords.length > 0 && !opts.isFirstTake
       ? async (replayed: IncrementalLogReplay): Promise<boolean> => {
-          if (requiredSeq !== undefined && replayed.lastBatchSeq !== requiredSeq) {
+          if (
+            requiredSeq !== undefined &&
+            (opts.isOtherShell || replayed.lastBatchSeq !== requiredSeq)
+          ) {
             if (opts.joinsOverGap) {
               return false
             }
@@ -84,7 +90,10 @@ export async function foldDurableHistorySnapshot(opts: {
   if (folded.snapshot) {
     return folded.snapshot
   }
-  const hasGap = requiredSeq !== undefined && restoreInfo?.pendingOutputSeq !== requiredSeq
+  const hasGap =
+    requiredSeq !== undefined &&
+    (opts.isOtherShell === true || restoreInfo?.pendingOutputSeq !== requiredSeq)
+  const savedTake = opts.isOtherShell ? 0 : lastSavedTake(restoreInfo, requiredSeq ?? Infinity)
   if ((!restoreInfo && !opts.isFirstTake) || (hasGap && !opts.joinsOverGap)) {
     console.warn('[history] durable continuity unproven; using live snapshot:', opts.sessionId)
     return liveSnapshot
@@ -97,8 +106,7 @@ export async function foldDurableHistorySnapshot(opts: {
     isFirstTake: opts.isFirstTake,
     resizeModel: opts.resizeModel,
     hasGap,
-    clearsOlderRows:
-      (opts.lastClearSeq ?? 0) > (restoreInfo?.lastReadSeq ?? restoreInfo?.pendingOutputSeq ?? 0)
+    clearsOlderRows: (opts.lastClearSeq ?? 0) > savedTake
   })
 }
 

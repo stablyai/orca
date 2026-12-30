@@ -4,6 +4,7 @@ import type {
   TakePendingOutputRequest,
   TakePendingOutputResult
 } from '../../protocol/daemon-rpc-contract'
+import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 
@@ -12,6 +13,15 @@ export function recordsOrPlaceholder(
   drained: PendingOutputRecord[] | undefined
 ): PendingOutputRecord[] {
   return drained?.length ? drained : [{ kind: 'output', data: '' }]
+}
+
+/** The last take of this shell that the files include. A higher number is an earlier shell's. */
+export function lastSavedTake(
+  files: Pick<ColdRestoreInfo, 'lastReadSeq' | 'pendingOutputSeq'> | null,
+  previousSeq: number
+): number {
+  const saved = files?.lastReadSeq ?? files?.pendingOutputSeq ?? 0
+  return saved > previousSeq ? 0 : saved
 }
 
 export async function takeOutput(
