@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HostRowIcon } from '@/components/host-picker/host-row-icon'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,9 +26,11 @@ import { useChatMoveComputers, type MoveComputer } from './use-chat-move-compute
 
 export default function NativeChatMoveDialog({
   chat,
+  opener,
   onClose
 }: {
   chat: MovableChat
+  opener: React.RefObject<HTMLElement | null>
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -56,15 +58,14 @@ export default function NativeChatMoveDialog({
   const chosen =
     ready.find((row) => row.hostId === picked) ??
     (picked === '' && settled && ready.length === 1 ? ready[0] : undefined)
-  const [order, setOrder] = useState<readonly string[]>()
-  if (settled && !order) {
+  const [ranks, setRanks] = useState<ReadonlyMap<string, number>>()
+  if (settled && !ranks) {
     // Ready first, then any still asked, so a late yes is not below a no. It stays put after that.
-    const rank = (row: MoveComputer): number =>
-      ready.includes(row) ? 0 : row.reason === null ? 1 : 2
-    setOrder(rows.toSorted((a, b) => rank(a) - rank(b)).map((row) => row.hostId))
+    const rank = ({ reason }: MoveComputer) => (reason === null ? 1 : reason || blocked ? 2 : 0)
+    setRanks(new Map(rows.map((row) => [row.hostId, rank(row)])))
   }
-  const listed = order
-    ? rows.toSorted((a, b) => order.indexOf(a.hostId) - order.indexOf(b.hostId))
+  const listed = ranks
+    ? rows.toSorted((a, b) => (ranks.get(a.hostId) ?? 2) - (ranks.get(b.hostId) ?? 2))
     : null
 
   const move = async (to: MoveComputer): Promise<void> => {
@@ -90,6 +91,10 @@ export default function NativeChatMoveDialog({
           if (event.currentTarget instanceof HTMLElement) {
             event.currentTarget.focus()
           }
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          opener.current?.focus()
         }}
       >
         <div className="p-6 pb-4">
@@ -185,6 +190,13 @@ function ComputerRow({
 }): React.JSX.Element {
   const off = blocked || reason !== undefined
   const id = `move-to-${hostId}`
+  const radio = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    // The browser takes focus off a choice that can no longer be made; it stays in the window.
+    if (off && radio.current && document.activeElement === radio.current) {
+      radio.current.closest<HTMLElement>('[role=dialog]')?.focus()
+    }
+  }, [off])
   return (
     <div
       className={cn(
@@ -193,6 +205,7 @@ function ComputerRow({
       )}
     >
       <RadioGroupItem
+        ref={radio}
         id={id}
         value={hostId}
         disabled={off}
