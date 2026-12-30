@@ -40,12 +40,15 @@ export function classifyCodesignDisplayOutput(
   return code !== 0 && UNLINKED_EXECUTABLE_PATTERN.test(output) ? 'unresolvable' : 'probe-failed'
 }
 
-async function probe(pid: number): Promise<MacProcessCodeIdentity> {
+async function probe(
+  pid: number,
+  timeoutMs = CODESIGN_TIMEOUT_MS
+): Promise<MacProcessCodeIdentity> {
   try {
     const result = await runProcess({
       program: '/usr/bin/codesign',
       args: ['--display', '--verbose=1', `+${pid}`],
-      timeoutMs: CODESIGN_TIMEOUT_MS,
+      timeoutMs,
       stdio: ['ignore', 'pipe', 'pipe']
     })
     // A killed codesign can still have printed a path; that half-written display proves nothing.
@@ -69,10 +72,15 @@ let inFlight: { pid: number; pending: Promise<MacProcessCodeIdentity> } | null =
 
 /** Read fresh on every ask: a parked bundle can be deleted mid-run, flipping `parked` to `unresolvable`. */
 export function inspectMacProcessCodeIdentity(
-  pid: number | null | undefined
+  pid: number | null | undefined,
+  /** For work nobody waits on; such a probe isn't shared. */
+  patientTimeoutMs?: number
 ): Promise<MacProcessCodeIdentity> {
   if (process.platform !== 'darwin' || !pid || !Number.isSafeInteger(pid) || pid <= 0) {
     return Promise.resolve({ identity: 'probe-failed', executablePath: null })
+  }
+  if (patientTimeoutMs !== undefined) {
+    return probe(pid, patientTimeoutMs)
   }
   if (inFlight?.pid !== pid) {
     const entry = { pid, pending: probe(pid) }
