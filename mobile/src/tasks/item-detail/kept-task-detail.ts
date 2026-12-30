@@ -39,7 +39,9 @@ export function withKeptDetail(
   }
   if (read.provider === 'github' && read.bodyUnavailable && kept.provider === 'github') {
     const { body, bodyUnavailable, imageUrls } = kept
-    return { ...read, comments, body, bodyUnavailable, imageUrls }
+    // Kept comments still say they could not be read again, with Retry.
+    const commentsLoaded = isUnread ? false : read.commentsLoaded
+    return { ...read, comments, commentsLoaded, body, bodyUnavailable, imageUrls }
   }
   return { ...read, comments }
 }
