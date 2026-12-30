@@ -40,6 +40,8 @@ import {
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
+import { QuestionEntryRow } from './ActivityInboxQuestionRow'
+import type { AgentQuestion } from '#shared/orca-profiles/persisted-ui-state-types'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -82,6 +84,21 @@ export type ActivityInboxEntry =
       request: HostAccessRequest
       bot: Bot | null
       /** Kept only because you opened it: answered, or its pane closed. Opening it again does nothing. */
+      gone?: true
+      openedOnly?: true
+    }
+  | {
+      kind: 'question'
+      key: string
+      at: number
+      question: AgentQuestion
+      /** Project and workspace the asking pane belongs to. */
+      where: string
+      /** The asking agent's pane while it has one; the card goes there. */
+      thread: AgentPaneThread | null
+      /** Always false: a question stays news until cleared. */
+      read: boolean
+      todo?: true
       gone?: true
       openedOnly?: true
     }
@@ -134,6 +151,13 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
       return b.kind === 'item' && a.bot === b.bot && a.item === b.item && a.todo === b.todo
     case 'access':
       return b.kind === 'access' && a.request === b.request && a.bot === b.bot
+    case 'question':
+      return (
+        b.kind === 'question' &&
+        a.question === b.question &&
+        a.thread === b.thread &&
+        a.where === b.where
+      )
   }
 }
 
@@ -189,6 +213,18 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
     case 'access':
       return (
         <AccessEntryRow entry={entry} isFirst={isFirst} selected={selected} onOpened={onOpened} />
+      )
+    case 'question':
+      return (
+        <QuestionEntryRow
+          entry={entry}
+          isFirst={isFirst}
+          selected={selected}
+          popoverOpen={popoverOpen}
+          onPopoverOpenChange={onPopoverOpenChange}
+          onOpened={onOpened}
+          onOpenThread={onOpenThread}
+        />
       )
   }
 }, sameEntryRowProps)

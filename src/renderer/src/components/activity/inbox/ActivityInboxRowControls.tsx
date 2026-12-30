@@ -56,16 +56,18 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
     },
     actions: (
       <>
-        <RowAction
-          label={
-            unread
-              ? t('activityInbox.markRead', 'Mark as read')
-              : t('activityInbox.markUnread', 'Mark as unread')
-          }
-          onClick={() => handlers.toggleRead(entry)}
-        >
-          {unread ? <Check className="size-3.5" /> : <MarkUnreadIcon className="size-3.5" />}
-        </RowAction>
+        {entry.kind === 'question' ? null : (
+          <RowAction
+            label={
+              unread
+                ? t('activityInbox.markRead', 'Mark as read')
+                : t('activityInbox.markUnread', 'Mark as unread')
+            }
+            onClick={() => handlers.toggleRead(entry)}
+          >
+            {unread ? <Check className="size-3.5" /> : <MarkUnreadIcon className="size-3.5" />}
+          </RowAction>
+        )}
         {isActivityInboxEntryClearable(entry) ? (
           <RowAction
             label={t('activityInbox.clear', 'Clear')}

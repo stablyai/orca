@@ -102,7 +102,7 @@ export function useActivityInboxActions(inputs: Inputs) {
     (entry: ActivityInboxEntry) => {
       const { setOpened, setPopoverItem, threadActions, unreadsOnly, openedItemLeft } = ref.current
       setOpened(entry)
-      if (entry.kind !== 'item') {
+      if (entry.kind !== 'item' && entry.kind !== 'question') {
         setPopoverItem(null)
       }
       if (entry.kind === 'agent') {

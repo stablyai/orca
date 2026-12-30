@@ -50,6 +50,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'activityClearedAtByPaneKey',
   'threadNotificationSnoozes',
   'threadRecords',
+  // Questions stay on the host whose agent asked; old hosts reject the unknown key.
+  'agentQuestions',
   'manuallyUnreadTurnsByPaneKey',
   // Teammates' own marks stay on the host; the owner's devices have no use for them.
   'teammateActivityMarks',

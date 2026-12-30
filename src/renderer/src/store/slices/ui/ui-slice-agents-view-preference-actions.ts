@@ -80,6 +80,7 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
     setActivityInboxStatusFilter: (v) => {
       set({ activityInboxStatusFilter: v })
       window.api.ui.set({ activityInboxStatusFilter: v }).catch(console.error)
-    }
+    },
+    agentQuestions: []
   }
 }

@@ -13,6 +13,7 @@ import React, {
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -90,6 +91,7 @@ export default function ActivityInbox({
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   const itemMarks = useAppStoreKey('botItemActivityMarks')
+  const questions = useAppStoreKey('agentQuestions')
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<OpenItem | null>(null)
   const openedKey = opened?.key ?? null
@@ -153,9 +155,22 @@ export default function ActivityInbox({
               bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
           })
         }
+        for (const question of questions) {
+          all.push({
+            kind: 'question',
+            key: `question:${question.id}`,
+            at: question.at,
+            question,
+            where: questionWhere(question.worktreeId),
+            thread: allThreads.find((thread) => thread.paneKey === question.paneKey) ?? null,
+            read: false
+          })
+        }
         return all
       }),
     [
+      questions,
+      allThreads,
       agentEntries,
       itemsByBot,
       countedBotsByKey,
@@ -439,4 +454,13 @@ export default function ActivityInbox({
       </div>
     </div>
   )
+}
+
+// Read when the list rebuilds; a rename shows on the next rebuild.
+function questionWhere(worktreeId: string | null): string {
+  if (!worktreeId) {
+    return ''
+  }
+  const labels = getNotificationWorkspaceLabels(useAppStore.getState(), worktreeId)
+  return [labels.repoLabel, labels.worktreeLabel].filter(Boolean).join(' · ')
 }

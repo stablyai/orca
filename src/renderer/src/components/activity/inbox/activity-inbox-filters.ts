@@ -2,6 +2,7 @@
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/items/bot-items'
+import { botItemAskText } from '#shared/bots/items/bot-item-ask'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
@@ -56,7 +57,7 @@ export function matchesActivityInboxStatusFilter(
   if (filter === 'all') {
     return true
   }
-  if (entry.kind === 'access' || entry.kind === 'item') {
+  if (entry.kind === 'access' || entry.kind === 'item' || entry.kind === 'question') {
     return filter === 'attention'
   }
   const status = activityThreadStatusId(entry.thread)
@@ -130,6 +131,8 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
         request.source
       ])
     }
+    case 'question':
+      return includesQuery(searchQuery, [botItemAskText(entry.question.ask)])
   }
 }
 
