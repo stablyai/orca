@@ -166,7 +166,9 @@ export async function rescrollOpenedSettingsTarget(
   // Why wait: a busy first render starts the opening later than any fixed delay expects.
   const opening = document.getAnimations().filter(({ effect }) => {
     const element = effect instanceof KeyframeEffect ? effect.target : null
-    return element !== target && element?.contains(target)
+    // An endless animation never finishes.
+    const ends = effect?.getComputedTiming().endTime !== Infinity
+    return ends && element !== target && element?.contains(target)
   })
   await Promise.allSettled(opening.map((animation) => animation.finished))
   if (signal.aborted || !target || !container) {
