@@ -2412,7 +2412,8 @@
       "modelExtracting": "{{size}} · 展開中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推奨"
+      "recommended": "推奨",
+      "needsKey": "OpenAI キーが必要です。コンピュータの Orca で追加してください。"
     },
     "workspaceDetailPlaceholder": {
       "description": "サイドバーからワークスペースを選択すると、そのターミナルがここに開きます。",
@@ -5502,16 +5503,13 @@
       "pseudoLanguage": "疑似言語 (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "音声設定を管理するには、デスクトップに接続してください。",
       "deleteFailed": "削除に失敗しました",
       "autoMode": "自動",
       "downloadFailed": "ダウンロードに失敗しました",
       "holdMode": "ホールド",
       "loadFailed": "音声設定の読み込みに失敗しました。",
-      "loadFailedMessage": "音声設定の読み込みに失敗しました。",
       "noneSelected": "未選択",
       "selectModelFailed": "モデルを選択できませんでした",
-      "loading": "音声設定を読み込み中…",
       "toggleModeHint": "タップで開始、もう一度タップで停止",
       "holdModeHint": "押している間に話す",
       "autoModeHint": "タップで開始と停止、コンピュータではショートカットを長押し",
@@ -5538,7 +5536,9 @@
       "download": "この端末にダウンロード",
       "downloadSize": "約 {{size}} MB",
       "phoneChecking": "確認中…",
-      "footer": "「自動」では、可能な場合にこの端末を使用します。"
+      "footer": "「自動」では、可能な場合にこの端末を使用します。",
+      "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
+      "downloadFailed": "言語をダウンロードできませんでした。接続を確認して、もう一度お試しください。"
     },
     "bots": {
       "memoryAlreadySaved": "その内容はすでにメモリーにあります。",
@@ -6333,7 +6333,6 @@
       "linearCreatedDescription": "自分が作成した Issue",
       "mergedState": "マージ済み",
       "myIssues": "自分の Issue",
-      "noGrouping": "グループ化なし",
       "openState": "オープン",
       "priority": "優先度",
       "repository": "リポジトリ",
@@ -6517,7 +6516,6 @@
       "workspace": "ワークスペース"
     },
     "reviewerLinear": {
-      "issues": "Issue",
       "unassigned": "未割り当て"
     },
     "screenChrome": {
@@ -6701,23 +6699,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "緊急",
-      "closePullRequestTitle": "PR を閉じる",
-      "closePrConfirm": "PR #{{number}} を閉じますか？",
-      "closePrLabel": "PR を閉じる",
-      "reopenPullRequestTitle": "PR を再オープン",
-      "reopenPrConfirm": "PR #{{number}} を再オープンしますか？",
-      "reopenPrLabel": "PR を再オープン",
-      "closeMergeRequestTitle": "MR を閉じる",
-      "closeMrConfirm": "MR #{{number}} を閉じますか？",
-      "closeMrLabel": "MR を閉じる",
-      "reopenMergeRequestTitle": "MR を再オープン",
-      "reopenMrConfirm": "MR #{{number}} を再オープンしますか？",
-      "reopenMrLabel": "MR を再オープン",
-      "closeIssueTitle": "Issue を閉じる",
-      "closeIssueConfirm": "Issue #{{number}} を閉じますか？",
-      "reopenIssueTitle": "Issue を再オープン",
-      "reopenIssueConfirm": "Issue #{{number}} を再オープンしますか？",
-      "detailsNotLoaded": "詳細はまだ読み込まれていません。"
+      "detailsNotLoaded": "詳細はまだ読み込まれていません。",
+      "closeConfirm": "{{item}} を閉じますか？",
+      "reopenConfirm": "{{item}} を再オープンしますか？"
     },
     "repositories": {
       "count_one": "{{count}} 件のリポジトリ",
@@ -6754,10 +6738,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "コンピューターに glab をインストールして、そこでサインインしてください。"
+      "gitlabHint": "コンピューターに glab をインストールして、そこでサインインしてください。",
+      "githubHint": "コンピューターに gh をインストールして、そこでサインインしてください。"
     },
     "tabs": {
       "forYou": "あなた向け"
+    },
+    "setUpGitHub": {
+      "title": "{{computer}} で GitHub を設定",
+      "steps": "そこに GitHub CLI をインストールし、gh auth login を実行してください。"
     }
   },
   "terminal": {
@@ -7029,7 +7018,6 @@
       "hostUnavailable": "このホストでは自動化を利用できません。ホストの Orca を更新して再接続してください。",
       "hostUnreachable": "このホストに接続できませんでした。再接続し、更新して現在の状態を確認してください。",
       "actionFailed": "ホストでこの操作を完了できませんでした。更新して再試行してください。",
-      "dispatched": "送信済み",
       "skippedPrecheck": "スキップ · 事前チェック",
       "skippedHostUnavailable": "スキップ · ホストが利用不可",
       "skippedSignInNeeded": "スキップ · サインインが必要",

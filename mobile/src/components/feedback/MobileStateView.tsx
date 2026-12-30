@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { CircleAlert, SearchX, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -10,6 +10,7 @@ import { useMotionState } from '../motion/page-motion'
 import { MotionView } from '../motion/css-transition'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
+import { endSpinnerWait, startSpinnerWait } from './spinner-wait'
 
 const { contentSwap } = MOTION_ROLES
 // (44 - 32) / 2: the button's real touch target reaches 44 pt.
@@ -52,19 +53,30 @@ export function MobileStateView({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   // A wait shorter than the delay draws nothing, so a fast load doesn't flash a spinner.
-  const [waited, setWaited] = useState(false)
-  useEffect(() => {
+  const [spinner, setSpinner] = useState<{ fadeMs: number } | null>(null)
+  useLayoutEffect(() => {
     if (!loading) {
-      setWaited(false)
+      setSpinner(null)
       return undefined
     }
-    const timer = setTimeout(() => setWaited(true), contentSwap.spinnerDelayMs)
-    return () => clearTimeout(timer)
+    const { delayMs, ...wait } = startSpinnerWait()
+    if (wait.spinning) {
+      setSpinner({ fadeMs: 0 })
+      return () => endSpinnerWait(wait)
+    }
+    const timer = setTimeout(() => {
+      wait.spinning = true
+      setSpinner({ fadeMs: contentSwap.spinnerFadeMs })
+    }, delayMs)
+    return () => {
+      clearTimeout(timer)
+      endSpinnerWait(wait)
+    }
   }, [loading])
   const appear = useMotionState(
-    { opacity: loading && !waited ? 0 : 1 },
+    { opacity: loading && spinner === null ? 0 : 1 },
     // Only the delayed entrance fades; a view that turns into a wait hides at once.
-    { duration: loading && waited ? contentSwap.spinnerFadeMs : 0, curve: EASE_OUT }
+    { duration: loading && spinner !== null ? spinner.fadeMs : 0, curve: EASE_OUT }
   )
   return (
     <MotionView
