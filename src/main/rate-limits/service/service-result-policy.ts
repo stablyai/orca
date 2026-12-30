@@ -153,6 +153,8 @@ function mergeWithPrevious(
     usageMetadata: {
       ...previous.usageMetadata,
       ...fresh.usageMetadata,
+      // The kept windows still belong to the login that was read, not to the one that failed.
+      loginIdentity: previous.usageMetadata?.loginIdentity,
       // Error kind and attempt belong to this failure, not an older snapshot.
       ...(stoppedDistro && previous.usageMetadata?.authProvenance
         ? { authProvenance: previous.usageMetadata.authProvenance }
