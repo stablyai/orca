@@ -68,6 +68,7 @@ export type ChatAppLineDeps = {
   plugin: (pluginKey: string, app: string) => RunningChatApp | null
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
+  moved: (record: ChatAppAccount, from: string, to: string) => Promise<void>
   pressed: (record: ChatAppAccount, press: ChatPress) => Promise<ChatPressed>
   /** What Orca has of the account from before. */
   seen: (record: ChatAppAccount) => Promise<ChatSeen | undefined>
@@ -134,8 +135,13 @@ export class ChatAppLine {
   /** The owner wants Orca to come back in, or not to wait for the next try. */
   async retry(): Promise<void> {
     // From memory: the halt may still be on its way to the file.
-    if (this.halted) {
+    const { halted } = this
+    if (halted) {
       await this.deps.store.update(this.key.account, { halted: undefined })
+      // Halted anew meanwhile, or another retry was faster.
+      if (this.halted !== halted) {
+        return
+      }
     }
     this.halted = null
     this.hangs = 0
@@ -231,6 +237,7 @@ export class ChatAppLine {
           signal,
           listener: {
             received: (message) => this.deps.received(this.record ?? record, message),
+            moved: (from, to) => this.deps.moved(this.record ?? record, from, to),
             pressed: (press) => this.deps.pressed(this.record ?? record, press),
             refused: (refusal) => {
               const count = (this.shown.refused?.count ?? 0) + 1
