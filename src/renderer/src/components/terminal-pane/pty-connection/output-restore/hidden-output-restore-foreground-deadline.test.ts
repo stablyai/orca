@@ -462,7 +462,7 @@ it.each([
   await vi.advanceTimersByTimeAsync(100)
   // An image that ends inside the write already holds its start.
   expect((end ? '' : '\x1b]52;c;aGk=') + written).toBe(
-    end ? '\x18\x1b]52;c;aGk=\x07two' : '\x1b]52;c;aGk=\x07two'
+    end ? '\x18\x1b^\x1b\\\x1b]52;c;aGk=\x07two' : '\x1b]52;c;aGk=\x07two'
   )
 })
 
