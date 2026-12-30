@@ -38,6 +38,8 @@ export type DirectRow = { name: string; added: boolean } & (
       app: Extract<BotDirectApp, { route: 'mcp' }>
       /** The site or host it was added at, when not the default. */
       tag?: string
+      /** The bot's name for it, which the user may have chosen. */
+      savedAs?: string
     }
 )
 

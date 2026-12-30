@@ -51,7 +51,7 @@ export function botMcpAppUrl(app: Pick<BotMcpApp, 'url' | 'variable'>, value?: s
   return variable ? app.url.replace(`{${variable.key}}`, value || variable.default) : app.url
 }
 
-function parseWebUrl(text: string): URL | null {
+export function parseWebUrl(text: string): URL | null {
   try {
     const url = new URL(text)
     return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
@@ -310,3 +310,12 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     composio: ['intercom']
   }
 ]
+
+/** The bot's tool for a listed app: the one under the app's own name, else another at its address. */
+export function botToolOfApp<Tool extends { name: string }>(
+  entries: readonly { tool: Tool; app: BotMcpApp | null }[],
+  id: string
+): Tool | undefined {
+  const tools = entries.filter((entry) => entry.app?.id === id).map((entry) => entry.tool)
+  return tools.find((tool) => tool.name === id) ?? tools[0]
+}

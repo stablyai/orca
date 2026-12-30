@@ -2,7 +2,7 @@
 // sign-in from the phone, Edit, and Remove (asked first: on a phone it is one stray tap away).
 import { useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
-import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
+import { botMcpAppOf } from '../../../../src/shared/bots/connectors/bot-mcp-app-match'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
@@ -172,7 +172,7 @@ export function MobileBotToolPage(props: {
       botToolSignInActionLabel(face, t) ??
       (face === 'signed-in' ? t('bots.tools.face.signInAgain', 'Sign in again') : null)
     const agent = botAgentLabel(bot.agent)
-    const app = BOT_MCP_APPS.find((entry) => entry.id === tool.name)
+    const app = botMcpAppOf(tool)
     const signInDetail = tool.signIn
       ? null
       : tool.remote

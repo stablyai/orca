@@ -22,8 +22,8 @@ import type { BotOwnTool, BotToolProblem } from '../../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../../composio/composio-apps'
 import { composioAppName } from '../../composio/composio-curated-apps'
 import type { ConnectorGitHubInstallation } from '../../connector-bot-github-contract'
-import { BOT_MCP_APPS, type BotMcpApp } from './bot-mcp-apps'
-import { botToolSubtitle, botToolTitle, isBotUrlTool } from '../tools/bot-tool-labels'
+import { botMcpAppOf } from './bot-mcp-app-match'
+import { botToolAppTitle, botToolSubtitle, isBotUrlTool } from '../tools/bot-tool-labels'
 import {
   botConnectorTitles,
   teamsTitleParts,
@@ -46,7 +46,7 @@ type AppTool = Pick<BotOwnTool, 'name' | 'detail' | 'remote' | 'keyMissing'> & {
 /** One remote tool as an app: `app` when it is one Add to <bot> lists, else added by URL. */
 export type BotToolApp<Tool extends AppTool = BotOwnTool> = {
   tool: Tool
-  app: BotMcpApp | null
+  app: ReturnType<typeof botMcpAppOf>
   /** What the host's check says is wrong, for the bot's current agent; undefined: all is well. */
   problem: BotToolProblem | undefined
 }
@@ -162,7 +162,7 @@ export function botToolAppsOf<Tool extends AppTool>(
 ): BotToolApp<Tool>[] {
   return own.filter(isBotAppTool).map((tool) => ({
     tool,
-    app: BOT_MCP_APPS.find((app) => app.id === tool.name) ?? null,
+    app: botMcpAppOf(tool),
     problem: problems[tool.name]
   }))
 }
@@ -347,7 +347,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: botToolAppNeedsOwner(app)
       },
       {
-        service: app.app?.name ?? botToolTitle(app.tool.name),
+        service: botToolAppTitle(app),
         hints: [botToolSubtitle(app.tool)]
       }
     )

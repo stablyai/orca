@@ -6,13 +6,30 @@ export function botToolTitle(name: string): string {
   return words ? `${words[0]!.toUpperCase()}${words.slice(1)}` : name
 }
 
-/** A URL server: one with saved values or Orca's own sign-in isn't `remote`, but still has an address. */
-export function isBotUrlTool(tool: Pick<BotOwnTool, 'detail' | 'remote'>): boolean {
-  return tool.remote || /^https?:\/\//i.test(tool.detail)
+/** A listed app's name for the tool added under it; one the user named keeps that name. */
+export function botToolAppTitle({
+  tool,
+  app
+}: {
+  tool: { name: string }
+  app: { id: string; name: string } | null
+}): string {
+  return app?.id === tool.name ? app.name : botToolTitle(tool.name)
+}
+
+/** What tells a URL server from a command; a sign-in in any shape, as the phone's carries only its state. */
+type ToolKind = Pick<BotOwnTool, 'detail' | 'remote'> & { signIn?: object }
+
+/**
+ * A URL server: one with saved values or Orca's own sign-in isn't `remote`, but still has an address,
+ * or on a shared bot, whose host withholds the address, a sign-in.
+ */
+export function isBotUrlTool(tool: ToolKind): boolean {
+  return tool.remote || tool.signIn !== undefined || /^https?:\/\//i.test(tool.detail)
 }
 
 /** A row's short line: a remote server's host, or the package or program a command runs. */
-export function botToolSubtitle(tool: Pick<BotOwnTool, 'detail' | 'remote'>): string {
+export function botToolSubtitle(tool: ToolKind): string {
   if (isBotUrlTool(tool)) {
     try {
       return new URL(tool.detail).host
