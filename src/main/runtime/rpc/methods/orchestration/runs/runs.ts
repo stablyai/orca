@@ -1,4 +1,7 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import type { RpcContext } from '../../../core'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-orchestration-work-read'
 import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run-binding'
@@ -50,6 +53,30 @@ export function createBoundRun(
   runtime.cancelMessageWaiters(from)
   cancelBoundDispatchWaiters(runtime, caller, run.id)
   return run
+}
+
+function coordinatorMatchesWorkspace(handle: string, ctx: RpcContext): boolean {
+  const { runtime, orchestrationCaller, orchestrationCompatibilityEvidence } = ctx
+  // Standalone scripts and paired readers have no caller workspace on this server.
+  if (orchestrationCaller?.kind === 'peer' || ctx.pairedDeviceId !== undefined) {
+    return true
+  }
+  let workspace = orchestrationCaller?.workspaceId
+  if (workspace === undefined) {
+    const terminal = runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
+      orchestrationCompatibilityEvidence,
+      {
+        currentRuntimeLaunchSufficient: true
+      }
+    )
+    if (!terminal) {
+      return true
+    }
+    workspace =
+      runtime.parts.records.getTerminalWorktreeIdForHandle(terminal.terminalHandle) ?? undefined
+  }
+  const target = runtime.parts.records.getTerminalWorktreeIdForHandle(handle)
+  return !!workspace && !!target && worktreeIdsEqual(physicalWorkspaceOf(workspace), target)
 }
 
 export const ORCHESTRATION_RUN_METHODS = [
@@ -172,9 +199,17 @@ export const ORCHESTRATION_RUN_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: RunListParams,
-    handler: (params, { runtime }) => {
-      const listed = runtime.parts.orchestration.getOrchestrationDb().runs.listRuns(params)
-      return { ...listed, runs: listed.runs.map(exposeRun) }
+    handler: (params, ctx) => {
+      const { coordinatorHandle } = params
+      if (coordinatorHandle !== undefined && !coordinatorMatchesWorkspace(coordinatorHandle, ctx)) {
+        return { runs: [], nextCursor: null, coordinatorHandle }
+      }
+      const listed = ctx.runtime.parts.orchestration.getOrchestrationDb().runs.listRuns(params)
+      return {
+        ...listed,
+        runs: listed.runs.map(exposeRun),
+        ...(coordinatorHandle === undefined ? {} : { coordinatorHandle })
+      }
     }
   }),
   defineOrchestrationMethod({
