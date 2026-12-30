@@ -7,11 +7,6 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-  GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -159,11 +154,6 @@ export async function markGitHubHostedReviewReadyForReview(args: {
 }): Promise<Awaited<ReturnType<typeof window.api.gh.markPRReadyForReview>>> {
   const target = getGitHubActionTarget(args.repo)
   if (target.kind === 'environment') {
-    await assertRuntimeEnvironmentCapability(
-      target.environmentId,
-      GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
-      GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
-    )
     return callRuntimeRpc(
       target,
       'github.markPRReadyForReview',
