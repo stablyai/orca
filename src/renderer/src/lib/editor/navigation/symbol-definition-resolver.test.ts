@@ -7,6 +7,7 @@ import {
   joinWorktreePath
 } from './import-path-resolver'
 import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
+import { scanSameFileDefinitions } from './same-file-definition-scan'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
@@ -125,6 +126,54 @@ describe('tree-sitter definition queries', () => {
       expect(sites, `grammar ${spec.id}`).toHaveLength(1)
       expect(sites[0]?.line, `grammar ${spec.id}`).toBe(fixture.expectedLine)
     }
+  })
+
+  it('resolves C# local functions only for unqualified uses in their own scope', async () => {
+    const source = `app.MapGet("/health", GetHealth);
+static string GetHealth() => "ok";
+class Service {
+  void Run(Validator validator) {
+    Validate<int>(1);
+    validator.Validate(1);
+    validator?.Validate(1);
+    void Validate<T>(T value) {}
+    Action<Action> invoke = Validate => Validate();
+    Action<Action> call = delegate(Action Validate) { Validate(); };
+    Action useLocal = () => { Action Validate = () => {}; Validate(); };
+    Action loop = () => { foreach (Action Validate in actions) Validate(); };
+    Action useOuter = () => { Validate(1); };
+    Action generic = () => { Action Validate = () => {}; Validate<int>(1); };
+    Action pattern = () => { if (obj is Action Validate) Validate(); };
+    Action output = () => { TryGet(out var Validate); Validate(); };
+    Action caught = () => { try {} catch (Exception Validate) { Log(Validate); } };
+    Action resource = () => { using (IDisposable Validate = Open()) Log(Validate); };
+    Action sibling = () => { Action inner = () => TryGet(out var Validate); Validate(1); };
+  }
+  void Other() { Validate(1); GetHealth(); }
+}`
+    const lines = async (line: number, name: string) => {
+      const column = source.split('\n')[line - 1].lastIndexOf(name) + 1
+      const { sites } = await scanSameFileDefinitions('csharp', source, name, line, column)
+      return sites.map((site) => site.line)
+    }
+    expect(await lines(1, 'GetHealth')).toEqual([2])
+    expect(await lines(5, 'Validate')).toEqual([8])
+    expect(await lines(6, 'Validate')).toEqual([])
+    expect(await lines(7, 'Validate')).toEqual([])
+    expect(await lines(9, 'Validate')).toEqual([])
+    expect(await lines(10, 'Validate')).toEqual([])
+    expect(await lines(11, 'Validate')).toEqual([])
+    expect(await lines(12, 'Validate')).toEqual([])
+    expect(await lines(13, 'Validate')).toEqual([8])
+    expect(await lines(14, 'Validate')).toEqual([8])
+    expect(await lines(15, 'Validate')).toEqual([])
+    expect(await lines(16, 'Validate')).toEqual([])
+    expect(await lines(17, 'Validate')).toEqual([])
+    expect(await lines(18, 'Validate')).toEqual([])
+    expect(await lines(19, 'Validate')).toEqual([8])
+    expect(await lines(21, 'Validate')).toEqual([])
+    expect(await lines(21, 'GetHealth')).toEqual([])
+    expect(await findDefinitionsInText('csharp', source, 'Validate')).toEqual([])
   })
 
   it('finds C++ functions and classes defined under a nested qualified name', async () => {
@@ -403,8 +452,12 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   const uses = 'shop.Save(); Order.find; list.save!; $el(1);\n'.repeat(400)
   const files: Record<string, string> = {
     '/repo/a.cs': uses,
+    '/repo/a.go': `package stock\nfunc ready() {\n${'    send(StatusReady)\n'.repeat(201)}}\n`,
+    '/repo/types.go': 'package stock\nconst (\n\tStatusOpen = iota\n\tStatusReady\n)\n',
     '/repo/a.js': uses,
     '/repo/a.rb': uses,
+    '/repo/a.rs': `fn log() {\n${'    emit_line!(12);\n'.repeat(222)}}\n`,
+    '/repo/z_macros.rs': 'macro_rules! emit_line { ($value:expr) => { let _ = $value; }; }\n',
     '/repo/a.ts': `class Lane {\n  isDisposed(): boolean {\n  }\n}\n${'lane.isDisposed()\n'.repeat(400)}`,
     '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
     '/repo/z.js': 'export const $el = 1\n',
@@ -458,6 +511,8 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     ['Order', 'z.rb', 1],
     ['find', 'z.rb', 2],
     ['save!', 'z.rb', 3],
+    ['emit_line', 'z_macros.rs', 1],
+    ['StatusReady', 'types.go', 4],
     ['$el', 'z.js', 1],
     // The uses include the declaration itself, and z.ts declares the same name.
     ['isDisposed', 'a.ts', 2]
@@ -500,6 +555,37 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
     expect(symbol).toMatchObject({ name: query, relativePath, line })
   }
+
+  // Why: Python module constants have no declaration keyword, so imports used to outrank them at the cap.
+  const pythonHits = []
+  for (const usesPerImporter of [0, 9]) {
+    const importer = `from settings import API_URL\n${'client.get(API_URL)\n'.repeat(usesPerImporter)}`
+    for (let index = 0; index < 16; index++) {
+      files[`/repo/api/client${index}.py`] = importer
+    }
+    files['/repo/settings.py'] = 'API_URL = "https://api.example.com"\n'
+    pythonHits.push(await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'API_URL' }, host))
+  }
+  const assignment = { name: 'API_URL', relativePath: 'settings.py', line: 1, column: 1 }
+  expect(pythonHits).toMatchObject([[assignment], [assignment]])
+
+  for (let index = 0; index < 32; index++) {
+    files[`/repo/routes/route${index}.py`] = 'router = APIRouter()\n'
+  }
+  files['/repo/routing.py'] = 'class Router:\n    pass\n'
+  const routerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'router' }, host)
+  expect(routerHits).toContainEqual(
+    expect.objectContaining({ name: 'Router', relativePath: 'routing.py', line: 1 })
+  )
+
+  for (let index = 0; index < 2000; index++) {
+    files[`/repo/pkg/m${index}.py`] = 'logger = getLogger(__name__)\n'
+  }
+  files['/repo/zlog.py'] = 'class Logger:\n    pass\n'
+  const loggerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'Logger' }, host)
+  expect(loggerHits).toContainEqual(
+    expect.objectContaining({ name: 'Logger', relativePath: 'zlog.py' })
+  )
 })
 
 it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {

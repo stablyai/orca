@@ -4,6 +4,8 @@ import { Collapse } from '@/components/ui/collapse'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type {
   BrowserDataImportSelection,
   BrowserImportCategory
@@ -14,10 +16,22 @@ import {
 } from './BrowserDataImportResultsCard'
 import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
 
+function ExtensionRestriction() {
+  const t = useTranslate()
+  const blockedByTeam = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions)
+  return blockedByTeam
+    ? t(
+        'settings.browser.extensions.teamDisabled',
+        'Browser extensions are turned off by your team.'
+      )
+    : t('browser.import.extensions.turnedOff', 'Browser extensions are turned off in Settings.')
+}
+
 type BrowserDataImportCategoryListProps = {
   idPrefix: string
   hasSource: boolean
   supportsChromium: boolean
+  available: BrowserDataImportSelection
   cookiesOnlyRemote: boolean
   cookiesHostLabel: string | null
   importing: boolean
@@ -33,6 +47,7 @@ export function BrowserDataImportCategoryList({
   idPrefix,
   hasSource,
   supportsChromium,
+  available,
   cookiesOnlyRemote,
   cookiesHostLabel,
   importing,
@@ -58,7 +73,7 @@ export function BrowserDataImportCategoryList({
         const blockedByBrowser = Boolean(
           !blockedByRemote && hasSource && chromiumOnly && !supportsChromium
         )
-        const disabled = importing || !hasSource || blockedByRemote || blockedByBrowser
+        const disabled = importing || !hasSource || !available[category]
         const checked = effectiveSelection[category]
         const switchId = `${idPrefix}-${category}`
         const isRunningRow = importing && activeCategories[category]
@@ -96,6 +111,22 @@ export function BrowserDataImportCategoryList({
                 ) : blockedByBrowser ? (
                   <span className="block text-2xs text-muted-foreground">
                     {t('browser.import.chromiumOnly', 'Chromium browsers only')}
+                  </span>
+                ) : hasSource && !available[category] && category !== 'history' ? (
+                  <span className="block text-2xs text-muted-foreground">
+                    {category === 'extensions' ? (
+                      <ExtensionRestriction />
+                    ) : category === 'passwords' ? (
+                      t(
+                        'settings.browser.passwords.importBlockedByTeam',
+                        'Password import is turned off by your team.'
+                      )
+                    ) : (
+                      t(
+                        'browser.cookieImport.errors.blockedByTeamPolicy',
+                        'Cookie import is turned off by your team.'
+                      )
+                    )}
                   </span>
                 ) : category === 'cookies' && cookiesHostLabel ? (
                   <span

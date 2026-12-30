@@ -8,7 +8,7 @@ import type { HostProfile } from '../host-profile'
 export function hostPickerOptions(t: Translate, hosts: HostProfile[]) {
   const entries = hosts.map((host) => ({
     host,
-    endpointLabel: hostEndpointLabel(host.endpoint, t)
+    endpointLabel: hostEndpointLabel(host, t)
   }))
   const endpointCounts = new Map<string, number>()
   for (const entry of entries) {
@@ -35,14 +35,14 @@ export function useHostPickerSearch(optionCount: number) {
 }
 
 /** Desktops whose name or endpoint holds every typed word. */
-export function filterHostsByQuery<T extends Pick<HostProfile, 'name' | 'endpoint'>>(
+export function filterHostsByQuery<T extends Pick<HostProfile, 'name' | 'endpoint' | 'relay'>>(
   hosts: readonly T[],
   query: string,
   nameOf: (host: T) => string = (host) => host.name
 ): T[] {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
   return hosts.filter((host) => {
-    const text = `${nameOf(host)} ${hostEndpointLabel(host.endpoint)}`.toLocaleLowerCase()
+    const text = `${nameOf(host)} ${hostEndpointLabel(host)}`.toLocaleLowerCase()
     return words.every((word) => text.includes(word))
   })
 }
