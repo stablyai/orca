@@ -15,6 +15,9 @@ export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
 export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
 export const BACKEND_STALL_REPORT = 'backend:stallReport'
+export const BACKEND_AWAY_CHANGED = 'backend:awayChanged'
+export const BACKEND_AWAY_READ = 'backend:awayRead'
+export const BACKEND_AWAY_RETRY = 'backend:awayRetry'
 export const BACKEND_UTILITY_PROCESS_NAME = 'Orca backend'
 export const BACKEND_PUBLIC_USAGE_METHOD = 'usage.public'
 
@@ -106,6 +109,7 @@ export type BackendBootstrap = {
   orcaRootTrace?: OrcaRootTrace
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
+  restartElevatedTerminals?: boolean
   sshHolds?: unknown
   backendRestarted?: boolean
   preferredSystemLanguages?: string[]

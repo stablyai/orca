@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Text, View, type KeyboardTypeOptions } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { spacing } from '../../theme/mobile-theme'
@@ -28,6 +28,8 @@ type SheetProps = {
   initialSelection?: { start: number; end: number }
   allowEmpty?: boolean
   keyboardType?: KeyboardTypeOptions
+  /** A control in the field, after the text. */
+  trailing?: ReactNode
   /** Shown under the field; the text stays so the user can retry. */
   error?: string | null
   /** A save in flight: Save is disabled so it can't be sent twice. */
@@ -97,6 +99,7 @@ export function TextInputSheetContent({
   initialSelection,
   allowEmpty = false,
   keyboardType,
+  trailing,
   error,
   busy = false,
   notice,
@@ -146,6 +149,7 @@ export function TextInputSheetContent({
         selection={selection}
         onSelectionChange={selection ? () => setSelection(undefined) : undefined}
         keyboardType={keyboardType}
+        trailing={trailing}
         returnKeyType="done"
         onSubmitEditing={handleSubmit}
         style={groupFieldStyles.underHeader}

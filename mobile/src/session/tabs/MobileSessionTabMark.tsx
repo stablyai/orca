@@ -5,13 +5,16 @@ import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileSessionTabRow } from './mobile-session-tab-rows'
+import type { PendingNewTab } from './pending-new-tab'
 
 /** The bot's avatar for its Home chat, else the tab's agent icon, else the page's favicon, else the tab kind's icon. */
 export function MobileSessionTabMark({
   row,
   size
 }: {
-  row: Pick<MobileSessionTabRow, 'tab' | 'agentId' | 'botAvatar'>
+  row: Pick<MobileSessionTabRow, 'agentId' | 'botAvatar'> & {
+    tab: MobileSessionTabRow['tab'] | Pick<PendingNewTab, 'type'>
+  }
   size: number
 }) {
   if (row.botAvatar) {
@@ -20,7 +23,7 @@ export function MobileSessionTabMark({
   if (row.agentId) {
     return <MobileAgentIcon agentId={row.agentId} size={size} />
   }
-  if (row.tab.type === 'browser' && row.tab.faviconUrl) {
+  if ('faviconUrl' in row.tab && row.tab.faviconUrl) {
     // Keyed so a new icon gets a fresh load instead of the last one's failure.
     return <MobileBrowserFavicon key={row.tab.faviconUrl} url={row.tab.faviconUrl} size={size} />
   }

@@ -504,11 +504,8 @@
       "retry": "Réessayer",
       "done": "Terminé",
       "title": "Importer les données de navigation",
-      "subtitle": "Choisissez les données à importer dans le navigateur intégré",
-      "fromLabel": "Source",
       "noBrowsers": "Aucun navigateur compatible trouvé sur cet appareil.",
       "detectingBrowsers": "Recherche des navigateurs installés…",
-      "fromFile": "Fichier de cookies…",
       "cancel": "Annuler",
       "importing": "Importation en cours…",
       "submit": "Importer",
@@ -554,8 +551,6 @@
         "writeRejected_other": "{{count}} cookies n’ont pas pu être enregistrés dans la session."
       },
       "actionShort": "Importer",
-      "completeSubtitle": "Récapitulatif pour {{browser}}",
-      "completeSubtitleGeneric": "Consultez les résultats de l’importation ci-dessous",
       "status": {
         "success": "Importé",
         "warning": "Importé avec des avertissements",
@@ -2475,6 +2470,8 @@
     "automaticUpdates": {
       "title": "Comportement des mises à jour",
       "description": "Vérifiez les mises à jour en arrière-plan, installez automatiquement celles qui sont éligibles ou désactivez les mises à jour.",
+      "serverTitle": "Mettre à jour {{host}} automatiquement",
+      "serverDescription": "Orca y installe les nouvelles versions et redémarre uniquement quand rien n’y est en cours.",
       "saveFailed": "Impossible d’enregistrer le réglage des mises à jour automatiques.",
       "modeOff": "Désactivé",
       "modeNotify": "Vérifier",
@@ -28111,6 +28108,8 @@
         "restartGaveUp_other": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentatives",
         "restartGaveUp_many": "Impossible de redémarrer le serveur Orca dans {{distro}} après {{count}} tentatives",
         "distroStoppedMeanwhile": "{{distro}} s’est arrêtée avant qu’Orca ait terminé. Orca ne la redémarre que si vous le demandez.",
+        "removeCommandFailed": "Orca n’a pas pu confirmer l’arrêt de son serveur dans {{distro}}.",
+        "removeCommandUnanswered": "{{distro}} n’a pas répondu à temps pendant qu’Orca arrêtait son serveur.",
         "serviceUnconfirmed": "Le service WSL n'a pas confirmé si la distro est en cours d'exécution.",
         "peerCheckFailed": "Orca n'a pas pu demander à l'hôte WSL si un autre Orca sur cet ordinateur l'utilise encore : {{detail}}",
         "removalUnrecorded": "Orca n'a pas pu enregistrer ce qui est resté en cours d'exécution après cette suppression : {{detail}}",
@@ -29781,6 +29780,8 @@
       "count": "{{count}} terminaux en cours d'exécution"
     },
     "restartedInputNotSent": "Le terminal a redémarré pendant votre saisie, une partie ne lui est peut-être pas parvenue. Vérifiez le nouveau shell avant de la saisir à nouveau.",
+    "typedTextMayBeLost": "Une partie du texte saisi n’est peut-être pas parvenue au terminal.",
+    "orcaReconnecting": "Reconnexion…",
     "typingBeforeStartNotSent": "Certaines touches saisies pendant le démarrage du terminal n'ont pas été envoyées.",
     "windowsFontWeight": {
       "title": "Le texte du terminal sous Windows est désormais plus léger",
@@ -36728,7 +36729,7 @@
         "removeTitle": "Retirer {{name}} de {{place}} ?",
         "removeNote": "Le retrait arrête les nouvelles tâches depuis {{service}} et efface ses identifiants de {{host}}. Cela ne supprime pas l’application dans {{service}}.",
         "removeConfirm": "Retirer",
-        "howToAsk": "Envoyez un message privé à <code>{{name}}</code> ou mentionnez <code>@{{name}}</code> dans un groupe pour démarrer un fil. Répondez dans le fil pour continuer.",
+        "howToAsk": "Envoyez un message privé à <code>{{name}}</code> ou mentionnez <code>@{{name}}</code> dans un groupe. Répondez à ses messages pour continuer.",
         "appSettings": "Paramètres de l’application {{service}}",
         "exportDiagnostics": "Exporter les diagnostics",
         "listensLocal": "Écoute tant que {{host}} est éveillé.",
@@ -36991,8 +36992,8 @@
         "failedNext": "Rien n’est perdu. Réessayez pour reprendre à cet endroit. Si l’échec persiste, déconnectez et configurez de nouveau {{name}}."
       },
       "prepare": {
-        "seen": "Voici comment les autres le voient dans Teams.",
-        "check": "Vérifiez d’abord le nom et l’image. Les modifier plus tard nécessite à nouveau votre administrateur Teams."
+        "seen": "Dans Teams, les autres voient ce nom, pas cette image.",
+        "check": "Vérifiez d’abord le nom. Le modifier plus tard nécessite à nouveau votre administrateur Teams."
       },
       "done": {
         "title": "{{name}} est dans Teams",
@@ -37091,16 +37092,16 @@
       "itsMe": {
         "title": "Connectez votre compte Microsoft",
         "why": "pour que vos bots vous reconnaissent dans Teams",
-        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « It’s me ». Il est associé à votre compte Orca.",
-        "again": "Chaque « It’s me » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
+        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « Link Orca account ». Il sera associé à votre compte Orca.",
+        "again": "Chaque bouton « Link Orca account » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
         "goBack": "Retournez dans Teams et posez de nouveau votre question.",
         "done": "Votre compte Microsoft est connecté"
       },
       "update": {
         "button": "Mettre à jour dans Teams",
-        "old": "Teams affiche encore l’ancien nom ou l’ancienne image de {{name}}.",
+        "old": "Teams affiche encore l’ancien nom de {{name}}.",
         "title": "Mettre à jour {{name}} dans Teams",
-        "how": "Teams affiche encore l’ancien nom et l’ancienne image. Votre administrateur Teams les met à jour avec ce fichier.",
+        "how": "Teams affiche encore l’ancien nom. Votre administrateur Teams le met à jour avec ce fichier.",
         "message": "Merci de mettre à jour l’assistant {{name}} dans le centre d’administration Teams : ouvrez-le sous Gérer les applications, choisissez Charger un fichier, puis le fichier joint.",
         "addAgain": "Après la mise à jour, retirez {{name}} de chaque équipe et ajoutez-le de nouveau. Sinon, il pourrait ne plus voir les messages précédents des fils."
       },

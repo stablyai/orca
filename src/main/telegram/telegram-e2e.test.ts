@@ -3,15 +3,23 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as z from 'zod'
-import { BotSchema, type Bot } from '#shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import {
+  FIXED_ISO,
+  FIXED_NOW_MS,
+  FIXED_NOW_SEC,
+  fakeToken,
+  makeBot,
+  makeFakeCloud
+} from './__tests__/telegram-e2e-fixtures'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { sendTelegramActionAttach } from './telegram-action-attach'
 import { sendTelegramActionPost } from './telegram-action-refs'
+import type { TelegramMessage } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
@@ -26,61 +34,6 @@ import { TelegramStateStore } from './telegram-state-store'
 
 // Runs the real code; only lets a test await the background step.
 vi.mock('./telegram-initial-text', { spy: true })
-
-const FIXED_NOW_MS = 1_700_000_000_000
-const FIXED_NOW_SEC = Math.floor(FIXED_NOW_MS / 1000)
-const FIXED_ISO = '2026-12-09T00:00:00.000Z'
-const fakeToken = (id: string, tag: string) => [id, `TEST_ONLY_${tag}_${'x'.repeat(22)}`].join(':')
-
-function makeFakeCloud(baseUrl: string) {
-  return {
-    call: async <TSchema extends z.ZodType>(
-      path: string,
-      body: unknown,
-      schema: TSchema,
-      opts?: { method?: 'GET' | 'POST' }
-    ) => {
-      const res = await fetch(`${baseUrl}${path}`, {
-        method: opts?.method ?? 'POST',
-        ...(body !== undefined
-          ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-          : {})
-      })
-      if (!res.ok) {
-        return {
-          ok: false as const,
-          status: res.status,
-          error: `http_${res.status}`,
-          retryAfterMs: null
-        }
-      }
-      const parsed = schema.safeParse(JSON.parse((await res.text()) || 'null'))
-      return parsed.success
-        ? { ok: true as const, value: parsed.data }
-        : { ok: false as const, status: res.status, error: 'invalid_response', retryAfterMs: null }
-    }
-  }
-}
-
-function makeBot(id: string, name: string, members: Bot['members'] = []): Bot {
-  return BotSchema.parse({
-    id,
-    name,
-    hostId: 'local',
-    folder: name.toLowerCase(),
-    folderWorkspaceId: `ws-${id}`,
-    agent: 'claude',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members,
-    slack: null,
-    linear: null,
-    github: null,
-    createdAt: FIXED_NOW_MS,
-    updatedAt: FIXED_NOW_MS
-  })
-}
 
 describe('Telegram connector offline E2E', () => {
   let dir = ''
@@ -441,6 +394,59 @@ describe('Telegram connector offline E2E', () => {
     expect(failStartsLeft).toBe(0)
   })
 
+  it('names a private topic only from its first message, so never over a name a person gave', async () => {
+    await attachScoutAndPip()
+    let messageId = 0
+    const say = (topic: number, more: Partial<TelegramMessage>, from = 5001, chatId = from) =>
+      fake.pushUpdate(SCOUT_TOKEN, {
+        message: {
+          message_id: (messageId += 1),
+          date: FIXED_NOW_SEC,
+          chat: { id: chatId, type: chatId < 0 ? 'supergroup' : 'private', is_forum: chatId < 0 },
+          from: { id: from, is_bot: false, first_name: 'Maya' },
+          is_topic_message: true,
+          message_thread_id: topic,
+          ...more
+        }
+      })
+    const created = { forum_topic_created: { name: 'New chat', is_name_implicit: true as const } }
+    /** A topic and its first message, which replies to the one that made it, as every later one. */
+    const start = (topic: number, first: Partial<TelegramMessage>, from = 5001, chatId = from) => {
+      const made = { ...created, date: first.date ?? FIXED_NOW_SEC }
+      say(topic, made, from, chatId)
+      const chat = { id: chatId, type: 'private' as const }
+      const reply = { reply_to_message: { ...made, message_id: messageId, chat } }
+      say(topic, { ...reply, ...first, date: FIXED_NOW_SEC }, from, chatId)
+      return reply
+    }
+    const refusal = { status: 400, errorCode: 400, description: 'Bad Request: not enough rights' }
+    fake.injectNextError(SCOUT_TOKEN, 'editForumTopic', refusal)
+    const eleven = start(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
+    start(12, { text: `Book ${'a'.repeat(72)}👩‍💻 now` })
+    say(11, { ...eleven, text: 'and the cake' })
+    // Telegram tells no bot of a rename, so a person may have named each of these by now.
+    say(14, { ...start(14, { text: '🎉 1️⃣ ℹ️' }), text: 'find a train' })
+    start(15, { text: 'water the plants', date: FIXED_NOW_SEC - 60 })
+    // The first message came without its topic's number, so the next one isn't the first.
+    const outside = { is_topic_message: undefined, message_thread_id: undefined }
+    say(18, { ...start(18, { text: 'buy milk', ...outside }), text: 'paint the fence' })
+    start(19, { text: 'mow the lawn', message_thread_id: undefined })
+    start(20, { text: `${'🎉'.repeat(40)} words the cut drops` })
+    start(16, { text: 'let me in' }, 6002)
+    start(17, { text: '@scout_a8f29c10fe_bot hello' }, 5001, -1001234)
+    await vi.waitFor(() =>
+      expect(seamStarts.map((s) => s.externalId)).toContain('telegram:800101:-1001234:topic:17')
+    )
+    expect(seamSends.map((s) => s.text)).toContain('and the cake')
+    const named = () => fake.recordedCalls.filter((c) => c.method === 'editForumTopic')
+    await vi.waitFor(() =>
+      expect(named().map(({ body: b }) => [b.message_thread_id, b.name])).toEqual([
+        [11, 'plan the garden party'],
+        [12, `Book ${'a'.repeat(72)}…`]
+      ])
+    )
+  })
+
   it('enforces Who can ask, forum topic routing, and member inline approvals', async () => {
     bots[0] = makeBot('bot-scout', 'Scout', [
       { id: '5002', name: 'Sam Rivera', source: 'telegram', workspaceId: '800101' }
@@ -607,16 +613,11 @@ describe('Telegram connector offline E2E', () => {
     host = openHost()
     await host.start()
 
+    const chat = { id: 5001, type: 'private' as const }
+    const from = { id: 5001, is_bot: false, first_name: 'Maya', username: 'mayalin' }
     const says = (id: number, text: string) =>
       fake.pushUpdate(SCOUT_TOKEN, {
-        update_id: id,
-        message: {
-          message_id: 9000 + id,
-          date: FIXED_NOW_SEC,
-          chat: { id: 5001, type: 'private' },
-          from: { id: 5001, is_bot: false, first_name: 'Maya', username: 'mayalin' },
-          text
-        }
+        message: { message_id: 9000 + id, date: FIXED_NOW_SEC, chat, from, text }
       })
     says(1, 'Yes')
     await vi.waitFor(() => expect(told).toHaveLength(1), { timeout: 5000 })

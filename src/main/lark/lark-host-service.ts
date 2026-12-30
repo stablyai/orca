@@ -19,6 +19,7 @@ import {
   type LarkAppCredential
 } from './lark-credential-store'
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
+import { quotesLarkAssistant } from './lark-group-stream'
 import { isLateLarkMessageGone } from './lark-recalled-message'
 import { LarkRestClient } from './lark-rest-client'
 import { larkReplyAccount, resolveLarkOwnerPlace } from './lark-message-text'
@@ -91,6 +92,7 @@ export class LarkHostService {
         ),
       now: deps.now,
       outboxRetryBaseMs: deps.outboxRetryBaseMs,
+      quietMs: deps.quietMs,
       topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs
     })
     this.router = new LarkRouter({
@@ -98,6 +100,7 @@ export class LarkHostService {
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
       asAsker: (event) => this.bridge.asAsker(event),
+      quotesAssistant: (app, event) => quotesLarkAssistant(this.clients.get(app.appId), app, event),
       isMessageGone: (event) =>
         isLateLarkMessageGone(this.clients.get(event.appId), event, (deps.now ?? Date.now)()),
       answeredByTyping: (routed) => this.bridge.answeredByTyping(routed),

@@ -2,7 +2,7 @@ import { Bell, ChevronDown, ChevronRight } from 'lucide-react-native'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
+import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
@@ -14,6 +14,7 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
+import { RowBoundary } from '../components/feedback/RowBoundary'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeFullActions } from '../components/list/SwipeFullActions'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
@@ -116,8 +117,7 @@ export function MobileAgentListRows(props: {
   return <View style={homeListStyles.group}>{renderRows(withWorkers(props.rows, ''), false)}</View>
 }
 
-// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
-export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
+type AgentListRowProps = {
   handlers: AgentListRowHandlers
   row: AgentListRow
   host: HostProfile | null
@@ -133,7 +133,18 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
-}) {
+}
+
+// Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
+export const MobileAgentListRow = memo(function MobileAgentListRow(props: AgentListRowProps) {
+  return (
+    <RowBoundary of={[props.row]}>
+      <AgentListRowContent {...props} />
+    </RowBoundary>
+  )
+}, areStructurallyEqual)
+
+function AgentListRowContent(props: AgentListRowProps) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
@@ -243,7 +254,11 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 slot={slot}
               />
             ) : (
-              <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
+              <View
+                // Reconnecting can flatten the parent before Android finishes preallocating it (RN #60018).
+                collapsable={Platform.OS !== 'android'}
+                style={[styles.text, row.stale && homeListStyles.rowDisabled]}
+              >
                 <View style={styles.titleLine}>
                   <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
                     {row.forked ? <MobileForkMarkedName name={title} /> : title}
@@ -374,7 +389,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
       }}
     </RowSwipe>
   )
-}, areStructurallyEqual)
+}
 
 /** On Threads a thread's row swipes to Snooze and Done; every other row keeps Read and Clear. */
 function RowSwipe(props: {

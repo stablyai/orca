@@ -10,7 +10,7 @@ export const PLUGIN_PANEL_RETAIN_LIMIT = 1
 /** A panel hidden this long is closed; its page loads again when next shown. */
 export const PLUGIN_PANEL_RETAIN_HIDDEN_TTL_MS = 30 * 60_000
 
-export type RetainedPluginPanel = {
+type RetainedPluginPanel = {
   tabKey: string
   /** When it was last hidden, on the caller's monotonic clock; null while it is shown. */
   hiddenAt: number | null
@@ -29,7 +29,7 @@ export function shownPluginPanelTab(sidebarShowsPanels: boolean, tab: string): s
   return sidebarShowsPanels && isPluginPanelTabKey(tab) ? tab : null
 }
 
-export type PluginPanelRetentionInput = {
+type PluginPanelRetentionInput = {
   /** The panel to show, or null when none is (sidebar closed, another tab, workspace creating). */
   shown: string | null
   /** True for a panel that may stay mounted while hidden: opted in, and its plugin is live. */
