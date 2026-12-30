@@ -279,7 +279,7 @@ The worker answers and posts:
 ```js
 export default function activate(orca) {
   orca.panels.handle('todos.list', async ({ done }, { panel, signal }) => list(done))
-  // To every open panel of this plugin, or one: { panel: id } from a request's context.
+  // Omit the target to broadcast. Inside the handler, pass { panel: panel.id } to reach the caller.
   orca.panels.post('todos.changed', { count: 3 })
 }
 ```
@@ -304,6 +304,23 @@ plugin.on('todos.changed', ({ count }) => {})
 - `orca.panels.post` is fire and forget. If Orca drops a post for exceeding a limit, check
   `orca plugin logs <plugin-key>` for the reason.
 - Only the same plugin's panels and worker can reach each other.
+
+For a host decision, a request handler can use
+`await orca.panels.postWithReceipt(event, payload, { panel: panel.id })` to reach the caller.
+Omit the third argument to broadcast. A bare id or a misspelled option returns `invalid_params`
+without sending anything. On older Orca, check `typeof orca.panels?.postWithReceipt === 'function'`.
+
+Before Orca loads the panel bridge, `postWithReceipt` returns `no_panel` and neither method spends
+rate budget. Once loaded, both methods share the same per-plugin budget. Oversized posts and
+posts with no matching open panel count toward it.
+
+- `{ status: 'accepted' }` means Orca accepted the post for forwarding to at least one matching
+  channel. A panel may close before it reads the message or have no listener.
+- `{ status: 'refused', reason }` tells you which limit was hit (`bytes`, `objects`, `depth` or
+  `rate_limited`), or reports an unsupported payload (`unsupported`), an invalid event name or
+  target (`invalid_params`), or no matching open panel or editor (`no_panel`).
+- `{ status: 'unknown' }` means there was no reliable answer, for example after a disconnect.
+  The message may have gone through. Orca never retries it automatically.
 
 Storage, settings and secrets are the plugin's own, shared by every surface:
 

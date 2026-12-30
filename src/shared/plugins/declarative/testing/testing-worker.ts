@@ -5,6 +5,7 @@ import { PLUGIN_HOOK_SPECS } from '../../events/plugin-hook-payloads'
 import { runPluginHookChain } from '../../workers/plugin-hook-chain'
 import { runPluginWorkerHookHandlers } from '../../workers/plugin-worker-hooks'
 import type { PluginWorkerPanelPost } from '../../workers/plugin-panel-bridge-protocol'
+import { createPanelPostBudget } from '../../workers/plugin-panel-post-budget'
 import {
   createPluginWorkerApiTables,
   createPluginWorkerOrcaApi
@@ -59,6 +60,7 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
   const tables = createPluginWorkerApiTables()
   const logs: string[] = []
   const posts: PluginWorkerPanelPost[] = []
+  const admitPost = createPanelPostBudget()
   let active = true
 
   const activate = module.default
@@ -77,7 +79,25 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
   const orca = createPluginWorkerOrcaApi({
     tables,
     hostCall: (method, params) => host.worker.call(method, params),
-    postToPanels: (post) => void posts.push(post),
+    postToPanels: (post) => {
+      // Count every legacy post without inspecting the values the test records.
+      admitPost(null)
+      posts.push(post)
+    },
+    postWithReceipt: (post) => {
+      if (!active) {
+        return Promise.resolve({ status: 'unknown' })
+      }
+      const reason = admitPost(post.payload)
+      if (reason) {
+        return Promise.resolve({ status: 'refused', reason })
+      }
+      if (post.panel !== undefined && post.panel !== TEST_PANEL.id) {
+        return Promise.resolve({ status: 'refused', reason: 'no_panel' })
+      }
+      posts.push(post)
+      return Promise.resolve({ status: 'accepted' })
+    },
     log: (message) => void logs.push(message),
     grantedCapabilities: host.capabilities
   })
@@ -111,7 +131,7 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
     host,
     /** What the worker passed to `orca.log`, in order. */
     logs,
-    /** What the worker sent with `orca.panels.post`, in order. */
+    /** All `post` calls and accepted `postWithReceipt` messages, in order. */
     posts,
     /** Calls Orca would refuse, even ones the worker caught. */
     get refusals() {

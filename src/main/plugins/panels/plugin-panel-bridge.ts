@@ -6,20 +6,19 @@ import {
 import type { PluginEventName } from '../../../shared/plugins/manifest/plugin-manifest'
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plugin-events'
 import {
-  createPanelMessageBudget,
   measureStructuredCloneMessage,
   STRUCTURED_CLONE_MAX_DEPTH,
   STRUCTURED_CLONE_MAX_OBJECTS,
-  type StructuredCloneRefusal,
-  type PanelMessageBudget
+  type StructuredCloneRefusal
 } from '../../../shared/plugins/frames/plugin-panel-message-budget'
+import { createPanelPostBudget } from '#shared/plugins/workers/plugin-panel-post-budget'
 import {
   PLUGIN_PANEL_POST_MAX_BYTES,
-  PLUGIN_PANEL_POST_RATE_LIMIT,
   PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS,
   PLUGIN_PANEL_RESULT_MAX_BYTES,
   type PluginDataArea,
   type PluginPanelCaller,
+  type PluginPanelPostReceipt,
   type PluginPanelPush,
   type PluginWorkerPanelPost
 } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
@@ -74,7 +73,7 @@ export type PluginPanelRequest = {
 export class PluginPanelBridge {
   private readonly channels = new Map<string, PushChannel>()
   private readonly lifetimes = new Map<string, AbortController>()
-  private readonly postBudgets = new Map<string, PanelMessageBudget>()
+  private readonly postBudgets = new Map<string, ReturnType<typeof createPanelPostBudget>>()
   // By panel, not channel: a frame may subscribe before its renderer opens the channel.
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
   // Subscriptions still owed their current state, delivered once the panel's channel is open.
@@ -194,29 +193,34 @@ export class PluginPanelBridge {
     return json.data
   }
 
-  /** `orca.panels.post`: dropped (and logged) past the plugin's size and rate budget. */
-  onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): void {
-    const budget = this.postBudget(pluginKey)
-    const size = measureStructuredCloneMessage(post.payload ?? null, PLUGIN_PANEL_POST_MAX_BYTES)
-    const refusal = budget.admit(this.deps.now?.() ?? Date.now(), size.bytes)
+  onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): PluginPanelPostReceipt {
+    let admit = this.postBudgets.get(pluginKey)
+    if (!admit) {
+      admit = createPanelPostBudget(this.deps.now)
+      this.postBudgets.set(pluginKey, admit)
+    }
+    const refusal = admit(post.payload)
     if (refusal) {
       const reason =
         refusal === 'rate_limited'
           ? 'too many posts'
-          : `payload ${panelRefusalReason(size.refusal) ?? `over ${PLUGIN_PANEL_POST_MAX_BYTES / 1024} KiB`}`
+          : `payload ${panelRefusalReason(refusal) ?? `over ${PLUGIN_PANEL_POST_MAX_BYTES / 1024} KiB`}`
       this.deps.log(pluginKey)(`orca.panels.post("${post.event}") dropped: ${reason}`)
-      return
+      return { status: 'refused', reason: refusal }
     }
     const push: PluginPanelPush = {
       kind: 'message',
       event: post.event,
       payload: post.payload ?? null
     }
+    let accepted = false
     for (const [panelId, channel] of this.channels) {
       if (channel.pluginKey === pluginKey && (post.panel === undefined || post.panel === panelId)) {
         channel.deliver(push)
+        accepted = true
       }
     }
+    return accepted ? { status: 'accepted' } : { status: 'refused', reason: 'no_panel' }
   }
 
   /** A projected workspace or agent event, to panels that subscribed and may read its domain. */
@@ -268,18 +272,6 @@ export class PluginPanelBridge {
       this.lifetimes.set(panelId, controller)
     }
     return controller
-  }
-
-  private postBudget(pluginKey: string): PanelMessageBudget {
-    let budget = this.postBudgets.get(pluginKey)
-    if (!budget) {
-      budget = createPanelMessageBudget({
-        ...PLUGIN_PANEL_POST_RATE_LIMIT,
-        maxBytes: PLUGIN_PANEL_POST_MAX_BYTES
-      })
-      this.postBudgets.set(pluginKey, budget)
-    }
-    return budget
   }
 }
 

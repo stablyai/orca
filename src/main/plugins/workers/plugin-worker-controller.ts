@@ -3,7 +3,7 @@ import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugi
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { resolveContainedPluginArtifact } from '../artifacts/plugin-contained-artifact'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
-import { PluginWorkerManager } from './plugin-worker-manager'
+import { PluginWorkerManager, type PluginWorkerManagerOptions } from './plugin-worker-manager'
 import type {
   PluginWorkerFactory,
   PluginWorkerSpawnSpec
@@ -16,7 +16,6 @@ import {
 } from './worker-admission/plugin-worker-spawn-spec'
 import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
 import type { PluginRunState } from './worker-supervision/plugin-supervisor'
-import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 export type PluginWorkerControllerOptions = {
@@ -35,7 +34,7 @@ export type PluginWorkerControllerOptions = {
     params: unknown,
     signal?: AbortSignal
   ) => Promise<PluginHostCallOutcome>
-  onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
+  onPanelPost?: PluginWorkerManagerOptions['onPanelPost']
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onStateChanged: (pluginKey: string) => void
 }

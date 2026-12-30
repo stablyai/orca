@@ -60,7 +60,7 @@
 - `host: MockHost`
 - `logs: readonly string[]`: What the worker passed to `orca.log`.
 - `refusals: readonly MockHostRefusal[]`
-- `posts: readonly { event: string; payload?: unknown; panel?: string }[]`: What the worker sent with `orca.panels.post`, in order.
+- `posts: readonly { event: string; payload?: unknown; panel?: string }[]`: All `post` calls and accepted `postWithReceipt` messages, in order. The open panel is `test-panel`. The test host measures values directly. Serialization can change the object count for repeated references.
 - `emit(event: E, payload: PluginEvents[E])`: Delivers an event as Orca would (checked against Orca's payload schema) and waits for every handler.
 - `hooks: { fire<H extends PluginHookName>(hook: H, event: PluginHooks[H]['event']): Promise<HookDecision<H>> }`
 - `command(commandId: string, args?: unknown)`: Runs a registered command and resolves with its result.

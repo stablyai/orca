@@ -29,6 +29,8 @@ import {
 } from './plugin-host-call-errors'
 
 import {
+  PANEL_POST_WITH_RECEIPT,
+  PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS,
   pluginDataChangedSchema,
   pluginWorkerPanelRequestParamsSchema
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
@@ -72,6 +74,7 @@ export function createPluginWorkerRuntime(
   const commandHandlers = tables.commands
   const eventHandlers = tables.events
   const pendingHostCalls = createPluginWorkerPendingHostCalls(send)
+  const panelPosts = new AbortController()
   const runningCommands = new Map<number, AbortController>()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
   let initialized = false
@@ -128,11 +131,24 @@ export function createPluginWorkerRuntime(
     }
     const orca: PluginWorkerOrcaApi = createPluginWorkerOrcaApi({
       tables,
-      hostCall: (method, params, callOptions) =>
-        chat?.owns(method)
-          ? Promise.reject(createHostCallError(pluginError('unknown_method', 'use orca.chat')))
-          : hostCall(method, params, callOptions?.signal),
+      hostCall: (method, params, callOptions) => {
+        if (method === PANEL_POST_WITH_RECEIPT || chat?.owns(method)) {
+          const owner =
+            method === PANEL_POST_WITH_RECEIPT ? 'orca.panels.postWithReceipt' : 'orca.chat'
+          return Promise.reject(createHostCallError(pluginError('unknown_method', `use ${owner}`)))
+        }
+        return hostCall(method, params, callOptions?.signal)
+      },
       postToPanels: (post) => send(pluginEvent(WORKER_EVENTS.panelPost, post)),
+      postWithReceipt: (post) =>
+        hostCall(
+          PANEL_POST_WITH_RECEIPT,
+          post,
+          AbortSignal.any([
+            panelPosts.signal,
+            AbortSignal.timeout(PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS)
+          ])
+        ),
       log: (message) => send(pluginWorkerLog('info', message)),
       grantedCapabilities: input.grantedCapabilities,
       allowProposed: input.allowProposed === true
@@ -251,6 +267,7 @@ export function createPluginWorkerRuntime(
       return
     }
     shuttingDown = true
+    panelPosts.abort()
     // Bounded because an orphaned worker has no parent left to SIGKILL it.
     await withTimeout(
       Promise.resolve()

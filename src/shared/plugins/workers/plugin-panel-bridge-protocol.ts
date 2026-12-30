@@ -50,6 +50,34 @@ export const pluginWorkerPanelPostSchema = lazyZodSchema(() =>
 )
 export type PluginWorkerPanelPost = z.infer<typeof pluginWorkerPanelPostSchema>
 
+/** Private worker → host request. A one-way `panel.post` never gets a response. */
+export const PANEL_POST_WITH_RECEIPT = 'panel.postWithReceipt'
+
+/** Only omitting the target may broadcast a post with a receipt. */
+export const pluginPanelPostOptionsSchema = lazyZodSchema(() =>
+  z.strictObject({ panel: pluginPanelCallerSchema.shape.id }).optional()
+)
+
+export const pluginPanelPostReceiptSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.strictObject({ status: z.literal('accepted') }),
+    z.strictObject({
+      status: z.literal('refused'),
+      reason: z.enum([
+        'bytes',
+        'objects',
+        'depth',
+        'unsupported',
+        'rate_limited',
+        'no_panel',
+        'invalid_params'
+      ])
+    }),
+    z.strictObject({ status: z.literal('unknown') })
+  ])
+)
+export type PluginPanelPostReceipt = z.infer<typeof pluginPanelPostReceiptSchema>
+
 /** Which of the plugin's stores changed; values are re-read, never pushed. */
 export const PLUGIN_DATA_AREAS = ['storage', 'settings'] as const
 export type PluginDataArea = (typeof PLUGIN_DATA_AREAS)[number]

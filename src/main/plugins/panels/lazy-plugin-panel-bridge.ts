@@ -1,6 +1,7 @@
 import type { PluginEventName } from '../../../shared/plugins/manifest/plugin-manifest'
 import type {
   PluginDataArea,
+  PluginPanelPostReceipt,
   PluginWorkerPanelPost
 } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import type {
@@ -88,8 +89,8 @@ export class LazyPluginPanelBridge {
     return (await this.load()).request(request)
   }
 
-  onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): void {
-    this.bridge?.onWorkerPost(pluginKey, post)
+  onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): PluginPanelPostReceipt {
+    return this.bridge?.onWorkerPost(pluginKey, post) ?? { status: 'refused', reason: 'no_panel' }
   }
 
   publishEvent(event: PluginEventName, raw: unknown, only?: { pluginKey: string }): number {

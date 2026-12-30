@@ -11,7 +11,10 @@ import type {
   PluginWorkerHandle,
   PluginWorkerHostCallExecutor
 } from './parent-process/plugin-host-process-types'
-import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type {
+  PluginPanelPostReceipt,
+  PluginWorkerPanelPost
+} from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { PluginWorkerSlots } from './worker-supervision/plugin-worker-slot-pool'
 import {
@@ -43,7 +46,7 @@ export type PluginWorkerManagerOptions = {
     params: unknown,
     signal?: AbortSignal
   ) => ReturnType<PluginWorkerHostCallExecutor>
-  onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
+  onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => PluginPanelPostReceipt
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onWorkerStateChange: (pluginKey: string) => void
 }

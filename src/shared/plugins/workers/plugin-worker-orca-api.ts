@@ -7,8 +7,11 @@ import { PLUGIN_HOST_API_MINOR, pluginHostMethodsFor } from './plugin-host-api'
 import { PLUGIN_HOST_API_MAJOR } from './plugin-host-api-major'
 import {
   pluginBridgeNameSchema,
+  pluginPanelPostOptionsSchema,
+  pluginPanelPostReceiptSchema,
   type PluginDataChanged,
   type PluginPanelCaller,
+  type PluginPanelPostReceipt,
   type PluginWorkerPanelPost
 } from './plugin-panel-bridge-protocol'
 
@@ -53,6 +56,11 @@ export type PluginWorkerOrcaApi = {
   panels: {
     handle(name: string, handler: PluginPanelRequestHandler): PluginDisposable
     post(event: string, payload?: unknown, options?: { panel?: string }): void
+    postWithReceipt(
+      event: string,
+      payload?: unknown,
+      options?: { panel: string }
+    ): Promise<PluginPanelPostReceipt>
   }
   storage: {
     get(key: string): Promise<unknown>
@@ -122,6 +130,7 @@ export function createPluginWorkerOrcaApi(input: {
   tables: PluginWorkerApiTables
   hostCall: HostCall
   postToPanels: (post: PluginWorkerPanelPost) => void
+  postWithReceipt: (post: PluginWorkerPanelPost) => Promise<unknown>
   log: (message: string) => void
   grantedCapabilities: readonly string[]
   /** A development plugin: `host.has` also answers for proposed methods. */
@@ -213,6 +222,25 @@ export function createPluginWorkerOrcaApi(input: {
       post(event: string, payload?: unknown, options?: { panel?: string }) {
         pluginBridgeNameSchema.parse(event)
         input.postToPanels({ event, payload, ...(options?.panel ? { panel: options.panel } : {}) })
+      },
+      async postWithReceipt(
+        event: string,
+        payload?: unknown,
+        options?: { panel: string }
+      ): Promise<PluginPanelPostReceipt> {
+        const target = pluginPanelPostOptionsSchema.safeParse(options)
+        if (!target.success || !pluginBridgeNameSchema.safeParse(event).success) {
+          return { status: 'refused', reason: 'invalid_params' }
+        }
+        try {
+          const receipt = pluginPanelPostReceiptSchema.safeParse(
+            await input.postWithReceipt({ event, payload: payload ?? null, ...target.data })
+          )
+          return receipt.success ? receipt.data : { status: 'unknown' }
+        } catch {
+          // Losing an answer can mean the host already forwarded the post.
+          return { status: 'unknown' }
+        }
       }
     }),
     storage: Object.freeze({

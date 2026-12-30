@@ -8,6 +8,7 @@ import type {
 import type {
   PluginDataChanged,
   PluginPanelCaller,
+  PluginPanelPostReceipt,
   PluginWorkerPanelPost
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { PluginChatConnection, PluginChatConnectInput } from './plugin-worker-chat-connections'
@@ -73,8 +74,8 @@ export type StartPluginWorkerOptions = {
   /** Gets `orca.chat` and longer to close, and takes the processes it started with it. */
   holdsConnection?: boolean
   executeHostCall: PluginWorkerHostCallExecutor
-  /** `orca.panels.post` from this worker, already shape-checked. */
-  onPanelPost?: (post: PluginWorkerPanelPost) => void
+  /** A validated post from this worker. Only `postWithReceipt` waits for the decision. */
+  onPanelPost?: (post: PluginWorkerPanelPost) => PluginPanelPostReceipt | undefined
   log: PluginWorkerLogSink
   readyTimeoutMs?: number
   invokeTimeoutMs?: number

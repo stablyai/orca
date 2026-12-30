@@ -34,9 +34,11 @@ const RECORD_EXIT = `process.on('exit', (code) => writeFileSync(process.env.EXIT
 const SEND_AFTER_PARENT_DEATH_PLUGIN = `
 import { existsSync, writeFileSync } from 'node:fs'
 let orca
+let pendingPost
 export default function activate(api) {
   orca = api
   ${RECORD_EXIT}
+  pendingPost = orca.panels.postWithReceipt('board.changed', { revision: 1 })
   setTimeout(() => {
     const deadline = Date.now() + 5000
     while (!existsSync(process.env.PARENT_KILLED) && Date.now() < deadline) {}
@@ -55,7 +57,7 @@ export async function deactivate() {
   } catch (error) {
     outcome = error.code
   }
-  writeFileSync(process.env.CLEANUP_MARKER, outcome)
+  writeFileSync(process.env.CLEANUP_MARKER, outcome + ' ' + (await pendingPost).status)
 }
 `
 
@@ -167,7 +169,7 @@ describe('plugin host entry after its parent dies', () => {
   it('finishes deactivate when a send races the IPC disconnect', async () => {
     const result = await killParentOnceReady(SEND_AFTER_PARENT_DEATH_PLUGIN)
 
-    expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
+    expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable unknown' })
   })
 
   it.each(process.platform === 'win32' ? ['main', 'backend'] : ['backend'])(
