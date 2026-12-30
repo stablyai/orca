@@ -23,7 +23,10 @@ export function findJavaLocalDeclaration(
     const { parent } = node
     const declared = findVisibleName(parent, node, symbolName)
     if (declared) {
-      return crossedClasses.some((body) => hasField(body, symbolName)) ? null : declared
+      const isHidden = crossedClasses.some((body) => hasField(body, symbolName))
+      // `case RED:` means the enum constant unless `RED` is a local constant.
+      const isEnumConstant = user.parent?.type === 'switch_label' && !isFinalVariable(declared)
+      return isHidden || isEnumConstant ? null : declared
     }
     if (STATIC_TYPE.test(parent.type)) {
       return null
@@ -60,6 +63,13 @@ function isVariableName(user: Node): boolean {
     default:
       return !isField('name') || VARIABLE_TYPE.test(parent?.type ?? '')
   }
+}
+
+function isFinalVariable(name: Node): boolean {
+  const modifiers = name.parent?.parent?.firstNamedChild
+  return (
+    modifiers?.type === 'modifiers' && modifiers.children.some((word) => word?.type === 'final')
+  )
 }
 
 /** The name that `parent` itself binds where its child `from` stands. */
@@ -144,11 +154,25 @@ function findNameForNext(node: Node, name: string): Node | null {
     }
     case 'while_statement':
     case 'do_statement':
-    case 'for_statement':
-      return findTestedName(node, name, false)
+    case 'for_statement': {
+      const tested = findTestedName(node, name, false)
+      return tested && !hasOwnBreak(node) ? tested : null
+    }
     default:
       return null
   }
+}
+
+/** Whether a `break` can end this loop while its condition is still true. */
+function hasOwnBreak(loop: Node): boolean {
+  return loop.descendantsOfType('break_statement').some((statement) => {
+    let target = statement?.parent
+    while (target && !/^(?:(?:enhanced_)?for|while|do)_statement$|^switch_/.test(target.type)) {
+      target = target.parent
+    }
+    // `break outer;` ends another statement.
+    return target?.id === loop.id && !statement?.firstNamedChild
+  })
 }
 
 /** Whether this statement always leaves the code around it, so what follows runs only when it was skipped. */
@@ -227,25 +251,38 @@ function findDeclaredName(node: Node | null, name: string): Node | null {
   }
 }
 
-/** A field of an anonymous or local class, or of its superclass in this file, hides the variables around that class. */
-function hasField(body: Node, name: string): boolean {
-  const owner = body.parent
-  const superclass =
-    owner?.childForFieldName('superclass')?.firstNamedChild ?? owner?.childForFieldName('type')
-  const superName = /^[\w$.]*?([\w$]+)(?:<|$)/.exec(superclass?.text ?? '')?.[1]
-  const superBodies = superName
-    ? body.tree.rootNode
-        .descendantsOfType('class_declaration')
-        .filter((declaration) => declaration?.childForFieldName('name')?.text === superName)
-        .map((declaration) => declaration?.childForFieldName('body'))
-    : []
-  return [body, ...superBodies].some((members) =>
-    members?.namedChildren.some(
+/** A field of an anonymous or local class, or of its superclasses in this file, hides the variables around that class. */
+function hasField(classBody: Node, name: string): boolean {
+  const classesInFile = classBody.tree.rootNode
+    .descendantsOfType('class_declaration')
+    .map((node) => ({ node, className: node?.childForFieldName('name')?.text }))
+  const owners = new Set([classBody.parent])
+  // The loop also visits the superclasses that it adds.
+  for (const owner of owners) {
+    // An anonymous class has no `body` field.
+    const body = owner?.childForFieldName('body') ?? classBody
+    const isDeclaredHere = body.namedChildren.some(
       (member) =>
         member?.type === 'field_declaration' &&
         member.childrenForFieldName('declarator').some((field) => findDeclaredName(field, name))
     )
-  )
+    if (isDeclaredHere) {
+      return true
+    }
+    const superName = findSuperclassName(owner)
+    for (const { node, className } of classesInFile) {
+      if (superName && className === superName) {
+        owners.add(node)
+      }
+    }
+  }
+  return false
+}
+
+function findSuperclassName(owner: Node | null): string | undefined {
+  const superclass =
+    owner?.childForFieldName('superclass')?.firstNamedChild ?? owner?.childForFieldName('type')
+  return /^[\w$.]*?([\w$]+)(?:<|$)/.exec(superclass?.text ?? '')?.[1]
 }
 
 function listBefore(parent: Node, from: Node): (Node | null)[] {

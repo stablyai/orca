@@ -29,14 +29,18 @@ it('opens the Java parameter or local variable a name means, not a same-named on
     'class A { Options ^opts; void run() { try (var opts = open()) {} finally { use(|opts); } } }',
     'class A { void run() { try {} catch (Failure ^opts) { use(|opts); } } }',
     'class A { void run(int x) { switch (x) { case 1: int ^opts; break; default: |opts = 2; } } }',
+    'class A { void run(int opts) { switch (x) { case |opts: break; } } }',
+    'class A { void run(int x) { final int ^opts = 1; switch (x) { case |opts: break; } } }',
     'class A { void run(Object x) { switch (x) { case Box(var ^opts) when |opts > 1 -> {} default -> {} } } }',
     'class A { void run(Object x) { if (x instanceof Box ^opts && |opts.y()) {} } }',
     'class A { void run(Object x) { if (!(x instanceof Box ^opts)) { return; } use(|opts); } }',
     'class A { Box ^opts; void run(Object x) { if (x instanceof Box opts) { return; } use(|opts); } }',
     'class A { Box ^opts; void run(Object x) { if (x instanceof Box opts) {} else { use(|opts); } } }',
+    'class A { Box ^opts; void run(Object x) { while (!(x instanceof Box opts)) { break; } use(|opts); } }',
     'class A { void run(int ^opts) { new B() { void go() { use(|opts); } }; } }',
     'class A { void run(int opts) { new B() { int ^opts; void go() { use(|opts); } }; } }',
     'class A { void run(int opts) { new B() { void go() { use(|opts); } }; } class B { int ^opts; } }',
+    'class A { void run(int opts) { new B() { void go() { use(|opts); } }; } class B extends C {} class C { int ^opts; } }',
     'record A(int ^opts) { A { check(|opts); } }'
   ]
   const positionOf = (text: string, mark: string) => {
