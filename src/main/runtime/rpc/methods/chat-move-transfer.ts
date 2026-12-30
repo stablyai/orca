@@ -75,9 +75,6 @@ async function pack(
     const source = await moveSourceRepo(ctx, workspaceId, signal)
     requireMove(!source.reason, 'changed')
     requireMove(source.projects.includes(project), 'changed')
-    if (step.chatOnly) {
-      return { file, proof }
-    }
     return await holdTransfer(path, async () => {
       const { path: tree } = source.tree
       const packed = await packMoveBundle(tree, path, held, id, signal)
@@ -200,8 +197,9 @@ export async function transferStep(
     }
     return reply
   } catch (error) {
-    if (error instanceof Error && error.message === 'chat_move_too_large') {
-      return { reason: 'size' }
+    const message = error instanceof Error ? error.message : ''
+    if (message === 'chat_move_too_large' || message === 'chat_move_busy') {
+      return { reason: message === 'chat_move_busy' ? 'changed' : 'size' }
     }
     return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
   }
@@ -277,7 +275,7 @@ export async function withChatTransfer<T>(
     repoId: string | null
   },
   signal: AbortSignal,
-  commit: (packed: Packed, arrival: Arrival | null) => Promise<T | 'repack'>
+  commit: (packed: Packed, arrival: Arrival | null) => Promise<T>
 ): Promise<T | Failure> {
   const { from, to, project, held, repoId } = route
   const call = async (
@@ -321,7 +319,7 @@ export async function withChatTransfer<T>(
     if ('reason' in fits) {
       return fits
     }
-    const copy = async (file: Packed['file']): Promise<Failure | undefined> => {
+    for (const file of files) {
       for (let offset = 0; offset < file.byteLength;) {
         const chunk = await call(true, { action: 'read', file, offset })
         if (!('data' in chunk)) {
@@ -336,13 +334,6 @@ export async function withChatTransfer<T>(
         )
         offset = staged.size
       }
-      return undefined
-    }
-    for (const file of files) {
-      const failure = await copy(file)
-      if (failure) {
-        return failure
-      }
     }
     let arrival: Arrival | null = null
     if (packed.bundle && project && repoId) {
@@ -354,39 +345,7 @@ export async function withChatTransfer<T>(
       arrival = reply
     }
     signal.throwIfAborted()
-    const result = await commit(packed, arrival)
-    if (result !== 'repack') {
-      return result
-    }
-    // A new journal row can invalidate the chat without changing the prepared workspace.
-    signal.throwIfAborted()
-    const fresh = await call(true, {
-      action: 'pack',
-      sessionId: identity.sessionId,
-      project,
-      held,
-      chatOnly: true
-    })
-    if (!('proof' in fresh)) {
-      return 'reason' in fresh ? fresh : { reason: 'invalid' }
-    }
-    if (fresh.bundle || fresh.proof === packed.proof) {
-      return { reason: 'changed' }
-    }
-    const room = await call(false, {
-      action: 'hold',
-      space: { files: 2 * fresh.file.byteLength, workspace: 0, repoId: null }
-    })
-    if ('reason' in room) {
-      return room
-    }
-    const failure = await copy(fresh.file)
-    if (failure) {
-      return failure
-    }
-    signal.throwIfAborted()
-    const retry = await commit({ ...fresh, bundle: packed.bundle }, arrival)
-    return retry === 'repack' ? { reason: 'changed' } : retry
+    return await commit(packed, arrival)
   } finally {
     const release = async (source: boolean) => {
       const { signal } = new AbortController()
