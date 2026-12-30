@@ -26972,9 +26972,9 @@
       "fileImported_one": "已从文件导入 {{count}} 个 Cookie",
       "fileImported_other": "已从文件导入 {{count}} 个 Cookie",
       "category": {
-        "passwords": "已保存的密码",
+        "passwords": "密码",
         "cookies": "Cookie",
-        "history": "浏览记录",
+        "history": "历史记录",
         "extensions": "扩展程序"
       },
       "completeTitle": "导入完成",
@@ -26985,7 +26985,6 @@
       "fromLabel": "来源",
       "noBrowsers": "此设备上未找到受支持的浏览器",
       "detectingBrowsers": "正在查找已安装的浏览器…",
-      "chromiumOnly": "仅限基于 Chromium 的浏览器",
       "fromFile": "Cookie 文件…",
       "cancel": "取消",
       "importing": "正在导入…",
@@ -27014,7 +27013,6 @@
       "actionShort": "导入",
       "completeSubtitle": "{{browser}} 导入摘要",
       "completeSubtitleGeneric": "请查看下方的导入结果",
-      "localProfilesOnly": "仅适用于本地配置文件",
       "status": {
         "success": "已导入",
         "warning": "已导入，有警告",
@@ -27062,7 +27060,12 @@
         "manifestV2Unsupported": "已不再支持 Manifest V2 扩展",
         "onlyChromeWebStore": "仅支持导入 Chrome Web Store 扩展",
         "turnedOff": "浏览器扩展已在设置中关闭。",
-        "alreadyDisabled": "已安装。请在“扩展”中启用。"
+        "alreadyDisabled": "已安装。请在“扩展”中启用。",
+        "fromStore": "来自 Chrome 应用商店",
+        "approval": "经你批准后从 Chrome 应用商店安装",
+        "list": "要安装的扩展程序",
+        "available_other": "{{count}} 个可用",
+        "available_one": "{{count}} 个可用"
       },
       "historyNotFound": "未在 {{browser}} 中找到浏览记录。",
       "historyPermissionDenied": "macOS 拒绝访问 {{browser}} 浏览记录。请在“系统设置”中为 Orca 授予“完全磁盘访问权限”。",
@@ -27112,6 +27115,7 @@
       },
       "files": {
         "failed": "无法导入此文件。请检查格式后重试。",
+        "from": "来自 {{file}}",
         "invalid": "{{file}} 中没有密码或 Cookie。",
         "large": "导出的文件过大。请选择较小的文件。",
         "unavailable": "此计算机无法导入这个文件。",
@@ -27126,6 +27130,8 @@
         "have": "已有导出的文件？",
         "expired": "请重新选择导出的文件以继续。"
       },
+      "historyShared": "所有 Orca 浏览器配置文件共享此记录",
+      "cookieDescription": "网站登录信息和偏好设置",
       "another": "其他浏览器",
       "kinds": {
         "passwords": "密码",
