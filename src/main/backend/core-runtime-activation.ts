@@ -408,7 +408,7 @@ export async function activateBackendRuntime(
     host.getAutomationTelemetryTick?.()
   )
   connector.connect()
-  relay.start(rpc)
+  relay.start(rpc, host.relayNetwork?.())
   startOrcadDesktopPushService(runtime, rpc)
   if (bindHost !== null) {
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)

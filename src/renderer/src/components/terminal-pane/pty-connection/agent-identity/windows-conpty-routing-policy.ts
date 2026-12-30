@@ -1,7 +1,4 @@
-import {
-  isTuiAgent,
-  TUI_AGENT_CONFIG
-} from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 
 export const HOOK_ROUTING_INCONCLUSIVE_COOLDOWN_MS = 30_000

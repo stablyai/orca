@@ -10,12 +10,12 @@ import {
   type WslAntigravityUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store'
 import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type {
   AntigravityAccountUsage,
   RateLimitRuntimeTarget,
   RateLimitState
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { WslProviderState } from './wsl-owner-rate-limits'
 import { USAGE_PROVIDER_KEYS } from './owner-usage-rate-limits'
