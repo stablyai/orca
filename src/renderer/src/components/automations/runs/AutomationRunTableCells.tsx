@@ -7,7 +7,7 @@ import {
   getAutomationRunListedAt,
   type AutomationRun,
   type AutomationRunStatus
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   getAutomationPrecheckSkipDetail,
