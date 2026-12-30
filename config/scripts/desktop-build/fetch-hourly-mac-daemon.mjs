@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import hourlyMacDaemon from '../macos/terminal-host-bundle/hourly-mac-daemon-notarization.cjs'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 
 const WORKFLOW = 'publish-hourly-mac-daemon-jit-runtime.yml'
@@ -76,32 +77,39 @@ async function waitForArtifact() {
   }
 }
 
-const artifact = await waitForArtifact()
-const packed = Buffer.from(await (await request(`artifacts/${artifact.id}/zip`)).arrayBuffer())
-if (artifact.digest !== `sha256:${sha256(packed)}`) {
-  throw new Error('The download does not match the digest GitHub recorded at upload')
-}
-mkdirSync(outDir, { recursive: true })
-const archive = join(outDir, 'compiled.zip')
-writeFileSync(archive, packed)
-const files = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n')
-if (files.sort().join() !== `manifest.json,${RUNTIME}`) {
-  throw new Error(`Unexpected files: ${files.join()}`)
-}
-execFileSync('unzip', ['-q', '-o', archive, '-d', outDir])
-const runtime = join(outDir, RUNTIME)
-const manifest = JSON.parse(readFileSync(join(outDir, 'manifest.json'), 'utf8'))
-const expected = {
-  version: APP_VERSION,
-  commit: SOURCE_SHA,
-  arch,
-  sha256: sha256(readFileSync(runtime))
-}
-for (const [key, value] of Object.entries(expected)) {
-  if (!value || manifest[key] !== value) {
-    throw new Error(`The daemon's ${key} is ${manifest[key]}, expected ${value}`)
+async function main() {
+  const artifact = await waitForArtifact()
+  const packed = Buffer.from(await (await request(`artifacts/${artifact.id}/zip`)).arrayBuffer())
+  if (artifact.digest !== `sha256:${sha256(packed)}`) {
+    throw new Error('The download does not match the digest GitHub recorded at upload')
   }
+  mkdirSync(outDir, { recursive: true })
+  const archive = join(outDir, 'compiled.zip')
+  writeFileSync(archive, packed)
+  const files = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim().split('\n')
+  if (files.sort().join() !== `manifest.json,${RUNTIME}`) {
+    throw new Error(`Unexpected files: ${files.join()}`)
+  }
+  execFileSync('unzip', ['-q', '-o', archive, '-d', outDir])
+  const runtime = join(outDir, RUNTIME)
+  const manifest = JSON.parse(readFileSync(join(outDir, 'manifest.json'), 'utf8'))
+  const expected = {
+    version: APP_VERSION,
+    commit: SOURCE_SHA,
+    arch,
+    sha256: sha256(readFileSync(runtime))
+  }
+  for (const [key, value] of Object.entries(expected)) {
+    if (!value || manifest[key] !== value) {
+      throw new Error(`The daemon's ${key} is ${manifest[key]}, expected ${value}`)
+    }
+  }
+  verifyNativeBinaryFormat(runtime, 'darwin', arch)
+  appendFileSync(GITHUB_OUTPUT, `runtime=${runtime}\n`)
+  console.log(`Signing the daemon of artifact ${artifact.id}: ${JSON.stringify(expected)}`)
 }
-verifyNativeBinaryFormat(runtime, 'darwin', arch)
-appendFileSync(GITHUB_OUTPUT, `runtime=${runtime}\n`)
-console.log(`Signing the daemon of artifact ${artifact.id}: ${JSON.stringify(expected)}`)
+
+await main().catch((error) => {
+  hourlyMacDaemon.warnNoHourlyMacDaemon(arch, error.message)
+  process.exitCode = 1
+})

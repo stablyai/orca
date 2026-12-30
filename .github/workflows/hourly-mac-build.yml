@@ -584,7 +584,7 @@ jobs:
         with:
           name: hourly-mac-daemon-notarized-${{ matrix.arch }}
           path: .build/hourly-mac-daemon/helper.tar
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 1
 
   build-hourly-mac:

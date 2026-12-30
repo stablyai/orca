@@ -1,7 +1,7 @@
 // Notarizes an hourly's app and its Bun terminal daemon in one submission, because Apple asks for at most 75 a day.
 // Whatever goes wrong with the daemon, the app is notarized alone, as electron-builder does it.
 const { execFile } = require('node:child_process')
-const { existsSync, mkdirSync, rmSync, writeFileSync } = require('node:fs')
+const { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } = require('node:fs')
 const { createRequire } = require('node:module')
 const { join } = require('node:path')
 const { promisify } = require('node:util')
@@ -10,6 +10,18 @@ const { MAC_TERMINAL_HOST_NAME } = require('./macos-terminal-host-bundle.cjs')
 
 const runFile = promisify(execFile)
 const STEP_TIMEOUT_MS = 120_000
+
+/** Shows on the hourly's run page, because the hourly itself still succeeds. */
+function warnNoHourlyMacDaemon(arch, reason) {
+  const message = `This hourly gets no Bun terminal daemon for ${arch}: ${reason}`.replace(
+    /\s+/g,
+    ' '
+  )
+  console.warn(`::warning title=No Bun terminal daemon::${message}`)
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${message}\n`)
+  }
+}
 
 const attemptMarker = (outDir) => join(outDir, 'attempted')
 
@@ -88,10 +100,6 @@ async function notarizeHourlyWithMacDaemon({
   const bundle = join(outDir, `${MAC_TERMINAL_HOST_NAME}.app`)
   const archive = join(outDir, 'helper.tar')
   const verify = () => host.verifyMacDaemonJitHost({ nodeHelper, bundle, arch, expectedTeamId })
-  const giveUp = (stage, reason) => {
-    rmSync(archive, { force: true })
-    console.warn(`::warning::This hourly gets no Bun terminal daemon (${stage}): ${reason}`)
-  }
   let isAppNotarized = false
   try {
     mkdirSync(outDir, { recursive: true })
@@ -118,7 +126,8 @@ async function notarizeHourlyWithMacDaemon({
     console.log('[hourly-mac-daemon] The app and the daemon were notarized in one submission.')
     return true
   } catch (error) {
-    giveUp(isAppNotarized ? 'the app is notarized' : 'notarizing the app alone', error.message)
+    rmSync(archive, { force: true })
+    warnNoHourlyMacDaemon(arch, error.message)
   } finally {
     rmSync(join(outDir, 'together'), { recursive: true, force: true })
     rmSync(join(outDir, 'together.zip'), { force: true })
@@ -129,4 +138,4 @@ async function notarizeHourlyWithMacDaemon({
   return false
 }
 
-module.exports = { notarizeHourlyWithMacDaemon, pendingHourlyMacDaemon }
+module.exports = { notarizeHourlyWithMacDaemon, pendingHourlyMacDaemon, warnNoHourlyMacDaemon }
