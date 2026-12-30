@@ -21,6 +21,7 @@ export type ActiveDownload = {
   lastPercent: number
   stallTimer: ReturnType<typeof setTimeout> | null
   token: DownloadCancellationToken
+  abortController: AbortController
 }
 
 export function createActiveDownload(params: {
@@ -37,7 +38,8 @@ export function createActiveDownload(params: {
     lastTransferred: 0,
     lastPercent: 0,
     stallTimer: null,
-    token: createDownloadCancellationToken()
+    token: createDownloadCancellationToken(),
+    abortController: new AbortController()
   }
 }
 
@@ -102,8 +104,10 @@ export async function runNativeDownload(
   isActive: () => boolean
 ): Promise<void> {
   if (process.platform === 'linux') {
-    await prepareLinuxPackageCacheForDownload(attempt.version, updater)
-    if (!isActive()) {
+    await prepareLinuxPackageCacheForDownload(attempt.version, updater, {
+      signal: attempt.abortController.signal
+    })
+    if (!isActive() || attempt.abortController.signal.aborted) {
       return
     }
   }

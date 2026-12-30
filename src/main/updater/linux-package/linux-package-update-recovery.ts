@@ -1,22 +1,31 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { timingSafeEqual } from 'node:crypto'
 import fsp from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import type {
   LinuxPackageInstallRecovery,
   LinuxRootPackageType
-} from '../../../shared/updater/update-status-types'
-import { getLinuxRootPackageType, readLinuxPackageType } from './linux-update-package-type'
+} from '#shared/updater/update-status-types'
+import { getLinuxRootPackageType } from './linux-update-package-type'
 import { buildLinuxPackageInstallCommand } from './linux-package-install-command'
+import {
+  captureEntryIdentity,
+  decodeExpectedDigest,
+  removeCachedLinuxPackageArtifact,
+  resolveReadOnlyPendingCacheEntryPath,
+  streamSha512,
+  type CachedEntryIdentity,
+  type RemoveCachedLinuxPackageOptions
+} from './linux-package-cache-containment'
+import {
+  prepareLinuxPackageCacheForDownloadWithRetained,
+  type PrepareLinuxPackageCacheOptions
+} from './linux-package-cache-preparation'
 
-const SHA512_BYTE_LENGTH = 64
-const PENDING_DIRECTORY_NAME = 'pending'
-const UPDATE_INFO_FILE_NAME = 'update-info.json'
-const UPDATE_INFO_MAX_BYTES = 16 * 1024
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
+export {
+  removeCachedLinuxPackageArtifact,
+  type CachedEntryIdentity,
+  type PrepareLinuxPackageCacheOptions,
+  type RemoveCachedLinuxPackageOptions
 }
 
 export type LinuxPackageArtifact = {
@@ -52,6 +61,11 @@ let trackedArtifact: LinuxPackageArtifact | null = null
 let lastCachedArtifact: LinuxPackageArtifact | null = null
 // Deduplicate hashing at the IPC boundary even if clients debounce clicks.
 const inFlightValidations = new WeakMap<LinuxPackageArtifact, Promise<ValidationResult>>()
+// Retain the exact invalid entry observed for an artifact so recovery eviction verifies identity before unlinking.
+const lastInvalidEntryByArtifact = new WeakMap<
+  LinuxPackageArtifact,
+  { canonicalPath: string; identity: CachedEntryIdentity }
+>()
 
 export function getTrackedLinuxPackageArtifact(): LinuxPackageArtifact | null {
   return trackedArtifact
@@ -97,10 +111,10 @@ function resolveExpectedSha512(
     } catch {
       return null
     }
-    if (!pathname.toLowerCase().endsWith(extension)) {
-      continue
-    }
-    if (path.posix.basename(pathname) !== targetName) {
+    if (
+      !pathname.toLowerCase().endsWith(extension) ||
+      path.posix.basename(pathname) !== targetName
+    ) {
       continue
     }
     const sha512 = (entry as { sha512?: unknown })?.sha512
@@ -123,13 +137,13 @@ export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifac
   }
   const downloadedFile = (event as { downloadedFile?: unknown })?.downloadedFile
   const version = (event as { version?: unknown })?.version
-  if (typeof downloadedFile !== 'string' || !path.isAbsolute(downloadedFile)) {
-    return null
-  }
-  if (!downloadedFile.toLowerCase().endsWith(`.${packageType}`)) {
-    return null
-  }
-  if (typeof version !== 'string' || version.length === 0) {
+  if (
+    typeof downloadedFile !== 'string' ||
+    !path.isAbsolute(downloadedFile) ||
+    !downloadedFile.toLowerCase().endsWith(`.${packageType}`) ||
+    typeof version !== 'string' ||
+    version.length === 0
+  ) {
     return null
   }
   const sha512 = resolveExpectedSha512(
@@ -139,7 +153,6 @@ export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifac
   )
   // Reject malformed release metadata before offering recovery that cannot validate.
   if (!sha512 || !decodeExpectedDigest(sha512)) {
-    // Keep the prior artifact: it has its own digest and is revalidated on use.
     return null
   }
   const artifact = { packageType, version, path: downloadedFile, sha512 }
@@ -148,108 +161,35 @@ export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifac
   return artifact
 }
 
-function isInsideDirectory(root: string, target: string): boolean {
-  const relative = path.relative(root, target)
-  return relative.length > 0 && !relative.startsWith('..') && !path.isAbsolute(relative)
-}
-
-function getUpdaterCacheRoot(): string {
-  // Match electron-updater’s XDG_CACHE_HOME handling, including relative paths.
-  return process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache')
-}
-
-function isValidPendingPackageFileName(
-  fileName: string,
-  packageType: LinuxRootPackageType
-): boolean {
-  if (
-    fileName.length === 0 ||
-    fileName === '.' ||
-    fileName === '..' ||
-    fileName.includes('/') ||
-    fileName.includes('\\') ||
-    fileName.includes('\0')
-  ) {
-    return false
-  }
-  return fileName.toLowerCase().endsWith(`.${packageType}`)
-}
-
-async function resolvePendingCacheEntryPath(
-  filePath: string,
-  expectedPackageType?: LinuxRootPackageType
-): Promise<string | null> {
-  if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || filePath.includes('\0')) {
-    return null
-  }
-  const fileName = path.basename(filePath)
-  if (expectedPackageType) {
-    if (!isValidPendingPackageFileName(fileName, expectedPackageType)) {
-      return null
-    }
-  } else if (fileName.length === 0 || fileName === '.' || fileName === '..') {
-    return null
-  }
-  const cacheRoot = path.resolve(getUpdaterCacheRoot())
-  if (!isInsideDirectory(cacheRoot, path.resolve(filePath))) {
-    return null
-  }
-  const realCacheRoot = path.resolve(await fsp.realpath(cacheRoot))
-  const realParent = path.resolve(await fsp.realpath(path.dirname(filePath)))
-  if (path.basename(realParent) !== PENDING_DIRECTORY_NAME) {
-    return null
-  }
-  // The updater cache directory sits directly under the cache root, so `pending` is exactly two down.
-  if (path.dirname(path.dirname(realParent)) !== realCacheRoot) {
-    return null
-  }
-  const canonicalPath = path.join(realParent, fileName)
-  if (
-    path.dirname(canonicalPath) !== realParent ||
-    !isInsideDirectory(realCacheRoot, canonicalPath)
-  ) {
-    return null
-  }
-  return canonicalPath
-}
-
 /** Anchor paths under the real cache root to exclude other users’ swap locations; same-user writes remain possible. */
 export async function isInUpdaterPendingCache(filePath: string): Promise<boolean> {
-  return (await resolvePendingCacheEntryPath(filePath)) !== null
-}
-
-function decodeExpectedDigest(sha512: string): Buffer | null {
-  const trimmed = sha512.trim()
-  const decoded = Buffer.from(trimmed, 'base64')
-  if (decoded.byteLength !== SHA512_BYTE_LENGTH) {
-    return null
+  try {
+    return (await resolveReadOnlyPendingCacheEntryPath(filePath)) !== null
+  } catch {
+    return false
   }
-  // Round-trip standard base64: Buffer.from silently accepts malformed input.
-  return decoded.toString('base64') === trimmed ? decoded : null
-}
-
-function streamSha512(filePath: string): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const hash = createHash('sha512')
-    const stream = createReadStream(filePath)
-    stream.on('error', reject)
-    stream.on('data', (chunk) => hash.update(chunk))
-    stream.on('end', () => resolve(hash.digest()))
-  })
 }
 
 async function validateArtifact(artifact: LinuxPackageArtifact): Promise<ValidationResult> {
+  lastInvalidEntryByArtifact.delete(artifact)
   const expectedDigest = decodeExpectedDigest(artifact.sha512)
   if (!expectedDigest) {
     return { ok: false, reason: 'hash-mismatch' }
   }
   try {
-    const canonicalPath = await resolvePendingCacheEntryPath(artifact.path, artifact.packageType)
+    const canonicalPath = await resolveReadOnlyPendingCacheEntryPath(
+      artifact.path,
+      artifact.packageType
+    )
     if (!canonicalPath) {
       return { ok: false, reason: 'not-regular' }
     }
     const stats = await fsp.lstat(canonicalPath)
     if (stats.isSymbolicLink() || !stats.isFile()) {
+      lastInvalidEntryByArtifact.set(artifact, {
+        canonicalPath,
+        identity: captureEntryIdentity(stats)
+      })
       return { ok: false, reason: 'not-regular' }
     }
     const actualDigest = await streamSha512(canonicalPath)
@@ -257,6 +197,10 @@ async function validateArtifact(artifact: LinuxPackageArtifact): Promise<Validat
       actualDigest.byteLength !== expectedDigest.byteLength ||
       !timingSafeEqual(actualDigest, expectedDigest)
     ) {
+      lastInvalidEntryByArtifact.set(artifact, {
+        canonicalPath,
+        identity: captureEntryIdentity(stats)
+      })
       return { ok: false, reason: 'hash-mismatch' }
     }
     return { ok: true, artifact }
@@ -266,136 +210,33 @@ async function validateArtifact(artifact: LinuxPackageArtifact): Promise<Validat
   }
 }
 
-/** Safely deletes a broken cached `.deb`/`.rpm` inside the updater's own `pending` directory without following symlinks. */
-export async function removeCachedLinuxPackageArtifact(
-  artifact: Pick<LinuxPackageArtifact, 'packageType' | 'path'>
+/** Evicts the exact invalid entry previously observed for a tracked recovery artifact if ownership still holds. */
+export async function evictInvalidTrackedLinuxPackageArtifact(
+  artifact: LinuxPackageArtifact,
+  canMutate: () => boolean
 ): Promise<boolean> {
-  try {
-    const canonicalPath = await resolvePendingCacheEntryPath(artifact.path, artifact.packageType)
-    if (!canonicalPath) {
-      return false
-    }
-    const stats = await fsp.lstat(canonicalPath)
-    await (stats.isDirectory()
-      ? fsp.rm(canonicalPath, { recursive: true, force: true })
-      : fsp.unlink(canonicalPath))
-    return true
-  } catch (error) {
-    return isRecord(error) && error.code === 'ENOENT'
+  const recorded = lastInvalidEntryByArtifact.get(artifact)
+  if (!recorded) {
+    return false
   }
-}
-
-async function readPendingUpdateInfoArtifact(
-  pendingDir: string,
-  version: string,
-  packageType: LinuxRootPackageType
-): Promise<LinuxPackageArtifact | null> {
-  try {
-    const infoPath = await resolvePendingCacheEntryPath(
-      path.join(pendingDir, UPDATE_INFO_FILE_NAME)
-    )
-    if (!infoPath) {
-      return null
-    }
-    const stats = await fsp.lstat(infoPath)
-    if (stats.isSymbolicLink() || !stats.isFile() || stats.size > UPDATE_INFO_MAX_BYTES) {
-      return null
-    }
-    const parsed: unknown = JSON.parse(await fsp.readFile(infoPath, 'utf8'))
-    if (!isRecord(parsed)) {
-      return null
-    }
-    const { fileName, sha512 } = parsed
-    if (typeof fileName !== 'string' || !isValidPendingPackageFileName(fileName, packageType)) {
-      return null
-    }
-    return {
-      packageType,
-      version,
-      path: path.join(path.dirname(infoPath), fileName),
-      sha512: typeof sha512 === 'string' ? sha512 : ''
-    }
-  } catch {
-    return null
-  }
-}
-
-async function evictInvalidCachedLinuxPackages(
-  version: string,
-  packageType: LinuxRootPackageType,
-  autoUpdater?: unknown
-): Promise<void> {
-  const candidates = new Map<string, LinuxPackageArtifact>()
-  const addCandidate = (candidate: LinuxPackageArtifact): void => {
-    const existing = candidates.get(candidate.path)
-    if (!existing || (existing.sha512.length === 0 && candidate.sha512.length > 0)) {
-      candidates.set(candidate.path, candidate)
-    }
-  }
-
-  if (
-    lastCachedArtifact &&
-    lastCachedArtifact.packageType === packageType &&
-    lastCachedArtifact.version === version
-  ) {
-    addCandidate(lastCachedArtifact)
-  }
-
-  const helper =
-    isRecord(autoUpdater) && isRecord(autoUpdater.downloadedUpdateHelper)
-      ? autoUpdater.downloadedUpdateHelper
-      : null
-  if (helper) {
-    const helperFile = helper.file
-    const helperVersion =
-      isRecord(helper.versionInfo) && typeof helper.versionInfo.version === 'string'
-        ? helper.versionInfo.version
-        : null
-    if (
-      typeof helperFile === 'string' &&
-      path.isAbsolute(helperFile) &&
-      helperFile.toLowerCase().endsWith(`.${packageType}`) &&
-      (helperVersion === null || helperVersion === version)
-    ) {
-      const fileInfo =
-        isRecord(helper.fileInfo) && isRecord(helper.fileInfo.info) ? helper.fileInfo.info : null
-      const helperSha512 = typeof fileInfo?.sha512 === 'string' ? fileInfo.sha512 : ''
-      addCandidate({ packageType, version, path: helperFile, sha512: helperSha512 })
-    }
-    if (
-      typeof helper.cacheDirForPendingUpdate === 'string' &&
-      path.isAbsolute(helper.cacheDirForPendingUpdate)
-    ) {
-      const pendingInfoArtifact = await readPendingUpdateInfoArtifact(
-        helper.cacheDirForPendingUpdate,
-        version,
-        packageType
-      )
-      if (pendingInfoArtifact) {
-        addCandidate(pendingInfoArtifact)
-      }
-    }
-  }
-
-  // electron-updater's same-session cache fast path only checks pathExists, not digest or file type.
-  for (const candidate of candidates.values()) {
-    const validation = await validateArtifact(candidate)
-    if (!validation.ok && validation.reason !== 'missing') {
-      await removeCachedLinuxPackageArtifact(candidate)
-    }
-  }
+  return removeCachedLinuxPackageArtifact(
+    { packageType: artifact.packageType, path: recorded.canonicalPath },
+    { canMutate, expectedEntry: recorded.identity }
+  )
 }
 
 /** Verifies any cached `.deb`/`.rpm` before download so damaged files are evicted while intact packages stay reusable. */
 export async function prepareLinuxPackageCacheForDownload(
   version: string,
-  autoUpdater?: unknown
+  autoUpdater?: unknown,
+  options?: PrepareLinuxPackageCacheOptions
 ): Promise<void> {
-  const packageType = await readLinuxPackageType()
-  if (packageType !== 'deb' && packageType !== 'rpm') {
-    return
-  }
-  await evictInvalidCachedLinuxPackages(version, packageType, autoUpdater)
+  await prepareLinuxPackageCacheForDownloadWithRetained({
+    version,
+    autoUpdater,
+    retained: lastCachedArtifact,
+    signal: options?.signal
+  })
 }
 
 function runValidation(artifact: LinuxPackageArtifact): Promise<ValidationResult> {

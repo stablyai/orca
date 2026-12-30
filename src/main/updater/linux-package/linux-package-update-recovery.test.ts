@@ -192,7 +192,7 @@ describePosix('pending-directory anchoring', () => {
 })
 
 describePosix('cached package eviction safety', () => {
-  it('never unlinks outside the updater pending directory via traversal, symlinked parent, or wrong extension', async () => {
+  it('never unlinks outside the configured updater pending directory or deletes non-empty directories', async () => {
     const outsideDeb = path.join(outsideDir, 'outside.deb')
     await fsp.writeFile(outsideDeb, 'do not delete')
     const outsidePending = path.join(outsideDir, 'pending')
@@ -200,8 +200,16 @@ describePosix('cached package eviction safety', () => {
     const escapedDeb = path.join(outsidePending, 'escaped.deb')
     await fsp.writeFile(escapedDeb, 'do not delete')
     await fsp.symlink(outsideDir, path.join(cacheRoot, 'escape-updater'))
+    const siblingPending = path.join(cacheRoot, 'other', 'pending')
+    await fsp.mkdir(siblingPending, { recursive: true })
+    const siblingDeb = path.join(siblingPending, 'sibling.deb')
+    await fsp.writeFile(siblingDeb, 'keep sibling')
     const nonPackage = path.join(downloadDir, 'notes.txt')
     await fsp.writeFile(nonPackage, 'keep')
+    const nonEmptyDir = path.join(downloadDir, 'nonempty.deb')
+    await fsp.mkdir(nonEmptyDir)
+    const nestedFile = path.join(nonEmptyDir, 'nested.txt')
+    await fsp.writeFile(nestedFile, 'do not delete nested')
 
     await expect(
       recovery.removeCachedLinuxPackageArtifact({
@@ -216,19 +224,38 @@ describePosix('cached package eviction safety', () => {
       })
     ).resolves.toBe(false)
     await expect(
+      recovery.removeCachedLinuxPackageArtifact({ packageType: 'deb', path: siblingDeb })
+    ).resolves.toBe(false)
+    await expect(
       recovery.removeCachedLinuxPackageArtifact({ packageType: 'deb', path: nonPackage })
+    ).resolves.toBe(false)
+    await expect(
+      recovery.removeCachedLinuxPackageArtifact({ packageType: 'deb', path: nonEmptyDir })
+    ).resolves.toBe(false)
+    expect(await fsp.readFile(nonPackage, 'utf8')).toBe('keep')
+    expect(await fsp.readFile(nestedFile, 'utf8')).toBe('do not delete nested')
+
+    // Symlinked configured pending directory pointing to a sibling must never delete into the sibling.
+    await fsp.rm(downloadDir, { recursive: true, force: true })
+    await fsp.symlink(siblingPending, downloadDir)
+    await expect(
+      recovery.removeCachedLinuxPackageArtifact({
+        packageType: 'deb',
+        path: path.join(downloadDir, 'sibling.deb')
+      })
     ).resolves.toBe(false)
 
     expect(await fsp.readFile(outsideDeb, 'utf8')).toBe('do not delete')
     expect(await fsp.readFile(escapedDeb, 'utf8')).toBe('do not delete')
-    expect(await fsp.readFile(nonPackage, 'utf8')).toBe('keep')
+    expect(await fsp.readFile(siblingDeb, 'utf8')).toBe('keep sibling')
   })
 
-  it('evicts broken deb and rpm cache entries (corrupt, directory, symlink) while preserving valid packages', async () => {
+  it('evicts broken deb and rpm cache entries while preserving intact, untrusted-digest, unreadable, or superseded files', async () => {
     for (const packageType of ['deb', 'rpm'] as const) {
       getPackageTypeMock.mockReturnValue(packageType)
       const fileName = `orca.${packageType}`
       const filePath = path.join(downloadDir, fileName)
+      const infoPath = path.join(downloadDir, 'update-info.json')
 
       // Valid cached package is preserved.
       await fsp.writeFile(filePath, PAYLOAD)
@@ -242,16 +269,36 @@ describePosix('cached package eviction safety', () => {
       await recovery.prepareLinuxPackageCacheForDownload(VERSION)
       await expect(fsp.lstat(filePath)).rejects.toMatchObject({ code: 'ENOENT' })
 
-      // Bogus directory recorded in pending update-info.json is removed.
+      // Isolate metadata-only recovery by clearing the retained candidate via a version change.
+      recovery.clearTrackedLinuxPackageArtifactForOtherVersion('9.9.9')
       await fsp.mkdir(filePath)
-      await fsp.writeFile(
-        path.join(downloadDir, 'update-info.json'),
-        JSON.stringify({ fileName, sha512: SHA512 })
-      )
+      await fsp.writeFile(infoPath, JSON.stringify({ fileName, sha512: SHA512 }))
       await recovery.prepareLinuxPackageCacheForDownload(VERSION, {
-        downloadedUpdateHelper: { cacheDirForPendingUpdate: downloadDir }
+        downloadedUpdateHelper: null
       })
       await expect(fsp.lstat(filePath)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      // Missing or malformed digest in metadata must not evict an intact regular file.
+      await fsp.writeFile(filePath, PAYLOAD)
+      await fsp.writeFile(infoPath, JSON.stringify({ fileName }))
+      await recovery.prepareLinuxPackageCacheForDownload(VERSION)
+      expect(await fsp.readFile(filePath, 'utf8')).toBe(PAYLOAD)
+
+      await fsp.writeFile(infoPath, JSON.stringify({ fileName, sha512: 'not-valid-base64!' }))
+      await recovery.prepareLinuxPackageCacheForDownload(VERSION)
+      expect(await fsp.readFile(filePath, 'utf8')).toBe(PAYLOAD)
+
+      // Non-empty obstructing directory fails safely without recursive deletion.
+      await fsp.unlink(filePath)
+      await fsp.mkdir(filePath)
+      const keepNested = path.join(filePath, 'keep.txt')
+      await fsp.writeFile(keepNested, 'keep')
+      await fsp.writeFile(infoPath, JSON.stringify({ fileName, sha512: SHA512 }))
+      await expect(recovery.prepareLinuxPackageCacheForDownload(VERSION)).rejects.toThrow(
+        'Could not remove invalid cached update package before downloading.'
+      )
+      expect(await fsp.readFile(keepNested, 'utf8')).toBe('keep')
+      await fsp.rm(filePath, { recursive: true, force: true })
 
       // Symlink in pending is unlinked without touching its outside target.
       const outsideTarget = path.join(outsideDir, `target.${packageType}`)
@@ -260,6 +307,58 @@ describePosix('cached package eviction safety', () => {
       await recovery.prepareLinuxPackageCacheForDownload(VERSION)
       await expect(fsp.lstat(filePath)).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await fsp.readFile(outsideTarget, 'utf8')).toBe(PAYLOAD)
+
+      // Cancelled preparation and stale ownership/identity guards never delete a file.
+      await fsp.writeFile(filePath, 'corrupt')
+      const abortController = new AbortController()
+      abortController.abort()
+      await recovery.prepareLinuxPackageCacheForDownload(VERSION, undefined, {
+        signal: abortController.signal
+      })
+      expect(await fsp.readFile(filePath, 'utf8')).toBe('corrupt')
+
+      const badStats = await fsp.lstat(filePath)
+      await fsp.unlink(filePath)
+      await fsp.writeFile(filePath, PAYLOAD)
+      await expect(
+        recovery.removeCachedLinuxPackageArtifact(
+          { packageType, path: filePath },
+          {
+            canMutate: () => false
+          }
+        )
+      ).resolves.toBe(false)
+      await expect(
+        recovery.removeCachedLinuxPackageArtifact(
+          { packageType, path: filePath },
+          {
+            expectedEntry: {
+              dev: badStats.dev,
+              ino: badStats.ino,
+              size: badStats.size,
+              mtimeMs: badStats.mtimeMs,
+              kind: 'file'
+            }
+          }
+        )
+      ).resolves.toBe(false)
+      expect(await fsp.readFile(filePath, 'utf8')).toBe(PAYLOAD)
+
+      // Transient read error (unreadable regular file) fails safely without deleting the file.
+      if (process.getuid?.() !== 0) {
+        await fsp.chmod(filePath, 0o000)
+        try {
+          await expect(recovery.prepareLinuxPackageCacheForDownload(VERSION)).rejects.toThrow(
+            'Could not read cached update package before downloading.'
+          )
+          await expect(fsp.lstat(filePath)).resolves.toBeTruthy()
+        } finally {
+          await fsp.chmod(filePath, 0o600)
+        }
+      }
+
+      await fsp.rm(filePath, { force: true })
+      await fsp.rm(infoPath, { force: true })
     }
   })
 })

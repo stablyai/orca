@@ -272,6 +272,7 @@ export class UpdateDownloads {
   }
 
   private clearActiveDownload(attempt: ActiveDownload): void {
+    attempt.abortController.abort()
     this.clearStallTimer(attempt)
     this.pendingRetry = this.pendingRetry === attempt ? null : this.pendingRetry
     this.updater.macStaging.finish()

@@ -3,7 +3,7 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import {
   getTrackedLinuxPackageArtifact,
   clearTrackedLinuxPackageArtifact,
-  removeCachedLinuxPackageArtifact,
+  evictInvalidTrackedLinuxPackageArtifact,
   resolveLinuxPackageInstallInstructions,
   resolveLinuxPackageRevealTarget,
   type LinuxPackageArtifact,
@@ -99,7 +99,9 @@ export class LinuxPackageRecoveryActions {
     const coded = updaterCodedMessage(LINUX_PACKAGE_RECOVERY_CODES[reason])
     if (RECOVERY_CLEARING_REASONS.includes(reason)) {
       if (artifact && (reason === 'hash-mismatch' || reason === 'not-regular')) {
-        await removeCachedLinuxPackageArtifact(artifact)
+        await evictInvalidTrackedLinuxPackageArtifact(artifact, () =>
+          this.isCurrentLinuxPackageRecovery(recovery, artifact)
+        )
         this.assertCurrentLinuxPackageRecovery(recovery, artifact)
       }
       clearTrackedLinuxPackageArtifact()
