@@ -24,7 +24,11 @@ import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { mobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
-import { automationRunErrorText, automationRunStatusLabel } from './automation-run-presentation'
+import {
+  automationRunErrorText,
+  automationRunStartedAt,
+  automationRunStatusLabel
+} from './automation-run-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation } from './use-automation-runs'
@@ -65,6 +69,7 @@ export function AutomationRunDetails(props: {
     history.scope
   )
   const run = full.run
+  const startedAt = automationRunStartedAt(run)
   const runError = automationRunErrorText(run, t)
   const [opening, setOpening] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
@@ -199,11 +204,11 @@ export function AutomationRunDetails(props: {
           />
           <ListRow
             title={
-              run.startedAt !== null
+              startedAt !== null
                 ? t('automations.mobile.started', 'Started')
                 : t('automations.mobile.scheduledFor', 'Scheduled for')
             }
-            value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
+            value={mobileUsageLimitClock(startedAt ?? run.scheduledFor, openedAt, intlLocale)}
           />
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
           {workspace ? (

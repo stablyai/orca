@@ -95,7 +95,7 @@ export function MobileBotGooglePage(props: {
   const failed = () =>
     failToast(props.showToast, t('bots.errors.generic', 'Something went wrong. Try again.'))
   const { makeDefault, shareSetup } = useGoogleAccountCalls(props.client, google, (message) =>
-    message ? failToast(props.showToast, message) : failed()
+    message ? props.showToast(message) : failed()
   )
   // Turn on opens Google Cloud in the browser; back here, Google is asked again rather than the last check.
   const turningOn = accounts.some((account) =>

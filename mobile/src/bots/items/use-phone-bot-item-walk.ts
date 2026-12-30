@@ -25,6 +25,8 @@ export type PhoneBotItemStepper = {
   /** 1-based. */
   index: number
   total: number
+  /** The items one step away, where they are known. */
+  near: readonly string[]
   canStep: (direction: 1 | -1) => boolean
   step: (direction: 1 | -1) => void
 }
@@ -117,6 +119,10 @@ export function usePhoneBotItemWalk({
         stepper: {
           index: index + 1,
           total: open.walk.total,
+          near: ([1, -1] as const).flatMap((direction) => {
+            const next = botItemWalkStep(open.walk, open.uid, direction)
+            return next?.kind === 'open' ? [next.uid] : []
+          }),
           canStep: (direction) =>
             reading !== open && botItemWalkStep(open.walk, open.uid, direction) !== null,
           step: (direction) => step(open, direction)

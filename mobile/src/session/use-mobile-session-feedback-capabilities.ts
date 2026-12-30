@@ -102,13 +102,13 @@ export function useMobileSessionFeedbackCapabilities(
     toastHideTimerRef.current = null
   }, [])
 
-  // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it.
+  // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it. False once the session has gone.
   const showToast = useCallback(
-    (toast: string | ToastContent, durationMs = 1200) => {
+    (toast: string | ToastContent, durationMs = 1200): boolean => {
       const content = toastContent(toast)
       const shownMs = content.action ? Math.max(durationMs, TOAST_WITH_ACTION_MS) : durationMs
       if (!mountedRef.current) {
-        return
+        return false
       }
       clearToastHideTimer()
       setToast(content)
@@ -117,6 +117,7 @@ export function useMobileSessionFeedbackCapabilities(
         toastHideTimerRef.current = null
         setToast(null)
       }, MOTION_ROLES.toastIn.ms + shownMs)
+      return true
     },
     [clearToastHideTimer]
   )

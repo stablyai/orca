@@ -14,6 +14,7 @@ import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useLargeSystemText } from '../../theme/use-large-system-text'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useStartTick } from '../../platform/haptics/start-tick'
 import { ControlSwap, SwapFace } from '../motion/ControlSwap'
@@ -81,6 +82,12 @@ export function SheetHeader({
   useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
   const bar = useContext(SheetPageBarContext)
   const hasTextAction = Boolean(leading || trailing)
+  const largeText = useLargeSystemText()
+  // Two words leave a large title no room between them.
+  const titleAbove =
+    titleAboveActions ||
+    (largeText && Boolean(leading && trailing) && !titleLeading && !onTitlePress)
+  const titleLines = largeText ? 2 : 1
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
     !hasTextAction &&
@@ -99,11 +106,11 @@ export function SheetHeader({
           ]
         }
       >
-        {titleAboveActions ? (
+        {titleAbove ? (
           <View style={styles.heading}>
             <Text
               style={styles.title}
-              numberOfLines={1}
+              numberOfLines={titleLines}
               accessibilityRole="header"
               accessibilityLabel={titleAccessibilityLabel}
             >
@@ -120,7 +127,7 @@ export function SheetHeader({
             ) : null}
           </View>
         ) : null}
-        {titleAboveActions ? belowTitle : null}
+        {titleAbove ? belowTitle : null}
         <View style={styles.header}>
           <View style={side}>
             {leading ? (
@@ -137,7 +144,7 @@ export function SheetHeader({
               (leadingButton ?? null)
             )}
           </View>
-          {!titleAboveActions ? (
+          {!titleAbove ? (
             // Without onTitlePress it is disabled and takes no touches, as a View. With it, screen readers hear
             // one header (title and subtitle) that a double tap activates.
             <Pressable
@@ -152,7 +159,7 @@ export function SheetHeader({
                   {titleLeading}
                   <Text
                     style={[styles.title, styles.titleShrink]}
-                    numberOfLines={1}
+                    numberOfLines={titleLines}
                     accessibilityRole="header"
                     accessibilityLabel={titleAccessibilityLabel}
                   >
@@ -162,7 +169,7 @@ export function SheetHeader({
               ) : title ? (
                 <Text
                   style={styles.title}
-                  numberOfLines={1}
+                  numberOfLines={titleLines}
                   accessibilityRole="header"
                   accessibilityLabel={titleAccessibilityLabel}
                 >
@@ -262,7 +269,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   heading: { alignItems: 'center', paddingTop: spacing.sm, paddingHorizontal: spacing.md },
   // The sheet's groupInset already sets the edge: its buttons line up with the groups below.
   header: {
-    height: 52,
+    minHeight: 52,
+    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center'
   },
@@ -286,7 +294,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   title: {
     ...type.navTitle,
-    color: colors.textPrimary
+    color: colors.textPrimary,
+    textAlign: 'center'
   },
   titleRow: {
     flexDirection: 'row',

@@ -1,5 +1,5 @@
-// Back from an item's chat must reopen the item once, never act on a step the owner has moved on from,
-// and must not strand the screen when the computer refuses the tab it asks for under Items.
+// Back from a chat or link opened in another tab must never act on a step the owner has moved on from, and
+// must not strand the screen when the computer refuses the tab it asks for.
 import { createElement, useEffect, useRef, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -9,7 +9,6 @@ import {
   type FakeRpcClient
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { mountFixture } from '../../test-support/mount-fixture'
-import { openBotChatTab, type BotChatTabScope } from '../bot-chat-tab-open'
 import { useMobileStructuredSessionOpening } from '../use-mobile-structured-session-opening'
 import { useMobileSessionContentCreateActions } from '../use-mobile-session-content-create-actions'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
@@ -17,7 +16,7 @@ import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accep
 import { MobileSessionTabsStreamHealth } from './mobile-session-tabs-stream-health'
 import type { PendingSessionSelection } from './pending-session-selection'
 import { settlePendingSelection } from './pending-session-tab-application'
-import { useItemChatReturn } from './use-item-chat-return'
+import { useChatReturn } from './use-chat-return'
 import { useMobileSessionTabSwitching } from './use-mobile-session-tab-switching'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
@@ -44,7 +43,7 @@ const chat = (id: string, sessionId = id): MobileSessionTab => ({
 const TABS = [chat('first'), chat('second'), chat('third')]
 
 type ChatFile = { fileId: string; chatId: string }
-type Screen = ReturnType<typeof useItemChatReturn> & {
+type Screen = ReturnType<typeof useChatReturn> & {
   active: string | null
   seq: { current: number }
   pending: { current: PendingSessionSelection | null }
@@ -184,7 +183,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         }
       })
     )
-    const back = useItemChatReturn(
+    const back = useChatReturn(
       { tabState, selection, tabSwitching },
       (chatFile?.fileId === active && tabs.find((tab) => tab.id === chatFile.chatId)) || null,
       setChatFile
@@ -241,19 +240,15 @@ afterEach(() => {
   renderer = undefined
 })
 
-const reopened: string[] = []
-/** Taps an item's chat, which opens over the tab showing. */
-function openChat(item: string, id: string): void {
+/** A chat opens over the tab showing. */
+function openChat(id: string): void {
   act(() => {
-    screen.rememberItemChat(
-      { id, sessionId: id },
-      { only: false, reopen: () => reopened.push(item) }
-    )
+    screen.rememberChat({ id, sessionId: id })
     screen.show(id)
   })
 }
 const back = (): void => {
-  act(() => screen.returnToItem())
+  act(() => screen.returnToOpener())
 }
 
 /** Taps another chat in the chat showing, through the real opener. */
@@ -261,7 +256,7 @@ async function tapChat(sessionId: string): Promise<void> {
   await act(async () => {
     void screen.openNativeSession(
       { kind: 'history', structuredSession: { sessionId, workspaceId: 'w1' } },
-      { onOpened: (opened) => screen.rememberItemChat(opened, null) }
+      { onOpened: (opened) => screen.rememberChat(opened) }
     )
     await new Promise((resolve) => setImmediate(resolve))
   })
@@ -303,11 +298,11 @@ it('returns from a tapped link to the tab it was in, whichever way its tab arriv
   mount(client)
   // In a tab list, before the create answers.
   const link = await openUrl(client)
-  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  expect([screen.active, screen.canReturn]).toEqual(['first', false])
   act(() => screen.receiveTabs([...TABS, link]))
   expect([screen.active, screen.holdsBack]).toEqual(['link', true])
   back()
-  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  expect([screen.active, screen.canReturn]).toEqual(['first', false])
 
   // Already listed when the create answers, by an older computer that names the page itself.
   const other = createFakeRpcClient()
@@ -320,21 +315,20 @@ it('returns from a tapped link to the tab it was in, whichever way its tab arriv
   expect([screen.active, screen.holdsBack]).toEqual(['link', true])
 })
 
-it('goes back through a link, an item and a chat, skipping a tab closed before the link', async () => {
+it('goes back through a link and two chats, skipping a tab closed before the link', async () => {
   const client = createFakeRpcClient()
   mount(client)
-  reopened.length = 0
   await tapChat('second')
   await answer(client, 'session.tabs.activate')
-  openChat('item', 'third')
+  openChat('third')
   const link = await openUrl(client)
   act(() => screen.receiveTabs([...TABS, link]))
   back()
-  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([[], 'third', true])
+  expect([screen.active, screen.canReturn]).toEqual(['third', true])
   back()
-  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([['item'], 'second', true])
+  expect([screen.active, screen.canReturn]).toEqual(['second', true])
   back()
-  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  expect([screen.active, screen.canReturn]).toEqual(['first', false])
 
   // Tapped in the second chat, which then closes.
   act(() => renderer?.unmount())
@@ -347,7 +341,7 @@ it('goes back through a link, an item and a chat, skipping a tab closed before t
   act(() => screen.setTabs([TABS[0]!, TABS[2]!, later]))
   expect([screen.active, screen.holdsBack]).toEqual(['link', true])
   back()
-  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  expect([screen.active, screen.canReturn]).toEqual(['first', false])
 })
 
 it('saves no way back when the tab a link was tapped in is gone as the link shows', async () => {
@@ -357,10 +351,10 @@ it('saves no way back when the tab a link was tapped in is gone as the link show
   const link = await openUrl(client)
   // One list both drops that tab and brings the link's.
   act(() => screen.receiveTabs([TABS[0]!, TABS[2]!, link]))
-  expect([screen.active, screen.canReturnToItem]).toEqual(['link', false])
+  expect([screen.active, screen.canReturn]).toEqual(['link', false])
   // Listed again, it is no way back: none was saved.
   act(() => screen.setTabs([...TABS, link]))
-  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([false, false])
+  expect([screen.canReturn, screen.holdsBack]).toEqual([false, false])
 })
 
 it('ends the way back once another page takes over the link tab, not as its own page moves', async () => {
@@ -369,15 +363,15 @@ it('ends the way back once another page takes over the link tab, not as its own 
   const link = await openUrl(client)
   act(() => screen.receiveTabs([...TABS, link]))
   act(() => screen.setTabs([...TABS, { ...link, url: 'https://example.com/pull/2' }]))
-  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([true, true])
+  expect([screen.canReturn, screen.holdsBack]).toEqual([true, true])
   act(() => screen.setTabs([...TABS, { ...link, browserPageId: 'other-page' }]))
-  expect([screen.active, screen.canReturnToItem, screen.holdsBack]).toEqual(['link', false, false])
+  expect([screen.active, screen.canReturn, screen.holdsBack]).toEqual(['link', false, false])
 })
 
-it('returns from a link in a file with the way back to its chat, and to the item behind that', async () => {
+it('returns from a link in a file with the way back to its chat, and to the chat behind that', async () => {
   const client = createFakeRpcClient()
   mount(client)
-  openChat('item', 'second')
+  openChat('second')
   act(() => {
     screen.setChatFile({ fileId: 'third', chatId: 'second' })
     screen.show('third')
@@ -386,7 +380,7 @@ it('returns from a link in a file with the way back to its chat, and to the item
   act(() => screen.receiveTabs([...TABS, link]))
   expect([screen.active, screen.chatFile, screen.holdsBack]).toEqual(['link', null, true])
   back()
-  expect([screen.active, screen.chatFile, screen.canReturnToItem]).toEqual([
+  expect([screen.active, screen.chatFile, screen.canReturn]).toEqual([
     'third',
     { fileId: 'third', chatId: 'second' },
     true
@@ -402,7 +396,7 @@ it('saves no way back once the owner moves on, or for a sign-in opened the same 
   expect(screen.active).toBe('second')
   // Picked by hand later, it is a tab like any other.
   act(() => screen.pick(late))
-  expect([screen.active, screen.canReturnToItem]).toEqual(['link', false])
+  expect([screen.active, screen.canReturn]).toEqual(['link', false])
 
   act(() => renderer?.unmount())
   const other = createFakeRpcClient()
@@ -417,22 +411,21 @@ it('returns to the chat another was opened from, only while that chat is there',
   mount(client)
   await tapChat('second')
   // Still opening: nothing changes.
-  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  expect([screen.active, screen.canReturn]).toEqual(['first', false])
   await answer(client, 'session.tabs.activate')
   expect([screen.active, screen.holdsBack]).toEqual(['second', true])
-  // The chat already showing adds no step, and docked Items hide no chat.
+  // The chat already showing adds no step.
   await tapChat('second')
   await answer(client, 'session.tabs.activate')
-  act(() => screen.endDockedItemChats())
   back()
-  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  expect([screen.active, screen.canReturn]).toEqual(['first', false])
 
   await tapChat('third')
   await answer(client, 'session.tabs.activate')
-  expect(screen.canReturnToItem).toBe(true)
+  expect(screen.canReturn).toBe(true)
   // Its earlier chat closed, Back would do nothing.
   act(() => screen.setTabs([TABS[1]!, TABS[2]!]))
-  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([false, false])
+  expect([screen.canReturn, screen.holdsBack]).toEqual([false, false])
 })
 
 it('skips an earlier chat that was closed, but forgets none over a partial tab list', async () => {
@@ -444,11 +437,11 @@ it('skips an earlier chat that was closed, but forgets none over a partial tab l
   }
   // A reconnect's list may lack both earlier chats for a moment.
   act(() => screen.setTabs([TABS[2]!]))
-  expect(screen.canReturnToItem).toBe(false)
+  expect(screen.canReturn).toBe(false)
   act(() => screen.setTabs([TABS[0]!, TABS[2]!]))
   expect(screen.holdsBack).toBe(true)
   back()
-  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  expect([screen.active, screen.canReturn]).toEqual(['first', false])
 
   // With only the chat showing left to go back to, Back would do nothing.
   act(() => screen.setTabs(TABS))
@@ -456,9 +449,9 @@ it('skips an earlier chat that was closed, but forgets none over a partial tab l
     await tapChat(id)
     await answer(client, 'session.tabs.activate')
   }
-  expect(screen.canReturnToItem).toBe(true)
+  expect(screen.canReturn).toBe(true)
   act(() => screen.setTabs([TABS[0]!, TABS[2]!]))
-  expect(screen.canReturnToItem).toBe(false)
+  expect(screen.canReturn).toBe(false)
 })
 
 it('returns from an opened chat the tab list lacks, holding native Back once it is drawn', async () => {
@@ -468,144 +461,64 @@ it('returns from an opened chat the tab list lacks, holding native Back once it 
   await tapChat('second')
   await answer(client, 'session.tabs.list', { tabs: TABS })
   await answer(client, 'session.tabs.activate')
-  expect([screen.active, screen.canReturnToItem, screen.holdsBack]).toEqual(['second', true, false])
+  expect([screen.active, screen.canReturn, screen.holdsBack]).toEqual(['second', true, false])
   act(() => screen.setTabs(TABS))
   expect(screen.holdsBack).toBe(true)
 })
 
-it('drops a chat still opening when Back reopens the item', async () => {
+it('drops a chat still opening when Back is pressed', async () => {
   const client = createFakeRpcClient()
   mount(client)
-  reopened.length = 0
-  // The item's chat was already showing, so Back switches no tab.
-  openChat('item', 'first')
+  openChat('second')
   await tapChat('third')
   back()
-  await answer(client, 'session.tabs.activate')
-  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([['item'], 'first', false])
-})
-
-it('goes back through each round, keeping the last five', () => {
-  mount()
-  reopened.length = 0
-  openChat('item 1', 'second')
-  openChat('item 2', 'third')
-  back()
-  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([['item 2'], 'second', true])
-  back()
-  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([
-    ['item 2', 'item 1'],
-    'first',
-    false
-  ])
-
-  reopened.length = 0
-  for (const round of [1, 2, 3, 4, 5, 6]) {
-    openChat(`round ${round}`, round % 2 ? 'second' : 'first')
-  }
-  for (let presses = 0; presses < 6; presses += 1) {
-    back()
-  }
-  expect(reopened).toEqual(['round 6', 'round 5', 'round 4', 'round 3', 'round 2'])
-})
-
-it('returns only once the chat shows, not while it opens or after a refusal', () => {
-  mount()
-  type Options = Parameters<BotChatTabScope['openNativeSession']>[1]
-  const opens: Options[] = []
-  const tapItemChat = (): void => {
-    act(() =>
-      openBotChatTab(
-        { chatId: null, home: true },
-        mountFixture<BotChatTabScope>({
-          worktreeId: 'w1',
-          client: createFakeRpcClient(),
-          sessionTabs: TABS,
-          activeSessionTabId: screen.active,
-          routeBot: { bot: { id: 'bot', chatSessionId: null } },
-          openNativeSession: async (_source, options) => {
-            opens.push(options)
-          }
-        }),
-        (opened) => screen.rememberItemChat(opened, { only: false, reopen: () => {} })
-      )
-    )
-  }
-  // Refused: the open ends without a chat.
-  tapItemChat()
-  expect(screen.canReturnToItem).toBe(false)
-
-  // A Home Chat the tap started has no id until the host opens it.
-  tapItemChat()
-  expect(screen.canReturnToItem).toBe(false)
-  act(() => {
-    opens[1]!.onOpened!({ id: 'third', sessionId: 'third' })
-    screen.show('third')
+  // The tab Back asked for goes out last; the chat's own answer now lands behind it.
+  const opening = client.requests.at(-2)!
+  expect(opening.method).toBe('session.tabs.activate')
+  await act(async () => {
+    opening.resolve(rpcSuccess('1', {}))
+    await new Promise((resolve) => setImmediate(resolve))
   })
-  expect(screen.canReturnToItem).toBe(true)
+  expect([screen.active, screen.canReturn]).toEqual(['first', false])
 })
 
-it('keeps the item when its chat shows before the tab list has it', () => {
+it('forgets the way back once another tab shows or its chat is gone, but not under a file', () => {
   mount()
-  reopened.length = 0
-  act(() => screen.setTabs([TABS[0]!]))
-  openChat('item', 'second')
-  // Still blank: the step is kept, but a freeze must leave native Back free.
-  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([true, false])
-  act(() => screen.setTabs(TABS))
-  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([true, true])
-  back()
-  expect([reopened, screen.active]).toEqual([['item'], 'first'])
-
-  // Back can also come before the list does.
-  act(() => screen.setTabs([TABS[0]!]))
-  openChat('item', 'second')
-  back()
-  expect([reopened, screen.active]).toEqual([['item', 'item'], 'first'])
-
-  // Any other tab the list lacks is not the item's chat.
-  openChat('item', 'second')
-  act(() => screen.show('third'))
-  expect(screen.canReturnToItem).toBe(false)
-})
-
-it('forgets the item once another tab shows or its chat is gone, but not under a file', () => {
-  mount()
-  openChat('item', 'second')
+  openChat('second')
   act(() => {
     screen.setChatFile({ fileId: 'third', chatId: 'second' })
     screen.show('third')
   })
-  expect(screen.canReturnToItem).toBe(true)
+  expect(screen.canReturn).toBe(true)
   act(() => {
     screen.setChatFile(null)
     screen.show('second')
   })
-  expect(screen.canReturnToItem).toBe(true)
+  expect(screen.canReturn).toBe(true)
   // Even when the chat shows again.
   act(() => screen.show('first'))
   act(() => screen.show('second'))
-  expect(screen.canReturnToItem).toBe(false)
+  expect(screen.canReturn).toBe(false)
 
-  openChat('item', 'third')
+  openChat('third')
   // /clear gives the same tab a new chat.
   act(() => screen.setTabs([TABS[0]!, TABS[1]!, chat('third', 'cleared')]))
-  expect(screen.canReturnToItem).toBe(false)
+  expect(screen.canReturn).toBe(false)
 })
 
-it('keeps the item through a partial tab list, but not a chat closed and picked again', () => {
+it('keeps the way back through a partial tab list, but not for a chat closed and picked again', () => {
   mount()
-  openChat('item', 'second')
+  openChat('second')
   act(() => {
     screen.setTabs([TABS[0]!])
     screen.list('first')
   })
-  expect(screen.canReturnToItem).toBe(false)
+  expect(screen.canReturn).toBe(false)
   act(() => {
     screen.setTabs(TABS)
     screen.list('second')
   })
-  expect(screen.canReturnToItem).toBe(true)
+  expect(screen.canReturn).toBe(true)
 
   act(() => {
     screen.setTabs([TABS[0]!])
@@ -615,13 +528,13 @@ it('keeps the item through a partial tab list, but not a chat closed and picked 
     screen.setTabs(TABS)
     screen.show('second')
   })
-  expect(screen.canReturnToItem).toBe(false)
+  expect(screen.canReturn).toBe(false)
 })
 
-it('settles a refused return on the chat it left, once Items no longer covers the session', async () => {
+it('settles a refused return on the chat it left, once nothing covers the session', async () => {
   const client = createFakeRpcClient()
   mount(client)
-  openChat('item', 'second')
+  openChat('second')
   // Covered: the session reads no tab list.
   act(() => screen.health.setReconciliationActive(false))
   back()
@@ -652,9 +565,5 @@ it('settles a refused return on the chat it left, once Items no longer covers th
       })
     )
   })
-  expect([screen.active, screen.pending.current, screen.canReturnToItem]).toEqual([
-    'second',
-    null,
-    false
-  ])
+  expect([screen.active, screen.pending.current, screen.canReturn]).toEqual(['second', null, false])
 })

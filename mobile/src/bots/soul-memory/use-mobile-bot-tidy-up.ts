@@ -71,7 +71,8 @@ export function useMobileBotTidyUp(
           await tidyUpUndo.request(rpc, { botId, rowId }, { failWhenDisconnected: true })
         )
         if (!reply.undone) {
-          showToast(
+          failToast(
+            showToast,
             t(
               'bots.tidyUp.undoSuperseded',
               'Memory changed since this tidy-up, so it was left as it is.'
