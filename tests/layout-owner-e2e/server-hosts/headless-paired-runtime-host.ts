@@ -12,12 +12,12 @@ import {
   cleanupE2EDaemons,
   closeElectronAppForE2E,
   stopServeElectronAppForE2E
-} from './electron-process-shutdown'
+} from '../electron-app/electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
 } from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
-import type { RuntimeDesktopPairingOffer } from './paired-electron-client'
+import type { RuntimeDesktopPairingOffer } from '../paired-clients/paired-electron-client'
 import { readPairingOffer, readServeReadiness } from './headless-paired-runtime-serve-readiness'
 import { retryTransientMainEvaluate } from '../../e2e/desktop/electron-fixtures/electron-main-evaluate-retry'
 
