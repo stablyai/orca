@@ -114,7 +114,7 @@ function normalizeActionOverrides(
   return normalizeRepoSourceControlAiOverrides({ actionOverrides: overrides })?.actionOverrides
 }
 
-export function normalizeWritableRepoSourceControlAiOverrides(
+function normalizeWritableRepoSourceControlAiOverrides(
   value: RepoSourceControlAiOverrides | null | undefined
 ): WritableRepoSourceControlAiOverrides | undefined {
   const readCompatible = normalizeRepoSourceControlAiOverrides(value)

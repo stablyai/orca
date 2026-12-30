@@ -1,17 +1,19 @@
 // Derive recall from the visible conversation at keypress so reloads, remounts and other clients’ sends need no separate history.
 
-import { deriveNativeChatRowContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
-import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { projectNativeChatTranscriptMessages } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { projectNativeChatTranscriptMessages } from '#shared/native-chat/transcript/native-chat-transcript-projection'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatCommandMarker } from '../session/terminal/delivery/native-chat-command-marker'
 import {
   compareNativeChatDisplayMessages as compareMessages,
   orderNativeChatDisplayMessages as orderMessages
-} from '../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
+} from '#shared/native-chat/transcript/messages/native-chat-message-order'
 
 export type NativeChatRecallSource = {
   messages: readonly NativeChatMessage[]
+  /** Group posts are already in room order and cannot contain harness-injected turns. */
+  groupPosts?: boolean
   /** Commands sent from this pane that the transcript holds no user turn for. */
   commands?: readonly NativeChatCommandMarker[]
   /** A structured chat's sends carry `[Image #k]` markers for images recall can't bring back. */
@@ -58,12 +60,10 @@ export function nativeChatSentPrompts(source: NativeChatRecallSource): NativeCha
   }
   const commands = source.commands ?? []
   let nextCommand = 0
-  // Use projected rows so harness turns and subagent prompts never enter user recall.
-  for (const message of projectNativeChatTranscriptMessages(
-    source.messages,
-    compareMessages,
-    orderMessages
-  )) {
+  const messages = source.groupPosts
+    ? source.messages
+    : projectNativeChatTranscriptMessages(source.messages, compareMessages, orderMessages)
+  for (const message of messages) {
     // `from`, `asker`, `automationRun` and `orcaNotice` mark a prompt another agent, a connector, an
     // automation or Orca sent; never typed here. A take-over's goal is the owner's own words.
     if (message.role !== 'user' || message.from || message.asker || message.automationRun) {

@@ -149,7 +149,7 @@ export function ProjectOptionRow({
             detail={option.detail}
             hits={detailHits}
             className={cn(
-              'text-[11px] leading-[15px]',
+              'text-xs leading-4',
               ambiguous ? 'text-foreground/80' : 'text-muted-foreground'
             )}
           />
@@ -200,7 +200,9 @@ export function ChatOption({
       onClick={onChoose}
       className={cn(COMBOBOX_MENU_ROW, 'min-h-8 py-2', armed && 'bg-accent text-accent-foreground')}
     >
-      <MessageCircle className="size-4" />
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+        <MessageCircle className="size-3.5" />
+      </span>
       <span className="flex-1">{t('agentPicker.surfaceChat', 'Chat')}</span>
       {shortcut}
       {current ? <Check className="size-3.5" /> : null}

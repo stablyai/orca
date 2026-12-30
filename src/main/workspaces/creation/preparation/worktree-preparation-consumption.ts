@@ -1,4 +1,4 @@
-import type { WorktreeCreatePhase } from '../../../../shared/worktree/creation/create-timing-vocabulary'
+import type { WorktreeCreatePhase } from '#shared/worktree/creation/create-timing-vocabulary'
 import type { AddWorktreeOptions } from '../../../git/worktrees/worktree-operation-options'
 import type { WorktreeCreateTimingRecorder } from '../worktree-create-timing'
 

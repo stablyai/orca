@@ -66,6 +66,11 @@ import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
 const AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS = 30_000
+let backendMainWindowLoadedListener: (() => void) | null = null
+
+export function setBackendMainWindowLoadedListener(listener: (() => void) | null): void {
+  backendMainWindowLoadedListener = listener
+}
 
 export async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   logStartupMilestone('open-main-window-start')
@@ -181,9 +186,13 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
     revealInBackground,
     title: state.devInstanceIdentity?.name ?? app.name,
-    getKeybindings: () => keybindings?.getOverrides() ?? {},
+    getKeybindings: () =>
+      (backendOwned ? state.core.keybindings : keybindings)?.getOverrides() ?? {},
     getFloatingWorkspaceShortcutsActive: () =>
-      keybindings?.committedFloatingWorkspaceShortcutsActive() ?? false,
+      (backendOwned
+        ? state.core.keybindings
+        : keybindings
+      )?.committedFloatingWorkspaceShortcutsActive() ?? false,
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
       if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         markExpectedRendererReload(webContentsId)
@@ -232,6 +241,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     const currentStore = state.store
     if (currentStore && resolveConsent(currentStore.getSettings()).effective === 'enabled') {
       trackAppOpenedOnce()
+    } else if (backendOwned) {
+      backendMainWindowLoadedListener?.()
     }
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)

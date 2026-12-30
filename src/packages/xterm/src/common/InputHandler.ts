@@ -3243,7 +3243,9 @@ export class InputHandler extends Disposable implements IInputHandler {
       id = parsedParams[idParamIndex].slice(3) || undefined;
     }
     this._curAttrData.extended = this._curAttrData.extended.clone();
+    // Orca: in-place scrolling and reflow can drop the row marker before the cells.
     this._curAttrData.extended.urlId = this._oscLinkService.registerLink({ id, uri });
+    this._curAttrData.extended.urlData = this._oscLinkService.getLinkData(this._curAttrData.extended.urlId);
     this._curAttrData.updateExtended();
     return true;
   }

@@ -92,7 +92,6 @@ function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
 
 export function validateAutomationDraft(
   draft: AutomationDraft,
-  step: number,
   saved?: MobileAutomation
 ): string | null {
   if (!draft.name.trim() || !draft.prompt.trim() || !draft.agentId) {
@@ -123,9 +122,6 @@ export function validateAutomationDraft(
             'Check the extra agent arguments.'
           )
     }
-  }
-  if (step < 2) {
-    return null
   }
   if (
     !acceptsAutomationDraftSchedule({

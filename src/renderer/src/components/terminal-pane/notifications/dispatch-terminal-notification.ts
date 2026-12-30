@@ -12,7 +12,10 @@ import {
   terminalNotificationRequests,
   threadMessageIdentity
 } from '#shared/notifications/thread-snooze'
-import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
+import {
+  isSnoozedFinish,
+  isSnoozedFinishBell
+} from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
 import { buildAgentNotificationId } from '../../../../../shared/agent-status/presentation/agent-notification-id'
@@ -308,19 +311,26 @@ export function dispatchTerminalNotification(
     )
   }
 
+  // A snoozed thread is out of sight until it wakes, so it leaves no unread either.
+  if (event.source === 'terminal-bell' && isSnoozedFinishBell(worktreeId, event.paneKey)) {
+    return requested
+  }
+  if (
+    thread !== undefined &&
+    isSnoozedFinish(event.paneKey, turnState, agentSnapshot.agentTurnOutcome, {
+      ...thread,
+      workspace: worktreeId,
+      host: executionHostIdForNotificationOwner(
+        resolveTerminalNotificationOwner(state, worktreeId, event)
+      ),
+      agent: agentSnapshot.agentType ?? explicitTitleAgentType ?? storedAgentStatus?.agentType
+    })
+  ) {
+    return requested
+  }
   // Why: per-worktree mute stops at the interruptions (OS banner, sound, mobile
   // push, tray dot); the unread writes above the delivery still run.
-  const deliveryMuted =
-    (thread !== undefined &&
-      isSnoozedFinish(event.paneKey, turnState, agentSnapshot.agentTurnOutcome, {
-        ...thread,
-        workspace: worktreeId,
-        host: executionHostIdForNotificationOwner(
-          resolveTerminalNotificationOwner(state, worktreeId, event)
-        ),
-        agent: agentSnapshot.agentType ?? explicitTitleAgentType ?? storedAgentStatus?.agentType
-      })) ||
-    isWorktreeNotificationDeliveryMuted(state, worktreeId)
+  const deliveryMuted = isWorktreeNotificationDeliveryMuted(state, worktreeId)
   applyAgentAttention(attentionDecision, {
     unread: state.markAgentAttentionUnread,
     requestDelivery: deliveryMuted ? () => {} : requestDelivery

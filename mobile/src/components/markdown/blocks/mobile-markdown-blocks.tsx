@@ -269,7 +269,7 @@ function renderBlock(
         ctx.tone.heading ?? ctx.tone.text
       ]
       return (
-        renderImageHeading(node.children, key, ctx, style) ?? (
+        renderImageHeading(node, key, ctx, style) ?? (
           <MarkdownText key={key} ref={ctx.headingRef?.(node)} selectable style={style}>
             {renderInline(node.children, ctx)}
           </MarkdownText>

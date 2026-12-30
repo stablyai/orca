@@ -1,14 +1,14 @@
 import type {
   RuntimeMobileSessionRetiredTerminalSurface,
   RuntimeMobileSessionTabsResult
-} from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { dropClosedSurfacesOfListedTabs } from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
-import { resolveRootlessTerminalLayoutLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { dropClosedSurfacesOfListedTabs } from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+import { resolveRootlessTerminalLayoutLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export function surfaceKey(tabId: string, leafId: string): string {
   return `${tabId}\0${leafId}`

@@ -15,7 +15,7 @@ export type NativeChatPickerCatalog = {
   agent: AgentType
   agentCommands: readonly SlashCommandSuggestion[]
   sessionSkills?: readonly NativeChatSessionSkill[]
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean
 }
 
 /** A row chosen in the menu, or the `/name` or `$name` a message starts with. */
@@ -23,7 +23,7 @@ export type NativeChatPickerUseSource = { item: NativeChatPickerItem } | { typed
 
 /** The menu's row for a use; null for text that only looks like a name, such as `/etc/hosts`. */
 export function findNativeChatPickerUseRow(
-  { agent, agentCommands, sessionSkills, commandAvailable }: NativeChatPickerCatalog,
+  { agent, agentCommands, sessionSkills, acceptsCommandText }: NativeChatPickerCatalog,
   skills: readonly DiscoveredSkill[],
   source: NativeChatPickerUseSource
 ): NativeChatPickerItem | null {
@@ -36,7 +36,7 @@ export function findNativeChatPickerUseRow(
     sessionSkills,
     Infinity,
     '/',
-    commandAvailable
+    acceptsCommandText
   )
   return (
     ('item' in source ? pickedRow(rows, source.item) : typedRow(rows, source.typedToken)) ?? null

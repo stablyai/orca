@@ -1,4 +1,4 @@
-import { sidebarPreviewActive } from '../../../../../shared/settings/sidebar-sections-intro'
+import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { Suspense, useState } from 'react'
 import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'

@@ -3,11 +3,11 @@ import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-backgro
 import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
-} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentsRetired,
@@ -27,6 +27,7 @@ export type AgentLaunchPreferences = Readonly<{
   agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
   agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
   agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
+  customCliAgents?: GlobalSettings['customCliAgents']
 }>
 export type Snapshot = AgentLaunchPreferences | 'inherited'
 type Resource = {
@@ -48,7 +49,8 @@ const INHERITED: AgentLaunchPreferences = {
   agentLaunchChoices: {},
   agentDefaultArgs: {},
   agentPermissionDefault: 'own',
-  agentPermissionOverrides: {}
+  agentPermissionOverrides: {},
+  customCliAgents: []
 }
 /** True when the host has not stated its preferences (pending, timed out, failed, older server or stale owner). */
 export const isInheritedAgentLaunchPreferences = (preferences: AgentLaunchPreferences): boolean =>
@@ -139,7 +141,8 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
               agentLaunchChoices: settings.agentLaunchChoices,
               agentDefaultArgs: settings.agentDefaultArgs,
               agentPermissionDefault: settings.agentPermissionDefault,
-              agentPermissionOverrides: settings.agentPermissionOverrides
+              agentPermissionOverrides: settings.agentPermissionOverrides,
+              customCliAgents: settings.customCliAgents
             }
           : (entry.answer ?? 'inherited')
         settle(entry, entry.answer)
@@ -167,6 +170,13 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
     }
   )
 }
+export function refreshHostAgentLaunchPreferences(environmentId: string): void {
+  const entry = snapshotByEnvironment.get(environmentId)
+  if (entry && current(entry)) {
+    refresh(entry, 'change')
+  }
+}
+
 function retryRefresh(entry: Resource): void {
   if (entry.holders.size && current(entry)) {
     refresh(entry, 'observe')

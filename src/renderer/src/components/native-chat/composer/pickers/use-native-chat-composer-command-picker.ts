@@ -20,6 +20,9 @@ import { isNativeChatSideChatCommand } from '../../../../../../shared/native-cha
 type PickerArgs = Parameters<typeof useNativeChatPickerState>[0]
 type ResumeArgs = Parameters<typeof useNativeChatResumeCommand>[0]
 
+const isNotSideChatCommand = (item: NativeChatPickerItem): boolean =>
+  !(item.kind === 'command' && item.orcaOwned && isNativeChatSideChatCommand(item.name))
+
 export function useNativeChatComposerCommandPicker(
   args: Omit<
     PickerArgs,
@@ -31,6 +34,8 @@ export function useNativeChatComposerCommandPicker(
     | 'canUse'
     | 'persistSkillOrigin'
     | 'launchWorktreeId'
+    | 'launchHostId'
+    | 'launchRepoId'
     | 'mentionNameMatches'
     | keyof ResumeArgs['editor']
   > &
@@ -85,26 +90,23 @@ export function useNativeChatComposerCommandPicker(
       ),
     [agent, reported, hostSetsGoals, hostSetsInteractionMode, opensMcpPanel]
   )
-  const commandAvailable = useCallback(
-    (name: string) => mode === undefined || acceptsText(`/${name}`),
-    [mode, acceptsText]
-  )
   const sideChatReady = structuredTransport?.sideChat?.notReadyReason === null
-  const canUse = useCallback(
-    (item: NativeChatPickerItem) =>
-      sideChatReady ||
-      !(item.kind === 'command' && item.orcaOwned && isNativeChatSideChatCommand(item.name)),
-    [sideChatReady]
-  )
   const onPickerDemand = pickedAgent ? pickedMenu.setOpen : structuredTransport?.setCommandsMenuOpen
   const listed = useNativeChatPickerState({
     ...pickerArgs,
     agent: menuAgent,
-    ...(mode === 'launch' ? { launchWorktreeId: structuredTransport?.worktreeId } : {}),
+    ...(mode === 'launch'
+      ? {
+          launchWorktreeId: structuredTransport?.worktreeId,
+          launchHostId: structuredTransport?.skillHostId,
+          launchRepoId: structuredTransport?.skillRepoId
+        }
+      : {}),
     ...editor,
     agentCommands,
-    commandAvailable,
-    canUse,
+    // Not wrapped in a closure here: its scope would keep every earlier chat's picker reachable.
+    acceptsCommandText: mode === undefined ? undefined : acceptsText,
+    canUse: sideChatReady ? undefined : isNotSideChatCommand,
     sessionSkills,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
     onPickerDemand,

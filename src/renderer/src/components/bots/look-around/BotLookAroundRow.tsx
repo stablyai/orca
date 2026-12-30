@@ -4,6 +4,7 @@ import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { useMemo } from 'react'
 import { LoaderCircle, RefreshCw, Settings, Eye } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botLookAround,
@@ -136,7 +137,14 @@ export function LookAroundRow({
           <>
             {setting.on ? (
               <BotRowIconButton label={lookNow.label} disabled={looking} onClick={lookNowClicked}>
-                {looking ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
+                {looking ? (
+                  <AgentWorkingSpinner
+                    size={12}
+                    classic={<LoaderCircle className="animate-spin" />}
+                  />
+                ) : (
+                  <RefreshCw />
+                )}
               </BotRowIconButton>
             ) : (
               <PauseResumeButton item={toggle} />

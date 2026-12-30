@@ -35,7 +35,9 @@ export function nativeChatToolLineView(
 ): NativeChatToolLineView {
   const call = isToolCallBlock(block) ? block : undefined
   const label = call ? nativeChatToolLineLabel(call, result) : null
-  const body = call ? result : block.type === 'tool-result' ? block : undefined
+  const resultBlock = call ? result : block.type === 'tool-result' ? block : undefined
+  // A read that returned only an image has no text to open.
+  const body = label?.verb === 'read' && !resultBlock?.output.trim() ? undefined : resultBlock
   // A call the reader stopped was cut short, not failed.
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : null
   const failed = lifecycle === 'failed' || (lifecycle !== 'interrupted' && body?.isError === true)

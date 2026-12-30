@@ -12,7 +12,7 @@ import {
   isMarkdownTocLevel,
   type MarkdownTocItem
 } from './markdown-table-of-contents'
-import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
+import { foldWhitespace } from '#shared/text/whitespace-folding'
 
 function collectMarkdownHeadings(node: MarkdownNodes, headings: Map<number, Heading>): void {
   if (node.type === 'heading' && node.position?.start.offset !== undefined) {

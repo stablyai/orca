@@ -62,10 +62,6 @@ export class MissingPathBackoff {
   delete(targetPath: string): void {
     this.entries.delete(targetPath)
   }
-
-  clear(): void {
-    this.entries.clear()
-  }
 }
 
 export async function isPathMissingOnDisk(
