@@ -64,7 +64,7 @@ export type TrackedTranscriptSubagent = JsonlCursor & {
   hiddenSince?: number
 }
 
-export type CodexTrackedTurnEnd = Omit<CodexTurnEnd, 'turnId'>
+type CodexTrackedTurnEnd = Omit<CodexTurnEnd, 'turnId'>
 
 export type CodexSubagentTranscriptState = {
   parent: JsonlCursor
