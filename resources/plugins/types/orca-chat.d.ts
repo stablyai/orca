@@ -111,7 +111,7 @@ declare module 'orca/chat' {
     secret?: boolean
   }
 
-  // gone: the thread, or the message it answers, was deleted. Orca then posts without them.
+  // gone: the thread, or the message it answers, was deleted. Orca then sends an answer without them.
   export type Result<Got = unknown> =
     | ({ kind: 'done' } & Got)
     | { kind: 'later'; afterMs?: number }
@@ -124,30 +124,28 @@ declare module 'orca/chat' {
     sentAt?: number // milliseconds since 1970, by the clock that Incoming.sentAt has
   }
 
-  // Optional parts. Orca does not call these yet. Each adds to the types above; leave out what
-  // the app cannot do.
+  // Optional parts. Each adds to the types above; leave out what the app cannot do.
 
-  // A "working" post that turns into the answer.
+  // A "working" post, for apps with `edit` and `remove`. Orca takes it away when the answer comes.
+  // Leave `edit` out if the app cannot post without a sound: `edit` is what asks for this post.
 
   export interface Connection {
     edit?(at: MessageAt, change: Change, signal: AbortSignal): Promise<Result>
   }
   export interface Change {
-    text: string
-    final: boolean
-  } // final: the last change of this post
+    text: string // Markdown, as in Outgoing
+  }
   export interface Outgoing {
     working?: true
-  } // edited later; post it without a sound
-  export interface Limits {
-    editsInOrder?: true
-  } // a late edit never lands on a newer one
+  } // edited and removed later: return its id
 
   // Take a post away.
 
   export interface Connection {
     remove?(at: MessageAt, signal: AbortSignal): Promise<Result>
   }
+
+  // Orca does not call the parts below yet.
 
   // A sign that the bot is on it.
 
@@ -203,7 +201,7 @@ declare module 'orca/chat' {
   export interface Chat {
     pressed?(press: Press): Promise<{
       note?: string // only for this person
-      post?: Omit<Change, 'final'> // the new look of the post
+      post?: Change // the new look of the post
       form?: Question[] // show it now
     }>
   }
