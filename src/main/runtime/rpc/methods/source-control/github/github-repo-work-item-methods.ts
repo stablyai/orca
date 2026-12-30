@@ -97,7 +97,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ViewerPullRequestsList,
     handler: async (params, { runtime }) =>
-      runtime.listRepoViewerPullRequests(
+      runtime.parts.commands.reviews.gitHubRepositoryQueries.listRepoViewerPullRequests(
         params.repo,
         { query: params.query, limit: params.limit, page: params.page, noCache: params.noCache },
         { wakeWslDistro: params.wakeWslDistro }

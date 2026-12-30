@@ -13,7 +13,7 @@ import { resolveIssueGitHubApiRepositorySource } from '../../../github/repositor
 import { listIssues } from '../../../github/issues/issues'
 import { listWorkItemQueries, listWorkItems } from '../../../github/client/list/list-work-items'
 import { listViewerPullRequests } from '../../../github/client/list/viewer-pull-requests'
-import type { ViewerPullRequestsResult } from '../../../../shared/github/work-items/viewer-pull-requests'
+import type { ViewerPullRequestsResult } from '#shared/github/work-items/viewer-pull-requests'
 import type { MainWorkItem } from '../../../github/client/map/work-item-field-coercion'
 import {
   listGhAccountBindingInventory,

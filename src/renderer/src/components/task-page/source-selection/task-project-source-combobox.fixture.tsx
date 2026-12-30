@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getTaskProjectPickerGroups } from '../../../../../shared/work-items/task-repo-selection'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getTaskProjectPickerGroups } from '#shared/work-items/task-repo-selection'
+import type { Repo } from '#shared/repository/repo-types'
 import TaskProjectSourceCombobox from './task-project-source-combobox'
 
 // Synthetic data only: invented projects and paths.

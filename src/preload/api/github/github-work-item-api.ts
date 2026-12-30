@@ -46,7 +46,7 @@ import type { GitHubLabelListItem } from '../../../shared/github/work-items/labe
 import type {
   ListViewerPullRequestsArgs,
   ViewerPullRequestsResult
-} from '../../../shared/github/work-items/viewer-pull-requests'
+} from '#shared/github/work-items/viewer-pull-requests'
 import type {
   GitHubCreateIssueResult,
   GitHubIssueUpdate,

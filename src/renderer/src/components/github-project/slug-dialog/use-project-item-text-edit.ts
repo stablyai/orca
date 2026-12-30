@@ -5,7 +5,7 @@ import { appStoreActions } from '@/store/actions'
 import { errorMessage } from '#shared/errors/error-message'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
-import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { projectViewErrorMessage } from '@/lib/work-items/github/project-view-error-copy'
 
 export function useProjectItemTitleEdit({
   title,

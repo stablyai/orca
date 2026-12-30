@@ -12,7 +12,7 @@ import {
 } from '#shared/github/projects/project-gh-auth-commands'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { projectViewErrorMessage } from './project-view-error-copy'
+import { projectViewErrorMessage } from '@/lib/work-items/github/project-view-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type AuthErrorKind = 'auth_required' | 'scope_missing'

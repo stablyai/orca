@@ -1,6 +1,6 @@
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { useTranslate } from '@/i18n/use-translate'
-import type { TaskProjectPickerGroup } from '../../../../../shared/work-items/task-repo-selection'
+import type { TaskProjectPickerGroup } from '#shared/work-items/task-repo-selection'
 import { selectedTaskProjectGroups } from './task-project-source-combobox-model'
 
 /** The picker trigger: a chosen scope, all projects, or the first picked projects. */

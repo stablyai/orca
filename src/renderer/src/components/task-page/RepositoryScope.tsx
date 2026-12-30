@@ -10,7 +10,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { isViewerPullRequestQuery } from '../../../../shared/github/work-items/viewer-pull-requests'
+import { isViewerPullRequestQuery } from '#shared/github/work-items/viewer-pull-requests'
 import { gitHubPRWhoChange } from './github/listing/task-page-pr-chips'
 type Props = {
   groups: Pick<

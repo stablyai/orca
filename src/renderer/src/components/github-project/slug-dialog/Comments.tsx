@@ -15,7 +15,7 @@ import { projectViewSourceScope } from '@/store/github/cache/cache-identity'
 import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-target'
 import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { useTranslate } from '@/i18n/use-translate'
-import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { projectViewErrorMessage } from '@/lib/work-items/github/project-view-error-copy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useCountUnsavedEdit } from './use-count-unsaved-edit'
 

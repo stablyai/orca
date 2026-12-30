@@ -26,12 +26,12 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { GITHUB_VIEWER_PULL_REQUESTS_RUNTIME_CAPABILITY } from '../../../../../shared/work-items/task-source-runtime-capabilities'
+import { GITHUB_VIEWER_PULL_REQUESTS_RUNTIME_CAPABILITY } from '#shared/work-items/task-source-runtime-capabilities'
 import {
   GITHUB_VIEWER_PULL_REQUESTS_UPDATE_REQUIRED_MESSAGE,
   type ListViewerPullRequestsArgs,
   type ViewerPullRequestsResult
-} from '../../../../../shared/github/work-items/viewer-pull-requests'
+} from '#shared/github/work-items/viewer-pull-requests'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
 import type { Attempt } from '../sources/source-preference-ownership'

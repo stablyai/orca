@@ -3,7 +3,7 @@ import {
   tokenizeTaskSearchQuery
 } from '../../../../shared/work-items/search-query-tokens'
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
-import { scanSearchTextForGrouping } from '../../../../shared/github/work-items/search-text-grouping'
+import { scanSearchTextForGrouping } from '#shared/github/work-items/search-text-grouping'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
 

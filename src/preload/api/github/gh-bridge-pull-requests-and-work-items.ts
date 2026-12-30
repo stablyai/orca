@@ -18,7 +18,7 @@ import type {
 import type {
   ListViewerPullRequestsArgs,
   ViewerPullRequestsResult
-} from '../../../shared/github/work-items/viewer-pull-requests'
+} from '#shared/github/work-items/viewer-pull-requests'
 import type { GitHubCreateIssueResult } from '../../../shared/work-items/issue-mutation-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { PreloadApi } from '../../api-types'

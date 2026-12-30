@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { isViewerPullRequestQuery } from '../../../../shared/github/work-items/viewer-pull-requests'
+import { isViewerPullRequestQuery } from '#shared/github/work-items/viewer-pull-requests'
 import { parseTaskQuery } from '../../../../shared/work-items/task-query'
 import { buildWorkItemListRequest } from './work-item-list-request'
 import { buildWorkItemSearch } from './work-item-search-query'

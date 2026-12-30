@@ -28,7 +28,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ProjectPickerBrowse } from './ProjectPickerBrowse'
 import { ProjectViewPickStep } from './ProjectPickerPanels'
 import { parseProjectInput } from './project-picker-input'
-import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { projectViewErrorMessage } from '@/lib/work-items/github/project-view-error-copy'
 import {
   getProjectPickerBrowseHost,
   listProjectViewsForRuntime,

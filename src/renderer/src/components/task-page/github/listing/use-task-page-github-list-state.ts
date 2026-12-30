@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
   useSyncExternalStore
 } from 'react'
-import { getGitHubTaskKind } from '../../../../../../shared/work-items/task-github-search'
+import { getGitHubTaskKind } from '#shared/work-items/task-github-search'
 import {
   loadGitHubPRListScope,
   saveGitHubPRListScope,

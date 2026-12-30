@@ -22,7 +22,6 @@ export type HostedReviewCommandName =
 export type GitHubRepositoryQueryCommandName =
   | 'listRepoWorkItems'
   | 'listRepoWorkItemsBatch'
-  | 'listRepoViewerPullRequests'
   | 'listRepoIssues'
   | 'getRepoWorkItem'
   | 'getRepoWorkItemByOwnerRepo'
@@ -43,9 +42,10 @@ export type RuntimeHostedReviewSurface = Pick<
     params: Parameters<typeof readHostedReviewProperties>[1]
   ) => ReturnType<typeof readHostedReviewProperties>
 }
+// listRepoViewerPullRequests stays off the runtime's command surface; its RPC calls this part.
 export type RuntimeGitHubRepositoryQuerySurface = Pick<
   RuntimeGitHubRepositoryQueryCommands,
-  GitHubRepositoryQueryCommandName
+  GitHubRepositoryQueryCommandName | 'listRepoViewerPullRequests'
 >
 export type RuntimeRepositoryHooksSurface = Pick<
   RuntimeRepositoryHooksCommands,

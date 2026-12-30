@@ -1,19 +1,19 @@
 import { resolveRepoSlug } from '@/lib/workspace/catalog/repo-slug-index'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { ViewerPullRequestsResult } from '../../../../../../shared/github/work-items/viewer-pull-requests'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { ViewerPullRequestsResult } from '#shared/github/work-items/viewer-pull-requests'
 import {
   githubHostFromIdentityKey,
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 export type ViewerPullRequestAccount = {
   key: string

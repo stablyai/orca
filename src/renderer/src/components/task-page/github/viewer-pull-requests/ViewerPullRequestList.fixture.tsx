@@ -2,8 +2,8 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import { GITHUB_PR_TASK_GRID_CLASS } from '../../task-page-source-context'
 import type { TaskPageGroups } from '../../task-page-groups'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { TaskPageGitHubViewerPullRequestList } from './ViewerPullRequestList'
 import type {
   ViewerPullRequestFailure,

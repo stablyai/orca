@@ -9,11 +9,12 @@ import {
 } from '@/store/github/work-items/work-item-routing'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { deriveTaskPagePRCheckSummary } from '../../task-page-pr-check-summary'
-import { isViewerPullRequestQuery } from '../../../../../../shared/github/work-items/viewer-pull-requests'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import { isViewerPullRequestQuery } from '#shared/github/work-items/viewer-pull-requests'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { TaskPageGroups } from '../../task-page-groups'
-import { parseTaskQuery } from '../../../../../../shared/work-items/task-query'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseTaskQuery } from '#shared/work-items/task-query'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   mergeViewerPullRequestRows,
   planViewerPullRequestAccounts,
@@ -22,7 +23,7 @@ import {
   type ViewerPullRequestAccountPlan
 } from './viewer-pull-request-accounts'
 
-export const VIEWER_PULL_REQUEST_PAGE_SIZE = 50
+const VIEWER_PULL_REQUEST_PAGE_SIZE = 50
 
 export type ViewerPullRequestFailure = {
   key: string
@@ -31,7 +32,7 @@ export type ViewerPullRequestFailure = {
   message: string
 }
 
-export type ViewerPullRequestListState = {
+type ViewerPullRequestListState = {
   requestKey: string
   /** Loaded pages; null marks a page not fetched yet. */
   pages: (GitHubWorkItem[] | null)[]
@@ -71,10 +72,6 @@ const IDLE_STATE: ViewerPullRequestListState = {
 // Pages load in order, so every earlier page is already in place.
 function placePage<T>(pages: T[], page: number, value: T): T[] {
   return page === 0 ? [value] : [...pages.slice(0, page), value, ...pages.slice(page + 1)]
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 async function searchViewerPullRequestPage(args: {

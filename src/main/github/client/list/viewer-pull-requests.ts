@@ -1,13 +1,13 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   isViewerPullRequestQuery,
   VIEWER_PULL_REQUEST_QUERY_REQUIRED_MESSAGE,
   type ViewerPullRequestsResult
-} from '../../../../shared/github/work-items/viewer-pull-requests'
-import { isGitHubWorkItemsQueryTooLarge } from '../../../../shared/github/work-items/work-items-query-bounds'
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
-import { parseTaskQuery } from '../../../../shared/work-items/task-query'
+} from '#shared/github/work-items/viewer-pull-requests'
+import { isGitHubWorkItemsQueryTooLarge } from '#shared/github/work-items/work-items-query-bounds'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import { parseTaskQuery } from '#shared/work-items/task-query'
 import { acquire, release } from '../../execution/github-operation-slots'
 import {
   ghRepoExecOptions,
