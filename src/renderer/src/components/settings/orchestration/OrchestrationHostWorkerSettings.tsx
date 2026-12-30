@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
@@ -8,7 +8,7 @@ import {
 } from '../host-scope/use-host-setting'
 import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
 import {
   getNestedWorkerDepthDescription,
   getNestedWorkerDepthTitle

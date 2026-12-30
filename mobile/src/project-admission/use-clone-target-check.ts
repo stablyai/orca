@@ -5,7 +5,7 @@ import { errorMessage } from '../../../src/shared/errors/error-message'
 
 const CLONE_CHECK_DEBOUNCE_MS = 400
 
-export type CloneCheckState =
+type CloneCheckState =
   | { status: 'checking' }
   | { status: 'checked'; check: CloneTargetCheck }
   | { status: 'error'; error: string }

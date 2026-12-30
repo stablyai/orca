@@ -14,6 +14,7 @@ import type { Worktree } from '#shared/worktree/types'
 import {
   asksForNewWorkspace,
   isReopenedCreate,
+  isSidebarProjectStart,
   type ComposerAgentPick,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
@@ -46,6 +47,7 @@ const NO_WORKSPACES: readonly Worktree[] = []
 export type StartPageTaskSource = {
   submitted?: React.RefObject<NativeChatComposerDraft | null>
   draftScopeKey: string
+  reopened?: boolean
   threadListOnly: boolean
   render: StartPageComposerProps['task']['render']
 }
@@ -373,6 +375,8 @@ export function useStartPage(args: StartPageArgs) {
     ? {
         quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
         draftScopeKey: taskBox.draftScopeKey,
+        showOnlySelectedProject:
+          !taskBox.reopened && isSidebarProjectStart(args.modalData) && !noProject.hasChoice,
         startsThread,
         threadListOnly: taskBox.threadListOnly,
         starting: placement.starting || contacts.starting,

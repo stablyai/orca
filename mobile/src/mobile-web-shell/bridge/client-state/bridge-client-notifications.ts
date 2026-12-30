@@ -40,7 +40,7 @@ import {
 
 // Ungated calls before init expose mount-order bugs; calls after close stay inert for teardown compatibility. Gated calls return false when no session/grant exists.
 // Fault reporting must never throw from its error-boundary caller; it reads the session without requiring one.
-export type BridgeClientNotificationDeps = {
+type BridgeClientNotificationDeps = {
   send: (frame: BridgeClientMessage) => boolean
   requireSession: () => void
   isClosed: () => boolean

@@ -16,7 +16,7 @@ export type ModifierDoubleTapEvent = {
 
 export type DetectedDoubleTap = { modifier: PhysicalModifierToken }
 
-export type ModifierKeyEventLike = {
+type ModifierKeyEventLike = {
   type: ModifierDoubleTapEventType
   code?: string
   key?: string
