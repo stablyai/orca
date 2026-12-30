@@ -4,8 +4,21 @@ import { FOREGROUND_COMMAND_READS } from '../../../../../../../shared/terminal/p
 import { hasCtrlEnterCsiUAuthorityForPane } from '../../../input/keyboard/terminal-ctrl-enter'
 import { agentUsesWindowsConptyCsiURouting } from '../windows-conpty-routing-policy'
 import { createPaneForegroundAgentTracker } from './pane-foreground-agent-tracker'
+import type { PaneForegroundAgentTrackerDeps } from './pane-foreground-agent-tracker-contract'
 
 const VISIBLE_PTY_SETTLE_MS = 350
+
+const localPaneDeps = {
+  isTrackablePtyId: () => true,
+  isRemotePtyId: () => false,
+  getExpectedIncarnationId: () => null,
+  getPublishedEntry: () => undefined,
+  onAgentProcessRead: () => undefined,
+  onForegroundProcessObserved: () => undefined,
+  hasKnownAgentIdentity: () => false,
+  onConfirmedShellForeground: () => undefined,
+  onCommandFinishedUnavailable: () => undefined
+} satisfies Partial<PaneForegroundAgentTrackerDeps>
 
 describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
   beforeEach(() => {
@@ -28,8 +41,8 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
       }
 
       const tracker = createPaneForegroundAgentTracker({
+        ...localPaneDeps,
         getPtyId: () => 'pty-1',
-        isTrackablePtyId: () => true,
         readForegroundProcess: async () => 'claude',
         confirmForegroundProcess,
         publish: (entry) => {
@@ -75,8 +88,8 @@ describe('Windows ConPTY CSI-u foreground routing confirmation tracker', () => {
     const settled = vi.fn<(outcome: 'agent' | 'shell' | 'inconclusive') => void>()
 
     const tracker = createPaneForegroundAgentTracker({
+      ...localPaneDeps,
       getPtyId: () => ptyId,
-      isTrackablePtyId: () => true,
       readForegroundProcess: async () => 'claude',
       confirmForegroundProcess: () =>
         new Promise<string | null>((resolve) => {
