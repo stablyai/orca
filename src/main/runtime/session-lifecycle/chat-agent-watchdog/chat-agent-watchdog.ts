@@ -203,9 +203,10 @@ export class ChatAgentWatchdog {
   ): void {
     this.restartProofDeadline.delete(pane.paneKey)
     this.finishes.forget(pane.ptyId)
+    // Also when the record is unchanged (same terminal and session): a finish still awaiting its read was a predecessor's.
+    this.generations.bump(pane.paneKey)
     const next = nextRunningChatAgentRecord(pane, record, this.deps.now())
     if (next) {
-      this.generations.bump(pane.paneKey)
       this.restartTimers.cancel(pane.paneKey)
       this.update(pane.paneKey, next)
     }

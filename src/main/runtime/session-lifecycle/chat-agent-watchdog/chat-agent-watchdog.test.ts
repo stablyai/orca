@@ -192,6 +192,51 @@ describe('ChatAgentWatchdog foreground reads across an exit', () => {
     expect(state.exit?.exitCode).toBe(137)
     expect(state.phase).toBe('restarting')
   })
+
+  it('drops a crash code once the same session runs again in that terminal before the code is confirmed', async () => {
+    const confirmations: (() => void)[] = []
+    let foreground: 'agent' | 'shell' = 'shell'
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => foreground,
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        confirmations.push(run)
+        return () => {}
+      }
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    watchdog.noteCommandFinished(pane.ptyId, 137)
+    // The user resumes the same session by hand; it exits before its own finish arrives.
+    foreground = 'agent'
+    await watchdog.tick()
+    foreground = 'shell'
+    for (const run of confirmations.splice(0)) {
+      run()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('running')
+  })
 })
 
 describe('ChatAgentWatchdog exit without a code', () => {
