@@ -16,7 +16,7 @@ import type {
 } from '../../../../../../shared/skills/discovery/skills'
 import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { nativeChatSkillsForAgent } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { readSkillDiscovery } from '@/runtime/skills/configuration/runtime-skills-client'
 import { createPaneDiscoveryCache } from './native-chat-skill-discovery-cache'
 import {
   isNativeChatSkillDiscoveryAwaitingDirectory,
@@ -260,13 +260,10 @@ function getOrStartDiscovery(
   }
   // Local runtime.call ignores timeoutMs; enforce a renderer deadline so stalled scans cannot load forever.
   const request = withDiscoveryTimeout(
-    callRuntimeRpc<SkillDiscoveryResult>(
+    readSkillDiscovery(
       context.runtimeTarget,
-      'skills.discover',
       refresh ? { ...context.discoveryTarget, refresh: true } : context.discoveryTarget,
-      {
-        timeoutMs: DISCOVERY_TIMEOUT_MS
-      }
+      DISCOVERY_TIMEOUT_MS
     ),
     DISCOVERY_BACKSTOP_TIMEOUT_MS
   ).finally(() => {
