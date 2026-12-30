@@ -297,6 +297,11 @@ function hydrateAtoms(scope, values) {
   }
 }
 
+// src/shared/errors/error-message.ts
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 // src/shared/plugins/declarative/runtime/declarative-error-location.ts
 var ORCA_RESERVED_PATH_PREFIX = "/__orca/";
 var STACK_FRAME_URL = /([a-z][a-z0-9+.-]*:\/\/[^\s()]+):(\d+):(\d+)\)?\s*$/i;
@@ -333,7 +338,7 @@ function pluginErrorLocation(stack, base) {
   return null;
 }
 function describePluginError(error, base = pageBase()) {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   const stack = error instanceof Error && typeof error.stack === "string" ? error.stack : "";
   const at = base && !LOCATED_MESSAGE.test(message) ? pluginErrorLocation(stack, base) : null;
   if (!at) {
@@ -344,7 +349,7 @@ function describePluginError(error, base = pageBase()) {
 }
 function describePluginErrorForLog(error, base = pageBase()) {
   const headline = describePluginError(error, base);
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessage(error);
   const stack = error instanceof Error && typeof error.stack === "string" ? error.stack : "";
   if (!base || LOCATED_MESSAGE.test(message)) {
     return base ? headline : stack || headline;
@@ -892,7 +897,7 @@ function actSnapshotSubscriptions(on2, document2) {
 var MIN_RENDER_INTERVAL_MS = 16;
 var MAX_RETAINED_RENDERS = 32;
 var HYDRATION_TIMEOUT_MS = 3e3;
-function errorMessage(error) {
+function errorMessage2(error) {
   return sliceAtCodeUnitLimit(describePluginError(error), 4096);
 }
 function defaultSchedule(flush, delayMs) {
@@ -1155,7 +1160,7 @@ function createOrcaDeclarativeRuntime(options) {
     post(PLUGIN_DECLARATIVE_MESSAGES.error, {
       document: document2,
       revision,
-      message: errorMessage(error),
+      message: errorMessage2(error),
       ...stack ? { stack } : {}
     });
   }

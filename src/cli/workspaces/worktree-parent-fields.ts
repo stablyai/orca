@@ -1,12 +1,12 @@
-import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
-import type { WorkspaceBotOwner } from '../../shared/worktree/types'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   assertFolderParentSetSupported,
   supportsCrossStoreLineage
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '#shared/errors/error-message'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -242,6 +242,7 @@ export async function resolveSetParentFields(
   client: RuntimeClient
 ): Promise<{
   crossStoreParent?: CrossStoreParentRef
+  crossStoreParentIsBotHome?: true
   botOwner?: WorkspaceBotOwner
   parentWorktree?: string
   matchFolderWorkspaces?: true

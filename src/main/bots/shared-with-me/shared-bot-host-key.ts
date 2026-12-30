@@ -1,13 +1,11 @@
 // A kept share as the paired path reaches its host (shared-host-keys.ts): its device key signs in,
 // and its entry keeps the Relay invite and resume credential.
 import nacl from 'tweetnacl'
-import {
-  setSharedHosts,
-  type SharedHost,
-  type SharedHostRegistry
+import type {
+  SharedHost,
+  SharedHostRegistry
 } from '#shared/remote-runtime/pairing/shared-host-keys'
-import { teamSharingOn } from '../team-share/team-sharing-switch'
-import { type SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
+import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import { nextPairingStep } from './shared-bot-pairing'
 import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
 import { parsePersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
@@ -65,9 +63,9 @@ function sharedHostViewOf(store: SharedBotHostStore, environmentId: string): Sha
   if (!scoped && pairedTeammateViewHost(environmentId)) {
     return null
   }
-  const entry = scoped
-    ? store.get(scoped.shareId)
-    : store.list().find((kept) => kept.botId === ref.botId)
+  const entry = store
+    .readable()
+    .find((kept) => (scoped ? kept.shareId === scoped.shareId : kept.botId === ref.botId))
   const host = entry && sharedHostOfEntry(store, entry)
   return host
     ? { ...host, credential: { ...host.credential, teammateView: { accountId: ref.accountId } } }
@@ -81,19 +79,6 @@ export function hasRelayCredential(entry: SharedBotHostEntry | undefined, now: n
     !!entry &&
     (entry.pendingResume !== undefined ||
       nextPairingStep(entry, { hostOnline: false }, now).kind === 'connect')
-  )
-}
-
-export function installKeptSharedHosts(userDataPath: string): void {
-  const kept = new SharedBotHostStore(userDataPath, 'preserve')
-  const loaded = kept.load()
-  setSharedHosts(
-    keptSharedHostRegistry(
-      kept,
-      () => kept.list(),
-      () => loaded,
-      teamSharingOn
-    )
   )
 }
 

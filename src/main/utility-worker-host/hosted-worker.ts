@@ -23,9 +23,16 @@ function restoreFailure(failure: UtilityWorkerFailure): Error {
   return error
 }
 
+export function isResourceStartFailure(
+  code?: string
+): code is 'ERR_WORKER_INIT_FAILED' | 'ERR_WORKER_OUT_OF_MEMORY' {
+  return code === 'ERR_WORKER_INIT_FAILED' || code === 'ERR_WORKER_OUT_OF_MEMORY'
+}
+
 export type HostedWorkerSupervisor = {
   startFailed(error: NodeJS.ErrnoException | undefined): void
   portLost(): void
+  terminating(): void
   outOfMemory(): void
   exited(worker: HostedWorker): void
   /** Main consumed a reply the host held against its relay budget. */
@@ -44,8 +51,9 @@ export class HostedWorker extends EventEmitter {
   /** The host's process exited; replies it sent first are still on the port until it closes. */
   private draining?: { error: Error; code: number; timer: ReturnType<typeof setTimeout> }
   /** Loaded (or answered): a death now may be real work dying, never a reason to move in-process. */
-  heard = false
+  private heard = false
   terminating = false
+  private readonly spawnedAt = Date.now()
   lastReplyType: string | null = null
   receivedBytes = 0
   unreleasedBytes = 0
@@ -109,6 +117,10 @@ export class HostedWorker extends EventEmitter {
     this.local?.unref()
   }
 
+  get unanswered(): boolean {
+    return !this.heard && Date.now() - this.spawnedAt >= 5_000
+  }
+
   terminate(): Promise<number> {
     this.terminating = true
     if (this.local) {
@@ -116,6 +128,7 @@ export class HostedWorker extends EventEmitter {
     }
     if (this.exitCode === undefined) {
       this.send({ type: 'terminate' })
+      this.supervisor.terminating()
     }
     return this.exited.promise
   }

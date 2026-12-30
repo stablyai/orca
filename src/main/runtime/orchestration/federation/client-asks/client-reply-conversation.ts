@@ -38,7 +38,7 @@ export function clientReplyConversation(
     )
   }
   const { deviceId } = clientEnvironmentParts(current.environment_id ?? '') ?? client
-  if (runtime.botShareDevices?.isPairingGone(deviceId)) {
+  if (runtime.parts.host.botShareDevices?.isPairingGone(deviceId)) {
     throw refusal(`${name} is no longer paired with this Orca.`, 'Once it is paired again, start')
   }
   return current

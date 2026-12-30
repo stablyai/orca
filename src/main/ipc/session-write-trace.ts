@@ -31,7 +31,7 @@ import {
   applyRemoteDesktopOverlayPatch,
   runtimeEnvIdOf
 } from '../runtime/workspace-layout/remote-server-overlay-drafts'
-import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
+import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view/window-view-session-read-projection'
 import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
 import { forgettableWaitingTexts } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -231,7 +231,6 @@ export function registerSessionReadAndFlushHandlers(
         }
         await partitions.ready()
         applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
-        return partitions.overlay.afterPatch()
       }
     }
   )

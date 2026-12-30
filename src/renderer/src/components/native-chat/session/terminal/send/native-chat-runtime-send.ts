@@ -4,8 +4,6 @@ import {
   enqueueNativeChatPtySend,
   waitForNativeChatPtyIdle
 } from './native-chat-pty-send-queue'
-import { notifyTerminalInputNotSent } from '@/components/terminal-pane/input/terminal-input-not-sent-notice'
-import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { sendNativeChatObservedWrites } from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
@@ -47,33 +45,11 @@ export type NativeChatSendHandle = {
   enterSent?: () => boolean
 }
 
-function usesBackendChatDelivery(ptyId: string): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    !!window.api?.pty?.onReconnected &&
-    !isRemoteRuntimePtyId(ptyId)
-  )
-}
-
-export function backendChatDelivery(ptyId: string, hasFailureFeedback?: () => boolean) {
-  if (!usesBackendChatDelivery(ptyId)) {
-    return undefined
-  }
-  return {
-    stopOnUnconfirmed: true,
-    onDeliverySettled(ok: boolean) {
-      if (!ok && !hasFailureFeedback?.()) {
-        notifyTerminalInputNotSent(ptyId)
-      }
-    }
-  }
-}
-
 /** Serialize clear/body/delayed Enter per PTY; a CR sharing the paste write can be swallowed. */
 export function sendNativeChatMessage(
   ptyId: string,
   text: string,
-  options: NativeChatSendOptions | undefined = backendChatDelivery(ptyId)
+  options?: NativeChatSendOptions
 ): NativeChatSendHandle {
   if (
     options?.onWriteRejected ||
@@ -81,11 +57,6 @@ export function sendNativeChatMessage(
     options?.owner ||
     options?.onSubmit
   ) {
-    // Session option commands report their own failure from the submission outcome.
-    const delivery =
-      options.onWriteRejected && !options.onDeliverySettled && !options.owner
-        ? backendChatDelivery(ptyId, () => true)
-        : undefined
     return sendNativeChatObservedWrites(
       ptyId,
       [
@@ -96,7 +67,7 @@ export function sendNativeChatMessage(
           afterPasteOf: text
         }
       ],
-      delivery ? { ...options, ...delivery } : options
+      options
     )
   }
   return enqueueNativeChatPtySend(
@@ -153,14 +124,12 @@ export async function typeNativeChatCommand(
 ): Promise<boolean> {
   cancelNativeChatPtySends(ptyId)
   await waitForNativeChatPtyIdle(ptyId)
-  const requireWriteSettlement = !owner && usesBackendChatDelivery(ptyId) ? true : undefined
   const outcome = await typeAgentTuiCommand({
     command,
     signal,
     write: async (key) =>
       (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
         owner,
-        requireWriteSettlement,
         isCancelled: () => signal?.aborted === true
       }))
         ? 'accepted'
@@ -173,12 +142,7 @@ export function sendNativeChatTypedCommand(
   ptyId: string,
   command: string,
   /** A seeded draft's clear, confirmed like a message send's; the command's own Ctrl+U reaches one line. */
-  options:
-    | Pick<
-        NativeChatSendOptions,
-        'clearInput' | 'readInputLine' | 'onDeliverySettled' | 'stopOnUnconfirmed'
-      >
-    | undefined = backendChatDelivery(ptyId)
+  options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine'>
 ): NativeChatSendHandle {
   const controller = new AbortController()
   return enqueueNativeChatPtySend(
@@ -188,11 +152,7 @@ export function sendNativeChatTypedCommand(
       let enterAdmitted = false
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
-          if (options?.onDeliverySettled) {
-            options.onDeliverySettled(false)
-          } else {
-            clearUnsubmittedAgentInput(ptyId)
-          }
+          clearUnsubmittedAgentInput(ptyId)
         }
         markSubmitted(
           outcome === 'accepted'
@@ -219,8 +179,7 @@ export function sendNativeChatTypedCommand(
             }
             return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
               isCancelled,
-              onAdmitted,
-              requireWriteSettlement: options?.onDeliverySettled ? true : undefined
+              onAdmitted
             }))
               ? 'accepted'
               : 'rejected'

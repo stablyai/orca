@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 
 import { type SettingsSearchEntry, matchesSettingsSearch } from '../../search/settings-search'
@@ -15,9 +15,9 @@ import { WslDriveProjectGitRow } from '../../../wsl-drive-project/WslDriveProjec
 import { WslDriveWorktreeMoveNotices } from '../../../wsl-drive-project/WslDriveWorktreeMoveNotice'
 import { WslDriveUncConversionRow } from '../../../wsl-drive-project/WslDriveUncConversionRow'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
-import { projectRunsWindowsGit } from '../../../../../../shared/execution-host/project-runtime-preference'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
+import { projectRunsWindowsGit } from '#shared/execution-host/project-runtime-preference'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 
 type RepositoryWindowsRuntimeSectionProps = {
   repo?: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId' | 'kind'>

@@ -12,6 +12,7 @@ import {
   getReposById,
   mergeUpdatedProjectCompatibilityProject
 } from '../../../../shared/project/catalog/project-compatibility-merge'
+import { dropRemoteRuntimePreference } from '#shared/project/catalog/project-host-reply-merge'
 import { normalizeProjectRow } from '../../../../shared/project/catalog/project-catalog-row-normalization'
 import {
   adoptEndpointProject,
@@ -50,24 +51,27 @@ export function createProjectUpdateActions(
         // Why: the merge spreads updatedProject.sourceRepoIds, which throws if the host sent a non-array.
         const normalizedProject = adoptEndpointProject(target, normalizeProjectRow(updatedProject))
         const runtimePreferenceChanged = 'localWindowsRuntimePreference' in updates
-        set((state) => ({
-          projects: state.projects.map((project) =>
-            project.id === projectId
-              ? mergeUpdatedProjectCompatibilityProject(
-                  project,
-                  target.kind === 'local'
-                    ? normalizedProject
-                    : preserveLocalDiskMembersAfterEndpointUpdate(
-                        project.members,
-                        normalizedProject
-                      ),
-                  updates,
-                  getReposById(state.repos)
-                )
-              : project
-          ),
-          folderWorkspacePathStatuses: {}
-        }))
+        set((state) => {
+          const reposById = getReposById(state.repos)
+          return {
+            projects: state.projects.map((project) =>
+              project.id === projectId
+                ? mergeUpdatedProjectCompatibilityProject(
+                    project,
+                    target.kind === 'local'
+                      ? normalizedProject
+                      : preserveLocalDiskMembersAfterEndpointUpdate(
+                          project.members,
+                          dropRemoteRuntimePreference(project, normalizedProject, reposById)
+                        ),
+                    updates,
+                    reposById
+                  )
+                : project
+            ),
+            folderWorkspacePathStatuses: {}
+          }
+        })
         if (runtimePreferenceChanged) {
           get().clearLocalDetectedAgents()
           notifyInstalledAgentSkillsChanged()

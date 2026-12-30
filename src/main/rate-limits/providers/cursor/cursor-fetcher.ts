@@ -1,4 +1,3 @@
-import { cookieLimitReader } from '../../cookie-limit-reader'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -33,7 +32,6 @@ import {
   cursorUsageSource,
   fetchCursorDashboardJson,
   makeCursorRateLimitResult,
-  type CursorUsageSession,
   type CursorDashboardJsonOutcome
 } from './cursor-request-session'
 
@@ -63,7 +61,7 @@ function hasNonZeroUsage(usage: {
 
 /** Unified plans always use current-period usage; other plans use it for sub-monthly cycles or when summary reports 0%. */
 async function fetchCurrentPeriodUsage(
-  session: CursorUsageSession,
+  session: CursorAuthSession,
   signal: AbortSignal | undefined,
   networkProxySettings: NetworkProxySettings | undefined,
   unified: boolean
@@ -99,7 +97,7 @@ async function fetchCurrentPeriodUsage(
 
 /** usage-summary's `overall` pool can lag the dashboard by days (#89159); any unusable reply keeps it. */
 async function fetchTeamMonthlyUsage(
-  session: CursorUsageSession,
+  session: CursorAuthSession,
   signal: AbortSignal | undefined,
   networkProxySettings: NetworkProxySettings | undefined,
   summaryMonthly: RateLimitWindow
@@ -149,39 +147,34 @@ function credentialFailure(readResult: CursorAuthReadResult): ProviderRateLimits
   return null
 }
 
-async function fetchWithAuthFallback(
+async function fetchSummaryWithAuthFallback(
   sessionRef: { current: CursorAuthSession },
   options: {
     signal?: AbortSignal
     networkProxySettings?: NetworkProxySettings
   }
-): Promise<ProviderRateLimits> {
+): Promise<CursorDashboardJsonOutcome> {
   const initialSession = sessionRef.current
   const triedTokens = new Set<string>()
-  let firstRejected: ProviderRateLimits | null = null
+  let firstRejected: CursorDashboardJsonOutcome | null = null
 
   for (let attempt = 0; attempt < MAX_AUTH_FALLBACK_ATTEMPTS; attempt += 1) {
     const session = sessionRef.current
     triedTokens.add(session.token.raw)
-    const { result, summary } = cookieLimitReader
-      ? await cookieLimitReader(
-          {
-            provider: 'cursor',
-            source: session.source,
-            token: session.token,
-            proxy: options.networkProxySettings
-          },
-          options.signal
-        )
-      : await fetchCursorSessionLimits(session, options)
-    if (summary !== 'rejected' || options.signal?.aborted) {
-      if (summary === 'accepted') {
+    const outcome = await fetchCursorDashboardJson(
+      USAGE_SUMMARY_URL,
+      session,
+      options.signal,
+      options.networkProxySettings
+    )
+    if (outcome.kind === 'data' || outcome.httpStatus !== 401 || options.signal?.aborted) {
+      if (outcome.kind === 'data') {
         forgetRejectedCursorToken(session.token.raw)
       }
-      return result
+      return outcome
     }
     rememberRejectedCursorToken(session.token.raw)
-    firstRejected ??= result
+    firstRejected ??= outcome
     if (attempt + 1 >= MAX_AUTH_FALLBACK_ATTEMPTS) {
       sessionRef.current = initialSession
       return firstRejected
@@ -203,7 +196,20 @@ async function fetchWithAuthFallback(
     sessionRef.current = fallback.session
   }
   sessionRef.current = initialSession
-  return firstRejected ?? makeCursorRateLimitResult('error', CURSOR_EXPIRED_MESSAGE)
+  return (
+    firstRejected ?? {
+      kind: 'result',
+      httpStatus: 401,
+      result: makeCursorRateLimitResult('error', CURSOR_EXPIRED_MESSAGE, {
+        usageMetadata: {
+          source: cursorUsageSource(initialSession),
+          credentialSource: initialSession.source,
+          authProvenance: cursorAccountFingerprint(initialSession),
+          failureKind: 'stale-token'
+        }
+      })
+    }
+  )
 }
 
 /** Read Cursor allowance without running login or writing credentials. */
@@ -229,47 +235,18 @@ export async function fetchCursorRateLimits(
 
   const sessionRef = { current: readResult.session }
   try {
-    return await fetchWithAuthFallback(sessionRef, options)
-  } catch {
+    const outcome = await fetchSummaryWithAuthFallback(sessionRef, options)
     const activeSession = sessionRef.current
-    return makeCursorRateLimitResult('error', 'Cursor usage request failed', {
-      usageMetadata: {
-        source: cursorUsageSource(activeSession),
-        credentialSource: activeSession.source,
-        authProvenance: cursorAccountFingerprint(activeSession),
-        failureKind: 'network'
-      }
-    })
-  } finally {
-    if (sessionRef.current !== readResult.session) {
-      options.onSessionFallback?.(sessionRef.current)
-    }
-  }
-}
-
-export async function fetchCursorSessionLimits(
-  activeSession: CursorUsageSession,
-  options: { signal?: AbortSignal; networkProxySettings?: NetworkProxySettings }
-): Promise<{ result: ProviderRateLimits; summary: 'accepted' | 'rejected' | 'failed' }> {
-  const outcome = await fetchCursorDashboardJson(
-    USAGE_SUMMARY_URL,
-    activeSession,
-    options.signal,
-    options.networkProxySettings
-  )
-  if (outcome.kind === 'result') {
-    return { result: outcome.result, summary: outcome.httpStatus === 401 ? 'rejected' : 'failed' }
-  }
-  return { result: await mapSummary(outcome.data), summary: 'accepted' }
-
-  async function mapSummary(data: unknown): Promise<ProviderRateLimits> {
     const source = cursorUsageSource(activeSession)
     const metadata = {
       source,
       credentialSource: activeSession.source,
       authProvenance: cursorAccountFingerprint(activeSession)
     }
-    const mapped = mapCursorUsageSummary(parseCursorUsageSummary(data))
+    if (outcome.kind === 'result') {
+      return outcome.result
+    }
+    const mapped = mapCursorUsageSummary(parseCursorUsageSummary(outcome.data))
 
     const unified = mapped.planType?.startsWith('unified_') === true
     const planPools = mapped.buckets.filter(
@@ -357,5 +334,19 @@ export async function fetchCursorSessionLimits(
         usageMetadata: { ...metadata, failureKind: 'usage-unavailable' }
       }
     )
+  } catch {
+    const activeSession = sessionRef.current
+    return makeCursorRateLimitResult('error', 'Cursor usage request failed', {
+      usageMetadata: {
+        source: cursorUsageSource(activeSession),
+        credentialSource: activeSession.source,
+        authProvenance: cursorAccountFingerprint(activeSession),
+        failureKind: 'network'
+      }
+    })
+  } finally {
+    if (sessionRef.current !== readResult.session) {
+      options.onSessionFallback?.(sessionRef.current)
+    }
   }
 }

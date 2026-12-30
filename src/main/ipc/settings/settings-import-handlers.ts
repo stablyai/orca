@@ -7,7 +7,7 @@ import { previewWarpThemeImport } from '../../warp-themes/index'
 
 // Omitted sources fall back to each importer's auto-discovery default.
 export function registerSettingsImportHandlers(
-  store: Pick<Store, 'getSettings'>,
+  store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('settings:previewGhosttyImport', (event, source?: unknown) =>

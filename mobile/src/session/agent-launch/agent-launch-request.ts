@@ -18,6 +18,7 @@ import {
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
+import { translate } from '../../i18n/mobile-i18n'
 import type { WorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
 
 // False identifies older hosts without agent.launch.
@@ -48,24 +49,37 @@ export type WorktreeCreateAgentLaunch = {
   agent: TuiAgent
   supported: AgentLaunchSupport | false | Promise<AgentLaunchSupport | false>
   prompt?: AgentLaunchPrompt
+  /** Model and effort the host applies on whichever route it picks. */
+  sessionOptions?: Readonly<Record<string, string>>
+  /** This phone's Chat or Terminal choice; the host still opens a chat only where one can run. */
+  nativeChatDefault?: boolean
 }
 
 export type AgentLaunchCreateOutcome = {
   worktreeId: AgentLaunchResult['worktreeId']
   structuredTabId?: string
   warning?: string
+  /** The agent started without the prompt it was given; the caller still owns the text. */
+  promptNotSent?: true
+  promptUnconfirmed?: true
 }
 
 export function agentLaunchCreateParams(
   agent: TuiAgent,
   create: WorkspaceCreateParams,
   operationId?: string | null,
-  prompt?: AgentLaunchPrompt
+  {
+    prompt,
+    sessionOptions,
+    nativeChatDefault
+  }: Pick<WorktreeCreateAgentLaunch, 'prompt' | 'sessionOptions' | 'nativeChatDefault'> = {}
 ): RpcSendParams<'agent.launch'> {
   return {
     agent,
     ...(operationId ? { operationId } : {}),
     ...(prompt ? { prompt } : {}),
+    ...(sessionOptions ? { sessionOptions: { ...sessionOptions } } : {}),
+    ...(nativeChatDefault !== undefined ? { nativeChatDefault } : {}),
     target: { kind: 'create-worktree', create: withoutReservedAgentCreateFields(create) }
   }
 }
@@ -106,7 +120,10 @@ export function agentLaunchExistingParams(args: {
 }
 
 // The host publishes and activates its chosen surface before replying; navigate to the workspace without racing that snapshot.
-export function readAgentLaunchCreateOutcome(result: unknown): AgentLaunchCreateOutcome | null {
+export function readAgentLaunchCreateOutcome(
+  result: unknown,
+  submitted = false
+): AgentLaunchCreateOutcome | null {
   if (!result || typeof result !== 'object' || !('worktreeId' in result)) {
     return null
   }
@@ -115,12 +132,50 @@ export function readAgentLaunchCreateOutcome(result: unknown): AgentLaunchCreate
     return null
   }
   const structuredTabId = readStructuredLaunchTabId(result)
-  const warning = readAgentLaunchNotice(result)
+  const delivery = submittedPromptOutcome(result)
+  const unconfirmed = submitted && delivery === 'unconfirmed'
+  const warning = [unconfirmed && promptUnconfirmedMessage(), readAgentLaunchNotice(result)]
+    .filter(Boolean)
+    .join(' ')
   return {
     worktreeId,
     ...(structuredTabId ? { structuredTabId } : {}),
-    ...(warning ? { warning } : {})
+    ...(warning ? { warning } : {}),
+    ...(unconfirmed ? { promptUnconfirmed: true as const } : {}),
+    ...(delivery === 'not-delivered' ? { promptNotSent: true as const } : {})
   }
+}
+
+export function promptUnconfirmedMessage(): string {
+  return translate(
+    'session.newTabAgentHostLaunch.promptUnconfirmed',
+    "The agent started, but couldn't confirm the prompt was sent."
+  )
+}
+
+function submittedPromptOutcome(result: object): 'sent' | 'not-delivered' | 'unconfirmed' {
+  const prompt = 'prompt' in result ? result.prompt : undefined
+  if (
+    typeof prompt === 'object' &&
+    prompt !== null &&
+    'delivery' in prompt &&
+    prompt.delivery === 'submit' &&
+    'outcome' in prompt
+  ) {
+    if (
+      prompt.outcome === 'handed-to-terminal' ||
+      (prompt.outcome === 'journaled' &&
+        'messageId' in prompt &&
+        typeof prompt.messageId === 'string' &&
+        prompt.messageId.trim())
+    ) {
+      return 'sent'
+    }
+    if (prompt.outcome === 'not-delivered') {
+      return 'not-delivered'
+    }
+  }
+  return 'unconfirmed'
 }
 
 function readStructuredLaunchTabId(source: unknown): string | undefined {

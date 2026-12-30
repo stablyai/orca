@@ -76,7 +76,7 @@ export function useNativeChatSlackMirror(
     const call = <Method extends SlackMirrorMethod>(
       method: Method,
       params: RpcSendParams<Method>
-    ) => callBotRpc<RpcResultByMethod[Method]>(ref, method, params)
+    ) => callBotRpc(ref, method, params)
     const ok = (answer: Promise<{ ok: boolean }>) =>
       answer.then((value) => value.ok).catch(() => false)
     return {

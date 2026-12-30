@@ -4,7 +4,7 @@ import { Label } from '../../../ui/label'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { Switch } from '@/components/ui/switch'
 import { getWslHostsSearchEntry } from './wsl-hosts-search'
-import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { appStoreActions } from '@/store/actions'
 
 /** The user's kill switch for WSL hosts; on by default. */

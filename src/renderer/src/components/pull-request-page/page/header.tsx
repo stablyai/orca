@@ -129,6 +129,7 @@ export function PullRequestPageHeader({
         <span className="min-w-0 flex-1" />
         {canReview && stateActions.canMergeWithRepoContext ? (
           <PRSubmitReviewPopover
+            headSha={stateActions.reviewHeadSha}
             pending={stateActions.reviewPending}
             verdictReady={stateActions.verdictReady}
             viewerReview={viewerReview}

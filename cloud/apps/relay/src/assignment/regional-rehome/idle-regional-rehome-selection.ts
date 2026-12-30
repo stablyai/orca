@@ -2,17 +2,17 @@ import { createHash } from 'node:crypto'
 import type { IdleRegionalRehomeRequest } from '@orca-cloud/relay-contract/idle-regional-rehome'
 import type { RelayDatabase, SqlRow } from '../../database/database.js'
 
-export const IDLE_REHOME_PAGE_SIZE = 100
+const IDLE_REHOME_PAGE_SIZE = 100
 
 // Bound each of ~50 polls/min by decision rows, independent of fleet/cohort size.
-export const IDLE_REHOME_DECISION_WINDOW = 500
+const IDLE_REHOME_DECISION_WINDOW = 500
 
 // Keyset cursor avoids OFFSET’s growing discarded-row scan cost over long rollouts.
 export type IdleRehomeHostCursor = { userId: string; relayHostId: string } | null
 
 export type IdleRegionalRehomeCandidate = IdleRegionalRehomeRequest & { sourceCellUrl: string }
 
-export type IdleRegionalRehomeSelection = {
+type IdleRegionalRehomeSelection = {
   candidates: IdleRegionalRehomeCandidate[]
   cursor: IdleRehomeHostCursor
   // Eligible cells kept out of the source set by `rehomeSourceRegionAllowed`.

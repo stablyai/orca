@@ -1,4 +1,3 @@
-import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import {
   isNativeChatVisualImagePage,
@@ -7,11 +6,12 @@ import {
   readNativeChatVisualImages
 } from '#shared/native-chat/visuals/native-chat-visual-image-loading'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
-import { previewPairingRevision, takeDocPreviewReadIntent } from './doc-preview-read-intent'
+import { takeDocPreviewReadIntent } from './doc-preview-read-intent'
 import { translateMain } from '../../i18n/main-i18n'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
-import { isNativeChatVisualPreview } from '../../native-chat/conversation-files/native-chat-visual-guest-location'
+import { isNativeChatVisualPreview } from './native-chat-visual-guest-location'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 export async function nativeChatVisualPreviewResponse(
   grant: DocPreviewGrant,
@@ -42,18 +42,20 @@ export async function nativeChatVisualPreviewResponse(
         return 'unreachable'
       }
       try {
-        const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
+        const response = await callRuntimeEnvironment(
           getRuntimeEnvironmentRegistryRoot(),
           environmentId,
           'agentSession.readVisualImage',
           { ...params, scratchFolder: worktreeSelector, sharedCopy: true },
           15_000,
-          await previewPairingRevision(grant, signal),
+          undefined,
           undefined,
           { ...takeDocPreviewReadIntent(grant, params.src), signal }
         )
         if (!response.ok) {
-          return response.error.code === 'method_not_found' ? 'unsupported' : 'unreachable'
+          return isMethodMissing(response.error, HOSTS_BEFORE.v1_4_292)
+            ? 'unsupported'
+            : 'unreachable'
         }
         const result = response.result
         if (isNativeChatVisualImagePage(result)) {

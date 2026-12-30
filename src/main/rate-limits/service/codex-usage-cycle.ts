@@ -3,6 +3,7 @@ import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settin
 import type { ActiveReadings } from './active-readings'
 import {
   codexUsageProvenance,
+  keepStoppedCodexReading,
   missingWslCodexHomeReading,
   type CodexUsageAccount
 } from './codex-usage-account'
@@ -42,10 +43,11 @@ export class CodexUsageCycle {
     const codexHome = await this.deps.codex.resolveHome(codexTarget)
     // Why: return before the "fetching" mark — a skipped cycle never settles it (#STA-4422).
     if (codexHome.skip) {
-      if (
-        codexGeneration === this.deps.codex.generation &&
-        readings.current.codex?.status === 'fetching'
-      ) {
+      if (codexGeneration !== this.deps.codex.generation) {
+        return
+      }
+      keepStoppedCodexReading(readings, codexHome.stoppedReason)
+      if (readings.current.codex?.status === 'fetching') {
         readings.set('codex', null)
       } else if (readings.current.codex?.status === 'error') {
         backoff.track('codex', readings.current.codex)

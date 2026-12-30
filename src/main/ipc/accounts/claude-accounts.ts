@@ -1,8 +1,9 @@
+import { ipcMain } from 'electron'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { ClaudeHostRunningSessionsMove } from '../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 /** The host's mover for the running Claude terminals the window doesn't hold. */
 export type MoveUnheldClaudeSessions = (
@@ -13,7 +14,7 @@ export type MoveUnheldClaudeSessions = (
 export function registerClaudeAccountIpcHandlers(
   claudeAccounts: ClaudeAccountService,
   moveUnheldSessions: MoveUnheldClaudeSessions,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('claudeAccounts:list', () => claudeAccounts.listAccountsAsync())
   ipc.handle(

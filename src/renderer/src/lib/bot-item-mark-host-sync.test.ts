@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   mergeBotItemActivityMarks,
   prunedBotItemActivityMark,
   type BotItemActivityMark,
   type BotItemMarkFacts
-} from '../../../shared/bots/items/bot-item-activity-marks'
+} from '#shared/bots/items/bot-item-activity-marks'
 import { publishBots } from './bot-catalog-snapshot'
 import { queueBotItemMarkPrunes, startBotItemMarkHostSync } from './bot-item-mark-host-sync'
 

@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
-import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
-import type { PluginServiceOptions } from '../../plugins/plugin-service-options'
+import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
+import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
+import { app, BrowserWindow, net } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
@@ -10,20 +11,20 @@ import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplac
 import { createLazyPluginMarketplaceServicesLoader } from './lazy-plugin-marketplace-services'
 import { LazyPluginAutoUpdater } from './lazy-plugin-auto-updater'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
-import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process/plugin-host-process'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
+import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
+import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process/plugin-host-process'
 import { createLazyBundledPluginBootstrapRequester } from './lazy-bundled-plugin-bootstrap'
 import {
   bindMainProcessPluginRuntimeAndEvents,
-  type BindPluginRuntimeInput
-} from './bind-plugin-runtime-events'
-import { createLazyPluginImageHandler } from './lazy-plugin-image-handler'
+  registerPluginImageProtocol
+} from './register-plugin-image-protocol'
 import {
   normalizePluginConsents,
   normalizePluginIdList
 } from '../../../shared/plugins/approval/plugin-consent-state'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
-import type { PluginStartupState } from './plugin-startup-state'
+import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
 import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar-state'
@@ -43,6 +44,10 @@ import {
 } from '../../plugins/installation/plugin-team-install-policy'
 import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 import {
+  pluginServiceChordSource,
+  setPluginChordSource
+} from '../../plugins/commands/plugin-chord-claims'
+import {
   createOfficialMarketplaceSeedRequester,
   createPluginAutoUpdateStartupController,
   createPluginEffectiveEnablementSync
@@ -51,23 +56,6 @@ import {
 const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
 // Why: the official catalog fetch must not compete with first paint; opening the marketplace seeds sooner.
 const PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS = 15_000
-
-export type PluginStartupHost = Pick<
-  BindPluginRuntimeInput,
-  'bindHostViews' | 'bindHostNotices'
-> & {
-  userDataPath: string
-  hostVersion: string
-  isPackaged: boolean
-  bundledPluginRoot: string
-  appPath: string
-  isOnline: () => boolean
-  setThemeSource: Parameters<typeof createDesktopPluginAppearance>[3]
-  getDesktopFrameServices: NonNullable<PluginServiceOptions['getDesktopFrameServices']>
-  bindShortcutClaims: (plugins: () => PluginService | null) => void
-  registerImageHandler: (handler: (request: Request) => Promise<Response>) => () => void
-  loadFrameStorageClear: () => Promise<(pluginKey: string) => Promise<void>>
-}
 
 export type InitializeMainProcessPluginsOptions = {
   activatedAtRuntime?: boolean
@@ -81,9 +69,8 @@ const warnSafetyListRefresh = (error: unknown): void =>
   console.warn('[plugins] failed to refresh plugin safety list; using cached state:', error)
 
 export async function initializeMainProcessPlugins(
-  core: PluginStartupState,
+  core: DesktopCore,
   store: Store,
-  host: PluginStartupHost,
   options?: InitializeMainProcessPluginsOptions
 ): Promise<void> {
   const { keybindings, runtime } = core
@@ -91,7 +78,7 @@ export async function initializeMainProcessPlugins(
     throw new Error('Keybindings and runtime must be initialized before plugins')
   }
   const pluginSystemStartupStartedAt = performance.now()
-  const pluginsDataDir = getPluginsDataDir(host.userDataPath)
+  const pluginsDataDir = getPluginsDataDir(app.getPath('userData'))
   const killListService = new PluginKillListService({ pluginsDataDir })
   core.pluginKillListService = killListService
   await killListService.initialize()
@@ -115,11 +102,15 @@ export async function initializeMainProcessPlugins(
       // Why packaged only (like the safety list): dev and e2e runs must not reach the network unasked.
       isFetchAllowed: () =>
         isPluginSystemEffectivelyEnabled(store.getSettings()) &&
-        (host.isPackaged || process.env.ORCA_PLUGIN_INSTALL_STATS === '1')
+        (app.isPackaged || process.env.ORCA_PLUGIN_INSTALL_STATS === '1')
     })
     core.pluginInstallStatsService = installStatsService
     const unsubscribeInstallStats = installStatsService.onChanged(() => {
-      broadcastToAllWindows('plugins:installCountsChanged')
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) {
+          window.webContents.send('plugins:installCountsChanged')
+        }
+      }
     })
     rollbacks.push(() => {
       unsubscribeInstallStats()
@@ -132,8 +123,8 @@ export async function initializeMainProcessPlugins(
       core,
       store,
       pluginsDataDir,
-      userDataPath: host.userDataPath,
-      hostVersion: host.hostVersion,
+      userDataPath: app.getPath('userData'),
+      hostVersion: pluginHostVersion(app.getVersion()),
       imageCache: pluginImageCache,
       getPluginBlock
     })
@@ -143,18 +134,16 @@ export async function initializeMainProcessPlugins(
       store,
       ensureMarketplaceServices
     })
-    const bundledPluginRoot = host.bundledPluginRoot
+    const bundledPluginRoot = bundledPluginRootForApp(app)
     const appearance = createDesktopPluginAppearance(
       store,
       () => core.pluginService,
-      host.userDataPath,
-      host.setThemeSource,
       (cleanup) => rollbacks.push(cleanup)
     )
     rollbacks.push(watchPluginEditorTypography({ store, events: () => core.pluginService }))
     core.pluginService = new PluginService({
-      userDataPath: host.userDataPath,
-      hostVersion: host.hostVersion,
+      userDataPath: app.getPath('userData'),
+      hostVersion: pluginHostVersion(app.getVersion()),
       // Feature flag: with the setting off or team policy disabled, discovery returns nothing.
       isPluginSystemEnabled: () => isPluginSystemEffectivelyEnabled(store.getSettings()),
       getDisabledPlugins: () => normalizePluginIdList(store.getSettings().disabledPlugins),
@@ -168,15 +157,15 @@ export async function initializeMainProcessPlugins(
         core.keybindings?.committedFloatingWorkspaceShortcutsActive() === true,
       getWorkspaceBoardAvailable: () => isWorkspaceBoardAvailable(store.getSettings()),
       getPluginKillListEntry: getPluginBlock,
-      hostEntryPath: resolvePluginHostEntryPath(host.appPath, host.isPackaged),
-      getDesktopFrameServices: host.getDesktopFrameServices,
+      hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
+      getDesktopFrameServices: getPluginDesktopFrameServices,
       statusBar: new PluginStatusBarState(),
       appearance,
       editorTypography: createPluginEditorTypographySource(store),
       bundledPluginRoot
     })
     const pluginService = core.pluginService
-    host.bindShortcutClaims(() => core.pluginService)
+    setPluginChordSource(pluginServiceChordSource(() => core.pluginService))
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
       core,
       store,
@@ -187,14 +176,13 @@ export async function initializeMainProcessPlugins(
     core.pluginAutoUpdater = pluginAutoUpdater
     core.pluginUpdateReviewNotices = { take: () => pluginAutoUpdater.takeReviewNotices() }
     // Why packaged only (like the safety list): dev and e2e runs must not update fixtures unasked.
-    const autoUpdateScheduled = host.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1'
-    rollbacks.push(host.registerImageHandler(createLazyPluginImageHandler(core, pluginImageCache)))
+    const autoUpdateScheduled = app.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1'
+    rollbacks.push(registerPluginImageProtocol(core, pluginImageCache))
     const requestBundledPluginBootstrap = createLazyBundledPluginBootstrapRequester(
       core,
       store,
       pluginService,
-      bundledPluginRoot,
-      host
+      bundledPluginRoot
     )
     rollbacks.push(
       killListService.onChanged(() => {
@@ -221,7 +209,7 @@ export async function initializeMainProcessPlugins(
     rollbacks.push(() => autoUpdateStartup.dispose())
     const effectiveEnablementSync = createPluginEffectiveEnablementSync({
       store,
-      isPackaged: host.isPackaged,
+      isPackaged: app.isPackaged,
       requestBundledPluginBootstrap,
       requestOfficialMarketplaceSeed,
       refreshKillList: () => void killListService.refresh().catch(warnSafetyListRefresh),
@@ -246,8 +234,6 @@ export async function initializeMainProcessPlugins(
       runtime,
       store,
       ensureMarketplaceServices,
-      bindHostViews: host.bindHostViews,
-      bindHostNotices: host.bindHostNotices,
       registerRollback: (undo) => rollbacks.push(undo)
     })
     if (options?.isDisposed?.()) {
@@ -300,7 +286,7 @@ export async function initializeMainProcessPlugins(
         core.stopTeamPluginPolicy = null
       }
     })
-    if (host.isPackaged && effectivelyEnabled) {
+    if (app.isPackaged && effectivelyEnabled) {
       void killListService.refresh().catch(warnSafetyListRefresh)
       killListService.syncPeriodicRefresh(true)
     }
@@ -309,7 +295,7 @@ export async function initializeMainProcessPlugins(
       requestOfficialMarketplaceSeed()
     } else if (effectivelyEnabled) {
       setTimeout(() => {
-        if (host.isOnline()) {
+        if (net.isOnline()) {
           requestOfficialMarketplaceSeed()
         }
       }, PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS).unref?.()

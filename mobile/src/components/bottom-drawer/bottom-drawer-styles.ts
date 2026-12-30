@@ -20,9 +20,15 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   backdropPressable: {
     ...StyleSheet.absoluteFill
   },
+  frame: {
+    flex: 1
+  },
   anchor: {
     flex: 1,
     justifyContent: 'flex-end'
+  },
+  anchorClipped: {
+    overflow: 'hidden'
   },
   anchorWide: {
     alignItems: 'center'
@@ -49,6 +55,7 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
     overflow: 'hidden',
     flexDirection: 'column'
   },
+  drawerEdgeToEdge: { paddingHorizontal: 0 },
   handle: {
     alignSelf: 'center',
     width: 36,
@@ -62,6 +69,9 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.sm,
     paddingBottom: spacing.md
   },
+  handleOverContent: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
+  // White in both themes: it sits on the picture, not on the sheet.
+  handleOnPicture: { backgroundColor: '#ffffff', opacity: 0.6 },
   // Gives up height to the sheet's cap so a list the sheet scrolls itself shrinks instead of clipping.
   staticContent: {
     flexShrink: 1,
@@ -70,7 +80,6 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   staticContentFill: {
     flex: 1
   },
-  footer: { marginHorizontal: -layout.groupInset },
   // Lets the drag wrapper give up height to the sheet's max, so its ScrollView scrolls.
   scrollFrame: {
     flexShrink: 1,

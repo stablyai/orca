@@ -1,5 +1,4 @@
 import { ipcMain } from 'electron'
-import { CODEX_CONFIG_SYNC_IPC_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
 import { PREFLIGHT_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
@@ -25,7 +24,7 @@ export const ONBOARDING_IPC_CHANNELS = [
   'onboarding:getChatUiLaunchTipVariant'
 ] as const
 
-export { CODEX_CONFIG_SYNC_IPC_CHANNELS }
+export const CODEX_CONFIG_SYNC_IPC_CHANNELS = ['codexConfigSync:status'] as const
 
 export const LOCALHOST_WORKTREE_LABELS_IPC_CHANNELS = ['localhostWorktreeLabels:register'] as const
 
@@ -120,14 +119,6 @@ export function registerLazySetupIpcHandlers(
     const { createStoreShellCorePort } = await import('../shell/shell-core-port')
     return createStoreShellCorePort(store)
   })
-  registerLazyOauthLoopbackHandlers()
-  registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
-    const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
-    registerDashboardPopoutHandlers(store, keybindings, ipc)
-  })
-}
-
-export function registerLazyOauthLoopbackHandlers(): void {
   // Capture renderer lifetime before the lazy import so a reload during first load cannot leak a listener.
   ipcMain.handle('oauthLoopback:open', async (event, raw: unknown) => {
     if (event.sender.isDestroyed()) {
@@ -149,4 +140,8 @@ export function registerLazyOauthLoopbackHandlers(): void {
       registerOauthLoopbackHandlers(ipc)
     }
   )
+  registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
+    const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
+    registerDashboardPopoutHandlers(store, keybindings, ipc)
+  })
 }

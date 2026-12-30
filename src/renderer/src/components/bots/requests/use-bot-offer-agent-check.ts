@@ -1,19 +1,19 @@
 // Whether the computer a bot's offer card would make its bot on can run the agent the card asks for:
 // that computer's own New bot answer (bots.agentChoices), one read shared by every card there.
-import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isBotAgent, type BotAgent } from '../../../../../shared/bot-types'
-import type { ChatUnavailableReason } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
+import type { ChatUnavailableReason } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   forgetSettledBotOfferRead,
   sharedBotOfferRead,
   type BotOfferReadEntry
-} from '../../../../../shared/bots/requests/bot-offer-agent-read-cache'
+} from '#shared/bots/requests/bot-offer-agent-read-cache'
 
 export type BotOfferAgentAvailability =
   | { kind: 'checking' }

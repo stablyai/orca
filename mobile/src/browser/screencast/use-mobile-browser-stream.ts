@@ -30,6 +30,7 @@ import {
 import { createBrowserFramePacer } from './browser-frame-pacer'
 import { createBrowserScreencastAckScheduler } from './browser-screencast-ack-scheduler'
 import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-request'
+import { notePositionedWheelSupport } from '../page-interaction/use-mobile-browser-wheel-queue'
 
 type MobileBrowserStreamArgs = {
   addressFocusedRef: { current: boolean }
@@ -235,7 +236,9 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         worktree,
         page: tab.browserPageId,
         ...streamRequest,
+        ...(streamRequest.mobile ? { fitMobileViewport: true } : {}),
         frameAck: 1,
+        positionedWheel: 1,
         ...(pagePromptsSupported ? { pagePrompts: 1 } : {}),
         clipboardWrites: 1,
         downloads: 1
@@ -247,6 +250,9 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         const ready = readScreencastReady(payload)
         if (ready) {
           ackScheduler.setSubscriptionId(ready.frameAck === true ? ready.subscriptionId : null)
+          if (ready.positionedWheel) {
+            notePositionedWheelSupport(client)
+          }
         }
         if (handlePageEvent(payload)) {
           return
@@ -274,9 +280,10 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
             timedOut = false
             setStreamStopped(null)
           }
-          ackScheduler.ack(frame.seq)
           if (cacheKey) {
-            framePacer.push(frame, cacheKey)
+            framePacer.push(frame, cacheKey, ackScheduler.ack)
+          } else {
+            ackScheduler.ack(frame.seq)
           }
         }
       }

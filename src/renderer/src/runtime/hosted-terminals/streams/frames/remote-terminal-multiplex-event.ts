@@ -1,4 +1,4 @@
-import type { TerminalStreamEndVerdict } from '../../../../../../shared/terminal/stream/terminal-stream-end-verdict'
+import type { TerminalStreamEndVerdict } from '#shared/terminal/stream/terminal-stream-end-verdict'
 
 export type TerminalMultiplexEvent =
   | { type: 'ready' }

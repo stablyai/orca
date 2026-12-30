@@ -14,6 +14,10 @@ inputs:
     description: Restore pnpm's policy-checked lockfile verification record.
     required: false
     default: 'true'
+  restore-xterm-build:
+    description: Look for the main branch's xterm build on a matching hosted PR runner.
+    required: false
+    default: 'false'
   defer-workspace-build:
     description: Let the caller run build:packages alongside independent setup steps.
     required: false
@@ -222,6 +226,14 @@ runs:
         if [ -d node_modules/bun ]; then
           pnpm rebuild bun
         fi
+
+    - name: Restore the xterm build for PR checks
+      if: >-
+        inputs.restore-xterm-build == 'true' && github.event_name == 'pull_request' &&
+        runner.environment == 'github-hosted' &&
+        (runner.arch == 'X64' || (runner.os == 'Linux' && runner.arch == 'ARM64'))
+      continue-on-error: true
+      uses: ./.github/actions/prepare-xterm-build
 
     # Why --if-present: release cuts run main's workflows against older release tags that predate this script.
     - name: Build internal packages
