@@ -1,3 +1,4 @@
+import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
 import {
@@ -220,6 +221,10 @@ export async function handleDesktopHostAction(
       // Shell failures can include the entire sign-in or console link.
     }
     throw new Error('orca_cloud_auth_browser_open_failed')
+  }
+  if (parsed.op === 'sshHolds') {
+    retainBackendSshHolds(parsed.value)
+    return null
   }
   if (parsed.op === 'clearSshBrowserStorage') {
     const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
