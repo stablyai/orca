@@ -93,9 +93,10 @@ function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel & Boa
           onPress={isGithubProjectSearch ? refreshGitHubProject : refreshTasks}
         />
       }
-      // A pull has its own spinner on the list.
+      // A pull has its own spinner on the list it pulled.
       refreshing={
-        !pullingTasks && !pullingBoard && (showRefreshLine || refreshing || githubProjectRefreshing)
+        !(isGithubProjectSearch ? pullingBoard : pullingTasks) &&
+        (showRefreshLine || refreshing || githubProjectRefreshing)
       }
     />
   )
