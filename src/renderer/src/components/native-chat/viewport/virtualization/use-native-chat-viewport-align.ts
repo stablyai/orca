@@ -5,8 +5,7 @@ import type { Virtualizer } from '@tanstack/react-virtual'
 import {
   heldOffset,
   isJumpInFlight,
-  jumpToRow,
-  readScrollerNow
+  jumpToRow
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 
@@ -113,8 +112,8 @@ export function useNativeChatViewportAlign({
 
   const releaseIndexTarget = useCallback(() => {
     alignRef.current = null
+    // Only that: a position noted here would make the list take the scroll event for old news and draw no rows.
     virtualizer.cancelScroll()
-    readScrollerNow(virtualizer)
   }, [virtualizer])
 
   // Read actual geometry; stale scroll marks/end events can precede the jump’s first frame.
