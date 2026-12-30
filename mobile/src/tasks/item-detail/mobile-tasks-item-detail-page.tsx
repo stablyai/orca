@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './tasks-github-update-notice'
 import type { ScrollViewInstance } from 'react-native'
 import { ScrollView, Text, View } from 'react-native'
@@ -131,8 +131,12 @@ export function MobileTasksItemDetailPage({
   const keyboard = useKeyboardOcclusion()
   const scroll = useRef<ScrollViewInstance | null>(null)
   // The comment box is the page's only field and sits last, so a rising keyboard scrolls to it.
+  const isCovered = useRef(hasSubIssueOpen)
+  useLayoutEffect(() => {
+    isCovered.current = hasSubIssueOpen
+  }, [hasSubIssueOpen])
   useEffect(() => {
-    if (keyboard > 0) {
+    if (keyboard > 0 && !isCovered.current) {
       scroll.current?.scrollToEnd({ animated: true })
     }
   }, [keyboard])
