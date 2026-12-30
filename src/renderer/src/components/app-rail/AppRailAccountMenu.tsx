@@ -36,7 +36,7 @@ const LazyOrcaProfileSignOutConfirmDialog = lazyWithRetry(
 export type AppRailAccount = { name: string; email: string | undefined; initial: string }
 
 /** How the signed-in account reads on the rail: its name (else email, else `fallbackName`) and that name's initial. */
-export function appRailAccount(
+function appRailAccount(
   cloud: OrcaProfileCloudSummary | undefined,
   fallbackName: string
 ): AppRailAccount {

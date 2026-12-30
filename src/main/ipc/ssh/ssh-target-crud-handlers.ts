@@ -6,7 +6,7 @@ import type {
   SshTargetAddResult,
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import {
   listUserSshConfigHostSummaries,
   resolveUserSshConfigHost
@@ -14,9 +14,9 @@ import {
 import {
   getManagedOrcadClaimEnvironmentIds,
   getManagedOrcadFenceEnvironmentId
-} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { errorMessage } from '#shared/errors/error-message'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { readSavedRuntimeEnvironmentIds } from '../../runtime/environments/catalog/runtime-environment-saved-ids'
 import { listPendingManagedOrcadMigrations } from '../../managed-server/lifecycle/orcad-managed-migration-status'
 import { loadedManagedOrcadTunnels } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
@@ -46,7 +46,7 @@ import {
   requestDesktopBrowserBridgeReconcile,
   setDesktopBrowserBridgeHostStopped
 } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
-import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 // Add/import can re-adopt orphaned workspaces; report them so the renderer refreshes repo ownership.
 function takeRepoReadoptions(): SshRepoReadoption[] {

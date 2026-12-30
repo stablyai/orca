@@ -49,7 +49,7 @@ export function snapshotChange(
 }
 
 /** Identity of one followed update: compared by reference, never read. */
-export type SnapshotReadOwner = Record<string, never>
+type SnapshotReadOwner = Record<string, never>
 
 // Updater status reads per computer in use: the newest one started so far, and the newest shown.
 const snapshotReads = new WeakMap<SnapshotReadOwner, { started: number; shown: number }>()

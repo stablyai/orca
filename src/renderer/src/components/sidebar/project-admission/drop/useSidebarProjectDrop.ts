@@ -38,7 +38,7 @@ function getWslDropHosts(state: Pick<AppState, 'runtimeEnvironments' | 'settings
 }
 
 /** Routes a drop; a drive mapped to a host's distro share goes to that host, any other as before. */
-export async function routeDroppedPath(path: string): Promise<SidebarProjectDropRoute> {
+async function routeDroppedPath(path: string): Promise<SidebarProjectDropRoute> {
   const sharePath =
     getWslDropHosts(useAppStore.getState()).length > 0
       ? await resolveWslMappedDrivePath(path)

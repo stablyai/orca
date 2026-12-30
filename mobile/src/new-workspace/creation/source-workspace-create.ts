@@ -31,11 +31,11 @@ import { getClientWorktreeCreateCandidate } from '../../../../src/shared/new-wor
 import type { SetupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 
 // Host resolution applies agent permission flags and shell quoting.
-export type WorkspaceCreateAgentBundle = {
+type WorkspaceCreateAgentBundle = {
   choice: WorkspaceAgentChoice
 }
 
-export type CreateWorkspaceFromComposerArgs = {
+type CreateWorkspaceFromComposerArgs = {
   client: RpcClient
   hostId?: string
   selection: MobileComposerCreateSelection

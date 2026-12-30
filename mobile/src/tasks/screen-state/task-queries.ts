@@ -33,7 +33,7 @@ import {
   taskStreamStorage
 } from './task-query-storage'
 
-export type LinearStatusWorkspaceFields = {
+type LinearStatusWorkspaceFields = {
   selectedWorkspaceId?: string | null
   activeWorkspaceId?: string | null
   workspaces?: readonly { id: string }[]
@@ -91,7 +91,7 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
 })
 
 // Jira is advisory: its own read, so it never holds up the other providers.
-export const taskJiraStatusQuery = defineHostQuery<typeof NO_INPUT, MobileJiraConnection>({
+const taskJiraStatusQuery = defineHostQuery<typeof NO_INPUT, MobileJiraConnection>({
   ...taskJiraStatusStorage,
   fetch: (client) =>
     jiraConnectionStatusProbe

@@ -27,11 +27,11 @@ import { createAgentInterruptInference } from '../../../../terminal-pane/agent-s
 const ESC = '\x1b'
 
 export type NativeChatInteractiveSend = {
-  /** Claude-format selector answers settle only after every runtime write is verified. */
+  /** Settles after every write is verified: false means nothing was sent, 'unknown' that part or all may have been. */
   sendAnswer: (
     prompt: AskPrompt,
     selections: AskAnswerSelection[],
-    onDeliverySettled?: (delivered: boolean) => void
+    onDeliverySettled?: (delivered: boolean | 'unknown') => void
   ) => { settleAfterMs: number }
   /** Send a raw control string (e.g. an approval option number or ESC) as-is. */
   sendRaw: (raw: string) => void
@@ -39,9 +39,9 @@ export type NativeChatInteractiveSend = {
   sendChoice: (raw: string, requireStartupDialog?: string) => Promise<boolean>
   /** Stop delayed writes without interrupting the agent. */
   cancelPending: () => void
-  /** Reject the question without interrupting the session; resolve true only for acknowledged Escape. */
+  /** Reject the question without interrupting the session; resolves like sendChoice for its Escape. */
   cancelAsk: () => Promise<boolean>
-  cancel: () => void
+  cancel: (onSettled?: (ok: boolean) => void) => void
 }
 
 /** Reuse composer routing to the live local/remote PTY; selector agents receive keystrokes, other agents pasted messages, and controls raw bytes. */
@@ -89,14 +89,18 @@ export function useNativeChatInteractiveSend(
     (
       prompt: AskPrompt,
       selections: AskAnswerSelection[],
-      onDeliverySettled?: (delivered: boolean) => void
+      onDeliverySettled?: (delivered: boolean | 'unknown') => void
     ): { settleAfterMs: number } => {
       if (nativeChatAskRequiresTerminal(agent)) {
         cancelInFlight()
         onDeliverySettled?.(false)
         return { settleAfterMs: 0 }
       }
-      if (!targetPtyId || !hasAskAnswer(prompt, selections)) {
+      if (!hasAskAnswer(prompt, selections)) {
+        return { settleAfterMs: 0 }
+      }
+      if (!targetPtyId) {
+        onDeliverySettled?.(false)
         return { settleAfterMs: 0 }
       }
       cancelInFlight()
@@ -123,7 +127,13 @@ export function useNativeChatInteractiveSend(
               })
           })
         }
-        onDeliverySettled?.(delivered)
+        if (delivered || !settledHandle?.outcome) {
+          onDeliverySettled?.(delivered || 'unknown')
+          return
+        }
+        void settledHandle.outcome.then((outcome) =>
+          onDeliverySettled?.(outcome === 'not-submitted' ? false : 'unknown')
+        )
       }
       const handle: NativeChatSendHandle = stepsAnswer
         ? sendNativeChatAskAnswer(
@@ -149,33 +159,41 @@ export function useNativeChatInteractiveSend(
     if (nativeChatAskRequiresTerminal(agent)) {
       return Promise.resolve(false)
     }
-    return sendRawVerified(ESC)
-  }, [agent, cancelInFlight, sendRawVerified])
+    return sendChoice(ESC)
+  }, [agent, cancelInFlight, sendChoice])
 
-  const cancel = useCallback(() => {
-    cancelInFlight()
-    if (nativeChatStopSendsSecondEscape(agent) && targetPtyId) {
-      // Pace the second Escape like an answer step so the TUI renders its confirm first.
-      inFlightRef.current = sendNativeChatAskAnswer(targetPtyId, [{ raw: ESC }, { raw: ESC }])
-      return
-    }
-    // Why: this Escape bypasses xterm.onData; infer like an acknowledged typed Escape, from the status before it.
-    const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey.get(paneKey) ?? null
-    void sendRawVerified(ESC).then((accepted) => {
-      if (!accepted) {
+  const cancel = useCallback(
+    (onSettled?: (ok: boolean) => void) => {
+      cancelInFlight()
+      if (nativeChatStopSendsSecondEscape(agent) && targetPtyId) {
+        // Pace the second Escape like an answer step so the TUI renders its confirm first.
+        inFlightRef.current = sendNativeChatAskAnswer(
+          targetPtyId,
+          [{ raw: ESC }, { raw: ESC }],
+          onSettled
+        )
         return
       }
-      void createAgentInterruptInference({
-        paneKey,
-        getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
-        inferInterrupt: (request) =>
-          window.api.agentStatus.inferInterrupt(request).catch((err) => {
-            console.warn('[agent-interrupt] native-chat inference failed:', err)
-            return false
-          })
-      }).observeInputIntent('plain-escape', statusBeforeEscape)
-    })
-  }, [agent, cancelInFlight, paneKey, sendRawVerified, targetPtyId])
+      // Why: this Escape bypasses xterm.onData; infer like an acknowledged typed Escape, from the status before it.
+      const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey.get(paneKey) ?? null
+      void sendRawVerified(ESC).then((accepted) => {
+        onSettled?.(accepted)
+        if (!accepted) {
+          return
+        }
+        void createAgentInterruptInference({
+          paneKey,
+          getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
+          inferInterrupt: (request) =>
+            window.api.agentStatus.inferInterrupt(request).catch((err) => {
+              console.warn('[agent-interrupt] native-chat inference failed:', err)
+              return false
+            })
+        }).observeInputIntent('plain-escape', statusBeforeEscape)
+      })
+    },
+    [agent, cancelInFlight, paneKey, sendRawVerified, targetPtyId]
+  )
 
   return { sendAnswer, sendRaw, sendChoice, cancelPending: cancelInFlight, cancelAsk, cancel }
 }

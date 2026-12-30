@@ -1,4 +1,4 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { isTerminalComposerInShellMode } from '#shared/terminal/input/terminal-composer-draft'
 import {
   agentComposerHoldsTextAtCursor,
