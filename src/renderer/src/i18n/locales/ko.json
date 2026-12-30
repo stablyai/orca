@@ -22048,8 +22048,7 @@
       },
       "errors": {
         "hostChangedInFlight": "{{method}} 실행 중에 호스트가 변경되었습니다. 실행 여부를 확인하려면 새로고침하세요.",
-        "linearFilterUpdateRequired": "Linear 이슈를 필터링하려면 이 원격 런타임을 업데이트해야 합니다.",
-        "remoteDownloadUpdateRequired": "원격 파일 다운로드에는 더 최신 버전의 Orca 서버가 필요합니다. 헤드리스 서버를 업데이트한 후 다시 시도하세요."
+        "linearFilterUpdateRequired": "Linear 이슈를 필터링하려면 이 원격 런타임을 업데이트해야 합니다."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 외 {{count}}개",
@@ -26175,6 +26174,7 @@
       "redoDeleteKeptChanges": "실행 취소로 복원한 뒤 '{{name}}' 항목이 변경되어 다시 실행할 때 삭제하지 않고 유지했습니다."
     },
     "agentNotes": {
+      "customCliUnavailable": "메모는 계속 편집할 수 있습니다. 가능한 경우 내장 에이전트를 선택하세요.",
       "targetSelected": "선택된",
       "targetActive": "활성",
       "empty": "보낼 메모가 없습니다.",
@@ -37015,6 +37015,8 @@
     "usage": {
       "blockedUntilReset": "{{window}} 한도가 {{duration}} 후 재설정될 때까지 차단됨",
       "blockedUntilResetUnknown": "{{window}} 한도가 재설정될 때까지 차단됨",
+      "limitReached": "{{limit}} 한도 도달 · {{usage}}",
+      "modelWeekly": "{{model}} 주간",
       "cursorModelsPool": "Cursor 모델"
     }
   },
