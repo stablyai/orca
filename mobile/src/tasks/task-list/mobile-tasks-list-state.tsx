@@ -8,6 +8,7 @@ import { MobileOfflineState } from '../../components/host-connection/MobileOffli
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { clearMobileTasksListSearch } from '../screen/mobile-tasks-search-control'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { SetUpGitHub } from '../screen/set-up-github'
 
 /** True when the list body itself shows the load failure, so the banner above must not repeat it. */
 export function mobileTasksListShowsError(model: ConnectionPresentationModel): boolean {
@@ -54,6 +55,9 @@ export function renderMobileTasksListState(
     !model.listsGitHub &&
     Boolean(model.streamLoadMoreNotice) &&
     model.error === model.streamLoadMoreNotice
+  if (model.githubNeedsSetup) {
+    return <SetUpGitHub model={model} bottomInset={bottomBarHeight} />
+  }
   if (model.error && !searchLoadMoreNotice) {
     return (
       <MobileLoadErrorState

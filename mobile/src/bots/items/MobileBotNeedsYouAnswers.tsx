@@ -19,7 +19,6 @@ import {
 import { isCommandToolName } from '../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import type { ToastContent } from '../../components/feedback/toast-content'
 import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -50,7 +49,6 @@ import { botItemOpenAsk } from './MobileBotItemAskCard'
 import { botItemWriteFailure } from './use-bot-item-moves'
 import {
   holdNeedsYouAnswer,
-  type HoldNeedsYouAnswerOptions,
   type NeedsYouAnswer,
   type NeedsYouSend
 } from './needs-you-held-answers'
@@ -413,19 +411,14 @@ export function AccessAnswers({
   return <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
 }
 
-/** Holds a row's answer, `key` naming its ask, behind a toast with Undo. */
+/** Holds a row's answer, `key` naming its ask, behind the line that takes its place. */
 export function useNeedsYouAnswer(
-  showToast: (toast: string | ToastContent) => void
+  announce: (message: string) => void
 ): (key: string) => NeedsYouAnswer {
   const t = useMobileTranslation()
-  return (key) => (toast, send, options?: HoldNeedsYouAnswerOptions) => {
-    const { undo } = holdNeedsYouAnswer(key, send, options)
-    const onPress = (): void => {
-      if (!undo()) {
-        showToast(t('bots.needs.alreadySent', 'It was already sent.'))
-      }
-    }
-    showToast({ message: toast, action: { label: t('bots.access.undo', 'Undo'), onPress } })
+  return (key) => (says, send, options) => {
+    holdNeedsYouAnswer(key, says, send, options)
+    announce(`${says}. ${t('bots.access.undo', 'Undo')}`)
   }
 }
 
