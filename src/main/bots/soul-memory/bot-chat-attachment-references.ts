@@ -6,7 +6,6 @@ import {
   agentSessionAttachmentTextReferences,
   withoutAgentSessionAttachmentUploads
 } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import type { TidyUpChat } from './bot-memory-tidy-up'
 
 const UPLOAD_CHECK_CONCURRENCY = 4
 
@@ -46,31 +45,4 @@ export async function withoutExpiredAttachmentReferencesInText(
   }
   const expired = await findExpiredUploads(root, referenced)
   return expired.size === 0 ? text : withoutAgentSessionAttachmentUploads(root, text, expired)
-}
-
-/** The chats with each reference to an upload no longer in the store at `root` cut down to its file
- *  name, matched by the store's exact root as the claim reads it. */
-export async function withoutExpiredAttachmentReferences(
-  root: string,
-  chats: TidyUpChat[]
-): Promise<TidyUpChat[]> {
-  const referenced = new Set<string>()
-  for (const { lines } of chats) {
-    for (const { text } of lines) {
-      for (const uploadId of agentSessionAttachmentTextReferences(root, text)) {
-        referenced.add(uploadId)
-      }
-    }
-  }
-  const expired = await findExpiredUploads(root, referenced)
-  if (expired.size === 0) {
-    return chats
-  }
-  return chats.map((chat) => ({
-    ...chat,
-    lines: chat.lines.map((line) => ({
-      ...line,
-      text: withoutAgentSessionAttachmentUploads(root, line.text, expired)
-    }))
-  }))
 }
