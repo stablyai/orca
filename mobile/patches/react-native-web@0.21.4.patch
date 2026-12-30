@@ -52,7 +52,7 @@ index d3148da48808306b3e4d88f6b0a8e44cc6fe6b1d..f012f8ee2bacbf8607246aad95be5e67
  });
  var MemoedPressable = /*#__PURE__*/memo(/*#__PURE__*/forwardRef(Pressable));
 diff --git a/dist/modules/usePressEvents/PressResponder.js b/dist/modules/usePressEvents/PressResponder.js
-index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf3270ac5eba 100644
+index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8b1b815af 100644
 --- a/dist/modules/usePressEvents/PressResponder.js
 +++ b/dist/modules/usePressEvents/PressResponder.js
 @@ -72,6 +72,26 @@ var isValidKeyPress = event => {
@@ -94,15 +94,16 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
      this._touchState = NOT_RESPONDER;
      this._responderElement = null;
      this.configure(config);
-@@ -170,6 +195,7 @@ export default class PressResponder {
+@@ -170,6 +195,8 @@ export default class PressResponder {
      this._cancelLongPressDelayTimeout();
      this._cancelPressDelayTimeout();
      this._cancelPressOutDelayTimeout();
-+    clearTimeout(this._pressLookTimeout);
++    // <Activity> resets a control it hides but keeps its state, so a look left on would be there when it returns.
++    this._dropPress();
    }
  
    /**
-@@ -190,8 +216,18 @@ export default class PressResponder {
+@@ -190,8 +217,18 @@ export default class PressResponder {
        this._touchState = NOT_RESPONDER;
        this._isPointerTouch = event.nativeEvent.type === 'touchstart';
        this._receiveSignal(RESPONDER_GRANT, event);
@@ -122,7 +123,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
          this._pressDelayTimeout = setTimeout(() => {
            this._receiveSignal(DELAY, event);
          }, delayPressStart);
-@@ -264,9 +300,14 @@ export default class PressResponder {
+@@ -264,9 +301,14 @@ export default class PressResponder {
          if (this._touchActivatePosition != null) {
            var deltaX = this._touchActivatePosition.pageX - touch.pageX;
            var deltaY = this._touchActivatePosition.pageY - touch.pageY;
@@ -138,7 +139,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
          }
        },
        onResponderRelease: event => end(event),
-@@ -311,6 +352,13 @@ export default class PressResponder {
+@@ -311,6 +353,13 @@ export default class PressResponder {
            if (this._longPressDispatched || this._selectionTerminated) {
              event.preventDefault();
            } else if (onPress != null && event.altKey === false) {
@@ -152,7 +153,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
              onPress(event);
            }
          } else {
-@@ -374,6 +422,7 @@ export default class PressResponder {
+@@ -374,6 +423,7 @@ export default class PressResponder {
        }, 0);
        this._touchActivatePosition = null;
        this._cancelLongPressDelayTimeout();
@@ -160,7 +161,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
      }
      if (isPressStartSignal(prevState) && signal === LONG_PRESS_DETECTED) {
        var onLongPress = this._config.onLongPress;
-@@ -388,6 +437,7 @@ export default class PressResponder {
+@@ -388,6 +438,7 @@ export default class PressResponder {
      var isNextActive = isActiveSignal(nextState);
      if (!isPrevActive && isNextActive) {
        this._activate(event);
@@ -168,7 +169,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
      } else if (isPrevActive && !isNextActive) {
        this._deactivate(event);
      }
-@@ -409,32 +459,17 @@ export default class PressResponder {
+@@ -409,32 +460,17 @@ export default class PressResponder {
      this._cancelPressDelayTimeout();
    }
    _activate(event) {
@@ -203,7 +204,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
      }
      var delayPressEnd = normalizeDelay(this._config.delayPressEnd);
      if (delayPressEnd > 0) {
-@@ -445,6 +480,51 @@ export default class PressResponder {
+@@ -445,6 +481,55 @@ export default class PressResponder {
        end();
      }
    }
@@ -228,19 +229,23 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
 +    if (this._pressShownAt == null) {
 +      return;
 +    }
-+    clearTimeout(this._pressLookTimeout);
 +    if (!isLifted) {
-+      this._pressShownAt = null;
-+      this._hasShownPress = false;
-+      this._setPressLook('rest');
++      this._dropPress();
 +      return;
 +    }
++    clearTimeout(this._pressLookTimeout);
 +    var remaining = this._pressShownAt + MIN_PRESSED_MS - performance.now();
 +    this._pressLookTimeout = setTimeout(() => {
 +      this._pressShownAt = null;
 +      this._setPressLook('fading');
 +      this._pressLookTimeout = setTimeout(() => this._setPressLook('rest'), PRESS_FADE_MS);
 +    }, Math.max(remaining, normalizeDelay(this._config.delayPressEnd)));
++  }
++  _dropPress() {
++    clearTimeout(this._pressLookTimeout);
++    this._pressShownAt = null;
++    this._hasShownPress = false;
++    this._setPressLook('rest');
 +  }
 +  // Frames, not a timer: Chromium holds timers back up to 100 ms after a touch.
 +  _delayPressFrames(event, startedAt) {
@@ -255,7 +260,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
    _handleLongPress(event) {
      if (this._touchState === RESPONDER_ACTIVE_PRESS_START || this._touchState === RESPONDER_ACTIVE_LONG_PRESS_START) {
        this._receiveSignal(LONG_PRESS_DETECTED, event);
-@@ -461,6 +541,10 @@ export default class PressResponder {
+@@ -461,6 +546,10 @@ export default class PressResponder {
        clearTimeout(this._pressDelayTimeout);
        this._pressDelayTimeout = null;
      }
@@ -266,7 +271,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..b26f95e58711a4150aba5c26ec46bf32
    }
    _cancelPressOutDelayTimeout() {
      if (this._pressOutDelayTimeout != null) {
-@@ -478,6 +562,25 @@ function normalizeDelay(delay, min, fallback) {
+@@ -478,6 +567,25 @@ function normalizeDelay(delay, min, fallback) {
    }
    return Math.max(min, delay !== null && delay !== void 0 ? delay : fallback);
  }
