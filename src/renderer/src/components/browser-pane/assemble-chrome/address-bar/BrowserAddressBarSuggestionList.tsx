@@ -43,6 +43,7 @@ export default function BrowserAddressBarSuggestionList({
         <CommandGroup>
           {suggestions.map((entry) => (
             <CommandItem
+              selection="menu"
               key={entry.url}
               value={entry.url}
               // Keep the address focused so blur cannot dismiss the row before click.
