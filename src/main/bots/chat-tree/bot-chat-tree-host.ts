@@ -16,6 +16,7 @@ import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { ensureStructuredAgentSessionHostForChatList } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotBackgroundRuns } from '../automations/bot-background-run-records'
@@ -294,7 +295,9 @@ export function runtimeBotChatTreeHost(
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
-      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await ensureStructuredAgentSessionHostForChatList(() =>
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+      )
       return readAgentSessionRecordStore()
     },
     db: () => runtime.parts.orchestration.getOrchestrationDb(),
