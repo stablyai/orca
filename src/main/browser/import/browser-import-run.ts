@@ -84,9 +84,15 @@ export function expiredImportSource(): BrowserCookieImportFailure {
   }
 }
 
+// Node omits Linux O_PATH (asm-generic/fcntl.h). Pinning a directory needn't require listing it.
+const DIRECTORY_ACCESS =
+  process.platform === 'linux' && (process.arch === 'x64' || process.arch === 'arm64')
+    ? 1 << 21
+    : constants.O_RDONLY
+
 // Keep the original directory open so its inode cannot be recycled between steps.
 async function sameProfileDirectory(run: InstalledImportRun, path: string): Promise<boolean> {
-  run.directory ??= await open(path, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0))
+  run.directory ??= await open(path, DIRECTORY_ACCESS | (constants.O_DIRECTORY ?? 0))
   const [held, current] = await Promise.all([
     run.directory.stat({ bigint: true }),
     stat(path, { bigint: true })
