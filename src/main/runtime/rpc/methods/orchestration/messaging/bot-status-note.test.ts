@@ -158,11 +158,18 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       expect(mailPayloadDisplayText(JSON.stringify(orcas))).toBeNull()
       expect(mailPayloadDisplayText(JSON.stringify(orcas).slice(0, -1))).toBeNull()
     }
-    const settled = JSON.stringify({ ...sent, workerSettings: { model: 'm' } })
+    const settled = JSON.stringify({
+      ...sent,
+      workerSettings: { requested: { model: 'm' }, runtime: { model: 'm' } }
+    })
     const shown = `\`\`\`\n${JSON.stringify(sent)}\n\`\`\``
     expect(mailPayloadDisplayText(settled)).toBe(shown)
     expect(mailPayloadDisplayText(settled.slice(0, -4))).toBe(shown.replace('}', ''))
     expect(mailPayloadDisplayText(JSON.stringify(sent))).toBe(shown)
+    const beside = JSON.stringify({ botItems: [], isFor: [], ...sent })
+    expect(mailPayloadDisplayText(beside)).toBe(shown)
+    const nested = '{"data":{"aboutRequest":"theirs"},"note":"cut'
+    expect(mailPayloadDisplayText(nested)).toContain(nested)
   })
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.

@@ -1,17 +1,17 @@
-/** Written by Orca alone, for the receiving agent or for itself. */
-const ORCAS_FIELDS = [
-  'botRequest',
-  'botAnswer',
-  'botRequestNotice',
-  'aboutRequest',
-  'botItems',
-  'workerSettings'
-]
-// An answer names its request beside it.
-const ORCAS_FROM_HERE = new RegExp(
-  `,?("requestId":"[^"]*","botAnswer"|"(${ORCAS_FIELDS.join('|')})"):.*$`,
-  's'
+/** Written by Orca alone, for the receiving agent or for itself, each with what stands beside it. */
+const ORCAS_FIELDS: Record<string, readonly string[]> = {
+  botRequest: [],
+  botAnswer: ['requestId'],
+  botRequestNotice: [],
+  aboutRequest: [],
+  botItems: ['itemOwner', 'ownerSourced', 'images', 'askedInConversation', 'isFor'],
+  workerSettings: []
+}
+// In a row cut short: Orca's come first, but for the settings it adds after a sender's own.
+const STARTS_WITH_ORCAS = new RegExp(
+  `^\\{("requestId":"[^"]*","botAnswer"|"(${Object.keys(ORCAS_FIELDS).join('|')})"):`
 )
+const SETTINGS_AT_END = /,"workerSettings":\{(?:"(?:requested|configured|runtime)":.*|[^{}:]*)$/s
 
 /** What the sender wrote, without Orca's own fields; null when nothing is left. */
 function payloadForPeople(payload: string): string | null {
@@ -20,8 +20,7 @@ function payloadForPeople(payload: string): string | null {
     parsed = JSON.parse(payload)
   } catch {
     // Not JSON, or cut short on a shortened chat row.
-    const theirs = payload.replace(ORCAS_FROM_HERE, '')
-    return theirs === '{' ? null : theirs
+    return STARTS_WITH_ORCAS.test(payload) ? null : payload.replace(SETTINGS_AT_END, '')
   }
   if (typeof parsed !== 'object' || parsed === null) {
     return payload
@@ -32,10 +31,11 @@ function payloadForPeople(payload: string): string | null {
       ? (theirs ?? null)
       : JSON.stringify(theirs)
   }
-  if ('botItems' in parsed) {
-    return null
-  }
-  const hidden = new Set([...ORCAS_FIELDS, ...('botAnswer' in parsed ? ['requestId'] : [])])
+  const hidden = new Set(
+    Object.entries(ORCAS_FIELDS).flatMap(([field, beside]) =>
+      field in parsed ? [field, ...beside] : []
+    )
+  )
   const fields = Object.entries(parsed)
   const theirs = fields.filter(([field]) => !hidden.has(field))
   if (theirs.length === fields.length) {
