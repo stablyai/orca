@@ -69,7 +69,7 @@ function noticeDrawsOneLine(notice: NativeChatTextBlock): boolean {
   const card = nativeChatBotCardOf(notice)
   return card
     ? ONE_LINE_CARDS.has(card.kind)
-    : notice.automationResult !== undefined ||
+    : (notice.automationResult !== undefined && notice.automationResult.outcome !== 'sentHere') ||
         notice.botContext !== undefined ||
         notice.tidyUp !== undefined ||
         notice.presentation === PULL_REQUEST_EVENT_PRESENTATION ||

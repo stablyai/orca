@@ -72,16 +72,12 @@ export function automationResultFirstLine(note: Pick<AutomationResultNote, 'resu
   )
 }
 
-/** A sent post on its one row. */
-export const sentPostLine = (note: Pick<AutomationResultNote, 'result' | 'botName'>): string =>
-  `${note.botName}: ${automationResultFirstLine(note)}`
-
 /** The line a client that predates the note paints in its place. */
 export function automationResultNoteText(note: AutomationResultNote): string {
-  if (note.outcome === 'sentHere') {
-    return `${note.automationName} · ${sentPostLine(note)}`
-  }
   const line = automationResultFirstLine(note)
+  if (note.outcome === 'sentHere') {
+    return `${note.automationName} · ${note.botName}: ${line}`
+  }
   return `${note.automationName} ${automationResultVerb(note)}${line ? `: ${line}` : ''}`
 }
 

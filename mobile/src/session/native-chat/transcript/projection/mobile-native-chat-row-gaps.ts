@@ -114,7 +114,8 @@ export function mobileNativeChatRowParts(
   if (drawnProse.every(Chat.isSubagentGroupBlock)) {
     return { lead: 'line', lines }
   }
-  if (message.role !== 'system') {
+  const sentPost = nativeChatNoticeBlock(drawnProse)?.automationResult?.outcome === 'sentHere'
+  if (message.role !== 'system' || sentPost) {
     return { lead: 'prose', lines }
   }
   return {

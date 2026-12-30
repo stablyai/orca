@@ -64,7 +64,7 @@ export function mobileNativeChatNoticeDrawsLine(
     return false
   }
   if (notice.automationResult) {
-    return true
+    return notice.automationResult.outcome !== 'sentHere'
   }
   // These have a fix to press: Sign in, Continue, Switch account, Verify.
   const card =

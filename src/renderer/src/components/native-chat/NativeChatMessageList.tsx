@@ -70,6 +70,7 @@ import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-tr
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
 import { NativeChatLiveStepScope } from './conversation/turns/NativeChatLiveClock'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
+import { NativeChatSentPostBotContext } from './messages/rows/NativeChatSentPostRow'
 
 const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
 
@@ -465,7 +466,9 @@ export function NativeChatMessageList({
   )
   return (
     <NativeChatLoadedMessagesContext value={saved}>
-      <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+      <NativeChatSentPostBotContext value={turnBot}>
+        <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+      </NativeChatSentPostBotContext>
     </NativeChatLoadedMessagesContext>
   )
 }

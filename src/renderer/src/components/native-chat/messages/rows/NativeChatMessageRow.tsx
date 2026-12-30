@@ -29,6 +29,7 @@ import { isAgentOwnItemStatusNote } from '../../../../../../shared/bots/items/bo
 import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NativeChatAutomationRunRow } from '../../automation-run/NativeChatAutomationRunRow'
 import { mergedRunFailures } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
+import { NativeChatSentPostRow } from './NativeChatSentPostRow'
 import { NativeChatNoticeRow } from '../notices/NativeChatNoticeRow'
 import { NativeChatSubagentEndingRow } from '../../subagents/NativeChatSubagentEndingRow'
 import { isNativeChatSubagentEndingPresentation } from '../../subagents/native-chat-subagent-ending'
@@ -334,6 +335,9 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
   }
 
   const notice = isSystem ? nativeChatNoticeBlock(blocks) : undefined
+  if (notice?.automationResult?.outcome === 'sentHere') {
+    return <NativeChatSentPostRow props={props} note={notice.automationResult} rowRef={rowRef} />
+  }
   if (notice?.automationResult) {
     return (
       <div ref={rowRef}>

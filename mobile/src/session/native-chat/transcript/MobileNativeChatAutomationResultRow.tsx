@@ -1,10 +1,9 @@
 import { Text } from 'react-native'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
-  sentPostLine,
   type AutomationResultNote
 } from '../../../../../src/shared/bots/automations/bot-automation-result-note'
-import { automationResultMark } from '../../../../../src/shared/automations/automation-chat-row'
+import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
 import { sayAutomationRunEnglish as say } from '../../../../../src/shared/automations/automation-run-row-words'
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'
 import { useNativeChatProseText } from '../preferences/native-chat-text-settings'
@@ -25,18 +24,16 @@ export function MobileNativeChatAutomationResultRow({
   cleared?: boolean
   fontScale: number
 }): React.JSX.Element {
-  // A post sent here is done, as a finished run is.
-  const finished = note.outcome !== 'couldNotFinish'
+  const finished = note.outcome === 'finished'
+  const mark: AutomationRowMark = note.trigger === 'schedule' ? 'schedule' : 'event'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
-  const said = mobileNativeChatFirstLine(
-    note.outcome === 'sentHere' ? sentPostLine(note) : note.result
-  )
+  const said = mobileNativeChatFirstLine(note.result)
   // What it said, once it finished; else its trigger and how it stood.
   const preview = finished ? said || say('finished') : [label, say('couldNotFinish')].join(' · ')
   return (
     <MobileAutomationRowFrame
       testID="automation-result-row"
-      mark={automationResultMark(note)}
+      mark={mark}
       state={finished ? undefined : 'unfinished'}
       name={note.automationName}
       preview={preview}

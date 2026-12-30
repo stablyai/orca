@@ -1,7 +1,12 @@
 // What a chat draws for a message Orca delivered from a connector, on desktop and phone alike: the
 // "Sam Lee · Slack" tag over it and the folded lines from people without access that came with it.
 import type { ConnectorMessageAsker, ConnectorNoAccessLine } from '../connector-message-asker'
-import { CONNECTOR_SOURCE_NAMES, type ConnectorSource } from './external-conversation-link'
+import type { AutomationResultNote } from '../bots/automations/bot-automation-result-note'
+import {
+  CONNECTOR_SOURCES,
+  CONNECTOR_SOURCE_NAMES,
+  type ConnectorSource
+} from './external-conversation-link'
 import { slackMarkupPlainText } from './slack-message-markup'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
@@ -98,6 +103,17 @@ export function connectorAskerTagView(
         }
       : null
   }
+}
+
+/** The same tag over what the bot itself sent there from another chat; `person` is someone who wrote
+ *  in the same place, which says what kind it is. */
+export function sentPostAsker(
+  note: AutomationResultNote,
+  person: ConnectorMessageAsker | undefined
+): ConnectorMessageAsker | null {
+  const source = CONNECTOR_SOURCES.find((name) => name === note.automationId)
+  const place = person?.place ?? { kind: 'channel' as const, id: note.automationId }
+  return source ? { source, userId: 'bot', role: 'member', name: note.botName, place } : null
 }
 
 // Lines have no id of their own; a repeated line keys by its occurrence.

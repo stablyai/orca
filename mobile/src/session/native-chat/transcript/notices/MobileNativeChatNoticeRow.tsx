@@ -60,6 +60,7 @@ import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
 import { antigravityVerificationAction } from './antigravity-verification-action'
 import { MobileNativeChatNoticeCard } from './MobileNativeChatNoticeCard'
+import { MobileNativeChatSentPost } from './MobileNativeChatSentPost'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MobileNativeChatBotNotice, mobileNativeChatIsBotNotice } from './MobileNativeChatBotNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
@@ -113,6 +114,15 @@ export function MobileNativeChatNoticeRow({
     return text ? (
       <MobileNativeChatQuietNotice {...quiet}>{text}</MobileNativeChatQuietNotice>
     ) : null
+  }
+  if (notice.automationResult?.outcome === 'sentHere') {
+    return (
+      <MobileNativeChatSentPost
+        note={notice.automationResult}
+        fontScale={fontScale}
+        onLongPress={onLongPress}
+      />
+    )
   }
   if (notice.automationResult) {
     return (
