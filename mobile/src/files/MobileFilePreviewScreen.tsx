@@ -9,6 +9,7 @@ import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import { useMobileFilePreviewLoad } from './preview/use-mobile-file-preview-load'
+import { usePreviewUnlessConnecting } from './preview/use-preview-unless-connecting'
 import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-retry'
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
@@ -81,12 +82,17 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   // Use the shared route handoff to keep this screen within the bundle asset budget.
   const router = useWorkspaceRouteHandoff()
   const previewParams = route.ok ? route.params : null
-  const { client, state: connState } = useWorkspaceClient(previewParams?.hostId)
-  const [preview, setPreview] = useState<MobileFilePreviewResult>(() =>
+  const { client, state: connState, pairedHostState } = useWorkspaceClient(previewParams?.hostId)
+  const [loadedPreview, setPreview] = useState<MobileFilePreviewResult>(() =>
     route.ok
       ? { status: 'loading', message: t('files.filePreviewScreen.loading', 'Loading preview...') }
       : previewError(route.message)
   )
+  const preview = usePreviewUnlessConnecting(loadedPreview, {
+    hostId: previewParams?.hostId,
+    state: connState,
+    pairedHostState
+  })
   const draftSourceKeyRef = useRef<string | null>(null)
   const routePreviewSource = useMemo(
     () => (previewParams ? previewSourceFromRoute(previewParams) : null),

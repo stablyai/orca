@@ -91,6 +91,26 @@ export function refetchHostQueryAfterInFlight(queryClient: QueryClient, query: Q
   }
 }
 
+/**
+ * Marks one target's answers in a family old, for a change this phone made. They are read again when a screen next
+ * enables or mounts them; an answer on its way may predate the change, so it is followed by another read.
+ */
+export function markHostQueriesStale(
+  queryClient: QueryClient,
+  hostId: string,
+  family: string,
+  target: HostQueryKey[3]
+): void {
+  for (const query of queryClient
+    .getQueryCache()
+    .findAll({ queryKey: [...hostScopeKey(hostId), family, target] })) {
+    query.invalidate()
+    if (query.state.fetchStatus === 'fetching') {
+      refetchHostQueryAfterInFlight(queryClient, query)
+    }
+  }
+}
+
 type RouterHandle = {
   stop: () => void
   isReady: () => boolean
