@@ -62,15 +62,17 @@ export function MentionTextarea({
   const insertMention = useCallback(
     (option: MentionOption): void => {
       const textarea = textareaRef.current
-      const caret = textarea?.selectionStart ?? value.length
-      const query = textarea ? findMentionQuery(value, caret) : mentionQuery
+      // The box writes every line break as \n, while a text from GitHub can hold \r\n.
+      const text = textarea?.value ?? value
+      const caret = textarea?.selectionStart ?? text.length
+      const query = textarea ? findMentionQuery(text, caret) : mentionQuery
       if (!query) {
         return
       }
-      const next = insertMentionLogin(value, caret, query, option.login, mentionOptions)
+      const next = insertMentionLogin(text, caret, query, option.login, mentionOptions)
       // Letters the login starts with stay as typed, so Undo leaves the caret after them.
       const start = option.login.startsWith(query.query) ? caret : query.atIndex
-      const end = next.caret + value.length - next.value.length
+      const end = next.caret + text.length - next.value.length
       if (!textarea || !replaceTextareaText(textarea, next.value, start, end)) {
         onValueChange(next.value)
       }

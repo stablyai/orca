@@ -187,8 +187,8 @@ export function RightPanelCommentComposer({
       if (!textarea) {
         return
       }
-      const { selectionStart, selectionEnd } = textarea
-      const next = applyMarkdownAction(imageDisplayValue, selectionStart, selectionEnd, action)
+      const { selectionStart, selectionEnd, value } = textarea
+      const next = applyMarkdownAction(value, selectionStart, selectionEnd, action)
       if (!replaceTextareaText(textarea, next.value, selectionStart, selectionEnd)) {
         changeImageBody(next.value)
       }
@@ -200,7 +200,7 @@ export function RightPanelCommentComposer({
         textarea.setSelectionRange(next.selectionStart, next.selectionEnd)
       })
     },
-    [imageDisplayValue, changeImageBody]
+    [changeImageBody]
   )
 
   const submit = useCallback(async () => {
