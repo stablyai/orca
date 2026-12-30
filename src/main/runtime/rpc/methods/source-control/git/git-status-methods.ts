@@ -117,7 +117,9 @@ export const GIT_STATUS_METHODS = [
       runtime.getRuntimeGitUpstreamStatus(
         params.worktree,
         params.pushTarget,
-        params.divergedProbeMode ? { divergedProbeMode: params.divergedProbeMode } : undefined
+        params.divergedProbeMode || params.expectedBranch
+          ? { divergedProbeMode: params.divergedProbeMode, expectedBranch: params.expectedBranch }
+          : undefined
       )
   }),
   ...GIT_TASK_FOLDER_METHODS

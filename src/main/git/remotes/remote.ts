@@ -5,7 +5,11 @@ import {
   runPullWithDivergenceFallback
 } from '../../../shared/git/remotes/git-remote-error'
 import type { GitPullResult } from '../../../shared/git/status/git-status-types'
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
+import {
+  getGitCurrentBranchName,
+  getGitCurrentBranchNameStrict
+} from '../../../shared/git/refs/git-current-branch'
 import {
   type GitCommandRunner,
   getGitUpstreamStatusForUpstreamName,
@@ -60,9 +64,23 @@ import {
   withDanglingCheckpointRefRecovery
 } from './dangling-checkpoint-ref-recovery'
 
-async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarget) {
+export async function assertGitSyncBranch(
+  runGit: GitCommandRunner,
+  expectedBranch: string
+): Promise<void> {
+  const branch = await getGitCurrentBranchNameStrict(runGit)
+  if (!branch || `refs/heads/${branch}` !== expectedBranch) {
+    throw new HostCopyError('gitSyncBranchChanged')
+  }
+}
+
+async function explicitPushTarget(
+  runGit: GitCommandRunner,
+  target: GitPushTarget,
+  expectedBranch?: string
+) {
   // A full ref would let a detached HEAD create a missing remote branch; Git refuses the short name.
-  const prefix = (await getGitCurrentBranchName(runGit)) ? 'refs/heads/' : ''
+  const prefix = expectedBranch || (await getGitCurrentBranchName(runGit)) ? 'refs/heads/' : ''
   return { remote: target.remoteName, refspec: `HEAD:${prefix}${target.branchName}` }
 }
 
@@ -70,7 +88,7 @@ export async function gitPush(
   worktreePath: string,
   _publish = false,
   pushTarget?: GitPushTarget,
-  options: { forceWithLease?: boolean } & GitRuntimeOptions = {}
+  options: { forceWithLease?: boolean; expectedBranch?: string } & GitRuntimeOptions = {}
 ): Promise<void> {
   // Mid-am HEAD holds only part of the patch series; publishing it would push an incomplete branch.
   if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
@@ -82,10 +100,14 @@ export async function gitPush(
     }
     const runGit: GitCommandRunner = (args) =>
       gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+    const { expectedBranch } = options
     // Honor configured fork push targets; Git's default remote applies only to first publication.
     const resolution = pushTarget
-      ? { kind: 'target' as const, ...(await explicitPushTarget(runGit, pushTarget)) }
-      : await resolveConfiguredGitPushTarget(runGit)
+      ? {
+          kind: 'target' as const,
+          ...(await explicitPushTarget(runGit, pushTarget, expectedBranch))
+        }
+      : await resolveConfiguredGitPushTarget(runGit, expectedBranch?.slice('refs/heads/'.length))
     if (resolution.kind === 'rejected') {
       // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
       throw new Error(`fatal: ${resolution.message}`)
@@ -96,7 +118,9 @@ export async function gitPush(
         ? `=refs/heads/${resolution.requireAbsentRemoteBranch}:`
         : ''
     const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
-    const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
+    const headRefspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
+    // Git may start after another checkout. A named source keeps that branch's HEAD out of the push.
+    const refspec = expectedBranch ? expectedBranch + headRefspec.slice('HEAD'.length) : headRefspec
     const unmapped = await readUnmappedPushBranch(runGit, worktreePath, remoteName, refspec)
     const args = [
       ...(unmapped ? unmappedBranchPushConfigArgs(unmapped) : []),
@@ -107,11 +131,17 @@ export async function gitPush(
       remoteName,
       refspec
     ]
+    if (expectedBranch) {
+      await assertGitSyncBranch(runGit, expectedBranch)
+    }
     await runGit(args)
     if (unmapped) {
       await rememberRecordedBranch(runGit, unmapped)
     }
   } catch (error) {
+    if (error instanceof HostCopyError) {
+      throw error
+    }
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
     invalidateGitUpstreamStatusReads()
@@ -169,7 +199,8 @@ async function gitPullWithArgs(
   pullArgs: string[],
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {},
-  afterFetch?: boolean
+  afterFetch?: boolean,
+  expectedBranch?: string
 ): Promise<GitPullResult> {
   // Pulling under any paused operation (including git am, which Git allows) would move HEAD mid-operation.
   const operation = await readOperationInProgress(worktreePath, options)
@@ -235,14 +266,20 @@ async function gitPullWithArgs(
       ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
       : []
     const pullStderr = await withDanglingCheckpointRefRecovery(worktreePath, options, () =>
-      runPullWithDivergenceFallback(effectivePullArgs, (args) =>
-        runGit(['pull', ...args, ...ref]).then(({ stderr }) => stderr)
-      )
+      runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
+        if (expectedBranch) {
+          await assertGitSyncBranch(runGit, expectedBranch)
+        }
+        return (await runGit(['pull', ...args, ...ref])).stderr
+      })
     )
     // An autoStash pull can land yet leave the reapplied edits conflicted, with Git exiting 0.
     // Why stderr only: stdout's diffstat lists file names that could match the message.
     return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }
   } catch (error) {
+    if (error instanceof HostCopyError) {
+      throw error
+    }
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   } finally {
     gitDiffReadDedupe.clear()
@@ -257,7 +294,8 @@ export async function gitPull(
   worktreePath: string,
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {},
-  afterFetch?: boolean
+  afterFetch?: boolean,
+  expectedBranch?: string
 ): Promise<GitPullResult> {
   // Respect the configured pull strategy and surface conflicts through the existing resolution flow.
   postponeRepoRefMaintenance()
@@ -268,7 +306,15 @@ export async function gitPull(
       runWithGitWorktreeOperationLock(
         worktreePath,
         options.signal,
-        () => gitPullWithArgs(worktreePath, [], pushTarget, lifetime.options, afterFetch),
+        () =>
+          gitPullWithArgs(
+            worktreePath,
+            [],
+            pushTarget,
+            lifetime.options,
+            afterFetch,
+            expectedBranch
+          ),
         lifetime.waitForWriters
       ),
     lifetime.waitForWriters

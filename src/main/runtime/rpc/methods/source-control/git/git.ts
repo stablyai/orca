@@ -27,6 +27,7 @@ import {
   GitPush,
   GitRebaseFromBase,
   GitTargetedRemote,
+  GitPull,
   WorktreeSelector
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
 import { defineGitUserActMethod } from './git-user-act-method'
@@ -190,9 +191,14 @@ export const GIT_METHODS = [
     name: 'git.pull',
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: GitTargetedRemote,
+    params: GitPull,
     handler: async (params, { runtime }) =>
-      runtime.pullRuntimeGit(params.worktree, params.pushTarget, params.afterFetch)
+      runtime.pullRuntimeGit(
+        params.worktree,
+        params.pushTarget,
+        params.afterFetch,
+        params.expectedBranch
+      )
   }),
   defineGitUserActMethod({
     name: 'git.fastForward',
@@ -222,7 +228,8 @@ export const GIT_METHODS = [
         params.worktree,
         params.publish,
         params.pushTarget,
-        params.forceWithLease
+        params.forceWithLease,
+        params.expectedBranch
       )
   }),
   defineGitUserActMethod({

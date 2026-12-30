@@ -173,10 +173,11 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     pushBranch: (worktreePath, publish, pushTarget, pushOptions) =>
       gitPush(worktreePath, publish === true, pushTarget, {
         forceWithLease: pushOptions?.forceWithLease === true,
+        expectedBranch: pushOptions?.expectedBranch,
         ...interactive
       }),
-    pullBranch: (worktreePath, pushTarget, afterFetch) =>
-      gitPull(worktreePath, pushTarget, interactive, afterFetch),
+    pullBranch: (worktreePath, pushTarget, afterFetch, expectedBranch) =>
+      gitPull(worktreePath, pushTarget, interactive, afterFetch, expectedBranch),
     fastForwardBranch: (worktreePath, pushTarget) =>
       gitFastForward(worktreePath, pushTarget, interactive),
     rebaseFromBase: async (worktreePath, baseRef) =>

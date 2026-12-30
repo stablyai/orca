@@ -173,6 +173,33 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     expect((await s.status.getRuntimeGitStatus(s.sel)).upstreamStatus).toMatchObject(unmat)
   })
 
+  it('does not push the newly checked out branch after Sync read the original branch', async () => {
+    const s = setupForkPrWorktree()
+    s.git(s.wt, 'checkout', '-qb', 'two', 'origin/main')
+    s.git(s.wt, 'push', '-qu', 'origin', 'two')
+    s.commit(s.wt, 'unpublished on two')
+    s.git(s.wt, 'checkout', '-q', '-b', 'one', 'origin/main')
+    s.git(s.wt, 'push', '-qu', 'origin', 'one')
+    s.commit(s.wt, 'unpublished on one')
+    const expectedBranch = 'refs/heads/one'
+    await s.sync.fetchRuntimeGit(s.sel)
+    await s.sync.pullRuntimeGit(s.sel, undefined, undefined, expectedBranch)
+    expect(await s.sync.getRuntimeGitUpstreamStatus(s.sel)).toMatchObject({ ahead: 1 })
+
+    s.git(s.wt, 'checkout', '-q', 'two')
+    const result = await s.sync
+      .pushRuntimeGit(s.sel, false, undefined, false, expectedBranch)
+      .catch((error: unknown) => error)
+    expect(s.git(s.origin, 'log', '-1', '--format=%s', 'refs/heads/two').trim()).toBe('init')
+    expect(result).toMatchObject({ data: { hostCopy: { code: 'gitSyncBranchChanged' } } })
+
+    s.git(s.wt, 'checkout', '-q', 'one')
+    await s.sync.pushRuntimeGit(s.sel, false, undefined, false, expectedBranch)
+    expect(s.git(s.origin, 'log', '-1', '--format=%s', 'refs/heads/one').trim()).toBe(
+      'unpublished on one'
+    )
+  })
+
   it('does not apply a stale stored pushTarget after an external branch switch or detached HEAD', async () => {
     const s = setupForkPrWorktree()
     const noUp = { hasUpstream: false, ahead: 0, behind: 0 }

@@ -131,12 +131,13 @@ export type IGitProvider = {
     worktreePath: string,
     publish?: boolean,
     pushTarget?: GitPushTarget,
-    options?: { forceWithLease?: boolean }
+    options?: { forceWithLease?: boolean; expectedBranch?: string }
   ): Promise<void>
   pullBranch(
     worktreePath: string,
     pushTarget?: GitPushTarget,
-    afterFetch?: boolean
+    afterFetch?: boolean,
+    expectedBranch?: string
   ): Promise<GitPullResult>
   fastForwardBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<GitPullResult>
   rebaseFromBase(worktreePath: string, baseRef: string): Promise<RebaseFromBaseResult>

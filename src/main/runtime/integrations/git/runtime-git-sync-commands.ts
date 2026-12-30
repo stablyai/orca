@@ -19,6 +19,7 @@ import {
   readRuntimeGitUnlessWslStopped
 } from './runtime-wsl-background-read-gate'
 import { prepareRuntimeRemoteSync, resolveRuntimePushTarget } from './runtime-git-push-target'
+import { assertGitSyncBranch } from '../../../git/remotes/remote'
 import type {
   LocalBaseBranchSyncRequest,
   LocalBaseBranchSyncResult,
@@ -56,8 +57,20 @@ function syncScope(
 export class RuntimeGitSyncCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
 
-  private prepareRemoteSync(target: RuntimeGitTarget, pushTarget: GitPushTarget | undefined) {
+  private async prepareRemoteSync(
+    target: RuntimeGitTarget,
+    pushTarget: GitPushTarget | undefined,
+    expectedBranch?: string
+  ) {
+    await this.assertSyncBranch(target, expectedBranch)
     return prepareRuntimeRemoteSync(this.host, target, pushTarget)
+  }
+
+  private async assertSyncBranch(target: RuntimeGitTarget, expectedBranch: string | undefined) {
+    if (expectedBranch) {
+      const provider = requireRuntimeGitProvider(target)
+      await assertGitSyncBranch((args) => provider.exec(args, target.worktree.path), expectedBranch)
+    }
   }
 
   async abortRuntimeGitMerge(
@@ -103,14 +116,16 @@ export class RuntimeGitSyncCommands {
   async getRuntimeGitUpstreamStatus(
     worktreeSelector: string,
     pushTarget?: GitPushTarget,
-    options?: { divergedProbeMode?: GitUpstreamDivergedProbeMode }
+    options?: { divergedProbeMode?: GitUpstreamDivergedProbeMode; expectedBranch?: string }
   ): Promise<GitUpstreamStatus> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     // A poll no user asked for: never start a stopped WSL distro.
     await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
     const provider = requireRuntimeGitProvider(target)
     const effective = await resolveRuntimePushTarget(target, pushTarget)
-    return provider.getUpstreamStatus(target.worktree.path, effective, options)
+    const status = await provider.getUpstreamStatus(target.worktree.path, effective, options)
+    await this.assertSyncBranch(target, options?.expectedBranch)
+    return status
   }
 
   async fetchRuntimeGit(
@@ -224,11 +239,17 @@ export class RuntimeGitSyncCommands {
   async pullRuntimeGit(
     worktreeSelector: string,
     pushTarget?: GitPushTarget,
-    afterFetch?: boolean
+    afterFetch?: boolean,
+    expectedBranch?: string
   ): Promise<{ ok: true } & GitPullResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const sync = await this.prepareRemoteSync(target, pushTarget)
-    const result = await sync.provider.pullBranch(target.worktree.path, sync.pushTarget, afterFetch)
+    const sync = await this.prepareRemoteSync(target, pushTarget, expectedBranch)
+    const result = await sync.provider.pullBranch(
+      target.worktree.path,
+      sync.pushTarget,
+      afterFetch,
+      expectedBranch
+    )
     return { ok: true, ...result }
   }
 
@@ -258,12 +279,14 @@ export class RuntimeGitSyncCommands {
     worktreeSelector: string,
     publish?: boolean,
     pushTarget?: GitPushTarget,
-    forceWithLease?: boolean
+    forceWithLease?: boolean,
+    expectedBranch?: string
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const sync = await this.prepareRemoteSync(target, pushTarget)
+    const sync = await this.prepareRemoteSync(target, pushTarget, expectedBranch)
     await sync.provider.pushBranch(target.worktree.path, publish === true, sync.pushTarget, {
-      forceWithLease: forceWithLease === true
+      forceWithLease: forceWithLease === true,
+      expectedBranch
     })
     return { ok: true }
   }

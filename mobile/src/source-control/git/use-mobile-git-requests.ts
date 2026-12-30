@@ -11,6 +11,7 @@ import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import type { MobileGitReply, SendMobileGitRequest } from './mobile-git-request'
@@ -27,6 +28,7 @@ type Params = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
+  branch: string | undefined
   onSyncStopped: (upstream: MobileGitUpstreamStatus) => void
 }
 
@@ -37,7 +39,7 @@ function waitingForHost(): Error {
 function acceptGitReply<T>(response: RpcResponse): T {
   if (!response.ok) {
     const error: GitRequestError = new Error(
-      response.error?.message ||
+      (response.error?.message && hostRpcErrorText(response.error, translate)) ||
         translate('sourceControl.useMobileGitRequests.actionFailed', 'Source control action failed')
     )
     error.code = response.error?.code
@@ -46,7 +48,13 @@ function acceptGitReply<T>(response: RpcResponse): T {
   return (response as RpcSuccess).result as T
 }
 
-export function useMobileGitRequests({ client, connState, worktreeId, onSyncStopped }: Params) {
+export function useMobileGitRequests({
+  client,
+  connState,
+  worktreeId,
+  branch,
+  onSyncStopped
+}: Params) {
   const sendGitRequest: SendMobileGitRequest = useCallback(
     async <Method extends string>(
       method: Method,
@@ -93,8 +101,8 @@ export function useMobileGitRequests({ client, connState, worktreeId, onSyncStop
 
   const runGitSyncSteps = useCallback(
     async (pushTarget?: GitPushTarget) =>
-      await runMobileGitSyncSteps(sendGitRequest, onSyncStopped, pushTarget),
-    [onSyncStopped, sendGitRequest]
+      await runMobileGitSyncSteps(sendGitRequest, onSyncStopped, branch, pushTarget),
+    [branch, onSyncStopped, sendGitRequest]
   )
 
   return { sendGitRequest, sendCommitRequest, runGitSyncSteps }
@@ -110,10 +118,11 @@ function branchStatusUnavailable(): Error {
 async function readUpstreamStatusForSync(
   sendGitRequest: SendMobileGitRequest,
   divergedProbeMode: GitUpstreamDivergedProbeMode,
+  expectedBranch: string,
   pushTarget: GitPushTarget | undefined
 ): Promise<MobileGitUpstreamStatus> {
   const upstream = gitUpstreamStatusSchema.safeParse(
-    await sendGitRequest('git.upstreamStatus', { divergedProbeMode, pushTarget })
+    await sendGitRequest('git.upstreamStatus', { divergedProbeMode, pushTarget, expectedBranch })
   )
   if (!upstream.success) {
     throw branchStatusUnavailable()
@@ -124,18 +133,33 @@ async function readUpstreamStatusForSync(
 export async function runMobileGitSyncSteps(
   sendGitRequest: SendMobileGitRequest,
   onSyncStopped: (upstream: MobileGitUpstreamStatus) => void,
+  branch: string | undefined,
   pushTarget?: GitPushTarget
 ): Promise<void> {
+  if (!branch) {
+    throw branchStatusUnavailable()
+  }
+  const expectedBranch = branch.startsWith('refs/heads/') ? branch : `refs/heads/${branch}`
   await sendGitRequest('git.fetch', { pushTarget })
   // After a rebase the remote holds old copies of these commits; a pull would merge them back.
-  const upstream = await readUpstreamStatusForSync(sendGitRequest, 'exact', pushTarget)
+  const upstream = await readUpstreamStatusForSync(
+    sendGitRequest,
+    'exact',
+    expectedBranch,
+    pushTarget
+  )
   if (shouldForcePushWithLeaseForUpstream(upstream)) {
     onSyncStopped(upstream)
     throw new Error(localizedForcePushWithLease(undefined, upstream.upstreamName))
   }
-  await sendGitRequest('git.pull', { pushTarget })
-  const nextUpstream = await readUpstreamStatusForSync(sendGitRequest, 'fast', pushTarget)
+  await sendGitRequest('git.pull', { pushTarget, expectedBranch })
+  const nextUpstream = await readUpstreamStatusForSync(
+    sendGitRequest,
+    'fast',
+    expectedBranch,
+    pushTarget
+  )
   if (nextUpstream.ahead > 0) {
-    await sendGitRequest('git.push', { pushTarget })
+    await sendGitRequest('git.push', { pushTarget, expectedBranch })
   }
 }

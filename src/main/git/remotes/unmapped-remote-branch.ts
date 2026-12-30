@@ -64,7 +64,7 @@ export async function readUnmappedPushBranch(
   const branchName =
     refspec === 'HEAD'
       ? await getGitCurrentBranchName(runGit)
-      : refspec.replace(/^HEAD:(?:refs\/heads\/)?/, '')
+      : refspec.slice(refspec.lastIndexOf(':') + 1).replace(/^refs\/heads\//, '')
   if (
     !branchName ||
     !(await isUnmappedRemoteBranch(runGit, worktreePath, { remoteName, branchName })) ||
