@@ -17,6 +17,7 @@ import { hasNewMessage, type SnoozeFields } from '../snooze/snooze-history'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import type { useThreadsEngine } from '../use-threads-engine'
 import { prepareArchiveClose } from './close-archived-pane'
+import { readTerminalBell } from './read-terminal-bell'
 import { placeholderTabId } from './thread-archive-rule'
 import { shownThreadTitle } from './thread-list-title'
 import {
@@ -231,6 +232,10 @@ function threadCommands(profile: Owner['profile']) {
       const choice = await save(owner, paneKey, true)
       if (!choice) {
         return
+      }
+      // A done row shows no unread, and its terminal stays open.
+      if (thread?.plainTerminal && thread.unread) {
+        readTerminalBell(thread)
       }
       const active = () => current()?.history.currentChoice(choice, record)
       const idle = () => {

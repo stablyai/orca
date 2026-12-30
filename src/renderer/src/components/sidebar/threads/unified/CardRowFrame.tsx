@@ -1,15 +1,18 @@
 import type { MouseEventHandler, ReactNode } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { ThreadMarkGlyph } from './ThreadMarkGlyph'
 
 export type CardRowLayout = 'compact' | 'full'
 
-/** The agent row's own box: state column (empty here), icon, title, time. Without an icon it is a quiet line there.
+/** The agent row's own box: state column (only unread here), icon, title, time. Without an icon it is a quiet line there.
  *  A `tab` has no state, so its icon starts where the title above it does. */
 export function CardRowFrame({
   layout,
   icon,
   title,
   selected,
+  unread = false,
   expanded,
   onOpen,
   end
@@ -18,10 +21,12 @@ export function CardRowFrame({
   icon?: ReactNode
   title: string
   selected?: boolean
+  unread?: boolean
   expanded?: boolean
   onOpen: MouseEventHandler<HTMLButtonElement>
   end?: ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
   const compact = layout === 'compact'
   const isTab = layout === 'tab'
   return (
@@ -41,13 +46,21 @@ export function CardRowFrame({
         <button
           type="button"
           draggable={false}
-          aria-label={title}
+          aria-label={
+            unread
+              ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: title })
+              : title
+          }
           aria-expanded={expanded}
           data-earlier-threads-toggle={expanded === undefined ? undefined : ''}
           onClick={onOpen}
           className="absolute inset-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
         />
-        {isTab ? null : <span aria-hidden className="size-2.5 shrink-0" />}
+        {isTab ? null : (
+          <span aria-hidden className="flex size-2.5 shrink-0 items-center justify-center">
+            {unread ? <ThreadMarkGlyph mark="unread" /> : null}
+          </span>
+        )}
         {icon ? (
           <span
             aria-hidden
@@ -64,7 +77,8 @@ export function CardRowFrame({
           aria-hidden
           className={cn(
             'pointer-events-none min-w-0 flex-1 truncate',
-            selected ? 'text-foreground' : 'text-muted-foreground',
+            selected || unread ? 'text-foreground' : 'text-muted-foreground',
+            unread && 'font-semibold',
             !icon && 'tabular-nums group-hover/compact-agent-row:text-worktree-sidebar-foreground'
           )}
         >
