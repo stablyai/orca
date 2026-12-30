@@ -773,3 +773,34 @@ it.each([
     await expectOffered(0)
   }
 )
+
+const HOUR = 60 * MINUTE
+
+it.each(['unreadable', 'spent briefly'] as const)(
+  'continues once at a distant reset after picking an account that is %s',
+  async (state) => {
+    const { pickB, pass } = await manualPickChat({ reset: NOW + 48 * HOUR })
+    await pickB(2_000)
+    const first = state === 'unreadable' ? null : reading(100, NOW + 3_000, NOW + 30 * MINUTE)
+    expect(await pass(3_000, first)).toEqual([])
+    expect(await pass(25 * HOUR, null)).toEqual([])
+    expect(await pass(47 * HOUR, null)).toEqual([])
+    const sent = await pass(48 * HOUR + 3 * MINUTE, null)
+    expect(sent).toHaveLength(1)
+    expect(await pass(49 * HOUR, null)).toEqual(sent)
+  }
+)
+
+it('continues once when the picked account has room after sleeping across a distant reset', async () => {
+  const { pickB, pass } = await manualPickChat({ reset: NOW + 72 * HOUR, switchingOn: true })
+  await pickB(2_000)
+  const spent = reading(100, NOW + 3_000)
+  spent.weekly!.resetsAt = null
+  expect(await pass(3_000, spent)).toEqual([])
+  expect(await pass(HOUR, spent)).toEqual([])
+  const room = reading(0, NOW + 73 * HOUR, NOW + 100 * HOUR)
+  await pass(73 * HOUR, room)
+  const sent = await pass(73 * HOUR + 3 * MINUTE, room)
+  expect(sent).toHaveLength(1)
+  expect(await pass(74 * HOUR, room)).toEqual(sent)
+})
