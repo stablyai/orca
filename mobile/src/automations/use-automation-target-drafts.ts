@@ -1,13 +1,19 @@
 import { useRef, type RefObject } from 'react'
 import type { AutomationDraft } from './automation-draft'
 
-export function useAutomationTargetDrafts(original: RefObject<AutomationDraft>) {
+export function useAutomationTargetDrafts(original: RefObject<AutomationDraft>, isNew: boolean) {
   const targetDrafts = useRef(
     new Map<
       string,
       Pick<
         AutomationDraft,
-        'setupId' | 'workspaceMode' | 'workspaceId' | 'agentId' | 'reuseSession' | 'baseBranch'
+        | 'setupId'
+        | 'workspaceMode'
+        | 'workspaceId'
+        | 'agentId'
+        | 'reuseSession'
+        | 'baseBranch'
+        | 'setupDecision'
       >
     >()
   )
@@ -22,11 +28,13 @@ export function useAutomationTargetDrafts(original: RefObject<AutomationDraft>) 
         workspaceId,
         agentId,
         reuseSession,
-        baseBranch
+        baseBranch,
+        setupDecision: current.setupDecision
       })
     }
     const next = { ...current, ...patch }
     const depth = 'setupId' in patch ? 1 : 'workspaceMode' in patch ? 2 : 3
+    const remembered = targetDrafts.current.get(key(next, 1))
     return {
       ...current,
       ...(key(next, 3) === key(current, 3)
@@ -35,9 +43,13 @@ export function useAutomationTargetDrafts(original: RefObject<AutomationDraft>) 
       baseBranch:
         setupId === next.setupId
           ? baseBranch
-          : (targetDrafts.current.get(key(next, 1))?.baseBranch ??
+          : (remembered?.baseBranch ??
             // Remembered targets are lost when the app is killed.
             (next.setupId === original.current.setupId ? original.current.baseBranch : '')),
+      setupDecision:
+        isNew && setupId !== next.setupId
+          ? (remembered?.setupDecision ?? 'inherit')
+          : current.setupDecision,
       targetEdited: true
     }
   }

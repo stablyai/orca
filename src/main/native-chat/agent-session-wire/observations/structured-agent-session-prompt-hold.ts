@@ -36,6 +36,7 @@ export type PromptHoldCallbacks = {
   readLatestState: () => StructuredAgentSessionStatusState
   readTurnHold: (state: StructuredAgentSessionStatusState) => 'switch' | 'goal' | 'workers' | null
   broadcastPromptAware: (event: AgentSessionAttentionEdge, heard?: Set<string>) => void
+  broadcastRaisedTogether: (event: AgentSessionAttentionEdge) => void
 }
 
 /** Tracks pending prompt-attention hold timers and any settled turn completion awaiting them. */
@@ -120,17 +121,18 @@ export class SessionPromptHolds {
         }
         this.holds.delete(hold)
         const prompts = this.callbacks.readPrompts()
-        const promptId = [...hold.ids].find((id) => prompts.has(id))
-        if (promptId !== undefined) {
+        const [announced, ...raisedTogether] = [...hold.ids].filter((id) => prompts.has(id))
+        if (announced !== undefined) {
           this.owed = null
-          this.callbacks.broadcastPromptAware({
+          const asks = onlyQuestions(this.callbacks.readAsksOnlyQuestions())
+          const edge = (promptId: string): AgentSessionAttentionEdge => ({
             type: 'prompt',
-            prompt: {
-              ...prompt,
-              promptId,
-              ...onlyQuestions(this.callbacks.readAsksOnlyQuestions())
-            }
+            prompt: { ...prompt, promptId, ...asks }
           })
+          this.callbacks.broadcastPromptAware(edge(announced))
+          for (const promptId of raisedTogether) {
+            this.callbacks.broadcastRaisedTogether(edge(promptId))
+          }
         } else if (this.holds.size === 0) {
           this.deliverOwed()
         }
@@ -197,6 +199,11 @@ export class PromptHoldGate {
         broadcastPromptAware: (event, heard) => {
           if (!this.stopped) {
             callbacks.broadcastPromptAware(event, heard)
+          }
+        },
+        broadcastRaisedTogether: (event) => {
+          if (!this.stopped) {
+            callbacks.broadcastRaisedTogether(event)
           }
         }
       },

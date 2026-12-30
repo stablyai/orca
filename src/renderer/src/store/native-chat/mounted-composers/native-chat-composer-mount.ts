@@ -141,6 +141,10 @@ export function nativeChatComposerVimRegisters(scopeKey: string) {
   return [...(inputs.get(scopeKey) ?? [])].flatMap(({ input }) => input.vimRegister ?? [])
 }
 
+export function isNativeChatComposerComposing(scopeKey: string): boolean {
+  return [...(inputs.get(scopeKey) ?? [])].some((owner) => owner.isComposing())
+}
+
 export function nativeChatComposerSelection(
   scopeKey: string
 ): { from: number; to: number } | undefined {
@@ -172,7 +176,7 @@ export function waitForNativeChatComposerHandoff(
     }
     const check = (): void => {
       const ready = [...(panes.get(destinationTabId) ?? [])].some((isActionable) => isActionable())
-      const composing = [...(inputs.get(sourceScope) ?? [])].some((owner) => owner.isComposing())
+      const composing = isNativeChatComposerComposing(sourceScope)
       if (((ready || destinationReadyTimedOut) && !composing) || signal.aborted) {
         finish()
       }

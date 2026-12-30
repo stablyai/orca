@@ -194,7 +194,8 @@ export function useNativeChatComposerKeyDown({
           onPageEscape()
           return
         }
-        if (cancelNativeChatReplyFrom(event.target)) {
+        // A held Escape cannot confirm its own Stop.
+        if (event.repeat || cancelNativeChatReplyFrom(event.target)) {
           return
         }
         if (cancelEdit) {

@@ -100,7 +100,9 @@ export async function worktreeRemovalReply(
             : 256 +
               item.worktreeId.length * 2 +
               (item.result.warning?.length ?? 0) * 2 +
-              1024 * (item.result.nestedPreservedBranches?.length ?? 0)
+              1024 *
+                ((item.result.nestedPreservedBranches?.length ?? 0) +
+                  (item.result.nestedBranchRecoveries?.length ?? 0))
       })
       removalReceipts.set(context.runtime, receipts)
     }

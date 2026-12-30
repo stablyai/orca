@@ -17,7 +17,7 @@ export function applyNativeChatStructuredDraftHandoff(
     draftScopeKey,
     completeAddition,
     backgroundCommand,
-    isComposing,
+    deferImeClear,
     setDraft,
     setCaret,
     clearSkillOrigin
@@ -25,7 +25,7 @@ export function applyNativeChatStructuredDraftHandoff(
     draftScopeKey: string
     completeAddition: boolean
     backgroundCommand: boolean
-    isComposing: () => boolean
+    deferImeClear: () => boolean
     setDraft: (text: string) => void
     setCaret: (position: number) => void
     clearSkillOrigin: () => void
@@ -43,8 +43,7 @@ export function applyNativeChatStructuredDraftHandoff(
     return
   }
   updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
-  // A live composition owns the field, which keeps only what it composed once cleared.
-  const composing = isComposing()
+  const composing = deferImeClear()
   setDraft(composing ? '' : left.text)
   setCaret(composing ? 0 : left.text.length)
   clearSkillOrigin()
