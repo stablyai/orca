@@ -1,6 +1,6 @@
 // Renderer RPC targeting and workspace-scoped chat actions backed by the single shared resolver.
-import { OWNER_VIEW_ACCOUNT } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { OWNER_UNMADE_HOME_ID } from '../../../../../shared/bots/chat-tree/bot-chat-tree-homes'
+import { OWNER_VIEW_ACCOUNT } from '#shared/workspace/identity/person-workspace-key'
+import { OWNER_UNMADE_HOME_ID } from '#shared/bots/chat-tree/bot-chat-tree-homes'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { openBotHomeTab, refreshBotHost } from '@/lib/bot-catalog'
 import { readBots } from '@/lib/bot-catalog-snapshot'
@@ -9,15 +9,15 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botHomePlaceholderAccount } from '../../../../../shared/bots/chats/bot-home-of'
+import type { Bot } from '#shared/bot-types'
+import { botHomePlaceholderAccount } from '#shared/bots/chats/bot-home-of'
 import {
   resolveWorkspaceAgentForAction,
   type WorkspaceAgentContext
-} from '../../../../../shared/bots/work/workspace-agent-resolution'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/bots/work/workspace-agent-resolution'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
-import type { BotSessionStartParams } from '../../../../../shared/rpc-contract/bots-params'
+import type { BotSessionStartParams } from '#shared/rpc-contract/bots-params'
 
 export const TEAMMATE_WORKSPACE_ACTION_UNAVAILABLE = 'teammate_workspace_action_unavailable'
 

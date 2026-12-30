@@ -1,6 +1,6 @@
-import { botGroupOwnerMessageBlocks } from '../../../../../shared/bots/groups/bot-group'
-import { pendingCommentImages } from '../../../../../shared/bots/items/bot-item-pending-comment-uploads'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { botGroupOwnerMessageBlocks } from '#shared/bots/groups/bot-group'
+import { pendingCommentImages } from '#shared/bots/items/bot-item-pending-comment-uploads'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 export type BotGroupPendingPost = {
   id: string

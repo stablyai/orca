@@ -13,14 +13,14 @@ import {
   toastPhoneRemoved,
   useConfirmPhoneRemoval
 } from '../../../mobile/phone-removal'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
   PAIRED_DESKTOP_REVOKE_MOBILE_METHOD
-} from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
-import type { MobileRelayMintFailure } from '../../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 
 const MAX_SAME_EXPIRY_RETRIES = 2
 const SAME_EXPIRY_RETRY_LEAD_MS = 95_000
