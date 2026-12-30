@@ -5,9 +5,9 @@ import {
 } from '../../../../src/shared/crash-reporting/crash-reporting'
 
 /** Where it ran: the app's own JS, a page a desktop served, or native code. */
-export type MobileCrashSource = 'mobile-app' | 'mobile-page' | 'mobile-native'
+type MobileCrashSource = 'mobile-app' | 'mobile-page' | 'mobile-native'
 
-export type MobileCrashReason =
+type MobileCrashReason =
   // The app died.
   | 'fatal-js-error'
   | 'native-crash'

@@ -11,9 +11,7 @@ import type { z } from 'zod'
 
 const REQUEST_TIMEOUT_MS = 15_000
 
-export type PhoneSharedAgentCloudAnswer<T> =
-  | { ok: true; value: T }
-  | { ok: false; status: number | null }
+type PhoneSharedAgentCloudAnswer<T> = { ok: true; value: T } | { ok: false; status: number | null }
 
 async function call<T>(
   origin: string,

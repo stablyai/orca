@@ -17,7 +17,7 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 // One botsChanged burst reads once.
 const HOME_BOTS_REFRESH_FLOOR_MS = 3000
 // A stalled relayed server must not pin its group-list slot open indefinitely.
-export const HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS = 8_000
+const HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS = 8_000
 // A row's dot and line come from Home's worktree read, so a pane's turn needs no list read.
 const LINE_ONLY_KINDS: ReadonlySet<BotChangeKind> = new Set([
   'status',

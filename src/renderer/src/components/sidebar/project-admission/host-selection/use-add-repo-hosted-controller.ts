@@ -1,8 +1,5 @@
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 import type { AddRepoDialogEntryRequest, AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'

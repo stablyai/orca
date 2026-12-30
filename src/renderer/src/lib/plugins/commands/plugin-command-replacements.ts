@@ -1,11 +1,11 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { useAppStore } from '@/store/index'
 import {
   collectActivePluginCommands,
   usePluginPanelsStore,
   type ActivePluginCommand
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
 
 /** Past this a replacing command's worker is not waited for: Orca's own action runs. */
 export const PLUGIN_REPLACEMENT_TIMEOUT_MS = 2_000
