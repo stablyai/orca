@@ -1,6 +1,6 @@
 // Owner notices (a banner here and a phone push) in this host's UI language, as its other
 // notifications are; a headless host sends the English.
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export const BOT_OWNER_NOTICE_COPY = {

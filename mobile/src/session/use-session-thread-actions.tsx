@@ -11,6 +11,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import type { MobileSessionGroups } from './mobile-session-groups'
+import { useLeaveWithThread, type LeaveWithThreadScope } from './use-leave-with-thread'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import { useListedTabAgent } from './tabs/use-cached-host-worktrees'
 import { useMarkViewedAgentRead } from './tabs/use-mark-viewed-agent-read'
@@ -18,16 +19,18 @@ import { useMarkViewedAgentRead } from './tabs/use-mark-viewed-agent-read'
 export type SessionThreadScope = Pick<
   MobileSessionGroups,
   'route' | 'connection' | 'workspace' | 'feedback'
->
+> &
+  LeaveWithThreadScope
 
 /** Snooze and Mark as done for the thread in the open tab: none for a worker, a bot's chat, a tab without
  *  an agent, or a computer that keeps no threads. */
 export function useSessionThreadActions(
-  { route, connection, workspace, feedback }: SessionThreadScope,
+  scope: SessionThreadScope,
   tab: MobileSessionTab | null,
   menuOpen: boolean
 ): { rows: ActionSheetAction[]; sheets: ReactElement } {
   const t = useMobileTranslation()
+  const { route, connection, workspace, feedback } = scope
   const { hostId, worktreeId } = route
   const executionHost = useWorkspaceExecutionHost()
   const { client, connState } = connection
@@ -50,10 +53,12 @@ export function useSessionThreadActions(
   useMarkViewedAgentRead(client, connState, woke ? { ...tab, unread: true } : null)
   // This route's client already goes to the computer that runs the workspace.
   const { pendingThreads, change } = useThreadWrites(client ? [{ hostId, client }] : [], readAgain)
+  const leaving = useLeaveWithThread(scope, tab?.id, change)
   const { handlers, sheets } = useThreadActions(
     client ? [{ hostId, client }] : [],
-    change,
-    useCallback((message, action) => showToast({ message, action }), [showToast])
+    leaving.change,
+    useCallback((message, action) => showToast({ message, action }), [showToast]),
+    leaving.leave
   )
   if (!tab || !agent || !thread) {
     return { rows: [], sheets }

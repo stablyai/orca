@@ -27412,6 +27412,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "無法變更自動關閉設定。請再試一次。",
         "badgeTooltip": "編排工作者",
         "keepOpen": "保持開啟",
         "badge": "工作者",
