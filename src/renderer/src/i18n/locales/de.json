@@ -10219,6 +10219,9 @@
               "legacy": {
                 "unverified": "Die ältere Host-Laufzeitumgebung konnte das Beenden der Terminals nicht bestätigen. Der Arbeitsbereich blieb geöffnet; den Host aktualisieren und erneut versuchen."
               },
+              "output": {
+                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Den freien Speicherplatz prüfen und erneut versuchen."
+              },
               "twin": {
                 "unattributed": "Orca konnte nicht ermitteln, auf welchem Host die Terminals dieses Arbeitsbereichs laufen, daher blieb der Arbeitsbereich geöffnet. Die Hosts erneut verbinden und erneut versuchen."
               },

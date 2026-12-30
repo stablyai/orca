@@ -1,3 +1,5 @@
+import { TERMINAL_HISTORY_NOT_WRITTEN } from '#shared/workspace/lifecycle/workspace-sleep'
+
 export class FinalCheckpointWaitExpiredError extends Error {
   constructor(sessionId: string) {
     super(`Final history checkpoint did not settle within the teardown deadline: ${sessionId}`)
@@ -8,7 +10,7 @@ export class FinalCheckpointWaitExpiredError extends Error {
 export class FinalCheckpointNotWrittenError extends Error {
   constructor(sessionId: string) {
     super(
-      `Final history checkpoint could not be written (terminal_history_not_written): ${sessionId}`
+      `Final history checkpoint could not be written (${TERMINAL_HISTORY_NOT_WRITTEN}): ${sessionId}`
     )
     this.name = 'FinalCheckpointNotWrittenError'
   }

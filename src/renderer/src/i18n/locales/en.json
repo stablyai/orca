@@ -10233,6 +10233,9 @@
               "legacy": {
                 "unverified": "The older host runtime could not confirm terminal shutdown. The workspace was kept open; update the host and try again."
               },
+              "output": {
+                "unsaved": "Some terminal output couldn't be saved to disk, so the workspace was kept open. Check the free disk space and try again."
+              },
               "twin": {
                 "unattributed": "Orca couldn't tell which host runs this workspace's terminals, so the workspace was kept open. Reconnect its hosts and try again."
               },
