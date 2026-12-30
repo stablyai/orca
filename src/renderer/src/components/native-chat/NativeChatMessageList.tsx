@@ -10,6 +10,7 @@ import { useNativeChatRowTypography } from './viewport/virtualization/use-native
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { drawsOnlyQuietMarker } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
@@ -18,7 +19,10 @@ import { NativeChatLoadedMessagesContext } from './tools/tasks/native-chat-launc
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
-import { NativeChatTurnActivityLine } from './messages/reasoning/NativeChatTurnActivityLine'
+import {
+  NativeChatLiveLineSpace,
+  NativeChatTurnActivityLine
+} from './messages/reasoning/NativeChatTurnActivityLine'
 import {
   NativeChatSwitchingAccountsLine,
   useNativeChatHeldSettledTurns
@@ -237,6 +241,10 @@ export function NativeChatMessageList({
   )
   const barLine =
     tail.waitingFor !== null && nativeChatLiveBarHoldsLine(slots) ? transcript.liveLine : null
+  const newestRow = rows.at(-1)
+  // A silent bot turn fades out whole, so it leaves no space to close after it.
+  const holdsLineSpace =
+    tail.tailRow === 'activity' && !(newestRow && drawsOnlyQuietMarker(newestRow))
   const navigationRequest = useNativeChatNavigationRequest(slots, transcriptKey, isVisible)
   const newRows = useNativeChatNewRowsMarker(
     slots,
@@ -444,9 +452,13 @@ export function NativeChatMessageList({
                   />
                 ) : tail.tailRow === 'awaiting-input' ? (
                   <NativeChatAwaitingInputRow subject={null} pending />
-                ) : subagentId === null ? (
-                  <NativeChatSwitchingAccountsLine agent={session.agent} />
-                ) : null}
+                ) : (
+                  <NativeChatSwitchingAccountsLine
+                    agent={subagentId === null ? session.agent : null}
+                  >
+                    {holdsLineSpace ? <NativeChatLiveLineSpace above={slots.at(-1)} /> : null}
+                  </NativeChatSwitchingAccountsLine>
+                )}
                 <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
               </NativeChatTranscriptColumn>
             </div>
