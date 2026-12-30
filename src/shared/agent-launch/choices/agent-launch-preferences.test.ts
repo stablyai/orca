@@ -69,6 +69,17 @@ it('keeps an explicit Ask that matched the previous all-agents permission', () =
   )
 })
 
+// Why: pinning it would keep Codex without its Ask flags after all agents change to Ask.
+it('does not pin a permission the agent lacks when it matches the all-agents one', () => {
+  const updates = agentLaunchSettingsMutationUpdates(
+    { agentPermissionDefault: 'accept-edits', agentPermissionOverrides: {} },
+    { type: 'launch-choices', agent: 'codex', patch: { permissionMode: 'accept-edits' } },
+    'linux'
+  )
+
+  expect(updates.agentPermissionOverrides?.codex).toBeUndefined()
+})
+
 describe('a chosen permission over a flag left in stored Arguments', () => {
   const stored: AgentLaunchSettingsSource = {
     agentPermissionDefault: 'ask',

@@ -73,6 +73,7 @@ export function agentLaunchChoiceUpdates(
       (settings.agentDefaultArgs?.[agent]?.trim() ?? '')
   const nextPermission =
     result.choices.permissionMode ?? (removedPermission ? 'own' : permissionMode)
+  const pickedPermission = permissionPatch && result.choices.permissionMode === permissionPatch
   const choices = { ...settings.agentLaunchChoices }
   const model = normalizeAgentModelOptionChoices(result.choices)
   if (model) {
@@ -89,7 +90,7 @@ export function agentLaunchChoiceUpdates(
     // An explicit pick is stored even when it equals the inherited value, so a later global change can't move it.
     ...(permissionPatch === 'default'
       ? applyAgentPermissionOverrides(settings, [agent], 'default')
-      : nextPermission === permissionPatch || nextPermission !== permissionMode
+      : pickedPermission || nextPermission !== permissionMode
         ? applyAgentPermissionOverrides(settings, [agent], nextPermission)
         : {})
   }
