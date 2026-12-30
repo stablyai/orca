@@ -24,7 +24,8 @@ import {
 import { noteLastVisitedWorktree } from '../../worktree/navigation/last-visited-worktree-by-host'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { worktreeActivate, worktreeSleep } from '../host-screen-operations'
+import { worktreeSleep } from '../host-screen-operations'
+import { activateTappedWorktree } from '../worktree-activation'
 import { useNativeLauncher } from '../../new-workspace/use-native-launcher'
 import type { HostScreenState } from '../use-host-screen-state'
 import { removeHostErrorMessage, useHostWorktreeDelete } from './use-host-worktree-delete'
@@ -307,13 +308,7 @@ export function useHostWorktreeActions(args: {
         }
         const rowClient = clientForRow(item)
         if (rowClient && connState === 'connected') {
-          void worktreeActivate
-            .request(rowClient, {
-              worktree: `id:${item.worktreeId}`,
-              notifyClients: false,
-              navigation: 'caller'
-            })
-            .catch(() => null)
+          activateTappedWorktree(rowClient, item.worktreeId)
         }
       })
     },
