@@ -320,8 +320,9 @@ function posixAcceptOwn(lockDir: string, owner?: InstallLockOwnerFile): string[]
   if (!owner) {
     return []
   }
-  const current = `"$(cat ${posixOwnerPath(lockDir, owner)} 2>/dev/null)"`
-  return [`elif [ ${current} = ${quotePosixShell(owner.token)} ]; then echo OK;`]
+  const ours = `[ "$(cat ${posixOwnerPath(lockDir, owner)} 2>/dev/null)" = ${quotePosixShell(owner.token)} ]`
+  // Renewed, so its old age invites no takeover; read again, since one may have come first.
+  return [`elif ${ours} && touch -c -m ${quotePosixShell(lockDir)} && ${ours}; then echo OK;`]
 }
 
 function posixOwnerPath(lockDir: string, owner: InstallLockOwnerFile): string {
