@@ -104,7 +104,7 @@ export function UntitledFileRenameDialog({
     const typedName = name.trim()
     // A retyped extension in any case (`Notes.MD`) is the same extension, not part of the name.
     const stem =
-      extension && typedName.toLowerCase().endsWith(extension.toLowerCase())
+      extension && typedName.slice(-extension.length).toLowerCase() === extension.toLowerCase()
         ? typedName.slice(0, -extension.length)
         : typedName
     if (!stem) {
