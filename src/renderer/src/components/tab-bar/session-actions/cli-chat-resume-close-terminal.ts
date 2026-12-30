@@ -29,8 +29,11 @@ import type { CliChatResumeSource } from './cli-chat-resume-source'
 export type CliChatResumeCloseHooks = {
   /** The host answered for every pane; what follows waits on the user or on the exits. */
   prepared: () => void
+  /** Reads the terminal once more and holds it for this attempt; null when it stays open. Without
+   *  it, the close stands on what was typed when it began. */
+  claim?: (claimId: string) => Promise<{ typed: number | undefined } | null>
   closing: () => void
-  /** The host kept the terminal after all, so it runs on. */
+  /** The host kept the terminal after all, so it runs on, or is claimed anew. */
   reopened: () => void
   /** Final close scope once decided: true if only a split leaf closed, false if the whole tab closed. */
   onCloseScope?: (split: boolean) => void
@@ -129,6 +132,8 @@ function closeResumeTerminalSurface(
     preserveWorktreeSelection: true
   })
 }
+
+const MAX_STOP_REFUSAL_RETRIES = 3
 
 type UncertainStopState = 'live' | 'gone' | 'replaced' | 'unknown'
 
@@ -340,7 +345,7 @@ export async function closeCliChatResumeTerminal(
     return (await callRuntimeRpc(target, 'terminal.read', params, until)).terminal.closing
   }
   // How often anyone typed when the user chose this; an older host doesn't count.
-  const typedAtStart = (await askHost())?.typed
+  const typedAtStart = hooks.claim ? undefined : (await askHost())?.typed
   const claimOnHost = async (): Promise<{ typed: number | undefined } | null> =>
     typedAtStart === undefined || (await askHost(typedAtStart))?.claimed
       ? { typed: typedAtStart }
@@ -348,6 +353,7 @@ export async function closeCliChatResumeTerminal(
   hooks.prepared()
   return await new Promise<boolean>((resolve, reject) => {
     let [started, settling] = [false, false]
+    let stopRetries = 0
     const cancel = () => {
       if (started) {
         return
@@ -378,8 +384,8 @@ export async function closeCliChatResumeTerminal(
     }
     /** The host stops the terminal before its pane goes, so whatever it refuses is still on screen. */
     const closeClaimed = async (): Promise<void> => {
-      const claim = await claimOnHost()
-      if (!claim) {
+      const claim = await (hooks.claim ?? claimOnHost)(claimId)
+      if (!claim && !hooks.claim) {
         hooks.refused()
       }
       const checked = validateScope(useAppStore.getState())
@@ -391,6 +397,7 @@ export async function closeCliChatResumeTerminal(
         cancel()
         return
       }
+      hooks.prepared()
       const { typed } = claim
       started = true
       signal.removeEventListener('abort', cancel)
@@ -407,6 +414,10 @@ export async function closeCliChatResumeTerminal(
       if (result.kind === 'live') {
         started = false
         hooks.reopened()
+        if (result.refused && hooks.claim && stopRetries < MAX_STOP_REFUSAL_RETRIES) {
+          stopRetries += 1
+          return closeClaimed()
+        }
         if (result.error !== undefined) {
           throw result.error
         }

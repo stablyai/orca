@@ -10,6 +10,8 @@ import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/a
 import { agentLabel } from '#shared/ai-vault/session-display/ai-vault-session-filters'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
 import { retryStructuredAgentSessionLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
+import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { reopenNativeChatCliForkOrigin } from './native-chat-cli-fork-run'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionConversationOwner } from '#shared/agent-session/failures/agent-session-refusal-details'
@@ -52,6 +54,8 @@ export function reportCliChatResumeTerminalChanged(source: CliChatResumeSource):
  *  cancels the holder's open and leaves nothing. */
 export async function reportCliChatResumeFailureInChat(
   error: unknown,
+  source: CliChatResumeSource,
+  chatSessionId: string | undefined,
   target: RuntimeClientTarget,
   dropChat: () => void
 ): Promise<void> {
@@ -60,6 +64,16 @@ export async function reportCliChatResumeFailureInChat(
     owner &&
     (await activateAiVaultStructuredSession({ structuredSession: owner }, undefined, target))
   ) {
+    if (chatSessionId) {
+      moveStructuredAgentLaunchDraft(
+        {
+          sessionId: owner.sessionId,
+          worktreeId: owner.workspaceId,
+          executionHostId: source.executionHostId
+        },
+        structuredAgentSessionDraftScopeKey(chatSessionId)
+      )
+    }
     dropChat()
   }
 }

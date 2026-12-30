@@ -22894,7 +22894,10 @@
         "exitUnconfirmed": "{{agent}}이(가) 다른 터미널에서 이 대화를 실행 중입니다. 그곳에서 종료하거나 해당 터미널을 닫은 후 다시 시도하세요.",
         "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요.",
         "tooltipMove": "대화를 새 채팅으로 이동합니다.",
-        "tooltipClose": "에이전트가 아직 실행 중이면 이 터미널이 닫힙니다."
+        "tooltipClose": "에이전트가 아직 실행 중이면 이 터미널이 닫힙니다.",
+        "stopTitle": "이 터미널의 {{agent}} 작업을 중지할까요?",
+        "stopAndSwitch": "중지하고 전환",
+        "discardAndSwitch": "버리고 전환"
       },
       "state": {
         "loading": {
@@ -24777,6 +24780,16 @@
           "budgetLimited": "예산에 도달함",
           "complete": "달성됨"
         }
+      },
+      "unsentTerminal": {
+        "discardPicture": "보내지 않은 이미지를 버릴까요?",
+        "discardPaste": "보내지 않은 붙여넣은 텍스트를 버릴까요?",
+        "discardPictureAndPaste": "보내지 않은 이미지와 붙여넣은 텍스트를 버릴까요?",
+        "discardText": "보내지 않은 텍스트를 버릴까요?",
+        "pictureDiscarded": "보내지 않은 이미지가 버려집니다.",
+        "pasteDiscarded": "보내지 않은 붙여넣은 텍스트가 버려집니다.",
+        "pictureAndPasteDiscarded": "보내지 않은 이미지와 붙여넣은 텍스트가 버려집니다.",
+        "textDiscarded": "보내지 않은 텍스트가 버려집니다."
       }
     },
     "tab": {

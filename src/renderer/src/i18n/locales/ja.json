@@ -22892,7 +22892,10 @@
         "terminalExitUnproven": "{{agent}} のターミナルを閉じましたが、停止したことを確認できなかったため、チャットは開きませんでした。ホストの接続を確認してから、セッション履歴から会話を開いてください。",
         "resumeFailed": "{{agent}} はチャットで続行できませんでした。このターミナルとホストの接続を確認してから、もう一度お試しください。",
         "exitUnconfirmed": "{{agent}} は別のターミナルでこの会話を実行しています。そちらで終了するか、そのターミナルを閉じてから、もう一度お試しください。",
-        "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
+        "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。",
+        "stopTitle": "このターミナルの {{agent}} を停止しますか？",
+        "stopAndSwitch": "停止して切り替える",
+        "discardAndSwitch": "破棄して切り替える"
       },
       "state": {
         "loading": {
@@ -24775,6 +24778,16 @@
       "movedProjectChat": {
         "text": "このプロジェクトは {{distro}} ホストに移動したため、新規チャットはそこで開始されます。",
         "open": "そこで新規チャット"
+      },
+      "unsentTerminal": {
+        "discardPicture": "未送信の画像を破棄しますか？",
+        "discardPaste": "未送信の貼り付けテキストを破棄しますか？",
+        "discardPictureAndPaste": "未送信の画像と貼り付けテキストを破棄しますか？",
+        "discardText": "未送信のテキストを破棄しますか？",
+        "pictureDiscarded": "未送信の画像は破棄されます。",
+        "pasteDiscarded": "未送信の貼り付けテキストは破棄されます。",
+        "pictureAndPasteDiscarded": "未送信の画像と貼り付けテキストは破棄されます。",
+        "textDiscarded": "未送信のテキストは破棄されます。"
       }
     },
     "tab": {

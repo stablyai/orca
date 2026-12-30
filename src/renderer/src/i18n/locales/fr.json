@@ -23939,7 +23939,10 @@
         "terminalExitUnproven": "Orca a fermé le terminal de {{agent}} mais n’a pas pu confirmer son arrêt, le chat ne s’est donc pas ouvert. Vérifiez la connexion à l’hôte, puis ouvrez la conversation depuis l’historique des sessions.",
         "resumeFailed": "{{agent}} n’a pas pu continuer dans le chat. Vérifiez ce terminal et la connexion à l’hôte, puis réessayez.",
         "exitUnconfirmed": "{{agent}} exécute cette conversation dans un autre terminal. Quittez-le là-bas ou fermez ce terminal, puis réessayez.",
-        "workerTaskOpen": "Une tâche de worker est encore ouverte dans ce terminal. Réessayez une fois la tâche terminée."
+        "workerTaskOpen": "Une tâche de worker est encore ouverte dans ce terminal. Réessayez une fois la tâche terminée.",
+        "stopTitle": "Arrêter {{agent}} dans ce terminal ?",
+        "stopAndSwitch": "Arrêter et basculer",
+        "discardAndSwitch": "Abandonner et basculer"
       },
       "state": {
         "loading": {
@@ -25845,6 +25848,16 @@
       "movedProjectChat": {
         "text": "Ce projet a été déplacé vers l’hôte {{distro}}, les nouveaux chats y démarrent donc.",
         "open": "Nouveau chat là-bas"
+      },
+      "unsentTerminal": {
+        "discardPicture": "Abandonner l’image non envoyée ?",
+        "discardPaste": "Abandonner le texte collé non envoyé ?",
+        "discardPictureAndPaste": "Abandonner l’image et le texte collé non envoyés ?",
+        "discardText": "Abandonner le texte non envoyé ?",
+        "pictureDiscarded": "L’image non envoyée sera abandonnée.",
+        "pasteDiscarded": "Le texte collé non envoyé sera abandonné.",
+        "pictureAndPasteDiscarded": "L’image et le texte collé non envoyés seront abandonnés.",
+        "textDiscarded": "Le texte non envoyé sera abandonné."
       }
     },
     "tab": {

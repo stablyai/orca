@@ -25864,7 +25864,10 @@
         "terminalChanged": "O terminal executando {{agent}} mudou antes de ser fechado, então o Orca o deixou aberto. Tente novamente.",
         "terminalExitUnproven": "O Orca fechou o terminal de {{agent}}, mas não conseguiu confirmar se ele parou, então o chat não abriu. Verifique a conexão do host e abra a conversa no Histórico de Sessões.",
         "resumeFailed": "{{agent}} não conseguiu continuar no chat. Verifique este terminal e a conexão do host e tente novamente.",
-        "workerTaskOpen": "Este terminal ainda tem uma tarefa de worker aberta. Tente novamente quando ela terminar."
+        "workerTaskOpen": "Este terminal ainda tem uma tarefa de worker aberta. Tente novamente quando ela terminar.",
+        "stopTitle": "Parar {{agent}} neste terminal?",
+        "stopAndSwitch": "Parar e alternar",
+        "discardAndSwitch": "Descartar e alternar"
       },
       "loadingEarlierMessages": "Carregando mensagens anteriores…",
       "loadingLatestMessages": "Carregando mensagens mais recentes…",
@@ -27423,6 +27426,16 @@
       "movedProjectChat": {
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
+      },
+      "unsentTerminal": {
+        "discardPicture": "Descartar imagem não enviada?",
+        "discardPaste": "Descartar texto colado não enviado?",
+        "discardPictureAndPaste": "Descartar imagem e texto colado não enviados?",
+        "discardText": "Descartar texto não enviado?",
+        "pictureDiscarded": "A imagem não enviada será descartada.",
+        "pasteDiscarded": "O texto colado não enviado será descartado.",
+        "pictureAndPasteDiscarded": "A imagem e o texto colado não enviados serão descartados.",
+        "textDiscarded": "O texto não enviado será descartado."
       }
     },
     "tab": {

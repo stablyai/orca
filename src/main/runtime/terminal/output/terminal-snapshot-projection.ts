@@ -4,7 +4,57 @@ import {
   projectTerminalTailLines,
   projectTerminalVisibleLines
 } from '../../../daemon/emulation/terminal-screen-projection'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import {
+  detectTerminalComposerDraft,
+  isFramedTerminalComposerEmpty,
+  readTerminalComposerTypedText,
+  type TerminalCursorContext
+} from '#shared/terminal/input/terminal-composer-draft'
+import { readRecognizedAgentComposerDraftFromContext } from '../input/agent-composer-draft-reader'
+import type { HeadlessScreens } from './headless-screens-contract'
+import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
+import type { TerminalOutput } from './terminal-output-contract'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
+
+export async function readCurrentCursor(
+  { screens, output }: { screens: HeadlessScreens; output: TerminalOutput },
+  ptyId: string
+): Promise<TerminalCursorContext | null> {
+  if (!screens.prefersProviderSnapshot(ptyId)) {
+    return screens.readCaughtUpCursor(ptyId)
+  }
+  const wait = { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
+  const snapshot = await screens.providerBuffers.serialize(ptyId, {}, wait)
+  const emulation = await loadHeadlessEmulator().catch(() => null)
+  if (!snapshot || !emulation || snapshot.seq < output.getPtyOutputSequence(ptyId)) {
+    return null
+  }
+  const { cols, rows, data } = snapshot
+  const emulator = new emulation.HeadlessEmulator({ cols, rows, scrollback: 0 })
+  try {
+    await emulator.write(data)
+    return emulator.getCursorLineContext()
+  } finally {
+    emulator.dispose()
+  }
+}
+
+export function readWholeAgentInputLine(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null
+): string | null {
+  if (isFramedTerminalComposerEmpty(context)) {
+    return ''
+  }
+  const painted = detectTerminalComposerDraft(context)?.text
+  const typed = readTerminalComposerTypedText(context)
+  if (painted !== undefined && typed === null) {
+    return null
+  }
+  const line = readRecognizedAgentComposerDraftFromContext(context, agent, agent === 'antigravity')
+  return line === painted ? typed : line
+}
 
 export async function projectAnsiSnapshot(
   snapshot: Pick<PtyProviderBufferSnapshot, 'cols' | 'rows' | 'data' | 'scrollbackAnsi'>,

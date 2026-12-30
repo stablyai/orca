@@ -284,6 +284,11 @@ function detectTerminalComposer(
         continuationRows = []
       }
       const cursorText = `${context.beforeCursor}${afterCursor}`
+      const layoutPadding = typedOnly ? (row.match(COMPOSER_PROMPT_PREFIX)?.[0].length ?? 0) : 0
+      const promptRow = context.typedRows[index] ?? row
+      const firstLine = COMPOSER_PROMPT_PREFIX.test(promptRow)
+        ? promptRow.replace(COMPOSER_PROMPT_PREFIX, '')
+        : promptRow.slice(Math.min(layoutPadding, promptRow.search(/\S|$/)))
       const lines: { text: string; wrapped: boolean }[] =
         index === cursorIndex
           ? [
@@ -292,7 +297,7 @@ function detectTerminalComposer(
             ]
           : [
               {
-                text: (context.typedRows[index] ?? row).replace(COMPOSER_PROMPT_PREFIX, ''),
+                text: firstLine,
                 wrapped: false
               },
               ...context.typedRows.slice(index + 1, cursorIndex).map((text, offset) => ({
@@ -305,22 +310,26 @@ function detectTerminalComposer(
               },
               ...continuationRows
             ]
-      // The agent pads continuation rows to the width of its prompt; deeper indentation is the user's.
-      const layoutPadding = typedOnly ? (row.match(COMPOSER_PROMPT_PREFIX)?.[0].length ?? 0) : 0
-      const typed = lines
+      const joined = lines
         .map((line, lineIndex) => {
           const continuesPrevious = lineIndex > 0 && line.wrapped
           const continuesNext = lines[lineIndex + 1]?.wrapped ?? false
           const start = continuesPrevious ? '' : lineIndex > 0 ? '\n' : ''
           const content = continuesPrevious
             ? line.text
-            : typedOnly && lineIndex > 0
-              ? line.text.slice(Math.min(layoutPadding, line.text.search(/\S|$/)))
+            : typedOnly
+              ? lineIndex > 0
+                ? line.text.slice(Math.min(layoutPadding, line.text.search(/\S|$/)))
+                : line.text
               : line.text.trimStart()
           return `${start}${continuesNext ? content : content.trimEnd()}`
         })
         .join('')
-        .trim()
+      const typed = typedOnly
+        ? joined.trim()
+          ? joined.replace(/^\n+/, '').trimEnd()
+          : ''
+        : joined.trim()
       // Why a lone `!` counts: whatever Orca adds after it runs as a shell command.
       const text = shell ? `!${typed}` : typed
       if (!text && !placeholder && !typedOnly) {

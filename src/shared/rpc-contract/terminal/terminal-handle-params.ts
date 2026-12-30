@@ -156,6 +156,7 @@ export const TerminalRead = lazyZodSchema(() =>
     limit: OptionalFiniteNumber,
     // Old hosts strip screen and return streams; callers must read response.source.
     screen: z.literal(true).optional(),
+    composer: z.literal(true).optional(),
     // One attempt to close the terminal: holds typing while the count stands, or gives up on null.
     closing: z
       .object({ id: z.string().min(1).max(64), typed: z.number().nullable().optional() })

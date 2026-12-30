@@ -1,5 +1,6 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
@@ -16,6 +17,7 @@ export function CliChatResumeMenuItems({
   leadingSeparator: boolean
   onComplete?: () => void
 }): React.JSX.Element | null {
+  const confirm = useContext(ConfirmationDialogContext)
   const [source] = useState(() =>
     resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), { tab })
   )
@@ -32,7 +34,7 @@ export function CliChatResumeMenuItems({
         pending={pending}
         onSelect={(event) => {
           event.preventDefault()
-          void runCliChatResume(source).finally(() => onComplete?.())
+          void runCliChatResume(source, confirm).finally(() => onComplete?.())
         }}
       />
     </>

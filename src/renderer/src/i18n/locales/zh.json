@@ -22773,7 +22773,10 @@
         "terminalChanged": "运行 {{agent}} 的终端在关闭前发生了变化，因此 Orca 没有关闭它，请重试",
         "terminalExitUnproven": "Orca 已关闭 {{agent}} 的终端，但无法确认它已停止，因此没有打开聊天，请检查主机连接，然后从会话历史中打开此对话",
         "resumeFailed": "{{agent}} 无法在聊天中继续，请检查此终端和主机连接，然后重试",
-        "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
+        "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。",
+        "stopTitle": "停止此终端中的 {{agent}}？",
+        "stopAndSwitch": "停止并切换",
+        "discardAndSwitch": "放弃并切换"
       },
       "state": {
         "loading": {
@@ -24658,6 +24661,16 @@
       "movedProjectChat": {
         "text": "此项目已移到 {{distro}} 主机，因此新聊天会在那里开始",
         "open": "在那里新建聊天"
+      },
+      "unsentTerminal": {
+        "discardPicture": "放弃未发送的图片？",
+        "discardPaste": "放弃未发送的粘贴文本？",
+        "discardPictureAndPaste": "放弃未发送的图片和粘贴文本？",
+        "discardText": "放弃未发送的文本？",
+        "pictureDiscarded": "未发送的图片将被放弃",
+        "pasteDiscarded": "未发送的粘贴文本将被放弃",
+        "pictureAndPasteDiscarded": "未发送的图片和粘贴文本将被放弃",
+        "textDiscarded": "未发送的文本将被放弃"
       }
     },
     "tab": {

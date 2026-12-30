@@ -26,6 +26,10 @@ import { isHostPreparedAiVaultHandoff } from '../../../../../../shared/ai-vault/
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveCliChatResumeSource } from '../../../tab-bar/session-actions/cli-chat-resume-source'
+import { runCliChatResume } from '../../../tab-bar/session-actions/cli-chat-resume-run'
+import { findOriginalAiVaultSessionPane } from './ai-vault-original-pane'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
 import { resumeAiVaultSessionInNewChat } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
@@ -233,6 +237,18 @@ export function useAiVaultSessionLaunchActions({
         )
         return
       }
+      // Its open terminal hands it over as that terminal's own action does.
+      const pane = findOriginalAiVaultSessionPane(useAppStore.getState(), session)
+      const source =
+        pane &&
+        resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
+          tab: { id: pane.tabId, worktreeId: pane.worktreeId },
+          paneKey: pane.paneKey
+        })
+      if (source && !source.hostUpdateRequired && source.providerSessionId === session.sessionId) {
+        void runCliChatResume(source, confirm, true)
+        return
+      }
       void resumeAiVaultSessionInNewChat(
         session,
         session.agent,
@@ -240,7 +256,7 @@ export function useAiVaultSessionLaunchActions({
         createNonSecureContextUuid()
       )
     },
-    [activeWorktree?.id, activeWorktreeId]
+    [activeWorktree?.id, activeWorktreeId, confirm]
   )
 
   const handleContinueInNewSession = useCallback(

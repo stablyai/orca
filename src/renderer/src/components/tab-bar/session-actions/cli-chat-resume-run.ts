@@ -31,8 +31,16 @@ import {
   reportCliChatResumeFailureInChat,
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
+import {
+  cliChatResumeWords,
+  moveCliChatResumeDraft,
+  readyCliChatResumeTerminal,
+  returnCliChatResumeDraft
+} from '../../terminal/tab-lifecycle/cli-chat-resume-unsent'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { adoptingAgentOnHost } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import { createListenerSet } from '#shared/collections/listener-set'
+import { createTerminalCloseGate } from '#shared/agent-session/view/terminal-chat-move'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
 const listeners = createListenerSet()
@@ -51,8 +59,22 @@ export function useCliChatResumePending(source: CliChatResumeSource | null): boo
   )
 }
 
+/** A newer continuation of this terminal tab answers the merged confirmation itself. */
+function isSuperseded(controller: AbortController, source: CliChatResumeSource): boolean {
+  return (
+    controller.signal.aborted &&
+    [...pending.values()].some(
+      (other) =>
+        other.controller !== controller &&
+        other.source.tabId === source.tabId &&
+        other.source.executionHostId === source.executionHostId
+    )
+  )
+}
+
 export async function runCliChatResume(
   source: CliChatResumeSource,
+  confirm: ConfirmationDialogContextValue | null,
   openOwner = false
 ): Promise<void> {
   let key = keyFor(source)
@@ -74,6 +96,7 @@ export async function runCliChatResume(
   }
   const controller = new AbortController()
   let closing = false
+  let movedTo: string | undefined
   let closed = false
   // The chat that replaces a closing terminal opens first; closing it before the terminal goes cancels.
   let chatTabId: string | null = null
@@ -86,11 +109,11 @@ export async function runCliChatResume(
       useAppStore.getState().closeUnifiedTab(tabId)
     }
   }
-  const chatClosed = () =>
-    !!chatTabId &&
-    !(useAppStore.getState().unifiedTabsByWorktree[source.workspaceId] ?? []).some(
+  const chatSessionId = () =>
+    (useAppStore.getState().unifiedTabsByWorktree[source.workspaceId] ?? []).find(
       (tab) => tab.id === chatTabId
-    )
+    )?.entityId
+  const chatClosed = () => !!chatTabId && chatSessionId() === undefined
   const isCurrent = () => {
     if (controller.signal.aborted) {
       return false
@@ -118,10 +141,16 @@ export async function runCliChatResume(
       release()
     }
   })
-  const timer = setTimeout(
-    () => controller.abort(new Error('Conversation preparation timed out.')),
-    30_000
-  )
+  const startTimer = () =>
+    setTimeout(() => controller.abort(new Error('Conversation preparation timed out.')), 30_000)
+  let timer = startTimer()
+  const askWithoutDeadline: ConfirmationDialogContextValue = async (options) => {
+    clearTimeout(timer)
+    const agreed = (await confirm?.(options)) ?? false
+    timer = startTimer()
+    return agreed
+  }
+  const words = cliChatResumeWords(source)
   // The chat's create waits for the terminal's proven exit; false abandons it, a refusal fails it.
   let releaseCreate: ((go: StructuredAgentSessionCreateGate) => void) | undefined
   let dispatched = false
@@ -164,6 +193,19 @@ export async function runCliChatResume(
       return
     }
     const closes = close === 'close' || close === 'ask'
+    const notifyChanged = () => {
+      if (!isSuperseded(controller, source) && !chatClosed()) {
+        reportCliChatResumeTerminalChanged(source)
+      }
+    }
+    const gate = createTerminalCloseGate(
+      () =>
+        readyCliChatResumeTerminal(source, target, askWithoutDeadline, words, controller.signal),
+      notifyChanged
+    )
+    if (!(await gate.prepare(close === 'close')) || !isCurrent()) {
+      return
+    }
     const verdict = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
       requestId: createNonSecureContextUuid(),
@@ -239,33 +281,25 @@ export async function runCliChatResume(
       }
       closed = await closeCliChatResumeTerminal(
         source,
-        isCurrent,
+        () => isCurrent() && gate.mayClose(),
         {
-          // The close's own confirmations and exit waits have their own bounds.
+          ...(close === 'close' ? { claim: gate.claim } : {}),
           prepared: () => clearTimeout(timer),
           closing: () => {
             closing = true
+            // Before the terminal goes, since its pane's draft goes with it.
+            movedTo = close === 'close' ? chatSessionId() : undefined
+            moveCliChatResumeDraft(source, movedTo)
           },
           reopened: () => {
             closing = false
+            returnCliChatResumeDraft(source, movedTo)
+            movedTo = undefined
           },
           onCloseScope: (split) => {
             tabColor = split ? null : sourceTabColor
           },
-          refused: () => {
-            // A newer continuation of this terminal tab answers the merged confirmation itself.
-            const superseded =
-              controller.signal.aborted &&
-              [...pending.values()].some(
-                (other) =>
-                  other.controller !== controller &&
-                  other.source.tabId === source.tabId &&
-                  other.source.executionHostId === source.executionHostId
-              )
-            if (!superseded && !chatClosed()) {
-              reportCliChatResumeTerminalChanged(source)
-            }
-          }
+          refused: notifyChanged
         },
         controller.signal,
         close === 'close'
@@ -292,7 +326,13 @@ export async function runCliChatResume(
       if (await recoverMissingConversation(result.error, source, chatTabId, target, dropChat)) {
         return
       }
-      await reportCliChatResumeFailureInChat(result.error, target, dropChat)
+      await reportCliChatResumeFailureInChat(
+        result.error,
+        source,
+        chatSessionId(),
+        target,
+        dropChat
+      )
       return
     }
     if (!result.notified && pending.get(key)?.controller === controller) {
@@ -302,9 +342,8 @@ export async function runCliChatResume(
   } catch (error) {
     if (closing && chatTabId && !chatClosed()) {
       // The terminal may already be gone, so the chat that took its place goes on; its create judges writers.
-      const proceed = releaseCreate
+      releaseCreate?.(true)
       releaseCreate = undefined
-      proceed?.(true)
     } else if (pending.get(key)?.controller === controller) {
       await reportCliChatResumeFailure(source, error, false, target, closing)
     }
@@ -318,6 +357,9 @@ export async function runCliChatResume(
       if (!closing && !chatClosed()) {
         dropChat()
       }
+    }
+    if (!closing) {
+      await words.stayOnHost(target)
     }
     release()
   }

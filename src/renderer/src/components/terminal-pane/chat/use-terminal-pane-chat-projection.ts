@@ -1,4 +1,5 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useContext, useEffect } from 'react'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   nativeChatLaunchAgentForLeaf,
   nativeChatLeafOwnsTabWideEvidence,
@@ -58,6 +59,7 @@ export function useTerminalPaneChatProjection({
     tabAgentTypeByLeaf
   } = chat
   const { contextMenu, contextMenuLeafId, getContextMenuLeafId } = paneMenu
+  const confirm = useContext(ConfirmationDialogContext)
   const chatLeafStillMounted = chatLeafId
     ? managedPanes.some((pane) => pane.leafId === chatLeafId)
     : false
@@ -190,9 +192,9 @@ export function useTerminalPaneChatProjection({
       paneKey: makePaneKey(tabId, leafId)
     })
     if (source) {
-      void runCliChatResume(source, true)
+      void runCliChatResume(source, confirm, true)
     }
-  }, [getContextMenuLeafId, tabId, worktreeId])
+  }, [confirm, getContextMenuLeafId, tabId, worktreeId])
   return {
     menuAgentSessionId,
     menuAgentIdAvailable,

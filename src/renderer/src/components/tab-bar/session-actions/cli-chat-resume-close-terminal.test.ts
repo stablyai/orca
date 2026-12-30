@@ -17,6 +17,13 @@ import * as adoptingAgent from '@/lib/agent-session/resume/history/ai-vault-sess
 import * as provisionalTab from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import * as resumeIdentity from './cli-chat-resume-identity'
 import * as resumeFeedback from './cli-chat-resume-feedback'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { closeCliChatResumeTerminal } from './cli-chat-resume-close-terminal'
 import { runCliChatResume } from './cli-chat-resume-run'
 
@@ -74,8 +81,12 @@ function addSiblingPane(): void {
   })
 }
 
-/** Closes a one-pane terminal that stood at `typed`, on a host that agrees to stop it or not. */
-async function close(host: { claims: boolean; stops: boolean }) {
+/** Closes a one-pane terminal, on a host that agrees to stop it or not. */
+async function close(host: {
+  claims?: boolean
+  stops: boolean
+  claim?: () => Promise<{ typed: number } | null>
+}) {
   seedSinglePane()
   const steps: string[] = []
   const step = (name: string) => () => void steps.push(name)
@@ -84,7 +95,7 @@ async function close(host: { claims: boolean; stops: boolean }) {
       steps.push(`stop at ${JSON.stringify(params).match(/"typed":(\d)/)?.[1]}`)
       return { close: { ptyKilled: host.stops, refused: !host.stops } }
     }
-    const closing = { typed: 3, claimed: host.claims }
+    const closing = { typed: 3, claimed: host.claims ?? true }
     return { terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', closing } }
   }
   vi.spyOn(runtimeRpc, 'callRuntimeRpc').mockImplementation(
@@ -109,6 +120,7 @@ async function close(host: { claims: boolean; stops: boolean }) {
     },
     () => true,
     {
+      ...(host.claim ? { claim: host.claim } : {}),
       prepared: () => {},
       closing: step('closing'),
       reopened: step('reopened'),
@@ -133,6 +145,15 @@ it('keeps the tab unless the host stopped the terminal at the count the close be
   expect(await close({ claims: true, stops: false })).toEqual({
     closed: false,
     steps: ['closing', 'stop at 3', 'reopened', 'refused'],
+    isExitSuppressed: false
+  })
+})
+
+it('reads the terminal again when the host kept it, and leaves it open once that says no', async () => {
+  const claims = [{ typed: 3 }, { typed: 4 }, null]
+  expect(await close({ stops: false, claim: async () => claims.shift() ?? null })).toEqual({
+    closed: false,
+    steps: ['closing', 'stop at 3', 'reopened', 'closing', 'stop at 4', 'reopened'],
     isExitSuppressed: false
   })
 })
@@ -347,19 +368,37 @@ it('rolls back only when the exact incarnation is confirmed live and keeps the r
   }
 })
 
-it('keeps the replacement chat in runCliChatResume after uncertain stop unless source is confirmed live', async () => {
+it('keeps replacement chat and saved draft on uncertain stop and verifies live text on rollback', async () => {
   const cases = [
-    ['unverifiable', 'gone', true, true],
-    ['unverifiable', 'unreachable', true, false],
-    ['unverifiable', 'disconnected', true, false],
-    ['throw', 'gone', true, true],
-    ['throw', 'unreachable', true, false],
-    ['live', 'live', false, false]
+    ['unverifiable', 'gone', '', true, true, '', 'keep lost reply'],
+    ['unverifiable', 'unreachable', '', true, false, '', 'keep lost reply'],
+    ['unverifiable', 'disconnected', '', true, false, '', 'keep lost reply'],
+    ['throw', 'gone', '', true, true, '', 'keep lost reply'],
+    ['throw', 'unreachable', '', true, false, '', 'keep lost reply'],
+    ['live', 'live', 'keep lost reply', false, false, '', ''],
+    ['live', 'live', '', false, false, 'keep lost reply', '']
   ] as const
 
-  for (const [fault, probe, keepChat, closeSource] of cases) {
+  for (const [
+    fault,
+    probe,
+    liveLine,
+    keepChat,
+    closeSource,
+    expectedSource,
+    expectedDest
+  ] of cases) {
+    clearNativeChatComposerDraftsForTests()
+    setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
     seedSinglePane()
     const dropped: string[] = []
+    const paneKey = `tab-1:${LEAF}`
+    vi.spyOn(useAppStore.getState().agentStatusByPaneKey, 'get').mockImplementation((key) =>
+      key === paneKey
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal idle status entry for readyTerminalForChat.
+          ({ state: 'done', providerSession: { id: 'conversation' } } as never)
+        : undefined
+    )
     useAppStore.setState({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal unified tab entry for chatTabId lookup.
       unifiedTabsByWorktree: {
@@ -383,7 +422,7 @@ it('keeps the replacement chat in runCliChatResume after uncertain stop unless s
       }) as never
     })
     const source: resumeSource.CliChatResumeSource = {
-      paneKey: `tab-1:${LEAF}`,
+      paneKey,
       tabId: 'tab-1',
       workspaceId: 'workspace-1',
       executionHostId: LOCAL_EXECUTION_HOST_ID,
@@ -437,6 +476,7 @@ it('keeps the replacement chat in runCliChatResume after uncertain stop unless s
           } as never
         }
       }
+      const line = stopCalled ? liveLine : 'keep lost reply'
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
       return {
         terminal: {
@@ -444,6 +484,7 @@ it('keeps the replacement chat in runCliChatResume after uncertain stop unless s
           ptyId: 'pty',
           incarnationId: 'run',
           connected: true,
+          composer: { line, typed: 3 },
           closing: { typed: 3, claimed: true }
         }
       } as never
@@ -457,11 +498,18 @@ it('keeps the replacement chat in runCliChatResume after uncertain stop unless s
       }
     })
 
-    await runCliChatResume(source)
+    await runCliChatResume(source, null)
 
-    expect(await gatePromise, `${fault}/${probe}`).toBe(keepChat)
-    expect(dropped, `${fault}/${probe}`).toEqual(keepChat ? [] : ['chat-tab-1'])
-    expect(closedSourceSurface, `${fault}/${probe}`).toBe(closeSource)
+    const label = `${fault}/${probe}/${liveLine || 'empty'}`
+    expect(await gatePromise, label).toBe(keepChat)
+    expect(dropped, label).toEqual(keepChat ? [] : ['chat-tab-1'])
+    expect(closedSourceSurface, label).toBe(closeSource)
+    expect(readNativeChatDraftCache(paneKey), label).toBe(expectedSource)
+    expect(
+      readNativeChatDraftCache(structuredAgentSessionDraftScopeKey('chat-session-1')),
+      label
+    ).toBe(expectedDest)
+    clearNativeChatComposerDraftsForTests()
     vi.restoreAllMocks()
   }
 })
@@ -728,7 +776,7 @@ it('transfers tab color based on final close scope for both split-to-tab and tab
       options.beforeClose?.()
     })
 
-    await runCliChatResume(source)
+    await runCliChatResume(source, null)
 
     expect(appliedColors, mode).toEqual(mode === 'split-to-tab' ? [['chat-tab-1', '#3b82f6']] : [])
     vi.restoreAllMocks()

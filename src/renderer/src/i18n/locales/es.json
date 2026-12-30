@@ -23150,7 +23150,10 @@
         "terminalExitUnproven": "Orca cerró la terminal de {{agent}}, pero no pudo confirmar que se detuviera, así que el chat no se abrió. Comprueba la conexión con el host y luego abre la conversación desde el historial de sesiones.",
         "resumeFailed": "{{agent}} no pudo continuar en el chat. Revisa esta terminal y la conexión con el host y vuelve a intentarlo.",
         "exitUnconfirmed": "{{agent}} está ejecutando esta conversación en otra terminal. Ciérralo allí o cierra esa terminal y vuelve a intentarlo.",
-        "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine."
+        "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine.",
+        "stopTitle": "¿Detener {{agent}} en esta terminal?",
+        "stopAndSwitch": "Detener y cambiar",
+        "discardAndSwitch": "Descartar y cambiar"
       },
       "state": {
         "loading": {
@@ -25056,6 +25059,16 @@
       "movedProjectChat": {
         "text": "Este proyecto se movió al host {{distro}}, así que los chats nuevos empiezan allí.",
         "open": "Nuevo chat allí"
+      },
+      "unsentTerminal": {
+        "discardPicture": "¿Descartar la imagen sin enviar?",
+        "discardPaste": "¿Descartar el texto pegado sin enviar?",
+        "discardPictureAndPaste": "¿Descartar la imagen y el texto pegado sin enviar?",
+        "discardText": "¿Descartar el texto sin enviar?",
+        "pictureDiscarded": "Se descartará la imagen sin enviar.",
+        "pasteDiscarded": "Se descartará el texto pegado sin enviar.",
+        "pictureAndPasteDiscarded": "Se descartarán la imagen y el texto pegado sin enviar.",
+        "textDiscarded": "Se descartará el texto sin enviar."
       }
     },
     "tab": {

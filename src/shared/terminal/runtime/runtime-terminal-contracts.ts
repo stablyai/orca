@@ -236,6 +236,9 @@ export type RuntimeTerminalRead = {
   source?: 'stream' | 'screen' | 'screen-unavailable'
   /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted. */
   draft?: string
+  /** On request: all the agent's input box holds, null where the host can't tell, and how often
+   *  anyone typed in the terminal so far. Older hosts omit it. */
+  composer?: { line: string | null; typed: number }
   /** Answers a close attempt: how often anyone typed in the terminal so far, and whether the attempt
    *  now holds it. Older hosts omit it. */
   closing?: { typed: number; claimed: boolean }

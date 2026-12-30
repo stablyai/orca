@@ -24356,7 +24356,10 @@
         "terminalExitUnproven": "Orca 已關閉 {{agent}} 的終端機，但無法確認它已停止，因此未開啟聊天。請檢查主機連線，然後從工作階段歷史記錄開啟此對話。",
         "resumeFailed": "{{agent}} 無法在聊天中繼續。請檢查此終端機和主機連線，然後重試。",
         "workerTaskOpen": "此終端機仍有未完成的工作者任務。請等該任務結束後再試一次。",
-        "exitUnconfirmed": "{{agent}} 正在另一個終端機中執行此對話。請在該處結束它或關閉該終端機，然後重試。"
+        "exitUnconfirmed": "{{agent}} 正在另一個終端機中執行此對話。請在該處結束它或關閉該終端機，然後重試。",
+        "stopTitle": "要停止此終端機中的 {{agent}} 嗎？",
+        "stopAndSwitch": "停止並切換",
+        "discardAndSwitch": "捨棄並切換"
       },
       "state": {
         "loading": {
@@ -26099,6 +26102,16 @@
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
+      },
+      "unsentTerminal": {
+        "discardPicture": "要捨棄未傳送的圖片嗎？",
+        "discardPaste": "要捨棄未傳送的貼上文字嗎？",
+        "discardPictureAndPaste": "要捨棄未傳送的圖片和貼上文字嗎？",
+        "discardText": "要捨棄未傳送的文字嗎？",
+        "pictureDiscarded": "未傳送的圖片將被捨棄。",
+        "pasteDiscarded": "未傳送的貼上文字將被捨棄。",
+        "pictureAndPasteDiscarded": "未傳送的圖片和貼上文字將被捨棄。",
+        "textDiscarded": "未傳送的文字將被捨棄。"
       }
     },
     "tab": {

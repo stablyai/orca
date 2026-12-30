@@ -24357,7 +24357,10 @@
         "terminalChanged": "{{agent}} uygulamasını çalıştıran terminal kapanmadan önce değiştiği için Orca terminali açık bıraktı. Yeniden deneyin.",
         "terminalExitUnproven": "Orca, {{agent}} terminalini kapattı ancak durduğunu doğrulayamadığı için sohbet açılmadı. Ana makine bağlantısını kontrol edin, ardından konuşmayı Oturum Geçmişi bölümünden açın.",
         "resumeFailed": "{{agent}} sohbette devam edemedi. Bu terminali ve ana makine bağlantısını kontrol edin, ardından yeniden deneyin.",
-        "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
+        "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin.",
+        "stopTitle": "Bu terminaldeki {{agent}} durdurulsun mu?",
+        "stopAndSwitch": "Durdur ve geç",
+        "discardAndSwitch": "Sil ve geç"
       },
       "state": {
         "loading": {
@@ -26100,6 +26103,16 @@
       "movedProjectChat": {
         "text": "Bu proje {{distro}} ana makinesine taşındı, bu nedenle yeni sohbetler orada başlar.",
         "open": "Orada yeni sohbet"
+      },
+      "unsentTerminal": {
+        "discardPicture": "Gönderilmemiş resim silinsin mi?",
+        "discardPaste": "Gönderilmemiş yapıştırılan metin silinsin mi?",
+        "discardPictureAndPaste": "Gönderilmemiş resim ve yapıştırılan metin silinsin mi?",
+        "discardText": "Gönderilmemiş metin silinsin mi?",
+        "pictureDiscarded": "Gönderilmemiş resim silinecek.",
+        "pasteDiscarded": "Gönderilmemiş yapıştırılan metin silinecek.",
+        "pictureAndPasteDiscarded": "Gönderilmemiş resim ve yapıştırılan metin silinecek.",
+        "textDiscarded": "Gönderilmemiş metin silinecek."
       }
     },
     "tab": {

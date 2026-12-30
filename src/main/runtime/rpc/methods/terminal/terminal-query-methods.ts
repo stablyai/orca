@@ -25,6 +25,10 @@ import {
   TerminalResolvePane,
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import {
+  readCurrentCursor,
+  readWholeAgentInputLine
+} from '../../../terminal/output/terminal-snapshot-projection'
 import { isClientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -47,6 +51,20 @@ function answerCloseAttempt(
     typed: facts.readTypedInputRevision(ptyId),
     claimed: typeof typed === 'number' && facts.claimClose(ptyId, { id, typed })
   }
+}
+
+async function readAgentInputLine(
+  { parts }: OrcaRuntimeService,
+  terminal: string
+): Promise<RuntimeTerminalRead['composer']> {
+  const ptyId = parts.input.handlePtyId(terminal)
+  if (!ptyId) {
+    return undefined
+  }
+  // Counted first, so a key typed during the read shows as a change next time.
+  const typed = parts.records.terminalRunFacts.readTypedInputRevision(ptyId)
+  const cursor = await readCurrentCursor(parts, ptyId)
+  return { line: readWholeAgentInputLine(cursor, parts.agents.getPaneTerminalAgent(ptyId)), typed }
 }
 
 export const TERMINAL_QUERY_METHODS = [
@@ -194,8 +212,16 @@ export const TERMINAL_QUERY_METHODS = [
         limit: params.limit,
         screen: params.screen
       })
+      // Before the line is read, so nothing typed during that read is taken for part of it.
       const closing = params.closing && answerCloseAttempt(runtime, params.terminal, params.closing)
-      return { terminal: { ...terminal, ...(closing ? { closing } : {}) } }
+      const composer = params.composer && (await readAgentInputLine(runtime, params.terminal))
+      return {
+        terminal: {
+          ...terminal,
+          ...(closing ? { closing } : {}),
+          ...(composer ? { composer } : {})
+        }
+      }
     }
   }),
   defineMethod({

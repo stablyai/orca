@@ -81,7 +81,7 @@ You can also right-click an open agent tab:
 
 These continuation actions also work for conversations on an [SSH host](/docs/ssh) running Orca's managed server or a paired **Remote Orca Server** that supports conversation-history resume. The chat and its history stay on that server. Direct SSH workspaces without a managed Orca server do not support this action. If the action is unavailable on an older server, update that server as well as the client.
 
-If the terminal agent still owns the conversation, Orca asks you to stop or exit it before continuing from **Agent Session History**. Continuing in Chat does not forcibly terminate the terminal agent.
+If a reply is still running, Orca asks before it stops the agent, and the terminal stays open until the agent has stopped. Unsent words in the terminal move to the new chat's message box. Orca asks before it discards an unsent picture or long paste. In a split terminal, only the agent's own pane closes. If another terminal that Orca can't close holds the conversation, quit the agent there first.
 
 Use **Hand off to agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Resume chats when usage limits reset** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
 

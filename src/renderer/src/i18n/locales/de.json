@@ -24357,7 +24357,10 @@
         "terminalExitUnproven": "Orca hat das Terminal von {{agent}} geschlossen, konnte aber nicht bestätigen, dass der Agent beendet wurde, daher wurde der Chat nicht geöffnet. Die Host-Verbindung prüfen und die Unterhaltung dann über den Sitzungsverlauf öffnen.",
         "resumeFailed": "{{agent}} konnte nicht im Chat fortgesetzt werden. Dieses Terminal und die Host-Verbindung prüfen und anschließend erneut versuchen.",
         "exitUnconfirmed": "{{agent}} führt diese Unterhaltung in einem anderen Terminal aus. Dort beenden oder das Terminal schließen, dann erneut versuchen.",
-        "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut."
+        "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut.",
+        "stopTitle": "{{agent}} in diesem Terminal stoppen?",
+        "stopAndSwitch": "Stoppen und wechseln",
+        "discardAndSwitch": "Verwerfen und wechseln"
       },
       "state": {
         "loading": {
@@ -26100,6 +26103,16 @@
       "movedProjectChat": {
         "text": "Dieses Projekt wurde auf den {{distro}}-Host verschoben, daher starten neue Chats dort.",
         "open": "Neuer Chat dort"
+      },
+      "unsentTerminal": {
+        "discardPicture": "Nicht gesendetes Bild verwerfen?",
+        "discardPaste": "Nicht gesendeten eingefügten Text verwerfen?",
+        "discardPictureAndPaste": "Nicht gesendetes Bild und eingefügten Text verwerfen?",
+        "discardText": "Nicht gesendeten Text verwerfen?",
+        "pictureDiscarded": "Das nicht gesendete Bild wird verworfen.",
+        "pasteDiscarded": "Der nicht gesendete eingefügte Text wird verworfen.",
+        "pictureAndPasteDiscarded": "Das nicht gesendete Bild und der eingefügte Text werden verworfen.",
+        "textDiscarded": "Der nicht gesendete Text wird verworfen."
       }
     },
     "tab": {
