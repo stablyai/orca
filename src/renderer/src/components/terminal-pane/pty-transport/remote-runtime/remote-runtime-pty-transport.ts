@@ -63,10 +63,7 @@ import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
 import { isServerTooOldError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { isServerTooOld } from '@/runtime/rpc/compatibility/too-old-servers'
-import {
-  getRemoteRuntimePtyEnvironmentId,
-  getRemoteRuntimeTerminalHandle
-} from '../../../../runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { getRemoteRuntimeTerminalHandle } from '../../../../runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { runtimeTerminalErrorMessage } from '../../../../runtime/hosted-terminals/streams/runtime-terminal-error-message'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -1920,7 +1917,6 @@ export function createRemoteRuntimePtyTransport(
       typing.discardBatch()
       typing.discard()
     }
-    const persistedEnvironmentId = getRemoteRuntimePtyEnvironmentId(options.existingPtyId)
     bound.nameHandle(nextHandle)
     shutdownOutput.unregister(previousPtyId)
     bound.goOffline()
@@ -1966,20 +1962,10 @@ export function createRemoteRuntimePtyTransport(
         await adoptResolvedHostPane(resolution.terminal, options, false, generation)
         return
       }
-      if (lookup.hostCannotResolve && persistedEnvironmentId === currentRuntimeEnvironmentId) {
-        await adoptPersistedHandle()
-        return
-      }
       shownErrors.show('Remote terminal was closed.')
-      if (resolution.kind === 'absent') {
-        // Host registry can be rebuilding after restart; report host loss without declaring terminal closure (#21344).
-        bound.namePty(options.existingPtyId)
-        retireRemoteTerminalId(-1)
-        return
-      }
-      // Why: a host that cannot resolve this pane gives no later answer to wait for; settle offline.
-      bound.stopOpening()
-      emitRecoveryState()
+      // Host registry can be rebuilding after restart; report host loss without declaring terminal closure (#21344).
+      bound.namePty(options.existingPtyId)
+      retireRemoteTerminalId(-1)
     })().catch(async (error) => {
       if (
         !openings.isCurrentAttach(generation) ||
