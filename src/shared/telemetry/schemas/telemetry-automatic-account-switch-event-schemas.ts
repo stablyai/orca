@@ -37,6 +37,7 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'not-signed-in',
   'could-not-check',
   'history-cannot-move',
+  'chain_limit',
   'external_login',
   'source_unknown',
   'not_eligible',
@@ -375,13 +376,30 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
           'taken_over',
           'identity_missing',
           'storage',
+          'plan_multiple',
+          'plan_unrecognized',
+          'no_plan',
+          'subscription_required',
+          'verification_required',
+          'ineligible',
+          'invalid_grant',
+          'oauth_denied',
+          'save_failed',
+          'launch_failed',
           'unknown'
         ])
         .optional(),
+      plan_single_answered: z.literal(true).optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
-    .refine(({ result, reason }) => result === 'error' || reason === undefined)
+    .refine(
+      ({ provider, result, reason, plan_single_answered }) =>
+        (plan_single_answered === undefined || provider === 'antigravity') &&
+        (reason === undefined ||
+          result === 'error' ||
+          (provider === 'antigravity' && result === 'refused'))
+    )
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 

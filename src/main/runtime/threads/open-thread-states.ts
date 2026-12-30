@@ -34,14 +34,19 @@ export function openThreadIdentity(
     : undefined
 }
 
+type RunningRow = Pick<
+  RuntimeWorktreeAgentSource,
+  'paneKey' | 'state' | 'updatedAt' | 'restoredUnconfirmed' | 'mainAgent' | 'structuredHost'
+>
+
 /** The agents that work or wait on the person, with every agent that started one of them. */
 export function runningPanes(
-  rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>,
+  rows: Iterable<RunningRow>,
   orchestration: Orchestration,
   now: number
 ): ReadonlySet<string> {
   const running = new Set<string>()
-  for (const source of rowSources.values()) {
+  for (const source of rows) {
     const live = { ...source, structuredHostOwned: source.structuredHost === 'owned' || undefined }
     if (!isFreshNonDoneAgentStatus(live, now)) {
       continue
@@ -111,12 +116,16 @@ export function openThreadState(
   const record = findThreadRecord(store.records(), thread)
   const choice = record?.choice
   const facts = withChatFacts(status)
-  const snooze = store.hasSnooze(paneKey)
+  const snooze = store.savedSnooze(thread)
     ? store.snoozeState(thread, newsYetToStand ? undefined : facts, now)
     : undefined
   const turn = threadTurn(status)
   const { at, title } = closedLook(record) ?? {}
-  const past = at === undefined ? {} : { at, title }
+  // An agent resumed in the middle of a turn has no words of its own yet either.
+  const last = record?.last
+  const isSilent = !status.prompt && !(last && (facts.personSentAt ?? 0) > last.at)
+  const name = title ?? (isSilent ? last?.title : undefined)
+  const past = { ...(at === undefined ? {} : { at }), ...(name ? { title: name } : {}) }
   // Done ends a snooze and its Woke mark, so either still there came later.
   if (
     !(snooze && ('until' in snooze || !snooze.seen)) &&
@@ -124,7 +133,7 @@ export function openThreadState(
     choice?.state === 'done' &&
     choiceHolds(choice, turn)
   ) {
-    return { id, state: 'done', doneAt: choice.at, ...past }
+    return { id, state: 'done', doneAt: choice.doneAt ?? choice.at, ...past }
   }
   const lastAt = Math.max(at ?? turn ?? status.stateStartedAt, facts.personSentAt ?? 0)
   return {
@@ -134,4 +143,29 @@ export function openThreadState(
     ...returnFields(snooze, choice, lastAt, now),
     ...(running ? { running: true } : {})
   }
+}
+
+/** A chat not opened since this server started has no message time in its status, only in its record. */
+function savedPersonSentAt(paneKey: string): number | undefined {
+  const chat = chatPaneKeySessionId(paneKey)
+  return chat
+    ? getStructuredAgentSessionHost()?.deps.store.getConversation(chat)?.lastTurn?.personSentAt
+    : undefined
+}
+
+/** Desktop's place for a row in its thread list: the person's last message, else its turn while that is known. */
+export function placedAt(
+  store: ThreadRecordStore,
+  { paneKey, worktreeId, agentType, providerSessionId, status }: RuntimeWorktreeAgentSource,
+  closedLook: (record: ThreadRecord | undefined) => ThreadRecord['last']
+): number {
+  const { personSentAt = savedPersonSentAt(paneKey) } = withChatFacts(status)
+  const at = personSentAt || threadTurn(status)
+  if (at) {
+    return at
+  }
+  // Reopening a thread is not a message, so it keeps the place it had.
+  const thread = openThreadIdentity(paneKey, worktreeId, agentType, providerSessionId)
+  const last = thread && closedLook(findThreadRecord(store.records(), thread))
+  return last?.turn ?? last?.at ?? status.stateStartedAt
 }

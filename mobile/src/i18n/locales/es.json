@@ -254,7 +254,6 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
-      "backToHome": "Volver al inicio",
       "pairThisComputer": "¿Emparejar con este equipo?",
       "onlyYourOwn": "Empareja solo con equipos de confianza.",
       "pairNamedServer": "¿Emparejar con {{server}}?",
@@ -707,6 +706,10 @@
       "contextCleared": "Contexto borrado",
       "plan": "Plan",
       "botCreated": "Bot creado",
+      "modelRequiresCliVersion": "{{model}} requiere {{cli}} {{minVersion}} o posterior.",
+      "modelRequiresNewerCli": "{{model}} requiere una versión más reciente de {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} se actualizó. Envía el mensaje de nuevo.",
+      "cliUpdatedNewChat": "{{cli}} se actualizó. Inicia un chat nuevo para usar la nueva versión.",
       "stoppedManually": "Detenido manualmente",
       "permissionDenied": "{{agent}} denegó el permiso. Ver detalles.",
       "safetyReviewApproved": "{{agent}} aprobó esta acción. Ver detalles.",
@@ -720,6 +723,7 @@
       "accountSwitchBothUnknown": "Este turno termina con la cuenta anterior. Tu próximo mensaje usará la cuenta seleccionada.",
       "accountNotMovedToUnknown": "No se pudo mover este chat a la cuenta seleccionada: {{reason}}",
       "modelFallback": "Claude cambió de modelo: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "signIn": "Iniciar sesión",
       "signInHint": "Abre una terminal en el ordenador que ejecuta este chat",
       "forkedFrom": "Rama creada desde",
@@ -3621,6 +3625,10 @@
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
       "updateComputerFirst": "Actualiza primero {{computer}}",
+      "requiresVersion": "Requiere {{product}} {{version}}+",
+      "switchTo": "Cambiar a {{target}}",
+      "channelLag": "Requiere {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Ejecútalo en {{host}}",
       "updateInstructions": "Instrucciones de actualización:",
       "failure": {
         "restartToInstallFailedMac": "No se pudo reiniciar para instalar la actualización. Cierra y vuelve a abrir Orca, luego inténtalo de nuevo.",
@@ -3839,7 +3847,18 @@
   "newWorkspace": {
     "sent": {
       "ready": "Listo",
-      "unconfirmed": "No se pudo confirmar el espacio de trabajo"
+      "unconfirmed": "No se pudo confirmar el espacio de trabajo",
+      "title": "Nuevos espacios de trabajo",
+      "creatingSeveral_one": "Creando {{count}} espacio de trabajo…",
+      "creatingSeveral_other": "Creando {{count}} espacios de trabajo…",
+      "creatingSeveral_many": "Creando {{count}} de espacios de trabajo…",
+      "someReady": "{{ready}} de {{total}} espacios de trabajo listos",
+      "allReady_one": "{{count}} espacio de trabajo listo",
+      "allReady_other": "{{count}} espacios de trabajo listos",
+      "allReady_many": "{{count}} de espacios de trabajo listos",
+      "needAttention_one": "{{count}} espacio de trabajo requiere atención",
+      "needAttention_other": "{{count}} espacios de trabajo requieren atención",
+      "needAttention_many": "{{count}} de espacios de trabajo requieren atención"
     },
     "loadingDrawer": {
       "downloadProgress": "Descargando… {{progress}}",
@@ -4302,7 +4321,11 @@
       "noConflicts": "Sin conflictos"
     },
     "checkStatus": {
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "actionRequired": "Acción requerida",
+      "checksNeedAction_one": "{{count}} verificación requiere acción",
+      "checksNeedAction_other": "{{count}} verificaciones requieren acción",
+      "checksNeedAction_many": "{{count}} verificaciones requieren acción"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Haz checkout de una rama antes de crear una pull request.",
@@ -4720,7 +4743,6 @@
       "requestFailed": "La solicitud falló: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Volver a los worktrees",
       "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",
@@ -7081,6 +7103,7 @@
       "agent": "Agente",
       "project": "Proyecto",
       "unavailable": "No disponible",
+      "updateNeeded": "Requiere actualización",
       "workspace": "Espacio de trabajo",
       "edit": "Editar",
       "deleteAutomation": "Eliminar automatización",
@@ -8867,9 +8890,6 @@
       "reachGoogleUnknown": "Tu cuenta de Google, hasta donde lo permitiste al iniciar sesión",
       "trust": "Añade solo a personas a las que confiarías tu teclado.",
       "adviceHeading": "Antes de compartir",
-      "fixOnlyMe": "Mantener {{name}} solo para ti",
-      "fixOnlyMeDetail": "Quita a las personas que añadiste aquí.",
-      "fixOnlyMeAction": "Mantener solo para mí",
       "fixGoogle": "Desactivar Google para {{name}}",
       "fixGoogleDetail": "Para todos, tú incluido, desde su próxima solicitud a Google.",
       "fixGoogleAction": "Desactivar",
@@ -8878,10 +8898,7 @@
       "fixAskDetail": "{{name}} pregunta antes en más partes de su trabajo. Quien preguntó aún puede aprobar. Las conversaciones ya abiertas conservan su permiso.",
       "fixAskDetailCodex": "Así, Codex trabaja en solo lectura hasta que se apruebe una solicitud. Quien preguntó aún puede aprobar. Las conversaciones ya abiertas conservan su permiso.",
       "fixAskAction": "Cambiar",
-      "fixOnlyMeConfirm": "¿Mantener {{name}} solo para ti?",
-      "fixOnlyMeConfirmDetail": "{{name}} dejará de aceptar preguntas de {{people}}. Para volver a darles acceso, primero se te preguntará.",
       "fixAskConfirm": "¿Iniciar las conversaciones nuevas en Pedir aprobación?",
-      "fixOnlyMeFailed": "No se pudo quitar a {{names}}. Vuelve a intentarlo.",
       "fixAskDone": "Las conversaciones nuevas empiezan en Pedir aprobación.",
       "undo": "Deshacer",
       "separateBot": "Un bot aparte para el equipo de trabajo tiene su propio permiso, su interruptor de Google y sus herramientas. Sigue ejecutándose en {{computer}} como tú.",
@@ -9886,14 +9903,12 @@
       "retry": "Reintentar",
       "searching": "Buscando…",
       "cancel": "Cancelar",
-      "selectedHeading": "Selección",
       "incomplete": "No aparecen todos. Busca por nombre para encontrar a alguien.",
       "searchIn": "Buscar personas en {{workspace}}",
       "peopleIn": "Personas en {{workspace}}",
       "noOneNamed": "Nadie llamado «{{query}}» en {{workspace}}",
       "needsSlack": "Añade {{name}} a Slack primero para elegir personas de tu espacio de trabajo.",
       "noMatchDetail": "Se pueden añadir miembros, invitados y personas de otras organizaciones del Slack de {{workspace}}. Cualquier otra persona recibe una nota privada para pedírtelo.",
-      "add": "Añadir",
       "allAdded": "Ya pueden preguntar",
       "noneYet": "Aún no hay nadie más que añadir",
       "needsUpdate": "Para añadir personas de {{services}}"
@@ -10047,7 +10062,6 @@
         "updatePermissions": "Actualizar los permisos de Slack…"
       },
       "mentionLinePlain": "Menciona a @{{name}} en un canal o mensaje directo.",
-      "replies": "Respuestas",
       "postAs": {
         "title": "Publicar como",
         "changeOn": "Cámbialo en {{host}}",
@@ -10057,7 +10071,8 @@
         "linePlain": "Cuando respondes a un hilo de Slack desde Orca, se publica como {{name}}.",
         "approve": "Aprobar en Slack",
         "waitingOn": "Para cambiar a {{name}}, {{installer}} tiene que aprobarlo en Slack.",
-        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack."
+        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack.",
+        "replyAs": "Tus respuestas se publican como"
       },
       "token": {
         "open": "Obtener token de configuración",
@@ -10102,6 +10117,9 @@
         "check": "Verificar de nuevo",
         "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
         "noAnswer": "Tu administrador de Slack aún no ha respondido."
+      },
+      "owner": {
+        "yours": "Tu cuenta de Slack no está vinculada. Vincúlala en tu ordenador."
       }
     },
     "cloudSignIn": {
@@ -10797,6 +10815,7 @@
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión con Google.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
+    "folderInaccessible": "No se puede acceder a la carpeta: {{path}}. Comprueba sus permisos y vuelve a intentarlo.",
     "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
     "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
     "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
@@ -10985,6 +11004,19 @@
       "resolved": "Comentario de {{author}} marcado como resuelto",
       "spam": "Comentario de {{author}} marcado como spam",
       "hidden": "Comentario oculto de {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Conectando",
+      "disconnected": "Desconectado",
+      "error": "Requiere atención",
+      "provisioning": "Aprovisionando",
+      "resumeFailed": "No se pudo reanudar",
+      "setupFailed": "Falló la configuración",
+      "suspended": "Suspendido",
+      "update": "Requiere actualización",
+      "waking": "Activándose"
     }
   }
 }

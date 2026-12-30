@@ -80,7 +80,14 @@ export function useBotHomeFile(
       }
     )
   }, [client, folderWorkspaceId, relativePath, key, routeReads, again])
-  const refresh = useCallback(() => setAgain((value) => value + 1), [])
+  const refresh = useCallback(() => {
+    if (client) {
+      setRead((current) =>
+        current.value.status === 'failed' ? { ...current, value: { status: 'loading' } } : current
+      )
+    }
+    setAgain((value) => value + 1)
+  }, [client])
   return { read: read.key === key ? read.value : { status: 'loading' }, refresh }
 }
 
