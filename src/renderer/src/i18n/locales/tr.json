@@ -5277,8 +5277,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor.",
-        "managementUnsupported": "Bağlı çalışma zamanı, çalışma alanı bağlantı noktası yönetimini henüz desteklemiyor."
+        "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor."
       }
     },
     "hooks": {

@@ -3975,8 +3975,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "此执行主机不支持工作区端口。",
-        "managementUnsupported": "连接的运行时尚不支持工作区端口管理。"
+        "targetUnavailable": "此执行主机不支持工作区端口。"
       }
     },
     "hooks": {

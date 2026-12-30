@@ -3975,8 +3975,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。",
-        "managementUnsupported": "接続されているランタイムは、ワークスペースのポート管理にまだ対応していません。"
+        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。"
       }
     },
     "hooks": {

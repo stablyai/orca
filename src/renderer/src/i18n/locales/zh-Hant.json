@@ -5276,8 +5276,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "此執行主機無法使用工作區連接埠。",
-        "managementUnsupported": "目前連線的執行環境尚不支援管理工作區的連接埠。"
+        "targetUnavailable": "此執行主機無法使用工作區連接埠。"
       }
     },
     "hooks": {
