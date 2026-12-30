@@ -7,6 +7,7 @@ import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { onTerminalCommandFinished } from '@/lib/terminal/output/terminal-command-finished-event'
 import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent-availability'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -113,8 +114,10 @@ export function useNativeChatTerminalInstall(input: {
     if (phase !== 'running' || !isVisible) {
       return
     }
-    const timer = setInterval(() => lookAgain(), INSTALL_LOOK_INTERVAL_MS)
-    return () => clearInterval(timer)
+    return installWindowVisibilityInterval({
+      run: () => lookAgain(),
+      intervalMs: INSTALL_LOOK_INTERVAL_MS
+    })
   }, [phase, isVisible])
   // The answer held from before the chat was left may be out of date, and closing the terminal ends an install.
   useEffect(() => {
