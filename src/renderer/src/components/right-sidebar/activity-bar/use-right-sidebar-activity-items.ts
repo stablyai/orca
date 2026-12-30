@@ -25,10 +25,10 @@ import {
   usePluginPanelsStore,
   type PluginPanelsFetchStatus
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
   selectRightSidebarOwnerWorktreeId,
-  selectWorktreeCreationSurfaceShown
+  selectPendingCreationShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import { getActiveChecksStatus } from '../checks-panel/status/active-checks-status'
 import { useTranslate } from '@/i18n/use-translate'
@@ -63,10 +63,11 @@ const OWNER_FIELDS = [
   'activeView',
   'activePendingCreationId',
   'pendingWorktreeCreations',
+  'startPages',
   'activeWorktreeId'
 ] as const
 const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>): string | null =>
-  selectWorktreeCreationSurfaceShown(s) ? null : s.activeWorktreeId
+  selectPendingCreationShown(s) ? null : s.activeWorktreeId
 
 /** The bot whose page the right sidebar shows; null while the sidebar is closed. */
 export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | null {
@@ -86,11 +87,11 @@ export function useRightSidebarActivityItems({
 }): RightSidebarActivityItems {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const explorerShortcut = useShortcutLabel('sidebar.explorer.toggle')
-  const sourceControlShortcut = useShortcutLabel('sidebar.sourceControl.toggle')
-  const checksShortcut = useShortcutLabel('sidebar.checks.toggle')
-  const portsShortcut = useShortcutLabel('sidebar.ports.toggle')
-  const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
+  const explorerShortcut = useOptionalShortcutLabel('sidebar.explorer.toggle') ?? ''
+  const sourceControlShortcut = useOptionalShortcutLabel('sidebar.sourceControl.toggle') ?? ''
+  const checksShortcut = useOptionalShortcutLabel('sidebar.checks.toggle') ?? ''
+  const portsShortcut = useOptionalShortcutLabel('sidebar.ports.toggle') ?? ''
+  const creatingWorktree = useAppStore(selectPendingCreationShown)
   const activeWorktreeId = useAppStore((s) =>
     rightSidebarOpen ? selectRightSidebarOwnerWorktreeId(s) : null
   )

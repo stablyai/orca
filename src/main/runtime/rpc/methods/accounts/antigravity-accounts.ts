@@ -25,14 +25,20 @@ import { detectAntigravityChatAuth } from '../../../../antigravity/chat/antigrav
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
 import { withStrictMacOSProbeRunner } from '../../../../antigravity/credentials/native-macos-credentials'
 import { createAgySignInHost } from './agy-sign-in-host'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
 const restartIdleKeyChats = (runtime: OrcaRuntimeService): Promise<void> =>
-  chatRoute.savedChatAuthUsesGeminiApiKey(runtime.requireStore().getSettings().antigravityChatAuth)
+  chatRoute.savedChatAuthUsesGeminiApiKey(
+    runtime.parts.host.requireStore().getSettings().antigravityChatAuth
+  )
     ? chatBackend.releaseIdleAntigravityChats('key')
     : Promise.resolve()
 const chatLaunchEnv = (runtime: OrcaRuntimeService) => () =>
-  resolveHostStructuredAgentLaunchEnvironment('antigravity', runtime.requireStore().getSettings())
+  resolveHostStructuredAgentLaunchEnvironment(
+    'antigravity',
+    runtime.parts.host.requireStore().getSettings()
+  )
 const apiKeyStatus = (runtime: OrcaRuntimeService) =>
   chatApiKey.readAntigravityChatApiKeyStatus(chatLaunchEnv(runtime))
 
@@ -41,7 +47,7 @@ function detectChatAuth(runtime: OrcaRuntimeService) {
   const env = chatLaunchEnv(runtime)()
   const launchEnv = () => env
   return detectAntigravityChatAuth({
-    config: () => chatAuth.readAntigravityChatAuthConfig(runtime.requireStore()),
+    config: () => chatAuth.readAntigravityChatAuthConfig(runtime.parts.host.requireStore()),
     launchEnv,
     apiKeyStatus: () => chatApiKey.readAntigravityChatApiKeyStatus(launchEnv),
     agyVersion: readyAntigravityHostAcpVersion,
@@ -97,7 +103,10 @@ const accountsAnswer =
     operation: (service: AccountService) => ReturnType<AccountService['listAccounts']>,
     mode: 'read' | 'sync' | 'remove' = 'read'
   ) =>
-  async ({ usageMenu, ...target }: ListTarget, ctx: RpcContext) => {
+  async (
+    { usageMenu, ...target }: ListTarget,
+    ctx: RpcContext
+  ): Promise<RpcResultByMethod['accounts.antigravityList']> => {
     const reduced =
       ctx.clientId === 'desktop-renderer' &&
       usageMenu === true &&
@@ -106,7 +115,11 @@ const accountsAnswer =
     const run = () => getAntigravityAccountService(target).then(operation)
     const state = await (reduced ? withStrictMacOSProbeRunner(run) : run())
     if (target.runtime === 'host' && (mode === 'remove' || state.accounts.length > 0)) {
-      prunePausedAccountsOnStore(ctx.runtime.requireStore?.(), 'antigravity', state.accounts)
+      prunePausedAccountsOnStore(
+        ctx.runtime.parts.host.requireStore(),
+        'antigravity',
+        state.accounts
+      )
     }
     if (mode !== 'read') {
       void loginChange.syncAntigravityUsageAfterAccountMutation(ctx.runtime, target, reduced)
@@ -118,7 +131,7 @@ async function applyApiKeyChange(
   runtime: OrcaRuntimeService,
   mutate: () => Promise<void>,
   saved: boolean
-): Promise<ReturnType<typeof apiKeyStatus>> {
+): ReturnType<typeof apiKeyStatus> {
   await mutate()
   chatRoute.onAntigravityChatApiKeyChanged()
   agentModelCatalogStore.expireAgent('antigravity')
@@ -163,7 +176,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountSelectParams,
-    handler: (params, ctx) => selectAntigravityAccount(params, ctx.runtime)
+    handler: (params, ctx): Promise<RpcResultByMethod['accounts.antigravitySelect']> =>
+      selectAntigravityAccount(params, ctx.runtime)
   }),
   defineMethod({
     // The window that switched shows no pane for these: the host moves them by its rule.
@@ -171,18 +185,24 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityUnheldTerminalsParams,
-    handler: (move, ctx) => ctx.runtime.parts.usageLimits.moveUnheldAntigravityTerminals(move)
+    handler: (move, ctx): Promise<RpcResultByMethod['accounts.antigravityMoveUnheldTerminals']> =>
+      ctx.runtime.parts.usageLimits.moveUnheldAntigravityTerminals(move)
   }),
   defineMethod({
     name: 'accounts.antigravityRemove',
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountMutationParams,
-    handler: ({ target, accountId }, ctx) =>
+    handler: (
+      { target, accountId },
+      ctx
+    ): Promise<RpcResultByMethod['accounts.antigravityRemove']> =>
       accountsAnswer(
         (service) =>
           service.removeAccount(accountId).then((state) => {
-            ctx.runtime.getUsageRateLimits?.()?.deleteAccountReadings('antigravity', accountId)
+            ctx.runtime.parts.host.accounts
+              .usageRateLimits()
+              ?.deleteAccountReadings('antigravity', accountId)
             pruneRemovedAgyCooldownsOnStore(ctx.runtime, target, accountId)
             return chatBackend.evictRemovedAgyAccount(target, accountId, state)
           }),
@@ -196,7 +216,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatSignInStartParams,
-    handler: async ({ intent, signInAgain }, ctx) => {
+    handler: async (
+      { intent, signInAgain },
+      ctx
+    ): Promise<RpcResultByMethod['accounts.antigravityChatSignInStart']> => {
       const owner = signInOwner(ctx)
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
@@ -252,7 +275,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatSignInFlowParams,
-    handler: async ({ flowId }, ctx) =>
+    handler: async (
+      { flowId },
+      ctx
+    ): Promise<RpcResultByMethod['accounts.antigravityChatSignInCancel']> =>
       chatSignIn.cancelAntigravityChatSignIn(signInOwner(ctx), flowId)
   }),
   defineMethod({
@@ -260,7 +286,10 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatSignInCompleteParams,
-    handler: async ({ flowId, callbackUrl }, ctx) =>
+    handler: async (
+      { flowId, callbackUrl },
+      ctx
+    ): Promise<RpcResultByMethod['accounts.antigravityChatSignInComplete']> =>
       chatSignIn.completeAntigravityChatSignIn(signInOwner(ctx), flowId, callbackUrl)
   }),
   defineMethod({
@@ -268,29 +297,35 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: (_, ctx) => chatAuth.readAntigravityChatAuthConfig(ctx.runtime.requireStore())
+    handler: (_, ctx): RpcResultByMethod['accounts.antigravityChatAuthGet'] =>
+      chatAuth.readAntigravityChatAuthConfig(ctx.runtime.parts.host.requireStore())
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthApply',
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: AntigravityChatAuthConfigSchema,
-    handler: (cfg, ctx) =>
-      chatAuth.applyAntigravityChatAuthConfig(ctx.runtime.requireStore(), cfg, releaseIdleAuthChats)
+    handler: (cfg, ctx): Promise<RpcResultByMethod['accounts.antigravityChatAuthApply']> =>
+      chatAuth.applyAntigravityChatAuthConfig(
+        ctx.runtime.parts.host.requireStore(),
+        cfg,
+        releaseIdleAuthChats
+      )
   }),
   defineMethod({
     name: 'accounts.antigravityChatApiKeyStatus',
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: (_, ctx) => apiKeyStatus(ctx.runtime)
+    handler: (_, ctx): Promise<RpcResultByMethod['accounts.antigravityChatApiKeyStatus']> =>
+      apiKeyStatus(ctx.runtime)
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthDetect',
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: (_, ctx) => {
+    handler: (_, ctx): Promise<RpcResultByMethod['accounts.antigravityChatAuthDetect']> => {
       chatBackend.readAgySignInInBackground(ctx.runtime)
       return detectChatAuth(ctx.runtime)
     }
@@ -300,7 +335,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatApiKeySaveParams,
-    handler: ({ apiKey }, ctx) =>
+    handler: ({ apiKey }, ctx): Promise<RpcResultByMethod['accounts.antigravityChatApiKeySave']> =>
       applyApiKeyChange(ctx.runtime, () => chatApiKey.storeAntigravityChatApiKey(apiKey), true)
   }),
   defineMethod({
@@ -308,7 +343,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: (_, ctx) =>
+    handler: (_, ctx): Promise<RpcResultByMethod['accounts.antigravityChatApiKeyClear']> =>
       applyApiKeyChange(ctx.runtime, chatApiKey.clearAntigravityChatApiKey, false)
   })
 ] as const

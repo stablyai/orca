@@ -98,6 +98,13 @@ jobs:
           cache-pnpm-store: 'false'
           cache-pnpm-store-lookup-only: 'true'
 
+      - name: Seed the xterm build for PR checks
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: ./.github/actions/prepare-xterm-build
+        with:
+          seed: 'true'
+
       - uses: ./.github/actions/prepare-headless-compiler
         with:
           seed: 'true'

@@ -14,7 +14,15 @@ it('rejects an unchanged Antigravity version when its release manifest is unavai
     '1.5.32',
     '1.5.32',
     null,
-    { code: 0, signal: null, stdout: '', stderr: '', timedOut: false, stoppedBecause: null },
+    {
+      code: 0,
+      signal: null,
+      stdout: '',
+      stderr: '',
+      output: '',
+      timedOut: false,
+      stoppedBecause: null
+    },
     'agy update',
     {}
   )

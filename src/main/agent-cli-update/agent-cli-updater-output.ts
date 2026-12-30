@@ -65,10 +65,7 @@ export async function manualUpdateResult(
       outcome += ' Orca could not verify the latest release.'
     }
   }
-  const output = [outcome ?? '', result.stdout, result.stderr]
-    .map(plainUpdaterOutput)
-    .filter(Boolean)
-    .join('\n')
+  const output = [outcome ?? '', result.output].map(plainUpdaterOutput).filter(Boolean).join('\n')
   // Names the copy Orca reads, so an update that landed in another install (e.g. one shadowed by an
   // earlier PATH entry) is visible in the failure view.
   const location =
