@@ -36,9 +36,9 @@ export type PluginAutoUpdateState = {
   needsReview: Record<string, string>
 }
 
-/** An automatic update left uninstalled for the user's review: it asks for more access, or its
- *  source repository moved. */
-export type PluginUpdateHold = { version: string; reason: 'access' | 'repository' }
+/** An automatic update left uninstalled for the user's review: it asks for more access, its
+ *  source repository moved, or it connects a chat app and is always asked about. */
+export type PluginUpdateHold = { version: string; reason: 'access' | 'repository' | 'chat-app' }
 
 /** A held update the user has not been told about yet. `publisher` is the catalog-derived owner
  *  in the plugin key, never the manifest's own claim. */

@@ -38,7 +38,12 @@ export function useMobilePagePairedDevices({
   const mountedRef = useMountedRef()
   const stageRef = useRef<FlowStage | null>(null)
   const deviceCountAtPairStartRef = useRef<number | null>(null)
-  const { devices, refresh: refreshDevices } = usePairedMobileDevices({ refreshOnMount: false })
+  const {
+    devices,
+    loaded,
+    error,
+    refresh: refreshDevices
+  } = usePairedMobileDevices({ refreshOnMount: false })
 
   const setPairingDeviceBaseline = useCallback(
     (count: number | null): void => {
@@ -105,6 +110,20 @@ export function useMobilePagePairedDevices({
     }
   }, [devices.length, showPairedDevices])
 
+  // A phone can also be removed in another window or with `orca pair revoke`.
+  useEffect(() => {
+    if (!loaded || error) {
+      return
+    }
+    if (stageRef.current === 'paired' && devices.length === 0) {
+      showStage('intro')
+    }
+    const baseline = deviceCountAtPairStartRef.current
+    if (stageRef.current === 'flow' && baseline !== null && devices.length < baseline) {
+      setPairingDeviceBaseline(devices.length)
+    }
+  }, [devices.length, error, loaded, setPairingDeviceBaseline, showStage])
+
   useEffect(() => {
     let cancelled = false
     void (async () => {
@@ -136,9 +155,11 @@ export function useMobilePagePairedDevices({
       revokingDeviceIdsRef.current.add(deviceId)
       setRevokingDeviceIds((prev) => [...prev, deviceId])
       try {
-        const { revoked, ...signOut } = await window.api.mobile.revokeDevice({ deviceId })
-        // revoked=false is failure; do not refresh, announce success or route away.
-        if (!revoked) {
+        const { revoked, alreadyRevoked, ...signOut } = await window.api.mobile.revokeDevice({
+          deviceId
+        })
+        // Neither flag is failure; do not refresh, announce success or route away.
+        if (!revoked && !alreadyRevoked) {
           throw new Error('mobile.revokeDevice returned revoked=false')
         }
         // Once revoked, reload failure must still report success; remove from last-known devices rather than treating failed loading as an empty list.

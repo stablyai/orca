@@ -121,7 +121,11 @@ export function openThreadState(
     : undefined
   const turn = threadTurn(status)
   const { at, title } = closedLook(record) ?? {}
-  const past = at === undefined ? {} : { at, title }
+  // An agent resumed in the middle of a turn has no words of its own yet either.
+  const last = record?.last
+  const isSilent = !status.prompt && !(last && (facts.personSentAt ?? 0) > last.at)
+  const name = title ?? (isSilent ? last?.title : undefined)
+  const past = { ...(at === undefined ? {} : { at }), ...(name ? { title: name } : {}) }
   // Done ends a snooze and its Woke mark, so either still there came later.
   if (
     !(snooze && ('until' in snooze || !snooze.seen)) &&
