@@ -202,16 +202,23 @@ export function useNativeChatPendingDelivery(args: {
     [save]
   )
   const holdUnconfirmed = useCallback(
-    (id: string) =>
+    (id: string, showNotice: boolean) => {
+      const since = Date.now()
       save((entries) =>
         entries.map((entry) =>
           entry.id === id &&
           (!entry.delivery || entry.recovery) &&
           entry.writeUnconfirmedAt === undefined
-            ? { ...entry, delivery: undefined, writeUnconfirmedAt: Date.now() }
+            ? {
+                ...entry,
+                delivery: undefined,
+                writeUnconfirmedAt: since,
+                ...(showNotice ? { unanswered: { since } } : {})
+              }
             : entry
         )
-      ),
+      )
+    },
     [save]
   )
   const holdUnanswered = useCallback(
