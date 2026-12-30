@@ -26745,7 +26745,10 @@
         "adoptedDescription": "Orca se ha conectado a un servicio de terminal existente. Al reiniciarlo se cerrarán sus terminales y se detendrán sus agentes, incluso los que no tengan una pestaña abierta. Se perderá el trabajo sin guardar.",
         "killAllSessionsDescription": "Termina todas las sesiones de terminal y sus agentes, incluidas las que no tienen una pestaña abierta. Se pierde el trabajo sin guardar.",
         "someSessionsUnchecked": "No se pudieron comprobar algunas sesiones.",
-        "restartDescription": "Reiniciar detiene todo lo que se ejecuta en tus terminales abiertos, incluidos los agentes. Se perderá el trabajo sin guardar. Los terminales en hosts remotos no se ven afectados."
+        "restartDescription": "Reiniciar detiene todo lo que se ejecuta en tus terminales abiertos, incluidos los agentes. Se perderá el trabajo sin guardar. Los terminales en hosts remotos no se ven afectados.",
+        "restartedOlderServiceKept": "Servicio de terminal reiniciado.",
+        "adoptedOlderKeptDescription": "Al reiniciar se cerrarán tus terminales y se detendrán tus agentes, incluso los que no tengan una pestaña abierta. Se perderá el trabajo sin guardar. Un servicio de terminal anterior sigue activo. Sus terminales y agentes continúan en ejecución, pero Orca no puede acceder a ellos.",
+        "olderServiceKept": "Un servicio de terminal anterior sigue activo. Sus terminales y agentes continúan en ejecución, pero Orca no puede acceder a ellos."
       }
     },
     "sidebar": {

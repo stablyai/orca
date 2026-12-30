@@ -71,6 +71,34 @@ export const discoveredDaemon = dialogFixture({
   pending: { adoptedNonce: 'existing' }
 })
 
+export const discoveredDaemonOlderKept = dialogFixture({
+  ...api('restart'),
+  pending: { adoptedNonce: 'existing', olderServiceKept: true }
+})
+
+function RestartResult(): React.JSX.Element {
+  const { runRestart } = useDaemonActions()
+  useEffect(() => {
+    void runRestart()
+  }, [runRestart])
+  return <Toaster />
+}
+
+export const restartedOlderKept = defineFixture({
+  width: 640,
+  setup: () => {
+    toast.dismiss()
+    Object.assign(window.api.pty.management, {
+      restart: () => Promise.resolve({ success: true, olderServiceKept: true })
+    })
+  },
+  render: () => (
+    <div className="h-[400px] bg-background">
+      <RestartResult />
+    </div>
+  )
+})
+
 export const restartBusy = dialogFixture(api('restart', { busy: true }))
 
 export const restartError = dialogFixture(

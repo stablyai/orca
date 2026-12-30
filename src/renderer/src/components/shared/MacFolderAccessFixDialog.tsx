@@ -16,7 +16,14 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
-import { DaemonActionDialog, useDaemonActions, type DaemonActionsApi } from './useDaemonActions'
+import {
+  DaemonActionDialog,
+  adoptedRestartText,
+  olderServiceKeptText,
+  useDaemonActions,
+  warnOlderServiceKept,
+  type DaemonActionsApi
+} from './useDaemonActions'
 import { macFolderAccessFolderName } from './mac-folder-access-folder-name'
 
 const FILES_AND_FOLDERS_PANE = { id: 'files-and-folders' } as const
@@ -79,11 +86,13 @@ function FixSteps({
   mismatch,
   restartState,
   resetState,
+  olderServiceKept,
   folder
 }: {
   mismatch: PtyManagementFolderAccessMismatch
   restartState: RestartState
   resetState: ResetState
+  olderServiceKept: boolean
   folder: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -122,6 +131,9 @@ function FixSteps({
           }
         />
       </ol>
+      {restartState === 'done' && olderServiceKept ? (
+        <p className="text-sm text-status-warning-text">{olderServiceKeptText(t)}</p>
+      ) : null}
       {restartState === 'stale' ? (
         <p className="text-sm text-muted-foreground">
           {t(
@@ -260,6 +272,7 @@ function FolderAccessFix({
   const retireNotice = useMacFolderAccessFixStore((s) => s.retireNotice)
   const [restartState, setRestartState] = useState<RestartState>('idle')
   const [adoptedNonce, setAdoptedNonce] = useState<string>()
+  const [olderServiceKept, setOlderServiceKept] = useState(false)
   const [resetState, setResetState] = useState<ResetState>('idle')
   const mountedRef = useMountedRef()
   const { cwdClass, daemonScope } = mismatch
@@ -297,6 +310,9 @@ function FolderAccessFix({
     try {
       const result = await window.api.pty.management.restart(adoptedNonce)
       if (!result.success && result.reason === 'relay-failed') {
+        if (result.olderServiceKept) {
+          warnOlderServiceKept()
+        }
         setPending({ adoptedNonce: result.relayNonce, relay: 'review' })
         retireNotice(daemonScope)
         if (mountedRef.current) {
@@ -314,12 +330,14 @@ function FolderAccessFix({
       }
       if (!result.success && result.reason === 'confirmation-required') {
         setAdoptedNonce(result.adoptedNonce)
+        setOlderServiceKept(result.olderServiceKept === true)
         setRestartState('idle')
         return
       }
       setRestartState(result.success ? 'done' : 'failed')
       if (result.success) {
         setAdoptedNonce(undefined)
+        setOlderServiceKept(result.olderServiceKept === true)
         // The replaced daemon will never be polled again; retire its toast without counting dismissal.
         retireNotice(daemonScope)
       }
@@ -365,10 +383,7 @@ function FolderAccessFix({
           </DialogTitle>
           <DialogDescription>
             {adoptedNonce
-              ? t(
-                  'components.shared.useDaemonActions.adoptedDescription',
-                  'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
-                )
+              ? adoptedRestartText(olderServiceKept, t)
               : t(
                   'auto.components.shared.MacFolderAccessFixDialog.lead',
                   'macOS is blocking Orca’s terminal service from this folder.'
@@ -379,6 +394,7 @@ function FolderAccessFix({
           mismatch={mismatch}
           restartState={restartState}
           resetState={resetState}
+          olderServiceKept={olderServiceKept}
           folder={folder}
         />
         <DialogFooter>

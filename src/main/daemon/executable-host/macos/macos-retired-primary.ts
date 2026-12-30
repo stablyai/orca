@@ -14,7 +14,8 @@ import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemo
 import { listRunningMacPrimaryJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import {
   isRetiredMacDaemonEndpointRetired,
-  recoverRetiredMacDaemonJob
+  recoverRetiredMacDaemonJob,
+  retiredMacDaemonHoldsTerminalHost
 } from './macos-retired-daemon-recovery'
 
 export class RetiredMacPrimaryBlockedError extends DaemonStartError {
@@ -27,6 +28,8 @@ export type RetiredMacPrimary = {
   protocol: number
   suffix: 'primary-ho' | undefined
   owner: DaemonEndpointIdentity
+  /** Its terminal host protects it, so the confirmation says it keeps running and Restart leaves it. */
+  kept?: boolean
 }
 
 function canInspectMacPrimaries(): boolean {
@@ -86,7 +89,8 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
           'The macOS terminal service changed during discovery'
         )
       }
-      retired.push({ protocol, suffix, owner })
+      const kept = await retiredMacDaemonHoldsTerminalHost(owner.pid, dir).catch(() => false)
+      retired.push({ protocol, suffix, owner, ...(kept ? { kept } : {}) })
     }
   }
   return retired.length ? retired : undefined
@@ -142,17 +146,20 @@ export async function recoverConfirmedMacPrimaries(
   for (const primary of confirmed) {
     const { protocol, suffix, owner } = primary
     const blocksLaunch = blocksPrimaryLaunch(protocol, suffix)
-    const recovered = await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, protocol, suffix, {
-      owner,
-      isCanceled,
-      exactStart: true
-    }).catch((error: unknown) => {
-      if (blocksLaunch || isCanceled() || error instanceof DaemonEndpointOwnershipError) {
-        throw error
-      }
-      console.warn('[daemon] Retired macOS terminal service recovery failed', error)
-      return false
-    })
+    // The user was told this one keeps running, so it stays even if its terminal host has since left.
+    const recovered = primary.kept
+      ? false
+      : await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, protocol, suffix, {
+          owner,
+          isCanceled,
+          exactStart: true
+        }).catch((error: unknown) => {
+          if (blocksLaunch || isCanceled() || error instanceof DaemonEndpointOwnershipError) {
+            throw error
+          }
+          console.warn('[daemon] Retired macOS terminal service recovery failed', error)
+          return false
+        })
     if (isCanceled()) {
       throw new Error('Daemon restart canceled during shutdown')
     }

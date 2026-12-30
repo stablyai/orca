@@ -65,6 +65,7 @@ async function runRestartDaemon(
     return preparation
   }
   const { started, deferredKills, retired } = preparation
+  let { preserved } = preparation
   const currentSpawner = daemonState.getDaemonSpawner()
   const currentAdapter = daemonState.getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
@@ -137,7 +138,7 @@ async function runRestartDaemon(
   if (started && !adopted) {
     const { failure } = await cleanupRelay()
     assertActive()
-    return { status: failure ?? 'restarted', killedCount: deferredKills }
+    return { status: failure ?? 'restarted', killedCount: deferredKills, preserved }
   }
   const sharedPrimary = adopted || handle?.inheritedSessions
   const recoveryNonce =
@@ -163,6 +164,7 @@ async function runRestartDaemon(
   const recovery = confirmed
     ? await recoverConfirmedMacPrimaries(runtimeDir, confirmed, isRestartCanceled, expectedOwner)
     : undefined
+  preserved ??= recovery?.preserved
   assertActive()
   // Check for a concurrent fresh owner before resetting throttle state.
   await restartState.assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
@@ -295,7 +297,8 @@ async function runRestartDaemon(
         killedCount +
         fallbackKilledCount +
         (primaryCleanup.killedRelayCount ?? 0) +
-        relayCleanup.killedCount
+        relayCleanup.killedCount,
+      preserved
     }
   } finally {
     if (!committed) {
