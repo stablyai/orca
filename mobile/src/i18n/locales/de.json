@@ -1951,7 +1951,11 @@
     "loadError": {
       "title": "Laden fehlgeschlagen",
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
-      "unreachable": "Der Desktop konnte nicht erreicht werden. Erneut versuchen."
+      "unreachable": "Dein Computer konnte nicht erreicht werden. Versuche es erneut.",
+      "denied": "Dein Computer hat Orca dafür keine Berechtigung gegeben.",
+      "exists": "Etwas mit diesem Namen ist bereits vorhanden.",
+      "missing": "Das befindet sich nicht mehr auf deinem Computer.",
+      "diskFull": "Die Festplatte deines Computers ist voll."
     },
     "offline": {
       "waitingFor": "Warten auf {{host}}",
@@ -1986,7 +1990,8 @@
     "loading": "Wird geladen…",
     "listSeparator": ", ",
     "listAnd": "{{head}} und {{last}}",
-    "listOr": "{{head}} oder {{last}}"
+    "listOr": "{{head}} oder {{last}}",
+    "slowWait": "Das dauert länger als sonst"
   },
   "components": {
     "accountsSnapshot": {
@@ -2418,7 +2423,8 @@
       "modelExtracting": "{{size}} · wird entpackt…",
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} MB",
-      "recommended": "Empfohlen"
+      "recommended": "Empfohlen",
+      "needsKey": "Benötigt einen OpenAI-Schlüssel. Füge ihn in Orca auf deinem Computer hinzu."
     },
     "workspaceDetailPlaceholder": {
       "description": "Einen Arbeitsbereich in der Seitenleiste auswählen, um dessen Terminal hier zu öffnen.",
@@ -2440,6 +2446,10 @@
       "title": "Etwas ist schiefgelaufen",
       "tryAgain": "Erneut versuchen",
       "home": "Startseite"
+    },
+    "rowBoundary": {
+      "item": "Dieser Eintrag kann nicht angezeigt werden",
+      "message": "Diese Nachricht kann nicht angezeigt werden"
     },
     "pullDownMenu": {
       "close": "Menü schließen"
@@ -5184,7 +5194,6 @@
     "contentState": {
       "connectingTo": "Verbindung zu {{host}} wird hergestellt…",
       "connecting": "Verbindung wird hergestellt…",
-      "tabsStalled": "Tabs brauchen länger als erwartet",
       "tabsAsOf": "Tabs, Stand {{time}}"
     },
     "presentation": {
@@ -5505,16 +5514,13 @@
       "pseudoLanguage": "Pseudosprache (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Mit einem Desktop verbinden, um die Einstellungen für die Spracheingabe zu verwalten.",
       "deleteFailed": "Löschen fehlgeschlagen",
       "autoMode": "Automatisch",
       "downloadFailed": "Download fehlgeschlagen",
       "holdMode": "Gedrückt halten",
       "loadFailed": "Einstellungen für die Spracheingabe konnten nicht geladen werden.",
-      "loadFailedMessage": "Die Einstellungen für die Spracheingabe konnten nicht geladen werden.",
       "noneSelected": "Keines ausgewählt",
       "selectModelFailed": "Modell konnte nicht ausgewählt werden",
-      "loading": "Einstellungen für die Spracheingabe werden geladen…",
       "toggleModeHint": "Zum Starten tippen, zum Stoppen erneut tippen",
       "holdModeHint": "Sprechen, solange du gedrückt hältst",
       "autoModeHint": "Zum Starten und Stoppen tippen; auf dem Computer das Tastenkürzel gedrückt halten",
@@ -5541,7 +5547,9 @@
       "download": "Für dieses Telefon herunterladen",
       "downloadSize": "Etwa {{size}} MB",
       "phoneChecking": "Wird geprüft…",
-      "footer": "„Automatisch“ nutzt nach Möglichkeit dieses Telefon."
+      "footer": "„Automatisch“ nutzt nach Möglichkeit dieses Telefon.",
+      "saveFailed": "Deine Auswahl wurde nicht gespeichert. Versuche es erneut.",
+      "downloadFailed": "Die Sprache wurde nicht geladen. Prüfe deine Verbindung und versuche es erneut."
     },
     "bots": {
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",
@@ -6434,7 +6442,6 @@
       "linearCreatedDescription": "Von dir erstellte Issues",
       "mergedState": "Gemergt",
       "myIssues": "Meine Issues",
-      "noGrouping": "Keine Gruppierung",
       "openState": "Offen",
       "priority": "Priorität",
       "repository": "Repository",
@@ -6520,7 +6527,6 @@
       "workspace": "Arbeitsbereich"
     },
     "reviewerLinear": {
-      "issues": "Issues",
       "unassigned": "Nicht zugewiesen"
     },
     "screenChrome": {
@@ -6704,23 +6710,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Dringend",
-      "closePullRequestTitle": "Pull Request schließen",
-      "closePrConfirm": "PR #{{number}} schließen?",
-      "closePrLabel": "PR schließen",
-      "reopenPullRequestTitle": "Pull Request wieder öffnen",
-      "reopenPrConfirm": "PR #{{number}} wieder öffnen?",
-      "reopenPrLabel": "PR wieder öffnen",
-      "closeMergeRequestTitle": "Merge Request schließen",
-      "closeMrConfirm": "MR #{{number}} schließen?",
-      "closeMrLabel": "MR schließen",
-      "reopenMergeRequestTitle": "Merge Request wieder öffnen",
-      "reopenMrConfirm": "MR #{{number}} wieder öffnen?",
-      "reopenMrLabel": "MR wieder öffnen",
-      "closeIssueTitle": "Issue schließen",
-      "closeIssueConfirm": "Issue #{{number}} schließen?",
-      "reopenIssueTitle": "Issue wieder öffnen",
-      "reopenIssueConfirm": "Issue #{{number}} wieder öffnen?",
-      "detailsNotLoaded": "Details sind noch nicht geladen."
+      "detailsNotLoaded": "Details sind noch nicht geladen.",
+      "closeConfirm": "{{item}} schließen?",
+      "reopenConfirm": "{{item}} wieder öffnen?"
     },
     "repositories": {
       "count_one": "{{count}} Repository",
@@ -6757,10 +6749,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Installiere glab auf deinem Computer und melde dich dort an."
+      "gitlabHint": "Installiere glab auf deinem Computer und melde dich dort an.",
+      "githubHint": "Installiere gh auf deinem Computer und melde dich dort an."
     },
     "tabs": {
       "forYou": "Für dich"
+    },
+    "setUpGitHub": {
+      "title": "GitHub auf {{computer}} einrichten",
+      "steps": "Installiere dort die GitHub CLI und führe dann gh auth login aus."
     }
   },
   "terminal": {
@@ -7032,7 +7029,6 @@
       "hostUnavailable": "Automatisierungen sind auf diesem Host nicht verfügbar. Aktualisiere Orca auf diesem Host und verbinde dich erneut.",
       "hostUnreachable": "Dieser Host ist nicht erreichbar. Verbinde dich erneut und aktualisiere, um seinen aktuellen Status zu prüfen.",
       "actionFailed": "Diese Aktion konnte auf dem Host nicht abgeschlossen werden. Aktualisiere und versuche es erneut.",
-      "dispatched": "Übermittelt",
       "skippedPrecheck": "Übersprungen · Vorprüfung",
       "skippedHostUnavailable": "Übersprungen · Host nicht verfügbar",
       "skippedSignInNeeded": "Übersprungen · Anmeldung erforderlich",

@@ -1,7 +1,7 @@
 import { contrastRatio } from '#shared/color/rgba-contrast'
 import { paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
 
-export const SIDEBAR_SEAM_BORDER_TOKEN = '--sidebar-seam-border'
+const SIDEBAR_SEAM_BORDER_TOKEN = '--sidebar-seam-border'
 
 // Adjacent borderless chrome surfaces need a visible tonal step; below 1.05 they merge visually.
 const MIN_CHROME_SURFACE_SEPARATION = 1.05

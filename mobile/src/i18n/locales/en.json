@@ -182,10 +182,7 @@
       "deleteFailed": "Delete failed",
       "noneSelected": "None selected",
       "title": "Voice",
-      "connectDesktop": "Connect to a desktop to manage voice settings.",
-      "loadFailedMessage": "Failed to load voice settings.",
       "autoMode": "Auto",
-      "loading": "Loading voice settings…",
       "toggleModeHint": "Tap to start, tap again to stop",
       "holdModeHint": "Talk while you hold",
       "autoModeHint": "Tap to start and stop; hold the shortcut on the computer",
@@ -209,7 +206,9 @@
       "download": "Download for this phone",
       "downloadSize": "About {{size}} MB",
       "phoneChecking": "Checking…",
-      "footer": "Automatic uses this phone when it can."
+      "footer": "Automatic uses this phone when it can.",
+      "saveFailed": "Your choice wasn’t saved. Try again.",
+      "downloadFailed": "The language didn’t download. Check your connection and try again."
     },
     "bots": {
       "slackStatus": {
@@ -290,7 +289,11 @@
     "loadError": {
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
-      "unreachable": "Couldn't reach the desktop. Try again."
+      "unreachable": "Couldn't reach your computer. Try again.",
+      "denied": "Your computer didn’t give Orca permission for this.",
+      "exists": "Something with this name already exists.",
+      "missing": "This is no longer on your computer.",
+      "diskFull": "Your computer’s disk is full."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
@@ -306,7 +309,8 @@
     "loading": "Loading…",
     "listSeparator": ", ",
     "listAnd": "{{head}} and {{last}}",
-    "listOr": "{{head}} or {{last}}"
+    "listOr": "{{head}} or {{last}}",
+    "slowWait": "Taking longer than usual"
   },
   "host": {
     "edit": {
@@ -1926,7 +1930,8 @@
       "recommended": "Recommended",
       "deleteModel": "Delete {{label}}",
       "downloadModel": "Download {{label}}",
-      "delete": "Delete"
+      "delete": "Delete",
+      "needsKey": "Needs an OpenAI key. Add it in Orca on your computer."
     },
     "workspaceDetailPlaceholder": {
       "title": "No workspace open",
@@ -2011,6 +2016,10 @@
       "title": "Something went wrong",
       "tryAgain": "Try again",
       "home": "Home"
+    },
+    "rowBoundary": {
+      "item": "Can’t show this item",
+      "message": "Can’t show this message"
     },
     "pullDownMenu": {
       "close": "Close menu"
@@ -3942,7 +3951,6 @@
     "contentState": {
       "connectingTo": "Connecting to {{host}}…",
       "connecting": "Connecting…",
-      "tabsStalled": "Tabs are taking longer than expected",
       "tabsAsOf": "Tabs as of {{time}}"
     },
     "presentation": {
@@ -6410,7 +6418,6 @@
       "linearCreatedDescription": "Issues created by you",
       "completedState": "Completed",
       "linearCompletedDescription": "Recently completed issues",
-      "noGrouping": "No grouping",
       "status": "Status",
       "assignee": "Assignee",
       "priority": "Priority",
@@ -6468,8 +6475,7 @@
       "originSource": "Origin · {{slug}}"
     },
     "reviewerLinear": {
-      "unassigned": "Unassigned",
-      "issues": "Issues"
+      "unassigned": "Unassigned"
     },
     "screenChrome": {
       "title": "Tasks"
@@ -6762,23 +6768,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgent",
-      "closePullRequestTitle": "Close Pull Request",
-      "closePrConfirm": "Close PR #{{number}}?",
-      "closePrLabel": "Close PR",
-      "reopenPullRequestTitle": "Reopen Pull Request",
-      "reopenPrConfirm": "Reopen PR #{{number}}?",
-      "reopenPrLabel": "Reopen PR",
-      "closeMergeRequestTitle": "Close Merge Request",
-      "closeMrConfirm": "Close MR #{{number}}?",
-      "closeMrLabel": "Close MR",
-      "reopenMergeRequestTitle": "Reopen Merge Request",
-      "reopenMrConfirm": "Reopen MR #{{number}}?",
-      "reopenMrLabel": "Reopen MR",
-      "closeIssueTitle": "Close Issue",
-      "closeIssueConfirm": "Close Issue #{{number}}?",
-      "reopenIssueTitle": "Reopen Issue",
-      "reopenIssueConfirm": "Reopen Issue #{{number}}?",
-      "detailsNotLoaded": "Details haven't loaded yet."
+      "detailsNotLoaded": "Details haven't loaded yet.",
+      "closeConfirm": "Close {{item}}?",
+      "reopenConfirm": "Reopen {{item}}?"
     },
     "repositories": {
       "count_one": "{{count}} repository",
@@ -6815,10 +6807,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Install glab on your computer and sign in there."
+      "gitlabHint": "Install glab on your computer and sign in there.",
+      "githubHint": "Install gh on your computer and sign in there."
     },
     "tabs": {
       "forYou": "For you"
+    },
+    "setUpGitHub": {
+      "title": "Set up GitHub on {{computer}}",
+      "steps": "Install the GitHub CLI there, then run gh auth login."
     }
   },
   "terminal": {
@@ -9728,7 +9725,6 @@
       "actionFailed": "Could not complete this action on the host. Refresh and try again.",
       "pending": "Pending",
       "starting": "Starting",
-      "dispatched": "Dispatched",
       "skippedPrecheck": "Skipped · precheck",
       "skippedHostUnavailable": "Skipped · host unavailable",
       "skippedSignInNeeded": "Skipped · sign-in needed",
