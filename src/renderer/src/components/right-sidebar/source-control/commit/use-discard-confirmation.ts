@@ -110,7 +110,8 @@ export function useSourceControlDiscardConfirmation({
                       connectionId
                     },
                     filePaths
-                  )
+                  ),
+                ({ keptWorktreePaths }) => keptWorktreePaths
               ),
             discardMany,
             discardOne: discardSingle,
