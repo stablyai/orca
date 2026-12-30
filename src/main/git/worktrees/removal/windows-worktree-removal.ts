@@ -26,6 +26,9 @@ import {
 } from './half-deleted-checkout-restore'
 import { getErrorCode, type RemoveWorktreeOptions } from '../worktree-operation-options'
 
+// Each further pass deletes and puts back the whole checkout, which is slow in a large repository.
+const HALF_DELETE_RETRY_BUDGET_MS = 30_000
+
 export function usesNativeWindowsRemoval(path: string, options: { wslDistro?: string }): boolean {
   return process.platform === 'win32' && !options.wslDistro && !parseWslPath(path)
 }
@@ -62,6 +65,7 @@ export async function removeWindowsCheckout(
   let pinnedMarker = options.expectedMarker
   let forbidMarker = options.forbidAnyMarker ?? false
   let halfDeletedNote = ''
+  let retryDeadline: number | undefined
   await removeHostCheckout(
     root,
     async (checkClean) => {
@@ -86,6 +90,10 @@ export async function removeWindowsCheckout(
         checkClean
       )
       submodulesChecked ||= checkClean && authorized
+      if (authorized && !checkClean) {
+        // This pass deleted every file, so the note of an earlier one no longer holds.
+        halfDeletedNote = ''
+      }
       return authorized
     },
     options.checkoutDeleteSignal,
@@ -113,11 +121,15 @@ export async function removeWindowsCheckout(
     },
     undefined,
     async () => {
-      halfDeletedNote = force
-        ? FORCED_HALF_DELETE_NOTE
-        : await restoreHalfDeletedCheckout(root, pinnedMarker, options)
-      // Another unforced pass would take the missing files for the user's own changes.
-      return !force
+      if (force) {
+        halfDeletedNote = FORCED_HALF_DELETE_NOTE
+        return false
+      }
+      const { restored, note } = await restoreHalfDeletedCheckout(root, pinnedMarker, options)
+      halfDeletedNote = note
+      retryDeadline ??= performance.now() + HALF_DELETE_RETRY_BUDGET_MS
+      // The next pass checks for changes again, and would take a file that is still missing for the user's own change.
+      return !restored || performance.now() >= retryDeadline
     }
   ).catch((error: unknown) => {
     if (halfDeletedNote && error instanceof Error && !options.checkoutDeleteSignal?.aborted) {

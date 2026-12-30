@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
@@ -14,6 +14,22 @@ import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { removeWorktree } from './worktree-removal'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
 import { removeWindowsCheckout } from './windows-worktree-removal'
+import type * as SubmoduleRepositories from './worktree-submodule-repositories'
+
+const scan = vi.hoisted(() => ({ onFinish: async () => {} }))
+vi.mock('./worktree-submodule-repositories', async (original) => {
+  const real = await original<typeof SubmoduleRepositories>()
+  return {
+    ...real,
+    readWorktreeSubmodules: async (
+      ...args: Parameters<typeof real.readWorktreeSubmodules>
+    ): ReturnType<typeof real.readWorktreeSubmodules> => {
+      const found = await real.readWorktreeSubmodules(...args)
+      await scan.onFinish()
+      return found
+    }
+  }
+})
 
 installRealWorkerThreadChildProcesses()
 
@@ -66,6 +82,7 @@ beforeEach(async () => {
 }, 60_000)
 
 afterEach(async () => {
+  scan.onFinish = async () => {}
   await removeTree(scratch)
 })
 
@@ -205,6 +222,15 @@ it('native Windows removal keeps unpushed submodule work and removes the checkou
   await removeMissingWorktreeRegistration(repo, worktree, { force })
   expect(existsSync(worktree)).toBe(false)
   expect(existsSync(adminDir())).toBe(false)
+}, 60_000)
+
+it('native Windows removal keeps an edit made while the submodules were scanned', async () => {
+  const file = join(worktree, '.gitmodules')
+  scan.onFinish = () => writeFile(file, 'edited during the scan\n')
+  await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+    'uncommitted or untracked changes'
+  )
+  expect(await readFile(file, 'utf8')).toBe('edited during the scan\n')
 }, 60_000)
 
 // Each case builds three repositories and several submodule clones, and expects Git's own refusal, which Windows does not use.

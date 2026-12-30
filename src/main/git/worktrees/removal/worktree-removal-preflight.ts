@@ -135,38 +135,44 @@ export async function assertWorktreeCleanForRemoval(
   const dirtyDetail = async () =>
     (await submoduleCheckoutGitDir) ? SUBMODULE_DIRTY_REMOVAL_DETAIL : DIRTY_WORKTREE_REMOVAL_DETAIL
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
-  const { stdout } = await gitExecFileAsync(
-    cleanStatusArgs(useNullTerminatedStatus),
-    execution
-  ).catch(async (error: unknown) => {
-    // A partial status listing is not an orphan-checkout diagnostic.
-    if (
-      error instanceof Error &&
-      'stdout' in error &&
-      typeof error.stdout === 'string' &&
-      /^(?:[ MADRCUT][ MADRCUT]|\?\?) /.test(error.stdout)
-    ) {
-      throw new WorktreeStatusRefusal(`${await dirtyDetail()} ${error.message}`)
+  const assertCleanStatus = async (): Promise<void> => {
+    const { stdout } = await gitExecFileAsync(
+      cleanStatusArgs(useNullTerminatedStatus),
+      execution
+    ).catch(async (error: unknown) => {
+      // A partial status listing is not an orphan-checkout diagnostic.
+      if (
+        error instanceof Error &&
+        'stdout' in error &&
+        typeof error.stdout === 'string' &&
+        /^(?:[ MADRCUT][ MADRCUT]|\?\?) /.test(error.stdout)
+      ) {
+        throw new WorktreeStatusRefusal(`${await dirtyDetail()} ${error.message}`)
+      }
+      await submoduleCheckoutGitDir
+      throw error
+    })
+    const blockingStatus = useNullTerminatedStatus
+      ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths).join('\n')
+      : stdout
+    if (blockingStatus.trim()) {
+      throw new WorktreeStatusRefusal(await dirtyDetail(), blockingStatus)
     }
-    await submoduleCheckoutGitDir
-    throw error
-  })
-  // Use the same entries for the verdict and the error message.
-  const blockingEntries = useNullTerminatedStatus
-    ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths)
-    : null
-  if (blockingEntries ? blockingEntries.length === 0 : !stdout.trim()) {
-    // Removal forces past Git's submodule refusal only if no submodule work is lost; else refuse before teardown.
-    const gitDir = await submoduleCheckoutGitDir
-    // `host` carries no GIT_DIR, which would point every submodule read at the parent.
-    if (gitDir && !(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, host))) {
-      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
-    }
+  }
+  await assertCleanStatus()
+  // Removal forces past Git's submodule refusal only if no submodule work is lost; else refuse before teardown.
+  const gitDir = await submoduleCheckoutGitDir
+  if (!gitDir) {
     return
   }
-
-  const blockingStatus = blockingEntries ? blockingEntries.join('\n') : stdout
-  throw new WorktreeStatusRefusal(await dirtyDetail(), blockingStatus)
+  // `host` carries no GIT_DIR, which would point every submodule read at the parent.
+  if (!(await canForceRemoveWorktreeSubmodules(hostWorktreePath, gitDir, host))) {
+    throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+  }
+  if (adminDirectory) {
+    // No Git check follows on Windows, so status reads last: it shows an edit made during the scan.
+    await assertCleanStatus()
+  }
 }
 
 /**
