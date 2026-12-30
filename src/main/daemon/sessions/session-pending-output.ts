@@ -1,4 +1,4 @@
-import { NDJSON_MAX_LINE_BYTES } from '#shared/json-stream/main-process-ndjson-framer'
+import { jsonBytes, REPLY_MAX_BYTES } from '../emulation/reply-sized-snapshot'
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 
@@ -6,8 +6,6 @@ const PENDING_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
 const SEGMENT_MAX_BYTES = PENDING_OUTPUT_MAX_BYTES / 2
 // Two are held per terminal; a truecolor screen can be far larger than its text.
 const BASE_MAX_CHARS = 512 * 1024
-// Leaves room for the reply's envelope.
-const REPLY_MAX_BYTES = NDJSON_MAX_LINE_BYTES - 64 * 1024
 
 /** `base` is the screen the records continue from; null when they continue the previous take. */
 type Segment = { base: TerminalSnapshot | null; records: PendingOutputRecord[]; bytes: number }
@@ -67,7 +65,7 @@ export class SessionPendingOutputBuffer {
   take(
     includeSnapshot: boolean,
     releasedHeldBytes: string,
-    takeSnapshot: () => TerminalSnapshot | null,
+    takeSnapshot: (besideBytes: () => number) => TerminalSnapshot | null,
     wantsOverflowTail = false
   ): TakePendingOutputResult {
     if (this.overflowed && !includeSnapshot) {
@@ -75,7 +73,9 @@ export class SessionPendingOutputBuffer {
       this.seq += 1
       return { records: [], seq: this.seq, overflowed: true, snapshot: null }
     }
-    const snapshot = includeSnapshot ? takeSnapshot() : null
+    const snapshot = includeSnapshot
+      ? takeSnapshot(() => jsonBytes([this.records, releasedHeldBytes]))
+      : null
     const { records, overflowed } = this
     const overflowTail = overflowed && wantsOverflowTail ? this.keptTail() : undefined
     this.clear()
@@ -95,9 +95,7 @@ export class SessionPendingOutputBuffer {
     }
     const withTail = { ...taken, overflowTail }
     // An oversized reply is refused whole, and with it the snapshot.
-    return overflowTail && Buffer.byteLength(JSON.stringify(withTail)) <= REPLY_MAX_BYTES
-      ? withTail
-      : taken
+    return overflowTail && jsonBytes(withTail) <= REPLY_MAX_BYTES ? withTail : taken
   }
 
   clear(): void {
