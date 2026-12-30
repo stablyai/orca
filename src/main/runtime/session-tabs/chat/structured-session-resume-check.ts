@@ -1,3 +1,4 @@
+import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
 import { stat } from 'node:fs/promises'
 import type { StructuredSessionLocations } from './structured-session-locations'
 import type { StructuredChatHost } from './structured-chat-host-contract'
@@ -47,10 +48,16 @@ export class StructuredSessionResumeCheck {
   async assertAntigravityTranscript(
     worktreeSelector: string,
     providerSessionId: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    agentCopy?: string
   ): Promise<void> {
     throwIfSignalAborted(signal)
-    const source = await this.findTranscript(worktreeSelector, 'antigravity', providerSessionId)
+    const source = await this.findTranscript(
+      worktreeSelector,
+      'antigravity',
+      providerSessionId,
+      agentCopy
+    )
     throwIfSignalAborted(signal)
     const prepared = source
       ? await (
@@ -78,14 +85,18 @@ export class StructuredSessionResumeCheck {
   async assertFolder(
     worktreeSelector: string,
     agent: StructuredAgentId,
-    providerSessionId: string
+    providerSessionId: string,
+    agentCopy?: string
   ): Promise<void> {
     if (!adoptionChecksFolder(agent)) {
       return
     }
-    const found = await this.findTranscript(worktreeSelector, agent, providerSessionId).catch(
-      () => null
-    )
+    const found = await this.findTranscript(
+      worktreeSelector,
+      agent,
+      providerSessionId,
+      agentCopy
+    ).catch(() => null)
     if (found) {
       await resolveAdoptedTranscriptFolder({
         agent,
@@ -100,13 +111,14 @@ export class StructuredSessionResumeCheck {
   async assertSavedConversationFound(
     worktreeSelector: string,
     agent: StructuredAgentId,
-    providerSessionId: string
+    providerSessionId: string,
+    agentCopy?: string
   ): Promise<void> {
     if (!(await this.hasSavedTranscript(agent, providerSessionId))) {
       return
     }
     // The same search create runs: what it would refuse must refuse here, before the terminal closes.
-    await this.findTranscript(worktreeSelector, agent, providerSessionId).catch(
+    await this.findTranscript(worktreeSelector, agent, providerSessionId, agentCopy).catch(
       (error: unknown) => {
         if (
           isAgentSessionRefusalError(error) &&
@@ -157,7 +169,8 @@ export class StructuredSessionResumeCheck {
   private async findTranscript(
     worktreeSelector: string,
     agent: StructuredAgentId,
-    providerSessionId: string
+    providerSessionId: string,
+    agentCopy?: string
   ): Promise<{ transcriptPath: string; workspaceCwd: string } | null> {
     const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
     const resolveAccountHome = this.host.getAccountHomeResolver(agent, worktreeSelector, 'launch')
@@ -165,7 +178,7 @@ export class StructuredSessionResumeCheck {
       return null
     }
     await this.host.prepareHostAgentLaunch(agent)
-    const settings = this.host.requireStore().getSettings()
+    const settings = applyAgentCopyById(this.host.requireStore().getSettings(), agentCopy)
     const launchEnv = this.host.getLaunchEnv(agent, settings)
     const location = await this.host.resolveLocation(worktreeSelector)
     const workspaceCwd = await this.host.resolveWorkspacePath(worktreeSelector)
@@ -178,7 +191,10 @@ export class StructuredSessionResumeCheck {
       agent,
       transcriptImport,
       providerSessionId,
-      selectedAccountHome: await resolveAccountHome({ launchEnv, location }, permissionMode),
+      selectedAccountHome: await resolveAccountHome(
+        { launchEnv, location, agentCopy },
+        permissionMode
+      ),
       launchEnv: await resolveHostStructuredAgentLaunchEnvironment(agent, settings),
       workspaceCwd
     })

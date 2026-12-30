@@ -1,3 +1,4 @@
+import { withAgentCopyOption } from '#shared/agent-launch/catalog/agent-copies'
 import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { closeCliChatResumeTerminal } from './cli-chat-resume-close-terminal'
 import {
@@ -151,10 +152,12 @@ export async function runCliChatResume(
     if (!isCurrent()) {
       return
     }
-    const agent = await waitForPromiseWithSignal(
-      adoptingAgentOnHost(source.agent, source.workspaceId, source.executionHostId),
-      controller.signal
-    )
+    const agent = source.agentCopy
+      ? source.agent
+      : await waitForPromiseWithSignal(
+          adoptingAgentOnHost(source.agent, source.workspaceId, source.executionHostId),
+          controller.signal
+        )
     if (!isCurrent()) {
       return
     }
@@ -175,6 +178,7 @@ export async function runCliChatResume(
       route: 'structured-native-chat',
       requestId: createNonSecureContextUuid(),
       agent,
+      launchOptions: withAgentCopyOption<string>(undefined, source.agentCopy),
       worktreeId: source.workspaceId,
       executionHostId: source.executionHostId,
       resumeFrom: {

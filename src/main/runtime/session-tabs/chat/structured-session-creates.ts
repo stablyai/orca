@@ -95,10 +95,11 @@ export class StructuredSessionCreates {
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
   launchSeedOptions(
     agent: StructuredAgentId,
-    source: 'chat' | 'configured' = 'configured'
+    source: 'chat' | 'configured' = 'configured',
+    agentCopy?: string
   ): Record<string, string> | undefined {
     return structuredLaunchSeedOptions(
-      this.host.workspaces.requireStore().getSettings(),
+      applyAgentCopyById(this.host.workspaces.requireStore().getSettings(), agentCopy),
       agent,
       source
     )

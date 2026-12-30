@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { StructuredSessionResumeCheck } from './session-tabs/chat/structured-session-resume-check'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
@@ -210,3 +213,67 @@ describe.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+it('checks the saved Claude transcript in its own folder before closing a copy terminal', async () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'copy-resume-'))
+  try {
+    const home = resolve(root, 'copy')
+    const id = 'b751e8b1-46ac-4027-a39b-281dacc9d1cc'
+    const bucket = resolve(home, 'projects', 'workspace')
+    mkdirSync(bucket, { recursive: true })
+    const transcriptPath = resolve(bucket, `${id}.jsonl`)
+    writeFileSync(transcriptPath, '{"uuid":"leaf"}\n')
+    const agentCopy = 'claude.work'
+    const store = partialRuntimeStore({
+      getSettings: (): AgentCopySettings => ({
+        agentCopies: [
+          {
+            id: agentCopy,
+            agent: 'claude',
+            name: 'Work',
+            env: { CLAUDE_CONFIG_DIR: home }
+          }
+        ]
+      })
+    })
+    const homes = new StructuredAgentAccountHomes({
+      requireStore: () => store,
+      launchEnv: (agent, settings) => structuredAgentLaunchEnv(agent, settings, {}),
+      resolveWorktreePath: async () => root,
+      getAccounts: () => ({
+        prepareHostAgentLaunch: async () => {},
+        getClaudeConfigDirectory: () => resolve(root, 'managed')
+      }),
+      getCodexLaunchPreparer: () => null,
+      getCodexLaunchHomeReader: () => null
+    })
+    const check = new StructuredSessionResumeCheck({
+      requireStore: () => store,
+      prepareHostAgentLaunch: async () => {},
+      resolveWorkspacePath: async () => root,
+      getLaunchEnv: (agent, settings) => structuredAgentLaunchEnv(agent, settings, {}),
+      resolveLocation: async () => agentSessionRecordFixture({ sessionId: 'chat' }).location,
+      getAccountHomeResolver: (...args) => homes.resolverFor(...args),
+      getAgentProviderSessionRows: () => [
+        {
+          state: 'done',
+          prompt: '',
+          agentType: 'claude',
+          paneKey: 'tab:leaf',
+          connectionId: null,
+          stateStartedAt: 1,
+          receivedAt: 2,
+          providerSession: { key: 'session_id', id, transcriptPath }
+        }
+      ]
+    })
+    await expect(check.assertSavedConversationFound(root, 'claude', id)).rejects.toMatchObject({
+      refusal: { details: { reason: 'transcriptUnreadable' } }
+    })
+    await expect(
+      check.assertSavedConversationFound(root, 'claude', id, agentCopy)
+    ).resolves.toBeUndefined()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

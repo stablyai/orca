@@ -1,3 +1,4 @@
+import { agentCopyIdFromOptions } from '#shared/agent-launch/catalog/agent-copies'
 import { terminalLaunchOpened } from './new-tab/launch-agent-in-new-tab-host-agents'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -197,6 +198,9 @@ export function beginHostAdmittedStructuredLaunch(args: {
         plan.agent,
         plan.resumeFrom && !args.resumeWritersChecked
           ? { providerSessionId: plan.resumeFrom.providerSessionId }
+          : undefined,
+        plan.resumeFrom
+          ? agentCopyIdFromOptions(plan.chatLaunchOptions ?? plan.launchOptions)
           : undefined
       )
       if (isCancelled()) {

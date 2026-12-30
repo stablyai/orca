@@ -151,7 +151,7 @@ export async function admitCliChatResumeClose(
         providerSessionId: source.providerSessionId,
         closingPaneKeys: cliChatResumeClosingPaneKeys(state, source)
       },
-      { signal }
+      { signal, agentCopy: source.agentCopy }
     ),
     signal
   )

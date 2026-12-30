@@ -24,9 +24,15 @@ export function applyStructuredLaunchOptions(
   }
   const settings = useAppStore.getState().settings
   const copy = findAgentCopy(settings, agentCopy)
-  // Paired hosts report their own seed; a fresh local chat reads the copy's settings here.
-  if (settings && copy && intent.target.kind === 'local' && !intent.params.resumeFrom) {
-    const seedOptions = structuredLaunchSeedOptions(applyAgentCopy(settings, copy), intent.agent)
+  if (settings && copy && intent.target.kind === 'local') {
+    const own = applyAgentCopy(settings, copy)
+    const seedOptions = intent.params.resumeFrom
+      ? structuredLaunchSeedOptions(
+          { ...own, agentLaunchChoices: undefined },
+          intent.agent,
+          'configured'
+        )
+      : structuredLaunchSeedOptions(own, intent.agent)
     if (seedOptions) {
       intent.seedOptions = seedOptions
     } else {

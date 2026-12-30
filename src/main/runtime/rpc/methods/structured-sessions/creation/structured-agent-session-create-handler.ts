@@ -1,3 +1,4 @@
+import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { isHostShuttingDown } from '../../../../../host/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
@@ -221,7 +222,15 @@ async function pickForCaller(
 }
 
 function resolveCreateSupport(params: z.infer<typeof CreateSupportParams>, ctx: RpcContext) {
-  const options = { resumesConversation: params.resumeFrom !== undefined }
+  const { agentCopy } = params
+  if (
+    agentCopy &&
+    findAgentCopy(ctx.runtime.parts.host.requireStore().getSettings(), agentCopy)?.agent !==
+      params.agent
+  ) {
+    throw new Error(`Unknown agent copy "${agentCopy}"`)
+  }
+  const options = { resumesConversation: params.resumeFrom !== undefined, agentCopy }
   const createSupportAt = (place: string | { repo: string }) =>
     ctx.runtime.parts.chatHost.getStructuredAgentSessionCreateSupport(place, params.agent, options)
   return createSupportAt(params.worktree).catch((error: unknown) => {
@@ -270,19 +279,22 @@ export async function handleStructuredAgentSessionCreateSupport(
       ctx.runtime.parts.chatHost.structuredResumeCheck.assertFolder(
         params.worktree,
         params.agent,
-        params.resumeFrom.providerSessionId
+        params.resumeFrom.providerSessionId,
+        params.agentCopy
       ),
       params.resumeFrom.closingPaneKeys?.length
         ? params.agent === 'antigravity'
           ? ctx.runtime.parts.chatHost.structuredResumeCheck.assertAntigravityTranscript(
               params.worktree,
               params.resumeFrom.providerSessionId,
-              ctx.signal
+              ctx.signal,
+              params.agentCopy
             )
           : ctx.runtime.parts.chatHost.structuredResumeCheck.assertSavedConversationFound(
               params.worktree,
               params.agent,
-              params.resumeFrom.providerSessionId
+              params.resumeFrom.providerSessionId,
+              params.agentCopy
             )
         : undefined
     ])
@@ -299,7 +311,8 @@ export async function handleStructuredAgentSessionCreateSupport(
   const seedOptions = support.supported
     ? ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(
         params.agent,
-        params.resumeFrom ? 'configured' : 'chat'
+        params.resumeFrom ? 'configured' : 'chat',
+        params.agentCopy
       )
     : undefined
   return seedOptions ? { ...support, seedOptions } : support

@@ -1,3 +1,5 @@
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { getLaunchConfigForEntry } from '@/store/slices/agent-status/launch-config/agent-status-launch-config'
 import type { AppState } from '@/store/types'
 import {
   readRuntimeStatuses,
@@ -23,6 +25,7 @@ export type CliChatResumeSource = {
   paneKey: string
   agent: CliConversationRowAgent
   providerSessionId: string
+  agentCopy?: string
   executionHostId: ExecutionHostId
   /** The host predates chat resume: show the action disabled and ask for an update. */
   hostUpdateRequired?: true
@@ -46,6 +49,7 @@ export function isCliChatResumeSourceCurrent(source: CliChatResumeSource): boole
     !!current &&
     current.executionHostId === source.executionHostId &&
     current.providerSessionId === source.providerSessionId &&
+    current.agentCopy === source.agentCopy &&
     CLI_CONVERSATION_ADOPTING_AGENTS[current.agent] ===
       CLI_CONVERSATION_ADOPTING_AGENTS[source.agent]
   )
@@ -121,7 +125,19 @@ export function resolveCliChatResumeSource(
   ) {
     return null
   }
+  const { agent, paneKey, providerSession } = conversation
+  const live = state.agentStatusByPaneKey.get(paneKey)
+  const saved = state.sleepingAgentSessionsByPaneKey[paneKey]
+  const launch =
+    live?.agentType === agent &&
+    agentProviderSessionsEqual(agent, live.providerSession, providerSession)
+      ? getLaunchConfigForEntry(state, live)
+      : saved?.agent === agent &&
+          agentProviderSessionsEqual(agent, saved.providerSession, providerSession)
+        ? saved.launchConfig
+        : undefined
   return {
+    ...(launch?.agentCopy ? { agentCopy: launch.agentCopy } : {}),
     tabId: conversation.tabId,
     workspaceId: conversation.worktreeId,
     paneKey: conversation.paneKey,

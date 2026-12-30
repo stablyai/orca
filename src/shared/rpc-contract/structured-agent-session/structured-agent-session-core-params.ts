@@ -90,6 +90,7 @@ export const CreateSupportParams = lazyZodSchema(() =>
     .object({
       worktree: WorktreeIdentifier,
       agent: StructuredAgent,
+      agentCopy: z.custom<string>(isAgentCopyId, { message: 'Invalid agent copy' }).optional(),
       resumeFrom: ResumeWriterAdmission.optional()
     })
     .strict()
