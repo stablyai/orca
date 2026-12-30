@@ -36,6 +36,7 @@ import {
   type MspSessionSnapshot
 } from './msp-protocol'
 import type { MuseMspSubagents } from './msp-subagents'
+import { museResumeCursorHandle } from './muse-resume-cursor-handle'
 
 const OPEN_TIMEOUT_MS = 30_000
 
@@ -427,7 +428,7 @@ export function buildMuseSessionOpenResult(input: {
       transport: input.transport,
       agent: 'muse',
       nativeId: input.sessionId,
-      resumeCursor: input.viewCursor
+      ...museResumeCursorHandle(input.viewCursor)
     },
     origin: input.newConversation ? 'created' : 'resumed',
     mintedAtFence: input.fence,
@@ -479,7 +480,7 @@ export function persistMuseResumeCursor(input: {
     transport: input.transport,
     agent: 'muse' as const,
     nativeId: input.mspSessionId,
-    resumeCursor: input.viewCursor
+    ...museResumeCursorHandle(input.viewCursor)
   }
   void input.persistResumePoint({ sessionId: input.sessionId, fence: input.fence, handle }).then(
     () => {
