@@ -161,8 +161,11 @@ export function buildNewWorkspaceProjectOptions(
 
   const repoMap = getIndexedRepoMap(eligibleRepos)
   const getProjectIconRepo = createProjectIconRepoLookup(eligibleRepos, repoMap, groupingIndex)
-  const iconRepoFor = (repo: Repo | undefined): Repo | undefined =>
-    repo && getProjectIconRepo(getProjectGroupingForRepo(repo.id, repoMap, groupingIndex).key)
+  const iconRepoFor = (projectId: string, repo: Repo | undefined): Repo | undefined => {
+    const section = repo && getProjectGroupingForRepo(repo.id, repoMap, groupingIndex)
+    // One repo id on two hosts can name two projects, but the sidebar files it under one.
+    return section?.projectId === projectId ? getProjectIconRepo(section.key) : undefined
+  }
 
   const options = projects
     .filter((project) => (readySetupCountsByProjectId.get(project.id) ?? 0) > 0)
@@ -173,7 +176,7 @@ export function buildNewWorkspaceProjectOptions(
       displayName: project.displayName,
       badgeColor: project.badgeColor,
       repo: representativeRepoByProjectId.get(project.id),
-      iconRepo: iconRepoFor(representativeRepoByProjectId.get(project.id)),
+      iconRepo: iconRepoFor(project.id, representativeRepoByProjectId.get(project.id)),
       detail: getProjectDetail(project, readySetupCountsByProjectId.get(project.id) ?? 0),
       detailSource: project.providerIdentity ? ('provider' as const) : ('generic' as const)
     }))
