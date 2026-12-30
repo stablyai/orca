@@ -22,7 +22,7 @@ import {
   removeWslMoveCutover,
   writeWslMoveCutover
 } from './cutover-recovery/wsl-move-cutover-journal'
-import { journalSleptWslMove } from './execution/wsl-move-driver-journal'
+import { journalSleptWslMove, sleptHistoryRefusal } from './execution/wsl-move-driver-journal'
 import { unlistedWslMoveWorkspacesCheck } from './execution/wsl-move-unlisted-workspaces'
 import { withWslMoveLeftOnSource } from './execution/wsl-move-driver-left-on-source'
 import type { WslMoveDriverDeps, WslMoveHost } from './execution/wsl-move-driver-ports'
@@ -211,6 +211,7 @@ async function runMove(
       {
         ...deps.quiesce,
         gateInputs: () => deps.gateInputs(scope),
+        listPanes: () => deps.listPanes(scope),
         writeCutover: (cutover) => writeWslMoveCutover(deps.userDataPath, cutover),
         removeCutover: (id) => removeWslMoveCutover(deps.userDataPath, id),
         now: deps.now
@@ -252,6 +253,11 @@ async function moveQuiesced(
     if (signal.aborted) {
       throw new WslMoveStop('wsl_move_cancelled')
     }
+  }
+  // Until the fence, a paused tab could be opened, print more and be paused again.
+  await slept.rereadChanged()
+  if (slept.problems.length > 0) {
+    throw new WslMoveStop('wsl_move_export_incomplete', sleptHistoryRefusal(slept.problems))
   }
   // Under the fence: the same export must still come out, or something in scope changed.
   const startedAt = new Date(quiesced.startedAt)

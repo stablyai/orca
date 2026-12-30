@@ -1672,13 +1672,13 @@
 2 src/main/wsl/host-lifecycle/wsl-host-removal.ts
 1 src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 1 src/main/wsl/host-lifecycle/wsl-hosts-policy-live-update.ts
+1 src/main/wsl/orcad/connection/wsl-orcad-connection.ts
+1 src/main/wsl/orcad/liveness/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-account-facts.ts # per connect of a pinned host: one default-user wsl.exe transport; its only sync step is the cached wsl.exe existsSync
-1 src/main/wsl/orcad/wsl-orcad-connection.ts
 3 src/main/wsl/orcad/wsl-orcad-deploy.ts
 1 src/main/wsl/orcad/wsl-orcad-failed-install-removal.ts
 2 src/main/wsl/orcad/wsl-orcad-host-transport.ts
 5 src/main/wsl/orcad/wsl-orcad-instance-adoption.ts
-1 src/main/wsl/orcad/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
 1 src/main/zcode/app-server/zcode-app-server-connection.ts # one-shot: spawns one zcode app-server process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)

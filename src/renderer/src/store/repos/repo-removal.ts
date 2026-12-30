@@ -29,7 +29,7 @@ import {
   holdConfirmedDiscards,
   noticeRemovedUnsavedFiles
 } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
-import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
+import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/purge/worktree-purge-closed-files'
 import {
   isRuntimeHostUnreachableError,
   recordPendingRuntimeRepoRemoval
