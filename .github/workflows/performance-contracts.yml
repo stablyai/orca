@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare changed-file grep on Windows with an LF-only alternates file
+run-name: Compare history searches with inherited submodule recursion
 on:
   workflow_dispatch:
 
@@ -16,6 +16,12 @@ jobs:
       max-parallel: 2
       matrix:
         include:
+          - os: ubuntu-24.04-arm
+            order: head-first
+          - os: ubuntu-24.04
+            order: parent-first
+          - os: macos-15
+            order: head-first
           - os: windows-2022
             order: parent-first
     timeout-minutes: 15
@@ -33,15 +39,15 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: b15eceb2973ada372baf59661e0456f626a52cc0
+          ref: 2f7b1e4382dcbb8de17ba890e9e7fa3633cb18f1
           fetch-depth: 2
 
       - name: Verify every revision against Git and measure a full source search
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = b15eceb2973ada372baf59661e0456f626a52cc0
-          test "$(git rev-parse HEAD~1)" = d74a223b45dea251e4e9a5d111774f082561881e
+          test "$(git rev-parse HEAD)" = 2f7b1e4382dcbb8de17ba890e9e7fa3633cb18f1
+          test "$(git rev-parse HEAD~1)" = b15eceb2973ada372baf59661e0456f626a52cc0
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/ci_fixture.py" <<'PROBE'
@@ -58,7 +64,7 @@ jobs:
            b=sp.check_output(['git','-c','pack.threads=2','-c','gc.auto=0',*args],cwd=where,input=data,timeout=65)
            return b if binary else b.decode().strip()
           def gitgrep(refs,pattern,paths):
-           return ['git','--literal-pathspecs','grep','-ElaHz','--no-color','--full-name','--no-textconv','-e',pattern,*refs,'--',*paths]
+           return ['git','--literal-pathspecs','grep','--no-recurse-submodules','-ElaHz','--no-color','--full-name','--no-textconv','-e',pattern,*refs,'--',*paths]
           def truth(result,refs):
            by_ref={r:set()for r in refs}
            for name in result.decode().split('\0'):
@@ -152,9 +158,49 @@ jobs:
               for j,item in enumerate(v):assert (f'src/dev fixture {j}.ts'in item['files'])==(j%2==0)
             modes.reverse()
            print('PASS every sorted file list matches Git across',len(refs),'revisions',rounds,'rounds',flush=True)
+          def submodule_test(sess):
+           def invoke(where,*args,**kw):return git(*args,where=where,**kw)
+           sub=sess/'module'
+           client=sess/'client'
+           for checkout in [sub,client]:
+            checkout.mkdir()
+            invoke(checkout,'init','-q','--initial-branch=main')
+           def commit(where):
+            invoke(where,'add','-A')
+            invoke(where,'commit','-qm','fixture')
+            return invoke(where,'rev-parse','HEAD')
+           (sub/'a').write_bytes(b'needle\n')
+           (sub/'b').write_bytes(b'needle\n')
+           first=commit(sub)
+           (sub/'b').write_bytes(b'other\n')
+           second=commit(sub)
+           invoke(client,'-c','protocol.file.allow=always','submodule','add','--quiet',sub.as_uri(),'module')
+           invoke(client/'module','checkout','--quiet',first)
+           (client/'keep').write_bytes(b'needle\n')
+           head1=commit(client)
+           invoke(client/'module','checkout','--quiet',second)
+           (client/'late').write_bytes(b'needle\n')
+           head2=commit(client)
+           invoke(client,'config','submodule.recurse','true')
+           refs=[head1,head2,head1]
+           expected=[['keep'],['keep','late'],['keep']]
+           for commit_id,paths in zip(refs,expected):
+            found=invoke(client,'grep','--no-recurse-submodules','-Elaz','-e','needle',commit_id,'--','.',binary=True)
+            assert sorted(truth(found,[commit_id])[0]['files'])==paths
+           actual=compare(client,refs,'needle',['.'],'incremental')
+           values=[item['files']for item in actual]
+           if mode=='prior':
+            assert 'module/b'in values[1] and 'module/b'not in invoke(client,'grep','--recurse-submodules','-lE','needle',head2,'--','.')
+            print('REPRO inherited recursion retains a stale child',flush=True)
+           else:
+            assert values==expected,values
+            print('PASS inherited recursion ignored across two submodule pointer changes',flush=True)
+
           print(platform.machine(),git('--version'),entry.name,flush=True)
           mode=sys.argv[1]if len(sys.argv)>1 else 'ci'
           with tempfile.TemporaryDirectory(dir=d) as tmp:
+           submodule_test(Path(tmp))
+           if mode in ("prior","module"):sys.exit(0)
            repo=Path(tmp)/'repo.git'
            git('init','-q','--bare',str(repo))
            if mode not in ['local','perf']:fixtures(repo)
