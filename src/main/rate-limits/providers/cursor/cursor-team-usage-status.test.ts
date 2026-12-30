@@ -159,6 +159,23 @@ it('keeps the summary when a supplied v2 reset is already past', async () => {
   expect(result.monthly?.usedPercent).toBe((STALE_USED / STALE_LIMIT) * 100)
 })
 
+it('keeps the summary when a supplied v2 reset is out of range', async () => {
+  install(teamSummary, 'current', {
+    availability: 'available',
+    monthlyUsage: {
+      usedCents: CURRENT_USED,
+      limitCents: CURRENT_LIMIT,
+      resetsAt: 9000000000000000
+    }
+  })
+
+  const result = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(result.monthly?.usedPercent).toBe((STALE_USED / STALE_LIMIT) * 100)
+})
+
 it('keeps the fresh v2 percentage when only the reset is present and still current', async () => {
   install(teamSummary, 'current', {
     availability: 'available',

@@ -21,7 +21,6 @@ import {
   requestKindSchema,
   workspaceSourceSchema
 } from './telemetry-property-schemas'
-import { animationOffloadStateSchema } from './telemetry-animation-offload-event-schemas'
 import {
   agentHookProfileSchema,
   agentHookSetupSchema,
@@ -98,6 +97,10 @@ export const usageMachineSwitchOutcomeSchema = lazyZodSchema(() =>
   z.object({ outcome: z.enum(USAGE_MACHINE_SWITCH_OUTCOMES) }).strict()
 )
 
+const unifiedSidebarModeSchema = lazyZodSchema(() =>
+  z.enum(['off', 'preview', 'workspaces', 'threads'])
+)
+
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
@@ -105,17 +108,17 @@ export const appOpenedSchema = lazyZodSchema(() =>
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
-      animation_offload: animationOffloadStateSchema.optional(),
+      opencode_saved_accounts: z.enum(['0', '1', '2+', 'unreadable']).optional(),
       automatic_account_switching: z.boolean().optional(),
       signing_provider: signingProviderSchema.optional(),
       linux_package_type: linuxPackageTypeSchema.optional(),
       linux_distro_id: linuxDistroIdSchema.optional(),
       linux_repo_configured: z.boolean().optional(),
+      unified_sidebar_mode: unifiedSidebarModeSchema.optional(),
       // App rail adoption at launch, whichever way a profile turned it on.
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
       app_rail_auto_hide: z.boolean().optional(),
-      slack_question_cards_enabled: z.boolean().optional(),
       bot_workspace_cleanup_enabled: z.boolean().optional(),
       hook_profile: agentHookProfileSchema.optional(),
       hooks: agentHookStateSchema.optional(),
@@ -148,6 +151,28 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
 
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  opencode_account_removed_continued: lazyZodSchema(() =>
+    z
+      .object({
+        result: z.enum([
+          'answered',
+          'no_account',
+          'sign_in_failed',
+          'start_failed',
+          'context_missing',
+          'turn_failed',
+          'cancelled',
+          'unconfirmed'
+        ]),
+        destination: z.enum(['saved', 'system']).optional()
+      })
+      .strict()
+  ),
+  unified_sidebar_changed: lazyZodSchema(() =>
+    z.object({ previous_mode: unifiedSidebarModeSchema, mode: unifiedSidebarModeSchema }).strict()
+  ),
+  new_agent_loader_changed: lazyZodSchema(() => z.object({ enabled: z.boolean() }).strict()),
+  unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const

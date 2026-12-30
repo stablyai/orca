@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   isTasksGitHubUpdateRefusal,
   TasksGitHubUpdateNotice
-} from './item-detail/mobile-tasks-error-text'
+} from './item-detail/tasks-github-update-notice'
+import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import {
   MobileTasksOfflineBanner,
@@ -45,34 +46,39 @@ import {
 } from './workspace-creation/mobile-tasks-create-drawers'
 import type { WorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
+import type { ProjectBoard } from './project-board/use-project-board'
 import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
+import { resolveGitHubPRMergeMethods } from '../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { useSendTaskToBot } from '../bots/send-to-bot/use-send-task-to-bot'
 import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
 export function MobileTasksLegacySurface({
   screen,
+  projectBoard,
   projectRow,
   workspaceCreation
 }: {
   screen: ConnectionPresentationModel
+  projectBoard: ProjectBoard
   projectRow: ProjectRowOwner
   workspaceCreation: WorkspaceCreation
 }) {
-  const projectRowSheet = { ...screen, ...projectRow }
+  // Kept while only this surface renders again, so the bars and list are not drawn anew.
+  const boardScreen = useMemo(() => ({ ...screen, ...projectBoard }), [screen, projectBoard])
+  const projectRowSheet = { ...boardScreen, ...projectRow }
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
-  const sendToBot = useSendTaskToBot(screen)
+  const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
     error,
     githubMode,
-    githubProjectTable,
     githubSourceErrors,
     githubSourceFallbacks,
     listsGitHub,
@@ -96,7 +102,8 @@ export function MobileTasksLegacySurface({
     toggleGitHubStatus,
     toggleGitLabStatus
   } = screen
-  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr } = projectRow
+  const { githubProjectTable } = projectBoard
+  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <MobileTasksItemDetailPush
@@ -105,7 +112,7 @@ export function MobileTasksLegacySurface({
         sendToBot={sendToBot}
       >
         <View style={styles.container}>
-          {renderMobileTasksChrome(screen)}
+          {renderMobileTasksChrome(boardScreen)}
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
@@ -114,6 +121,8 @@ export function MobileTasksLegacySurface({
               <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
             </View>
           ) : null}
+
+          <TaskItemFailures model={screen} />
 
           {!error && tasksView !== 'board' && listsGitHub
             ? githubSourceFallbacks.map((fallback) => (
@@ -196,21 +205,26 @@ export function MobileTasksLegacySurface({
 
           <MobileTasksOfflineBanner model={screen} />
 
-          {renderMobileTasksListSurface(screen, colorScheme, bottomBarHeight)}
+          {renderMobileTasksListSurface(
+            boardScreen,
+            setProjectRowItem,
+            colorScheme,
+            bottomBarHeight
+          )}
 
-          {renderMobileTasksSearchControl(screen, setBottomBarHeight)}
+          {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
         </View>
       </MobileTasksItemDetailPush>
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>
-        {renderMobileTasksGitHubProjectPicker(screen)}
+        {renderMobileTasksGitHubProjectPicker(boardScreen)}
 
-        {renderMobileTasksGitHubProjectViewPicker(screen)}
+        {renderMobileTasksGitHubProjectViewPicker(boardScreen)}
 
         {renderMobileTasksLinearStatusPicker(screen)}
 
-        <MobileTasksFilterSheet model={screen} />
+        <MobileTasksFilterSheet model={boardScreen} />
 
         {renderMobileTasksCreateDrawer(screen)}
 
@@ -226,7 +240,7 @@ export function MobileTasksLegacySurface({
           colorScheme={colorScheme}
         />
 
-        {renderMobileTasksProjectMissingRepoDrawer(screen, addProject)}
+        {renderMobileTasksProjectMissingRepoDrawer(screen, projectRow, addProject)}
 
         {renderMobileTasksProjectDetailDrawer(
           projectRowSheet,
@@ -274,7 +288,8 @@ export function MobileTasksLegacySurface({
             mergeMethodTaskItem
               ? (mergeMethodTaskItem.item.provider === 'gitlab'
                   ? (['merge', 'squash', 'rebase'] as const)
-                  : (['squash', 'merge', 'rebase'] as const)
+                  : resolveGitHubPRMergeMethods(mergeMethodTaskItem.item.source.mergeMethodSettings)
+                      .methods
                 ).map((method) => ({
                   label:
                     mergeMethodTaskItem.item.provider === 'gitlab' && method === 'merge'

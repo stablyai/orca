@@ -204,7 +204,7 @@ function partialPeriodBoundUsable(value: unknown, nowMs: number, bound: 'start' 
     return true
   }
   const ms = parseCursorTimestampMs(value)
-  if (ms === null) {
+  if (ms === null || !Number.isFinite(new Date(ms).getTime())) {
     return false
   }
   return bound === 'start' ? nowMs >= ms : nowMs < ms

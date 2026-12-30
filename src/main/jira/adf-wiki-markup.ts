@@ -1,3 +1,4 @@
+import { stripJiraTableCode } from '#shared/jira/jira-table-code'
 import { adfChildren, adfRecord, adfString, type AdfRecord } from './adf-nodes'
 
 const PHRASE_MARKS = new Map([
@@ -14,7 +15,8 @@ const CODE_LANGUAGES = new Set(
 const WIKI_SYNTAX = new RegExp(
   [
     '[{[\\]|]',
-    '(?<![\\p{L}\\p{N}])(?:[*_+^~!-]|\\?(?=\\?))(?=\\S)', // phrases, images
+    '(?<![\\p{L}\\p{N}])(?:[*_+!-]|\\?(?=\\?))(?=\\S)', // phrases, images
+    '[~^](?=\\S)', // Jira opens super/subscript beside letters and digits too, as in `10^6^`
     '[#*-](?<=^\\s*.)(?=[#*-]*\\s)', // lists
     '\\((?=(?:[-+/!?ixyn]|\\*[rgby]?|on|off)\\))', // icons
     '[:;](?=-?[()DPp](?![\\p{L}\\p{N}]))',
@@ -245,7 +247,7 @@ function collapseCodeBlocks(text: string): string {
 }
 
 function wikiProse(text: string): string {
-  return collapseCodeBlocks(text.replace(CODE_SPAN, ''))
+  return collapseCodeBlocks(stripJiraTableCode(text).replace(CODE_SPAN, ''))
 }
 
 function isWikiSource(prose: string): boolean {

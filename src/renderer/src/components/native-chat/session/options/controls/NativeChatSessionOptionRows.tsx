@@ -69,6 +69,9 @@ const isSpeedChip = (descriptor: SessionOptionDescriptor): boolean =>
   ((descriptor.kind.type === 'boolean' && descriptor.id === 'fastMode') ||
     speedButtonTiers(descriptor) !== null)
 
+const isFooterChip = (descriptor: SessionOptionDescriptor): boolean =>
+  descriptor.id === 'ultracode' || isSpeedChip(descriptor)
+
 function LevelSegment(props: {
   optionId: string
   isModel: boolean
@@ -95,7 +98,6 @@ function LevelSegment(props: {
   }
   return (
     <Tooltip>
-      {/* Wrap the tooltip trigger so its data-state cannot replace the segment’s on/off state. */}
       <TooltipTrigger asChild>
         <span className="inline-flex">
           {/* Link the full description directly; the tooltip links only its wrapper while open. */}
@@ -183,6 +185,19 @@ function OptionRow(props: {
   // Speed always renders as a chip in the effort row's slot.
   if (speedButton) {
     return speedButton
+  }
+  if (descriptor.kind.type === 'boolean' && descriptor.id === 'ultracode') {
+    return (
+      <Toggle
+        variant="chip"
+        size="xs"
+        pressed={!gone && descriptor.kind.currentValue}
+        disabled={off}
+        onPressedChange={onSet}
+      >
+        {say('ultracode')}
+      </Toggle>
+    )
   }
   if (descriptor.kind.type === 'boolean') {
     return (
@@ -347,9 +362,9 @@ export function NativeChatSessionOptionRows({
   const effortRows = rows.filter(isEffortLevels)
   // Menu rows other than effort and speed stack below the footer; inline shows every row in it.
   const footerRows =
-    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isSpeedChip)
+    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isFooterChip)
   const restRows =
-    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isSpeedChip(row))
+    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isFooterChip(row))
   const hasFooter = layout === 'inline' || effortRows.length > 0 || footerRows.length > 0
   const footer = (
     <div

@@ -35,6 +35,9 @@ export type ChatAppDescriptor = {
   readonly verbs?: readonly CoreChatVerb[]
   /** True when the app is strictly paired-owner-only via `orca bot post --to owner`. */
   readonly ownerOnly?: true
+  /** True while the cloud switches the app on per account: its command stays out of help and lists, and
+   *  only an assistant that is in the app is told of it. */
+  readonly byAccount?: true
 }
 
 export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
@@ -68,8 +71,13 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     command: null,
     ownerOnly: true
   },
-  // The bot answers where it was asked; it has no command of its own.
-  teams: { source: 'teams', label: CONNECTOR_SOURCE_NAMES.teams, command: null }
+  teams: {
+    source: 'teams',
+    label: CONNECTOR_SOURCE_NAMES.teams,
+    command: 'teams',
+    verbs: ['find', 'read', 'post', 'react'],
+    byAccount: true
+  }
 }
 
 const CHAT_APP_SET: ReadonlySet<string> = new Set(CHAT_APP_SOURCES)
@@ -85,9 +93,11 @@ export function isLocalChatAppSource(value: string): value is LocalChatAppSource
   return LOCAL_CHAT_APP_SET.has(value)
 }
 
-/** Chat apps that currently expose a top-level `orca <command>` CLI. */
+/** Chat apps whose top-level `orca <command>` CLI everybody has. */
 export function availableChatAppCommands(): ChatAppDescriptor[] {
-  return CHAT_APP_SOURCES.map((source) => CHAT_APPS[source]).filter((app) => app.command !== null)
+  return CHAT_APP_SOURCES.map((source) => CHAT_APPS[source]).filter(
+    (app) => app.command !== null && !app.byAccount
+  )
 }
 
 const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
@@ -95,6 +105,8 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
   [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
+  // Channels alone: Teams also has links to meetings and files.
+  [/^https?:\/\/teams\.(?:microsoft\.com|cloud\.microsoft)\/l\/channel\//i, 'teams'],
   [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
   [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
@@ -176,13 +188,14 @@ export function wrongSourceRefusal(
   const detectedLabel = CONNECTOR_SOURCE_NAMES[detected]
   const article = /^[aeiou]/i.test(detectedLabel) ? 'an' : 'a'
   const detectedApp = isChatAppSource(detected) ? CHAT_APPS[detected] : null
-  const nextStep = detectedApp?.command
-    ? detectedApp.verbs?.includes('read')
-      ? ` Use \`orca ${detectedApp.command} read <ref>\` to verify the destination.`
-      : ` Use \`orca ${detectedApp.command} find\` to verify the destination.`
-    : detectedApp?.ownerOnly
-      ? ' Use `orca bot post --to owner` for a paired owner DM.'
-      : ' Run `orca bot connectors` to see available commands.'
+  const nextStep =
+    detectedApp?.command && !detectedApp.byAccount
+      ? detectedApp.verbs?.includes('read')
+        ? ` Use \`orca ${detectedApp.command} read <ref>\` to verify the destination.`
+        : ` Use \`orca ${detectedApp.command} find\` to verify the destination.`
+      : detectedApp?.ownerOnly
+        ? ' Use `orca bot post --to owner` for a paired owner DM.'
+        : ' Run `orca bot connectors` to see available commands.'
   return {
     code: 'wrong_source',
     message: `That is ${article} ${detectedLabel} ref. ${expectedCommand} works only in ${expectedLabel}. Nothing sent.${nextStep}`
@@ -227,4 +240,9 @@ export function botConnectedChatApps(
     connected.push('imessage')
   }
   return connected
+}
+
+/** The connected chat apps whose channels or groups a bot's results can go to. */
+export function botResultApps(bot: BotChatAppLinks): ChatAppSource[] {
+  return botConnectedChatApps(bot).filter((app) => CHAT_APPS[app].verbs?.includes('post'))
 }

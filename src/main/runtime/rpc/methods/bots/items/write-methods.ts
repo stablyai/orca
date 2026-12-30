@@ -32,13 +32,17 @@ import {
 } from '../../../../../bots/items/bot-items-input'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { Automation } from '../../../../../../shared/automations/automation-definition'
+import type { RuntimeAutomationCommands } from '../../../../integrations/automations/runtime-automation-commands'
 import {
   itemWaitFacts,
   type ItemWaitFacts
 } from '../../../../../../shared/automations/item-wait-events'
 import { commentAsMaker, requireMakerCommentChat } from './maker-comment'
-import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
+import {
+  currentChat,
+  runtimeChatHost
+} from '../../../../../external-conversations/external-conversation-chat'
+import { pendingAsyncQuestionPrompt } from '../../../../../external-conversations/external-conversation-async-questions'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
@@ -69,7 +73,7 @@ const SET = defineMethod({
   params: BotItemsSet,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     let { comment, ask } = params
@@ -102,7 +106,7 @@ const SET = defineMethod({
       ask &&
       writer.source.kind === 'thread' &&
       writer.actor.chatId === item.chatId &&
-      context.runtime
+      context.runtime.parts.bots
         .getExternalConversationSeam()
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
@@ -115,23 +119,10 @@ const SET = defineMethod({
     const chatQuestion = awaited
       ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
       : {}
-    let suppressSlackOriginCard: true | undefined
-    if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
-      const slackOrigin = await store.itemSlackOrigin(item.uid)
-      if (
-        slackOrigin &&
-        writer.actor.chatId === item.chatId &&
-        (await shouldSuppressSlackOriginAsk(
-          context.runtime,
-          context.runtime.parts.orchestration.getOrchestrationDb(),
-          writer.sessionId,
-          writer.actor.chatId,
-          slackOrigin
-        ))
-      ) {
-        suppressSlackOriginCard = true
-      }
-    }
+    let slackQuestion =
+      status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))
+        ? await slackThreadQuestion(context, writer, item)
+        : null
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -148,13 +139,24 @@ const SET = defineMethod({
       images,
       ...asked,
       ...chatQuestion,
-      ...(suppressSlackOriginCard ? { suppressSlackOriginCard } : {})
+      suppressSlackOriginCard:
+        slackQuestion === 'elsewhere' || slackQuestion === 'already_there' ? true : undefined
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
-    const result = await writeResult(context, outcome, writer)
+    if (
+      slackQuestion === 'ask' &&
+      (await context.runtime.parts.bots.botItems.slackDrain?.cardComes(item.uid))
+    ) {
+      slackQuestion = 'card'
+    }
+    const written = await writeResult(context, outcome, writer)
+    const result =
+      slackQuestion && slackQuestion !== 'elsewhere' && written.eventId !== null
+        ? { ...written, slackQuestion: SLACK_QUESTION_WORDS[slackQuestion] }
+        : written
     if (closing && !outcome.unchanged) {
       void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
@@ -175,7 +177,7 @@ const COMMENT = defineMethod({
   params: BotItemsComment,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
     if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
@@ -210,7 +212,7 @@ async function closeBotItem(
   to: 'done' | 'canceled'
 ) {
   const writer = writerOf(params, context)
-  const store = context.runtime.botItems.store()
+  const store = context.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
   const { note, reason, force } = params
   const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
@@ -264,7 +266,7 @@ const LINK = defineMethod({
   params: BotItemsLink,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const db = context.runtime.parts.orchestration.getOrchestrationDb()
     const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
@@ -296,7 +298,7 @@ const LINK = defineMethod({
 
 /** Each linked automation's name and triggers, kept on the item for when it is gone. */
 function linkedAutomationFacts(
-  runtime: { showAutomation: (id: string) => Pick<Automation, 'id' | 'name' | 'on'> },
+  runtime: { parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'show'> } } },
   links: readonly BotItemLinkInput[]
 ): ItemWaitFacts[] {
   return links.flatMap((link) => {
@@ -304,7 +306,7 @@ function linkedAutomationFacts(
       return []
     }
     try {
-      return [itemWaitFacts(runtime.showAutomation(link.ref))]
+      return [itemWaitFacts(runtime.parts.commands.automations.show(link.ref))]
     } catch {
       // Already gone: the link keeps only its id, as before.
       return []
@@ -323,6 +325,33 @@ function startersOf(
       link.kind === 'dispatch' ? [[link.ref, dispatchStarterBotId(db, link.ref, bots)]] : []
     )
   )
+}
+
+/** What `item set` tells an assistant whose question belongs in the Slack thread it works in. */
+const SLACK_QUESTION_WORDS = {
+  card: "Orca posts this question in the Slack thread as a card, after your reply. Don't repeat it there.",
+  ask: 'Orca posts no card for this question: ask it in your reply there, in plain words, with its options. Slack shows file names without their folders, so tell such options apart in words.',
+  already_there:
+    'Your open question is already in the Slack thread, so Orca posts no card. If this one asks something else, ask it in your reply there, in plain words.'
+} as const
+
+/** Before a card is looked for: a question that isn't this Slack thread's (null), was asked in a turn from
+ *  elsewhere, already stands there, or is the assistant's to ask unless its card comes. */
+async function slackThreadQuestion(
+  { runtime }: RpcContext,
+  { actor, sessionId }: ReturnType<typeof writerOf>,
+  item: Awaited<ReturnType<typeof resolveItem>>
+): Promise<keyof typeof SLACK_QUESTION_WORDS | 'elsewhere' | null> {
+  const origin = await runtime.parts.bots.botItems.store().itemSlackOrigin(item.uid)
+  if (!origin || actor.chatId !== item.chatId) {
+    return null
+  }
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  if (await shouldSuppressSlackOriginAsk(runtime, db, sessionId, actor.chatId, origin)) {
+    return 'elsewhere'
+  }
+  const standing = pendingAsyncQuestionPrompt(currentChat(runtimeChatHost(runtime)), sessionId)
+  return standing ? 'already_there' : 'ask'
 }
 
 export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]
