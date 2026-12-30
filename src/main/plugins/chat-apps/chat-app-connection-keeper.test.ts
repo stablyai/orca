@@ -322,6 +322,8 @@ describe('ChatAppConnectionKeeper', () => {
     await vi.waitFor(() =>
       expect(keeper.list()).toMatchObject([{ state: 'blocked', text: 'again' }])
     )
+    // The newer halt must be on file before the first retry goes on.
+    await store.change((rows) => rows)
     held.resolve()
     await second
     await world.passed(1_000)
