@@ -1,3 +1,5 @@
+import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
+import { track } from '../../../telemetry/client'
 import * as hooks from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { takeReplacedPaneOwner, type PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import { adoptedOutcome, type PtySpawnOutcome } from './spawn-outcome'
@@ -53,6 +55,8 @@ function retirePreparation<State extends PtySpawnOperationState>(
   ctx.releaseWorktreeSpawn = undefined
 }
 
+const reportedAccountRefusals = new Set<string>()
+
 /** One host operation owns preparation, dispatch, settlement and cleanup for every start entry. */
 export async function runPtySpawn<State extends PtySpawnOperationState>(
   adapter: SpawnAdapter<State>
@@ -60,6 +64,17 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
   const endStart = trackPtyStart(adapter.state.args)
   try {
     return await runTrackedPtySpawn(adapter)
+  } catch (error) {
+    if (error instanceof DataAccountError) {
+      const { args, effectiveSessionAppId } = adapter.state
+      const key = resolveEarlyPaneKey(args) ?? args.preAllocatedHandle ?? effectiveSessionAppId
+      if (key && !reportedAccountRefusals.has(key)) {
+        reportedAccountRefusals.add(key)
+        const agent = args.launchAgent === 'opencode2' ? 'opencode2' : error.provider
+        track('terminal_account_refused', { agent, reason: error.reason })
+      }
+    }
+    throw error
   } finally {
     endStart()
   }

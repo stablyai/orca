@@ -107,6 +107,7 @@ export type RuntimePtySpawnState = {
   codexResumeUnavailable: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
+  dataAccountAttachOnly?: boolean
   validateCodexResumeDispatch?: () => void
   spawnOptions: PtySpawnOptions
   applyTeamRules?: (spawnOptions: PtySpawnOptions) => void

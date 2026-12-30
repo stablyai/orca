@@ -1,5 +1,6 @@
 // A slept workspace's pane: main resumes its agent, and this window only attaches to that terminal.
 
+import { isDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { useAppStore } from '@/store/index'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
@@ -102,7 +103,11 @@ export async function attachToMainResumedSleepPane(
       session.enterSpawnDeferredSleep(deferral, startup, options, visibleAtSpawn)
       return null
     }
-    if (automatic && readIpcErrorDetail(error) !== WORKTREE_TERMINALS_SLEEPING_ERROR) {
+    const detail = readIpcErrorDetail(error)
+    if (
+      isDataAccountRefusal(detail) ||
+      (automatic && detail !== WORKTREE_TERMINALS_SLEEPING_ERROR)
+    ) {
       throw error
     }
   }

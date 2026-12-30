@@ -1,3 +1,11 @@
+import {
+  managedDataProviderOf,
+  pinManagedDataAccount
+} from '../../../managed-data-accounts/launch-environment'
+import {
+  MANAGED_DATA_ACCOUNT_RESUME_ENV,
+  SYSTEM_DATA_ACCOUNT_RESUME_ID
+} from '#shared/agent-launch/environment/managed-data-account-resume'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -30,6 +38,7 @@ import {
 } from '../../../pty/host-env/codex-home'
 import {
   bindCodexResumeDispatchValidator,
+  reattachesLivePty,
   shouldSkipCodexResumePrep
 } from '../../../pty/host-env/codex-resume'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
@@ -54,6 +63,22 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   )
 }
 
+async function prepareDataAccount(args: PtySpawnHostEnvArgs, baseEnv: PtySpawnHostEnv['baseEnv']) {
+  const { isRemote, preAdopted, codexSelectionTarget, resumeProviderSession } = args
+  const provider = managedDataProviderOf(args.launchAgent)
+  if (!provider || isRemote || preAdopted || codexSelectionTarget.runtime === 'wsl') {
+    return { baseEnv }
+  }
+  baseEnv ??= {}
+  if (args.attachOnlyView || (await reattachesLivePty(args))) {
+    // If the process exits after this probe, never start one on another login.
+    baseEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV] = SYSTEM_DATA_ACCOUNT_RESUME_ID
+    return { baseEnv, dataAccountAttachOnly: true }
+  }
+  const dataAccountId = pinManagedDataAccount(baseEnv, provider, Boolean(resumeProviderSession))
+  return { baseEnv, dataAccountId }
+}
+
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
@@ -76,7 +101,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
-  const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  const stripped = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  const account = await prepareDataAccount(args, stripped)
+  const { baseEnv } = account
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
@@ -144,9 +171,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
   const ptySettings = hooks.settings
   const hostEnv: PtySpawnHostEnv = {
+    ...account,
     codexResumeLaunch,
     launchCommand,
-    baseEnv,
     env: baseEnv,
     selectedCodexHomePath,
     codexLaunchAccount,

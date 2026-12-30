@@ -1,3 +1,4 @@
+import { withManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { attachOnlyViewOf } from '../pane/attach-only-view'
 import { resolvePtySpawnHostEnv } from '../spawn/spawn-host-env'
@@ -14,6 +15,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
   })
   const hostEnv = await resolvePtySpawnHostEnv({
     savedRestore: args.resumeOrigin === 'saved' && !args.replacesPtyId,
+    isRemote: Boolean(args.connectionId),
     savedCodexAccountId: ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
@@ -47,6 +49,11 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
         ctx.effectiveLaunchConfig.agentCommand
     }
   }
+  ctx.effectiveLaunchConfig = withManagedDataAccount(
+    ctx.effectiveLaunchConfig,
+    hostEnv.dataAccountId
+  )
+  ctx.dataAccountAttachOnly = hostEnv.dataAccountAttachOnly
   ctx.launchCommand = hostEnv.launchCommand
   ctx.baseEnv = hostEnv.baseEnv
   ctx.env = hostEnv.env

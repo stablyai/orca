@@ -1,3 +1,4 @@
+import { isDataAccountRefusal } from '../../../../src/shared/agent-launch/environment/managed-data-account-resume'
 import type {
   MobileSessionTabSwitchingScope,
   SwitchSessionTabOptions
@@ -117,6 +118,12 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
         .then((response) => {
           const confirming = pending?.kind === 'tab' && pending.confirmingReturn
           if (!response.ok) {
+            if (
+              tabSwitchSeqRef.current === switchSeq &&
+              isDataAccountRefusal(response.error.message)
+            ) {
+              showToast(response.error.message)
+            }
             // A tap on the still-visible chat cannot settle the earlier Back request.
             notifyFailure(confirming ? options?.lateConfirmation : undefined)
           } else {
