@@ -164,7 +164,10 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           usageMachine: normalizeUsageMachine(ui.usageMachine),
           statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
           ...hydratePet(ui),
-          dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,
+          // A later UI snapshot must not close an offer explicitly reopened in this window.
+          dismissedUpdateVersion: s.updateCardOpenRequest
+            ? s.dismissedUpdateVersion
+            : (ui.dismissedUpdateVersion ?? null),
           ...hydrateUnexpectedSignoutDismissal(s, ui.dismissedUnexpectedSignoutVersion),
           // Reject channels unknown to this build; activeChannel falls back only on null, otherwise leaking invalid values to listBuilds/controls.
           releaseChannelOverride: isReleaseChannel(ui.releaseChannelOverride)

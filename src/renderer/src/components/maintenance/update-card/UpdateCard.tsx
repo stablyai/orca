@@ -33,6 +33,7 @@ export function UpdateCard(): React.JSX.Element | null {
   const changelog: ChangelogData | null = useAppStoreKey('updateChangelog')
   const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
   const dismissedVersion = useAppStoreKey('dismissedUpdateVersion')
+  const openRequest = useAppStoreKey('updateCardOpenRequest')
   const collapsed = useAppStoreKey('updateCardCollapsed')
   const readyCardVisible =
     status.state === 'downloaded' &&
@@ -56,7 +57,8 @@ export function UpdateCard(): React.JSX.Element | null {
   const [compatibilityRelaunching, setCompatibilityRelaunching] = useState(false)
   const [compatibilitySetupError, setCompatibilitySetupError] = useState<string | null>(null)
   const [autoDismissed, setAutoDismissed] = useState(false)
-  const [exiting, setExiting] = useState(false)
+  const [closingRequest, setClosingRequest] = useState<number | null>(null)
+  const exiting = closingRequest === openRequest
   const isLocalBuild = status.source === 'local'
   const versionRef = useRef<string | null>(null)
   if ('version' in status && status.version) {
@@ -74,9 +76,7 @@ export function UpdateCard(): React.JSX.Element | null {
     if (autoDismissed) {
       setAutoDismissed(false)
     }
-    if (exiting) {
-      setExiting(false)
-    }
+    setClosingRequest(null)
   }
 
   const shouldAutoDismissLatest =
@@ -104,6 +104,8 @@ export function UpdateCard(): React.JSX.Element | null {
       !status.installing &&
       !status.automaticDownload &&
       !status.requiredByTeam &&
+      !status.requiredByOrca &&
+      resolveAutomaticUpdateMode(useAppStore.getState().settings) === 'off' &&
       !isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)
     ) {
       requestInstall()
@@ -201,10 +203,15 @@ export function UpdateCard(): React.JSX.Element | null {
       ? { recovery: status.recovery, diagnostic: updaterMessageText(status) }
       : null
   const closeCard = (): void => {
-    setExiting(false)
-    const { updateStatus, dismissUpdate, setUpdateCardCollapsed } = useAppStore.getState()
+    setClosingRequest(null)
+    const { updateStatus, dismissUpdate, setUpdateCardCollapsed, updateCardOpenRequest } =
+      useAppStore.getState()
     // A newer offer may have replaced this one while it was leaving.
-    if (updateStatus.state !== status.state || !sameUpdateTarget(updateStatus, status)) {
+    if (
+      updateCardOpenRequest !== openRequest ||
+      updateStatus.state !== status.state ||
+      !sameUpdateTarget(updateStatus, status)
+    ) {
       return
     }
     if (
@@ -222,7 +229,7 @@ export function UpdateCard(): React.JSX.Element | null {
       closeCard()
       return
     }
-    setExiting(true)
+    setClosingRequest(openRequest)
     clearExitTimer()
     exitTimerRef.current = window.setTimeout(closeCard, 220)
   }

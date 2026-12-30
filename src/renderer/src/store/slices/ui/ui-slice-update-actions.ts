@@ -80,6 +80,7 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
           | 'updateRetryVersion'
           | 'updateChangelog'
           | 'updateCardCollapsed'
+          | 'updateCardClosedByUser'
           | 'updateUserInitiatedCycle'
           | 'updateSettingsRun'
         >
@@ -137,16 +138,14 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
         status.state === 'downloaded' &&
         previousStatus.state === 'downloaded' &&
         Boolean(status.installing) !== Boolean(previousStatus.installing)
-      const targetChanged =
-        'version' in status &&
-        status.version !== undefined &&
-        !sameUpdateTarget(status, previousStatus)
+      const targetChanged = !sameUpdateTarget(status, previousStatus)
       if (
         status.state !== previousStatus.state ||
         targetChanged ||
         errorBecameActionable ||
         installStateChanged
       ) {
+        update.updateCardClosedByUser = false
         // Quiet check failures start collapsed so the status bar can still disclose them.
         update.updateCardCollapsed =
           (status.automaticDownload === true &&
@@ -205,12 +204,20 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
         }
         return { dismissedUpdateVersion, updateUserInitiatedCycle: false }
       }),
+    updateCardClosedByUser: false,
+    updateCardOpenRequest: 0,
     updateCardCollapsed: false,
     setUpdateCardCollapsed: (collapsed) =>
       set({
+        updateCardClosedByUser: collapsed,
         updateCardCollapsed: collapsed,
         // Bringing a closed offer back lasts for this session; the saved dismissal stays.
-        ...(collapsed ? {} : { dismissedUpdateVersion: null })
+        ...(collapsed
+          ? {}
+          : {
+              dismissedUpdateVersion: null,
+              updateCardOpenRequest: get().updateCardOpenRequest + 1
+            })
       }),
     updateReassuranceSeen: false,
     markUpdateReassuranceSeen: () => {

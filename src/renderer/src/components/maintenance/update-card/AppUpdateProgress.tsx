@@ -48,7 +48,10 @@ export function AppUpdateProgressBar(): React.JSX.Element {
   return (
     <div className="flex flex-col gap-2 text-xs text-muted-foreground">
       <Progress value={percent} className="h-1.5" />
-      <AppUpdateProgressLabel />
+      <span aria-hidden>{percent}%</span>
+      <span className="sr-only">
+        <AppUpdateProgressLabel />
+      </span>
     </div>
   )
 }

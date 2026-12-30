@@ -96,10 +96,7 @@ export function UpdateReadyContent({
             </p>
           ))}
           {localCliBusy ? (
-            <p
-              id={cliBusyId}
-              className="rounded-md bg-status-warning-background px-2.5 py-1.5 text-xs text-status-warning-text"
-            >
+            <p id={cliBusyId} className="text-xs leading-[18px] text-muted-foreground">
               {t('updates.ready.cliBusy', 'Waiting for local agent CLI update to finish')}
             </p>
           ) : null}
