@@ -273,15 +273,22 @@ it('keeps quoted upload paths intact across Windows, Linux and a Mac with spaces
   const a = `@${linux}/${id}/one.png @"${linux}/${id}/two files.txt"`
   const b = `@"${mac}/${id}/one.png" @"${mac}/${id}/two files.txt"`
   const c = `@"${win}\\${id}\\one.png" @"${win}\\${id}\\two files.txt"`
-  expect(moveText(a, { root: linux, windows: false, names }, mac)).toBe(b)
-  expect(moveText(b, { root: mac, windows: false, names }, win)).toBe(c)
-  expect(
-    moveText(c.replaceAll('one.png', 'ONE.PNG'), { root: win, windows: true, names }, linux)
-  ).toBe(`@"${linux}/${id}/one.png" @"${linux}/${id}/two files.txt"`)
+  const onLinux = { root: linux, windows: false }
+  const onMac = { root: mac, windows: false }
+  const onWindows = { root: win, windows: true }
+  expect(moveText(a, { ...onLinux, names }, onMac)).toBe(b)
+  expect(moveText(b, { ...onMac, names }, onWindows)).toBe(c)
+  expect(moveText(c.replaceAll('one.png', 'ONE.PNG'), { ...onWindows, names }, onLinux)).toBe(
+    `@"${linux}/${id}/one.png" @"${linux}/${id}/two files.txt"`
+  )
+  const odd = { root: '/work\\home/agent-session-attachments', windows: false }
+  expect(moveText(`${linux}/${id}/one.png`, { ...onLinux, names }, odd)).toBe(
+    `${odd.root}/${id}/one.png`
+  )
   const one = `${linux}/${id}/one.png`
   const beside = `![a](${one}) \`${one}\` see ${one}, or ${one}.`
   const there = `![a](<${mac}/${id}/one.png>) \`${mac}/${id}/one.png\` see "${mac}/${id}/one.png", or "${mac}/${id}/one.png".`
-  expect(moveText(beside, { root: linux, windows: false, names }, mac)).toBe(there)
+  expect(moveText(beside, { ...onLinux, names }, onMac)).toBe(there)
 })
 
 it('puts a changed upload beside the one here and refuses one that escapes its folder', async () => {
@@ -303,7 +310,9 @@ it('puts a changed upload beside the one here and refuses one that escapes its f
   const arrived = files[0].path
   expect(await readFile(path, 'utf8')).toBe('theirs')
   expect(await readFile(arrived, 'utf8')).toBe('pixels')
-  expect(moveText(path, paths, store.rootDir)).toBe(arrived)
+  expect(
+    moveText(path, paths, { root: store.rootDir, windows: process.platform === 'win32' })
+  ).toBe(arrived)
   await rm(dirname(arrived), { recursive: true })
   const bytes = await readFile(move)
   bytes.write('../escape', bytes.lastIndexOf('image.png'))

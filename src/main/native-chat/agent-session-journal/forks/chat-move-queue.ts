@@ -11,7 +11,10 @@ import { insertJournalDomainQueueRow } from '../journal-domain-queue-rows'
 import { readJournalDomainQueuePauseContext } from '../queued-messages/journal-domain-queue-pauses'
 import { readJournalDomainLiveQueueRows } from '../queued-messages/journal-domain-queue-reads'
 import { writeJournalDomainQueueReopenMark } from '../queued-messages/journal-domain-queue-reopen-mark'
-import { queuedByPersonInOrca } from '../queued-messages/queued-message-table'
+import {
+  queuedByPersonInOrca,
+  type QueuedMessageRow
+} from '../queued-messages/queued-message-table'
 import {
   createQueuePauseContext,
   failedQueueTurnSequence,
@@ -21,24 +24,35 @@ import { claimAgentSessionAttachmentsInTransaction } from '../../agent-session-a
 
 type Target = { sessionId: string; epoch: string }
 
+const MoveCard = lazyZodSchema(() =>
+  z.strictObject({
+    messageId: z.string().min(1),
+    body: z.custom<AgentJournalMessageItem>(isAdmissibleAgentJournalMessageBody),
+    options: AgentSessionExecutionOptionsSchema.optional(),
+    optionsAgent: z.string().optional(),
+    targetSelection: z
+      .custom<StructuredAgentSessionTargetSelection>(isStructuredAgentSessionTargetSelection)
+      .optional(),
+    sentAt: z.number().optional(),
+    followsChatModel: z.literal(true).optional(),
+    deliveryMode: z.enum(['queue', 'steer']).optional(),
+    // Rows keep their ids, so this still names the one turn its sender checked.
+    steerIntoTurnItemId: z.string().optional(),
+    steerWithRunningTurnOptions: z.literal(true).optional(),
+    recovers: z.string().optional(),
+    holdReason: z.string().nullable()
+  })
+)
+type MoveCard = z.infer<typeof MoveCard>
+/** Every key required, so a field added to a card doesn't compile until it travels or is settled on arrival. */
+type Settled<Key extends keyof QueuedMessageRow> = { [K in Key]: QueuedMessageRow[K] }
+
 export const MoveQueue = lazyZodSchema(() =>
   z.strictObject({
     /** The person resumed after the newest failure, whose row travels. */
     resumed: z.boolean(),
     cards: z.array(
-      z.strictObject({
-        messageId: z.string().min(1),
-        body: z.custom<AgentJournalMessageItem>(isAdmissibleAgentJournalMessageBody),
-        options: AgentSessionExecutionOptionsSchema.optional(),
-        optionsAgent: z.string().optional(),
-        targetSelection: z
-          .custom<StructuredAgentSessionTargetSelection>(isStructuredAgentSessionTargetSelection)
-          .optional(),
-        sentAt: z.number().optional(),
-        followsChatModel: z.literal(true).optional(),
-        holdReason: z.string().nullable(),
-        mark: z.enum(['restart', 'close']).optional()
-      })
+      z.strictObject({ card: MoveCard, mark: z.enum(['restart', 'close']).optional() })
     )
   })
 )
@@ -63,25 +77,27 @@ export function captureMoveQueue(db: Database.Database, target: Target): MovedQu
     if (!queuedByPersonInOrca(card)) {
       throw new Error('chat_move_busy')
     }
-    const { messageId, body, options, optionsAgent, targetSelection, sentAt, followsChatModel } =
-      card
     const waiting = { ...card, state: 'waiting', holdReason: null }
     const mark = queuePauseHoldingInContext(personal, waiting)
       ? ('close' as const)
       : queuePauseHoldingInContext(all, waiting)
         ? ('restart' as const)
         : undefined
-    return {
-      messageId,
-      body,
-      options,
-      optionsAgent,
-      targetSelection,
-      sentAt,
-      followsChatModel,
-      holdReason: card.state === 'returned' ? QUEUED_MESSAGE_PAUSED_SEND_FAILED : card.holdReason,
-      mark
+    const moved: Settled<keyof MoveCard> = {
+      messageId: card.messageId,
+      body: card.body,
+      options: card.options,
+      optionsAgent: card.optionsAgent,
+      targetSelection: card.targetSelection,
+      sentAt: card.sentAt,
+      followsChatModel: card.followsChatModel,
+      deliveryMode: card.deliveryMode,
+      steerIntoTurnItemId: card.steerIntoTurnItemId,
+      steerWithRunningTurnOptions: card.steerWithRunningTurnOptions,
+      recovers: card.recovers,
+      holdReason: card.state === 'returned' ? QUEUED_MESSAGE_PAUSED_SEND_FAILED : card.holdReason
     }
+    return { card: moved, mark }
   })
   return { resumed, cards }
 }
@@ -107,21 +123,27 @@ export function installMoveQueue(
     `UPDATE journal_chat_state SET last_sequence=?,queue_revision=?,queue_resumed_sequence=?
       WHERE session_id=? AND epoch=?`
   ).run(restart, restart, resumed ? resume : 0, target.sessionId, target.epoch)
-  for (const [i, { mark, ...card }] of cards.entries()) {
-    insertJournalDomainQueueRow(db, target, {
-      ...card,
+  for (const [i, { card, mark }] of cards.entries()) {
+    const settled: Settled<Exclude<keyof QueuedMessageRow, keyof MoveCard>> = {
+      // Its place in the list, which travels in order.
       position: i + 1,
+      // A returned card arrives as a failed-send hold: its reason and rejection tell of a send to the old agent process.
       state: 'waiting',
-      fingerprint: '',
-      unattended: false,
-      consumedAs: null,
       returnedReason: null,
       returnedRejection: null,
+      // Links a send of the old chat, which is over.
+      consumedAs: null,
+      // Read from the body, never stored.
+      fingerprint: '',
+      // Only a person's own cards move.
+      unattended: false,
+      // A place in the old chat's history. The mark says which holds it falls under.
       queuedAt: {
         epoch: target.epoch,
         sequence: mark === 'close' ? resume : mark === 'restart' ? close : restart
       }
-    })
+    }
+    insertJournalDomainQueueRow(db, target, { ...card, ...settled })
     claimAgentSessionAttachmentsInTransaction(db, {
       stateDirectory,
       sessionId: target.sessionId,
