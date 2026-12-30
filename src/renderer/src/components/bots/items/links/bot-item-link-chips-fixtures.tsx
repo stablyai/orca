@@ -1,9 +1,9 @@
 // Shared seeded data and probes for the BotItemLinkChips fixtures: invented repos, people and PRs only.
 import { fixtureCos } from '../../../../component-fixtures/fixture-bot-panel'
-import type { BotItemLinkView } from '../../../../../../shared/bots/items/bot-items'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { githubRepoIdentityKey } from '../../../../../../shared/github/repositories/repository-identity-key'
+import type { BotItemLinkView } from '#shared/bots/items/bot-items'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { rememberRepoSlug, repoSlugCacheKey } from '@/lib/workspace/catalog/repo-slug-cache'
 import { useRef, useState, type ReactNode } from 'react'

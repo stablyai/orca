@@ -1,12 +1,9 @@
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type {
-  AgentStatusState,
-  AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
-import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
-import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
-import type { AgentKind } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { AgentStatusState, AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import type { AgentKind } from '#shared/telemetry/schemas/telemetry-property-schemas'
 
 export function agentKindForAgentType(agentType: AgentType | null | undefined): AgentKind {
   const tuiAgent = agentTypeToIconAgent(agentType)

@@ -1,14 +1,14 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   personWorkspacePartition,
   type WorkspaceSessionPartitionId
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { workspaceSessionPartitionIdsForHost } from '../../../shared/workspace-session/workspace-session-partition-owner'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { workspaceSessionPartitionIdsForHost } from '#shared/workspace-session/workspace-session-partition-owner'
 import { isWslMoveWorkspaceSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { WorkspaceSessionOwnerRemovalOptions } from './session-owner-fields'
 export type { WorkspaceSessionOwnerRemovalOptions }
-import { noteSlicedSessionPatch } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { noteSlicedSessionPatch } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { withMissingWorkspaceTexts } from './missing-workspace-unsaved-texts'
 import { removeWorkspaceSessionOwnersStructurally } from './session-owner-removal-structural'
 

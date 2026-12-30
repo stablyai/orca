@@ -1,21 +1,21 @@
 import { useAppStore } from '@/store'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { projectSelectedSourceControlActionLaunch } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { projectSelectedSourceControlActionLaunch } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import {
   sourceControlActionRecipeEntry,
   type SelectedSourceControlActionRecipe
-} from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+} from '#shared/source-control/ai/recipes/source-control-action-selection'
 import {
   normalizeSourceControlActionRecipe,
   type SourceControlActionRecipe,
   type SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import {
   saveSourceControlActionRecipe,
   type SourceControlAiWriteTarget
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+} from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {

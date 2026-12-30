@@ -124,7 +124,7 @@ export function recoverTruncatedOscLinkUri(uri: string, visibleText: string): st
   return `${prefix}${encodeRecoveredSuffix(prefix, suffix)}`
 }
 
-export type TerminalBufferRange = {
+type TerminalBufferRange = {
   start: { x: number; y: number }
   end: { x: number; y: number }
 }
