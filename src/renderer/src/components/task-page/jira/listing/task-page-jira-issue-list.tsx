@@ -18,7 +18,7 @@ import { JiraIssueCell, JiraPriorityText, unassignedLabel } from './task-page-ji
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-export type TaskPageJiraIssueSection = {
+type TaskPageJiraIssueSection = {
   key: string
   label: string
   issues: JiraIssue[]

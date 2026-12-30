@@ -2,10 +2,8 @@ import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
 import type { MergeAndLinearStatusActionsModel } from '../../item-detail/use-mobile-tasks-merge-and-linear-status-actions'
 import { useCallback } from 'react'
-import type { DetailComment, LinearIssueChild } from '../../mobile-tasks-provider-detail-types'
+import type { DetailComment } from '../../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
-import { createLinearTask } from '../../item-detail/mobile-tasks-item-mapping'
-import { linearIssueRead } from '../../item-detail/mobile-task-item-detail-operations'
 import { linearIssueCommentWrite } from '../../item-detail/mobile-task-item-comment-operations'
 import {
   isCommentSendUnconfirmed,
@@ -20,12 +18,10 @@ export function useMobileTasksLinearItemActions<
     | 'client'
     | 'commentSendNotice'
     | 'detailPayload'
-    | 'claimItemResult'
     | 'itemCommentDraft'
     | 'requestDetailRefresh'
     | 'tryBeginMutation'
-    | 'setActionItem'
-    | 'setDetailPayload'
+    | 'setItemDetail'
     | 'setError'
     | 'clearErrors'
     | 'setItemCommentDraft'
@@ -34,11 +30,9 @@ export function useMobileTasksLinearItemActions<
   const {
     claimPublication,
     client,
-    claimItemResult,
     itemCommentDraft,
     tryBeginMutation,
-    setActionItem,
-    setDetailPayload,
+    setItemDetail,
     setError,
     clearErrors,
     setItemCommentDraft
@@ -95,10 +89,10 @@ export function useMobileTasksLinearItemActions<
           createdAt: new Date().toISOString(),
           user: { displayName: 'You' }
         }
-        setDetailPayload((current) =>
-          current?.provider === 'linear'
-            ? { ...current, comments: [...current.comments, comment] }
-            : current
+        setItemDetail(
+          item,
+          (kept) =>
+            kept && { ...kept, comments: [...kept.comments, { ...comment, savedAt: Date.now() }] }
         )
       } catch (err) {
         if (isCommentSendUnconfirmed(err)) {
@@ -123,63 +117,10 @@ export function useMobileTasksLinearItemActions<
     [claimPublication, client, itemCommentDraft, setItemCommentDraft, tryBeginMutation]
   )
 
-  const openLinearSubIssue = useCallback(
-    async (
-      child: LinearIssueChild,
-      parent: Extract<TaskItem, { provider: 'linear' }>
-    ): Promise<void> => {
-      if (!client) {
-        return
-      }
-      const finish = tryBeginMutation()
-      if (!finish) {
-        return
-      }
-      clearErrors(parent)
-      const isCurrent = claimPublication(parent)
-      const result = claimItemResult(parent)
-      try {
-        const reply = await linearIssueRead.request(
-          client,
-          { id: child.id, workspaceId: parent.source.workspaceId },
-          { timeoutMs: 30_000 }
-        )
-        const issue = linearIssueRead.interpret(reply)
-        if (!issue) {
-          throw new Error(
-            translate('tasks.itemActions.linearSubIssueNotFound', 'Sub-issue not found')
-          )
-        }
-        const opened = createLinearTask(issue) as Extract<TaskItem, { provider: 'linear' }>
-        // Back out of the parent while this read ran must not open a page, even once it is reopened.
-        if (isCurrent()) {
-          setActionItem(opened)
-        }
-      } catch (err) {
-        if (!result.isSameHost()) {
-          return
-        }
-        setError(
-          err instanceof Error
-            ? err.message
-            : translate(
-                'tasks.itemActions.loadLinearSubIssueFailed',
-                'Failed to load Linear sub-issue'
-              ),
-          parent
-        )
-      } finally {
-        finish()
-      }
-    },
-    [claimItemResult, claimPublication, client, tryBeginMutation]
-  )
-
   return {
     ...model,
     commentSendNotice: commentSendNotice ?? model.commentSendNotice,
-    addLinearComment,
-    openLinearSubIssue
+    addLinearComment
   }
 }
 
