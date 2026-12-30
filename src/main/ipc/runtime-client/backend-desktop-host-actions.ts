@@ -249,6 +249,11 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
+  if (parsed.op === 'confirmElevatedRestart') {
+    const { confirmElevatedRestart } =
+      await import('../../startup/quit/windows-administrator-restart')
+    return confirmElevatedRestart(signal)
+  }
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
