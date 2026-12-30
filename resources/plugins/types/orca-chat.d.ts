@@ -17,13 +17,16 @@ declare module 'orca/chat' {
   // What every plugin needs. Orca and a plugin ignore fields they do not know in what they pass
   // each other. Only in orca-plugin.json does Orca refuse them.
 
+  // What `connect` throws is shown to the person, so throw words for people, not "fetch failed". For a
+  // login that is wrong, first `status({ state: 'signed-out' })`, then throw.
+
   export interface ChatApp {
     connect(input: {
       account: string // a random key for this login; start your storage keys with it
       login: Login // what the person typed, by the key of the field
       seen?: Seen // left out until Orca took a first message: it cannot tell what was missed
-      chat: Chat
-      signal: AbortSignal
+      chat: Chat // may be used at once, also before `connect` has returned
+      signal: AbortSignal // only while connecting; then `close` ends everything
     }): Promise<Connection>
   }
   export type Login = Record<string, string>
@@ -36,7 +39,9 @@ declare module 'orca/chat' {
 
   export interface Connection {
     me: Person // who the bot is, with the same id as when it writes
-    server?: string // its address, if the app runs on many servers
+    // Its address, if the app runs on many servers. Without it two bots with the same id on two of them
+    // are one to Orca.
+    server?: string
     limits: Limits // what Orca must know before it sends
     send(post: Outgoing, signal: AbortSignal): Promise<ChatResult<Sent>>
     close(): Promise<void>
@@ -45,15 +50,22 @@ declare module 'orca/chat' {
     text: TextLimits
   }
   export interface TextLimits {
+    // Of the Markdown that Orca gives you, not of what you make of it. Orca halves a post that is
+    // answered with `too-long`.
     max: number
-    countIn?: 'characters' | 'bytes'
+    countIn?: 'characters' | 'bytes' // characters, unless you say bytes
   }
 
   export interface Chat {
     // the calls to Orca
     // In the order of the calls. A promise, for example while a name is looked up, holds back the
-    // ones after it; if it fails, Orca connects again.
+    // ones after it; if it fails, Orca connects again. It resolves once Orca has the message for good,
+    // so confirm it to the app only then. If it rejects, pass the message on again.
     received(message: Incoming | Promise<Incoming>): Promise<void>
+    // Orca connects again by itself after `disconnected`: it closes this connection and calls
+    // `connect`, so write no loop for it, and report no hiccup of a few seconds. `signed-out` waits for
+    // a new login, `blocked` for the owner, such as when another program uses the bot. A connection is
+    // `ok` once `connect` has returned; say it only to take back what you said.
     status(report: {
       state: 'ok' | 'disconnected' | 'signed-out' | 'blocked'
       text?: string // only the owner sees it
@@ -61,17 +73,23 @@ declare module 'orca/chat' {
   }
 
   export interface Incoming {
-    id: string // the lasting id the app gives the message
+    id: string // the lasting id the app gives the message, its own in the whole chat
     chat: Place
     thread?: string
     sender: Person
-    sentAt?: number // milliseconds since 1970; left out if the app does not say
+    // Milliseconds since 1970, undefined if the app does not say. Orca needs it here and in `Sent` to
+    // know what was written after a question: without both only a reply (`replyTo`) answers one.
+    sentAt: number | undefined
     text: string // only the sender's own words, without the mention of the bot
     // What the sender passed on, never in `text`: there it could answer a question or allow
     // something. Orca takes no message without it: [] if there is nothing.
     forwarded: Quote[]
-    addressed: 'me' | 'others' | 'nobody' // by the sender's own words
-    replyTo?: Quote // the message it answers, only if the person picked it
+    // By the sender's own words; in a direct chat 'me'. In a group Orca answers only 'me', and what goes
+    // on in a thread or as a reply to the bot.
+    addressed: 'me' | 'others' | 'nobody'
+    // The message it answers, only if the person picked it. Its id must be stated: only a reply that
+    // names the post of Orca can allow, deny or stop where the app has no buttons.
+    replyTo?: Quote & { id: string | undefined }
     threadStart?: Quote & { id: string } // the first message of its thread; the bot reads it once
   }
   export interface Outgoing {
@@ -79,17 +97,25 @@ declare module 'orca/chat' {
     chat: string
     thread?: string
     replyTo?: string // the question, only in groups; open a thread there if the app has them
-    text: string // Markdown, names in it ring nobody; empty only if the post has files
+    // Markdown: bold, italic, struck, code, code blocks, links, quotes and lists. Headings and tables
+    // come as such text, unless `rich` names them. Orca has put a sign that nobody sees behind each "@",
+    // so that names ring nobody. Empty only if the post has files.
+    text: string
   }
+  // A direct chat is one that nobody else can read. Once somebody joins, tell Orca at once with
+  // `chatChanged`, or say `group` with the next message. Orca stops in that chat for good, and tells the
+  // owner in Orca that it takes a new group to go on. What Orca has handed to `send` or `edit` by then
+  // it cannot take back, so look once more who is there right before you post, and answer `never` if it
+  // changed. If the app does not say who joins, call every chat that can grow a group from the start.
   export interface Place {
     id: string
     kind: 'direct' | 'group'
-    name?: string
+    name?: string // of a group: without it people and the bot can only name it by its id
   }
   export interface Person {
     id: string
     name?: string
-    bot?: true
+    bot?: true // if the app says so; two bots that count as people can go on answering each other
   }
   export interface Quote {
     // words of somebody else
@@ -115,9 +141,11 @@ declare module 'orca/chat' {
     key: string
     title: string
     description?: string
-    secret?: boolean
+    secret?: boolean // set it for each token and password: Orca shows every other field again later
   }
 
+  // later: it was not sent for sure, or the app knows `Outgoing.id` and never posts it twice.
+  // unknown: it may have been sent, such as when the answer did not come. Orca does not send it again.
   // gone: the thread, or the message it answers, was deleted. Orca then sends an answer without them.
   export type Result<Got = unknown> =
     | ({ kind: 'done' } & Got)
@@ -129,9 +157,13 @@ declare module 'orca/chat' {
   export type ChatResult<Got = unknown> = Result<Got> | { kind: 'moved'; to: string }
 
   export interface Sent {
-    id?: string // without it the post cannot be edited
-    thread?: string // the thread it is in now; not one that only a reply would open
-    sentAt?: number // milliseconds since 1970, by the clock that Incoming.sentAt has
+    // Undefined if the app does not say. Without it the post cannot be edited or taken away, and a reply
+    // to it answers nothing.
+    id: string | undefined
+    // The thread it is in now. If the app opens a thread for replies only, such as under a post in a
+    // channel, leave it out until the post is in one.
+    thread?: string
+    sentAt: number | undefined // by the clock that Incoming.sentAt has; see there
   }
 
   // Optional parts. Each adds to the types above; leave out what the app cannot do.
@@ -181,7 +213,7 @@ declare module 'orca/chat' {
     ): Promise<ChatResult> // never, too-long: it has more than maxBytes
   }
 
-  // Files out. Each comes in a post of its own, with an empty text.
+  // Files out. One file for each post, with an empty text.
 
   export interface Limits {
     files?: { maxBytes: number }
@@ -224,8 +256,9 @@ declare module 'orca/chat' {
   }
 
   // Buttons: for a choice, to allow or deny something, and to stop the work. With more of them than
-  // `max` a choice is answered by typing, and an approval in Orca.
-  // This part may change: no app that wants its answer within seconds has used it yet.
+  // `max` people reply with the number or the words, also to allow, deny or stop. A plugin may play
+  // buttons, for example with reactions: then `Press.id` is the id of the reaction. The same press may
+  // come again, also after a restart.
 
   export interface Limits {
     buttons?: ButtonLimits
@@ -257,8 +290,8 @@ declare module 'orca/chat' {
     sender: Person
   }
   export interface PressAnswer {
-    note?: string // only for this person
-    post?: { text?: string; buttons: Button[] } // its new look; without a text it keeps its own
+    note?: string // only for this person; leave it out where others would read it
+    post?: Change // the whole post from now on
   }
 
   // A group gets a new id, for example when it grows. For Orca it stays the same group: who may ask,
@@ -273,6 +306,7 @@ declare module 'orca/chat' {
     chatChanged?(change: ChatChange): Promise<void>
   }
   export type ChatChange =
+    | { what: 'grown'; chat: Place & { kind: 'group' } } // somebody joined this chat of two
     | { what: 'moved'; from: string; chat: Place & { kind: 'group' } } // from: the old id
     | { what: 'joined'; chat: Place; by?: Person } // by: who brought the bot in
     | { what: 'left'; chat: Place }
