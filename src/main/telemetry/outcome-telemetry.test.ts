@@ -27,7 +27,8 @@ import {
   readOrchestrationDailyOutcomes
 } from '../runtime/orchestration/db/telemetry/orchestration-outcomes-daily-read'
 import { setDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
-import { telemetryEventSampleRate } from './event-sampling'
+import { telemetryEventSampleRate, telemetryInstallSampleRate } from './event-sampling'
+import { isPullRequestSidebarSampledInstallId } from '#shared/telemetry/schemas/telemetry-pull-request-sidebar-event-schemas'
 import {
   createAutomationRunsDailyOutcomeReporter,
   createOrchestrationDailyOutcomeReporter
@@ -160,6 +161,21 @@ describe('outcome telemetry invariants', () => {
         telemetryEventSampleRate('native_chat_reset_continue', p, 0, () => undefined)
       )
     ).toEqual([1, 1, 0.1])
+
+    let sampledId = ''
+    let unsampledId = ''
+    for (let i = 0; i < 5_000 && (!sampledId || !unsampledId); i += 1) {
+      const candidate = `22222222-2222-4222-8222-${String(i).padStart(12, '0')}`
+      if (isPullRequestSidebarSampledInstallId(candidate)) {
+        sampledId ||= candidate
+      } else {
+        unsampledId ||= candidate
+      }
+    }
+    expect(telemetryInstallSampleRate('pull_request_page_opened', {}, sampledId)).toBe(0.1)
+    expect(telemetryInstallSampleRate('pull_request_page_action', {}, sampledId)).toBe(0.1)
+    expect(telemetryInstallSampleRate('pull_request_page_opened', {}, unsampledId)).toBe(0)
+    expect(telemetryInstallSampleRate('pull_request_page_action', {}, unsampledId)).toBe(0)
   })
 
   it('classifies operator_close, worktree_create, malformed start_options, and excludes 23:45 mail regardless of prune time', async () => {

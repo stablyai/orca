@@ -24,13 +24,24 @@ export function promptCardEnd(why: PromptCardRetirement): string {
     : answerLine('Answered here')
 }
 
+/** How the button of an approval looks, by what pressing it does. */
+export function approvalLook({ id, label }: { id: string; label: string }) {
+  const key = `${id} ${label}`
+  return /deny|reject|decline|cancel/i.test(key)
+    ? ('bad' as const)
+    : /approve|allow|yes|accept/i.test(key)
+      ? ('good' as const)
+      : undefined
+}
+
 /** What a card says once `person` pressed `label`. */
 export const promptCardPressed = (label: string, person: string, isApproval: boolean): string =>
   `✓ ${isApproval ? label : `Selected: ${label}`} by ${person}`
 
 export type PromptCardOps<C> = {
-  /** Null when shown as a note that never closes; rejects when nothing was shown. */
-  post: (prompt: ConnectorPrompt) => Promise<C | null>
+  /** Null when shown as a note that never closes; rejects when nothing was shown. `isOpen`: whether it
+   *  still waits for an answer, for a post that takes long. */
+  post: (prompt: ConnectorPrompt, isOpen: () => boolean) => Promise<C | null>
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   /** Called once `post` returned a live button card (not retired mid-post). */
   onShown?: (promptId: string) => void
@@ -155,7 +166,7 @@ export class ConnectorPromptCards<C> {
     await this.retire(externalId, (entry) => entry.promptId !== promptId, { kind: 'closed' }, ops)
     let card: C | null
     try {
-      card = slot.retired ? null : await ops.post(event.prompt)
+      card = slot.retired ? null : await ops.post(event.prompt, () => !slot.retired)
     } catch (error) {
       // Nothing was shown, so a repeat of the event posts again.
       if (this.slots.get(key) === slot) {
@@ -183,6 +194,13 @@ export class ConnectorPromptCards<C> {
       }
     }
     return undefined
+  }
+
+  /** The open cards of every conversation whose externalId starts with the prefix. */
+  under(externalIdPrefix: string): C[] {
+    return [...this.slots.values()].flatMap(({ externalId, card }) =>
+      card && externalId.startsWith(externalIdPrefix) ? [card] : []
+    )
   }
 
   /** The question a conversation shows that a typed message answers. */

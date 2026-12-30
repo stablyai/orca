@@ -6,7 +6,7 @@ import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windo
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { openDocPreviewExternally } from './doc-preview-document-actions'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))

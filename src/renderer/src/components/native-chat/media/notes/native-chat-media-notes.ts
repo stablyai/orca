@@ -1,8 +1,8 @@
 // Notes on an image or a video frame: a numbered pin or box in coordinates relative to the media,
 // so zoom, pan and window size never move a mark.
 
-import { GENERATED_NOTE_IMAGE_MAX_EDGE } from '../../../../../../shared/native-chat/media-notes/generated-note-image'
-import { AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { GENERATED_NOTE_IMAGE_MAX_EDGE } from '#shared/native-chat/media-notes/generated-note-image'
+import { AGENT_SESSION_ATTACHMENT_NAME_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 
 export type NativeChatNoteMark =
   | { kind: 'pin'; x: number; y: number }

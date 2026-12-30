@@ -1,16 +1,16 @@
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { getWorktreeSortLabel } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
+import { getWorktreeSortLabel } from '#shared/sidebar-list/sorting/smart-sort'
 import {
   compareRecentStamps,
   compareSmartStamps,
   recentStamp
-} from '../../../../../../shared/sidebar-list/sorting/stamp-order'
+} from '#shared/sidebar-list/sorting/stamp-order'
 import {
   buildWorkspaceRowComparator,
   type WorkspaceSortBy as SortBy
-} from '../../../../../../shared/workspace-view/workspace-row-sort'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/workspace-view/workspace-row-sort'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import {
   collectSortDelta,
   countRepoStats,

@@ -1,10 +1,10 @@
-import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 // @protected-copy
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { PluginUpdateReviewNotice } from '../../../../../shared/plugins/catalog/plugin-update-policy'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginUpdateReviewNotice } from '#shared/plugins/catalog/plugin-update-policy'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { useTranslate } from '@/i18n/use-translate'
 import { openPluginUpdateReviewDialog } from '@/store/plugins/updates/plugin-update-review-dialog'
 import { Button } from '../../ui/button'

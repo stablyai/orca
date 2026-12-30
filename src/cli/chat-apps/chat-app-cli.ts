@@ -48,7 +48,7 @@ export type ActResponse =
 
 export type ChatActParams = {
   sessionId: string
-  source?: ChatAppSource
+  source?: ChatAppSource | 'plugin'
   verb: string
   ref?: string
   args: ConnectorActionArgs
