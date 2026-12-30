@@ -1,9 +1,13 @@
-import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
+import {
+  textGenerationCopyText,
+  textGenerationErrorText
+} from '@/lib/text-generation/text-generation-error-copy'
 import { planCommitMessageGeneration } from '../../../../../shared/source-control/ai/generation/commit-message-plan'
 import {
   renderSourceControlActionCommandTemplate,
   type SourceControlTextActionId
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { missingWorkContextFailureCode } from '#shared/source-control/ai/recipes/source-control-ai-template-work-context'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -70,6 +74,10 @@ export function planSourceControlTextGeneration(
       ok: false,
       error: t('auto.lib.source.control.generation.plan.dc480d5897', 'Command input is empty.')
     }
+  }
+  const missingWorkContext = missingWorkContextFailureCode(actionId, params.commandInputTemplate)
+  if (missingWorkContext) {
+    return { ok: false, error: textGenerationCopyText(missingWorkContext) }
   }
   const planned = planCommitMessageGeneration(params, prompt)
   if (!planned.ok) {

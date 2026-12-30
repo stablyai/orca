@@ -203,6 +203,24 @@ const COPY: Record<TextGenerationFailureCode, (values: CopyValues) => string> = 
       'Command template is empty for chat names.',
       values
     ),
+  commandTemplateMissingCommitContext: (values) =>
+    translate(
+      'sourceControl.textGenerationFailure.commandTemplateMissingCommitContext',
+      'Command template must include {basePrompt}, {stagedFiles}, or {stagedPatch}; otherwise the agent never sees the staged changes.',
+      values
+    ),
+  commandTemplateMissingPullRequestContext: (values) =>
+    translate(
+      'sourceControl.textGenerationFailure.commandTemplateMissingPullRequestContext',
+      'Command template must include {basePrompt}, {commitSummary}, {changedFiles}, or {patch}; otherwise the agent never sees the branch changes.',
+      values
+    ),
+  commandTemplateMissingBranchContext: (values) =>
+    translate(
+      'sourceControl.textGenerationFailure.commandTemplateMissingBranchContext',
+      'Command template must include {basePrompt} or {firstPrompt}; otherwise the agent never sees the workspace task.',
+      values
+    ),
   sourceControlAgentUnsupported: (values) =>
     translate(
       'sourceControl.textGenerationFailure.sourceControlAgentUnsupported',

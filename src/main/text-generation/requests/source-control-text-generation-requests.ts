@@ -27,6 +27,7 @@ import { planCommitMessageGeneration } from '../../../shared/source-control/ai/g
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { formatLinkedIssueTemplateValue } from '../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { missingWorkContextFailureCode } from '#shared/source-control/ai/recipes/source-control-ai-template-work-context'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
@@ -103,16 +104,17 @@ export async function generateCommitMessage(input: {
   spawnAgent: SpawnSourceControlAgent
 }): Promise<GenerateCommitMessageResult> {
   const { context, params } = input
+  const missingContext = missingWorkContextFailureCode('commitMessage', params.commandInputTemplate)
+  if (missingContext) {
+    return { success: false, ...textGenerationFailure(missingContext) }
+  }
   const prompt = fitPromptToLocalCommandLine(params, input.target, (diffBudget) =>
     params.commandInputTemplate !== undefined
       ? renderSourceControlActionCommandTemplate(params.commandInputTemplate, {
           basePrompt: buildCommitMessagePrompt(context, '', diffBudget),
           branch: context.branch ?? '(detached)',
           stagedFiles: context.stagedSummary,
-          stagedPatch:
-            diffBudget === undefined
-              ? context.stagedPatch
-              : truncateDiffForPrompt(context.stagedPatch, diffBudget),
+          stagedPatch: truncateDiffForPrompt(context.stagedPatch, diffBudget),
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildCommitMessagePrompt(context, params.customPrompt ?? '', diffBudget)
@@ -151,6 +153,14 @@ export async function generatePullRequestFields(input: {
   spawnAgent: SpawnSourceControlAgent
 }): Promise<GeneratePullRequestFieldsResult<GeneratedPullRequestFields>> {
   const { context, params } = input
+  const missingContext = missingWorkContextFailureCode('pullRequest', params.commandInputTemplate)
+  if (missingContext) {
+    return {
+      success: false,
+      ...textGenerationFailure(missingContext),
+      branchChangedByPreparation: context.branchChangedByPreparation
+    }
+  }
   const prompt = fitPromptToLocalCommandLine(params, input.target, (diffBudget) =>
     params.commandInputTemplate !== undefined
       ? renderSourceControlActionCommandTemplate(params.commandInputTemplate, {
@@ -161,10 +171,7 @@ export async function generatePullRequestFields(input: {
           currentBody: context.currentBody,
           commitSummary: context.commitSummary,
           changedFiles: context.changeSummary,
-          patch:
-            diffBudget === undefined
-              ? context.patch
-              : truncateDiffForPrompt(context.patch, diffBudget),
+          patch: truncateDiffForPrompt(context.patch, diffBudget),
           linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
         })
       : buildPullRequestFieldsPrompt(context, params.customPrompt ?? '', diffBudget)
@@ -223,6 +230,10 @@ export async function generateBranchName(input: {
   spawnAgent: SpawnSourceControlAgent
 }): Promise<GenerateBranchNameResult> {
   const { context, params } = input
+  const missingContext = missingWorkContextFailureCode('branchName', params.commandInputTemplate)
+  if (missingContext) {
+    return { success: false, ...textGenerationFailure(missingContext) }
+  }
   const basePrompt = buildBranchNamePrompt(context)
   const prompt =
     params.commandInputTemplate !== undefined
