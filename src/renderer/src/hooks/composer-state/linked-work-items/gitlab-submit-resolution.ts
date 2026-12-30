@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { resolveMrBaseErrorMessage } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
@@ -22,17 +24,21 @@ export async function resolveGitLabMrSubmit(
     selection.item.number === linkedWorkItem.number
       ? selection
       : null
+  const pending = picked?.pending
   let startPoint: GitLabMrStartPoint
   try {
-    startPoint = await (picked?.pending ??
+    startPoint = await (pending ??
       resolveGitLabMrStartPointForRepo({
         repoId: repo.id,
         target: ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(repo)),
         mr: picked?.item ?? { number: linkedWorkItem.number }
       }))
   } catch (error) {
-    // An offline or deleted MR branch must not block Create; it keeps the composer's base.
-    console.warn(`Failed to resolve start point for MR !${linkedWorkItem.number}:`, error)
+    // An offline or deleted MR branch must not block Create; it keeps the composer's base. Say so, or
+    // that code passes for the MR's. The picker reports its own pending lookup.
+    if (!pending) {
+      toast.error(resolveMrBaseErrorMessage(error))
+    }
     return { kind: 'none' }
   }
   const { seedName, displayName } = getLinkedWorkItemWorkspaceName(linkedWorkItem)
