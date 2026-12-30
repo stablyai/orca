@@ -8,8 +8,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { appStoreActions } from '@/store/actions'
-import { Button } from '../../../ui/button'
-import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
+import { Button } from '@/components/ui/button'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
 import { EphemeralVmRecipeRow } from './EphemeralVmRecipeRow'
 
 type RecipeCatalogEntry = Awaited<

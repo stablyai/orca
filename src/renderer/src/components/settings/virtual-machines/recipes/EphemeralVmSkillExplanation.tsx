@@ -12,7 +12,7 @@ import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write
 import { useAppStore } from '@/store/index'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { Button } from '../../../ui/button'
+import { Button } from '@/components/ui/button'
 
 // Keep the nudge short; the skill owns provider choice, setup, authentication and validation.
 const AGENT_PROMPT =
