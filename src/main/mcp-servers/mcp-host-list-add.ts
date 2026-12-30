@@ -1,9 +1,9 @@
 // Adding servers to a host's MCP server list: a paste of many is one write and one read back.
 import { randomUUID } from 'node:crypto'
 import { BotToolAddressError } from '#shared/bot-tool-sign-in'
-import { freeBotToolName, type BotToolServer } from '../../shared/bot-tools'
-import type { McpServer, McpServerWorkspaces } from '../../shared/mcp-servers/mcp-servers'
-import { errorMessage } from '../../shared/errors/error-message'
+import { freeBotToolName, type BotToolServer } from '#shared/bot-tools'
+import type { McpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
+import { errorMessage } from '#shared/errors/error-message'
 import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import {
   changeHostEntries,

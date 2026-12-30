@@ -7,16 +7,16 @@ import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/cl
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { BotInheritedTool, BotToolServer } from '../../../shared/bot-tools'
+import type { BotInheritedTool, BotToolServer } from '#shared/bot-tools'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
+} from '#shared/file-access/cross-platform-path'
+import { rawOrcaBridgeEntry } from '#shared/mcp/agent-mcp-bridge-entry'
 import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
-import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
