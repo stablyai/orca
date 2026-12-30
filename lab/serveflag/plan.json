@@ -1,0 +1,9 @@
+{
+  "arms": "off,same",
+  "rows": [
+    { "name": "linux", "os": "ubuntu-24.04", "kind": "serve", "n": 1, "rounds": 3 },
+    { "name": "win-ssh", "os": "windows-2025", "kind": "ssh", "n": 1, "rounds": 3 }
+  ],
+  "note": "trial: harness only",
+  "bun": false
+}

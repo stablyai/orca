@@ -1,0 +1,138 @@
+# SCRATCH, never merged: lab/serveflag/RULE.md. lab/serveflag/plan.json says what runs.
+name: scratch serve flag
+on:
+  push:
+    branches: [nwparker/scratch-serve-flag]
+    paths: [lab/serveflag/plan.json]
+permissions: { contents: read }
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  TAG: v1.4.327
+  BASE: 5172a82f0fd185c2b9548c717e65d03809879e9c
+  GH_TOKEN: '${{ github.token }}'
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs: { plan: '${{ steps.plan.outputs.plan }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - id: plan
+        run: echo "plan=$(jq -c . lab/serveflag/plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/install-node-dependencies
+      - run: |
+          set -euo pipefail
+          pnpm build:packages; L=$RUNNER_TEMP/lab; mkdir -p "$L" ~/rel; cp lab/serveflag/*.mjs lab/serveflag/*.js "$L/"
+          for f in client-entry ssh-command appimage-driver; do node_modules/.bin/esbuild lab/serveflag/$f.ts --bundle --platform=node --format=cjs --external:electron --outfile="$L/$f.cjs" --log-level=error; done
+          mv "$L/client-entry.cjs" "$L/client.cjs"
+          echo orcad-pending-activation.json > "$L/pending-filename"
+          js() { node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e "import { buildOrcadNodeJavaScript as b } from '$PWD/config/scripts/orcad-distribution/server-bundle/orcad-node-javascript.mjs'; await b('$1')"; }
+          js "$L/js-on"
+          git fetch -q --depth=1 origin "$BASE"; git diff --name-only "$BASE" HEAD -- src config | tee ~/changed; xargs git checkout -q "$BASE" -- < ~/changed
+          js "$L/js-off"
+          cmp "$L/js-on/daemon-entry.js" "$L/js-off/daemon-entry.js" && echo 'same terminal service' || echo 'terminal service differs'
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p orca-server-linux-x64.tar.gz -D ~/rel; tar -C ~/rel -xzf ~/rel/orca-server-linux-x64.tar.gz
+          cp -r ~/rel/orca-server-*/out/main/orcad "$L/selection"; cp ~/rel/orca-server-*/VERSION "$L/VERSION"; tar -C "$RUNNER_TEMP" -czf ~/lab.tar.gz lab
+      - uses: actions/upload-artifact@v7
+        with: { name: lab, path: ~/lab.tar.gz, compression-level: 0, retention-days: 14 }
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        row: '${{ fromJSON(needs.build.outputs.plan).rows }}'
+    name: '${{ matrix.row.name }} ${{ matrix.row.n }}'
+    runs-on: '${{ matrix.row.os }}'
+    timeout-minutes: 340
+    defaults: { run: { shell: bash } }
+    env:
+      ROW: '${{ toJSON(matrix.row) }}'
+      PLAN: '${{ needs.build.outputs.plan }}'
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/serveflag }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - uses: actions/download-artifact@v8
+        with: { name: lab, path: dl }
+      - name: Put the released slot beside the builds
+        run: |
+          set -euo pipefail
+          tar -C ~ -xzf dl/lab.tar.gz; cp lab/serveflag/*.mjs lab/serveflag/*.js ~/lab/; mkdir -p ~/rel ~/lab/released; cd ~/rel
+          get() { gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$1"; }
+          slot() { # slot <cli>: lets the released app unpack its own server
+            export ORCA_USER_DATA="$1" ORCA_USER_DATA_PATH="$1" ORCA_SERVE_RUNTIME=orcad; mkdir -p slot
+            "$2" serve --json --port 0 --no-pairing > ready.txt 2> log.txt &
+            for i in $(seq 1 120); do grep -q orca_server_ready ready.txt && break; sleep 2; done; grep -q orca_server_ready ready.txt || { cat log.txt; exit 1; }
+          }
+          case "$RUNNER_OS" in
+          macOS)
+            get Orca-1.4.327-arm64-mac.zip; ditto -xk Orca-*.zip /Applications; slot "$PWD/slot" /Applications/Orca.app/Contents/Resources/bin/orca; pkill -f orcad.js || true; sleep 3; pkill -9 -f 'Orca|daemon-entry' || true ;;
+          Windows)
+            get orca-windows-setup.exe; powershell -NoProfile -Command "Start-Process -Wait -FilePath .\\orca-windows-setup.exe -ArgumentList '/S'"
+            app=$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -iname 'orca.exe' -not -path '*resources*' | head -1)
+            slot "$(cygpath -w "$PWD/slot")" "$(dirname "$app")/resources/bin/orca.exe"
+            powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.CommandLine -match 'orcad\.js|daemon-entry|Orca\.exe' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }"; sleep 5 ;;
+          Linux)
+            get orca-server-linux-x64.tar.gz; tar xzf orca-server-linux-x64.tar.gz; mv orca-server-*/orcad orca-server-*/runtimes ~/lab/released/ ;;
+          esac
+          if [ "$RUNNER_OS" != Linux ]; then
+            d=$(dirname "$(find slot/orcad-artifacts -name orcad.js | head -1)"); echo "slot $d"; cp -R "$d" ~/lab/released/orcad; cp -R "$(dirname "$d")/runtimes" ~/lab/released/runtimes; rm -rf ~/lab/released/orcad/.orcad-compile-cache
+          fi
+          # Without an installed app the server has no browser helper, which would only add noise.
+          rm -rf /Applications/Orca.app; [ "$RUNNER_OS" != Windows ] || rm -rf "$(dirname "$app")"; ls -A ~/lab/released/orcad | head -60; ls ~/lab/released/runtimes
+      - name: Measure
+        run: |
+          set -euo pipefail
+          cd ~/lab; get() { jq -r "$1" <<<"$ROW"; }; export JOB_N="$(get .name)-$(get .n)"
+          if [ "$(get .kind)" = starts ]; then
+            if [ "$RUNNER_OS" = Linux ]; then
+              sudo apt-get update -q; sudo apt-get install -yq libfuse2t64
+              gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p orca-linux.AppImage -D ~/rel; chmod +x ~/rel/orca-linux.AppImage; export ORCA_APPIMAGE=$HOME/rel/orca-linux.AppImage
+            fi
+            node starts.mjs node "bench-$JOB_N.jsonl"
+          else
+            node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl"
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'bench-${{ matrix.row.name }}-${{ matrix.row.n }}',
+            path: ~/lab/bench-*.jsonl,
+            retention-days: 14
+          }
+  bun:
+    if: fromJSON(needs.build.outputs.plan).bun
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { TARGET: linux-x64-glibc }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - uses: actions/download-artifact@v8
+        with: { name: lab, path: dl }
+      - name: Build the PR's Bun server and start it
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" ORCA_ORCAD_STANDALONE_BUN=1; pnpm build:orcad-template --targets "$TARGET"
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+          tar -C ~ -xzf dl/lab.tar.gz; mkdir -p ~/bun; tar xzf out/orca-server/*.tar.gz -C ~/bun --strip-components=1; cd ~/lab; node starts.mjs bun starts-bun.jsonl ~/bun
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: starts-bun, path: ~/lab/starts-bun.jsonl, retention-days: 14 }
