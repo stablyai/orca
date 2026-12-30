@@ -133,7 +133,8 @@ function sameHomeBotRow(a: HomeBotRow, b: HomeBotRow): boolean {
     a.unread !== b.unread ||
     a.needsYou !== b.needsYou ||
     a.activityAt !== b.activityAt ||
-    a.offline !== b.offline
+    a.offline !== b.offline ||
+    a.pending !== b.pending
   ) {
     return false
   }
