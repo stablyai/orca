@@ -951,11 +951,8 @@
       "retry": "再試一次",
       "done": "完成",
       "title": "匯入瀏覽資料",
-      "subtitle": "選擇要匯入內建瀏覽器的資料",
-      "fromLabel": "來源",
       "noBrowsers": "這部裝置上找不到支援的瀏覽器。",
       "detectingBrowsers": "正在尋找已安裝的瀏覽器…",
-      "fromFile": "Cookie 檔案…",
       "cancel": "取消",
       "importing": "正在匯入…",
       "submit": "匯入",
@@ -993,8 +990,6 @@
         "writeRejected_other": "無法將 {{count}} 個 Cookie 寫入工作階段。"
       },
       "actionShort": "匯入",
-      "completeSubtitle": "{{browser}} 匯入摘要",
-      "completeSubtitleGeneric": "請查看下方的匯入結果",
       "status": {
         "success": "已匯入",
         "warning": "已匯入，但有警告",

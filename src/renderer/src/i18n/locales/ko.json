@@ -26970,11 +26970,8 @@
       "retry": "다시 시도",
       "done": "완료",
       "title": "브라우저 데이터 가져오기",
-      "subtitle": "내장 브라우저로 가져올 데이터를 선택하세요",
-      "fromLabel": "가져오기 원본",
       "noBrowsers": "이 기기에서 지원되는 브라우저를 찾지 못했습니다.",
       "detectingBrowsers": "설치된 브라우저 검색 중…",
-      "fromFile": "쿠키 파일…",
       "cancel": "취소",
       "importing": "가져오는 중…",
       "submit": "가져오기",
@@ -27012,8 +27009,6 @@
         "writeRejected_one": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
       },
       "actionShort": "가져오기",
-      "completeSubtitle": "{{browser}} 가져오기 요약",
-      "completeSubtitleGeneric": "아래에서 가져오기 결과를 확인하세요",
       "status": {
         "success": "가져옴",
         "warning": "가져옴 (경고 있음)",

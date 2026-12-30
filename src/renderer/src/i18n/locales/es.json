@@ -27425,11 +27425,8 @@
       "retry": "Reintentar",
       "done": "Listo",
       "title": "Importar datos de navegación",
-      "subtitle": "Elige qué datos quieres importar al navegador integrado",
-      "fromLabel": "Origen",
       "noBrowsers": "No se encontraron navegadores compatibles en este dispositivo.",
       "detectingBrowsers": "Buscando navegadores instalados…",
-      "fromFile": "Archivo de cookies…",
       "cancel": "Cancelar",
       "importing": "Importando…",
       "submit": "Importar",
@@ -27475,8 +27472,6 @@
         "writeRejected_other": "No se pudieron guardar {{count}} cookies en la sesión."
       },
       "actionShort": "Importar",
-      "completeSubtitle": "Resumen de {{browser}}",
-      "completeSubtitleGeneric": "Consulta los resultados de la importación a continuación",
       "status": {
         "success": "Importado",
         "warning": "Importado con advertencias",
