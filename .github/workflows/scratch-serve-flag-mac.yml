@@ -1,0 +1,85 @@
+# SCRATCH, never merged: lab/serveflag/RULE.md. The matrix says what runs.
+name: scratch serve flag mac
+on:
+  push:
+    branches: [nwparker/scratch-serve-flag]
+    paths: [.github/workflows/scratch-serve-flag-mac.yml]
+permissions: { contents: read, actions: read }
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  TAG: v1.4.327
+  BASE: 5172a82f0fd185c2b9548c717e65d03809879e9c
+  GH_TOKEN: '${{ github.token }}'
+  # The very builds of the counted run, so no Linux job is needed here.
+  LAB_RUN: '52698010255'
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        row: [{ name: mac-starts, os: macos-15, kind: starts, n: 1 }]
+    name: '${{ matrix.row.name }} ${{ matrix.row.n }}'
+    runs-on: '${{ matrix.row.os }}'
+    timeout-minutes: 340
+    defaults: { run: { shell: bash } }
+    env:
+      ROW: '${{ toJSON(matrix.row) }}'
+      PLAN: '{"arms":"off,same,on","dry":false}'
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/serveflag }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - uses: actions/download-artifact@v8
+        with:
+          { name: lab, path: dl, run-id: '${{ env.LAB_RUN }}', github-token: '${{ github.token }}' }
+      - name: Put the released slot beside the builds
+        run: |
+          set -euo pipefail
+          tar -C ~ -xzf dl/lab.tar.gz; cp lab/serveflag/*.mjs lab/serveflag/*.js ~/lab/; mkdir -p ~/rel ~/lab/released; cd ~/rel
+          get() { gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$1"; }
+          slot() { # slot <cli>: lets the released app unpack its own server
+            export ORCA_USER_DATA="$1" ORCA_USER_DATA_PATH="$1" ORCA_SERVE_RUNTIME=orcad; mkdir -p slot
+            "$2" serve --json --port 0 --no-pairing > ready.txt 2> log.txt &
+            for i in $(seq 1 120); do grep -q orca_server_ready ready.txt && break; sleep 2; done; grep -q orca_server_ready ready.txt || { cat log.txt; exit 1; }
+          }
+          case "$RUNNER_OS" in
+          macOS)
+            get Orca-1.4.327-arm64-mac.zip; ditto -xk Orca-*.zip /Applications; slot "$PWD/slot" /Applications/Orca.app/Contents/Resources/bin/orca; pkill -f orcad.js || true; sleep 3; pkill -9 -f 'Orca|daemon-entry' || true ;;
+          Windows)
+            get orca-windows-setup.exe; powershell -NoProfile -Command "Start-Process -Wait -FilePath .\\orca-windows-setup.exe -ArgumentList '/S'"
+            app=$(find "$LOCALAPPDATA/Programs" -maxdepth 3 -iname 'orca.exe' -not -path '*resources*' | head -1)
+            slot "$(cygpath -w "$PWD/slot")" "$(dirname "$app")/resources/bin/orca.exe"
+            powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { \$_.ProcessId -ne \$PID -and \$_.CommandLine -match 'orcad\.js|daemon-entry|Orca\.exe' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }"; sleep 5 ;;
+          Linux)
+            get orca-server-linux-x64.tar.gz; tar xzf orca-server-linux-x64.tar.gz; mv orca-server-*/orcad orca-server-*/runtimes ~/lab/released/ ;;
+          esac
+          if [ "$RUNNER_OS" != Linux ]; then
+            d=$(dirname "$(find slot/orcad-artifacts -name orcad.js | head -1)"); echo "slot $d"; cp -R "$d" ~/lab/released/orcad; cp -R "$(dirname "$d")/runtimes" ~/lab/released/runtimes; rm -rf ~/lab/released/orcad/.orcad-compile-cache
+          fi
+          # Without an installed app the server has no browser helper, which would only add noise.
+          rm -rf /Applications/Orca.app; [ "$RUNNER_OS" != Windows ] || rm -rf "$(dirname "$app")"; ls -A ~/lab/released/orcad | head -60; ls ~/lab/released/runtimes
+      - name: Measure
+        run: |
+          set -euo pipefail
+          cd ~/lab; get() { jq -r "$1" <<<"$ROW"; }; export JOB_N="$(get .name)-$(get .n)"
+          if [ "$(get .kind)" = starts ]; then
+            if [ "$RUNNER_OS" = Linux ]; then
+              sudo apt-get update -q; sudo apt-get install -yq libfuse2t64
+              gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p orca-linux.AppImage -D ~/rel; chmod +x ~/rel/orca-linux.AppImage; export ORCA_APPIMAGE=$HOME/rel/orca-linux.AppImage
+            fi
+            node starts.mjs node "bench-$JOB_N.jsonl"
+          else
+            node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)" $(jq -r 'if .dry then "dry" else "" end' <<<"$PLAN")
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'bench-${{ matrix.row.name }}-${{ matrix.row.n }}',
+            path: ~/lab/bench-*.jsonl,
+            retention-days: 14
+          }
