@@ -2,6 +2,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import type { WebSessionIntentOwner } from './web-session-intent-owner'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { callAcceptedServer } from '../../rpc/compatibility/too-old-servers'
 import { hasRecentUserGestureFor } from '../../rpc/calls/runtime-rpc-background-read'
 
 export function isWebRuntimeSessionActive(
@@ -13,7 +14,9 @@ export function isWebRuntimeSessionActive(
 
 export function captureRuntimeEnvironmentCall(
   environmentId: string,
-  expectedEnvironmentPairingRevision = getRuntimeEnvironmentRevision(environmentId)
+  expectedEnvironmentPairingRevision = getRuntimeEnvironmentRevision(environmentId),
+  /** `background`: an automatic resend; it reaches only a host that runs anyway. */
+  { background = false }: { background?: boolean } = {}
 ): (args: {
   method: string
   params?: unknown
@@ -24,13 +27,15 @@ export function captureRuntimeEnvironmentCall(
   // it captures the call) is a person's. Only a relayed WSL host needs it said: main sends an
   // unmarked call to one its machine listed idle idle-passive.
   const person =
+    !background &&
     parseRelayedWslHostEnvironmentId(environmentId) !== null &&
     hasRecentUserGestureFor(environmentId)
   return (args) =>
-    window.api.runtimeEnvironments.call({
+    callAcceptedServer({
       selector: environmentId,
       ...args,
       expectedEnvironmentPairingRevision,
+      ...(background ? { background: true } : {}),
       ...(person ? { wake: true } : {})
     })
 }

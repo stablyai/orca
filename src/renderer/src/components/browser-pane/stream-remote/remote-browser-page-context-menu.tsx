@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import {
   BrowserPageContextMenuItems,
   type BrowserPageContextMenuActions
 } from '../assemble-chrome/context-menu/browser-page-context-menu-items'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
 import { openRemoteBrowserLinkInNewTab } from './remote-browser-page-open-link-tab'
 import {

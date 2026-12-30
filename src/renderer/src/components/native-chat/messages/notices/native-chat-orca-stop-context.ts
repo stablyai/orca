@@ -27,7 +27,6 @@ export type NativeChatOrcaStopView = {
   queueUsageLimitContinueAt?: number
   /** The account the chat moved to, itself out of quota until `usageLimitContinueAt`. */
   usageLimitLimitedAccount?: string
-  onUsageLimitHandOffStarted?: () => void
   usageLimitContinueDisabled?: boolean
   continueUsageLimit: (hadFocus?: boolean) => void
 }

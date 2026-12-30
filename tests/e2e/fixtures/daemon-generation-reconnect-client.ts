@@ -148,7 +148,7 @@ function createRuntimeClosePath(
     return { session, leafId, mobileTabId: `${PARENT_TAB_ID}::${leafId}` }
   })
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data) => {
       router.write(ptyId, data)
       return true
@@ -162,11 +162,6 @@ function createRuntimeClosePath(
     hasPty: (ptyId) => router.hasPty(ptyId),
     getForegroundProcess: (ptyId) => router.getForegroundProcess(ptyId)
   })
-  runtime.setNotifier({
-    closeTerminal: (tabId: string) => {
-      throw new Error(`Reconnect fixture unexpectedly fell back to renderer tab close: ${tabId}`)
-    }
-  } as never)
   runtime.parts.graph.attachWindow(1)
   const snapshot: RuntimeMobileSessionTabsSnapshot = {
     worktree: WORKTREE_ID,

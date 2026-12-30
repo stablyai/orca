@@ -4,7 +4,7 @@ import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { applyAgentRowLineage } from '@/lib/agent-status/presentation/agent-row-lineage'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import {
   agentRowFields,

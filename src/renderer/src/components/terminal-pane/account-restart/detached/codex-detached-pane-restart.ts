@@ -1,5 +1,6 @@
 /** Execute accepted Codex/Claude account restarts for unmounted local panes so input cannot stay blocked until reveal. */
 import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { warnRunningSessionsUnchecked } from '@/lib/provider-accounts/account-switch-unchecked-toast'
 import { useAppStore } from '@/store/index'
 import { singlePaneLayoutSnapshot } from '@/store/terminals/layout/terminal-single-pane-layout'
 import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
@@ -18,7 +19,8 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { ptyDataHandlers } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { buildPaneIdentityEnv, getWorkspacePath } from './detached-pane-restart-spawn-context'
+import { getWorkspacePath } from '@/lib/workspace/ownership/workspace-path'
+import { buildPaneIdentityEnv } from './detached-pane-restart-spawn-context'
 import { restartPaneOwner } from '../pane-ownership/codex-restart-main-pane'
 import { hasFreeDetachedRestartSlot, holdDetachedRestartSlot } from './detached-pane-restart-slots'
 import { restartsDetachedPaneInMain } from './detached-pane-restart-through-main'
@@ -32,6 +34,7 @@ import type { LocatedCodexPane } from './located-codex-pane'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
+import { confirmQueuedAccountRestart } from '../pane-account-restart-readiness'
 import { allowDetachedCodexPaneClaim } from '../codex-bulk-restart-claim'
 
 const inFlightPtyIds = new Set<string>()
@@ -72,13 +75,6 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
     if (hasRegisteredRuntimeTerminalTab(located.tab.id, located.worktreeId)) {
       return
     }
-    if (!allowDetachedCodexPaneClaim(useAppStore.getState(), located, ptyId)) {
-      return
-    }
-    const agent = useAppStore.getState().consumePendingPaneAccountRestart(ptyId)
-    if (!agent) {
-      return
-    }
     inFlightPtyIds.add(ptyId)
     const claimedPane = located
     releaseSlot = holdDetachedRestartSlot(ptyId, () => {
@@ -87,6 +83,21 @@ async function restartUnclaimedPane(ptyId: string, onSettled?: () => void): Prom
       reopenCurrentCodexRestartPrompt(claimedPane, ptyId)
       onSettled?.()
     })
+    if (
+      (state.pendingPaneAccountRestarts[ptyId] !== 'codex' &&
+        !(await confirmQueuedAccountRestart(ptyId, located.tab))) ||
+      ptyDataHandlers.has(ptyId) ||
+      hasRegisteredRuntimeTerminalTab(located.tab.id, located.worktreeId)
+    ) {
+      return
+    }
+    if (!allowDetachedCodexPaneClaim(useAppStore.getState(), located, ptyId)) {
+      return
+    }
+    const agent = useAppStore.getState().consumePendingPaneAccountRestart(ptyId)
+    if (!agent) {
+      return
+    }
     await executeDetachedCodexPaneRestart(located, ptyId, agent)
   } catch (err) {
     if (err instanceof Error && err.message.includes(CODEX_WINDOWS_RESTART_UNAVAILABLE)) {
@@ -172,6 +183,9 @@ async function executeDetachedCodexPaneRestart(
     shellOverride: tab.shellOverride
   })
   if (!startup) {
+    if (agent !== 'codex') {
+      warnRunningSessionsUnchecked(agent)
+    }
     return
   }
 

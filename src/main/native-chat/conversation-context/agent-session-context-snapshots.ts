@@ -31,14 +31,17 @@ export function agentSessionContextSnapshotRoot(stateDirectory: string): string 
   return getOwnedTempStagingRoot(tmpdir(), `orca-handoff-${profile}`)
 }
 
+export function agentSessionContextSnapshotPath(stateDirectory: string, sessionId: string): string {
+  const name = createHash('sha256').update(sessionId).digest('hex')
+  return join(agentSessionContextSnapshotRoot(stateDirectory), `${name}.txt`)
+}
+
 /** Removes a forgotten chat's hand-off snapshot and invalidates any in-flight publication. */
 export async function removeAgentSessionContextSnapshot(
   stateDirectory: string,
   sessionId: string
 ): Promise<void> {
-  const root = agentSessionContextSnapshotRoot(stateDirectory)
-  const name = createHash('sha256').update(sessionId).digest('hex')
-  const path = join(root, `${name}.txt`)
+  const path = agentSessionContextSnapshotPath(stateDirectory, sessionId)
   claims.delete(path)
   await runKeyedSerializedOperation(publications, path, async () => {
     publishedAt.delete(path)
@@ -53,8 +56,7 @@ export async function writeAgentSessionContextSnapshot(
   text: string | AsyncIterable<string>
 ): Promise<string> {
   const root = agentSessionContextSnapshotRoot(stateDirectory)
-  const name = createHash('sha256').update(sessionId).digest('hex')
-  const path = join(root, `${name}.txt`)
+  const path = agentSessionContextSnapshotPath(stateDirectory, sessionId)
   const temporary = `${path}.${randomUUID()}.part`
   const claim = {}
   staging.add(temporary)

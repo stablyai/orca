@@ -41,7 +41,7 @@ function startHost(runtime: ReturnType<typeof setupLayoutOwnerRuntime>['runtime'
       return { id }
     }
   )
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,

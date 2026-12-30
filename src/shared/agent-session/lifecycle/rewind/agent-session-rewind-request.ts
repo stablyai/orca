@@ -4,11 +4,13 @@ import {
   agentSessionRewindTargetIds
 } from './agent-session-rewind-targets'
 import { rowsBesideStreamedText } from '../../view/structured-agent-session-streamed-text-rows'
+import { isBotGroupMemberSession } from '../../../bots/groups/bot-group'
 import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
+import type { AgentSessionQueuedMessage } from '../../requests/agent-session-queued-message-wire'
 import {
   agentSessionRewindFailureReason,
   agentSessionRewindReasonNotice,
@@ -36,7 +38,18 @@ function conversationOf(input: AgentSessionRewindInput): string {
   return input.conversationKey ?? input.sessionId
 }
 
+/** Only a card that can still send itself blocks; the host keeps returned and paused ones through a rewind. */
+export function queuedMessagesBlockRewind(
+  messages: readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused'>[] | null
+): boolean {
+  return messages?.some(({ state, paused }) => state === 'waiting' && !paused) ?? false
+}
+
 function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {
+  // A group member's read-only composer cannot resend a discarded turn.
+  if (isBotGroupMemberSession(input.sessionId)) {
+    return 'unsupported'
+  }
   if (input.hostBlockedReason) {
     return agentSessionRewindReasonNotice(input.hostBlockedReason)
   }
@@ -159,7 +172,10 @@ export function createAgentSessionRewindHook(
           blockedReason(captured) ||
           !agentSessionRewindTargetIds(
             captured.state,
-            agentSessionRewindContextFloor(captured.state, captured.contextFloor),
+            Math.max(
+              agentSessionRewindContextFloor(captured.state, captured.contextFloor),
+              captured.support?.inheritedThrough ?? 0
+            ),
             captured.support?.supported === true && captured.support.portable
           ).has(itemId)
         ) {
@@ -259,6 +275,8 @@ export function createAgentSessionRewindHook(
                     : 'files-restore-failed-after-rewind'
                 )
               )
+            } else if (outcome.value.filesKeptOfUnknownAge) {
+              latest.current.notify.message(say('files-kept-after-rewind'))
             }
             return
           }
@@ -287,15 +305,18 @@ export function createAgentSessionRewindHook(
       }
       return !shown.current.blockedRef.current
     }, [])
-    const offered = nativeChatRewindOffered(input.support)
+    const offered =
+      !isBotGroupMemberSession(input.sessionId) && nativeChatRewindOffered(input.support)
     // Targets and the floor read no reply text, so they hold while a reply streams.
     const items = rowsBesideStreamedText(input.state.items)
     const { submissions, epoch } = input.state
     const { contextFloor } = input
-    const floor = useMemo(
+    const ownFloor = useMemo(
       () => agentSessionRewindContextFloor({ items, epoch }, contextFloor),
       [items, epoch, contextFloor]
     )
+    // Outside the memo: every options answer is a new object, and the walk above reads all rows.
+    const floor = Math.max(ownFloor, input.support?.inheritedThrough ?? 0)
     // Streaming rebuilds items per chunk; keep the set while its ids hold so row actions don't redraw.
     const heldTargets = useRef<ReadonlySet<string>>(new Set())
     const portable = input.support?.supported === true && input.support.portable === true

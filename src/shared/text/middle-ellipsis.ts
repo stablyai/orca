@@ -19,20 +19,30 @@ function graphemes(text: string, locale: string | undefined): string[] {
   return Array.from(segmenter.segment(text), (part) => part.segment)
 }
 
-/** `text`, or its start and end around "…", the longest that `fits`; the end gets the odd grapheme. */
+const SHORTEST_HEAD_BEFORE_TAIL = 4
+
+/** `text`, or its start and end around "…", the longest that `fits`; the end gets the odd grapheme.
+ *  `tailLength` keeps exactly that much of the end instead, while a readable start fits beside it. */
 export function middleEllipsis(
   text: string,
   fits: (candidate: string) => boolean,
-  locale?: string
+  locale?: string,
+  tailLength?: number
 ): string {
   if (fits(text)) {
     return text
   }
   const parts = graphemes(text, locale)
+  const around = (head: number, tail: number): string =>
+    parts.slice(0, head).join('') + ELLIPSIS + parts.slice(parts.length - tail).join('')
+  const keepsTail =
+    tailLength !== undefined &&
+    parts.length > SHORTEST_HEAD_BEFORE_TAIL + tailLength &&
+    fits(around(SHORTEST_HEAD_BEFORE_TAIL, tailLength))
   const shortened = (kept: number): string =>
-    parts.slice(0, Math.floor(kept / 2)).join('') +
-    ELLIPSIS +
-    parts.slice(parts.length - Math.ceil(kept / 2)).join('')
+    keepsTail
+      ? around(Math.max(kept - tailLength, 0), tailLength)
+      : around(Math.floor(kept / 2), Math.ceil(kept / 2))
   // Binary search on the graphemes kept: fitting only shrinks as more are kept.
   let low = 0
   let high = parts.length - 1

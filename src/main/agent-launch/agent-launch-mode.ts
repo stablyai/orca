@@ -172,7 +172,7 @@ export function decideAgentLaunchMode(args: {
 export type { AgentLaunchSupportPlace }
 
 export async function resolveAgentLaunchModeOnHost(
-  runtime: CreateSupportRuntime & WslHostChatSettingsSource,
+  runtime: CreateSupportRuntime & { parts: { host: WslHostChatSettingsSource } },
   receipt: AgentLaunchModeReceipt,
   place: AgentLaunchSupportPlace | undefined,
   agent: TuiAgent | undefined,
@@ -201,7 +201,7 @@ export async function resolveAgentLaunchModeOnHost(
     return downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
   } catch (error) {
     assertWslBridgePathOnline(context?.workspacePath)
-    throw await withWslHostChatRecovery(error, context?.workspacePath, runtime)
+    throw await withWslHostChatRecovery(error, context?.workspacePath, runtime.parts.host)
   }
 }
 
@@ -306,7 +306,7 @@ export function warnStructuredLaunchDowngrade(
 
 /** A desktop stamp supplies its resolved preference for the launched agent; other callers read the host’s settings. */
 export function readAgentLaunchModeSettings(
-  runtime: { requireStore(): { getSettings(): AgentLaunchModeSettings | null } },
+  host: { requireStore(): { getSettings(): AgentLaunchModeSettings | null } },
   caller?: { agent?: string; nativeChatDefault?: boolean }
 ): AgentLaunchModeSettings | null {
   if (caller?.nativeChatDefault !== undefined) {
@@ -315,7 +315,7 @@ export function readAgentLaunchModeSettings(
       : { nativeChatProviders: { [caller.agent]: caller.nativeChatDefault } }
   }
   try {
-    return runtime.requireStore().getSettings()
+    return host.requireStore().getSettings()
   } catch (error) {
     console.warn('[agent-launch] could not resolve chat preference', error)
     return null

@@ -56,6 +56,8 @@ export class JournalSqlStatusContext {
   readonly lastActivityAt: number
   private recoverable: AgentJournalSubmission[] | undefined
   readonly submissionCount: number
+  readonly queueRevision?: number
+  readonly submissionsRevision?: number
   readonly stop: JournalLatestStop | null
 
   private unsettled: AgentJournalSubmission[] | undefined
@@ -66,7 +68,7 @@ export class JournalSqlStatusContext {
 
   constructor(
     readonly scope: JournalSqlScope,
-    work?: 'state' | 'input'
+    work?: 'state' | 'input' | 'status'
   ) {
     const row = readJournalSqlStatusHead(scope, work)
     if (!row) {
@@ -74,7 +76,10 @@ export class JournalSqlStatusContext {
     }
     scope.examined(row)
     this.inputHead = work === 'input' ? row : undefined
-    if (work) {
+    if (work === 'status') {
+      this.queueRevision = Number(row.queue_revision)
+      this.submissionsRevision = Number(row.submissions_revision)
+    } else if (work) {
       this.workFloor = Number(row.work_floor ?? 0)
       this.rawWorkFloor = Number(row.raw_work_floor ?? 0)
     }

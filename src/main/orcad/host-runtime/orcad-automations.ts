@@ -2,6 +2,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../../automations/automation-service'
 import { requireLoadedBotSubsystems } from '../../runtime/construction/bot-subsystems-slot'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { OrcadUsageClients } from './orcad-usage-service'
 import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
 
@@ -13,19 +14,22 @@ export function startOrcadAutomations(
   runtime: OrcaRuntimeService,
   store: Store,
   usage: OrcadUsageClients,
-  registerCleanup: (cleanup: () => void) => void
+  registerCleanup: (cleanup: () => void) => void,
+  onTelemetryTick?: () => unknown
 ): AutomationService {
   // Loaded before this host built its runtime.
   const service = requireLoadedBotSubsystems().createRuntimeAutomationService({
     store,
     runtime,
     ...usage,
-    allowRemoteHostScheduling: true
+    allowRemoteHostScheduling: true,
+    ...(onTelemetryTick ? { onTelemetryTick } : {}),
+    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit()
   })
   stopScheduler = () => service.stop()
   // Stop before final profile flush so runs cannot persist afterward.
   registerCleanup(() => service.stop())
-  service.start()
+  service.start({ waitForWindow: !runtime.parts.window.canOpenRunTerminals() })
   return service
 }
 

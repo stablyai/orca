@@ -1,5 +1,7 @@
 // A look's steps as Up next shows them while it runs: its connector reads named by place, any
 // other tool call as the chat's own row would name it.
+import { explicitRefSourceOf } from '#shared/connectors/chat-app-registry'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type {
   NativeChatMessage,
   NativeChatToolCallBlock,
@@ -16,7 +18,8 @@ export type LookStepState = 'running' | 'done' | 'failed'
 export type LookStep = { position: number } & (
   | {
       kind: 'read' | 'find' | 'check' | 'connections'
-      /** The place or query as the owner would name it; empty for a Slack ref, which names no channel. */
+      /** The place or query as the owner would name it. A ref names no channel, so a Slack one is
+       *  empty and a Discord, Feishu / Lark or Teams one names its service. */
       target: string
       source?: SuggestionSource
       /** A Slack ref to a thread, not a channel. */
@@ -68,6 +71,8 @@ const ORCA_READS: Record<
   'lark find': { kind: 'find' },
   'lark read': { kind: 'read' },
   'telegram find': { kind: 'find' },
+  'teams find': { kind: 'find' },
+  'teams read': { kind: 'read' },
   'linear issue': { kind: 'read', source: 'linear' },
   'linear search': { kind: 'find', source: 'linear' },
   'linear list-issues': { kind: 'find', source: 'linear', positional: false },
@@ -92,6 +97,10 @@ function placeOf(
       source: 'slack',
       ...(place.split(':').length > 3 ? { thread: true as const } : {})
     }
+  }
+  const app = explicitRefSourceOf(place)
+  if (app === 'discord' || app === 'lark' || app === 'teams') {
+    return { target: CONNECTOR_SOURCE_NAMES[app] }
   }
   if (place.startsWith('#')) {
     return { target: place, source: 'slack' }

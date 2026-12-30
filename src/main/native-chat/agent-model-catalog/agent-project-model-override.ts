@@ -218,6 +218,10 @@ export function agentReadsProjectModelConfig(agent: string): boolean {
   )
 }
 
+export function canVerifyAccountDefault(agent: string): boolean {
+  return !agentReadsProjectModelConfig(agent) || PROJECT_MODEL_LAYERS[agent] !== undefined
+}
+
 function dshMayLoadEnv(dir: string): Promise<boolean> {
   return stat(join(resolve(dir), '.env')).then(
     () => true,

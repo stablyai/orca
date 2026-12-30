@@ -1,10 +1,7 @@
 // Whom a bot conversation acts for, as every check reads it: Orca's record, less the unknown causer an
 // event run recorded before runs acted for their creator alone, when its automation proves that safe.
-import type { Automation } from '#shared/automations/automation-definition'
-import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { Bot } from '#shared/bot-types'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import {
@@ -15,14 +12,19 @@ import {
 } from '#shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatWorkPerson } from '../team-share/chat-work-person'
+import type { RuntimeAutomationCommands } from '../../runtime/integrations/automations/runtime-automation-commands'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 export type BotConversationActsForSources = {
-  getOrchestrationDb: () => OrchestrationDb
-  /** Readers use this: no database yet reads as one with no records, and never creates one. */
-  getExistingOrchestrationDb: () => OrchestrationDb | null
-  listAutomationRuns: () => readonly AutomationRun[]
-  /** Throws when the automation is gone. */
-  showAutomation: (id: string) => Automation
+  parts: {
+    /** Readers use the existing one: no database yet reads as one with no records, and never creates one. */
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'getOrchestrationDb' | 'getExistingOrchestrationDb'
+    >
+    /** `show` throws when the automation is gone. */
+    commands: { automations: Pick<RuntimeAutomationCommands, 'listRuns' | 'show'> }
+  }
 }
 
 const isUnknown = (asker: BotRequestAsker) => asker.kind === 'unknown'
@@ -31,7 +33,7 @@ const isUnknown = (asker: BotRequestAsker) => asker.kind === 'unknown'
 export function readBotConversationActsFor(
   sources: BotConversationActsForSources,
   root: string,
-  db = sources.getExistingOrchestrationDb()
+  db = sources.parts.orchestration.getExistingOrchestrationDb()
 ): BotConversationActsFor | undefined {
   return readBotConversationActsForMany(sources, [root], db).get(root)
 }
@@ -40,7 +42,7 @@ export function readBotConversationActsFor(
 export function readBotConversationActsForMany(
   sources: BotConversationActsForSources,
   roots: readonly string[],
-  db = sources.getExistingOrchestrationDb(),
+  db = sources.parts.orchestration.getExistingOrchestrationDb(),
   purpose?: 'work-person'
 ): Map<string, BotConversationActsFor> {
   const recorded =
@@ -74,8 +76,9 @@ function withoutLegacyRunUnknown(
 
 function legacyRunAutomationExists(sources: BotConversationActsForSources, root: string): boolean {
   try {
-    const run = sources.listAutomationRuns().find((entry) => entry.chatSessionId === root)
-    return run !== undefined && sources.showAutomation(run.automationId) !== undefined
+    const { automations } = sources.parts.commands
+    const run = automations.listRuns().find((entry) => entry.chatSessionId === root)
+    return run !== undefined && automations.show(run.automationId) !== undefined
   } catch {
     return false
   }

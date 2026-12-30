@@ -29,7 +29,7 @@ export function TaskPageLinearCustomViewList({
             LIST_TABLE_SPAN_TRACKS_CLASS
           )}
         >
-          <span>{t('auto.components.TaskPage.9c57663908', 'View')}</span>
+          <span>{t('auto.components.TaskPage.viewNoun', 'View')}</span>
           <span>{t('auto.components.TaskPage.0aa8525950', 'Model')}</span>
           <span>{t('auto.components.TaskPage.a04fe7ba73', 'Visibility')}</span>
           <span>{t('auto.components.TaskPage.b4e10f096e', 'Owner')}</span>

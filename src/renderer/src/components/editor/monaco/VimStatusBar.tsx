@@ -50,7 +50,7 @@ export function VimStatusBar({
   return enabled ? (
     <div
       ref={statusRef}
-      className="shrink-0 overflow-hidden border-t border-border px-3 py-1 font-mono text-xs whitespace-nowrap text-muted-foreground empty:hidden [&>span:first-child]:mr-3 [&_input]:text-foreground [&_input]:outline-none"
+      className="flex h-6 min-h-6 shrink-0 items-center overflow-hidden border-t border-border px-3 font-mono text-xs whitespace-nowrap text-muted-foreground [&>span:first-child]:mr-3 [&_input]:text-foreground [&_input]:outline-none"
     />
   ) : null
 }

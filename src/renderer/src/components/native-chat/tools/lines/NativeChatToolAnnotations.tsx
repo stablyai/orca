@@ -1,6 +1,5 @@
 import { useContext, useEffect, useState } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import {
   NativeChatVisualOwnerContext,
@@ -199,7 +198,8 @@ export function NativeChatCommandMetadata({
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
   const duration = formatToolDuration(toolCallDurationMs(block), t)
-  const exitCode = Number.isSafeInteger(block.exitCode) ? block.exitCode : undefined
+  const exitCode =
+    Number.isSafeInteger(block.exitCode) && block.exitCode !== 0 ? block.exitCode : undefined
   const startedAt =
     typeof block.startedAt === 'number' &&
     Number.isFinite(block.startedAt) &&
@@ -249,7 +249,7 @@ export function NativeChatCommandMetadata({
       ) : null}
       {startLabel && exitCode !== undefined ? <span aria-hidden="true">·</span> : null}
       {exitCode !== undefined ? (
-        <span className={cn(exitCode !== 0 && 'text-destructive')}>
+        <span className="text-destructive">
           {t('components.native-chat.tool.exitCode', 'exit {{value0}}', {
             value0: exitCode
           })}

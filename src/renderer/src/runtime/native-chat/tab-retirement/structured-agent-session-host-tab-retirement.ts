@@ -54,6 +54,7 @@ export function retireStructuredAgentSessionTab(args: {
   sessionId: string
   hostTabId?: string
   provisional?: boolean
+  pinConfirmed?: boolean
   onError?: (error: unknown) => void
 }): Promise<boolean> {
   retireStructuredAgentSessionReadOwner(args.sessionId, args.target)
@@ -79,7 +80,8 @@ export function retireStructuredAgentSessionTab(args: {
       callRuntimeRpc<unknown>(args.target, 'session.tabs.close', {
         worktree: toRuntimeWorktreeSelector(args.worktreeId),
         tabId: hostTabId,
-        reason: 'user'
+        reason: 'user',
+        ...(args.pinConfirmed ? { pinConfirmed: true } : {})
       })
     )
   const run = async (): Promise<boolean> => {

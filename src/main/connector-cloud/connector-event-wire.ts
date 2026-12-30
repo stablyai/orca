@@ -8,6 +8,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE,
+  CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE,
   CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE,
   CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   CONNECTOR_REPLIES_PAUSED_FEATURE,
@@ -65,6 +66,9 @@ export function toConnectorEvent(
         ...(event.answered || event.closed
           ? {
               answered: true,
+              ...(event.closed && cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE)
+                ? { closed: true }
+                : {}),
               ...(event.answered && event.answeredWith ? { answeredWith: event.answeredWith } : {})
             }
           : {})

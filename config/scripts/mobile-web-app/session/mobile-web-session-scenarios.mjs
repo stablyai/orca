@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { GROUP_ROOM_SCENARIOS } from './mobile-web-group-room-scenarios.mjs'
 import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
 const DEFAULT_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/manta-1'
@@ -15,7 +16,6 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ['/h/[hostId]/automations', 'No dev mock RPC handler for automations yet'],
   ['/h/[hostId]/mcp', 'No dev mock RPC handler for MCP servers yet'],
   ['/h/[hostId]/review/[worktreeId]', 'No dev mock RPC handler for PR/MR review yet'],
-  ['/h/[hostId]/group/[groupId]', 'No dev mock RPC handler for bot group rooms yet'],
   ['/h/[hostId]/shared/[environmentId]', 'No dev mock RPC handler for shared agents yet'],
   [
     '/h/[hostId]/shared/[environmentId]/[sessionId]',
@@ -101,7 +101,13 @@ async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.settle()
 }
 
+export const MOBILE_WEB_DEFAULT_SESSION_ROUTE = {
+  pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+  params: { name: 'manta-1' }
+}
+
 export const MOBILE_WEB_SESSION_SCENARIOS = [
+  ...GROUP_ROOM_SCENARIOS,
   {
     id: 'home-session-terminal',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
@@ -146,10 +152,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     id: 'session-native-chat',
     routes: ['/h/[hostId]/session/[worktreeId]'],
-    initialRoute: {
-      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
-      params: { name: 'manta-1' }
-    },
+    initialRoute: MOBILE_WEB_DEFAULT_SESSION_ROUTE,
     initialStorage: { 'orca:defaultSessionView': 'chat' },
     mockOptions: { nativeChat: { enabled: true, chatAgent: 'omp' } },
     async run(ctx) {
@@ -211,7 +214,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
       await shown('narwhal-2').waitFor()
       await page
-        .getByRole('button', { name: 'Back to worktrees' })
+        .getByRole('button', { name: 'Back', exact: true })
         .locator('visible=true')
         .first()
         .click()
@@ -241,7 +244,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
       await shown('narwhal-2').waitFor()
       await page
-        .getByRole('button', { name: 'Back to worktrees' })
+        .getByRole('button', { name: 'Back', exact: true })
         .locator('visible=true')
         .first()
         .click()

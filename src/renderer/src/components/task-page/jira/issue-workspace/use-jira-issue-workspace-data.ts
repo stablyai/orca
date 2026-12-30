@@ -26,7 +26,7 @@ export function useJiraIssueWorkspaceData({
   const [fullIssue, setFullIssue] = useState<JiraIssue | null>(null)
   const [issueLoading, setIssueLoading] = useState(false)
   const [priorities, setPriorities] = useState<JiraPriority[]>([])
-  const [pendingField, setPendingField] = useState<string | null>(null)
+  const [pendingFields, setPendingFields] = useState<ReadonlySet<string>>(new Set())
   const [labelsDraft, setLabelsDraft] = useState('')
   // The labels as last filled in, so a label a teammate adds later never counts as removed here.
   const [labelsSource, setLabelsSource] = useState('')
@@ -55,7 +55,8 @@ export function useJiraIssueWorkspaceData({
     }
     loadedRequestKeyRef.current = requestKey
     requestIdRef.current += 1
-    setPendingField(null)
+    // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Another issue opened, so all state of the last one goes.
+    setPendingFields(new Set())
     if (!issue) {
       setFullIssue(null)
       setIssueLoading(false)
@@ -142,13 +143,13 @@ export function useJiraIssueWorkspaceData({
     labelsSource,
     loadedRequestKeyRef,
     optimisticCommentsRef,
-    pendingField,
+    pendingFields,
     priorities,
     requestIdRef,
     setFullIssue,
     setLabelsDraft,
     setLabelsSource,
-    setPendingField,
+    setPendingFields,
     setPriorities,
     unsentComment
   }

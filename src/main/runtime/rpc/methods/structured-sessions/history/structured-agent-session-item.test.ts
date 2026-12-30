@@ -706,10 +706,13 @@ it('avoids kept-tool timing double-counting and separates MCP capture budget fro
     mcpAppResourceUri: 'ui://demo/filler'
   }
   const makeCapture = (requests: string[], fillBytes: number) => {
-    const cap = new CodexMcpAppCapture(() => async (method) => {
-      requests.push(method)
-      throw new Error('stop-after-capture-admission')
-    })
+    const cap = new CodexMcpAppCapture(() => ({
+      closed: false,
+      request: async (method: string) => {
+        requests.push(method)
+        throw new Error('stop-after-capture-admission')
+      }
+    }))
     cap.afterSnapshot(
       'child-fill',
       'turn-fill',

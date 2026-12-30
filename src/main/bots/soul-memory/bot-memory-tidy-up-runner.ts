@@ -133,7 +133,7 @@ export class BotTidyUpRunner {
     const before = sessionId ? withoutBackgroundRun(state, sessionId) : state
     return (
       (sessionId !== undefined || !this.slots.holds(bot.id)) &&
-      tidyUpOwed(bot, before, now) &&
+      tidyUpOwed(bot, before, now, this.deps.selectedAccount?.(bot.agent)) &&
       this.idle(bot)
     )
   }

@@ -25,7 +25,11 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
+import {
+  AcknowledgedWorkspaceSessionEntries,
+  windowAcknowledgedSessionEntries
+} from './workspace-session-acknowledged-entries'
+import { seedHydratedMainOwnedSessionBaselines } from './window-layout-copy-state'
 import {
   entriesWithMainOwnedView,
   forgetWindowLayoutCopies,
@@ -417,5 +421,37 @@ describe('sparse window saves on a main-owned layout', () => {
         process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
       }
     }
+  })
+
+  it('the first save keeps the labels and unsaved text of a workspace hydration left out', () => {
+    const stored = fleet()
+    const leftOut = key(50)
+    stored.unifiedTabs![leftOut]!.find((tab) => tab.contentType === 'editor')!.label = 'src/app.ts'
+    stored.openFilesByWorktree![leftOut]![0]!.dirtyDraftContent = 'not saved yet'
+    forgetWindowLayoutCopies()
+    const slice: WorkspaceSessionPatch = {}
+    for (const field of ['unifiedTabs', 'tabGroups', 'openFilesByWorktree'] as const) {
+      const entries = Object.entries(stored[field]!).filter(([ws]) => ws !== leftOut)
+      Reflect.set(slice, field, structuredClone(Object.fromEntries(entries)))
+    }
+    seedHydratedMainOwnedSessionBaselines(
+      { [host]: stored },
+      {
+        tabsByWorktree: {},
+        unifiedTabsByWorktree: slice.unifiedTabs!,
+        browserTabsByWorktree: {},
+        openFiles: []
+      }
+    )
+
+    // The window sends the tab fields without the workspace, but not yet its terminal rows.
+    const diff = windowAcknowledgedSessionEntries.diff(host, slice)
+    const { patch, view } = entriesWithMainOwnedView(host, slice, diff.patch)
+    const args = applyWorkspaceSessionEntriesPatch(stored, patch)
+    const saved = { ...stored, ...windowViewPatchForMain(stored, args, host, view).patch }
+
+    expect(saved.unifiedTabs![leftOut]!.map((tab) => tab.label)).toContain('src/app.ts')
+    expect(saved.openFilesByWorktree![leftOut]![0]!.dirtyDraftContent).toBe('not saved yet')
+    forgetWindowLayoutCopies()
   })
 })

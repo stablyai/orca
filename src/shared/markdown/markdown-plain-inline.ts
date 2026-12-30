@@ -1,3 +1,4 @@
+import { maskQuotedGlobMarks } from './markdown-glob-stars'
 import {
   classifyDelimiter,
   execAt,
@@ -19,7 +20,7 @@ const URL_END = /[\s<>]/
 const URL_PARAMETERS = /[?=#]/
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
-const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
+const FLATTENED_FENCE_LANG = /([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/iy
 
 // Common fenced code block info tags so flattened single-line summaries drop ` ```ts ` without eating real code.
 const KNOWN_FENCE_LANGUAGES = new Set(
@@ -117,7 +118,7 @@ function keepsUnclosedBackticks(runLength: number, prevCh: string, next: string)
 }
 
 /** Where the link or image whose label opens at `openBracket` ends, or -1 when it is plain text. */
-function linkEndOf(
+export function linkEndOf(
   text: string,
   openBracket: number,
   rawClose: number,
@@ -213,6 +214,7 @@ function inlineTokens(
       break
     }
   }
+  const markup = maskQuotedGlobMarks(source)
   const tokens: InlineToken[] = []
   let literalStart = 0
   let literalEnd = 0
@@ -341,7 +343,7 @@ function inlineTokens(
         continue
       }
     }
-    if (ch === '*' || ch === '_' || ch === '~') {
+    if ((ch === '*' || ch === '_' || ch === '~') && markup[index] === ch) {
       index = pushDelimiter(index, ch)
       continue
     }
@@ -363,7 +365,7 @@ function trimTrailingEmphasisMarks(value: string): string {
   return end < punctStart ? value.slice(0, end) : value
 }
 
-function precomputeLinks(
+export function precomputeLinks(
   text: string,
   source: string,
   codeSpans: ReadonlyMap<number, number>,
@@ -435,9 +437,13 @@ function precomputeLinks(
   return { closeBracket, parenMeta }
 }
 
+export function fenceLanguageEnd(text: string, start: number, attached = false): number {
+  const match = execAt(FLATTENED_FENCE_LANG, text, start)
+  return match && (attached || KNOWN_FENCE_LANGUAGES.has(match[1].toLowerCase()))
+    ? start + match[0].length
+    : start
+}
+
 function stripFenceLang(content: string): string {
-  const m = FLATTENED_FENCE_LANG.exec(content)
-  return (
-    m && KNOWN_FENCE_LANGUAGES.has(m[1].toLowerCase()) ? content.slice(m[0].length) : content
-  ).trim()
+  return content.slice(fenceLanguageEnd(content, 0)).trim()
 }

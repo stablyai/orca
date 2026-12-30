@@ -3,11 +3,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { AppState } from '@/store/types'
-import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { collectRemovalUnsavedFiles } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { listUnsavedFileNames } from '@/lib/editor/unsaved-files/unsaved-file-name-list'
 import { listOtherWindowUnsavedFiles, type RemovalUnsavedFile } from './other-window-unsaved-files'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getKnownRepoWorktreeIds } from '@/store/repos/repo-worktree-ids'
 
 export function discardedUnsavedFilesLabel(count: number, t: Translate = translate): string {
@@ -75,7 +75,8 @@ export function blockRemovalForUnsavedFiles(
 export async function blockRemovalForUnsavedFilesInAnyWindow(
   getState: () => AppState,
   targets: readonly WorktreePurgeTarget[],
-  name: string
+  name: string,
+  lookupFailureDetail?: string
 ): Promise<boolean> {
   try {
     const inOtherWindows = await listOtherWindowUnsavedFiles(targets)
@@ -83,10 +84,9 @@ export async function blockRemovalForUnsavedFilesInAnyWindow(
   } catch (error) {
     console.error('[editor] listing unsaved files elsewhere failed', error)
     toast.error(translate('sidebar.workspaceDelete.startFailed', "Couldn't start the delete"), {
-      description: translate(
-        'sidebar.workspaceDelete.startFailedDetail',
-        'Nothing was deleted. Try again.'
-      )
+      description:
+        lookupFailureDetail ??
+        translate('sidebar.workspaceDelete.startFailedDetail', 'Nothing was deleted. Try again.')
     })
     return true
   }

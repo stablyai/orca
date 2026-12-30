@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import {
+  EMPTY_FORM,
+  isSshTargetFormDirty,
+  type EditingTarget
+} from '../../../ssh-host-form/ssh-target-draft'
 import {
   addRuntimeSshTarget,
   listRuntimeEditableSshTargets
@@ -70,6 +75,9 @@ export function AddServerSshHostDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent
+        onInteractOutside={preventOutsideDismissWhenDirty(() =>
+          isSshTargetFormDirty(form, EMPTY_FORM)
+        )}
         density="responsive"
         className="@container/ssh flex h-[min(30rem,calc(100dvh-3rem))] flex-col overflow-clip sm:max-w-xl"
       >
