@@ -11,11 +11,10 @@ import type {
   WebhookCheckResult,
   WebhookSummary
 } from '#shared/rpc-contract/webhooks-params'
-import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { formatAutomationShow, printAutomationResult } from '../automations/automation-format'
-import { readPausedBotNames } from '../automations/automation-paused-bots'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getEventTriggersFlag } from '../automations/automation-event-triggers-cli'
@@ -96,13 +95,12 @@ function filtersFlag(flags: Map<string, string | boolean>): WebhookFilters | und
 }
 
 /** Prints a saved automation, then, when the save made its webhook, where the owner copies its URL. */
-export async function printSavedAutomation(
-  client: HandlerContext['client'],
+export function printSavedAutomation(
   saved: RuntimeRpcSuccess<{ automation: Automation }>,
   json: boolean,
   on: readonly AutomationEventTrigger[] | undefined,
   before?: Automation
-): Promise<void> {
+): void {
   const rule = automationWebhookTrigger(saved.result.automation)
   // An edit that kept the hook keeps its URL and card.
   const made =
@@ -110,9 +108,8 @@ export async function printSavedAutomation(
     rule !== undefined &&
     rule.id !== (before && automationWebhookTrigger(before)?.id)
   const note = made ? webhookNote(saved.result.automation) : null
-  const pausedBots = await readPausedBotNames(client, json ? [] : [saved.result.automation])
   printAutomationResult(saved, json, (value) =>
-    [formatAutomationShow(value, pausedBots), ...(note ? [note] : [])].join('\n')
+    [formatAutomationShow(value), ...(note ? [note] : [])].join('\n')
   )
 }
 

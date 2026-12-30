@@ -68,7 +68,6 @@ import {
   withWontFire
 } from './automation-event-triggers-cli'
 import { callerChat } from './automation-caller-chat'
-import { readPausedBotNames } from './automation-paused-bots'
 import { getOnceFlags } from './automation-once-flag'
 import { watchPrCreateFlags } from './automation-watch-pr'
 
@@ -110,17 +109,13 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_RUN_CANCEL_HANDLERS,
   'automations list': async ({ client, json }) => {
     const listed = await client.call('automation.list')
-    const pausedBots = await readPausedBotNames(client, json ? [] : listed.result.automations)
-    printAutomationResult(await withWontFire(client, listed), json, (value) =>
-      formatAutomationList(value, pausedBots)
-    )
+    printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
   },
   'automations show': async ({ flags, client, json }) => {
     const result = await client.call('automation.show', {
       id: getRequiredStringFlag(flags, 'id')
     })
-    const pausedBots = await readPausedBotNames(client, json ? [] : [result.result.automation])
-    printAutomationResult(result, json, (value) => formatAutomationShow(value, pausedBots))
+    printAutomationResult(result, json, formatAutomationShow)
   },
   'automations create': async ({ flags, client, cwd, json }) => {
     const setupDecision = getAutomationSetupFlag(flags)
@@ -133,7 +128,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     }
     if (bot) {
       const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
-      await printSavedAutomation(client, saved, json, on)
+      printSavedAutomation(saved, json, on)
       return
     }
     const target = await resolveDefaultTarget(flags, cwd, client)
@@ -238,7 +233,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       },
       ...callerChat()
     })
-    await printSavedAutomation(client, result, json, on, current)
+    printSavedAutomation(result, json, on, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
     if (liveBot && pinned?.agent === liveBot.agent && !json) {

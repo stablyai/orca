@@ -20,7 +20,6 @@ import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
 import { formatAutomationResultsTo } from './automation-results-to'
-import type { PausedBotNames } from './automation-paused-bots'
 import { formatAutomationRunWaitingDetail } from './automation-run-waiting-format'
 import { columnField, formatAutomationRunPrecheck } from './automation-runs-format'
 
@@ -73,12 +72,12 @@ function formatBotAgent(target: NonNullable<Automation['bot']>): string {
   return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
 }
 
-function formatNextRun(automation: Automation, pausedBot: string | undefined): string {
-  return automation.enabled && !pausedBot ? new Date(automation.nextRunAt).toISOString() : 'none'
+function formatNextRun(automation: Automation): string {
+  return automation.enabled ? new Date(automation.nextRunAt).toISOString() : 'none'
 }
 
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.
-function formatWhen(automation: Automation, pausedBot: string | undefined): string {
+function formatWhen(automation: Automation): string {
   const events = (automation.on ?? []).map(describeAutomationEventTrigger)
   if (automation.once) {
     return `${formatOnce(automation)}${events.length > 0 ? `: ${events.join('; ')}` : ''}`
@@ -86,7 +85,7 @@ function formatWhen(automation: Automation, pausedBot: string | undefined): stri
   if (!hasAutomationSchedule(automation)) {
     return events.length > 0 ? `runs on events: ${events.join('; ')}` : 'never runs'
   }
-  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${formatNextRun(automation, pausedBot)}`
+  const schedule = `${formatAutomationSchedule(automation.rrule)}  next: ${formatNextRun(automation)}`
   return events.length > 0 ? `${schedule}  also on ${events.length} event(s)` : schedule
 }
 
@@ -129,10 +128,7 @@ function formatListItemSelector(item: AutomationListItem): string {
   return selector.kind === 'orphan' ? `orphan — ${selector.issue}` : 'self'
 }
 
-export function formatAutomationList(
-  result: AutomationListPayload,
-  pausedBots: PausedBotNames
-): string {
+export function formatAutomationList(result: AutomationListPayload): string {
   if (result.automations.length === 0) {
     return 'No automations found.'
   }
@@ -140,27 +136,22 @@ export function formatAutomationList(
   const fired = new Set(result.firedWaits)
   return result.automations
     .map((automation) => {
-      const pausedBot = pausedBots.get(automation.id)
       const status = fired.has(automation.id)
         ? 'fired (removed when its run finishes)'
         : automation.enabled
-          ? `enabled${pausedBot ? ` (${columnField(pausedBot)} is paused)` : ''}`
+          ? 'enabled'
           : 'disabled'
       const item = hosts.get(automation.id)
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
       const wontFire = ruleWarnings(result, automation).join('\n')
       const inChat = formatRunsInChat(automation)
-      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation, pausedBot)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
     .join('\n\n')
 }
 
-export function formatAutomationShow(
-  result: AutomationShowPayload,
-  pausedBots?: PausedBotNames
-): string {
+export function formatAutomationShow(result: AutomationShowPayload): string {
   const automation = result.automation
-  const pausedBot = pausedBots?.get(automation.id)
   const runContext = automation.runContext ?? null
   const projectLines = runContext
     ? [
@@ -179,7 +170,6 @@ export function formatAutomationShow(
     ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
-    ...(pausedBot ? [`paused: ${columnField(pausedBot)} is paused, so this does not run`] : []),
     ...ruleWarnings(result, automation),
     ...(automation.bot
       ? [
@@ -203,9 +193,7 @@ export function formatAutomationShow(
           )})`
         : 'none'
     }`,
-    ...(hasAutomationSchedule(automation)
-      ? [`nextRunAt: ${formatNextRun(automation, pausedBot)}`]
-      : []),
+    ...(hasAutomationSchedule(automation) ? [`nextRunAt: ${formatNextRun(automation)}`] : []),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.
