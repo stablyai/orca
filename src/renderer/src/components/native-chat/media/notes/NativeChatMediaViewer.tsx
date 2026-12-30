@@ -19,10 +19,7 @@ import type * as Viewer from './native-chat-media-viewer-props'
 import { useNativeChatNotesDelivery } from './use-native-chat-notes-delivery'
 import { nativeChatAnnotateReason, notePlacement } from './native-chat-notes-reasons'
 import { useNativeChatNotesStartZoom } from './use-native-chat-notes-start-zoom'
-import {
-  nativeChatNoteNumber,
-  useShowOpenNativeChatNote
-} from './native-chat-media-note-bubble-place'
+import { useShowOpenNativeChatNote } from './native-chat-media-note-bubble-place'
 import {
   useNativeChatVideoAnnotatingStill,
   useNativeChatVideoNotes
@@ -41,7 +38,8 @@ import {
   handleNativeChatMediaEscape,
   handleNativeChatMediaViewportKey,
   MEDIA_VIEWER_CURSOR_CLASS,
-  nativeChatEscapeFinishes
+  nativeChatEscapeFinishes,
+  nativeChatNoteCloseFocusTarget
 } from './native-chat-media-viewport-keys'
 
 const NOOP = (): void => {}
@@ -192,12 +190,18 @@ function ViewerBody({
   const listOpen = !panelHidden && showNotes && !emptied && !video.capturing
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
-  /** After its box closes, to the note's number; with none, to the media. */
-  const focusNote = useCallback((id?: string): void => {
-    const viewport = viewportRef.current
-    const number = viewport && id ? nativeChatNoteNumber(viewport, id) : null
-    ;(number ?? viewport)?.focus({ preventScroll: true })
-  }, [])
+  /** After its box closes, back to the video player (so Space resumes right away) or the note's
+   *  number on an image. */
+  const focusNote = useCallback(
+    (id?: string): void => {
+      nativeChatNoteCloseFocusTarget({
+        isVideo,
+        viewport: viewportRef.current,
+        noteId: id
+      })?.focus({ preventScroll: true })
+    },
+    [isVideo]
+  )
   const { close, sendNotes } = useNativeChatNotesDelivery({
     opener,
     videoTab,
@@ -255,6 +259,9 @@ function ViewerBody({
   const leaveAnnotationMode = (): void => {
     editor.keepDraft()
     setAnnotating(false)
+    if (isVideo) {
+      focusMedia()
+    }
   }
   const finishAnnotating = isVideo ? leaveAnnotationMode : close
   const place: typeof editor.place = (mark, time) => {
@@ -291,6 +298,10 @@ function ViewerBody({
     setAnnotating(true)
     focusNativeChatMediaViewportSoon(viewportRef.current)
   }
+  const pauseForAnnotate = (): void => {
+    video.player.pause()
+    focusNativeChatMediaViewportSoon(viewportRef.current)
+  }
 
   useLayoutEffect(() => {
     actionsRef.current = {
@@ -314,9 +325,11 @@ function ViewerBody({
           canAnnotate,
           step,
           startAnnotating: startAnnotatingNow,
+          pauseForAnnotate: isVideo ? pauseForAnnotate : null,
           finishAnnotating: leaveAnnotationMode,
           togglePanel: () => (panelHidden ? showList() : hideList()),
-          togglePlay: video.togglePlay
+          togglePlay: video.togglePlay,
+          seekVideo: video.seekByKey
         })
     }
   })

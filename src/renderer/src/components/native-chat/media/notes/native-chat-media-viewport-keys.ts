@@ -4,7 +4,10 @@ import type {
   PanZoomViewport
 } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
+import type { KeybindingInput } from '#shared/keybindings/types'
+import { nativeChatNoteNumber } from './native-chat-media-note-bubble-place'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -125,10 +128,86 @@ export function nativeChatEscapeFinishes(
   return !asking && !pending && !editing && !listOpen && !locked
 }
 
+type MediaEscapeKeyEvent = {
+  repeat: boolean
+  preventDefault: () => void
+}
+
+type MediaDialogKeyEvent = KeybindingInput & {
+  key: string
+  target: EventTarget | null
+  defaultPrevented: boolean
+  shiftKey: boolean
+  metaKey: boolean
+  ctrlKey: boolean
+  altKey: boolean
+  preventDefault: () => void
+}
+
+function isEditableMediaKeyboardTarget(target: EventTarget | null): boolean {
+  if (
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLSelectElement
+  ) {
+    return true
+  }
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+  if (target.isContentEditable) {
+    return true
+  }
+  const editable = target.closest('[contenteditable]')
+  if (!editable) {
+    return false
+  }
+  const value = editable.getAttribute('contenteditable')?.toLowerCase()
+  return value === '' || value === 'true' || value === 'plaintext-only'
+}
+
+/** Whether Enter in a note field saves and closes it (ignoring IME composition and modifiers). */
+export function shouldSubmitNativeChatNoteKeyDown(event: {
+  key: string
+  shiftKey: boolean
+  metaKey: boolean
+  ctrlKey: boolean
+  altKey: boolean
+  isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
+}): boolean {
+  return (
+    event.key === 'Enter' &&
+    !isImeOwnedKeyboardEvent(event) &&
+    !event.shiftKey &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey
+  )
+}
+
+/** Which element takes focus when a note box closes: the video viewport (so Space and arrows work
+ *  at once without pressing Esc), or the note's numbered badge on an image. */
+export function nativeChatNoteCloseFocusTarget({
+  isVideo,
+  viewport,
+  noteId
+}: {
+  isVideo: boolean
+  viewport: HTMLElement | null
+  noteId?: string
+}): HTMLElement | null {
+  if (isVideo || !viewport || !noteId) {
+    return viewport
+  }
+  return nativeChatNoteNumber(viewport, noteId) ?? viewport
+}
+
 /** Dialog-level Escape unwind: Discard's question → open note (its words are kept) →
  *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
-  event: KeyboardEvent,
+  event: MediaEscapeKeyEvent,
   {
     editor,
     annotating,
@@ -168,34 +247,38 @@ export function handleNativeChatMediaEscape(
   }
 }
 
-/** Dialog-level shortcuts: undo/redo, C to annotate, ←/→ to step, Shift+C to hide/show notes. */
+/** Dialog-level shortcuts: undo/redo, C to annotate, ←/→ to step or seek, Shift+C to hide/show notes. */
 export function handleNativeChatMediaDialogKey(
-  event: React.KeyboardEvent<HTMLDivElement>,
+  event: MediaDialogKeyEvent,
   {
     editor,
     annotating,
     canAnnotate,
     step,
     startAnnotating,
+    pauseForAnnotate = null,
     finishAnnotating,
     togglePanel,
-    togglePlay = null
+    togglePlay = null,
+    seekVideo = null
   }: {
     editor: Pick<NativeChatNotesEditor, 'undo' | 'redo'>
     annotating: boolean
     canAnnotate: boolean
     step: { previous: (() => void) | null; next: (() => void) | null } | null
     startAnnotating: () => void
+    /** On a video already in annotation mode, C pauses on the current frame instead of leaving it. */
+    pauseForAnnotate?: (() => void) | null
     finishAnnotating: () => void
     togglePanel: () => void
     /** A video's Play/Pause, for Space; null for an image. */
     togglePlay?: (() => void) | null
+    /** A video's ←/→ seek on the focused player; null for an image or unseekable video. */
+    seekVideo?: ((key: 'ArrowLeft' | 'ArrowRight', shift: boolean) => boolean) | null
   }
 ): void {
-  const typing =
-    event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-  // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
-  if (typing || event.defaultPrevented) {
+  // A control inside already acted on this key (the playback bar's Space or slider arrows): acting again would undo or double-apply it.
+  if (isEditableMediaKeyboardTarget(event.target) || event.defaultPrevented) {
     return
   }
   // Space plays or pauses, except on a button, where it presses that button instead.
@@ -224,18 +307,26 @@ export function handleNativeChatMediaDialogKey(
   }
   if (matches('C') && canAnnotate) {
     event.preventDefault()
-    if (annotating) {
-      finishAnnotating()
-    } else {
+    if (!annotating) {
       startAnnotating()
+    } else if (pauseForAnnotate) {
+      pauseForAnnotate()
+    } else {
+      finishAnnotating()
     }
     return
   }
-  if (step && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-    const go = event.key === 'ArrowLeft' ? step.previous : step.next
-    if (go && !event.altKey && !event.metaKey && !event.ctrlKey) {
-      event.preventDefault()
-      go()
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    if (!event.altKey && !event.metaKey && !event.ctrlKey) {
+      if (step) {
+        const go = event.key === 'ArrowLeft' ? step.previous : step.next
+        if (go) {
+          event.preventDefault()
+          go()
+        }
+      } else if (seekVideo?.(event.key, event.shiftKey)) {
+        event.preventDefault()
+      }
     }
     return
   }
