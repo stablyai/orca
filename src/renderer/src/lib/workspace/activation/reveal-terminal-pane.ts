@@ -11,13 +11,13 @@ import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected
 import { useAppStore } from '@/store/index'
 import { resolveDrawnTerminalTab } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { followFrameDrawnTargetWhenDrawn } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-workspace-follow'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { waitForShownTerminalPane } from './shown-terminal-pane'
 import {
   isStructuredAgentSessionHostTabId,
   structuredAgentSessionHostTabId
 } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
-import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type { TerminalPaneRevealTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 
 type RevealOptions = Pick<WorkspaceRevealOptions, 'showWorkspaceList'> & {
   skipOwnerActivation?: boolean

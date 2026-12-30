@@ -19,12 +19,12 @@ import {
   getScreenSubmitModifierLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
-import type { BrowserDomNavDirection } from '../../../../../../shared/browser/element-grab/browser-dom-navigation'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import {
   GRAB_BUDGET,
   type BrowserAnnotationIntent,
   type BrowserGrabPayload
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   BROWSER_ANNOTATION_INTENT_OPTIONS,
