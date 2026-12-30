@@ -290,7 +290,6 @@ export function useMobileBotGroupItems({
     return seen !== undefined && isBotItemUnseen(item, seen)
   }
   const allRead = group !== null && shownReads.length === shownBots.length
-  const hasRead = shownReads.length > 0
   const failed =
     groupError !== null ||
     shownBots.some(
@@ -370,7 +369,6 @@ export function useMobileBotGroupItems({
     askBots,
     isUnseen,
     allRead,
-    hasRead,
     failed,
     fresh,
     error:
