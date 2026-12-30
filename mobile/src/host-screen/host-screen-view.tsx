@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ComponentProps } from 'react'
+import { memo, useCallback, useEffect, useState, type ComponentProps } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
@@ -10,9 +10,11 @@ import { HostBottomBar } from './host-bottom-bar'
 import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
-import type { HostScreenController } from './use-host-screen-controller'
+import { useHostScreenController, type HostScreenController } from './use-host-screen-controller'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
+import { SentWorkspaceCards } from '../new-workspace/sent/SentWorkspaceCards'
 
 // As long as the app's other transient toasts stay up.
 const NOTICE_TOAST_MS = 3_000
@@ -25,7 +27,9 @@ function HostNoticeToast({
   controller: HostScreenController
   bottomBarHeight: number
 }) {
-  const { hidden, noticeParam, routeNotice, setDismissedNotice, state } = controller
+  const { noticeParam, routeNotice, setDismissedNotice, state } = controller
+  // The update notice takes this spot while it shows.
+  const hidden = controller.hidden || controller.actions.deleteFailure?.hostUpdate === true
   const { actionError, serverNotice, setActionError, setServerNotice } = state
   const sheetOpen =
     state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
@@ -97,10 +101,73 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         botGroupEditor={botGroupEditor}
         bottomBarHeight={bottomBarHeight}
       />
-      <HostNoticeToast controller={controller} bottomBarHeight={bottomBarHeight} />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
-      <HostScreenOverlays controller={controller} />
+      <SentWorkspaceCards
+        bottomInset={bottomBarHeight}
+        onOpen={controller.actions.navigateFromHostList}
+        onEdit={controller.actions.openLauncherOn}
+      >
+        {(toastInset) => (
+          <>
+            <HostNoticeToast controller={controller} bottomBarHeight={toastInset} />
+            <HostScreenOverlays controller={controller} bottomBarHeight={toastInset} />
+          </>
+        )}
+      </SentWorkspaceCards>
       {botGroupEditor.sheets}
     </View>
+  )
+}
+
+/** One press on a row of a list drawn elsewhere: held for its menu, or swiped for its Delete confirm. */
+export type RowPress = { row: Worktree; hostId: string; computer?: string; swiped: boolean }
+
+/** This screen's controller and row sheets without its list, for Home. */
+export function HostRowSheets(props: {
+  press: RowPress
+  /** The press is still waiting for its sheet. */
+  asked: boolean
+  /** Nothing of this computer's shows or reads: another one's sheet is up, or the list is out of sight. */
+  paused: boolean
+  bottomInset: number
+  onOpenChange: (hostId: string, open: boolean) => void
+  onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
+}) {
+  const { press, paused, onOpenChange, onRowTaken } = props
+  const { hostId } = press
+  const controller = useHostScreenController({
+    hostId,
+    hidden: paused,
+    onRowTaken: useCallback(
+      (row: Worktree, taken: boolean | 'deleted') => onRowTaken(hostId, row, taken),
+      [hostId, onRowTaken]
+    )
+  })
+  const { actions, state } = controller
+  const [opened, setOpened] = useState<RowPress | null>(null)
+  if (props.asked && !paused && opened !== press) {
+    setOpened(press)
+    state.setActionTarget(press.row)
+    state.setConfirmDelete(press.swiped ? press.row : null)
+  }
+  const open =
+    [
+      state.actionTarget,
+      actions.archiveTrustRequest,
+      actions.archiveHookFailure,
+      actions.deleteFailure
+    ].some(Boolean) || state.actionError !== ''
+  // Told again for each press: one may land while something already shows.
+  useEffect(() => onOpenChange(hostId, open), [hostId, onOpenChange, open, props.asked])
+  return (
+    <>
+      <HostScreenOverlays
+        controller={controller}
+        bottomBarHeight={props.bottomInset}
+        computer={press.computer}
+        confirmOnly={press.swiped}
+      />
+      <HostNoticeToast controller={controller} bottomBarHeight={props.bottomInset} />
+    </>
   )
 }

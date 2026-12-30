@@ -9,7 +9,6 @@ import {
   getRealReply,
   isBotAddressed,
   parseTelegramCallbackDecision,
-  stripMention,
   telegramConversationExternalId,
   telegramGreetingNotice,
   telegramGroupBinding,
@@ -29,7 +28,7 @@ import {
   releaseTelegramUpdate
 } from './telegram-message-claims'
 import type { TelegramUnaskedMessage } from './telegram-message-triggers'
-import { quotedTelegramContext } from './telegram-quoted-message'
+import { quotedTelegramContext, splitForwardedText } from './telegram-quoted-message'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -52,7 +51,6 @@ export class TelegramRouter {
       getBot: (botId: string) => Bot | null
       /** A bot connected by token has no owner yet: true when this DM's text is its pair code. */
       claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
-      onChatMigrated?: (oldId: string, newId: string) => void
       now?: () => number
       onUnaskedMessage?: (heard: TelegramUnaskedMessage) => Promise<void>
       /** Asked before a message is recorded: whether it answered a question, so it goes no further. */
@@ -115,14 +113,13 @@ export class TelegramRouter {
     now: number
   ): Promise<TelegramRouteDecision> {
     const botId = botRef.telegramBotId
-    if (msg.migrate_to_chat_id !== undefined) {
-      const moved = await this.deps.stateStore.migrateChat(
-        botId,
-        msg.chat.id,
-        msg.migrate_to_chat_id
-      )
-      this.deps.recentContext.migrateChat(botId, msg.chat.id, msg.migrate_to_chat_id)
-      moved.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
+    // Told in the old group and in the new one, in either order.
+    const oldId = msg.migrate_from_chat_id ?? msg.chat.id
+    const newId = msg.migrate_to_chat_id ?? msg.chat.id
+    if (oldId !== newId) {
+      if (await this.deps.stateStore.migrateChat(botId, oldId, newId)) {
+        this.deps.recentContext.migrateChat(botId, oldId, newId)
+      }
       return IGNORE
     }
     const author = await this.senderToHear(botRef, bot, msg, now)
@@ -168,7 +165,7 @@ export class TelegramRouter {
       if (decision.kind !== 'admit') {
         return IGNORE
       }
-      if (rawText === '/start') {
+      if (rawText === '/start' && !msg.forward_origin) {
         return telegramGreetingNotice(botRef, msg.chat.id, author.name, bot.name, threadId)
       }
       // An album can hold more files than one request takes; the rest are fetched from here.
@@ -178,6 +175,7 @@ export class TelegramRouter {
       const target: TelegramConversationTarget = threadId
         ? { telegramBotId: botId, chatId: msg.chat.id, kind: 'topic', threadId }
         : { telegramBotId: botId, chatId: msg.chat.id, kind: 'dm' }
+      const own = splitForwardedText(msg, text)
       const routed: TelegramRoutedMessage = {
         kind: 'message',
         bot,
@@ -185,13 +183,13 @@ export class TelegramRouter {
         message: msg,
         externalId: telegramConversationExternalId(target),
         target,
-        text,
+        text: own.text,
         senderId: author.id,
         senderName: author.name,
         role: decision.role,
         isDm: true,
         isNewThread: false,
-        context: quotedTelegramContext(botRef, bot, msg)
+        context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded]
       }
       return (await this.deps.answeredByTyping?.(routed)) ? IGNORE : routed
     }
@@ -259,6 +257,10 @@ export class TelegramRouter {
       }
       return IGNORE
     }
+    const own = splitForwardedText(msg, text)
+    if (!msg.forward_origin) {
+      own.text = telegramTextWithLinks(msg, botRef.botUsername) || (hasMedia ? '' : text)
+    }
     const routed: TelegramRoutedMessage = {
       kind: 'message',
       bot,
@@ -266,7 +268,7 @@ export class TelegramRouter {
       message: msg,
       externalId: g.externalId,
       target: g.target,
-      text: stripMention(text, botRef.botUsername) || (hasMedia ? '' : text),
+      text: own.text,
       senderId: author.id,
       senderName: author.name,
       role: decision.role,
@@ -306,7 +308,7 @@ export class TelegramRouter {
             whole && quoted.length > 0 ? reply.message_id : undefined
           )
         : []
-    return { ...routed, context: [...recent, ...quoted] }
+    return { ...routed, context: [...recent, ...quoted, ...own.forwarded] }
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */

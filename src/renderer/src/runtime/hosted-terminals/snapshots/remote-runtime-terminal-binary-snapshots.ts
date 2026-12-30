@@ -33,7 +33,10 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
       const requestId = stream.snapshotInfo?.requestId
       stream.snapshotTarget =
         typeof requestId === 'number' ||
-        (stream.initialSnapshotReceived && stream.pendingSnapshotRequest)
+        // An image the host pushed after dropping output never answers our request.
+        (stream.initialSnapshotReceived &&
+          stream.pendingSnapshotRequest &&
+          !stream.snapshotInfo?.pushedAfterOverflow)
           ? 'request'
           : stream.initialSnapshotReceived
             ? 'recovery'

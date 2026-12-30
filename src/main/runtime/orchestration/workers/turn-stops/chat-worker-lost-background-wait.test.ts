@@ -163,6 +163,7 @@ function reportRestart(
     getRestartResume: () => ({ settleStartup: () => {}, isResumingThisStart: () => false }),
     getTurnStops: () => ({ backgroundWaits: waits, reportRestingPane: async () => {} }),
     reportUnconfirmedStart: async () => {},
+    observeAgentExit: () => {},
     notifyOffersChanged: () => {}
   }).reportOnce()
 }

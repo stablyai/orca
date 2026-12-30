@@ -247,10 +247,10 @@ function PeopleList({
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
   const searchable = teammates.length + waiting.length + (owner ? 2 : 1) >= SEARCH_FROM
-  const needle = searchable ? query.trim().toLowerCase() : ''
+  const needle = searchable ? query.trim().toLowerCase().normalize('NFC') : ''
   const youLabel = t('bots.chats.filter.you', 'You')
   const matches = (...names: string[]): boolean =>
-    !needle || names.some((name) => name.toLowerCase().includes(needle))
+    !needle || names.some((name) => name.toLowerCase().normalize('NFC').includes(needle))
   // Their last tab change, as their host stamps it; an older host's lists show their last chat.
   const changedAt = (person: Teammate): number =>
     changes.changedAt.get(person.key) ?? person.lastActiveAt
