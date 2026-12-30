@@ -96,7 +96,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       void getRuntimeEnvironmentStatus(args.getUserDataPath(), environmentId, undefined, {
         reconnect: true
       }).catch(() => {})
-      pushHostAccounts(args.getUserDataPath, environmentId, distro, performance.now())
+      pushHostAccounts(args.getUserDataPath, environmentId, distro, true)
       pushHostChatAutoName(args.getUserDataPath, environmentId, args.store)
       void automationWake?.learn(environmentId)
       void retryWslMoveRewriteOnHostReady(args.getUserDataPath(), environmentId).catch(() => {})

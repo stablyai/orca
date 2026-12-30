@@ -13,6 +13,7 @@ import * as telemetry from '../telemetry/client'
 import type * as TransportRouting from '../runtime/environments/requests/runtime-environment-transport-routing'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
 import { rememberWslHome } from '../wsl/discovery/wsl-home-cache'
+import { noteWslDistrosRunning } from '../wsl/discovery/wsl-background-distro-gate'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
 import type { WslSpec } from '../wsl/execution/wsl-runner'
 import {
@@ -158,8 +159,8 @@ it.skipIf(platform === 'win32').each([
   }
 )
 
-// Race: a retry, a set-aside delivery or a newer push must not add or misreport an outcome.
-it('reports how a ready host delivery ended once, with its real delay or its reason', async () => {
+// Race: ready fires twice per wake and a set-aside delivery joins them; only the first landing counts.
+it('reports a wake once, from its first ready to its first landed delivery, or its reason', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
@@ -175,35 +176,47 @@ it('reports how a ready host delivery ended once, with its real delay or its rea
     managedAccountSelected: () => false,
     accountNotApplied: () => {}
   })
-  const reply = (ok: boolean) => ({
+  const reply = () => ({
     id: 'made-up',
-    ...(ok
-      ? { ok, result: { capabilities: [HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY] } }
-      : { ok, error: { code: 'made-up', message: 'made-up' } }),
+    ok: true,
+    result: { capabilities: [HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY] },
     _meta: { runtimeId: 'made-up' }
   })
-  let hostAnswers = false
-  for (const id of ['late', 'superseded', 'stopped']) {
+  for (const id of ['woken', 'stopped']) {
     registerWslOrcadHostEnvironment(id, id)
   }
-  wsl.host.mockImplementation(async (method: string) =>
-    reply(method === 'status.get' || hostAnswers)
-  )
-  const deliver = (id: string, readyAt?: number) => pushHostAccounts(() => folder, id, id, readyAt)
+  const landings: (() => void)[] = []
+  wsl.host.mockImplementation(async (method: string) => {
+    if (method !== 'status.get') {
+      await new Promise<void>((resolve) => landings.push(resolve))
+    }
+    return reply()
+  })
+  const deliver = (id: string, ready = false) => pushHostAccounts(() => folder, id, id, ready)
 
-  deliver('late', performance.now())
-  await vi.advanceTimersByTimeAsync(4_000)
+  prepareClaudeLaunch.mockRejectedValueOnce(new WslDistroStoppedError('woken'))
+  deliver('woken')
+  await vi.advanceTimersByTimeAsync(60_000)
   expect(track).not.toHaveBeenCalled()
-  hostAnswers = true
-  deliver('superseded', performance.now())
-  deliver('superseded')
-  await vi.advanceTimersByTimeAsync(200_000)
+  noteWslDistrosRunning(['woken'])
+  deliver('woken', true)
+  await vi.advanceTimersByTimeAsync(100)
+  deliver('woken', true)
+  await vi.advanceTimersByTimeAsync(1_700)
+  // The first of three queued deliveries lands 1.8 s after the first ready; the others follow late.
+  landings[0]!()
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(track).toHaveBeenCalledTimes(1)
+  landings[1]!()
+  await vi.advanceTimersByTimeAsync(4_000)
+  landings[2]!()
+  await vi.advanceTimersByTimeAsync(4_000)
   expect(track.mock.calls).toEqual([
     ['wsl_account_delivery', { outcome: 'delivered', since_ready_bucket: '1s_5s' }]
   ])
 
   prepareClaudeLaunch.mockRejectedValue(new WslDistroStoppedError('stopped'))
-  deliver('stopped', performance.now())
+  deliver('stopped', true)
   await vi.advanceTimersByTimeAsync(200_000)
   expect(track.mock.calls.slice(1)).toEqual([
     ['wsl_account_delivery', { outcome: 'distro_stopped', since_ready_bucket: 'lt_1s' }]

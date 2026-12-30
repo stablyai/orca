@@ -29,7 +29,7 @@ export type WslOrcadHostAccountPush = {
   distro: string
   hostSupports: (capability: string) => Promise<WslOrcadHostCapabilityVerdict>
   call: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>
-  /** Told once how it ended, unless a newer push or the host's removal superseded it. */
+  /** Told of every accepted delivery, and of a failure only while no newer push replaced this one. */
   onSettled?: (outcome: WslAccountDeliveryOutcome) => void
 }
 
@@ -95,12 +95,10 @@ export function pushWslOrcadHostAccountEnv(
   if (!dependencies) {
     return Promise.resolve()
   }
-  let { onSettled } = push
   let generation: number | undefined
   const settle = (outcome: WslAccountDeliveryOutcome): void => {
-    if (queue.generations.get(push.environmentId) === generation) {
-      onSettled?.(outcome)
-      onSettled = undefined
+    if (outcome === 'delivered' || queue.generations.get(push.environmentId) === generation) {
+      push.onSettled?.(outcome)
     }
   }
   // The act that started this must not let it boot the distro.

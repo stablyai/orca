@@ -66,13 +66,18 @@ export async function addWslHostThenSeedPermission(
   return result
 }
 
+/** When each host became ready with no account delivery landed or given up since. */
+const readySince = new Map<string, number>()
+
 export function pushHostAccounts(
   getUserDataPath: () => string,
   environmentId: string,
   distro: string,
-  /** When the host became ready, for the delivery that starts; absent reports nothing. */
-  readyAt?: number
+  becameReady = false
 ): void {
+  if (becameReady && !readySince.has(environmentId)) {
+    readySince.set(environmentId, performance.now())
+  }
   const call = (method: string, params: unknown) =>
     callRuntimeEnvironment(getUserDataPath(), environmentId, method, params)
   void pushWslOrcadHostAccountEnv({
@@ -80,9 +85,11 @@ export function pushHostAccounts(
     distro,
     call,
     onSettled: (outcome) => {
+      const readyAt = readySince.get(environmentId)
       if (readyAt === undefined) {
         return
       }
+      readySince.delete(environmentId)
       const ms = performance.now() - readyAt
       const since_ready_bucket = ms < 1_000 ? 'lt_1s' : ms <= 5_000 ? '1s_5s' : 'gt_5s'
       try {
@@ -97,7 +104,10 @@ export function pushHostAccounts(
 }
 
 export const forgetPushesOfRemovedHosts = (): (() => void) =>
-  onRuntimeEnvironmentRemoved(cancelWslOrcadHostAccountPush)
+  onRuntimeEnvironmentRemoved((environmentId) => {
+    readySince.delete(environmentId)
+    cancelWslOrcadHostAccountPush(environmentId)
+  })
 
 // A hung call must not hold that host's push queue.
 const CHAT_AUTO_NAME_PUSH_TIMEOUT_MS = 15_000
