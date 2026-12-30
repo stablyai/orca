@@ -337,7 +337,7 @@ export function MobileBotPanel(props: {
       />
       <View style={styles.inset}>
         {body}
-        {tab === 'items' && selectedItems.length > 0 ? (
+        {tab === 'items' ? (
           <MobileBotItemSelectionBar
             count={selectedItems.length}
             onMove={() => setSheet({ kind: 'move', items: selectedItems })}

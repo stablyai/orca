@@ -1,7 +1,7 @@
 // One row of the Items tab: its status glyph (a check circle while selecting), number and title, or a
 // Needs you item's card with the bot's question, the unseen dot and its age (a snoozed row's wake time); and the
 // floating bar while rows are checked.
-import { memo, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { memo, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { Circle, CircleCheck, X } from 'lucide-react-native'
 import {
@@ -14,6 +14,8 @@ import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-st
 import { botItemQuestionLine } from '../../../../src/shared/bots/items/bot-item-ask'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { ListRow } from '../../components/list/ListGroup'
+import { MotionView } from '../../components/motion/css-transition'
+import { useFadePresence } from '../../components/motion/use-fade-presence'
 import { useTimeAgo } from '../../hooks/use-time-ago'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -239,9 +241,9 @@ export function MobileBotItemOwnerLine({
   )
 }
 
-/** The floating bar while rows are checked: "N selected · Move to · ×". */
+/** The floating bar while rows are checked: "N selected · Move to · ×". At 0 it fades out on the last count. */
 export function MobileBotItemSelectionBar({
-  count,
+  count: selected,
   onMove,
   onClear
 }: {
@@ -252,8 +254,20 @@ export function MobileBotItemSelectionBar({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const { mounted, visible, motion } = useFadePresence(selected > 0)
+  const [count, setCount] = useState(selected)
+  if (selected > 0 && selected !== count) {
+    setCount(selected)
+  }
+  if (!mounted) {
+    return null
+  }
   return (
-    <View style={styles.bar}>
+    <MotionView
+      ref={motion.ref}
+      style={[styles.bar, motion.style]}
+      pointerEvents={visible ? 'auto' : 'none'}
+    >
       <Text style={styles.barCount}>
         {t('bots.items.selected', '{{count}} selected', { count })}
       </Text>
@@ -273,7 +287,7 @@ export function MobileBotItemSelectionBar({
       >
         <X size={16} color={colors.textSecondary} strokeWidth={2.2} />
       </Pressable>
-    </View>
+    </MotionView>
   )
 }
 

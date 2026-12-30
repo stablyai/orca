@@ -79,6 +79,11 @@ import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
 // The panel draws again for each height the dock reports, so it hears only the one it settles at.
 const DOCK_SETTLED_MS = 60
 
+/** Your answer is on its way: the page moves on with it, before the host's read says so. */
+function itemOnceAnswered(item: BotItem | null, replying: boolean): BotItem | null {
+  return item?.status === 'needs_you' && replying ? { ...item, status: 'working' } : item
+}
+
 export function MobileBotItemPage({
   client,
   hostKey,
@@ -217,9 +222,7 @@ export function MobileBotItemPage({
     onOpenWorker,
     onOpenFile: openLinkFile
   })
-  // Your answer is on its way: the page moves on with it, before the host's read says so.
-  const shownItem =
-    item?.status === 'needs_you' && replying ? { ...item, status: 'working' as const } : item
+  const shownItem = itemOnceAnswered(item, replying)
   const dockSettles = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(dockSettles.current), [])
   const onDockLayout = ({ nativeEvent }: LayoutChangeEvent) => {
