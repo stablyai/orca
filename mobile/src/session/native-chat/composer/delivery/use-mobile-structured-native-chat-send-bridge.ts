@@ -151,7 +151,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             if (outcome === 'rejected') {
               handBack()
             }
-            settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')
+            settleMobileNativeChatInFlightSend(inFlightId)
             return outcome
           }
       ),

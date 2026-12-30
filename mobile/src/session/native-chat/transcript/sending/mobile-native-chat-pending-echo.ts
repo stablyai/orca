@@ -1,5 +1,6 @@
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatDraftDestination } from '../../composer/drafts/mobile-native-chat-draft-inputs'
+import type { MobileNativeChatOwnInputs } from '../../composer/delivery/mobile-native-chat-send'
 import {
   assignNativeChatPendingOccurrence,
   nativeChatPendingContentKey
@@ -7,6 +8,7 @@ import {
 import {
   NATIVE_CHAT_PENDING_SEND_LIMIT,
   prunePendingSends,
+  rejectNativeChatPendingSend,
   matchNativeChatPendingSends,
   type NativeChatPendingSend
 } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
@@ -14,6 +16,8 @@ import {
 export type MobileNativeChatPendingMessage = NativeChatPendingSend & {
   // Phone-local preview URIs; these echoes retire only once their preview binds to a transcript row.
   images?: string[]
+  /** Refused, and kept in the chat with what sending it again needs. */
+  resend?: MobileNativeChatOwnInputs
 }
 
 export type MobileNativeChatSendOrigin = {
@@ -23,7 +27,6 @@ export type MobileNativeChatSendOrigin = {
   /** The draft it was typed in, when that answers a question: the chat's own message otherwise. */
   draftQuestion?: string | null
   pendingKey: string | null
-  earlierPendingIds?: readonly string[]
   normalizedText: string
   boundary: Pick<
     NativeChatPendingSend,
@@ -52,17 +55,11 @@ export function appendMobileNativeChatPending(
   id: string,
   origin: MobileNativeChatSendOrigin,
   text: string,
-  images?: string[],
-  settled?: ReadonlyMap<string, string>
+  images?: string[]
 ): PendingByKey {
-  const current = previous[key] ?? []
+  // Sent again, a refused message takes its own place back rather than showing twice.
+  const current = (previous[key] ?? []).filter((candidate) => candidate.id !== id)
   const claimed = new Set(current.flatMap((candidate) => candidate.claimedGluedRowIds ?? []))
-  for (const earlier of origin.earlierPendingIds ?? []) {
-    const row = settled?.get(earlier)
-    if (row && !current.some((candidate) => candidate.id === earlier)) {
-      claimed.add(row)
-    }
-  }
   const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(current, {
     id,
     text,
@@ -75,14 +72,47 @@ export function appendMobileNativeChatPending(
   return { ...previous, [key]: [...current, entry].slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
 }
 
+function updatePendingEntry(
+  previous: PendingByKey,
+  id: string,
+  update: (entries: MobileNativeChatPendingMessage[]) => MobileNativeChatPendingMessage[]
+): PendingByKey {
+  const key = Object.keys(previous).find((each) => previous[each]!.some((item) => item.id === id))
+  return key === undefined ? previous : { ...previous, [key]: update(previous[key]!) }
+}
+
+/** Keeps a refused send where it is drawn, with what sending it again needs. */
+export function refuseMobileNativeChatPending(
+  previous: PendingByKey,
+  id: string,
+  resend: MobileNativeChatOwnInputs
+): PendingByKey {
+  return updatePendingEntry(previous, id, (entries) =>
+    rejectNativeChatPendingSend(entries, id).map((item) =>
+      item.id === id ? { ...item, resend } : item
+    )
+  )
+}
+
+/** Takes a send out of the chat: its words went back to the box or the queue. */
+export function withdrawMobileNativeChatPending(previous: PendingByKey, id: string): PendingByKey {
+  return updatePendingEntry(previous, id, (entries) =>
+    rejectNativeChatPendingSend(entries, id).filter((item) => item.id !== id)
+  )
+}
+
 export function mergeWaitingSessionPending(
   previous: PendingByKey,
   sessionKey: string,
-  waiting: readonly MobileNativeChatPendingMessage[]
+  waiting: readonly MobileNativeChatPendingMessage[],
+  sessionId: string
 ): PendingByKey {
   const current = previous[sessionKey] ?? []
   const currentIds = new Set(current.map((item) => item.id))
-  const moved = waiting.filter((item) => !currentIds.has(item.id))
+  // Sent before the chat had a session, so every row of it is newer, whatever the host's clock says.
+  const moved = waiting
+    .filter((item) => !currentIds.has(item.id))
+    .map((item) => ({ ...item, afterEmptyTranscriptSessionId: sessionId }))
   return moved.length > 0 ? { ...previous, [sessionKey]: [...current, ...moved] } : previous
 }
 
@@ -153,20 +183,4 @@ export function matchMobileNativeChatPending(
   const matches = current.length ? matchNativeChatPendingSends(current, messages) : []
   const next = current.filter((item, index) => !matches[index]?.retired || item.images?.length)
   return { visiblePending: next.length === current.length ? current : next, matches }
-}
-
-// A second send can start before an invocation arrives but be acknowledged after its owner retires.
-export function rememberMobileSkillEchoes(
-  settled: Map<string, string>,
-  current: MobileNativeChatPendingMessage[],
-  matches: ReturnType<typeof matchNativeChatPendingSends>
-): void {
-  for (const { index, foldedMatchId } of matches) {
-    if (foldedMatchId) {
-      settled.set(current[index]!.id, foldedMatchId)
-      if (settled.size > NATIVE_CHAT_PENDING_SEND_LIMIT) {
-        settled.delete(settled.keys().next().value!)
-      }
-    }
-  }
 }

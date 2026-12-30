@@ -104,7 +104,9 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend
   } = useMobileNativeChatDrafts({
     hostId,
@@ -179,7 +181,10 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     () =>
       chatPending.map((entry) => ({
         ...entry,
-        pendingSend: nativeChatPendingSendPlacement(entry, workingEpoch)
+        pendingSend:
+          entry.delivery === 'rejected'
+            ? ('queued' as const)
+            : nativeChatPendingSendPlacement(entry, workingEpoch)
       })),
     [chatPending, workingEpoch]
   )
@@ -210,7 +215,9 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend,
     onSendError
   })
@@ -283,6 +290,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     setChatComposerText,
     getChatComposerEditGeneration,
     chatPending: placedChatPending,
+    withdrawChatSend: withdrawSend,
     chatImagePreviewsByMessageId: activeChatStructured
       ? structuredNativeChat.imagePreviewsByMessageId
       : chatImagePreviewsByMessageId,

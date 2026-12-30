@@ -27,10 +27,13 @@ import {
   removeWaitingSessionPending,
   retireLandedMobileNativeChatPending,
   matchMobileNativeChatPending,
-  rememberMobileSkillEchoes,
+  refuseMobileNativeChatPending,
+  withdrawMobileNativeChatPending,
   type MobileNativeChatPendingMessage,
   type MobileNativeChatSendOrigin
 } from '../../transcript/sending/mobile-native-chat-pending-echo'
+import type { MobileNativeChatOwnInputs } from '../delivery/mobile-native-chat-send'
+import { settleMobileNativeChatInFlightSend } from '../delivery/mobile-native-chat-in-flight-sends'
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import { mobileNativeChatDraftDestination } from './mobile-native-chat-draft-inputs'
 import { useMobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
@@ -39,6 +42,7 @@ import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
+  returnMobileNativeChatInFlightSend,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
 import {
@@ -85,7 +89,16 @@ export function useMobileNativeChatDrafts(args: {
     text: string,
     options?: { preserveConversationCommands?: boolean }
   ) => void
-  acceptSend: (origin: MobileNativeChatSendOrigin, text: string, images?: string[]) => void
+  /** Draws the message as it is sent, under the id it keeps. */
+  showSend: (
+    id: string,
+    origin: MobileNativeChatSendOrigin,
+    text: string,
+    images?: string[]
+  ) => void
+  /** Leaves a refused message in the chat; its saved copy keeps the words until it is sent or returned. */
+  refuseSend: (id: string, resend: MobileNativeChatOwnInputs) => void
+  withdrawSend: (id: string) => void
   holdUnconfirmedSend: (
     origin: MobileNativeChatSendOrigin,
     text: string,
@@ -118,14 +131,15 @@ export function useMobileNativeChatDrafts(args: {
   const [imagePreviewsBySession, setImagePreviewsBySession] = useState<
     Record<string, Record<string, string[]>>
   >({})
-  const pendingCounterRef = useRef(0)
+  const drewSendRef = useRef(false)
+  // Null once the chat has closed.
+  const refusedRef = useRef<Set<string> | null>(null)
   const composerEditGenerationRef = useRef(0)
   const getComposerEditGeneration = useCallback(() => composerEditGenerationRef.current, [])
-  const settled = useRef(new Map<string, string>())
-  const messagesRef = useRef({ messages, pendingBySession })
+  const messagesRef = useRef(messages)
   useLayoutEffect(() => {
-    messagesRef.current = { messages, pendingBySession }
-  }, [messages, pendingBySession])
+    messagesRef.current = messages
+  }, [messages])
 
   useEffect(() => {
     void loadMobileNativeChatDrafts(hostId, worktreeId)
@@ -171,18 +185,14 @@ export function useMobileNativeChatDrafts(args: {
         return null
       }
       // Echoes match against image-folded rows, so the boundary must be a row that survives the fold.
-      const { messages: rows, pendingBySession: bySession } = messagesRef.current
-      const tail = normalizeImageTranscriptMessages(rows).at(-1)
-      const normalizedText = normalizeReconcileText(text)
-      const earlier = pendingKey && normalizedText.startsWith('/') ? bySession[pendingKey] : null
+      const tail = normalizeImageTranscriptMessages(messagesRef.current).at(-1)
       return {
         draftKey,
         draftDestination: mobileNativeChatDraftDestination(draftKey),
         draftEditGeneration: readMobileNativeChatDraftEditGeneration(draftKey),
         draftQuestion: readMobileNativeChatBoxQuestion(draftKey),
         pendingKey,
-        normalizedText,
-        earlierPendingIds: earlier?.map(({ id }) => id),
+        normalizedText: normalizeReconcileText(text),
         boundary: {
           afterMessageId: tail?.id ?? null,
           afterMessageTimestamp: tail?.timestamp ?? null,
@@ -218,18 +228,14 @@ export function useMobileNativeChatDrafts(args: {
     []
   )
 
-  const acceptSend = useCallback(
-    (origin: MobileNativeChatSendOrigin, text: string, images?: string[]) => {
-      if (!origin.pendingKey && !images?.length) {
-        return
-      }
-      pendingCounterRef.current += 1
-      const id = `pending-${pendingCounterRef.current}`
+  const showSend = useCallback(
+    (id: string, origin: MobileNativeChatSendOrigin, text: string, images?: string[]) => {
+      drewSendRef.current = true
+      refusedRef.current?.delete(id)
       const key = origin.pendingKey
       if (key) {
-        const claims = origin.earlierPendingIds ? new Map(settled.current) : undefined
         setPendingBySession((previous) =>
-          appendMobileNativeChatPending(previous, key, id, origin, text, images, claims)
+          appendMobileNativeChatPending(previous, key, id, origin, text, images)
         )
       } else {
         setPendingWaitingForSession((previous) =>
@@ -239,6 +245,33 @@ export function useMobileNativeChatDrafts(args: {
     },
     []
   )
+  const refuseSend = useCallback((id: string, resend: MobileNativeChatOwnInputs) => {
+    if (!refusedRef.current) {
+      returnMobileNativeChatInFlightSend(id)
+      return
+    }
+    refusedRef.current.add(id)
+    const refuse = (previous: Record<string, MobileNativeChatPendingMessage[]>) =>
+      refuseMobileNativeChatPending(previous, id, resend)
+    setPendingBySession(refuse)
+    setPendingWaitingForSession(refuse)
+  }, [])
+  const withdrawSend = useCallback((id: string) => {
+    refusedRef.current?.delete(id)
+    const withdraw = (previous: Record<string, MobileNativeChatPendingMessage[]>) =>
+      withdrawMobileNativeChatPending(previous, id)
+    setPendingBySession(withdraw)
+    setPendingWaitingForSession(withdraw)
+  }, [])
+  // The chat closes with its unsent messages still in it: their words wait in the box.
+  useEffect(() => {
+    const refused = new Set<string>()
+    refusedRef.current = refused
+    return () => {
+      refusedRef.current = null
+      refused.forEach((id) => returnMobileNativeChatInFlightSend(id))
+    }
+  }, [])
 
   const { holdUnconfirmedSend } = useMobileNativeChatUnconfirmedSends({
     draftKey,
@@ -253,15 +286,17 @@ export function useMobileNativeChatDrafts(args: {
     ? (pendingWaitingForSession[draftKey] ?? NO_PENDING_MESSAGES)
     : NO_PENDING_MESSAGES
   useEffect(() => {
-    if (!draftKey || !pendingKey || waitingForSession.length === 0) {
+    if (!draftKey || !pendingKey || !sessionId || waitingForSession.length === 0) {
       return
     }
     const movedIds = new Set(waitingForSession.map((item) => item.id))
-    setPendingBySession((state) => mergeWaitingSessionPending(state, pendingKey, waitingForSession))
+    setPendingBySession((state) =>
+      mergeWaitingSessionPending(state, pendingKey, waitingForSession, sessionId)
+    )
     setPendingWaitingForSession((previous) =>
       removeWaitingSessionPending(previous, draftKey, movedIds)
     )
-  }, [draftKey, pendingKey, waitingForSession])
+  }, [draftKey, pendingKey, sessionId, waitingForSession])
 
   const sessionPending = pendingKey
     ? (pendingBySession[pendingKey] ?? NO_PENDING_MESSAGES)
@@ -279,7 +314,7 @@ export function useMobileNativeChatDrafts(args: {
   )
   useEffect(() => {
     // Hydrating rows may belong to another tab. Bind previews and prune their echoes on the same read.
-    if (!pendingKey || pendingCounterRef.current === 0 || !transcriptSettled) {
+    if (!pendingKey || !drewSendRef.current || !transcriptSettled) {
       return
     }
     setImagePreviewsBySession((previous) =>
@@ -288,7 +323,13 @@ export function useMobileNativeChatDrafts(args: {
     if (pending.length === 0) {
       return
     }
-    rememberMobileSkillEchoes(settled.current, pending, matches)
+    // A prompt can cut a write off after its Enter landed: the row says it was sent after all.
+    for (const match of matches) {
+      const { id } = pending[match.index]!
+      if (match.retired && refusedRef.current?.delete(id)) {
+        settleMobileNativeChatInFlightSend(id)
+      }
+    }
     const previews = findLandedImagePreviewEchoes({ messages, echoRows, pending, matches })
     const landedImagePendingIds = new Set(previews.map((preview) => preview.pendingId))
     if (previews.length > 0) {
@@ -315,7 +356,9 @@ export function useMobileNativeChatDrafts(args: {
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend
   }
 }
