@@ -226,6 +226,9 @@ export class ChatAppLine {
       over.resolve()
     }
     signal.addEventListener('abort', () => finish(LOST), { once: true })
+    // Once it is saved its signal means nothing any more.
+    const given = attempt?.signal
+    given?.addEventListener('abort', () => attempt === this.attempt && finish(LOST), { once: true })
     this.show({ state: 'connecting' })
     this.using = login
     this.version = plugin.version
@@ -238,7 +241,7 @@ export class ChatAppLine {
           login,
           seen,
           secretKeys: plugin.secretKeys(Object.keys(login)),
-          signal,
+          signal: given ? AbortSignal.any([signal, given]) : signal,
           listener: {
             received: (message) => this.deps.received(this.record ?? record, message),
             moved: (from, to) => this.deps.moved(this.record ?? record, from, to),
@@ -353,13 +356,15 @@ export class ChatAppLine {
     return null
   }
 
-  /** Writes the login, unless the account left meanwhile or is connected already. */
+  /** Writes the login, unless the account left meanwhile or is connected already. What was there comes
+   *  back if the attempt was given up while it was written. */
   private async prove(
     attempt: Attempt,
     who: Required<Pick<ChatAppAccount, 'me' | 'appName'>> & { server: string | undefined }
   ): Promise<boolean> {
     const { account, pluginKey, app } = this.key
     const { store, botExists } = this.deps
+    let before: ChatAppAccount | undefined
     try {
       await store.change((rows) => {
         const row = rows[account]
@@ -381,6 +386,7 @@ export class ChatAppLine {
           attempt.refusal = { ok: false, reason: 'in-use' }
           return rows
         }
+        before = row
         const { halted: _halted, leaving: _leaving, ...rest } = row
         const by = attempt.owner?.id === who.me.id ? undefined : attempt.owner
         // Also when it was added as if it were new.
@@ -397,11 +403,30 @@ export class ChatAppLine {
     if (attempt.refusal) {
       return false
     }
+    await this.updateBot()
+    if (attempt.signal?.aborted) {
+      attempt.refusal = { ok: false, reason: 'gone' }
+      await this.putBack(before!, attempt.login)
+      return false
+    }
     this.attempt = null
     this.halted = null
     this.failures = 0
-    await this.updateBot()
     return true
+  }
+
+  private async putBack(before: ChatAppAccount, written: ChatLogin): Promise<void> {
+    const { account } = this.key
+    try {
+      await this.deps.store.change((rows) =>
+        isDeepStrictEqual(rows[account]?.login, written) ? { ...rows, [account]: before } : rows
+      )
+    } catch (error) {
+      // Better out than in with a login that nobody may give.
+      this.halted = { state: 'signed-out' }
+      this.log(`could not take back a login: ${errorMessage(error)}`)
+    }
+    await this.updateBot()
   }
 
   /** What could not be written now is written at the next start. */
@@ -420,7 +445,8 @@ export class ChatAppLine {
       return
     }
     this.attempt = null
-    const gone = this.stopped || !record || record.leaving === 'removed'
+    const isOver = this.stopped || attempt.signal?.aborted
+    const gone = isOver || !record || record.leaving === 'removed'
     const reason = gone ? 'gone' : end.state === 'disconnected' ? 'failed' : end.state
     attempt.settle(attempt.refusal ?? { ok: false, reason, text: end.text })
   }
