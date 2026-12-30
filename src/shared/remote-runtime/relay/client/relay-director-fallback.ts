@@ -22,10 +22,13 @@ export async function dialRelayThroughDirectorFallback(args: {
   hostOfflineStreak?: RelayHostOfflineStreak
   relay: () => MobileRelayEndpoint
   dial: () => Promise<RelayDialResult>
-  resolveRelay: (input: {
-    relay: MobileRelayEndpoint
-    resumeToken: string
-  }) => Promise<MobileRelayEndpoint>
+  resolveRelay: (
+    input: {
+      relay: MobileRelayEndpoint
+      resumeToken: string
+    },
+    cause: Error
+  ) => Promise<MobileRelayEndpoint>
   persistResolvedRelay: (resolved: MobileRelayEndpoint) => Promise<void>
   /** Which failures the director may fix; a client adds its own (the phone: a quiet cell). */
   isResolutionFailure?: (error: Error) => boolean
@@ -50,7 +53,7 @@ export async function dialRelayThroughDirectorFallback(args: {
     return first
   }
   try {
-    const resolved = await args.resolveRelay({ relay, resumeToken: args.resumeToken })
+    const resolved = await args.resolveRelay({ relay, resumeToken: args.resumeToken }, first.error)
     // A 4404 from the cell the director still names is the desktop being offline, not a move:
     // keep the normal host-offline wait instead of redialing at once.
     const unchanged =

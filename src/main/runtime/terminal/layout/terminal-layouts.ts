@@ -150,7 +150,13 @@ export class TerminalLayouts {
     if (dimsChanged || overrideChanged) {
       phoneFits.notePaneGrid(ptyId, target.cols, target.rows)
     }
-    if (target.kind === 'remote-desktop' || modeChanged || overrideChanged) {
+    // Phone-fit grid changes keep mode and override set, but parked watchers still need the new dims.
+    if (
+      target.kind === 'remote-desktop' ||
+      modeChanged ||
+      overrideChanged ||
+      (dimsChanged && target.kind === 'phone')
+    ) {
       // Arm cascade suppression before desktop-fit notifications can provoke collateral renderer resizes.
       // Only the window hears of, and remeasures on, a fit of a terminal it shows.
       const windowShows = this.host.windowShows(ptyId)

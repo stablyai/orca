@@ -20,6 +20,8 @@ export type ConnectorRefResolver = (
 
 /** The cloud answered and the bot reaches nothing by that name: saved anyway, it would never match. */
 export class ConnectorRefNotFoundError extends Error {}
+/** It answered with places of a like name only. */
+export class ConnectorRefInexactError extends Error {}
 
 // The owner/name a GitHub repo, issue or pull request's name or link starts with.
 const GITHUB_REPO =
@@ -98,7 +100,8 @@ export function connectorRefResolver(
       throw notFound(source, input)
     }
     const listed = found.map((match) => `${match.ref}  ${match.label}`)
-    throw new Error(
+    const Refusal = exact.length === 0 ? ConnectorRefInexactError : Error
+    throw new Refusal(
       [`"${input}" names no one place exactly; pass one of these refs:`, ...listed].join('\n')
     )
   }

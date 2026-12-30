@@ -2,7 +2,7 @@ import { buildAutomationRrule } from '../../../../../shared/automations/scheduli
 import { automationLaunchInputs } from '../../../../../shared/automations/launch/automation-launch-choices'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import type { AutomationPrecheck } from '../../../../../shared/automations/automation-definition'
+import type { Automation, AutomationPrecheck } from '#shared/automations/automation-definition'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import {
   hasExtraAgentArgs,
@@ -29,10 +29,20 @@ export function parseDraftTime(time: string): { hour: number; minute: number } {
   }
 }
 
-export function buildDraftPrecheck(draft: AutomationDraft): AutomationPrecheck | null {
-  const command = draft.precheckCommand.trim()
+/** With the reread automation, an unedited part keeps its saved value so another client's change survives. */
+export function buildDraftPrecheck(
+  draft: AutomationDraft,
+  draftAtOpen: AutomationDraft | null = null,
+  current: Pick<Automation, 'precheck'> | null = null
+): AutomationPrecheck | null {
+  const saved = current?.precheck ?? null
+  const { edited } = current ? draftEdits(draft, draftAtOpen) : { edited: () => true }
+  const command = edited('precheckCommand') ? draft.precheckCommand.trim() : saved?.command
   if (!command) {
     return null
+  }
+  if (saved && !edited('precheckTimeoutSeconds')) {
+    return { command, timeoutSeconds: saved.timeoutSeconds }
   }
   const rawTimeout = Number(draft.precheckTimeoutSeconds)
   return {
@@ -117,6 +127,6 @@ export function draftExtraAgentArgsNeedFreshSession(
   const consumed =
     Object.keys(choices ?? {}).length > 0 ||
     (draft.surface !== 'chat' &&
-      (draft.agentArgs !== undefined || hasExtraAgentArgs(draft.extraAgentArgs)))
+      (Boolean(draft.agentArgs) || hasExtraAgentArgs(draft.extraAgentArgs)))
   return consumed && draft.workspaceMode === 'existing' && draft.reuseSession
 }

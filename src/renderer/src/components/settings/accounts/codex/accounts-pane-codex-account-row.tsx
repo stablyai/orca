@@ -140,7 +140,10 @@ export function renderCodexAccountRow(
             onCancel={clearRenameTarget}
             onSave={(displayName) => {
               clearRenameTarget()
-              void renameAccount(renameTargetFor('codex', account, accountRuntimeView), displayName)
+              return renameAccount(
+                renameTargetFor('codex', account, accountRuntimeView),
+                displayName
+              )
             }}
           />
         ) : (
