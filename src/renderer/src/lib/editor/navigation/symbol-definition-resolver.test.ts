@@ -291,6 +291,14 @@ describe('import-path-resolver', () => {
       widgetCandidates.indexOf('src/widgets')
     )
 
+    // A specifier naming a folder means its index file: at the worktree root too, never `src/foo.ts`.
+    const indexFiles = ['index.ts', 'index.tsx', 'index.js', 'index.jsx', 'index.d.ts']
+    expect(buildRelativeImportCandidates('test/a.ts', '..', 'ecmascript')).toEqual(indexFiles)
+    expect(buildRelativeImportCandidates('src/a.ts', './foo/', 'ecmascript')).toEqual(
+      indexFiles.map((name) => `src/foo/${name}`)
+    )
+    expect(buildRelativeImportCandidates('test/a.ts', '../..', 'ecmascript')).toEqual([])
+
     // Bounded linear scan: 5,000 repeated `import ` tokens must return null immediately.
     const longComment = `// ${'import '.repeat(5000)}`
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
