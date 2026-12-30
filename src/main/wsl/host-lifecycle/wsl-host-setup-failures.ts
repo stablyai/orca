@@ -95,6 +95,7 @@ class WslHostSetupFailures {
   /** Hosts that came up this run: losing the connection later is no failed setup. */
   private readonly cameUp = new Set<string>()
   private readonly latest = new Map<string, object>()
+  private readonly passes = new Map<string, number>()
   private writing: Promise<void> = Promise.resolve()
   private readonly loaded: Promise<void>
 
@@ -182,6 +183,15 @@ class WslHostSetupFailures {
     if (keys.filter((key) => this.failed.delete(key)).length > 0) {
       await this.save()
     }
+  }
+
+  /** Counted before any wait, so a failure still being checked sees it. */
+  notePass(distro: string): void {
+    this.passes.set(wslDistroHolderKey(distro), this.passed(distro) + 1)
+  }
+
+  passed(distro: string): number {
+    return this.passes.get(wslDistroHolderKey(distro)) ?? 0
   }
 
   /** Whether the distro still has bridge projects a move could take. */
@@ -370,6 +380,11 @@ export async function noteWslMoveStopped(
   await failures?.keep(moveKey(distro), { reason })
 }
 
+/** Its failed tries count from zero again: the host answered, or the user's check passed. */
+export async function noteWslMoveNotFailing(distro: string): Promise<void> {
+  await failures?.dropReason(moveKey(distro), 'keeps_failing')
+}
+
 /** Orca never tries a distro the user answered, so nothing else would tell. */
 export async function noteWslUserMoveFailed(distro: string, ran: boolean): Promise<void> {
   await failures?.keep((ran ? userMoveKey : userCheckKey)(distro), { reason: 'user_move_failed' })
@@ -434,9 +449,15 @@ export async function noteWslMoveGivenBack(distro: string): Promise<void> {
 
 /** A check leaves nothing behind: what stayed for Git, or was given back, moves with a click now. */
 export async function noteWslMoveReady(distro: string): Promise<void> {
+  failures?.notePass(distro)
   await failures?.dropReason(leftKey(distro), 'left_git_unreadable')
   await failures?.dropReason(leftKey(distro), 'left_given_back')
   await failures?.drop([userCheckKey(distro)])
+}
+
+/** How many checks of the whole distro passed in this run. */
+export function wslMoveChecksPassed(distro: string): number {
+  return failures?.passed(distro) ?? 0
 }
 
 /** Apart from the others, as only this one ends once the user declines the move themselves. */

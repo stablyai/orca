@@ -95,18 +95,32 @@ function noticeText(
     const allMoved = state.kind === 'done' && state.nextCheckAt === undefined
     if (notice.later && !allMoved) {
       return {
-        title: translate(
-          'wslMove.orchestrator.autoMovedPartNotice',
-          'Orca moved some of your {{distro}} projects to its WSL host while you were away.',
-          { distro }
-        ),
+        title: notice.byUser
+          ? translate(
+              'wslMove.orchestrator.movedPartNotice',
+              'Some of your {{distro}} projects moved to its WSL host.',
+              { distro }
+            )
+          : translate(
+              'wslMove.orchestrator.autoMovedPartNotice',
+              'Orca moved some of your {{distro}} projects to its WSL host while you were away.',
+              { distro }
+            ),
         description: [
           translate(
             'wslMove.orchestrator.autoMovedPartNoticeDetail',
             'Together they hold too much for one move.'
           ),
           // Not once the user said Not now, or cancelled the next move.
-          state.kind === 'parked' ? null : nextMoveText(notice.later),
+          notice.byUser
+            ? translate(
+                'wslMove.orchestrator.movedPartNoticeNext',
+                'To move the others, use Move projects on the {{distro}} host in Settings.',
+                { distro }
+              )
+            : state.kind === 'parked'
+              ? null
+              : nextMoveText(notice.later),
           keptChatsText(chats),
           skipped
         ]

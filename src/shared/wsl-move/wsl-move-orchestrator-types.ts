@@ -197,12 +197,14 @@ export type WslMoveOrchestratorNotice =
    * `skipped`: projects it left on this computer (ids and reasons only, at most
    * WSL_MOVE_NOTICE_SKIPPED_MAX);
    * `skippedMore` counts any past that. `later`: how many the next move takes.
+   * `byUser`: their Retry moved them; kept only while projects are left.
    */
   | {
       kind: 'moved'
       migrationId: string
       pending?: true
       later?: number
+      byUser?: true
       skipped?: WslMoveNoticeSkipped[]
       skippedMore?: number
     }

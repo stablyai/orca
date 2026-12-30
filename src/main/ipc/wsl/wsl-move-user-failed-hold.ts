@@ -12,7 +12,8 @@ import {
   noteWslMoveOpenWork,
   noteWslUserMoveFailed,
   wslBridgeHeldThisRunOnly,
-  wslHostFailureHolds
+  wslHostFailureHolds,
+  wslMoveChecksPassed
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 import {
   wslMoveIsLeftToUser,
@@ -62,11 +63,14 @@ async function failed(distro: string, result: WslMovePreview | WslMoveResult): P
 export async function noteUserMoveResult(
   distro: string,
   result: WslMovePreview | WslMoveResult,
-  started: boolean
+  started: boolean,
+  isLatest: () => boolean = () => true
 ): Promise<void> {
   if (await failed(distro, result)) {
     const ran = started && !(result.outcome === 'refused' && CHECK_TELLS.has(result.code))
-    await noteWslUserMoveFailed(distro, ran)
+    if (ran || isLatest()) {
+      await noteWslUserMoveFailed(distro, ran)
+    }
   }
 }
 
@@ -80,17 +84,20 @@ export async function notingUserMove<T extends WslMovePreview | WslMoveResult>(
   run: () => Promise<T>,
   stillWanted: () => boolean = () => true
 ): Promise<T> {
+  const passed = wslMoveChecksPassed(distro)
+  // A newer check that passed ended what this one would hold for.
+  const isLatest = (): boolean => wslMoveChecksPassed(distro) === passed
   let result: T
   try {
     result = await run()
   } catch (error) {
-    if (stillWanted() && (await threwByItself(distro, error))) {
+    if (stillWanted() && (await threwByItself(distro, error)) && isLatest()) {
       await noteWslUserMoveFailed(distro, false)
     }
     throw error
   }
   if (stillWanted()) {
-    await noteUserMoveResult(distro, result, started)
+    await noteUserMoveResult(distro, result, started, isLatest)
   }
   return result
 }

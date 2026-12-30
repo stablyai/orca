@@ -24,6 +24,7 @@ import {
 } from './wsl-move-orchestrator-transitions'
 import {
   withoutWslMoveNeedsAttention,
+  withoutWslMoveUsersPart,
   withWslMoveNotice,
   wslMoveNeedsAttention
 } from './wsl-move-orchestrator-notice'
@@ -155,7 +156,9 @@ export function applyWslMoveMenuMove(
     return replaced(applyWslMoveMenuMove(moved, now), now)
   }
   // The user moved the distro's projects themselves: what Orca's own moves could not do is moot.
-  const { lostMove: _settled, ...record } = withoutWslMoveNeedsAttention(moved)
+  const { lostMove: _settled, ...record } = withoutWslMoveUsersPart(
+    withoutWslMoveNeedsAttention(moved)
+  )
   const { state } = record
   const choice =
     state.kind === 'parked' &&

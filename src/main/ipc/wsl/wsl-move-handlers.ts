@@ -26,6 +26,11 @@ import {
   cancelWslMove,
   isAnyWslMoveRunning
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
+import { wslMoveRowKey } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-retained-source'
+import {
+  readWslMoveUntakenProjects,
+  wslMoveRefsOf
+} from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-untaken-projects'
 import { moveProjectsToWslHost } from '../../persistence/moving-wsl-projects/wsl-move-driver'
 import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -105,6 +110,33 @@ export function registerWslMoveHandlers(
 const wholeDistro = ({ repoIds, folderWorkspaceIds }: WslMoveRequest): boolean =>
   repoIds === undefined && folderWorkspaceIds === undefined
 
+/** The dialog names the projects it checks again, even when they are all there are. */
+function checkedEveryProject(
+  userDataPath: string,
+  driverDeps: () => WslMoveDriverDeps,
+  request: WslMoveRequest,
+  preview: WslMovePreview
+): boolean {
+  if (wholeDistro(request) || preview.outcome !== 'ready') {
+    return wholeDistro(request)
+  }
+  try {
+    const { repoIds = [], folderWorkspaceIds = [] } = request
+    const checked = new Set([
+      ...wslMoveRefsOf({ repoIds, folderWorkspaceIds }).map(wslMoveRowKey),
+      ...(preview.refused ?? []).map(({ kind, id }) =>
+        wslMoveRowKey({ kind: kind === 'repo' ? 'repo' : 'folder', id })
+      )
+    ])
+    return readWslMoveUntakenProjects(userDataPath, driverDeps().readCatalog(), request.distro, {
+      mappedDrives: preview.mappedDrives
+    }).untaken.every((ref) => checked.has(wslMoveRowKey(ref)))
+  } catch (error) {
+    console.warn('[wsl-move] Could not tell whether every project was checked:', error)
+    return false
+  }
+}
+
 function registerWslMoveDriverHandlers(
   getUserDataPath: () => string,
   isMainWindowRenderer: (senderId: number) => boolean,
@@ -143,7 +175,11 @@ function registerWslMoveDriverHandlers(
         runTrackedWslMovePreview(parsed.distro, 'user', () => previewWslMove(driverDeps(), parsed))
       )
       currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
-      notingLeftBehind(parsed.distro, preview, wholeDistro(parsed))
+      notingLeftBehind(
+        parsed.distro,
+        preview,
+        checkedEveryProject(getUserDataPath(), driverDeps, parsed, preview)
+      )
       return offerReplacedDistro(
         parsed.distro,
         await holdingForOpenWork(parsed.distro, preview, recordOf(parsed.distro))

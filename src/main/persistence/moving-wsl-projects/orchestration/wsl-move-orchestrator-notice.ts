@@ -30,7 +30,16 @@ export function withWslMoveOwnMoveNotice(
   if (context.trigger === 'user' || record.userAsked) {
     // The user's own move got through: what Orca's own moves could not do is moot.
     if (outcome.next === 'done' || outcome.next === 'waiting') {
-      return withoutWslMoveNeedsAttention(next)
+      const settled = withoutWslMoveUsersPart(withoutWslMoveNeedsAttention(next))
+      // Their Retry has no dialog to say that some projects are left.
+      return outcome.next === 'done' && outcome.later
+        ? withWslMoveNotice(settled, {
+            kind: 'moved',
+            migrationId: outcome.migrationId,
+            later: outcome.later,
+            byUser: true
+          })
+        : settled
     }
     if (outcome.next === 'idle') {
       // Their Retry or Check again has no dialog: what stays is told now, whatever was told before.
@@ -191,6 +200,14 @@ export function withoutWslMoveNeedsAttention(
   }
   const { notice: _notice, ...rest } = record
   return rest
+}
+
+/** A newer move of the user's own says anew what is left. */
+export function withoutWslMoveUsersPart(
+  record: WslMoveOrchestratorRecord
+): WslMoveOrchestratorRecord {
+  const { notice, ...rest } = record
+  return notice?.kind === 'moved' && notice.byUser ? rest : record
 }
 
 function earnedNotice(

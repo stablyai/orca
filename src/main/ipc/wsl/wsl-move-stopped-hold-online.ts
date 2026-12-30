@@ -19,11 +19,12 @@ import {
 import { wslMoveKeepsFailing } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
 import { HOST_NOT_WSL_LAUNCHED } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
 import {
-  readWslMoveOrchestratorRecords,
+  readSavedWslMoveOrchestrator,
   type WslMoveOrchestratorStore
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import {
   noteWslMoveLeftToUser,
+  noteWslMoveNotFailing,
   noteWslMoveOpenWork,
   noteWslMovesRead,
   noteWslMoveStateLost,
@@ -139,8 +140,13 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
 
 /** At launch, before the window restores a project: the orchestrator reads its records only later. */
 export async function noteSavedStoppedMoves(userDataPath: string): Promise<void> {
-  noteStoppedMoves((await readWslMoveOrchestratorRecords(userDataPath)) ?? [])
+  const saved = await readSavedWslMoveOrchestrator(userDataPath)
+  await noteWslMovesRead(saved ? distrosOf(saved.unknownKeys) : 'all')
+  noteStoppedMoves(saved?.records ?? [])
 }
+
+const distrosOf = (journalKeys: readonly string[]): ReadonlySet<string> =>
+  new Set(journalKeys.map((key) => key.slice(wslMoveJournalKey('').length)))
 
 function noteStoppedMoves(records: Iterable<WslMoveOrchestratorRecord>): void {
   for (const record of records) {
@@ -148,6 +154,9 @@ function noteStoppedMoves(records: Iterable<WslMoveOrchestratorRecord>): void {
     const reason = wslMoveStoppedReason(record)
     if (reason && !(isLeftToUser && reason === 'window_unavailable')) {
       void noteWslMoveStopped(record.distro, reason)
+    }
+    if (record.failing?.tries === 0) {
+      void noteWslMoveNotFailing(record.distro)
     }
     const { distro, state } = record
     if (isLeftToUser) {
@@ -174,9 +183,8 @@ export function holdOnlineForStoppedMoves(
     load: () => {
       const loaded = store.load()
       const unread = loaded.kind === 'readable' ? [...loaded.unknownKeys] : []
-      const distros = unread.map((key) => key.slice(wslMoveJournalKey('').length))
       listing = loaded.kind === 'readable' && loaded.holdDistrosOnceListed === true
-      void noteWslMovesRead(loaded.kind === 'unreadable' || listing ? 'all' : new Set(distros))
+      void noteWslMovesRead(loaded.kind === 'unreadable' || listing ? 'all' : distrosOf(unread))
       if (loaded.kind === 'readable') {
         noteStoppedMoves(loaded.records.values())
       }

@@ -753,12 +753,7 @@ it("stays online after the user's own move failed, until one leaves nothing", as
 // Orca never tries a distro after Not now, so nothing else tells of a check that only throws.
 it.each<[string, Error, string[], boolean]>([
   ['a dropped call', new Error('connection lost'), ['Ubuntu'], true],
-  [
-    'a silent window, the distro not started yet',
-    new Error('wsl_move_window_unavailable'),
-    [],
-    true
-  ],
+  ['a silent window, not started', new Error('wsl_move_window_unavailable'), [], true],
   ['a distro left stopped', new Error('connection lost'), [], false],
   ['a connect the user ended', new WslOrcadConnectionSupersededError('x'), ['Ubuntu'], false]
 ])("after the user's check throws for %s", async (_name, error, running, holds) => {
@@ -788,27 +783,20 @@ it.each<[string, Error, string[], boolean]>([
 it.each<[NonNullable<WslMoveRefusal['hostFailure']>, boolean]>([
   ['contact_lost', false],
   ['no_answer', true]
-])(
-  'stays online after a try of the user returns %s, until a check passes',
-  async (hostFailure, started) => {
-    projects = [REPO]
-    wsl.running = ['Ubuntu']
-    await launch()
-    const lost: WslMoveRefusal = {
-      outcome: 'refused',
-      code: 'wsl_move_host_unavailable',
-      hostFailure
-    }
-    await notingUserMove('Ubuntu', started, async () => lost)
-    // Back before the dialog shows the refusal.
-    expect(wslBridgeOfflineState()).toBe('setup_hold')
-    await launch()
-    expect(wslBridgeOfflineState()).toBe('setup_hold')
-    notingLeftBehind('Ubuntu', ready('Ubuntu'))
-    await launch()
-    expect(wslBridgeOfflineState()).toBe('on')
-  }
-)
+])('stays online after %s, until a check passes', async (hostFailure, started) => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  const code = 'wsl_move_host_unavailable'
+  await notingUserMove('Ubuntu', started, async () => ({ outcome: 'refused', code, hostFailure }))
+  // Back before the dialog shows the refusal.
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
 
 // Read only with the orchestrator, a restored agent's start could be refused first, for good.
 it.each<[string, Partial<WslMoveOrchestratorRecord>, boolean]>([
@@ -825,6 +813,38 @@ it.each<[string, Partial<WslMoveOrchestratorRecord>, boolean]>([
   await vi.waitFor(async () => expect(await wslBridgeHoldReasons()).toHaveLength(holds ? 1 : 0))
   await launch()
   expect(wslBridgeOfflineState()).toBe(holds ? 'setup_hold' : 'on')
+})
+
+it('ends the hold for a move that keeps failing once its tries count from zero', async () => {
+  projects = [REPO]
+  await launch()
+  const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  const [[key, record]] = moveIn({ kind: 'backoff', nextAttemptAt: NOW, reason: 'x' })
+  const save = (tries: number, state = record.state) =>
+    moves.save(
+      new Map([[key, { ...record, state, failing: { tries, since: NOW - DAY, last: NOW } }]])
+    )
+  save(2)
+  await vi.waitFor(() => expect(savedFailures()).toContain('keeps_failing'))
+  // Not now alone proves nothing.
+  save(2, { kind: 'parked', reason: 'not-now' })
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  save(0, { kind: 'parked', reason: 'not-now' })
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+})
+
+it("ignores a user's check that fails after a newer one passed", async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  const { promise, reject } = Promise.withResolvers<WslMoveRefusal>()
+  const older = notingUserMove('Ubuntu', false, () => promise)
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await lastLaunchSaved()
+  reject(new Error('connection lost'))
+  await expect(older).rejects.toThrow('connection lost')
+  expect(await wslBridgeHoldReasons()).toEqual([])
 })
 
 // No move takes such a project, and its drive path can't be opened: offline it would be lost.
