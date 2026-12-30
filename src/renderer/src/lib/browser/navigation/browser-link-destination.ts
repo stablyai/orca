@@ -25,6 +25,7 @@ export type BrowserLinkDestination = {
   profileHostId: ExecutionHostId
   sessionProfileId: string | null
   sessionPartition: string | null
+  unverifiedProfile?: true
   reuseWebsite?: boolean
   resource:
     | { kind: 'website'; url: string }
@@ -64,6 +65,9 @@ export function createBrowserLinkPageMatcher(
   state: AppState,
   destination: BrowserLinkDestination
 ): (workspace: BrowserWorkspace, page: BrowserPage) => boolean {
+  if (destination.unverifiedProfile) {
+    return () => false
+  }
   const matchesSession = createBrowserLinkSessionMatcher(
     state,
     destination.profileHostId,

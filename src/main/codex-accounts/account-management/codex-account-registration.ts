@@ -136,7 +136,7 @@ export class CodexAccountRegistration {
     )
     const currentSelection = normalizeCodexRuntimeSelection(settings)
     const activeSelection = setSelectedCodexAccountIdForTarget(
-      !activateAfterLogin && !currentSelection.hostPick
+      accountTarget.runtime !== 'wsl' && !activateAfterLogin && !currentSelection.hostPick
         ? {
             ...currentSelection,
             hostPick: normalizeCodexRuntimeSelection(initialSettings).hostPick
@@ -144,7 +144,8 @@ export class CodexAccountRegistration {
         : currentSelection,
       activateAfterLogin ? accountId : selectedAccountId,
       accountTarget,
-      activateAfterLogin ? 'person' : undefined
+      activateAfterLogin ? 'person' : undefined,
+      'registration'
     )
 
     // Restore this runtime's selection while retaining current validation of other runtimes.
@@ -250,7 +251,8 @@ export class CodexAccountRegistration {
         selection,
         account.id,
         targetSelection,
-        'person'
+        'person',
+        'registration'
       )
     })
     try {

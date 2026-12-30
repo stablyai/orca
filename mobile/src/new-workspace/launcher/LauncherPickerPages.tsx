@@ -26,6 +26,7 @@ export const launcherListRow = (row: LauncherSheetRow) => (
   <ListRow
     key={row.key}
     title={row.title}
+    wrapTitle={row.wrapTitle}
     value={row.value}
     leading={row.icon}
     selected={row.selected}
