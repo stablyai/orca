@@ -86,10 +86,13 @@ function merged(
   if (!taken && (!newLook || isDeleted)) {
     return undefined
   }
+  // The end of the agent it ran in must not pass for a return from the delete; one opened since is a return.
+  const runningPane =
+    row && !(isDeleted && held && row.stateStartedAt > held.at) ? row.paneKey : undefined
   return {
     ...record,
     ...thread,
-    pane: record?.pane ?? thread.pane,
+    pane: runningPane ?? record?.pane ?? thread.pane,
     choice: taken
       ? { state: taken.state, at: taken.at, turn: newestTurn(turn, taken.turn, deletedTurn) }
       : prior,
@@ -110,6 +113,23 @@ function doneSince(store: ThreadRecordStore, thread: ThreadIdentity): number {
   return saved && saved.until > Date.now() ? (saved.setAt ?? saved.revision) : 0
 }
 
+const past = (at: number): number => Math.min(at, Date.now())
+
+/** What comes from the future would never be overruled. */
+function withoutFuture(report: Report): Report {
+  const { choice, last } = report
+  const clamped = <T extends { at: number; turn?: number }>(clock: T): T => ({
+    ...clock,
+    at: past(clock.at),
+    ...(clock.turn === undefined ? {} : { turn: past(clock.turn) })
+  })
+  return {
+    ...report,
+    ...(choice ? { choice: clamped(choice) } : {}),
+    ...(last ? { last: clamped(last) } : {})
+  }
+}
+
 /** Takes in what a desktop kept of threads this host does not know, or chose since. */
 export function acceptDesktopReport(
   threads: ThreadsReport,
@@ -125,18 +145,12 @@ export function acceptDesktopReport(
     keepLook: (pane: string) => void
   }
 ): void {
-  // A choice from the future would never be overruled.
-  const past = (at: number) => Math.min(at, Date.now())
-  const floor = store.floor()
   for (const sent of threads) {
     if (!sent) {
       continue
     }
-    const { choice, snooze } = sent
-    const report = {
-      ...sent,
-      ...(choice ? { choice: { ...choice, at: past(choice.at) } } : {})
-    }
+    const report = withoutFuture(sent)
+    const { snooze } = report
     const record = findThreadRecord(store.records(), report)
     const row = rowOf(report)
     // A choice made now for an old closed copy does not make the thread any newer. An open one's activity is its row's.
@@ -144,7 +158,7 @@ export function acceptDesktopReport(
     if (
       !keeps(report.workspace) ||
       !(report.chat || report.provider) ||
-      (!record && usedAt <= floor)
+      (!record && usedAt <= store.floor())
     ) {
       continue
     }
@@ -178,13 +192,14 @@ function endSnooze(
   store: ThreadRecordStore,
   thread: ThreadIdentity,
   row: ThreadRow | undefined,
-  back: { returnedAt?: number; seen?: true }
+  back: { returnedAt?: number; seen?: true },
+  endedAt?: number
 ): void {
   const saved = store.savedSnooze(thread)?.row
   if (saved) {
     const { agent, provider } = thread
     const end = { cleared: true as const, until: saved.until, agent, provider, ...back }
-    store.saveSnooze(thread, !!row, end)
+    store.saveSnooze(thread, !!row, end, endedAt)
   }
 }
 
@@ -202,7 +217,7 @@ function takeSnoozeEnd(
       ? saved.returnedAt === undefined && Math.abs(setAt - endedAt) < SAME_SNOOZE_MS
       : !!saved && setAt < endedAt
   if (isEnd) {
-    endSnooze(store, thread, row, { returnedAt: endedAt, seen })
+    endSnooze(store, thread, row, { returnedAt: endedAt, seen }, endedAt)
   }
 }
 
