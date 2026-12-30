@@ -6126,6 +6126,13 @@
       "pausedToResolve": "{{operation}} · {{count}} to resolve",
       "continueOnComputerShort": "Continue on your computer to finish."
     },
+    "staging": {
+      "branchChanged": "The branch changed on your computer.",
+      "stageFailed": "Couldn’t stage {{name}}.",
+      "stageSomeFailed": "Couldn’t stage some files.",
+      "unstageFailed": "Couldn’t unstage {{name}}.",
+      "unstageSomeFailed": "Couldn’t unstage some files."
+    },
     "fileList": {
       "stageAll": "Stage all",
       "mergedCleanly": "Merged cleanly",

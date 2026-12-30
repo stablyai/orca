@@ -6322,6 +6322,13 @@
       "pausedToResolve": "{{operation}} · {{count}} à résoudre",
       "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer."
     },
+    "staging": {
+      "branchChanged": "La branche a changé sur votre ordinateur.",
+      "stageFailed": "Impossible d’indexer {{name}}.",
+      "stageSomeFailed": "Impossible d’indexer certains fichiers.",
+      "unstageFailed": "Impossible de désindexer {{name}}.",
+      "unstageSomeFailed": "Impossible de désindexer certains fichiers."
+    },
     "fileList": {
       "stageAll": "Tout indexer",
       "mergedCleanly": "Fusionnés sans conflit",

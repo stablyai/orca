@@ -6158,6 +6158,13 @@
       "pausedToResolve": "{{operation}} · 要解決 {{count}} 件",
       "continueOnComputerShort": "完了するには、コンピュータで続行してください。"
     },
+    "staging": {
+      "branchChanged": "コンピュータでブランチが変わりました。",
+      "stageFailed": "{{name}} をステージできませんでした。",
+      "stageSomeFailed": "一部のファイルをステージできませんでした。",
+      "unstageFailed": "{{name}} のステージを解除できませんでした。",
+      "unstageSomeFailed": "一部のファイルのステージを解除できませんでした。"
+    },
     "fileList": {
       "stageAll": "すべてステージ",
       "mergedCleanly": "競合なくマージ済み",

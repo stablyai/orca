@@ -6322,6 +6322,13 @@
       "pausedToResolve": "{{operation}} · {{count}} por resolver",
       "continueOnComputerShort": "Continúa en tu equipo para terminar."
     },
+    "staging": {
+      "branchChanged": "La rama cambió en tu equipo.",
+      "stageFailed": "No se pudo agregar {{name}} al stage.",
+      "stageSomeFailed": "No se pudieron agregar algunos archivos al stage.",
+      "unstageFailed": "No se pudo quitar {{name}} del stage.",
+      "unstageSomeFailed": "No se pudieron quitar algunos archivos del stage."
+    },
     "fileList": {
       "stageAll": "Agregar todo al stage",
       "mergedCleanly": "Fusionado sin conflictos",

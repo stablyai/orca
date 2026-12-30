@@ -6164,6 +6164,13 @@
       "pausedToResolve": "{{operation}} · 해결 필요 {{count}}개",
       "continueOnComputerShort": "마무리하려면 컴퓨터에서 계속하세요."
     },
+    "staging": {
+      "branchChanged": "컴퓨터에서 브랜치가 바뀌었습니다.",
+      "stageFailed": "{{name}}을(를) 스테이징하지 못했습니다.",
+      "stageSomeFailed": "일부 파일을 스테이징하지 못했습니다.",
+      "unstageFailed": "{{name}}을(를) 언스테이징하지 못했습니다.",
+      "unstageSomeFailed": "일부 파일을 언스테이징하지 못했습니다."
+    },
     "fileList": {
       "stageAll": "모두 스테이징",
       "mergedCleanly": "충돌 없이 병합됨",

@@ -6089,6 +6089,13 @@
       "pausedToResolve": "{{operation}} · 有 {{count}} 个待解决",
       "continueOnComputerShort": "请在电脑上继续完成"
     },
+    "staging": {
+      "branchChanged": "电脑上的分支已更改。",
+      "stageFailed": "无法暂存 {{name}}。",
+      "stageSomeFailed": "部分文件无法暂存。",
+      "unstageFailed": "无法取消暂存 {{name}}。",
+      "unstageSomeFailed": "部分文件无法取消暂存。"
+    },
     "fileList": {
       "stageAll": "全部暂存",
       "mergedCleanly": "已无冲突合并",

@@ -6093,6 +6093,13 @@
       "pausedToResolve": "{{operation}} · çözülecek {{count}}",
       "continueOnComputerShort": "Bitirmek için bilgisayarınızda devam edin."
     },
+    "staging": {
+      "branchChanged": "Bilgisayarınızda branch değişti.",
+      "stageFailed": "{{name}} stage edilemedi.",
+      "stageSomeFailed": "Bazı dosyalar stage edilemedi.",
+      "unstageFailed": "{{name}} stage'den çıkarılamadı.",
+      "unstageSomeFailed": "Bazı dosyalar stage'den çıkarılamadı."
+    },
     "fileList": {
       "stageAll": "Tümünü stage et",
       "mergedCleanly": "Çakışma olmadan merge edildi",

@@ -6165,6 +6165,13 @@
       "pausedToResolve": "{{operation}} · {{count}} zu lösen",
       "continueOnComputerShort": "Zum Abschließen auf dem Computer fortfahren."
     },
+    "staging": {
+      "branchChanged": "Der Branch hat sich auf deinem Computer geändert.",
+      "stageFailed": "{{name}} konnte nicht vorgemerkt werden.",
+      "stageSomeFailed": "Einige Dateien konnten nicht vorgemerkt werden.",
+      "unstageFailed": "Vormerkung für {{name}} konnte nicht aufgehoben werden.",
+      "unstageSomeFailed": "Bei einigen Dateien konnte die Vormerkung nicht aufgehoben werden."
+    },
     "fileList": {
       "stageAll": "Alle vormerken",
       "mergedCleanly": "Ohne Konflikte gemergt",

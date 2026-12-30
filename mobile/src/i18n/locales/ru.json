@@ -6407,6 +6407,13 @@
       "pausedToResolve": "{{operation}} · нужно разрешить: {{count}}",
       "continueOnComputerShort": "Чтобы завершить, продолжите на компьютере."
     },
+    "staging": {
+      "branchChanged": "На компьютере сменилась ветка.",
+      "stageFailed": "Не удалось добавить {{name}} в индекс.",
+      "stageSomeFailed": "Не удалось добавить некоторые файлы в индекс.",
+      "unstageFailed": "Не удалось убрать {{name}} из индекса.",
+      "unstageSomeFailed": "Не удалось убрать некоторые файлы из индекса."
+    },
     "fileList": {
       "stageAll": "Добавить все в индекс",
       "mergedCleanly": "Слито без конфликтов",
