@@ -66,9 +66,21 @@ const SHARED_PROJECT_KEYS = [
   'mcpServers',
   'enabledMcpjsonServers',
   'disabledMcpjsonServers',
-  'hasClaudeMdExternalIncludesApproved',
   'hasTrustDialogAccepted'
 ] as const
+
+// Share external-include approval as a pair only once answered; false/false is unanswered.
+function selectExternalIncludesAnswer(entry: Record<string, unknown>): Record<string, boolean> {
+  const approved = entry.hasClaudeMdExternalIncludesApproved === true
+  const warningShown = entry.hasClaudeMdExternalIncludesWarningShown === true
+  if (!approved && !warningShown) {
+    return {}
+  }
+  return {
+    hasClaudeMdExternalIncludesApproved: approved,
+    hasClaudeMdExternalIncludesWarningShown: true
+  }
+}
 
 function selectConfigFields(
   source: Record<string, unknown>,
@@ -87,7 +99,10 @@ export function selectSharedClaudeProfileState(
     const projects: Record<string, unknown> = {}
     for (const [path, entry] of Object.entries(source.projects)) {
       if (isPlainRecord(entry)) {
-        const selected = selectSharedSettings(selectConfigFields(entry, SHARED_PROJECT_KEYS))
+        const selected = {
+          ...selectSharedSettings(selectConfigFields(entry, SHARED_PROJECT_KEYS)),
+          ...selectExternalIncludesAnswer(entry)
+        }
         if (Object.keys(selected).length > 0) {
           projects[path] = selected
         }
