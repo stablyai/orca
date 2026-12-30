@@ -8,6 +8,7 @@ import {
 import type { BotGroup, BotGroupRemoteMember, BotGroupTurn } from './bot-group-schema'
 import type { BotGroupRoomRow } from './bot-group-room-order'
 import { botHostKey } from '../hosts/bot-host-key'
+import { structuralValuesEqual } from '../../collections/structural-value-equality'
 
 type ListedBotRef = { id: string; hostId?: string }
 
@@ -122,6 +123,19 @@ export function botGroupMemberBots<B extends ListedBotRef>(
 
 type LookedBot = ListedBotRef & Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'>
 
+// An unrelated room or bot update must not redraw every row of a renamed bot.
+const drawnRows = new WeakMap<BotGroupRoomRow, BotGroupRoomRow>()
+const drawnTurns = new WeakMap<BotGroupTurn, BotGroupTurn>()
+
+function reuseDrawn<T extends object>(drawn: WeakMap<T, T>, saved: T, next: T): T {
+  const last = drawn.get(saved)
+  if (last && structuralValuesEqual(last, next)) {
+    return last
+  }
+  drawn.set(saved, next)
+  return next
+}
+
 /** A room's rows under each bot's current name and picture. A bot its host no longer lists keeps the
  *  ones saved with the row, and a row with nothing to change stays the same object. */
 export function withCurrentBotGroupLooks(
@@ -150,7 +164,7 @@ export function withCurrentBotGroupLooks(
         : {}),
       turns: row.turns.map((turn) => kept(turn, withCurrentLook(turn, listed(turn.botId))))
     }
-    return changed ? next : row
+    return changed ? reuseDrawn(drawnRows, row, next) : row
   })
 }
 
@@ -165,5 +179,5 @@ function withCurrentLook(turn: BotGroupTurn, bot: LookedBot | undefined): BotGro
     return turn
   }
   const { name: botName, avatar, avatarColor, avatarOutfit } = bot
-  return { ...turn, botName, avatar, avatarColor, avatarOutfit }
+  return reuseDrawn(drawnTurns, turn, { ...turn, botName, avatar, avatarColor, avatarOutfit })
 }
