@@ -3,7 +3,7 @@ import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   getRuntimePathBasename,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { lstatIfPresent } from '../bridges/codex-legacy-session-copy-name-ops'
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
@@ -13,7 +13,7 @@ import {
   rolloutTail,
   toCodexTrustedPathComparisonCopy
 } from './codex-rollout-layout'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /** Unverified provenance starts fresh; claimed Codex layout controls the rejection notice. */
 export type CodexSessionResumePreparation =

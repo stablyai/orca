@@ -2,8 +2,8 @@ import type { z } from 'zod'
 import {
   PLUGIN_HOOK_DENIED_CODE,
   type PluginHookName
-} from '../../../shared/plugins/contributions/plugin-hook-contribution'
-import type { PluginHookChainOutcome } from '../../../shared/plugins/workers/plugin-hook-chain'
+} from '#shared/plugins/contributions/plugin-hook-contribution'
+import type { PluginHookChainOutcome } from '#shared/plugins/workers/plugin-hook-chain'
 import { toWireWorkspaces } from '../../bots/team-share/teammate-wire-workspace-values'
 
 /**

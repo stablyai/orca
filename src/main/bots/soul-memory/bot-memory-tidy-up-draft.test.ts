@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
+import { applyBotMemoryChange } from '#shared/bot-memory-lines'
 import { TIDY_UP_FAILURES } from './bot-memory-tidy-up'
 import { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
 const range = (from: number, to: number): number[] =>

@@ -1,6 +1,6 @@
-import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-import { isBlankBrowserUrl } from '../../../../shared/browser/browser-blank-page'
+import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
+import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import {
   browserGuestShowsFormPost,
   captureFreeableBrowserGuest
