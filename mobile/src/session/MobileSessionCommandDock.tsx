@@ -140,7 +140,7 @@ export function MobileSessionCommandDock({
     handleDictationPressIn,
     handleDictationPressOut
   } = controller.dictationControls
-  const { isAttaching, isAttachmentBusy, attachImage } = controller.attachments
+  const { isAttaching, isAttachmentBusy, cancelAttach, attachImage } = controller.attachments
   if (!dockShown) {
     return null
   }
@@ -156,6 +156,7 @@ export function MobileSessionCommandDock({
       dictationMode={dictationMode}
       heard={liveDictationText}
       isAttaching={isAttaching}
+      onCancelAttach={cancelAttach}
     />
   )
   const mic = (buttonStyle: StyleProp<ViewStyle>) => (
@@ -247,7 +248,7 @@ export function MobileSessionCommandDock({
             dictating={dictating}
             buttonStyle={inputStyles.controlButton}
             disabledButtonStyle={inputStyles.disabled}
-            onAttachImage={() => void attachImage('library')}
+            onAttachImage={() => void attachImage('gallery')}
             onAttachFile={() => void attachImage('files')}
             onDismissKeyboard={controller.terminalSend.dismissSoftwareKeyboard}
           />

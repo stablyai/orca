@@ -37,6 +37,7 @@ type MobileImageFileHandle = {
 type MobileImageFile = {
   readonly size: number
   open(mode?: FileMode): MobileImageFileHandle
+  delete?(): void
 }
 
 export type MobileImageFileFactory = (uri: string) => MobileImageFile
@@ -131,6 +132,14 @@ async function* pickFromLibrary(
   }
 }
 
+function deleteCacheCopy(createFile: MobileImageFileFactory, uri: string): void {
+  try {
+    createFile(uri).delete?.()
+  } catch (error) {
+    console.warn('[mobile-files] a picked cache copy could not be deleted', { uri }, error)
+  }
+}
+
 async function* pickFromFiles(
   multiple: boolean,
   launch: typeof DocumentPicker.getDocumentAsync = DocumentPicker.getDocumentAsync,
@@ -153,7 +162,10 @@ async function* pickFromFiles(
     const asset = capped[index]!
     let base64: string
     try {
-      base64 = await readUriAsBase64(asset.uri, asset.size, createFile)
+      // The picker copied this file into cache; it is ours to remove once read or refused.
+      base64 = await readUriAsBase64(asset.uri, asset.size, createFile).finally(() =>
+        deleteCacheCopy(createFile, asset.uri)
+      )
     } catch (error) {
       if (!multiple || capped.length <= 1) {
         throw error

@@ -356,7 +356,7 @@ export function MobileTerminalPhoneDockKeys({
               isAttaching
                 ? t('session.terminalLiveInputStatus.uploading', 'Uploading…')
                 : t('session.terminalMoreKeys.photo', 'Photo'),
-              forThisTerminal(() => void controller.attachments.attachImage('library', onCollapse)),
+              forThisTerminal(() => void controller.attachments.attachImage('gallery', onCollapse)),
               !canSend || isAttachmentBusy
             ),
             action(

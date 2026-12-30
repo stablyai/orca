@@ -1,12 +1,13 @@
 import * as z from 'zod'
 import {
-  agentSessionAttachmentAppends,
   agentSessionAttachmentUploadDestination,
   base64DecodedByteLength,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../../src/shared/agent-session/agent-session-attachments'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { inMemoryBase64Chunks } from '../../platform/media-picking/picked-file-base64-chunks'
+import { MobileUploadCancelledError } from '../../platform/media-picking/media-picker-contract'
 
 const storedAttachmentSchema = z.looseObject({
   path: z.string(),
@@ -64,19 +65,37 @@ type MobileAgentSessionAttachmentRpcSender = Parameters<typeof attachmentUploadS
 
 export async function uploadMobileAgentSessionAttachment(
   client: MobileAgentSessionAttachmentRpcSender,
-  args: { sessionId: string; name: string; base64: string; pasteId?: string },
+  args: {
+    /** Omitted for a file headed to a terminal, which has no chat session. */
+    sessionId?: string
+    name: string
+    pasteId?: string
+    /** Bytes the host has acknowledged so far. */
+    onProgress?: (sentBytes: number) => void
+    /** Polled before each chunk; a true stops the upload and removes the partial file on the host. */
+    shouldCancel?: () => boolean
+  } & ({ byteLength: number; chunks: AsyncIterable<string> } | { base64: string }),
   onAbortFailure?: (abort: () => Promise<unknown>) => void
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
+  const source =
+    'base64' in args
+      ? {
+          byteLength: base64DecodedByteLength(args.base64),
+          chunks: inMemoryBase64Chunks(args.base64)
+        }
+      : args
   // Phone pastes share a reconnect budget outside the individual requests.
   const options = args.pasteId ? { failWhenDisconnected: true } : undefined
   const { uploadId, committed } = attachmentUploadStart.interpret(
     await attachmentUploadStart.request(
       client,
       {
-        ...agentSessionAttachmentUploadDestination(args.sessionId),
+        ...(args.sessionId === undefined
+          ? {}
+          : agentSessionAttachmentUploadDestination(args.sessionId)),
         ...(args.pasteId ? { pasteId: args.pasteId } : {}),
         name: args.name,
-        byteLength: base64DecodedByteLength(args.base64)
+        byteLength: source.byteLength
       },
       options
     )
@@ -85,10 +104,29 @@ export async function uploadMobileAgentSessionAttachment(
     return committed
   }
   try {
-    for (const chunk of agentSessionAttachmentAppends(args.base64)) {
+    let offset = 0
+    for await (const contentBase64 of source.chunks) {
+      if (args.shouldCancel?.()) {
+        throw new MobileUploadCancelledError()
+      }
       attachmentUploadAppend.interpret(
-        await attachmentUploadAppend.request(client, { uploadId, ...chunk }, options)
+        await attachmentUploadAppend.request(client, { uploadId, offset, contentBase64 }, options)
       )
+      offset += base64DecodedByteLength(contentBase64)
+      args.onProgress?.(offset)
+    }
+    if (offset === 0) {
+      // Even an empty file needs one empty append before commit.
+      attachmentUploadAppend.interpret(
+        await attachmentUploadAppend.request(
+          client,
+          { uploadId, offset: 0, contentBase64: '' },
+          options
+        )
+      )
+    }
+    if (args.shouldCancel?.()) {
+      throw new MobileUploadCancelledError()
     }
     return attachmentUploadCommit.interpret(
       await attachmentUploadCommit.request(client, { uploadId }, options)
@@ -96,6 +134,7 @@ export async function uploadMobileAgentSessionAttachment(
   } catch (error) {
     const abort = () => attachmentUploadAbort.request(client, { uploadId }, options)
     await abort().catch(() => onAbortFailure?.(abort))
-    throw error
+    // A request that fails because the user cancelled is the cancel, not a failure to report.
+    throw args.shouldCancel?.() ? new MobileUploadCancelledError() : error
   }
 }

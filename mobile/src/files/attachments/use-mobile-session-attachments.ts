@@ -124,6 +124,7 @@ export function useMobileSessionAttachments(
     cancelPendingInlineAttachment,
     isAttaching,
     isAttachmentBusy,
+    cancelAttach,
     nativeChatImages,
     nativeChatFiles
   } = useMobileSessionImageAttachments({
@@ -209,6 +210,7 @@ export function useMobileSessionAttachments(
     cancelPendingInlineAttachment,
     isAttaching,
     isAttachmentBusy,
+    cancelAttach,
     nativeChatImages,
     nativeChatStructuredComposer
   }

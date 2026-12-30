@@ -2,11 +2,14 @@ import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../sr
 import {
   useMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs,
+  readMobileNativeChatDraftInputs,
   mobileNativeChatDraftDestination,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { useCallback } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { inMemoryBase64Chunks } from '../../../../platform/media-picking/picked-file-base64-chunks'
+import { pastedFilesAsPicked } from '../../../../platform/media-picking/pasted-files-as-picked'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import type { PickedMobileFile } from '../../../../platform/media-picking/media-picker-contract'
 import { encodeBase64Bytes } from '../../../../transport/encryption/base64-byte-codec'
@@ -25,7 +28,15 @@ export type MobileNativeChatFileAttachments = {
   readonly attachFiles: () => Promise<void>
   /** Stores a long paste as a "Pasted text" file, as desktop does; null when no upload can start. */
   readonly attachPastedText: ((text: string) => Promise<void>) | null
-  readonly removeFiles: (ids: readonly string[]) => void
+  /** Uploads files pasted into the field; null when no upload can start. */
+  readonly attachPastedFiles: ((files: readonly File[]) => Promise<void>) | null
+  /** Uploads files a picker already staged, such as gallery videos; null when no upload can start. */
+  readonly attachPickedFiles: ((files: readonly PickedMobileFile[]) => Promise<void>) | null
+  // Drop only files removed or carried by this send; attachments added while sending must survive.
+  readonly removeFiles: (
+    ids: readonly string[],
+    destination?: MobileNativeChatDraftDestination
+  ) => void
 }
 
 export function useMobileNativeChatFileAttachments(args: {
@@ -69,12 +80,22 @@ export function useMobileNativeChatFileAttachments(args: {
         await uploadPickedNativeChatFiles({
           canContinue: () => destination.active && admits?.() !== false,
           picked: picked(),
-          upload: async (picked) => {
+          upload: async (picked, onProgress, id) => {
             const file = await agentReadablePickedFile(picked)
             return uploadMobileAgentSessionAttachment(client, {
               sessionId,
               name: file.name,
-              base64: file.base64
+              byteLength: file.byteLength,
+              chunks: file.chunks(),
+              onProgress,
+              shouldCancel: () =>
+                !destination.active ||
+                !readMobileNativeChatDraftInputs(destination.scope).files.some(
+                  (chip) => chip.id === id
+                )
+            }).finally(() => {
+              file.dispose?.()
+              picked.dispose?.()
             })
           },
           nextId: createUuidV4,
@@ -84,6 +105,10 @@ export function useMobileNativeChatFileAttachments(args: {
               current.map((file) =>
                 file.id === id ? { ...file, name: stored.name, path: stored.path } : file
               )
+            ),
+          onProgress: (id, sentBytes) =>
+            updateScope(destination, (current) =>
+              current.map((file) => (file.id === id ? { ...file, sentBytes } : file))
             ),
           onFailed: (id) =>
             updateScope(destination, (current) => current.filter((file) => file.id !== id)),
@@ -111,17 +136,37 @@ export function useMobileNativeChatFileAttachments(args: {
           name: agentSessionPastedTextName(Date.now(), createUuidV4()),
           mime: 'text/plain',
           byteLength: bytes.byteLength,
-          base64: encodeBase64Bytes(bytes)
+          chunks: () => inMemoryBase64Chunks(encodeBase64Bytes(bytes))
+        }
+      }),
+    [attach]
+  )
+
+  const attachPastedFiles = useCallback(
+    (pasted: readonly File[]) => attach(() => pastedFilesAsPicked(pasted)),
+    [attach]
+  )
+
+  const attachPickedFiles = useCallback(
+    (picked: readonly PickedMobileFile[]) =>
+      attach(async function* () {
+        try {
+          yield* picked
+        } finally {
+          for (const file of picked) {
+            file.dispose?.()
+          }
         }
       }),
     [attach]
   )
 
   const removeFiles = useCallback(
-    (ids: readonly string[]) => {
-      if (scopeKey) {
+    (ids: readonly string[], destination?: MobileNativeChatDraftDestination) => {
+      const target = destination ?? scopeKey
+      if (target) {
         const removed = new Set(ids)
-        updateScope(scopeKey, (current) => current.filter((file) => !removed.has(file.id)))
+        updateScope(target, (current) => current.filter((file) => !removed.has(file.id)))
       }
     },
     [scopeKey, updateScope]
@@ -132,6 +177,8 @@ export function useMobileNativeChatFileAttachments(args: {
     files,
     attachFiles,
     attachPastedText: canAttach ? attachPastedText : null,
+    attachPastedFiles: canAttach ? attachPastedFiles : null,
+    attachPickedFiles: canAttach ? attachPickedFiles : null,
     removeFiles
   }
 }

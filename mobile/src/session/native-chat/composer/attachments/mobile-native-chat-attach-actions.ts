@@ -12,7 +12,7 @@ export function mobileNativeChatAttachActions(args: {
   if (args.onPhotos) {
     actions.push({
       id: 'photos',
-      label: args.t('session.nativeChatAttachActions.photos', 'Photos'),
+      label: args.t('session.nativeChatAttachActions.gallery', 'Select from Gallery'),
       icon: Image,
       closeBeforePress: true,
       onPress: args.onPhotos

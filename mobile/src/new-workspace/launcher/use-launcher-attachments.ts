@@ -3,11 +3,11 @@ import * as z from 'zod'
 import { formatNativeChatFileReference } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { saveMobileClipboardImageAsTempFile } from '../../files/attachments/mobile-clipboard-image'
+import { uploadMobileTerminalFile } from '../../files/attachments/mobile-terminal-file-upload'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   MobileFileTooLargeError,
-  MOBILE_PICKED_FILE_MAX_BYTES,
   ImageLibraryPermissionError,
   type MobileImageSource
 } from '../../platform/media-picking/media-picker-contract'
@@ -86,10 +86,22 @@ export function useLauncherAttachments(args: {
           fileName ??
           t('chat.composerAttachments.imageNumber', 'Image #{{number}}', { number: imageNumber++ })
         setPending(t('chat.composerAttachments.uploadingFile', 'Uploading {{name}}', { name }))
-        const path = await saveMobileClipboardImageAsTempFile(client, file.base64, {
-          connectionId,
-          fileName
-        })
+        let path: string | null
+        if ('chunks' in file) {
+          try {
+            path = await uploadMobileTerminalFile(client, file, {
+              connectionId,
+              shouldCancel: () => !picking.current
+            })
+          } finally {
+            file.dispose?.()
+          }
+        } else {
+          path = await saveMobileClipboardImageAsTempFile(client, file.base64, {
+            connectionId,
+            fileName
+          })
+        }
         if (!picking.current) {
           return
         }
@@ -104,7 +116,7 @@ export function useLauncherAttachments(args: {
           ? t(
               'files.fileExplorerUpload.tooLarge',
               "Files over {{max}} MB can't be uploaded from the phone yet.",
-              { max: Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024)) }
+              { max: error.limitMb }
             )
           : error instanceof ImageLibraryPermissionError
             ? t('session.useImageAttachment.permissionDenied', 'Photo permission denied')

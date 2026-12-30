@@ -3,10 +3,12 @@
   // vitest transpiles without typechecking — so until this config existed nothing typechecked a
   // mobile test, and a type-level pin written in one proved nothing.
   "extends": "./tsconfig.json",
+  // The end-to-end test runs the host attachment store, whose Node timers do not typecheck in this RN program.
   "exclude": [
     "node_modules",
     "android",
     "ios",
+    "src/files/attachments/mobile-file-upload-end-to-end.test.ts",
     "src/worktree/catalog/large-catalog-page.test.ts",
     "src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts"
   ]

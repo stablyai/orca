@@ -127,7 +127,7 @@ export function MobileTerminalLeadingButton({
         accessibilityLabel={
           isAttaching
             ? t('session.terminalLiveInputStatus.uploading', 'Uploading…')
-            : t('session.terminalInputActions.attach', 'Attach a photo or file')
+            : t('session.terminalInputActions.attach', 'Attach photos or files')
         }
       >
         {isAttaching ? (
