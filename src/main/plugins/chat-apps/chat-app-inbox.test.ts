@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -16,14 +16,17 @@ import { migrateJournalDomainSchema } from '../../native-chat/agent-session-jour
 import { applyJournalDomainSubmission } from '../../native-chat/agent-session-journal/journal-domain-submission-admission'
 import Database from '../../sqlite/sync-database'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { ConversationChat } from '../../external-conversations/external-conversation-chat'
+import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { InstalledChatAppHost } from './chat-app-host-install'
 import { APP, chatAppTestWorld, NOW } from './chat-app-accounts.test-fixture'
 
 const FOLDER = 'folder-scout'
@@ -42,6 +45,8 @@ let chats: InstanceType<typeof Database>
 let folder: Folder
 let bot: Bot
 let taken: Sent[]
+/** What Orca still has to send. */
+let owed: JournalConnectorReplyRow[]
 /** Runs when a chat is handed a message; `save` writes it into the chat. */
 let onSend: (save: () => void) => Promise<void> | void
 
@@ -56,6 +61,7 @@ beforeEach(() => {
   folder = { id: FOLDER }
   bot = makeTestBot({ id: 'bot-1', folderWorkspaceId: FOLDER, members: [member(MAYA)] })
   taken = []
+  owed = []
   onSend = (save) => save()
 })
 afterEach(() => {
@@ -151,6 +157,8 @@ async function startOrca() {
       })
       return { ok: true, value: { ...envelope, submission: { dispatchState: 'accepted' } } }
     },
+    subscribeTurnCompletions: () => () => {},
+    publishedWork: () => null,
     currentWork: async () => null,
     conversation: async () => ({ journal: { queuedMessages: { returned: async () => [] } } })
   } as unknown as ConversationChat
@@ -184,10 +192,16 @@ async function startOrca() {
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the inbox reads.
   const journal = {
+    readOwed: async () => owed,
+    sent: async () => void (owed = []),
+    discardAccount: async (account: string) => {
+      owed = owed.filter((row) => row.account !== account)
+      return true
+    },
     delivered: async (delivery: JournalConnectorDeliveryCheck) =>
       hasJournalConnectorDelivery(chats, delivery)
   } as unknown as DiscardableReplyJournal
-  const host = installChatAppHost({
+  const host = (installed = installChatAppHost({
     userDataPath: world.folder,
     deps: {
       botExists: () => true,
@@ -196,9 +210,10 @@ async function startOrca() {
       bot: () => bot,
       seam: () => seam,
       host: () => conversations,
-      journal: () => journal
+      journal: async () => journal,
+      tellOwner: () => undefined
     }
-  })
+  }))
   const started = await host.ensureStarted()
   if (started.status !== 'ready') {
     throw new Error(started.status)
@@ -218,6 +233,7 @@ async function startOrca() {
   return { host, state }
 }
 
+let installed: InstalledChatAppHost
 let ids = 0
 const write = (message: Partial<ChatIncoming> = {}) =>
   world.plugin.last.input.listener.received({
@@ -384,6 +400,128 @@ it('follows a chain of replies, also after a restart', async () => {
   expect(taken.at(-1)!.text).toContain('the old plan')
 })
 
+/** The chat's answer to a message in the room, as it waits in the shared outbox. */
+const answerTo = (message: string, text: string): JournalConnectorReplyRow => {
+  const { account, deliveryId } = taken.at(-1)!.delivery
+  return {
+    account,
+    deliveryId,
+    conversation: {
+      source: 'plugin',
+      externalId: `${ACCOUNT}:room%3A1:reply/${message}`
+    },
+    sessionId: taken.at(-1)!.session,
+    epoch: 'epoch',
+    messageId: message,
+    queued: false,
+    fill: { outcome: 'answered', answerDeliveryId: deliveryId, prose: text, filledAt: NOW }
+  }
+}
+
+it('goes on with a reply to its answer, and in the thread the app opened for it', async () => {
+  const { host } = await startOrca()
+  world.plugin.onPost = () => ({ kind: 'done', id: 'a1', thread: 't1' })
+  await write({ id: 'q1' })
+  owed = [answerTo('q1', 'A lost index.')]
+  host.repliesFilled()
+  await expect.poll(() => owed).toEqual([])
+  expect(world.plugin.posts).toMatchObject([
+    { chat: 'room:1', text: 'A lost index.', replyTo: 'q1' }
+  ])
+  await write({ id: 'q2', replyTo: { id: 'a1' }, addressed: 'nobody' })
+  await write({ id: 'q3', thread: 't1', addressed: 'nobody' })
+  expect(new Set(taken.map(({ session }) => session)).size).toBe(1)
+  expect(taken).toHaveLength(3)
+  owed = [answerTo('q1', 'Fixed now.')]
+  host.repliesFilled()
+  await expect.poll(() => owed).toEqual([])
+  expect(world.plugin.posts[1]).toMatchObject({ thread: 't1', replyTo: 'q3' })
+})
+
+it('sends nothing on the first connection once the app has shut the assistant out', async () => {
+  const { host } = await startOrca()
+  await dm({ id: 'q1' })
+  world.plugin.last.input.listener.status({ state: 'blocked' })
+  await world.passed(0)
+  owed = [answerTo('q1', 'Too late.')]
+  host.repliesFilled()
+  const { posts } = world.plugin
+  await expect(expect.poll(() => posts.length, { timeout: 300 }).toBe(1)).rejects.toThrow()
+})
+
+// Else the next one who connects this account sends them.
+it('leaves no answer of a removed account behind', async () => {
+  const { host } = await startOrca()
+  await dm({ id: 'q1' })
+  owed = [{ ...answerTo('q1', ''), fill: undefined }]
+  await host.disconnect('bot-1', ACCOUNT)
+  await expect.poll(() => owed).toEqual([])
+})
+
+it('tells somebody once that they may not ask', async () => {
+  await startOrca()
+  world.plugin.onPost = () => ({ kind: 'later' })
+  await dm({ id: 'q1', sender: BEN })
+  await expect.poll(() => world.plugin.posts.length).toBe(1)
+  world.plugin.onPost = () => ({ kind: 'done' })
+  await dm({ id: 'q2', sender: BEN })
+  await expect.poll(() => world.plugin.posts.length).toBe(2)
+  await dm({ id: 'q3', sender: BEN })
+  await world.passed(0)
+  expect(world.plugin.posts).toMatchObject([{ chat: 'dm' }, { chat: 'dm' }])
+})
+
+const ASKED_AT = 1_800_000_000_000
+const IN_DIRECT = { chat: { id: 'dm', kind: 'direct' as const } }
+
+it.each([
+  ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
+  ['other words in the group', {}, false],
+  ['a reply to something else', { replyTo: { id: 'post-0' } }, false],
+  ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
+  ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
+  ['words that nobody knows the time of', IN_DIRECT, false]
+])('takes %s as the answer: %s', async (_what, message, answers) => {
+  const { ChatAppQuestions } = await import('./chat-app-questions')
+  const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
+  const key = { source: 'plugin' as const, externalId: `${ACCOUNT}:${place}` }
+  const answer = vi.fn(async () => ({ outcome: 'accepted' }))
+  const seam = {
+    watch: (_target: unknown, listener: ConversationWatchListener) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what a question reads of the event.
+      listener({
+        kind: 'prompt',
+        conversation: key,
+        prompt: { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
+      } as never)
+      return () => undefined
+    },
+    linkedChat: () => null,
+    receipts: { known: () => false, run: (...[, , , , run]: (() => Promise<unknown>)[]) => run!() },
+    answer
+  }
+  // The first time the account is not connected.
+  const say = vi
+    .fn(async () => ({ kind: 'done', id: 'post-1', sentAt: ASKED_AT }))
+    .mockResolvedValueOnce({ kind: 'later', id: '', sentAt: 0 })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
+  const deps = { seam: () => seam, host: () => ({}), outbox: { say } } as never
+  const questions = new ChatAppQuestions(deps)
+  questions.watch()
+  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
+  await new Promise((resolve) => setImmediate(resolve))
+  questions.watch(true)
+  await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(2))
+  await new Promise((resolve) => setImmediate(resolve))
+  const written = { id: 'q2', sender: MAYA, text: 'the blue one', addressed: 'me' as const }
+  const room = { id: 'room:1', kind: 'group' as const }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.
+  const unread = [seam, key, 'room/q2', {}] as unknown as [never, typeof key, string, never]
+  const taken = await questions.answered(...unread, { chat: room, ...written, ...message }, true)
+  expect(taken).toBe(answers)
+  expect(answer).toHaveBeenCalledTimes(answers ? 1 : 0)
+})
+
 it('goes on treating a group as one when it is called a direct chat later', async () => {
   await startOrca()
   await write({ addressed: 'nobody' })
@@ -391,14 +529,21 @@ it('goes on treating a group as one when it is called a direct chat later', asyn
   expect(taken).toEqual([])
 })
 
-it('takes nothing in and writes nothing while the switch is off', async () => {
+it('takes nothing in, sends nothing and writes nothing while the switch is off', async () => {
   const { state } = await startOrca()
+  await dm({ id: 'q1' })
+  owed = [answerTo('q1', 'hello')]
   await world.quitOrca()
+  const before = readFileSync(state, 'utf8')
   vi.resetModules()
   vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
   await expect(startOrca()).rejects.toThrow('off')
   const { localReplyAccount } = await import('../../external-conversations/local-connector-replies')
   expect(localReplyAccount({ source: 'plugin', externalId: `${ACCOUNT}:dm:direct` })).toBeNull()
   expect(world.plugin.tries).toHaveLength(1)
-  expect(existsSync(state)).toBe(false)
+  installed.repliesFilled()
+  await world.passed(60_000)
+  expect(world.plugin.posts).toEqual([])
+  expect(owed).toHaveLength(1)
+  expect(readFileSync(state, 'utf8')).toBe(before)
 })

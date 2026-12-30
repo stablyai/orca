@@ -158,7 +158,8 @@ describe('Removing the accounts of a chat app', () => {
           records: {
             update: (...input: Parameters<BotController['update']>) => controller.update(...input)
           }
-        })
+        }),
+        chatHost: { ensureStructuredAgentSessionHost: async () => null }
       }
     }
     const host = () => messaging.chatAppHostLifecycle!
