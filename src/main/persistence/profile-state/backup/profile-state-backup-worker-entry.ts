@@ -1,7 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { writeProfileStateBackup } from './profile-state-backup-job'
-import { isRecord } from '../documents/profile-state-document-validation'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 installWorkerSendLedger('orca-profile-state-backup')
 
@@ -11,7 +11,7 @@ if (!parentPort) {
 const port = parentPort
 const request: unknown = workerData
 if (
-  !isRecord(request) ||
+  !isPlainRecord(request) ||
   typeof request.databasePath !== 'string' ||
   typeof request.profileId !== 'string' ||
   typeof request.targetPath !== 'string' ||

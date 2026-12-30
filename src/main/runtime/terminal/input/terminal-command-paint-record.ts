@@ -1,4 +1,5 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { posixCommandSteps } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { commandMarkAgent } from '../output/command-finish-arbiter'
 import { TerminalCommandPaint, type CommandPaintMarks } from './terminal-command-paint'
 import { agentPaintSignal } from './terminal-agent-paint-signal'
@@ -11,6 +12,8 @@ export type TerminalReportHolder = Parameters<typeof commandMarkAgent>[0] & {
 
 export type TerminalCommandPaintRecord = TerminalReportHolder & {
   commandPaint?: TerminalCommandPaint
+  /** The command it was started with goes on after its first program (`claude; make`). */
+  launchHasMoreSteps?: boolean
 }
 
 /** `normalizedText` is the chunk as the tail buffer received it (pending escapes resolved). */
@@ -22,6 +25,38 @@ export function observeTerminalCommandPaint(
 ): CommandPaintMarks {
   record.commandPaint ??= new TerminalCommandPaint()
   return record.commandPaint.observe(data, normalizedText, at, record)
+}
+
+/** These only prepare the shell for what follows. */
+const PREPARES = /^(cd|pushd|export|unset|set)\s/
+/** These run steps of their own in the shell itself. */
+const RUNS_MORE = /^((builtin|command)\s+)?(eval|source|\.)\s/
+
+/** Whether a shell given this may have more to run after the agent in it; `cd app && claude` has not. */
+export function goesOnAfterAgent(command: string): boolean {
+  const steps = posixCommandSteps(command)
+    .map((step) => step.trim())
+    .filter(Boolean)
+  return (
+    steps.slice(0, -1).some((step) => !PREPARES.test(step)) || RUNS_MORE.test(steps.at(-1) ?? '')
+  )
+}
+
+/** Only an explicit launch command has a start to wait on; a bare shell has none. */
+export function awaitTerminalLaunchPaint(
+  record: TerminalCommandPaintRecord,
+  command: string | null | undefined
+): void {
+  record.launchHasMoreSteps = !!command?.trim() && goesOnAfterAgent(command)
+  if (!command?.trim()) {
+    return
+  }
+  record.commandPaint ??= new TerminalCommandPaint()
+  record.commandPaint.awaitLaunchPaint()
+}
+
+export function awaitsTerminalLaunchPaint(record: TerminalCommandPaintRecord): boolean {
+  return record.commandPaint?.awaitsLaunchPaint() ?? false
 }
 
 export function awaitReattachedTerminalPaint(
@@ -40,6 +75,10 @@ export function vouchTerminalSpawn(record: TerminalCommandPaintRecord | null | u
     record.commandPaint ??= new TerminalCommandPaint()
     record.commandPaint.vouchSpawn()
   }
+}
+
+export function sawTerminalSpawn(record: TerminalCommandPaintRecord): boolean {
+  return record.commandPaint?.sawSpawn() ?? false
 }
 
 /** Without a command boundary or reattach to fence on, every report counts, as before. */
@@ -111,7 +150,7 @@ export function hasTerminalCommandPainted(record: TerminalCommandPaintRecord): b
 /** Whether `agent`'s command painted: its own composer marker where it has one, else any visible
  *  post-marker byte. Shares the markerless and lost-history defaults of `hasTerminalCommandPainted`.
  *
- *  Accepted trade-off (STA-2380 C2): a known Claude whose command-start history is complete but
+ *  Accepted trade-off (STA-2380): a known Claude whose command-start history is complete but
  *  whose build or platform never sends the supported composer signal (`❯`+NBSP after DECSET 2031;
  *  the scanner's quiet fallback is deliberately not read here), and whose `✳` rest title is also
  *  off, now stays pending until the wait's own timeout instead of settling on quiet. There is no

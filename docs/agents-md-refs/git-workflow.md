@@ -28,4 +28,4 @@ Inspect a failed run with `gh run view <run-id> --log-failed --repo stablyai/orc
 
 Keep successful jobs unless there is a concrete reason to revalidate them, such as investigating runner-dependent flakiness. A full rerun restarts passing unit shards, packages, and platform checks too. If fixing the failure changes code, push the fix and validate the new commit; rerunning an older run still tests its original commit.
 
-On a partial retry, the unit-selection plan or full set of shard artifacts may be absent for that attempt. Unit execution falls back to the full test inventory; incomplete selection evidence is advisory and cannot justify enabling selection. Inspect artifact requirements before retrying release or publishing jobs.
+On a partial retry, the full set of shard artifacts may be absent for that attempt. Inspect artifact requirements before retrying release or publishing jobs.

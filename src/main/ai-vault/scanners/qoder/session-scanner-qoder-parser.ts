@@ -1,4 +1,4 @@
-import { createInterface } from 'node:readline'
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
@@ -15,10 +15,6 @@ import {
 import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
-import {
-  remoteSessionContentLines,
-  type RemoteSessionContent
-} from '../../transcripts/remote-session-content-lines'
 import type { FileWithMtime, ResumableSessionParseState } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 
@@ -87,23 +83,12 @@ export async function parseQoderSessionFile(
   messages?: TranscriptMessageSink
 ) {
   const stream = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
-  const lines = createInterface({ input: stream, crlfDelay: Infinity })
+  const lines = readTranscriptLines(stream)
   try {
     return await parseLines(file, lines, platform, {}, messages)
   } finally {
-    lines.close()
     stream.destroy()
   }
-}
-
-export async function parseQoderSessionContent(
-  file: FileWithMtime,
-  content: RemoteSessionContent,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserOptions = {},
-  signal?: AbortSignal
-) {
-  return parseLines(file, remoteSessionContentLines(content, signal), platform, options)
 }
 
 async function parseLines(

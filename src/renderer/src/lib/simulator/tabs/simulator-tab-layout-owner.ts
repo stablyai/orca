@@ -7,16 +7,14 @@ import {
   isPendingTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '@/store/types'
-import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { runtimeEnvironmentIdUnlessTwin } from '../../workspace/ownership/resolve-owner'
 import { noteDesktopCreatedServerTab } from '../../../store/workspace-layout/frames/desktop-created-server-tabs'
 
 export type SimulatorTabOpen = {
   worktreeId: string
   label: string
-  /** The group the tab joins, or the group a new right split goes beside. */
+  /** The group the tab joins, or the group a new split goes beside. */
   groupId: string
-  rightSplit: boolean
+  splitDirection?: 'right' | 'down'
   /** Runs once main's frame drew the tab. */
   surface: (tabId: string) => void
   /** Today's draw under the proposed id, for a twin main may route to a paired server. */
@@ -37,10 +35,10 @@ export function openSimulatorTabThroughLayoutOwner(
   open: SimulatorTabOpen
 ): string | null {
   const tabId = createBrowserUuid()
-  const placement = open.rightSplit
+  const placement = open.splitDirection
     ? {
         groupId: createBrowserUuid(),
-        split: { besideGroupId: open.groupId, direction: 'right' as const }
+        split: { besideGroupId: open.groupId, direction: open.splitDirection }
       }
     : { groupId: open.groupId }
   const sent = openContentTabThroughLayoutOwner(state, {
@@ -63,20 +61,12 @@ export function openSimulatorTabThroughLayoutOwner(
   return tabId
 }
 
-/** The paired server whose frames draw `worktreeId` now: its simulator tab is this desktop's own. */
-export function frameDrawnServerOfSimulatorTab(state: AppState, worktreeId: string): string | null {
-  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
-  return environmentId && isFrameDrawnServerWorkspace(environmentId, worktreeId)
-    ? environmentId
-    : null
-}
-
-/** A simulator tab this desktop drew in that server's workspace: its frames keep it (L273). */
+/** A simulator tab this desktop drew in that server's workspace: its frames keep it. */
 export function noteSimulatorTabCreatedHere(
   environmentId: string,
   worktreeId: string,
   tabId: string
 ): void {
-  // L290 deletes this: post-flip, the host runs the simulator and streams it (#6701).
+  // Goes away once the host runs the simulator and streams it (#6701).
   noteDesktopCreatedServerTab(environmentId, worktreeId, tabId)
 }

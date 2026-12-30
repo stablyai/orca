@@ -16,6 +16,8 @@ export type SnapshotEntry = {
   depth: number
 }
 
+export const UNLABELED_NAME = '(unlabeled)'
+
 const INTERACTIVE_ROLES = new Set([
   'button',
   'link',
@@ -50,7 +52,24 @@ const HEADING_PATTERN = /^heading$/
 
 const SKIP_ROLES = new Set(['none', 'presentation', 'generic'])
 
-export function walkTree(
+export function walkAXNodes(
+  nodes: AXNode[],
+  depth: number,
+  entries: SnapshotEntry[],
+  nextRef: () => number
+): void {
+  const root = nodes[0]
+  if (!root) {
+    return
+  }
+  const nodeById = new Map<string, AXNode>()
+  for (const node of nodes) {
+    nodeById.set(node.nodeId, node)
+  }
+  walkTree(root, nodeById, depth, entries, nextRef)
+}
+
+function walkTree(
   node: AXNode,
   nodeById: Map<string, AXNode>,
   depth: number,
@@ -80,7 +99,7 @@ export function walkTree(
     return
   }
 
-  if (!name && !isLandmark) {
+  if (!name && !isLandmark && !isInteractive) {
     walkChildren(node, nodeById, depth, entries, nextRef)
     return
   }
@@ -126,10 +145,14 @@ export function walkTree(
     entries.push({
       ref,
       role: formatInteractiveRole(role),
-      name: name || '(unlabeled)',
+      name: name || UNLABELED_NAME,
       backendDOMNodeId: node.backendDOMNodeId ?? 0,
       depth
     })
+    // Unlabeled editors and ARIA 1.1 combobox wrappers keep their text and inner controls.
+    if (!name) {
+      walkChildren(node, nodeById, depth + 1, entries, nextRef)
+    }
     return
   }
 

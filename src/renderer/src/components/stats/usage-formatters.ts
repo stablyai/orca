@@ -1,14 +1,24 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
+const TOKEN_UNITS_BELOW_BILLION = [
+  { divisor: 1_000, suffix: 'k' },
+  { divisor: 1_000_000, suffix: 'M' }
+] as const
+
 export function formatTokens(value: number, intlLocale: string = getIntlLocale()): string {
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(1)}M`
+  if (value < 1_000) {
+    return value.toLocaleString(intlLocale)
   }
-  if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(1)}k`
+  // Why: pick each unit from the printed value so 999,960 reads "1.0M", not "1000.0k".
+  for (const { divisor, suffix } of TOKEN_UNITS_BELOW_BILLION) {
+    const tenths = Math.round(value / (divisor / 10))
+    if (tenths < 10_000) {
+      return `${(tenths / 10).toFixed(1)}${suffix}`
+    }
   }
-  return value.toLocaleString(intlLocale)
+  const billionTenths = Math.round(value / 100_000_000)
+  return `${(billionTenths / 10).toFixed(1)}B`
 }
 
 export function formatCost(value: number | null): string {

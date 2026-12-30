@@ -15,6 +15,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { getRemoteRuntimePtyEnvironmentId } from '../../hosted-terminals/identity/remote-runtime-pty-owner'
 import type { WebSessionTabsSyncState } from '../state'
 import { environmentIdsMirroringLocalTab } from './tracking-mappings'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 // Without a catalog, conservatively treat every runtime named by a row as live.
 export type RuntimeEnvironmentCatalogState = Partial<
@@ -30,7 +31,7 @@ export function isLiveEnvironment(
   state: RuntimeEnvironmentCatalogState,
   environmentId: string
 ): boolean {
-  if (state.removedRuntimeEnvironmentIds?.has(environmentId)) {
+  if (isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds)) {
     return false
   }
   // A shared agent's host is on no paired-server list, yet live while the share lasts; until the

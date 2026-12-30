@@ -1,3 +1,5 @@
+import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+
 /**
  * Shell to page, a frame: the app is leaving the foreground. iOS sends a page `visibilitychange`
  * only once the app reaches the background, and a swipe-kill from the app switcher can stop it
@@ -7,16 +9,37 @@
  */
 export const BRIDGE_APP_INACTIVE_FRAME = 'appInactive'
 
-const listeners = new Set<() => void>()
+const listeners = new Map<() => void, (() => boolean) | undefined>()
 
-/** Page side: runs `listener` each time the shell says the app is leaving the foreground. */
-export function onPageAppInactive(listener: () => void): () => void {
-  listeners.add(listener)
+/** On leaving the foreground, run the listener if it has work. Pending work also vetoes a reload. */
+export function onPageAppInactive(listener: () => void, pending?: () => boolean): () => void {
+  listeners.set(listener, pending)
   return () => listeners.delete(listener)
 }
 
 export function emitPageAppInactive(): void {
-  for (const listener of listeners) {
-    listener()
+  for (const [listener, pending] of listeners) {
+    if (!pending || pending()) {
+      listener()
+    }
   }
+}
+
+// Work waiting for bridge capacity has no request ID for the reload check to see.
+export function hasPendingInactiveWork(): boolean {
+  for (const pending of listeners.values()) {
+    if (pending?.()) {
+      return true
+    }
+  }
+  return false
+}
+
+// Dictation and restored sends can change a draft without a DOM input event.
+const starts = createListenerSet()
+
+export const onPendingInactiveWork = starts.subscribe
+
+export function emitPendingInactiveWork(): void {
+  starts.notify()
 }

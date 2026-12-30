@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { basename, dirname, getRelativePathInsideRoot, joinPath } from './path'
+import {
+  basename,
+  dirname,
+  getRelativePathInsideRoot,
+  joinGitFilePath,
+  joinHostRelativeFilePath,
+  joinPath
+} from './path'
 
 describe('joinPath', () => {
   it('joins onto a Windows drive root returned by dirname', () => {
@@ -32,4 +39,25 @@ it('treats a backslash as a name character only in absolute POSIX paths', () => 
   expect(dirname('\\\\wsl.localhost\\Ubuntu\\home\\a.txt')).toBe('\\\\wsl.localhost\\Ubuntu\\home')
   expect(dirname('//wsl.localhost/Ubuntu/home/a.txt')).toBe('//wsl.localhost/Ubuntu/home')
   expect(dirname('docs\\a.ts')).toBe('docs')
+})
+
+describe('joinGitFilePath', () => {
+  it('names a file under a WSL worktree the way the share lists it', () => {
+    const root = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
+    expect(joinGitFilePath(root, 'docs/What is this?.md')).toBe(
+      `${root}\\docs\\What is this\uF03F.md`
+    )
+  })
+})
+
+describe('joinHostRelativeFilePath', () => {
+  const wslRoot = String.raw`\\wsl.localhost\Ubuntu\home\u\repo`
+
+  it.each([
+    ['sub\\new?.md', `${wslRoot}\\sub\\new\uF03F.md`],
+    ['sub/new?.md', `${wslRoot}\\sub\\new\uF03F.md`],
+    ['sub\\deeper\\new.md', `${wslRoot}\\sub\\deeper\\new.md`]
+  ])('joins %s under a WSL worktree', (relativePath, joined) => {
+    expect(joinHostRelativeFilePath(wslRoot, relativePath)).toBe(joined)
+  })
 })

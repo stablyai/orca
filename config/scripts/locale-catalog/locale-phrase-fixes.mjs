@@ -3,8 +3,17 @@ import { ZH_PHRASE_FIXES_ROUND5 } from './locale-zh-phrase-fixes-round5.mjs'
 
 import { JA_PHRASE_FIXES } from './locale-ja-phrase-fixes.mjs'
 
-// Why: Orca names the Agent concept 智能体; 代理 stays for proxy and user-agent copy.
-const ZH_AGENT_SOURCE = /(?<!user[ -])(?:sub)?agents?\b/i
+// Why: Orca names the Agent concept 智能体; 代理 stays for proxy, SSH (key) and authentication agents
+// (the OpenSSH/keychain kind, agent forwarding included), and user-agent copy. "SSH agent" as the
+// remote AI agent of an SSH workspace is pinned by key in locale-key-overrides.mjs.
+// The leading \b keeps placeholder names such as {{targetAgent}} from reading as the word "agent".
+const ZH_AGENT_SOURCE = /\b(?<!user[ -])(?:sub)?agents?\b/i
+const ZH_NON_AI_AGENT_SOURCE =
+  /\b(?:(?:ssh(?:[ -]key)?|authentication|auth|signing|gpg|user)[ -]agents?|agent[ -](?:forwarding|prox(?:y|ies)))\b/i
+// Duck-types RegExp so it can be a whenEnMatches.
+const ZH_AI_AGENT_SOURCE = {
+  test: (enValue) => ZH_AGENT_SOURCE.test(enValue) && !ZH_NON_AI_AGENT_SOURCE.test(enValue)
+}
 
 export const LOCALE_PHRASE_FIXES = {
   ko: [
@@ -54,7 +63,9 @@ export const LOCALE_PHRASE_FIXES = {
     { pattern: /합격/g, replacement: '통과', whenEnIncludes: 'passing' },
     { pattern: /작업공간/g, replacement: '워크스페이스', whenEnIncludes: 'workspace' },
     { pattern: /작업 공간/g, replacement: '워크스페이스', whenEnIncludes: 'workspace' },
-    { pattern: /보다/g, replacement: '보기', whenEnIncludes: 'View' },
+    { pattern: /작업 영역/g, replacement: '워크스페이스', whenEnIncludes: 'workspace' },
+    // Glued to a noun, 보다 is the particle "than"; only the verb that ends a label means "View".
+    { pattern: /(?<=^|\s)보다(?!\s*[가-힣])/g, replacement: '보기', whenEnIncludes: 'View' },
     { pattern: /다시 해 보다/g, replacement: '다시 시도', whenEnIncludes: 'Retry' },
     { pattern: /버리다/g, replacement: '버리기', whenEnIncludes: 'Discard' },
     { pattern: /일반적인/g, replacement: '일반', whenEnIncludes: 'General' },
@@ -64,21 +75,32 @@ export const LOCALE_PHRASE_FIXES = {
     { pattern: /충돌 신고/g, replacement: '크래시 신고', whenEnIncludes: 'Crash' },
     { pattern: /충돌 보고서/g, replacement: '크래시 보고서', whenEnIncludes: 'crash report' },
     { pattern: /충돌 세부/g, replacement: '크래시 세부', whenEnIncludes: 'crash' },
-    { pattern: /워크스페이스이/g, replacement: '워크스페이스가', whenEnIncludes: 'workspace' },
+    {
+      pattern: /워크스페이스이(?![가-힣])/g,
+      replacement: '워크스페이스가',
+      whenEnIncludes: 'workspace'
+    },
     { pattern: /워크스페이스을/g, replacement: '워크스페이스를', whenEnIncludes: 'workspace' },
     { pattern: /워크스페이스은/g, replacement: '워크스페이스는', whenEnIncludes: 'workspace' },
     { pattern: /워크스페이스으로/g, replacement: '워크스페이스로', whenEnIncludes: 'workspace' },
-    { pattern: /작업 영역/g, replacement: '워크스페이스', whenEnIncludes: 'workspace' },
+    {
+      pattern: /워크스페이스과(?![가-힣])/g,
+      replacement: '워크스페이스와',
+      whenEnIncludes: 'workspace'
+    },
     { pattern: /새로 고치는 중/g, replacement: '새로고침 중', whenEnIncludes: 'refresh' },
     { pattern: /새로 고치지/g, replacement: '새로고침하지', whenEnIncludes: 'refresh' },
     { pattern: /새로 고치는/g, replacement: '새로고침', whenEnIncludes: 'Refreshing' },
     { pattern: /새로 고치고/g, replacement: '새로고침하고', whenEnIncludes: 'refresh' },
     { pattern: /GitHub 문제/g, replacement: 'GitHub 이슈', whenEnIncludes: 'issue' },
-    { pattern: /미리 보는/g, replacement: '미리보기', whenEnIncludes: 'Preview' },
-    { pattern: /미리 보고/g, replacement: '미리보기하고', whenEnIncludes: 'Preview' },
     { pattern: /풀 리퀘스트/g, replacement: 'PR', whenEnIncludes: 'pull request' },
     { pattern: /풀 요청/g, replacement: 'PR', whenEnIncludes: 'pull request' },
     { pattern: /풀 요청/g, replacement: 'PR', whenEnIncludes: 'pull-request' },
+    // PR is read 피알, which ends in a consonant, so the swapped-in noun needs the other particle.
+    { pattern: /PR를(?![가-힣])/g, replacement: 'PR을', whenEnMatches: /pull[ -]request/i },
+    { pattern: /PR가(?![가-힣])/g, replacement: 'PR이', whenEnMatches: /pull[ -]request/i },
+    { pattern: /PR는(?![가-힣])/g, replacement: 'PR은', whenEnMatches: /pull[ -]request/i },
+    { pattern: /PR와(?![가-힣])/g, replacement: 'PR과', whenEnMatches: /pull[ -]request/i },
     { pattern: /하위 문제/g, replacement: '하위 이슈', whenEnIncludes: 'sub-issue' },
     { pattern: /어린이들/g, replacement: '하위', whenEnIncludes: 'children' },
     { pattern: /어린이/g, replacement: '하위', whenEnIncludes: 'child' },
@@ -133,15 +155,15 @@ export const LOCALE_PHRASE_FIXES = {
     ...KO_PHRASE_FIXES_ROUND4
   ],
   zh: [
-    { pattern: /客服人员/g, replacement: '智能体', whenEnMatches: ZH_AGENT_SOURCE },
+    { pattern: /客服人员/g, replacement: '智能体', whenEnMatches: ZH_AI_AGENT_SOURCE },
     { pattern: /会议/g, replacement: '会话', whenEnIncludes: 'session' },
     { pattern: /港口/g, replacement: '端口', whenEnIncludes: 'ort' },
     { pattern: /公关/g, replacement: 'PR', whenEnIncludes: 'PR' },
     { pattern: /虎鲸:\/\//g, replacement: 'orca://', whenEnIncludes: 'orca://' },
-    { pattern: /代理商/g, replacement: '智能体', whenEnMatches: ZH_AGENT_SOURCE },
-    { pattern: /代理/g, replacement: '智能体', whenEnMatches: ZH_AGENT_SOURCE },
+    { pattern: /代理商/g, replacement: '智能体', whenEnMatches: ZH_AI_AGENT_SOURCE },
+    { pattern: /代理/g, replacement: '智能体', whenEnMatches: ZH_AI_AGENT_SOURCE },
     { pattern: /分支机构/g, replacement: '分支', whenEnIncludes: 'ranch' },
-    { pattern: /座席/g, replacement: '智能体', whenEnMatches: ZH_AGENT_SOURCE },
+    { pattern: /座席/g, replacement: '智能体', whenEnMatches: ZH_AI_AGENT_SOURCE },
     { pattern: /汽车/g, replacement: '自动', whenEnIncludes: 'Auto' },
     { pattern: /清爽/g, replacement: '刷新中', whenEnIncludes: 'Refreshing' },
     { pattern: /瓦斯尔/g, replacement: 'WSL', whenEnIncludes: 'wsl' },
@@ -190,8 +212,14 @@ export const LOCALE_PHRASE_FIXES = {
     { pattern: /当前的/g, replacement: '当前', whenEnIncludes: 'Current' },
     { pattern: /返回应用程序/g, replacement: '返回应用', whenEnIncludes: 'Back to app' },
     { pattern: /可以安装/g, replacement: '可安装', whenEnIncludes: 'Available to install' },
-    { pattern: /未已检测/g, replacement: '未检测到', whenEnIncludes: 'detected' },
-    { pattern: /(?<!未)检测到/g, replacement: '已检测', whenEnIncludes: 'detected' },
+    // Why: only a 检测到 that opens a clause is the completed predicate (检测到 Git 仓库 →
+    // 已检测 Git 仓库); elsewhere a rewrite breaks correct copy (检测到的, 没有检测到设备,
+    // 未跟踪文件已检测完毕). A temporal clause (检测到变化时) still reads better with 检测到.
+    {
+      pattern: /(^|[，。；：！？、]\s*)(检测到)(?!的)/g,
+      replacement: '$1已检测',
+      whenEnIncludes: 'detected'
+    },
     { pattern: /技巧/g, replacement: '技能', whenEnIncludes: 'skill' },
     { pattern: /地点/g, replacement: '位置', whenEnIncludes: 'location' },
     { pattern: /吉拉问题/g, replacement: 'Jira 议题', whenEnIncludes: 'Jira issue' },

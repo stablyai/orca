@@ -10,7 +10,7 @@ import type { IssueSourcePreference } from '../../../shared/repository/repo-type
 import { getPRChecksObservation } from '../client/check/get-pr-checks'
 import type { PRChecksObservation } from '../client/check/pr-checks-last-outcome'
 import { ownerRepoFromPullRequestUrl } from '../client/github-exec-scope'
-import { getPRComments } from '../client/fetch/get-pr-comments'
+import { getAvailablePRComments } from '../client/fetch/get-pr-comments'
 import {
   getWorkItemWithRepository,
   getWorkItemWithExactRepository
@@ -29,7 +29,10 @@ import {
   getPRMetadata,
   mergePRFileViewedStates
 } from '../pull-requests/files/pull-request-file-data'
-import { getPRDetailContext } from '../pull-requests/files/pull-request-detail-context'
+import {
+  getPRDetailContext,
+  withStandingReviewVerdicts
+} from '../pull-requests/files/pull-request-detail-context'
 
 import {
   enrichItemDisplayAvatars,
@@ -180,24 +183,23 @@ export async function getWorkItemDetails(
               timelineItems: collapsed.timelineItems
             }
           }
-          const [{ body, bodyImageUrls, comments, assignees, timelineItems }, participants] =
-            await Promise.all([
-              getIssueBodyAndComments(
-                repoPath,
-                item.number,
-                resolvedRepository,
-                connectionId,
-                localGitOptions,
-                canonical
-              ),
-              getWorkItemParticipants(
-                repoPath,
-                item,
-                resolvedRepository,
-                connectionId,
-                localGitOptions
-              )
-            ])
+          const [{ comments, assignees, ...issueContent }, participants] = await Promise.all([
+            getIssueBodyAndComments(
+              repoPath,
+              item.number,
+              resolvedRepository,
+              connectionId,
+              localGitOptions,
+              canonical
+            ),
+            getWorkItemParticipants(
+              repoPath,
+              item,
+              resolvedRepository,
+              connectionId,
+              localGitOptions
+            )
+          ])
           const mentionParticipants = await getMentionParticipants(
             repoPath,
             item,
@@ -209,12 +211,10 @@ export async function getWorkItemDetails(
           )
           return {
             item: enrichItemDisplayAvatars(item, mentionParticipants),
-            body,
-            bodyImageUrls,
+            ...issueContent,
             comments,
             assignees: item.assignees?.map((user) => user.login) ?? assignees,
-            participants: mentionParticipants,
-            timelineItems
+            participants: mentionParticipants
           }
         })
       }
@@ -223,28 +223,32 @@ export async function getWorkItemDetails(
       const detailContext = withWorkItemDetailsPermit(() =>
         getPRDetailContext(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
       )
-      const [{ viewedStates, participants }, metadata, files, comments] = await Promise.all([
+      const detailMetadata = detailContext.then(async ({ metadata, needsRenderedBody }) => {
+        if (metadata && !needsRenderedBody) {
+          return metadata
+        }
+        const rendered = await withWorkItemDetailsPermit(() =>
+          getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+        )
+        // Files are read after the context, so a head from this later read could be newer than them.
+        return rendered.bodyUnavailable && metadata
+          ? metadata
+          : { ...rendered, ...metadata, body: rendered.body }
+      })
+      const headPinned = detailContext.then(({ metadata }) => metadata ?? detailMetadata)
+      const [context, metadata, files, commentsRead] = await Promise.all([
         detailContext,
-        detailContext.then(
-          ({ metadata }) =>
-            metadata ??
-            withWorkItemDetailsPermit(() =>
-              getPRMetadata(
-                repoPath,
-                item.number,
-                resolvedRepository,
-                connectionId,
-                localGitOptions
-              )
-            )
-        ),
-        withWorkItemDetailsPermit(() =>
-          getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
-            noCache: canonical
-          })
+        detailMetadata,
+        // Read fresh paths after pinning the head. Approval rechecks that same head before sending.
+        headPinned.then(() =>
+          withWorkItemDetailsPermit(() =>
+            getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
+              noCache: true
+            })
+          )
         ),
         resolvedRepository
-          ? getPRComments(
+          ? getAvailablePRComments(
               repoPath,
               item.number,
               // An explicit refresh must not join or reuse a read that started before it.
@@ -252,8 +256,9 @@ export async function getWorkItemDetails(
               connectionId,
               ...localGitOptionArgs(localGitOptions)
             )
-          : Promise.resolve([])
+          : { comments: [] }
       ])
+      const { viewedStates, participants, standingVerdicts, viewerReview } = context
 
       const headSha = metadata.headSha ?? item.headSha
       const [mentionParticipants, { checks, summary }] = await Promise.all([
@@ -261,7 +266,7 @@ export async function getWorkItemDetails(
           getMentionParticipants(
             repoPath,
             item,
-            comments,
+            commentsRead.comments,
             participants,
             resolvedRepository,
             connectionId,
@@ -282,7 +287,7 @@ export async function getWorkItemDetails(
       return {
         item: enrichItemDisplayAvatars(
           {
-            ...item,
+            ...withStandingReviewVerdicts(item, standingVerdicts),
             ...(resolvedRepository ? { prRepo: resolvedRepository } : {}),
             checksSummary:
               summary &&
@@ -295,11 +300,13 @@ export async function getWorkItemDetails(
           mentionParticipants
         ),
         body: metadata.body,
+        bodyUnavailable: metadata.bodyUnavailable,
         bodyImageUrls: metadata.bodyImageUrls,
-        comments,
+        ...commentsRead,
         headSha: metadata.headSha,
         baseSha: metadata.baseSha,
         pullRequestId: viewedStates?.pullRequestId,
+        viewerReview,
         checks,
         files: files === null ? undefined : mergePRFileViewedStates(files, viewedStates),
         filesUnavailable: files === null,

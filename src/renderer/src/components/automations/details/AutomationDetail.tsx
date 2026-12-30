@@ -1,13 +1,14 @@
-import { botAutomationWhen } from '../../bots/bot-automation-when'
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { formatUiAutomationSchedule } from './automation-schedule-label'
+import { automationCadenceLabel } from './automation-when-label'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
@@ -21,7 +22,7 @@ import { getAutomationSourceDisplay } from './automation-source-display'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { AutomationPromptDisclosure } from './AutomationPromptDisclosure'
-import { automationRunErrorText } from '../runs/automation-run-error-copy'
+import { automationRunErrorText, automationRunSkipReason } from '../runs/automation-run-error-copy'
 import {
   automationAgentLabel,
   botRunsInChatLabel,
@@ -35,6 +36,8 @@ import type { AutomationHostRecoveryAction } from '../hosts/automation-host-stat
 
 type AutomationDetailProps = {
   automation: Automation | null
+  /** The paused bot stopping it. */
+  pausedBot?: string
   runs: AutomationRun[]
   projectName: string
   workspaceName: string
@@ -50,6 +53,7 @@ type AutomationDetailProps = {
   runsNotice?: AutomationActionNotice | null
   onRecoverHistory?: (action: AutomationHostRecoveryAction) => void
   onOpenRun: (run: AutomationRun) => void
+  back: AutomationPageBack
   onShowAllRuns: () => void
   /** Moves a row its host's Orca server now serves onto that server. */
   onMigrate?: (automation: Automation) => void
@@ -74,7 +78,7 @@ function DetailPropertySection({
   return (
     <section className="min-w-0 rounded-lg border border-border/60">
       <h3
-        className={`border-b border-border/60 px-4 py-2.5 text-muted-foreground ${AUTOMATION_EDITOR_SECTION_LABEL_CLASS}`}
+        className={`border-b border-border/60 px-4 py-2.5 ${AUTOMATION_EDITOR_SECTION_LABEL_CLASS}`}
       >
         {title}
       </h3>
@@ -124,6 +128,7 @@ function DetailNotice({ children }: { children: React.ReactNode }): React.JSX.El
 
 export function AutomationDetail({
   automation,
+  pausedBot,
   runs,
   projectName,
   workspaceName,
@@ -136,6 +141,7 @@ export function AutomationDetail({
   runsNotice = null,
   onRecoverHistory = NO_HISTORY_RECOVERY,
   onOpenRun,
+  back,
   onShowAllRuns,
   onMigrate,
   isMigrating
@@ -175,15 +181,17 @@ export function AutomationDetail({
   const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
   const latestRunError =
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
+  const latestRunSkipReason = latestRun ? automationRunSkipReason(latestRun, agentLabel) : null
 
-  const scheduleLabel = formatUiAutomationSchedule(automation.rrule, t, intlLocale)
-  const statusLabel = !automation.enabled
+  const whenLabel = automationCadenceLabel(automation, t, intlLocale)
+  const on = automation.enabled && !pausedBot
+  const statusLabel = !on
     ? t('auto.components.automations.enablement.paused', 'Paused')
     : needsMigration
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
       : t('auto.components.automations.AutomationDetail.active', 'Active')
   const metaParts = [
-    { key: 'schedule', value: automation.bot ? botAutomationWhen(automation) : scheduleLabel },
+    { key: 'schedule', value: whenLabel },
     { key: 'project', value: projectName },
     { key: 'host', value: hostDisplay.label }
   ].filter((part) => Boolean(part.value))
@@ -192,7 +200,7 @@ export function AutomationDetail({
     {
       key: 'schedule',
       label: t('auto.components.automations.AutomationDetail.repeats', 'Repeats'),
-      value: automation.bot ? botAutomationWhen(automation) : scheduleLabel
+      value: whenLabel
     },
     {
       key: 'grace',
@@ -310,68 +318,102 @@ export function AutomationDetail({
 
   return (
     <div className="flex w-full flex-col gap-5 pt-5">
-      <header className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <AutomationsPageTitle title={automation.name}>{automation.name}</AutomationsPageTitle>
-          <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
-            {automation.enabled && !needsMigration ? (
-              <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
+      <div className="flex min-w-0 flex-col">
+        <header className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AutomationsPageTitle back={back} title={automation.name}>
+              {automation.name}
+            </AutomationsPageTitle>
+            <Badge variant={on ? 'secondary' : 'outline'} className="shrink-0">
+              {on && !needsMigration ? (
+                <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
+              ) : null}
+              {statusLabel}
+            </Badge>
+          </div>
+          <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+            {metaParts.map((part, index) => (
+              <React.Fragment key={part.key}>
+                {index > 0 ? <span aria-hidden="true">·</span> : null}
+                <span className="min-w-0 truncate">{part.value}</span>
+              </React.Fragment>
+            ))}
+          </p>
+        </header>
+
+        {automation.bot ? (
+          <AutomationWontFireNote automation={automation} className="pt-5" />
+        ) : null}
+
+        <Collapse open={needsMigration || automation.executionTargetType === 'ssh'}>
+          <div className="pt-5">
+            {needsMigration ? (
+              <DetailNotice>
+                <span className="min-w-0">
+                  {t(
+                    'auto.components.automations.AutomationDetail.migrateNotice',
+                    '{{host}} was upgraded to a new remote host. Migrate this automation to keep it running.',
+                    { host: hostEntry?.label }
+                  )}
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="shrink-0"
+                  disabled={isMigrating}
+                  onClick={() => onMigrate?.(automation)}
+                >
+                  {t('auto.components.automations.AutomationDetail.migrate', 'Migrate')}
+                </Button>
+              </DetailNotice>
+            ) : automation.executionTargetType === 'ssh' ? (
+              <DetailNotice>
+                {t(
+                  'auto.components.automations.AutomationDetail.dbef8dc110',
+                  'This SSH automation runs only while Orca can reach the SSH host. If reconnect needs interactive credentials or the host is unavailable, the run is recorded as skipped.'
+                )}
+              </DetailNotice>
             ) : null}
-            {statusLabel}
-          </Badge>
-        </div>
-        <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-          {metaParts.map((part, index) => (
-            <React.Fragment key={part.key}>
-              {index > 0 ? <span aria-hidden="true">·</span> : null}
-              <span className="min-w-0 truncate">{part.value}</span>
-            </React.Fragment>
-          ))}
-        </p>
-      </header>
+          </div>
+        </Collapse>
 
-      {automation.bot ? <AutomationWontFireNote automation={automation} /> : null}
-      {needsMigration ? (
-        <DetailNotice>
-          <span className="min-w-0">
-            {t(
-              'auto.components.automations.AutomationDetail.migrateNotice',
-              '{{host}} was upgraded to a new remote host. Migrate this automation to keep it running.',
-              { host: hostEntry?.label }
-            )}
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="shrink-0"
-            disabled={isMigrating}
-            onClick={() => onMigrate?.(automation)}
-          >
-            {t('auto.components.automations.AutomationDetail.migrate', 'Migrate')}
-          </Button>
-        </DetailNotice>
-      ) : automation.executionTargetType === 'ssh' ? (
-        <DetailNotice>
-          {t(
-            'auto.components.automations.AutomationDetail.dbef8dc110',
-            'This SSH automation runs only while Orca can reach the SSH host. If reconnect needs interactive credentials or the host is unavailable, the run is recorded as skipped.'
-          )}
-        </DetailNotice>
-      ) : null}
+        <Collapse open={runNowAvailability?.canRunNow === false && !needsMigration}>
+          <div className="pt-5">
+            {runNowAvailability?.canRunNow === false && !needsMigration ? (
+              <DetailNotice>{runNowAvailability.message}</DetailNotice>
+            ) : null}
+          </div>
+        </Collapse>
 
-      {runNowAvailability?.canRunNow === false && !needsMigration ? (
-        <DetailNotice>{runNowAvailability.message}</DetailNotice>
-      ) : null}
+        <Collapse open={Boolean(latestRunError)}>
+          <div className="pt-5">
+            {latestRunError ? (
+              <AutomationRunErrorNotice
+                label={t(
+                  'auto.components.automations.AutomationDetail.lastRunFailed',
+                  'Last run failed.'
+                )}
+                error={latestRunError}
+              />
+            ) : null}
+          </div>
+        </Collapse>
 
-      {latestRunError ? (
-        <AutomationRunErrorNotice
-          label={t(
-            'auto.components.automations.AutomationDetail.lastRunFailed',
-            'Last run failed.'
-          )}
-          error={latestRunError}
-        />
-      ) : null}
+        <Collapse open={Boolean(latestRunSkipReason)}>
+          <div className="pt-5">
+            {latestRunSkipReason ? (
+              <DetailNotice>
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="font-medium text-foreground">
+                    {t('auto.components.automations.AutomationDetail.a7c312430d', 'Last run')}
+                  </span>{' '}
+                  {latestRunSkipReason}
+                </span>
+              </DetailNotice>
+            ) : null}
+          </div>
+        </Collapse>
+      </div>
 
       <AutomationDetailHealth
         automation={automation}
@@ -379,6 +421,7 @@ export function AutomationDetail({
         runsUnavailable={Boolean(runsNotice)}
         latestRun={latestRun}
         now={now}
+        pausedBot={pausedBot}
         onOpenRun={onOpenRun}
       />
 

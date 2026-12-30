@@ -103,7 +103,7 @@ function PluginPanel({
       setPanelHealth(tabKey, 'error')
       reportPluginPanelFailure(
         tabKey,
-        `the panel ${entry.status === 'error' ? 'could not be loaded' : 'stopped responding'}`
+        entry.status === 'error' ? 'could not be loaded' : 'stopped responding'
       )
     }
   }, [entry.status, setPanelHealth, staleWhileHidden, tabKey])

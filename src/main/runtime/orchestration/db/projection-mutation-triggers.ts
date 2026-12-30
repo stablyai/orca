@@ -1,5 +1,6 @@
 export type ProjectionMutationTrigger = {
   table: string
+  name?: string
   columns?: string
   mark: (row: 'NEW' | 'OLD') => string
 }
@@ -23,7 +24,9 @@ export function projectionMutationTriggers(
           rows: ['OLD', 'NEW'] as const
         }
       ].map(
-        (event) => `CREATE TEMP TRIGGER IF NOT EXISTS ${name}_${trigger.table}_${event.name}
+        (
+          event
+        ) => `CREATE TEMP TRIGGER IF NOT EXISTS ${name}_${trigger.name ?? trigger.table}_${event.name}
 ${event.event} ON main.${trigger.table}${when ? ` WHEN ${when}` : ''}
 BEGIN ${changed} ${event.rows.map(trigger.mark).join(' ')} END;`
       )

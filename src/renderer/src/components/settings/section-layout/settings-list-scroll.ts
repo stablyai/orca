@@ -6,8 +6,8 @@ export function cancelSettingsListReveal(): void {
   navigationRevision += 1
 }
 
-function findVerticalScroller(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
+function findVerticalScroller(element: HTMLElement, boundary?: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node && node !== boundary; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node)
     if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
       return node
@@ -40,19 +40,20 @@ export function settingsRevealDelta({
   return Math.max(0, targetTop + targetHeight - (viewHeight - padding))
 }
 
-// Scrolls the Settings page just enough to show the target.
-export function revealInSettingsList(target: HTMLElement): void {
-  const scroller = findVerticalScroller(target)
-  if (!scroller) {
-    return
+// Reveal inside the capped list before measuring the target against the page.
+export function revealInSettingsList(target: HTMLElement, boundary?: HTMLElement): void {
+  for (
+    let scroller = findVerticalScroller(target, boundary);
+    scroller;
+    scroller = findVerticalScroller(scroller, boundary)
+  ) {
+    const rect = target.getBoundingClientRect()
+    scroller.scrollTop += settingsRevealDelta({
+      targetTop: rect.top - scroller.getBoundingClientRect().top,
+      targetHeight: rect.height,
+      viewHeight: scroller.clientHeight
+    })
   }
-  const view = scroller.getBoundingClientRect()
-  const rect = target.getBoundingClientRect()
-  scroller.scrollTop += settingsRevealDelta({
-    targetTop: rect.top - view.top,
-    targetHeight: rect.height,
-    viewHeight: view.height
-  })
 }
 
 /**
@@ -95,6 +96,9 @@ export function scrollSettingsSectionToTarget(
   target: HTMLElement | null,
   behavior: ScrollBehavior
 ): void {
+  if (target) {
+    revealInSettingsList(target, section)
+  }
   const scroller = findVerticalScroller(section)
   if (!scroller) {
     return

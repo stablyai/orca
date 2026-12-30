@@ -1,6 +1,5 @@
-// A desktop's own browser tab in a server workspace: every page in this desktop's webview (L315).
+// A desktop's own browser tab in a server workspace: every page in this desktop's webview.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { AppState } from '@/store/types'
 
@@ -19,9 +18,6 @@ export function areDesktopPages(
   state: DesktopBrowserPages,
   pages: readonly Pick<BrowserPage, 'id' | 'browserRuntimeEnvironmentId'>[]
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   return (
     pages.length > 0 &&
     pages.every(
@@ -38,12 +34,22 @@ export function isDesktopOwnBrowserTab(
   worktreeId: string,
   browserTabId: string
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+  const tab = state.browserTabsByWorktree?.[worktreeId]?.find((entry) => entry.id === browserTabId)
+  if (!tab) {
     return false
   }
-  const known = state.browserTabsByWorktree?.[worktreeId]?.some((tab) => tab.id === browserTabId)
+  const pages = state.browserPagesByWorkspace?.[browserTabId] ?? []
+  if (areDesktopPages(state, pages)) {
+    return true
+  }
   return (
-    known === true && areDesktopPages(state, state.browserPagesByWorkspace?.[browserTabId] ?? [])
+    tab.clientHost?.desktopOnly === true &&
+    pages.every(
+      (page) =>
+        (page.browserRuntimeEnvironmentId === null ||
+          page.browserRuntimeEnvironmentId === undefined) &&
+        !state.remoteBrowserPageHandlesByPageId?.[page.id]
+    )
   )
 }
 
@@ -53,9 +59,6 @@ export function areDesktopOwnBrowserEntries(
   worktreeId: string,
   tabIds: readonly string[]
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const rows = state.unifiedTabsByWorktree?.[worktreeId] ?? []
   return (
     tabIds.length > 0 &&

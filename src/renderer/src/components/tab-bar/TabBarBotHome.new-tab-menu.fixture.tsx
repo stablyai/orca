@@ -1,3 +1,5 @@
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
@@ -5,7 +7,7 @@ import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/sh
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import type { Bot } from '../../../../shared/bot-types'
-import type { SharedBotHostView } from '../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -77,6 +79,8 @@ function menuCase(hostId: ExecutionHostId) {
       ensureDetectedAgents: async () => [...AGENTS]
     },
     setup: () => {
+      // This computer runs agent chats, as the app's own host does.
+      setLocalRuntimeCapabilitiesForTests([STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY])
       const pending = () => new Promise<never>(() => {})
       Reflect.set(window.api, 'sharedBotHosts', {
         list: () => Promise.resolve({ hosts: [SHARED], sharing: true }),

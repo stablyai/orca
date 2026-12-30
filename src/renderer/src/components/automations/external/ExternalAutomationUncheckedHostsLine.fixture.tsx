@@ -71,8 +71,7 @@ function Rows(): React.JSX.Element {
         <AutomationListLocalRow
           key={row.key}
           row={row}
-          selectedRowKey={null}
-          isSelectedLocal={false}
+          isSelected={false}
           lastRunByAutomationId={new Map()}
           relativeNow={NOW}
           repoMap={new Map()}

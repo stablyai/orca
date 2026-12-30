@@ -115,7 +115,6 @@ export const usageRoster = defineFixture({
             providers={[sampleClaude, deepSeekMultiCurrency]}
             display="used"
             statusBarUsageMode="verbose"
-            onStatusBarUsageModeChange={noop}
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}

@@ -58,5 +58,17 @@ export function formatUnpublishedForcePushTitle(branchCommitsAhead: number | und
 }
 
 export function formatRebaseBaseRef(baseRef: string): string {
-  return baseRef.replace(/^refs\/remotes\//, '').replace(/^remotes\//, '')
+  return baseRef
+    .trim()
+    .replace(/^refs\/(?:heads|remotes)\//, '')
+    .replace(/^remotes\//, '')
+}
+
+/** A rebase target names a remote branch; a local branch or tag ref is not fetchable. */
+export function isRemoteRebaseBaseRef(baseRef: string | null | undefined): boolean {
+  if (!baseRef) {
+    return false
+  }
+  const trimmed = baseRef.trim()
+  return !/^refs\/(?!remotes\/)/.test(trimmed) && formatRebaseBaseRef(trimmed).includes('/')
 }

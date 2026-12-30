@@ -7,7 +7,7 @@ export function startOfLocalDay(timestamp: number): number {
   return LOCAL_SCHEDULE_CALENDAR.startOfDay(timestamp)
 }
 
-export function addLocalDays(day: number, days: number): number {
+function addLocalDays(day: number, days: number): number {
   return LOCAL_SCHEDULE_CALENDAR.addDays(day, days)
 }
 
@@ -35,7 +35,7 @@ export function cronDateMatches(
   return cronWallDateMatches(rule, calendar.fields(timestamp))
 }
 
-function cronWallDateMatches(
+export function cronWallDateMatches(
   rule: ParsedCron,
   wall: { month: number; day: number; weekday: number }
 ): boolean {

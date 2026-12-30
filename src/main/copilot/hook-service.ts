@@ -10,12 +10,17 @@ import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  hooksJsonErrorStatus,
+  readHooksJson,
+  readHooksJsonWithRaw
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
-  COPILOT_EVENTS,
+  COPILOT_CONFIG_KEYS,
+  COPILOT_HOOKS,
   definitionHasCurrentCommand,
   definitionHasStaleManagedCommand,
   definitionsChanged,
@@ -38,6 +43,15 @@ function getConfigPath(): string {
   return join(getCopilotHome(), 'hooks', 'orca.json')
 }
 
+// Copilot tracks disabled hooks by command content, so rewriting commands would re-enable them.
+function hasDisabledCopilotHooks(): boolean {
+  const settings = readHooksJson(join(getCopilotHome(), 'settings.json'))
+  const disabled = settings?.disabledHooks
+  return !settings || (disabled !== undefined && (!Array.isArray(disabled) || disabled.length > 0))
+}
+
+const PARSE_ERROR_DETAIL = 'Could not parse Copilot hooks/orca.json'
+
 export class CopilotHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
@@ -46,45 +60,43 @@ export class CopilotHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'copilot',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Copilot hooks/orca.json'
-      }
+      return hooksJsonErrorStatus('copilot', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
     const missing: string[] = []
     let presentCount = 0
     let staleManagedPresent = false
-    const managedEvents = new Set<string>(COPILOT_EVENTS)
-    for (const eventName of COPILOT_EVENTS) {
-      const command = getManagedCommand(scriptPath, eventName)
-      const definitions = Array.isArray(config.hooks?.[eventName]) ? config.hooks![eventName]! : []
+    const commandByConfigKey = new Map<string, readonly string[]>()
+    for (const { configKey, eventName } of COPILOT_HOOKS) {
+      const commands = [
+        getManagedCommand(scriptPath, eventName),
+        getManagedCommand(scriptPath, eventName, true)
+      ]
+      commandByConfigKey.set(configKey, commands)
+      const definitions = Array.isArray(config.hooks?.[configKey]) ? config.hooks![configKey]! : []
       const hasCurrentCommand = definitions.some((definition) =>
-        definitionHasCurrentCommand(definition, command)
+        commands.some((command) => definitionHasCurrentCommand(definition, command))
       )
       if (hasCurrentCommand) {
         presentCount += 1
       } else {
-        missing.push(eventName)
+        missing.push(configKey)
       }
     }
-    for (const [eventName, definitions] of Object.entries(config.hooks ?? {})) {
+    for (const [configKey, definitions] of Object.entries(config.hooks ?? {})) {
       if (!Array.isArray(definitions)) {
         continue
       }
-      const currentCommand = managedEvents.has(eventName)
-        ? getManagedCommand(scriptPath, eventName)
-        : null
+      const currentCommands = commandByConfigKey.get(configKey)
+      const isStaleManaged = (command: string | undefined) =>
+        isManagedCommand(command) && !currentCommands?.includes(command ?? '')
       staleManagedPresent =
         staleManagedPresent ||
         definitions.some((definition) =>
-          definitionHasStaleManagedCommand(definition, currentCommand, isManagedCommand)
+          definitionHasStaleManagedCommand(definition, null, isStaleManaged)
         )
     }
 
@@ -113,39 +125,39 @@ export class CopilotHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'copilot',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Copilot hooks/orca.json'
-      }
+      return hooksJsonErrorStatus('copilot', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const nextHooks = { ...config.hooks }
-    const managedEvents = new Set<string>(COPILOT_EVENTS)
     const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
 
-    for (const [eventName, definitions] of Object.entries(nextHooks)) {
-      if (managedEvents.has(eventName) || !Array.isArray(definitions)) {
+    for (const [configKey, definitions] of Object.entries(nextHooks)) {
+      if (COPILOT_CONFIG_KEYS.has(configKey) || !Array.isArray(definitions)) {
         continue
       }
       const cleaned = removeManagedCommands(definitions, isManagedCommand)
       if (cleaned.length === 0) {
-        delete nextHooks[eventName]
+        delete nextHooks[configKey]
       } else {
-        nextHooks[eventName] = cleaned
+        nextHooks[configKey] = cleaned
       }
     }
 
-    for (const eventName of COPILOT_EVENTS) {
-      const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+    let preserveSlash: boolean | undefined
+    for (const { configKey, eventName } of COPILOT_HOOKS) {
+      const current = Array.isArray(nextHooks[configKey]) ? nextHooks[configKey] : []
+      const command = getManagedCommand(scriptPath, eventName)
+      const slashCommand = getManagedCommand(scriptPath, eventName, true)
+      const keepSlash =
+        slashCommand !== command &&
+        current.some((definition) => definitionHasCurrentCommand(definition, slashCommand)) &&
+        (preserveSlash ??= hasDisabledCopilotHooks())
       const cleaned = removeManagedCommands(current, isManagedCommand)
-      nextHooks[eventName] = [
+      nextHooks[configKey] = [
         ...cleaned,
-        getManagedHookDefinition(getManagedCommand(scriptPath, eventName))
+        getManagedHookDefinition(keepSlash ? slashCommand : command)
       ]
     }
 
@@ -166,15 +178,9 @@ export class CopilotHookService {
     if (!existsSync(configPath)) {
       return this.getStatus()
     }
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'copilot',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Copilot hooks/orca.json'
-      }
+      return hooksJsonErrorStatus('copilot', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const nextHooks = { ...config.hooks }

@@ -1,10 +1,11 @@
+import type { SkippedLineRecovery } from './codex-rollout-skipped-line-recovery'
 import { readJsonlCursor } from './codex-rollout-jsonl-cursor'
 import type { JsonRecord } from './codex-rollout-jsonl-format'
 import {
   markReviewerEvidenceDeferred,
   rolloutCursorReadDeferred
 } from './codex-rollout-prefetch-scope'
-import { normalizedTranscriptPath } from './codex-rollout-paths'
+import { normalizedTranscriptPath, sameRollout } from './codex-rollout-paths'
 import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
 import type { CodexSubagentTranscriptState } from './codex-subagent-transcript'
 
@@ -39,6 +40,12 @@ export function readApprovalsReviewer(records: JsonRecord[]): CodexApprovalsRevi
   return reviewer
 }
 
+/** Keeps a capped rollout read from losing the reviewer set further back than it reads (#70374). */
+export const SKIPPED_REVIEWER_RECOVERY: SkippedLineRecovery = {
+  marker: '"approvals_reviewer"',
+  accepts: (value) => readApprovalsReviewer([value]) !== undefined
+}
+
 /** Whether the transcript's own review agent resolves this permission request. */
 export function codexTurnApprovalsAreAutoReviewed(
   state: CodexSubagentTranscriptState | undefined,
@@ -48,10 +55,9 @@ export function codexTurnApprovalsAreAutoReviewed(
   if (!state || !normalizedPath) {
     return false
   }
-  const reviewer =
-    normalizedPath === state.parent.filePath
-      ? state.approvalsReviewer
-      : state.reviewersByPath.get(normalizedPath)
+  const reviewer = sameRollout(state.parent.filePath, normalizedPath)
+    ? state.approvalsReviewer
+    : state.reviewersByPath.get(normalizedPath)
   return reviewer === 'auto_review'
 }
 

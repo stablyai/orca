@@ -1,15 +1,15 @@
 import { translate } from '@/i18n/i18n'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   INVALID_RASTER_IMAGE_PREVIEW_ERROR,
   RASTER_IMAGE_PREVIEW_TOO_LARGE_ERROR,
   assertRasterImagePreviewWithinLimits
-} from '../../../../../shared/file-preview/raster-image-preview-limits'
+} from '#shared/file-preview/raster-image-preview-limits'
 import {
   MAX_FEEDBACK_IMAGE_BYTES,
   MAX_FEEDBACK_IMAGE_COUNT,
   MAX_FEEDBACK_IMAGE_TOTAL_BYTES
-} from '../../../../../shared/feedback/feedback-image-limits'
+} from '#shared/feedback/feedback-image-limits'
 import { shrinkFeedbackImage } from './feedback-image-shrink'
 
 export const SUPPORTED_FEEDBACK_IMAGE_TYPES = [
@@ -78,22 +78,17 @@ function canAttachWithin(file: File, fitBytes: number): boolean {
   )
 }
 
-/** Consume only attachable image pastes and mirror synchronous type/size gates. Byte-dependent checks cannot run here, so mixed-text pastes require an as-is fit to avoid losing text. */
+/** Consume only attachable image pastes and mirror synchronous type/size gates. */
 export function hasAttachableFeedbackImage(
   files: readonly File[],
   existingCount = 0,
-  existingBytes = 0,
-  options: { allowShrinking?: boolean } = {}
+  existingBytes = 0
 ): boolean {
   const fitBytes = feedbackImageFitBytes(MAX_FEEDBACK_IMAGE_TOTAL_BYTES - existingBytes)
   return (
     existingCount < MAX_FEEDBACK_IMAGE_COUNT &&
     files.some(
-      (file) =>
-        isSupportedType(file.type) &&
-        file.size > 0 &&
-        (file.size <= fitBytes ||
-          (options.allowShrinking !== false && canAttachWithin(file, fitBytes)))
+      (file) => isSupportedType(file.type) && file.size > 0 && canAttachWithin(file, fitBytes)
     )
   )
 }

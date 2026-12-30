@@ -18,8 +18,10 @@ import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
 } from '../../../../shared/agent-session/agent-session-attachments'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { agentInlineImageMimeType } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
+import type { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 
 export class ClaudeDispatchContentError extends Error {
   readonly failure: SubmissionRejectionFact
@@ -140,7 +142,7 @@ async function imageContent(
       }
     )
   }
-  const mediaType = agentInlineImageMimeType(block.path)
+  const mediaType = detectImageFileSignature(data)?.mimeType ?? agentInlineImageMimeType(block.path)
   if (!mediaType) {
     throw attachmentError(`Claude does not support the image type ${extname(block.path)}`, {
       reason: 'unsupportedType'
@@ -202,6 +204,23 @@ const CLAUDE_RENAME_COMMAND = /^\/(?:rename|name)(?:\s|$)/
 
 export function claudeDispatchRenamesSession(content: readonly unknown[]): boolean {
   return CLAUDE_RENAME_COMMAND.test(claudeDispatchPrompt(content) ?? '')
+}
+
+// Claude's /clear and its /reset and /new aliases switch session_id mid-stream; names are case-sensitive.
+const CLAUDE_RESET_COMMAND = /^\/(clear|reset|new)(?:\s|$)/
+
+/** Refuses a built-in reset; a user's command or skill of that name runs instead, so it is sent. */
+export function rejectClaudeBuiltinReset(
+  content: readonly unknown[],
+  commands: ClaudeSlashCommandCatalog
+): void {
+  const name = CLAUDE_RESET_COMMAND.exec(claudeDispatchPrompt(content) ?? '')?.[1]
+  if (name && !commands.hasUserCommand(name)) {
+    throw new ClaudeDispatchContentError(
+      'Claude chat reset commands are not available as message prompts',
+      agentSessionFailureFact('commandUnavailable')
+    )
+  }
 }
 
 /** Bound waiter metadata for large images; replay uses this digest only when identity cannot match. */

@@ -137,7 +137,7 @@ export function assignNativeChatSurfaceSlots(
   const claimedPrevIndexes = new Set<number>()
   const usedSlotIds = new Set<string>()
 
-  // 1. Preserve or create handoff-keyed slots while the slot stays on the handed-off tab.
+  // 1. Preserve handoff-keyed slots while the slot stays on the handed-off tab.
   const hasPrevHandoffs = handoffByTabId.size > 0
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]!
@@ -156,12 +156,18 @@ export function assignNativeChatSurfaceSlots(
       // Same tab changed host: drop the handoff key and take a fresh instance below.
       claimedPrevIndexes.add(prevHandoff.index)
     }
-    if (entry.handoffId !== null) {
-      const slotId = `handoff:${entry.handoffId}`
-      usedSlotIds.add(slotId)
-      assigned[i] = { slotId, entry, handoffId: entry.handoffId }
-      assignedCount += 1
+  }
+  // Created after every preserved key is known; a workspace handed off with split chats shares one id.
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!
+    if (assigned[i] !== undefined || entry.handoffId === null) {
+      continue
     }
+    const sharedId = `handoff:${entry.handoffId}`
+    const slotId = usedSlotIds.has(sharedId) ? `${sharedId}:${entry.tab.id}` : sharedId
+    usedSlotIds.add(slotId)
+    assigned[i] = { slotId, entry, handoffId: entry.handoffId }
+    assignedCount += 1
   }
 
   // 2. Keep split-pane affinity by groupId so sibling splits never flicker or remount.

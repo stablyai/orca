@@ -1,4 +1,5 @@
 import { nativeChatAskScanOrder } from './questions/native-chat-ask-order'
+import { isMultiSelectQuestion } from './questions/native-chat-ask-multi-select'
 import { askOptionPreview } from './questions/native-chat-ask-option-preview'
 import type {
   AskOption,
@@ -7,6 +8,7 @@ import type {
   InteractiveQuestionParser
 } from './questions/native-chat-ask-types'
 import { isInterruptedStatusMessage, type NativeChatMessage } from '../native-chat-types'
+import { isCodexScriptItemId } from '../tools/native-chat-codex-script-rows'
 import {
   CODEX_ASYNC_QUESTION_TOOL,
   parseCodexAsyncQuestionsInput
@@ -36,10 +38,7 @@ function parseCanonicalQuestionsInput(input: unknown): AskPrompt | null {
     }
     const text = 'question' in raw && typeof raw.question === 'string' ? raw.question : ''
     const rawOptions = 'options' in raw ? raw.options : undefined
-    const multiSelect =
-      'multiSelect' in raw
-        ? raw.multiSelect === true
-        : ('multiple' in raw && raw.multiple === true) || ('multi' in raw && raw.multi === true)
+    const multiSelect = isMultiSelectQuestion(raw)
     const options = parseOptions(rawOptions, multiSelect)
     if (text || options.length > 0) {
       questions.push({
@@ -133,14 +132,6 @@ export function extractPendingAsk(messages: readonly NativeChatMessage[]): AskPr
   return scan.blocking ?? aggregateAsyncQuestions(scan.contributors)
 }
 
-/** A structured chat's pending question from its messages: blocking ones arrive as journal
- *  prompts, so only those answered by an ordinary message are left to read here. */
-export function extractPendingMessageReplyAsk(
-  messages: readonly NativeChatMessage[]
-): AskPrompt | null {
-  return aggregateAsyncQuestions(scanPendingAsks(messages).contributors)
-}
-
 export type AsyncQuestionContributor = {
   sourceRowId: string
   /** Parsed async-call slot before dedupe, independent of unrelated blocks and question text. */
@@ -224,7 +215,7 @@ export function aggregateAsyncQuestions(
 export type PendingAskScan = {
   blocking: AskPrompt | null
   contributors: AsyncQuestionContributor[]
-  answerPending?: true
+  pendingAnswerId?: string
 }
 
 export function scanPendingAsks(messages: readonly NativeChatMessage[]): PendingAskScan {
@@ -247,7 +238,7 @@ export function createPendingAskScanner(): {
   let pendingDepth = -1
   // Async questions await the person's message, not an orchestration notice from another agent.
   let contributors: AsyncQuestionContributor[] = []
-  let answerPending = false
+  let pendingAnswerId: string | undefined
   const asyncSlots = new Map<string, number>()
   const asyncCallIds = new Set<string>()
   const resetBlocking = (): void => {
@@ -258,11 +249,15 @@ export function createPendingAskScanner(): {
   const interrupt = (): void => {
     resetBlocking()
     contributors = []
-    answerPending = false
+    pendingAnswerId = undefined
     asyncCallIds.clear()
   }
   const append = (message: NativeChatMessage): readonly AsyncQuestionContributor[] => {
     const accepted: AsyncQuestionContributor[] = []
+    // Recorded only once finished, so it never waits for an answer.
+    if (isCodexScriptItemId(message.id)) {
+      return accepted
+    }
     // Delivered human turns/interrupts abandon the uncorrelated FIFO, or orphan calls strand later asks (#11761).
     if (isDeliveredNativeChatUserMessage(message) || isInterruptedStatusMessage(message)) {
       interrupt()
@@ -270,7 +265,9 @@ export function createPendingAskScanner(): {
     if (isPendingNativeChatUserMessage(message)) {
       contributors = withoutPendingQueuedAnswers(contributors, message)
       // A held steer may wait out a long turn: like its queue card, it leaves unquoted questions open.
-      answerPending = message.steers ? answerPending : contributors.length > 0
+      if (!message.steers) {
+        pendingAnswerId = contributors.length ? message.id : undefined
+      }
     }
     for (const block of message.blocks) {
       if (block.type === 'tool-call') {
@@ -290,7 +287,7 @@ export function createPendingAskScanner(): {
               responseMode: 'message'
             }
             contributors.push(contributor)
-            answerPending = false
+            pendingAnswerId = undefined
             accepted.push(contributor)
           }
           if (block.callId !== undefined) {
@@ -316,7 +313,7 @@ export function createPendingAskScanner(): {
   return {
     append,
     interrupt,
-    current: () => ({ blocking: pending, contributors, answerPending: answerPending || undefined })
+    current: () => ({ blocking: pending, contributors, pendingAnswerId })
   }
 }
 

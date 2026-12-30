@@ -4,6 +4,10 @@ import {
   dismissAutomaticAccountSwitchCuts
 } from '../../../shared/settings/host-owned-settings'
 import {
+  pruneProviderCooldownMarks,
+  sameAccountLogin
+} from '../../providers/accounts/automatic-switch-source-recording'
+import {
   normalizePausedAccounts,
   samePausedAccountIds,
   type PausedAccounts
@@ -37,14 +41,42 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
         ids = normalizePausedAccounts({ [provider]: requestedPaused[provider] })[provider]
         touched = true
       }
-      if (provider !== 'antigravity') {
+      if (provider === 'claude' || provider === 'codex') {
         const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
-        if (nextAccounts && ids?.length) {
-          const liveIds = new Set(nextAccounts.map((account) => account.id))
-          const filtered = ids.filter((id) => liveIds.has(id))
-          if (filtered.length !== ids.length) {
-            ids = filtered.length > 0 ? filtered : undefined
-            touched = true
+        if (nextAccounts) {
+          const liveById = new Map(nextAccounts.map((a) => [a.id, a] as const))
+          const prev = current[MANAGED_ROSTER_KEYS[provider]] ?? []
+          const removedIds = new Set(
+            prev.filter((a) => !sameAccountLogin(a, liveById.get(a.id))).map((a) => a.id)
+          )
+          const prunedCooldowns = pruneProviderCooldownMarks(
+            (updates.accountCooldowns ?? current.accountCooldowns)?.[provider],
+            provider,
+            removedIds
+          )
+          if (prunedCooldowns) {
+            updates.accountCooldowns = {
+              ...(updates.accountCooldowns ?? current.accountCooldowns),
+              [provider]: prunedCooldowns
+            }
+          }
+          const prunedFallbacks = pruneProviderCooldownMarks(
+            (updates.accountFallbackCooldowns ?? current.accountFallbackCooldowns)?.[provider],
+            provider,
+            removedIds
+          )
+          if (prunedFallbacks) {
+            updates.accountFallbackCooldowns = {
+              ...(updates.accountFallbackCooldowns ?? current.accountFallbackCooldowns),
+              [provider]: prunedFallbacks
+            }
+          }
+          if (ids?.length) {
+            const filtered = ids.filter((id) => liveById.has(id))
+            if (filtered.length !== ids.length) {
+              ids = filtered.length > 0 ? filtered : undefined
+              touched = true
+            }
           }
         }
       }

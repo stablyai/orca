@@ -20,9 +20,15 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   backdropPressable: {
     ...StyleSheet.absoluteFill
   },
+  frame: {
+    flex: 1
+  },
   anchor: {
     flex: 1,
     justifyContent: 'flex-end'
+  },
+  anchorClipped: {
+    overflow: 'hidden'
   },
   anchorWide: {
     alignItems: 'center'

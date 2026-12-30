@@ -4,7 +4,7 @@ import type {
   BrowserPasswordFillOutcome,
   BrowserPasswordSavePromptResponse,
   BrowserPasswordsStatus
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { fillBrowserPassword } from '../../browser-passwords/browser-password-guest-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'

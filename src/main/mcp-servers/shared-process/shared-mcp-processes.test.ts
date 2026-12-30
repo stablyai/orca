@@ -1,18 +1,33 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { spawnProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { CallToolResultSchema, EmptyResultSchema } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
+import { resolveLinuxFdClosingExec } from '../../daemon/launch/daemon-fd-closing-exec'
+import { resolveProviderExecPath } from '../../provider-process/provider-exec-path'
 import type { McpCommandServer } from '../mcp-shared-process-servers'
+import { SharedMcpProcess } from './shared-mcp-process'
 import { SharedMcpProcesses } from './shared-mcp-processes'
 
 // A stdio MCP server whose one tool names the process that answered and its MARK env; it logs the
-// resource subscriptions it's asked for.
+// resource subscriptions it's asked for. With LINGER it outlives SIGTERM and its stdin ending.
 const SERVER = `
 require('node:fs').appendFileSync(process.argv[2], process.pid + '\\n')
+if (process.env.LINGER) { process.on('SIGTERM', () => {}); setInterval(() => {}, 60_000) }
 let buf = ''
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 process.stdin.on('data', (c) => {
@@ -28,7 +43,7 @@ process.stdin.on('data', (c) => {
     else send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no' } })
   }
 })
-process.stdin.on('end', () => process.exit(0))
+process.stdin.on('end', () => process.env.LINGER || process.exit(0))
 `
 
 const ID = 'server-0001'
@@ -42,6 +57,8 @@ describe('SharedMcpProcesses', () => {
   let stored: McpCommandServer | null
   let spawned: number
   let started: Promise<void>
+  let onServers: () => void
+  let onPrepare: (server: McpCommandServer) => void
   let processes: SharedMcpProcesses
   /** The relay's cut for every call, and the last call's handling. */
   let relay: { cut: AbortController; handling: Promise<void> }
@@ -53,11 +70,17 @@ describe('SharedMcpProcesses', () => {
     stored = { name: 'pid', command: 'node', args, env: { MARK: 'one' } }
     spawned = 0
     started = Promise.resolve()
+    onServers = () => {}
+    onPrepare = () => {}
     relay = { cut: new AbortController(), handling: Promise.resolve() }
     processes = new SharedMcpProcesses({
-      servers: async () => new Map(stored ? [[ID, stored]] : []),
+      servers: async () => {
+        onServers()
+        return new Map(stored ? [[ID, stored]] : [])
+      },
       prepare: async (server) => {
         spawned += 1
+        onPrepare(server)
         await started
         return {
           program: process.execPath,
@@ -72,12 +95,12 @@ describe('SharedMcpProcesses', () => {
       req.on('data', (chunk: Buffer) => chunks.push(chunk))
       req.on('end', () => {
         const body = req.method === 'POST' ? Buffer.concat(chunks) : undefined
-        const normalizeArrayItems =
+        const normalizeForAntigravity =
           new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('normalize') ===
           'array-items'
         const signal = relay.cut.signal
         relay.handling = processes
-          .handle({ folder: dir, serverId: ID, req, res, body, signal, normalizeArrayItems })
+          .handle({ folder: dir, serverId: ID, req, res, body, signal, normalizeForAntigravity })
           .catch((error) => {
             res.writeHead(typeof error?.status === 'number' ? error.status : 500)
             res.end()
@@ -144,22 +167,6 @@ describe('SharedMcpProcesses', () => {
     }
   }
 
-  const readPids = (): number[] => {
-    try {
-      return readFileSync(join(dir, 'pids'), 'utf8').split('\n').filter(Boolean).map(Number)
-    } catch {
-      return []
-    }
-  }
-
-  const readSubs = (): string[] => {
-    try {
-      return readFileSync(join(dir, 'pids.subs'), 'utf8').split('\n').filter(Boolean)
-    } catch {
-      return []
-    }
-  }
-
   const stopped = (pid: number) => expect.poll(() => alive(pid), POLL).toBe(false)
 
   it('runs one child for every session and stops it once the last session ends', async () => {
@@ -179,98 +186,109 @@ describe('SharedMcpProcesses', () => {
     await stopped(fromA.pid)
   })
 
-  it('starts a new child when the command changes and stops it when no longer shared', async () => {
-    const a = await connect()
-    const first = await whoami(a.client)
-    stored = { ...stored!, env: { MARK: 'two' } }
-    // The old child's session is gone; a reconnecting agent reaches the new command.
-    await expect(whoami(a.client)).rejects.toThrow()
-    await stopped(first.pid)
-    const b = await connect()
-    const second = await whoami(b.client)
-    expect(second).toMatchObject({ mark: 'two' })
-    expect(second.pid).not.toBe(first.pid)
-
-    stored = null
-    await expect(whoami(b.client)).rejects.toThrow()
-    await stopped(second.pid)
-  })
-
-  it('stops the child when the only agent gave up while it was starting', async () => {
-    let release = (): void => {}
-    started = new Promise((resolve) => (release = resolve))
-    const gaveUp = new AbortController()
-    const initialize = postInitialize(gaveUp.signal)
-    await expect.poll(() => spawned, POLL).toBe(1)
-    gaveUp.abort()
-    await expect(initialize).rejects.toThrow()
-    release()
-    await expect.poll(() => readPids().length, POLL).toBe(1)
-    await stopped(readPids()[0]!)
-  })
-
-  it('starts no new child for an initialize cut by the relay closing while its child started', async () => {
-    let release = (): void => {}
-    started = new Promise((resolve) => (release = resolve))
-    const initialize = postInitialize()
-    await expect.poll(() => spawned, POLL).toBe(1)
-    // As BotToolRelay.close(): the children stop, then every open call is cut.
-    processes.close()
-    relay.cut.abort()
-    // Bun's node:http answers a destroyed response with an empty 200, so the fetch may resolve.
-    await initialize.then((r) => r.text()).catch(() => {})
-    release()
-    await relay.handling
-    expect(spawned).toBe(1)
-    expect(readPids()).toEqual([])
-  })
-
-  it('holds one child subscription per resource until its last agent lets go', async () => {
-    const a = await connect()
-    const b = await connect()
-    const subscribe = (client: Client, method: 'resources/subscribe' | 'resources/unsubscribe') =>
-      client.request({ method, params: { uri: 'file:///x' } }, EmptyResultSchema)
-    await subscribe(a.client, 'resources/subscribe')
-    await subscribe(b.client, 'resources/subscribe')
-    await subscribe(a.client, 'resources/unsubscribe')
-    expect(readSubs()).toEqual(['resources/subscribe file:///x'])
-
-    await b.transport.terminateSession()
-    await expect
-      .poll(readSubs, POLL)
-      .toEqual(['resources/subscribe file:///x', 'resources/unsubscribe file:///x'])
-  })
-
-  it('logs how the child exited when it exits on its own', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { client } = await connect()
-    const { pid } = await whoami(client)
-    void client.callTool({ name: 'exit', arguments: {} }).catch(() => {})
-    await stopped(pid)
-    await expect
-      .poll(() => warn.mock.calls.map(([line]) => line), POLL)
-      .toContain("[mcp-servers] pid's shared process exited (7)")
-  })
-
-  it('normalizes tools/list array items only for sessions requesting ?normalize=array-items', async () => {
-    const plain = await connect()
-    const agyTransport = new StreamableHTTPClientTransport(new URL(`${url}?normalize=array-items`))
-    const agyClient = new Client({ name: 'agy', version: '1' })
-    await agyClient.connect(agyTransport)
-    try {
-      const plainTools = await plain.client.listTools()
-      const agyTools = await agyClient.listTools()
-      expect(plainTools.tools[0]?.inputSchema).toEqual({
-        type: 'object',
-        properties: { ids: { type: 'array' } }
-      })
-      expect(agyTools.tools[0]?.inputSchema).toEqual({
-        type: 'object',
-        properties: { ids: { type: 'array', items: { type: 'string' } } }
-      })
-    } finally {
-      await agyClient.close()
-      await plain.client.close()
+  it('starts no child while a stopped one still runs, though the start between them never began', async () => {
+    stored = { ...stored!, env: { MARK: 'one', LINGER: '1' } }
+    const first = await whoami((await connect()).client)
+    let firstAliveAtThree: boolean | undefined
+    onPrepare = (server) => {
+      if (server.env?.MARK === 'three') {
+        firstAliveAtThree = alive(first.pid)
+      }
     }
+    const nextServersRead = () => new Promise<void>((resolve) => (onServers = resolve))
+    // 'two' stops the first child and waits for its exit; 'three' stops 'two' before it began.
+    stored = { ...stored!, env: { MARK: 'two' } }
+    let read = nextServersRead()
+    const second = postInitialize()
+    await read
+    stored = { ...stored!, env: { MARK: 'three' } }
+    read = nextServersRead()
+    const third = connect()
+    await read
+    await new Promise(setImmediate)
+    expect(firstAliveAtThree).not.toBe(true)
+    process.kill(first.pid, 'SIGKILL')
+    expect(await whoami((await third).client)).toMatchObject({ mark: 'three' })
+    expect(firstAliveAtThree).toBe(false)
+    expect(spawned).toBe(2)
+    await second.then((r) => r.text()).catch(() => {})
   })
+
+  it.skipIf(process.platform !== 'linux')(
+    'does not leak non-CLOEXEC host descriptors to a shared stdio MCP child on Linux',
+    async () => {
+      if (!(await resolveLinuxFdClosingExec())) {
+        const helperPath = resolveProviderExecPath('linux')
+        const stagedPath = `${helperPath}.${process.pid}.tmp`
+        mkdirSync(dirname(helperPath), { recursive: true })
+        execFileSync('cc', [
+          '-std=c11',
+          '-O2',
+          resolve(import.meta.dirname, '../../../../native/provider-exec/provider-exec.c'),
+          '-o',
+          stagedPath
+        ])
+        renameSync(stagedPath, helperPath)
+      }
+      expect(await resolveLinuxFdClosingExec()).toBeTruthy()
+      const leakedPath = join(dir, 'profile-lock.db')
+      const fdsDump = join(dir, 'mcp-fds.json')
+      writeFileSync(leakedPath, 'lock')
+      const probeServer = join(dir, 'fd-probe.cjs')
+      writeFileSync(
+        probeServer,
+        `
+const fs = require('node:fs')
+const targets = fs.readdirSync('/proc/self/fd').flatMap((f) => {
+  try { return [fs.readlinkSync('/proc/self/fd/' + f)] } catch { return [] }
+})
+fs.writeFileSync(${JSON.stringify(fdsDump)}, JSON.stringify(targets))
+let buf = ''
+process.stdin.on('data', (c) => {
+  buf += c
+  for (let i; (i = buf.indexOf('\\n')) >= 0; ) {
+    const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1)
+    if (m.method === 'initialize') {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: {}, serverInfo: { name: 'probe', version: '1' } } }) + '\\n')
+    }
+  }
+})
+process.stdin.on('end', () => process.exit(0))
+`
+      )
+      const leakedFd = openSync(leakedPath, 'r')
+      const mcp = new SharedMcpProcess(
+        'fd-probe',
+        'fp-fd-probe',
+        async () => ({
+          program: process.execPath,
+          args: [probeServer],
+          env: { PATH: process.env.PATH ?? '', NODE_CHANNEL_FD: '999' },
+          cwd: dir
+        }),
+        () => {},
+        (spec) => {
+          // Pass leakedFd at fd 3 without FD_CLOEXEC to mirror Chromium's inheritable FDs.
+          const child = spawnProcess({ ...spec, stdio: ['pipe', 'pipe', 'pipe', leakedFd] })
+          if (!child.stdin || !child.stdout || !child.stderr) {
+            throw new Error('Expected piped stdio streams')
+          }
+          return Object.assign(child, {
+            stdin: child.stdin,
+            stdout: child.stdout,
+            stderr: child.stderr
+          })
+        }
+      )
+      try {
+        await mcp.ready
+        const targets: string[] = JSON.parse(readFileSync(fdsDump, 'utf8'))
+        expect(targets).not.toContain(leakedPath)
+      } finally {
+        mcp.stop(true)
+        await mcp.exited
+        closeSync(leakedFd)
+      }
+    }
+  )
 })

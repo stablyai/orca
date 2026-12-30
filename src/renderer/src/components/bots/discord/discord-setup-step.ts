@@ -5,14 +5,14 @@ import {
   botLinearWorkspaces,
   type Bot,
   type BotDiscordServer
-} from '../../../../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_DISCORD_OFF,
   type ConnectorDiscordGuild,
   type ConnectorDiscordState,
   type ConnectorDiscordUser
-} from '../../../../../shared/connector-bot-discord-contract'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+} from '#shared/connector-bot-discord-contract'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 
 export type BotDiscordSetupStep =
   | { kind: 'checking' }
@@ -67,6 +67,43 @@ export function discordNeedsHandle(
     (other) =>
       !(other.id === bot.id && other.hostId === bot.hostId) &&
       botDiscordServers(other).some((entry) => entry.guildId === guildId)
+  )
+}
+
+/**
+ * `known` never attaches by itself. `offered` connected after the pending invite while setup was closed;
+ * the cloud does not say whose invite a server came from, so the user picks.
+ */
+export function discordInstallBaseline(
+  bot: Pick<Bot, 'discordServers'>,
+  guilds: readonly ConnectorDiscordGuild[],
+  pending: { readonly baselineGuildIds: ReadonlySet<string> } | null,
+  hostBots: readonly Pick<Bot, 'discordServers'>[]
+): { known: ReadonlySet<string>; offered: ReadonlySet<string> } {
+  const connected = guilds.filter((e) => e.installed && e.joined).map((e) => e.guildId)
+  const before = new Set([
+    ...botDiscordServers(bot).map((e) => e.guildId),
+    ...(pending
+      ? [
+          ...pending.baselineGuildIds,
+          ...hostBots.flatMap((entry) => botDiscordServers(entry).map((e) => e.guildId))
+        ]
+      : connected)
+  ])
+  return {
+    known: new Set([...before, ...connected]),
+    offered: new Set(connected.filter((guildId) => !before.has(guildId)))
+  }
+}
+
+export function offeredDiscordGuilds(
+  bot: Pick<Bot, 'discordServers'>,
+  guilds: readonly ConnectorDiscordGuild[],
+  offeredGuildIds: ReadonlySet<string>
+): ConnectorDiscordGuild[] {
+  const own = new Set(botDiscordServers(bot).map((e) => e.guildId))
+  return guilds.filter(
+    (e) => e.installed && e.joined && offeredGuildIds.has(e.guildId) && !own.has(e.guildId)
   )
 }
 

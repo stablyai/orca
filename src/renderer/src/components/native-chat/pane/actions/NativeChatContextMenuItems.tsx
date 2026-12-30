@@ -16,12 +16,32 @@ import {
 import { startNativeChatReply } from '../../composer/reply/native-chat-reply-context'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
-import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
+import { formatKeybindingList } from '../../../../../../shared/keybindings/formatting'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import {
+  toCodeClipboardText,
+  withoutRenderedCodeNewline
+} from '@/lib/clipboard/clipboard-line-endings'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
+
+export function NativeChatSelectionCopyMenuItem({ text }: { text: string }): React.JSX.Element {
+  const t = useTranslate()
+  const failureMessage = t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
+  return (
+    <DropdownMenuItem onSelect={() => void copyClipboardText({ text, failureMessage })}>
+      <Copy />
+      {t('auto.components.nativeChat.contextMenu.copy', 'Copy')}
+      <DropdownMenuShortcut>
+        {formatKeybindingList(['Mod+C'], getShortcutPlatform())}
+      </DropdownMenuShortcut>
+    </DropdownMenuItem>
+  )
+}
 
 function copyText(text: string): void {
   // Best-effort, as the row Copy buttons are: the clipboard can reject when unfocused.
@@ -48,7 +68,7 @@ export function NativeChatContextMenuTargetItems({
       {quoteText ? (
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />
-          {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+          {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
         </DropdownMenuItem>
       ) : null}
       {linkRows.map((action) =>
@@ -68,7 +88,9 @@ export function NativeChatContextMenuTargetItems({
         </DropdownMenuItem>
       ) : null}
       {codeText ? (
-        <DropdownMenuItem onSelect={() => copyText(toCodeClipboardText(codeText))}>
+        <DropdownMenuItem
+          onSelect={() => copyText(toCodeClipboardText(withoutRenderedCodeNewline(codeText)))}
+        >
           <Copy />
           {t('components.native-chat.copyCode', 'Copy code')}
         </DropdownMenuItem>
@@ -100,7 +122,7 @@ export function NativeChatContextMenuTargetItems({
 
 export function NativeChatFindMenuItem({ onSelect }: { onSelect: () => void }): React.JSX.Element {
   const t = useTranslate()
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const shortcut = formatOptionalPrimaryShortcutLabel('chat.find', keybindings)
   return (
     <DropdownMenuItem onSelect={onSelect}>

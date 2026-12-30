@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentSessionAwaitedQuestion } from '../../../../../shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
 
 export type StructuredAgentSessionAsyncQuestionSkip = {
   skippedThrough: string | undefined
@@ -34,9 +34,21 @@ export function useStructuredAgentSessionAsyncQuestionSkip(
     subscribe,
     () => feed.getSnapshot().get(sessionId)?.asyncQuestionsSkippedThrough
   )
-  const awaiting = useSyncExternalStore(
+  // Read as text: each status frame carries a new object for the same question.
+  const awaitingItemId = useSyncExternalStore(
     subscribe,
-    () => feed.getSnapshot().get(sessionId)?.awaitsQuestion
+    () => feed.getSnapshot().get(sessionId)?.awaitsQuestion?.itemId
+  )
+  const awaitingText = useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.awaitsQuestion?.text
+  )
+  const awaiting = useMemo(
+    () =>
+      awaitingItemId === undefined || awaitingText === undefined
+        ? undefined
+        : { itemId: awaitingItemId, text: awaitingText },
+    [awaitingItemId, awaitingText]
   )
   const save = useCallback(
     (itemId: string) =>

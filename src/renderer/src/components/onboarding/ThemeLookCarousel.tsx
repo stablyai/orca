@@ -1,7 +1,8 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, ExternalLink, Puzzle } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { ThemeLook } from './onboarding-theme-looks'
@@ -29,13 +30,15 @@ export function ThemeLookCarousel({
   selectedId,
   onPick,
   ariaLabel,
-  header
+  header,
+  trailingHeader
 }: {
   looks: ThemeLook[]
   selectedId: string | null
   onPick: (look: ThemeLook) => void
   ariaLabel: string
   header: React.ReactNode
+  trailingHeader?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const trackRef = useRef<HTMLDivElement>(null)
@@ -58,9 +61,22 @@ export function ThemeLookCarousel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on card-set swaps, not every pick
   }, [looks])
 
+  useEffect(() => {
+    const el = trackRef.current
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => setEdges(readEdges(el)))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
   const page = (direction: 1 | -1): void => {
     const el = trackRef.current
-    el?.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: 'smooth' })
+    el?.scrollBy({
+      left: direction * el.clientWidth * 0.8,
+      behavior: motionSafeScrollBehavior('smooth')
+    })
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -84,27 +100,33 @@ export function ThemeLookCarousel({
   }
 
   return (
-    <section className="space-y-2.5">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">{header}</div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          disabled={edges.start}
-          aria-label={t('components.onboarding.theme.looks.previous', 'Previous looks')}
-          onClick={() => page(-1)}
-        >
-          <ChevronLeft />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          disabled={edges.end}
-          aria-label={t('components.onboarding.theme.looks.next', 'More looks')}
-          onClick={() => page(1)}
-        >
-          <ChevronRight />
-        </Button>
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">{header}</div>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          {trailingHeader}
+          {trailingHeader && <span aria-hidden className="h-4 w-px bg-border" />}
+          <div className="flex items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={edges.start}
+              aria-label={t('components.onboarding.theme.looks.previous', 'Previous looks')}
+              onClick={() => page(-1)}
+            >
+              <ChevronLeft />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={edges.end}
+              aria-label={t('components.onboarding.theme.looks.next', 'More looks')}
+              onClick={() => page(1)}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
+        </div>
       </div>
       <div
         ref={trackRef}
@@ -113,7 +135,7 @@ export function ThemeLookCarousel({
         onKeyDown={onKeyDown}
         onScroll={(event) => setEdges(readEdges(event.currentTarget))}
         className={cn(
-          'scrollbar-none relative -mx-1 flex snap-x snap-mandatory scroll-px-1 gap-2.5 overflow-x-auto px-1 py-1',
+          'scrollbar-none relative -mx-1 flex snap-x snap-mandatory scroll-px-1 gap-3 overflow-x-auto px-1 py-1',
           !edges.start &&
             !edges.end &&
             '[mask-image:linear-gradient(to_right,transparent,black_3rem,black_calc(100%-3rem),transparent)]',
@@ -136,40 +158,27 @@ export function ThemeLookCarousel({
               data-theme-look={look.id}
               title={`${look.label} · ${look.source}`}
               className={cn(
-                'w-40 shrink-0 snap-start rounded-lg border p-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
-                selected ? 'border-foreground/60 bg-accent' : 'border-border hover:bg-accent/60'
+                'w-48 shrink-0 snap-start rounded-lg border p-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+                selected
+                  ? 'border-foreground/60 bg-accent/60'
+                  : 'border-border/70 hover:border-border hover:bg-accent/40'
               )}
               onClick={() => onPick(look)}
             >
-              <div className="relative h-[4.5rem] overflow-hidden rounded-md border border-border">
+              <div className="relative h-20 overflow-hidden rounded-md after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:ring-1 after:ring-inset after:ring-foreground/10">
                 <ThemeLookCardPreview palette={look.palette} />
+              </div>
+              <div className="flex items-center justify-between gap-2 px-0.5 pt-2">
+                <span className="truncate text-xs font-medium text-foreground">{look.label}</span>
                 {selected && (
-                  <div className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-foreground text-background shadow-sm">
+                  <span className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground text-background">
                     <Check className="size-2.5" strokeWidth={3} />
-                  </div>
+                  </span>
                 )}
               </div>
-              <div className="truncate px-0.5 pt-1.5 text-xs font-medium text-foreground">
-                {look.label}
-              </div>
-              <div className="truncate px-0.5 text-2xs text-muted-foreground">{look.source}</div>
             </button>
           )
         })}
-        <button
-          type="button"
-          className="flex w-40 shrink-0 snap-start flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border p-1.5 text-center text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-          onClick={openThemePluginDirectory}
-        >
-          <Puzzle className="size-4" />
-          <span className="text-xs font-medium">
-            {t('components.onboarding.theme.looks.moreThemes', 'More themes')}
-          </span>
-          <span className="flex items-center gap-1 text-2xs">
-            {t('components.onboarding.theme.looks.browsePlugins', 'Browse plugins')}
-            <ExternalLink className="size-2.5" />
-          </span>
-        </button>
       </div>
     </section>
   )

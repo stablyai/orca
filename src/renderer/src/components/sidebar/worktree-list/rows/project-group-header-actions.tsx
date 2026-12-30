@@ -1,11 +1,12 @@
 import React, { useState } from 'react'
 import { Ellipsis, Plus } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import { getFolderWorkspacePathStatusDescription } from '@/lib/workspace/paths/folder-workspace-path-status'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -117,6 +118,7 @@ export function ProjectGroupCreateWorkspaceButton({
               'cursor-not-allowed text-muted-foreground/60 hover:bg-transparent hover:text-muted-foreground/60'
           )}
           aria-label={createLabel}
+          {...keepPaneFocusPressProps}
           aria-disabled={disabled}
           onKeyDown={stopRepoHeaderKeyboardToggle}
           onPointerDown={handleRepoHeaderActionPointerDown}

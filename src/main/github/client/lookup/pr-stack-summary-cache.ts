@@ -1,9 +1,9 @@
-import type { GitHubPRStack } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRStack } from '#shared/github/pull-requests/pull-request-types'
 import type { ghRepoExecOptions } from '../../repositories/github-repository-identity'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { getRestPRByNumber } from './pr-number-lookup'
 export const PR_STACK_SUMMARY_CACHE_TTL_MS = 60_000
 

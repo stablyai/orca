@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import type { AzureDevOpsRepoRef } from './repository-ref'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
 // Newest first: older on-prem Servers reject newer versions with VssVersionOutOfRangeException.
@@ -11,12 +12,6 @@ export const AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS = API_VERSIONS.length + 1
 // Remember origins that require the -preview API version suffix.
 const previewApiVersionOrigins = new Set<string>()
 const apiVersionIndexByOrigin = new Map<string, number>()
-
-/** @internal - exposed for tests only */
-export function _resetAzureDevOpsApiVersionCache(): void {
-  previewApiVersionOrigins.clear()
-  apiVersionIndexByOrigin.clear()
-}
 
 export function azureDevOpsApiVersionForOrigin(origin: string): string {
   const version = API_VERSIONS[apiVersionIndexByOrigin.get(origin) ?? 0]
@@ -68,7 +63,7 @@ type AzureDevOpsAuthConfig = {
   username: string | null
 }
 
-export type AzureDevOpsRequestOptions = {
+type AzureDevOpsRequestOptions = {
   searchParams?: Record<string, string | number>
   timeoutMs?: number
   onResponse?: (response: Response) => void
@@ -101,7 +96,38 @@ export function azureDevOpsTokenConfigured(config: AzureDevOpsAuthConfig): boole
   return Boolean(config.pat || config.accessToken)
 }
 
-function authHeaders(config: AzureDevOpsAuthConfig): Record<string, string> {
+function isTrustedAzureDevOpsOrigin(
+  targetUrl: string | URL,
+  config: AzureDevOpsAuthConfig
+): boolean {
+  try {
+    const target = typeof targetUrl === 'string' ? new URL(targetUrl) : targetUrl
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+      return false
+    }
+    if (config.apiBaseUrl) {
+      const configured = new URL(normalizeAzureDevOpsApiBaseUrl(config.apiBaseUrl))
+      return target.origin === configured.origin
+    }
+    const host = target.hostname.toLowerCase()
+    return (
+      target.protocol === 'https:' &&
+      (host === 'dev.azure.com' ||
+        (host.endsWith('.visualstudio.com') && host.length > '.visualstudio.com'.length))
+    )
+  } catch {
+    return false
+  }
+}
+
+// Scope Azure DevOps tokens to dev.azure.com / *.visualstudio.com or the configured apiBaseUrl origin.
+export function azureDevOpsAuthHeadersForUrl(
+  targetUrl: string | URL,
+  config: AzureDevOpsAuthConfig = getAzureDevOpsAuthConfig()
+): Record<string, string> {
+  if (!isTrustedAzureDevOpsOrigin(targetUrl, config)) {
+    return {}
+  }
   if (config.accessToken) {
     return { Authorization: `Bearer ${config.accessToken}` }
   }
@@ -162,10 +188,10 @@ export async function requestAzureDevOpsJsonAtBase<T>(
 ): Promise<T | null> {
   const config = getAzureDevOpsAuthConfig()
   const doFetch = (url: URL): Promise<Response> =>
-    fetch(url, {
+    mainSessionFetch(url, {
       headers: {
         Accept: 'application/json',
-        ...authHeaders(config)
+        ...azureDevOpsAuthHeadersForUrl(url, config)
       },
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })

@@ -2,12 +2,15 @@
 import { useEffect, useState } from 'react'
 import { Puzzle } from 'lucide-react'
 import type { PluginFileTypeHostSuggestion } from '../../../../../preload/api/plugins/plugin-host-api'
-import { fileTypeOfPath } from '../../../../../shared/plugins/contributions/plugin-file-type'
+import { fileTypeOfPath } from '#shared/plugins/contributions/plugin-file-type'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { requestPluginPreview } from '@/store/plugins/navigation/plugin-preview-request'
 import { pluginDisplayNameFromKey } from '../../plugins/list/plugin-display-name'
 import { Button } from '../../ui/button'
+import { CollapsePresence } from '@/components/ui/collapse'
+import { appStoreActions } from '@/store/actions'
 
 // Why module scope: "Not now" lasts for the session, across tabs and remounts.
 const hiddenThisSession = new Set<string>()
@@ -20,11 +23,11 @@ export function PluginFileTypeSuggestion({
 }: {
   filePath: string
   purpose?: 'open' | 'editor'
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
   const fileType = fileTypeOfPath(filePath)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   const [suggestion, setSuggestion] = useState<PluginFileTypeHostSuggestion | null>(null)
   const [hiddenFileType, setHiddenFileType] = useState<string | null>(null)
   const dismissed = settings?.pluginDismissedFileTypes ?? []
@@ -54,71 +57,81 @@ export function PluginFileTypeSuggestion({
     }
   }, [active, fileType, purpose])
 
-  if (!active || !fileType || hiddenFileType === fileType || !suggestion) {
-    return null
-  }
-  const name = suggestion.name ?? pluginDisplayNameFromKey(suggestion.pluginKey)
+  const offer =
+    active && fileType && hiddenFileType !== fileType && suggestion
+      ? { fileType, suggestion }
+      : null
+
   return (
-    <div
-      role="status"
-      className="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs"
-    >
-      <div className="flex min-w-0 items-center gap-2">
-        <Puzzle className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate text-foreground">
-          {purpose === 'editor'
-            ? t(
-                'auto.components.editor.PluginFileTypeSuggestion.editorMessage',
-                'A plugin adds an editor for .{{value0}} files: {{value1}}',
-                { value0: fileType, value1: name }
-              )
-            : t(
-                'auto.components.editor.PluginFileTypeSuggestion.message',
-                'A plugin can open .{{value0}} files: {{value1}}',
-                { value0: fileType, value1: name }
-              )}
-        </span>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          onClick={() => {
-            requestPluginPreview(suggestion)
-            const state = useAppStore.getState()
-            state.openSettingsTarget({ pane: 'plugins', repoId: null })
-            state.openSettingsPage()
-          }}
-        >
-          {t('auto.components.editor.PluginFileTypeSuggestion.view', 'View plugin')}
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          onClick={() => {
-            hiddenThisSession.add(fileType)
-            setHiddenFileType(fileType)
-          }}
-        >
-          {t('auto.components.editor.PluginFileTypeSuggestion.notNow', 'Not now')}
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          onClick={() =>
-            void updateSettings({ pluginDismissedFileTypes: [...dismissed, fileType] })
-          }
-        >
-          {t(
-            'auto.components.editor.PluginFileTypeSuggestion.never',
-            "Don't suggest for .{{value0}}",
-            { value0: fileType }
-          )}
-        </Button>
-      </div>
-    </div>
+    <CollapsePresence value={offer}>
+      {(shown) => {
+        const name = shown.suggestion.name ?? pluginDisplayNameFromKey(shown.suggestion.pluginKey)
+        return (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2 text-xs"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <Puzzle className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate text-foreground">
+                {purpose === 'editor'
+                  ? t(
+                      'auto.components.editor.PluginFileTypeSuggestion.editorMessage',
+                      'A plugin adds an editor for .{{value0}} files: {{value1}}',
+                      { value0: shown.fileType, value1: name }
+                    )
+                  : t(
+                      'auto.components.editor.PluginFileTypeSuggestion.message',
+                      'A plugin can open .{{value0}} files: {{value1}}',
+                      { value0: shown.fileType, value1: name }
+                    )}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  requestPluginPreview(shown.suggestion)
+                  const state = useAppStore.getState()
+                  state.openSettingsTarget({ pane: 'plugins', repoId: null })
+                  state.openSettingsPage()
+                }}
+              >
+                {t('auto.components.editor.PluginFileTypeSuggestion.view', 'View plugin')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  hiddenThisSession.add(shown.fileType)
+                  setHiddenFileType(shown.fileType)
+                }}
+              >
+                {t('auto.components.editor.PluginFileTypeSuggestion.notNow', 'Not now')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() =>
+                  void updateSettings({
+                    pluginDismissedFileTypes: [...dismissed, shown.fileType]
+                  })
+                }
+              >
+                {t(
+                  'auto.components.editor.PluginFileTypeSuggestion.never',
+                  "Don't suggest for .{{value0}}",
+                  { value0: shown.fileType }
+                )}
+              </Button>
+            </div>
+          </div>
+        )
+      }}
+    </CollapsePresence>
   )
 }

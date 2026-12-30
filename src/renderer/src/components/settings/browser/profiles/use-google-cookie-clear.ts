@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { useConfirmationDialog } from '../../../dismiss/confirmation/confirmation-dialog-context'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   captureGoogleCookieClearTarget,
   confirmAndClearGoogleCookies
@@ -32,14 +29,18 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
   }, [])
   const parsedHost = parseExecutionHostId(hostId)
   const environmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
-  const revision = useAppStore((s) => {
-    const environment = s.runtimeEnvironments.find((entry) => entry.id === environmentId)
+  const revision = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
+    const environment = runtimeEnvironments.find((entry) => entry.id === environmentId)
     return environment?.pairingRevision ?? environment?.createdAt
   })
   const supported = useRuntimeHostStatusSelector(
     environmentId,
     (entry) =>
       entry?.status?.capabilities?.includes(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY) === true
+  )
+  const drawnHere = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserClientHostedRemoteEnabled !== false
   )
   const [available, setAvailable] = useState<boolean | undefined>()
   useEffect(() => {
@@ -61,7 +62,7 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
       disposed = true
       unsubscribe()
     }
-  }, [hostId, profileId, label, revision, supported])
+  }, [hostId, profileId, label, revision, supported, drawnHere])
 
   const onClick = async (): Promise<void> => {
     if (running.current) {

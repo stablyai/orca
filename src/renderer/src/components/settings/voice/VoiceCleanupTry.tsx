@@ -1,20 +1,20 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { captureDictationContext } from '@/components/dictation/dictation-context'
 import {
   isDictationCleanupOn,
   type DictationCleanupResult
-} from '../../../../../shared/speech/dictation/dictation-cleanup'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/speech/dictation/dictation-cleanup'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import { Button } from '../../ui/button'
 
 /** The microphone test's one way to try cleanup on what the model heard, with the real wait. */
 export function VoiceCleanupTry({ text }: { text: string }): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const on = settings ? isDictationCleanupOn(settings) : false
   const [result, setResult] = useState<DictationCleanupResult | 'running' | null>(null)
   const cleanUp = window.api.speech.cleanUpDictation

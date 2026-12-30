@@ -1,5 +1,5 @@
 import type Database from '../../sqlite/sync-database'
-import type { CheckOutcome } from '../../../shared/source-control/checks/provider-check-summary'
+import type { CheckOutcome } from '#shared/source-control/checks/provider-check-summary'
 import type { PRCheckContextState } from './pr-check-occurrence'
 import { numberColumn, textColumn, textColumnValues } from './pr-watch-sqlite-columns'
 import { PR_KEY_SQL } from './pr-watch-tables'
@@ -104,10 +104,11 @@ export type PRPendingHead = {
 }
 
 export function readPRPendingHeads(db: Database.Database, prKey?: string): PRPendingHead[] {
+  const columns = 'pr_key, head_sha, moved_at, expires_at'
   const rows =
     prKey === undefined
-      ? db.prepare('SELECT * FROM pr_pending_heads').all()
-      : db.prepare('SELECT * FROM pr_pending_heads WHERE pr_key = ?').all(prKey)
+      ? db.prepare(`SELECT ${columns} FROM pr_pending_heads`).all()
+      : db.prepare(`SELECT ${columns} FROM pr_pending_heads WHERE pr_key = ?`).all(prKey)
   return rows.flatMap((row) => {
     const rowPRKey = textColumn(row, 'pr_key')
     const headSha = textColumn(row, 'head_sha')

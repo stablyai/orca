@@ -13,7 +13,7 @@ export function acknowledgeWorkerDock(
   let changed = false
   runLifecycleWriteTransaction(db.db, 'worker_dock_acknowledge', () => {
     for (const { dispatchId } of request.settlements) {
-      if (db.getFederatedDispatch(dispatchId)) {
+      if (db.federatedDispatches.getFederatedDispatch(dispatchId)) {
         throw new OrchestrationError(
           'remote_owner_actions_unsupported',
           'Stop or clear this from the computer it runs on.'

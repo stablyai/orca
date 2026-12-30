@@ -181,6 +181,9 @@ export function settleClaudeUnexpectedExit(
       report.deathEvidenceKind === 'kill-delivered'
         ? { deathEvidenceKind: 'kill-delivered' as const }
         : {}),
+      ...(providerOutcomeLost(exit.error) || exit.connection.exitVerdict.outcomeLost
+        ? { outcomeLost: true as const }
+        : {}),
       fence: exit.session.fence,
       acquisitionGeneration: exit.session.acquisitionGeneration,
       observedAt: exit.observedAt

@@ -134,7 +134,8 @@ function fetchWithoutApiKey(
         input.signal
       )
     : emptyResult('No OpenCode Go API key or session cookie configured', 'unavailable', {
-        failureKind: 'missing-credentials'
+        failureKind: 'missing-credentials',
+        apiKeyBilling: true
       })
 }
 

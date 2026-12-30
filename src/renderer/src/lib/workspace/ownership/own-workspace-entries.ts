@@ -3,8 +3,12 @@
 // rename) reads through here; a keyed read needs nothing.
 import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 
+export function isOwnWorkspaceKey(key: string): boolean {
+  return !isPersonWorkspaceKey(key)
+}
+
 export function ownWorkspaceEntries<T>(record: Readonly<Record<string, T>>): [string, T][] {
-  return Object.entries(record).filter(([key]) => !isPersonWorkspaceKey(key))
+  return Object.entries(record).filter(([key]) => isOwnWorkspaceKey(key))
 }
 
 export function ownWorkspaceValues<T>(record: Readonly<Record<string, T>>): T[] {
@@ -17,5 +21,15 @@ export function viewedWorkspaceEntries<T>(record: Readonly<Record<string, T>>): 
 }
 
 export function ownWorkspaceKeys(record: Readonly<Record<string, unknown>>): string[] {
-  return Object.keys(record).filter((key) => !isPersonWorkspaceKey(key))
+  return Object.keys(record).filter(isOwnWorkspaceKey)
+}
+
+export function filterOwnWorkspaceKeys(keys: Iterable<string>): string[] {
+  const own: string[] = []
+  for (const key of keys) {
+    if (isOwnWorkspaceKey(key)) {
+      own.push(key)
+    }
+  }
+  return own
 }

@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   WorkspaceCleanupPreview as Preview,
   WorkspaceCleanupPreviewRow as PreviewRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { newRemovals } from './workspace-cleanup-preview-matches'
@@ -21,6 +20,7 @@ import {
   type WorkspaceCleanupChangeOutcome
 } from './use-workspace-cleanup-rule-focus'
 import { isRepoOverrideUnsupportedError } from './use-workspace-cleanup-rule-previews'
+import { appStoreActions } from '@/store/actions'
 
 type ChangeSpec<B, N> = {
   buildNext: (baseline: B) => N | undefined
@@ -44,7 +44,7 @@ export function useWorkspaceCleanupChangeFlow<B, N>(args: {
   save: (next: N, nextPreview?: Preview) => Promise<boolean>
 }) {
   const t = useTranslate()
-  const updateWorktreeMeta = useAppStore((state) => state.updateWorktreeMeta)
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
   type Spec = ChangeSpec<B, N>
   const [pending, setPending] = useState<{ key: RuleKey; phase: RulePhase } | null>(null)
   const [failedCheck, setFailedCheck] = useState<{ key: RuleKey; spec: Spec } | null>(null)

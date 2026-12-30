@@ -3,20 +3,15 @@ import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { detectTuiIdleBlockedReason } from './terminal-wait-detection'
 import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
-import { readTerminalWaitText } from './terminal-wait-tail-state'
-import { settlesForMidTurnInput } from './terminal-delivery-refusal'
-import { evaluateTuiIdle, type QuietForegroundLane, type TuiIdleVerdict } from './tui-idle-evidence'
-import {
-  outputClockOf,
-  ptyTuiIdleEvidence,
-  type TuiIdleEvidenceSource
-} from './tui-idle-evidence-source'
+import type { QuietForegroundLane, TuiIdleVerdict } from './tui-idle-evidence'
+import { outputClockOf } from './tui-idle-evidence-source'
+import { PaneMoment, type PaneMomentSource, type PaneMomentVerdict } from './tui-idle-pane-moment'
 
+import { IdlePaneSweep } from './idle-pane-sweep'
 import { isQuietForQuiescence } from './quiet-foreground-quiescence'
 import { ReattachedRestTitleReads } from './reattached-rest-title'
 
@@ -27,13 +22,13 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 /** A foreground read that proved nothing is retried after this, while the pane stays quiet. */
 const FAILED_FOREGROUND_RETRY_MS = 10_000
 
-type RuntimeTerminalIdlePollDependencies = TuiIdleEvidenceSource & {
+type RuntimeTerminalIdlePollDependencies = PaneMomentSource & {
   intervalMs: number
-  getForegroundProcess(ptyId: string): Promise<string | null> | null
+  getOutputSequence(ptyId: string): number
   /** Whether the pane's running command has painted anything of its own. */
   hasCommandPainted(ptyId: string): boolean
-  /** The pane's rendered viewport, or null when the runtime holds no screen model for it. */
-  readVisibleScreen(ptyId: string): Promise<string | null> | null
+  /** Whether the pane is a fresh explicit-command launch whose command has not painted yet. */
+  awaitsLaunchPaint(ptyId: string): boolean
   resolve(waiter: TerminalWaiter, result: RuntimeTerminalWait): void
   /** Asks a reattached pane's program to repaint, once per reattach and only before it painted. */
   requestReattachedRepaint?(ptyId: string): void
@@ -46,14 +41,10 @@ type IdlePollEntry = {
   pty: RuntimePtyWorktreeRecord
   foregroundPollInFlight: boolean
   screenReadInFlight: boolean
-  recheckTimer?: ReturnType<typeof setTimeout>
 }
 
 /** One reading of a waiter's pane, and the results it would settle with. */
-type IdlePollSample = {
-  verdict: TuiIdleVerdict
-  /** A mid-turn agent that takes input settles a waiter that accepts it. */
-  takesInputNow: boolean
+type IdlePollSample = PaneMomentVerdict & {
   ptyId: string
   ready(): RuntimeTerminalWait
   blocked(reason: RuntimeTerminalWaitBlockedReason): RuntimeTerminalWait
@@ -63,12 +54,12 @@ type IdlePollSample = {
 /** A foreground read pinned to the quiet stretch it was taken in; output moving on retires it. */
 type QuietForegroundRead = {
   pty: RuntimePtyWorktreeRecord
-  process: string | null
+  /** Absent while the shared read is pending, null when it failed. */
+  process?: string | null
   outputClockAt: number | null
+  sequence: number
   /** When the read began; a failed (null) read is retried only after the retry interval. */
   readAt: number
-  /** Still awaiting its answer; every wait on the pane shares it rather than reading again. */
-  pending: boolean
 }
 
 export class RuntimeTerminalIdlePolls {
@@ -77,14 +68,18 @@ export class RuntimeTerminalIdlePolls {
   private readonly quietForegroundByPtyId = new Map<string, QuietForegroundRead>()
   /** Pending waits per pane: pane-shared read state lives until the last of them ends. */
   private readonly entriesByPtyId = new Map<string, Set<IdlePollEntry>>()
+  private readonly paneSweep = new IdlePaneSweep(this.entriesByPtyId, (ptyId) =>
+    this.tickPane(ptyId)
+  )
+  private readonly recheckTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly restTitleReads: ReattachedRestTitleReads<RuntimePtyWorktreeRecord>
   /** The evidence source the polls evaluate with: the shared one plus this poll's own foreground reads. */
-  private readonly evidenceSource: TuiIdleEvidenceSource
+  private readonly evidenceSource: PaneMomentSource
 
   constructor(private readonly deps: RuntimeTerminalIdlePollDependencies) {
     this.evidenceSource = {
       ...deps,
-      getQuietForegroundProcess: (ptyId) => this.quietForegroundProcessOf(ptyId)
+      getQuietForegroundProcess: (ptyId) => this.quietForegroundRead(ptyId)?.process ?? null
     }
     this.restTitleReads = new ReattachedRestTitleReads(
       (pty) => outputClockOf(deps, pty),
@@ -92,9 +87,13 @@ export class RuntimeTerminalIdlePolls {
     )
   }
 
-  private quietForegroundProcessOf(ptyId: string | null | undefined): string | null {
+  private quietForegroundRead(ptyId: string | null | undefined): QuietForegroundRead | undefined {
     const read = ptyId ? this.quietForegroundByPtyId.get(ptyId) : undefined
-    return read && outputClockOf(this.deps, read.pty) === read.outputClockAt ? read.process : null
+    return read &&
+      this.deps.getOutputSequence(read.pty.ptyId) === read.sequence &&
+      outputClockOf(this.deps, read.pty) === read.outputClockAt
+      ? read
+      : undefined
   }
 
   /** `verdict` is what the caller just evaluated; weak ready is checked at once, not a sweep later. */
@@ -107,8 +106,11 @@ export class RuntimeTerminalIdlePolls {
     entry.waiter.cancelIdlePoll = () => this.stop(entry)
     // Share one sweep timer so idle main wakeups do not scale with waiter count.
     if (!this.sweepTimer) {
-      this.sweepTimer = setInterval(() => this.sweep(), this.deps.intervalMs)
+      this.sweepTimer = setInterval(() => void this.paneSweep.run(), this.deps.intervalMs)
     }
+    // Why now, not at the sweep: a reattached pane counts only once it repaints, and a short wait
+    // can expire before the first sweep asks (#62190).
+    this.deps.requestReattachedRepaint?.(pty.ptyId)
     // Probe weak ready immediately; short automation waits may expire before the next sweep.
     if (verdict?.kind === 'ready-weak') {
       void this.tick(entry)
@@ -122,112 +124,146 @@ export class RuntimeTerminalIdlePolls {
     return this.sweepTimer ? 1 : 0
   }
 
-  private armRecheck(entry: IdlePollEntry, verdict: TuiIdleVerdict): void {
-    if (verdict.kind !== 'pending' || verdict.recheckAt === undefined || entry.recheckTimer) {
+  private armRecheck({ pty: { ptyId } }: IdlePollEntry, verdict: TuiIdleVerdict): void {
+    const recheckAt = verdict.kind === 'pending' ? verdict.recheckAt : undefined
+    if (recheckAt === undefined || this.recheckTimers.has(ptyId)) {
       return
     }
-    entry.recheckTimer = setTimeout(
-      () => {
-        entry.recheckTimer = undefined
-        void this.tick(entry)
-      },
-      Math.max(verdict.recheckAt - Date.now(), 0)
-    )
+    const recheck = (): void => {
+      this.recheckTimers.delete(ptyId)
+      this.tickPane(ptyId)
+    }
+    this.recheckTimers.set(ptyId, setTimeout(recheck, Math.max(recheckAt - Date.now(), 0)))
   }
 
-  private sweep(): void {
+  private tickPane(ptyId: string): void {
+    let moment: PaneMoment | undefined
     // Snapshot and run independently without awaiting: slow process reads cannot delay peers, and newly registered waits start next tick.
-    for (const entry of Array.from(this.entries)) {
-      void this.tick(entry)
+    for (const entry of Array.from(this.entriesByPtyId.get(ptyId) ?? [])) {
+      moment = moment?.pty === entry.pty ? moment : this.look(entry)
+      void this.tick(entry, moment)
     }
   }
 
-  private sample(entry: IdlePollEntry): IdlePollSample {
-    const { handle, acceptsMidTurnInput, launchReadiness } = entry.waiter
+  private look(entry: IdlePollEntry): PaneMoment {
+    return new PaneMoment(this.evidenceSource, entry.pty)
+  }
+
+  private sample(entry: IdlePollEntry, moment: PaneMoment): IdlePollSample {
+    const { handle } = entry.waiter
     // PTY records mutate in place, so this captured reference remains live.
     const { pty } = entry
-    const readWaitText = () => readTerminalWaitText(pty)
-    const evidence = ptyTuiIdleEvidence(this.evidenceSource, pty, readWaitText, acceptsMidTurnInput)
-    const verdict = evaluateTuiIdle({ ...evidence, launchReadiness })
     return {
-      verdict,
-      takesInputNow: !!acceptsMidTurnInput && settlesForMidTurnInput(verdict, pty.ptyId, this.deps),
+      ...moment.verdictFor(entry.waiter),
       ptyId: pty.ptyId,
       ready: () => buildPtyTerminalWaitResult(handle, 'tui-idle', pty),
       blocked: (reason) => buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, reason),
       isQuiet: (lane) =>
-        isQuietForQuiescence(outputClockOf(this.deps, pty), this.deps.quiescenceMs, lane, () =>
-          this.deps.hasCommandPainted(pty.ptyId)
-        )
+        isQuietForQuiescence(outputClockOf(this.deps, pty), lane, pty.ptyId, this.deps)
     }
   }
 
-  private async tick(entry: IdlePollEntry): Promise<void> {
-    if (!this.entries.has(entry)) {
-      return
+  // Settle direct evidence first. Only a pending or weak idle sample needs a provider read.
+  private pendingSample(
+    entry: IdlePollEntry,
+    moment: PaneMoment,
+    sequence?: number
+  ): IdlePollSample | null {
+    if (
+      !this.entries.has(entry) ||
+      (sequence !== undefined && sequence !== this.deps.getOutputSequence(entry.pty.ptyId))
+    ) {
+      return null
     }
+    const sample = this.sample(entry, moment)
+    const { verdict, ptyId } = sample
+    if (verdict.kind === 'blocked') {
+      this.settle(entry, sample.blocked(verdict.reason))
+      return null
+    }
+    // Strong readiness outranks unscoped dialog wording elsewhere on the screen.
+    if (verdict.kind === 'ready-strong' || sample.takesInputNow) {
+      this.settle(entry, sample.ready())
+      return null
+    }
+    this.armRecheck(entry, verdict)
+    // A reattached pane counts only once its program repaints it, even while working.
+    if (sequence === undefined && ptyId) {
+      this.deps.requestReattachedRepaint?.(ptyId)
+    }
+    return verdict.kind === 'working' ? null : sample
+  }
+
+  private async tick(entry: IdlePollEntry, moment = this.look(entry)): Promise<void> {
     let startedForegroundPoll = false
     try {
-      const sample = this.sample(entry)
-      const { verdict, ptyId } = sample
-      if (verdict.kind === 'blocked') {
-        this.settle(entry, sample.blocked(verdict.reason))
+      let sample = this.pendingSample(entry, moment)
+      if (!sample || entry.screenReadInFlight) {
         return
       }
-      // Strong readiness outranks unscoped dialog wording elsewhere on the screen.
-      if (verdict.kind === 'ready-strong' || sample.takesInputNow) {
-        this.settle(entry, sample.ready())
-        return
+      const { ptyId } = sample
+      // Reads can outlive the output they inspected. Agent status can also change without output.
+      const sequence = this.deps.getOutputSequence(ptyId)
+      const screenRead = moment.readScreen()
+      if (screenRead) {
+        entry.screenReadInFlight = true
+        const read = await screenRead.finally(() => {
+          entry.screenReadInFlight = false
+        })
+        const screen = read.answer
+        moment = read.moment
+        sample = this.pendingSample(entry, moment, sequence)
+        if (!sample) {
+          return
+        }
+        // The line tail can miss dialogs whose cursor sits above their options.
+        const reason = screen && moment.screenBlockedReason(screen)
+        if (reason) {
+          this.settle(entry, sample.blocked(reason))
+          return
+        }
       }
-      this.armRecheck(entry, verdict)
-      // Why from the wait, working included: a reattached pane's restored status or screen counts
-      // only once its program repaints it.
-      if (ptyId) {
-        this.deps.requestReattachedRepaint?.(ptyId)
-      }
-      if (verdict.kind === 'working') {
-        return
-      }
-      // Working output can quote dialog source; do not screen-probe it for startup blockers.
-      if (entry.screenReadInFlight) {
-        return
-      }
-      const screenRead = this.readScreenBlockedReason(entry, ptyId)
-      // Why await only a real read: a pane with no screen model keeps its tick synchronous.
-      const screenBlockedReason = screenRead ? await screenRead : null
-      if (!this.entries.has(entry)) {
-        return
-      }
-      if (screenBlockedReason) {
-        this.settle(entry, sample.blocked(screenBlockedReason))
-        return
-      }
+      const { verdict } = sample
       if (verdict.kind === 'ready-weak') {
         this.settle(entry, sample.ready())
         return
       }
-      const restTitleRead = this.readRestTitleForeground(entry, sample)
+      if (verdict.kind !== 'pending') {
+        return
+      }
+      const restTitleRead = sample.isQuiet('closed')
+        ? this.restTitleReads.confirm(entry.pty, sequence)
+        : null
       if (restTitleRead) {
-        await restTitleRead
+        if (await restTitleRead) {
+          this.pendingSample(entry, this.look(entry), sequence)
+        }
         return
       }
       const lane = verdict.quietForeground
       if (lane === 'closed') {
-        await this.readTitleOnlyQuietForeground(entry, sample)
+        await this.readTitleOnlyQuietForeground(entry, sample, sequence)
         return
       }
       // Why quiet before the read too: a streaming or not-yet-painted pane cannot settle, so it
       // must not pay a process inspection every tick for a whole turn.
       if (!entry.foregroundPollInFlight && sample.isQuiet(lane)) {
-        const foregroundRead = this.deps.getForegroundProcess(ptyId)
+        const foregroundRead = moment.readForeground()
         if (!foregroundRead) {
           return
         }
         entry.foregroundPollInFlight = true
         startedForegroundPoll = true
-        const foreground = await foregroundRead
-        if (foreground && !isShellProcess(foreground) && sample.isQuiet(lane)) {
-          this.settle(entry, sample.ready())
+        const { answer: foreground, moment: afterRead } = await foregroundRead
+        const current = this.pendingSample(entry, afterRead, sequence)
+        if (
+          foreground &&
+          !isShellProcess(foreground) &&
+          current?.verdict.kind === 'pending' &&
+          current.verdict.quietForeground === lane &&
+          current.isQuiet(lane)
+        ) {
+          this.settle(entry, current.ready())
         }
       }
     } catch {
@@ -247,13 +283,15 @@ export class RuntimeTerminalIdlePolls {
    *  this read (STA-14925). */
   private async readTitleOnlyQuietForeground(
     entry: IdlePollEntry,
-    sample: IdlePollSample
+    sample: IdlePollSample,
+    sequence: number
   ): Promise<void> {
+    const { pty } = entry
     const { ptyId } = sample
     // Why paint first: before the command paints anything, no foreground answer can make it ready.
     // Why idle only: the answer feeds the paint gate, which cannot turn a permission or working title ready.
     if (
-      (entry.pty.lastAgentStatus ?? 'idle') !== 'idle' ||
+      (pty.lastAgentStatus ?? 'idle') !== 'idle' ||
       entry.foregroundPollInFlight ||
       this.deps.getPaneAgent(ptyId) !== null ||
       !sample.isQuiet('closed') ||
@@ -261,23 +299,18 @@ export class RuntimeTerminalIdlePolls {
     ) {
       return
     }
-    const outputClockAt = outputClockOf(this.deps, entry.pty)
-    const last = this.quietForegroundByPtyId.get(ptyId)
+    const outputClockAt = outputClockOf(this.deps, pty)
+    const last = this.quietForegroundRead(ptyId)
     // Why per pane: every wait on it shares one read in flight and its answer for the quiet
     // stretch; a failed read says nothing, so it is retried after the interval, not every sweep.
-    if (
-      last?.outputClockAt === outputClockAt &&
-      (last.pending ||
-        last.process !== null ||
-        Date.now() - last.readAt < FAILED_FOREGROUND_RETRY_MS)
-    ) {
+    if (last && (last.process !== null || Date.now() - last.readAt < FAILED_FOREGROUND_RETRY_MS)) {
       return
     }
     const foregroundRead = this.deps.getForegroundProcess(ptyId)
     if (!foregroundRead) {
       return
     }
-    const read = { pty: entry.pty, process: null, outputClockAt, readAt: Date.now(), pending: true }
+    const read: QuietForegroundRead = { pty, outputClockAt, sequence, readAt: Date.now() }
     this.quietForegroundByPtyId.set(ptyId, read)
     entry.foregroundPollInFlight = true
     try {
@@ -286,54 +319,16 @@ export class RuntimeTerminalIdlePolls {
       if (this.quietForegroundByPtyId.get(ptyId) !== read) {
         return
       }
-      this.quietForegroundByPtyId.set(ptyId, { ...read, process, pending: false })
+      read.process = process
       // Why a tick now, not settling here: the weak-ready path reads the cached answer and checks
       // the rendered screen for a blocker first; waiting for the next sweep could outlast a short wait.
       // Every wait on the pane, not only the one that asked: that one may have ended meanwhile.
       if (process !== null) {
-        for (const peer of this.entriesByPtyId.get(ptyId) ?? []) {
-          queueMicrotask(() => void this.tick(peer))
-        }
+        queueMicrotask(() => this.tickPane(ptyId))
       }
     } finally {
       entry.foregroundPollInFlight = false
     }
-  }
-
-  /** A reattached quiet agent's masked rest title, asked about only for a pending wait. */
-  private readRestTitleForeground(
-    entry: IdlePollEntry,
-    sample: IdlePollSample
-  ): Promise<void> | null {
-    const read = sample.isQuiet('closed') ? this.restTitleReads.confirm(entry.pty) : null
-    return read
-      ? read.then((confirmed) => {
-          const resample = confirmed && this.entries.has(entry) ? this.sample(entry) : null
-          if (resample?.verdict.kind === 'ready-strong') {
-            this.settle(entry, resample.ready())
-          }
-        })
-      : null
-  }
-
-  /** Why the screen too: a dialog that parks the cursor above its own options (Claude's
-   *  workspace trust) loses those rows from the line tail; the rendered screen still has them. */
-  private readScreenBlockedReason(
-    entry: IdlePollEntry,
-    ptyId: string
-  ): Promise<RuntimeTerminalWaitBlockedReason | null> | null {
-    const screenRead = this.deps.readVisibleScreen(ptyId)
-    if (!screenRead) {
-      return null
-    }
-    entry.screenReadInFlight = true
-    return screenRead
-      .then((screen) =>
-        screen ? detectTuiIdleBlockedReason(screen, this.deps.getPaneAgent(ptyId)) : null
-      )
-      .finally(() => {
-        entry.screenReadInFlight = false
-      })
   }
 
   private settle(entry: IdlePollEntry, result: RuntimeTerminalWait): void {
@@ -352,9 +347,10 @@ export class RuntimeTerminalIdlePolls {
       this.entriesByPtyId.delete(ptyId)
       this.quietForegroundByPtyId.delete(ptyId)
       this.restTitleReads.forget(ptyId)
+      clearTimeout(this.recheckTimers.get(ptyId))
+      this.recheckTimers.delete(ptyId)
     }
     entry.waiter.cancelIdlePoll = null
-    clearTimeout(entry.recheckTimer)
     if (this.entries.size === 0 && this.sweepTimer) {
       clearInterval(this.sweepTimer)
       this.sweepTimer = null

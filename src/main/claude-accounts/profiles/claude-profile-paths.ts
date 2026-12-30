@@ -7,9 +7,11 @@ import {
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Caller-relative `executionHostId` routes calls but must not be persisted. */
 export type ClaudeProfileTarget =
@@ -29,16 +31,12 @@ export type ClaudeProfileRead<T> =
   // `text` is set when the file was read but did not parse.
   | { kind: 'unavailable'; error: unknown; text?: string }
 
-function isProfileObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function readClaudeProfileObject(file: string): ClaudeProfileRead<Record<string, unknown>> {
   let text: string | undefined
   try {
     text = readFileSync(file, 'utf8')
     const value: unknown = parseJsonWithoutByteOrderMark(text)
-    if (!isProfileObject(value)) {
+    if (!isPlainRecord(value)) {
       throw new Error('Expected a profile JSON object')
     }
     return { kind: 'present', value }
@@ -166,10 +164,12 @@ export function prepareClaudeProfileDirectory(
     }
     missingHome = true
   }
-  if (missingHome && marker !== null) {
-    unlinkSync(markerPath)
+  if (missingHome) {
+    if (marker !== null) {
+      unlinkSync(markerPath)
+    }
+    mkdirSync(profile.home, { recursive: true, mode: 0o700 })
   }
-  mkdirSync(profile.home, { recursive: true, mode: 0o700 })
   return () => {
     if (marker === null || missingHome) {
       writeFileAtomically(markerPath, `${record}\n`, { mode: 0o600 })
@@ -248,22 +248,46 @@ function assertOutsideDefaultClaudeHomes(
   }
 }
 
-export function readUserClaudeConfigDir(env: NodeJS.ProcessEnv): string | undefined {
-  const user = readUserClaudeConfigDirAsSet(env)
-  return user === undefined ? undefined : resolve(user.trim())
+export function readUserClaudeConfigDir(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  const user = readUserClaudeConfigDirAsSet(env, platform)
+  const pathApi = platform === 'win32' ? hostPath.win32 : hostPath.posix
+  return user === undefined ? undefined : pathApi.resolve(user.trim())
 }
 
 /** Preserve literal spelling for Keychain identity and shell rc comparisons. */
-export function readUserClaudeConfigDirAsSet(env: NodeJS.ProcessEnv): string | undefined {
-  const configDir = env.CLAUDE_CONFIG_DIR
-  const injected = env[CLAUDE_INJECTED_CONFIG_DIR_ENV]?.trim()
+export function readUserClaudeConfigDirAsSet(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  const configDir = readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', platform)
   if (!configDir?.trim()) {
     return undefined
   }
-  if (injected && resolve(injected) === resolve(configDir.trim())) {
-    return env[CLAUDE_USER_CONFIG_DIR_ENV]?.trim() ? env[CLAUDE_USER_CONFIG_DIR_ENV] : undefined
+  const injected = readEnvironmentVariable(env, CLAUDE_INJECTED_CONFIG_DIR_ENV, platform)?.trim()
+  const pathApi = platform === 'win32' ? hostPath.win32 : hostPath.posix
+  const sameInjected =
+    Boolean(injected) &&
+    (platform === 'win32'
+      ? pathApi.resolve(injected!).toLowerCase() === pathApi.resolve(configDir.trim()).toLowerCase()
+      : pathApi.resolve(injected!) === pathApi.resolve(configDir.trim()))
+  if (sameInjected) {
+    const userDir = readEnvironmentVariable(env, CLAUDE_USER_CONFIG_DIR_ENV, platform)
+    return userDir?.trim() ? userDir : undefined
   }
   return configDir
+}
+
+export function claudeProfileHomeAccountId(dataRoot: string, dir: string): string | undefined {
+  const norm = (s: string) => (process.platform === 'win32' ? resolve(s).toLowerCase() : resolve(s))
+  const rel =
+    isAbsolute(dataRoot) && isAbsolute(dir)
+      ? relative(norm(join(dataRoot, 'claude-profiles')), norm(dir))
+      : ''
+  const [id, leaf, extra] = rel && !isAbsolute(rel) ? rel.split(sep) : []
+  return id && id !== '.' && id !== '..' && leaf === 'home' && extra === undefined ? id : undefined
 }
 
 export function resolveClaudeDefaultHome(userHome: string, userConfigDir?: string): string {

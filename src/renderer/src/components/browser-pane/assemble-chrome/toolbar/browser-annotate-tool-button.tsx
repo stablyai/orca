@@ -13,7 +13,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { GrabIntent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { GrabIntent } from '#shared/browser/element-grab/browser-grab-types'
 import { BROWSER_ANNOTATE_BUTTON_ATTRIBUTE } from '../../annotate/palette/palette-focus-and-fit'
 import {
   MarkupDrawHintPopover,
@@ -197,10 +197,10 @@ export function BrowserAnnotateToolButton({
   // A click opens Grab, so the button is named for the whole mode, not for Annotate.
   const modeLabel = t('browser.toolbar.annotateMode', 'Annotate, grab or draw')
   // The palette over the page now carries the per-tool detail, so the button names the whole mode.
-  // The chord shown is Grab's: it does what a click does. No annotate chord means none are wired (doc preview).
+  // The chord shown is Grab's: it does what a click does.
   const primaryTooltip = active
     ? t('browser.annotatePalette.doneTitle', 'Done (Esc)')
-    : tools.annotateShortcutLabel && tools.grabShortcutLabel
+    : tools.grabShortcutLabel
       ? t('browser.toolbar.annotateModeWithShortcut', 'Annotate, grab or draw ({{value0}})', {
           value0: tools.grabShortcutLabel
         })

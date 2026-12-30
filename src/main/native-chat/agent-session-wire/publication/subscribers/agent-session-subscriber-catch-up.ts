@@ -1,20 +1,15 @@
-import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
-  type AgentSessionSlashCommand,
-  type AgentSessionSubscribeEvent,
   type AgentSessionTurnActivity
 } from '../../../../../shared/agent-session/agent-session-wire'
 import { sameJournalCursor } from '../../../agent-session-journal/replay/journal-cursor'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import {
   withPublishedWork,
-  withPublishedWorkResult,
-  type AgentSessionPublishedWork
+  withPublishedWorkResult
 } from '../../observations/agent-session-published-work'
 import { refreshPublishedWork } from './agent-session-work-refresh'
-import type { StructuredAgentSessionObservedWork } from '../../observations/structured-agent-session-observed-work'
 import {
   createAgentSessionCatchUpReader,
   readAgentSessionHydrationFrame
@@ -25,50 +20,13 @@ import {
   SubscriberFrameSuperseded,
   type SubscriberFrameCapture
 } from './agent-session-subscriber-frame-capture'
-import type { StructuredAgentSessionWorkFrameReader } from '../../observations/structured-agent-session-status-reader'
 import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'
-import {
-  subscriberCommandsChanged,
-  type SubscriberFieldHooks
-} from './agent-session-subscriber-frame-fields'
-import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
+import { subscriberCommandsChanged } from './agent-session-subscriber-frame-fields'
 import type { Subscriber } from './agent-session-subscribe-input'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { SubscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import * as liveText from './agent-session-subscriber-live-text'
 
-export type SubscriberDeliveryPort = {
-  hooks: SubscriberFieldHooks & {
-    readCommands?: (sessionId: string) => AgentSessionSlashCommand[] | undefined
-    readSessionJournal?: (sessionId: string) => AgentSessionJournal | undefined
-    readCurrentWork?: (
-      sessionId: string,
-      journal: AgentSessionJournal
-    ) => Promise<StructuredAgentSessionObservedWork | null>
-    readWorkFrame?: StructuredAgentSessionWorkFrameReader
-    readLiveText?: (
-      sessionId: string,
-      readers?: LiveTextReaders
-    ) => readonly AgentJournalRenderItem[]
-    /** In-lane queue for a captured frame; never admits the lane itself. */
-    captureQueuePublication?: (
-      sessionId: string,
-      work: StructuredAgentSessionObservedWork | undefined
-    ) => Promise<QueuePublication | null | undefined>
-  }
-  emit: (
-    subscriber: Subscriber,
-    event: AgentSessionSubscribeEvent,
-    options?: {
-      withholdQueued?: boolean
-      journal?: AgentSessionJournal
-      currentWork?: AgentSessionPublishedWork
-      historyView?: string
-      queuePublication?: { value: QueuePublication | undefined }
-    }
-  ) => Promise<void>
-  isActive: (subscriber: Subscriber) => boolean
-  activity: (sessionId: string) => AgentSessionTurnActivity | null
-}
+export type { SubscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 
 type DeliveryInput = {
   subscriber: Subscriber
@@ -113,7 +71,12 @@ async function deliver(
     return publishSnapshotFrame(port, subscriber, journal, subscriber.owedSnapshotFence, shared)
   }
   const reader = subscriberHistoryReader(subscriber)
-  const readPage = createAgentSessionCatchUpReader(journal, reader)
+  const readPage = createAgentSessionCatchUpReader(
+    journal,
+    reader,
+    subscriber.scope,
+    subscriber.snapshotCatchUp !== false
+  )
   while (true) {
     const frame = await captureSubscriberFrame(port, subscriber, journal, (work) =>
       // Caught up at the adopted position, so there are no rows to read.
@@ -139,20 +102,32 @@ async function deliver(
       return frame
     }
     const result = withPublishedWorkResult(frame.value, work)
-    if (!result.ok) {
+    if (!result.ok || result.page.direction === 'tail') {
       const page = {
         ...result.page,
         items: liveText.pageWithSubscriberLiveText(port, subscriber, result.page, reader),
         fence: subscriber.fence
       }
-      await delivery.emit(subscriber, {
-        type: 'reset',
-        sessionId: subscriber.sessionId,
-        reset: result.reset,
-        page,
-        fence: subscriber.fence,
-        ...shared
-      })
+      await delivery.emit(
+        subscriber,
+        result.ok
+          ? {
+              type: 'snapshot',
+              sessionId: subscriber.sessionId,
+              page,
+              fence: subscriber.fence,
+              hostNow: shared.hostNow,
+              activity: port.activity(subscriber.sessionId)
+            }
+          : {
+              type: 'reset',
+              sessionId: subscriber.sessionId,
+              reset: result.reset,
+              page,
+              fence: subscriber.fence,
+              ...shared
+            }
+      )
       if (!port.isActive(subscriber)) {
         return frame
       }
@@ -289,7 +264,7 @@ async function publishSnapshotFrame(
   subscriber.owedSnapshotFence = fence
   const reader = subscriberHistoryReader(subscriber)
   const frame = await captureSubscriberFrame(port, subscriber, journal, (work) =>
-    readAgentSessionHydrationFrame(journal, fence, reader, work, true)
+    readAgentSessionHydrationFrame(journal, fence, reader, work, true, subscriber.scope)
   )
   if (!frame) {
     return undefined

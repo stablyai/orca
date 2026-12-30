@@ -1,11 +1,11 @@
 import type { Root } from 'hast'
-import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
-import '../search/markdown-preview-search'
+import { isPierreHighlightsReady } from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge
-} from '../../../../../../shared/text-search/text-match-ranges'
+} from '#shared/text-search/text-match-ranges'
 import {
   markdownPreviewBlockHasMath,
   parseMarkdownPreviewDocument,
@@ -27,13 +27,16 @@ import {
   type MarkdownPreviewDocumentMatch
 } from './markdown-preview-document-types'
 
+function hasMermaidLabel(classes: string): boolean {
+  return classes.includes('language-mermaid') || /^language-mermaid(?:,|$)/i.test(classes)
+}
+
 function collectTextNodes(node: Root | Root['children'][number], values: string[]): void {
   if (
     node.type === 'element' &&
     (node.tagName === 'math' ||
       node.tagName === 'svg' ||
-      (node.tagName === 'code' &&
-        node.properties.className?.toString().includes('language-mermaid')))
+      (node.tagName === 'code' && hasMermaidLabel(node.properties.className?.toString() ?? '')))
   ) {
     return
   }
@@ -55,6 +58,16 @@ function collectTextNodes(node: Root | Root['children'][number], values: string[
   }
 }
 
+function hasPreCode(node: Root | Root['children'][number]): boolean {
+  if (node.type !== 'element') {
+    return false
+  }
+  if (node.tagName === 'pre') {
+    return node.children.some((child) => child.type === 'element' && child.tagName === 'code')
+  }
+  return node.children.some(hasPreCode)
+}
+
 export class MarkdownPreviewDocumentEngine {
   private tree: Root | null = null
   private readonly cache = new Map<number, MarkdownPreviewRenderedBlock>()
@@ -63,8 +76,13 @@ export class MarkdownPreviewDocumentEngine {
   private searchTextNodes = 0
   private searchIndexFailed = false
   private searchRevision = 0
+  private cssHighlights = false
 
-  load(content: string) {
+  usesCssHighlights(): boolean {
+    return this.cssHighlights
+  }
+
+  load(content: string, options?: { useCssHighlights?: boolean }) {
     this.searchRevision += 1
     this.tree = null
     this.cache.clear()
@@ -72,6 +90,7 @@ export class MarkdownPreviewDocumentEngine {
     this.searchTextBytes = 0
     this.searchTextNodes = 0
     this.searchIndexFailed = false
+    this.cssHighlights = options?.useCssHighlights === true
     if (isClipboardTextByteLengthOverLimit(content, LARGE_MARKDOWN_PREVIEW_MAX_BYTES)) {
       throw new Error('Document exceeds the preview size limit.')
     }
@@ -88,7 +107,10 @@ export class MarkdownPreviewDocumentEngine {
       return existing
     }
     const block = this.compile(index)
-    this.cache.set(index, block)
+    const source = this.tree?.children[index]
+    if (this.cssHighlights || isPierreHighlightsReady() || !source || !hasPreCode(source)) {
+      this.cache.set(index, block)
+    }
     while (this.cache.size > 64) {
       const oldest = this.cache.keys().next().value
       if (oldest !== undefined) {
@@ -103,7 +125,9 @@ export class MarkdownPreviewDocumentEngine {
     if (!node) {
       throw new Error('Invalid preview block.')
     }
-    const block = renderMarkdownPreviewBlock(node, index)
+    const block = renderMarkdownPreviewBlock(node, index, {
+      skipCodeHighlightSpans: this.cssHighlights
+    })
     if (block.oversized) {
       block.tree = { type: 'root', children: [] }
     }
@@ -147,6 +171,13 @@ export class MarkdownPreviewDocumentEngine {
     this.searchRevision += 1
   }
 
+  hasCodeBlocks(indices: number[]): boolean {
+    return indices.some((index) => {
+      const node = this.tree?.children[index]
+      return node ? hasPreCode(node) : false
+    })
+  }
+
   blocks(indices: number[]): MarkdownPreviewRenderedBlock[] {
     if (
       indices.length > MARKDOWN_PREVIEW_MAX_REQUESTED_BLOCKS ||
@@ -187,7 +218,7 @@ export class MarkdownPreviewDocumentEngine {
       const values = this.searchableText(blockIndex)
       let occurrence = 0
       for (const value of values) {
-        for (const _range of findTextMatchRanges(value, query)) {
+        for (const _range of findTextMatchRanges(value, query, { foldFinalSigma: true })) {
           if (matches.length >= MARKDOWN_PREVIEW_MAX_SEARCH_MATCHES) {
             return { matches, truncated: true }
           }

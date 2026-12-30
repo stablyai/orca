@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react'
-import { AlertCircle, Check } from 'lucide-react'
+import { AlertCircle, Check, InfoIcon } from 'lucide-react'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '@/components/status-bar/composition/status-bar-context-menu-policy'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getWorkspaceCleanupRunCounts,
   getWorkspaceCleanupRunPhase,
   useWorkspaceCleanupRunStore
 } from './workspace-cleanup-run-store'
-import { getWorkspaceCleanupRunFinishedTitle } from './workspace-cleanup-run-view'
+import { getWorkspaceCleanupChipFinishedLabel } from './workspace-cleanup-run-view'
 
 const RING_RADIUS = 4.5
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
@@ -57,7 +57,10 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
   const minimized = useWorkspaceCleanupRunStore((s) => s.minimized)
   const setMinimized = useWorkspaceCleanupRunStore((s) => s.setMinimized)
   const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
-  const dialogOpen = useAppStore((s) => s.activeModal === 'workspace-cleanup')
+  const dialogOpen = useAppStoreKey(
+    'activeModal',
+    (activeModal) => activeModal === 'workspace-cleanup'
+  )
   const [fading, setFading] = useState(false)
 
   // Why: the open dialog already scans every row per update; a hidden chip must not scan them again.
@@ -94,7 +97,8 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
     total: counts.total
   })
   const runningTitle = t('components.workspace.cleanup.runCard.title', 'Deleting workspaces')
-  const finishedTitle = getWorkspaceCleanupRunFinishedTitle(t, counts)
+  const finishedTitle = getWorkspaceCleanupChipFinishedLabel(t, counts)
+  const keptOnly = counts.failed === 0 && counts.deleted === 0 && counts.kept > 0
   const ariaLabel = running
     ? t(
         'components.workspace.cleanup.runCard.restoreAria',
@@ -138,6 +142,8 @@ export function WorkspaceCleanupStatusChip(): React.JSX.Element | null {
                 className="size-3 shrink-0 text-status-warning-text"
                 aria-hidden="true"
               />
+            ) : keptOnly ? (
+              <InfoIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : (
               <Check className="size-3 shrink-0 text-status-success" aria-hidden="true" />
             )}

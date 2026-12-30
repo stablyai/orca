@@ -82,6 +82,7 @@ export function ServerRestartButton({
       type="button"
       variant={armed ? 'default' : 'outline'}
       size="sm"
+      className="h-7"
       disabled={!armed && disabled}
       aria-label={armed ? question : restingName}
       aria-disabled={(armed && confirmBlocked) || undefined}

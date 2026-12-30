@@ -1,14 +1,14 @@
 import os from 'node:os'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../shared/source-control/ai/generation/commit-message-host-key'
+import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
 import type {
   JiraIssueSummaryGenerationRequest,
   JiraIssueSummaryGenerationCancellation,
   JiraIssueSummaryGenerationResult
-} from '../../../shared/jira/jira-issue-summary-generation'
+} from '#shared/jira/jira-issue-summary-generation'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import { getStatus } from '../../jira/client'
 import {
   prepareLocalCommitMessageAgentEnv,
@@ -110,7 +110,7 @@ export async function generateJiraIssueSummaryRequest(
       return { success: false, error: 'Generation canceled.', canceled: true }
     }
     if (!localEnv.ok) {
-      return { success: false, error: localEnv.error }
+      return { success: false, error: localEnv.error, ...textGenerationFailureCodeFields(localEnv) }
     }
     const status = await getStatus()
     if (activeRequest !== request) {

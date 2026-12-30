@@ -170,9 +170,14 @@ export const appendSampleTail = (prev: Buffer, chunk: Buffer): Buffer =>
     ).subarray(-OVERSIZED_SAMPLE_BYTES)
   )
 
-/** Pre-parse gate: skips `JSON.parse` when a buffer has no `array` token (any case) or `\u` escape. */
-export function mayContainArrayType(raw: Buffer): boolean {
-  if (raw.includes('array') || raw.includes('ARRAY') || raw.includes('\\u')) {
+/** Pre-parse gate: skips `JSON.parse` when a buffer has no `array` token (any case), `pattern` key or `\u` escape. */
+export function mayNeedSchemaNormalization(raw: Buffer): boolean {
+  if (
+    raw.includes('array') ||
+    raw.includes('ARRAY') ||
+    raw.includes('pattern') ||
+    raw.includes('\\u')
+  ) {
     return true
   }
   for (let i = 0; i <= raw.length - 5; i += 1) {

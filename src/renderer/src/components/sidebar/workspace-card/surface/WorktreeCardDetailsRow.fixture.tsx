@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeCardProperty } from '#shared/ui-chrome/ui-chrome-types'
 import { FIXTURE_REPO, makeWorktree } from '../../worktree-card-slot-fixture-seeds'
 import WorktreeCard from './WorktreeCard'
 
@@ -57,9 +57,8 @@ function fixture(
             }
           : null,
         worktreeCardProperties: properties,
-        workspacePortScan: {
-          key: 'details-row',
-          result: {
+        workspacePortScansByKey: {
+          [remote ? 'environment:env-win:all' : 'local:all']: {
             platform: 'unknown',
             scannedAt: now,
             ports: [

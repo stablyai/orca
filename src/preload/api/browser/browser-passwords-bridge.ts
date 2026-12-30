@@ -1,10 +1,11 @@
 import { ipcRenderer } from 'electron'
+import { trackClipboardWrite } from '../clipboard-write-revision'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { BrowserPasswordsApi } from './browser-passwords-api'
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: Electron.IpcRendererEvent, payload: T): void => callback(payload)
-  ipcRenderer.on(channel, listener)
-  return () => ipcRenderer.removeListener(channel, listener)
+  return subscribeToIpc(channel, listener)
 }
 
 export const browserPasswordsApi: BrowserPasswordsApi = {
@@ -14,7 +15,8 @@ export const browserPasswordsApi: BrowserPasswordsApi = {
   addEntry: (args) => ipcRenderer.invoke('browserPasswords:addEntry', args),
   updateEntry: (args) => ipcRenderer.invoke('browserPasswords:updateEntry', args),
   deleteAll: (args) => ipcRenderer.invoke('browserPasswords:deleteAll', args),
-  copyPassword: (args) => ipcRenderer.invoke('browserPasswords:copyPassword', args),
+  copyPassword: (args) =>
+    trackClipboardWrite(ipcRenderer.invoke('browserPasswords:copyPassword', args)),
   deleteEntry: (args) => ipcRenderer.invoke('browserPasswords:deleteEntry', args),
   listNever: (args) => ipcRenderer.invoke('browserPasswords:listNever', args),
   removeNever: (args) => ipcRenderer.invoke('browserPasswords:removeNever', args),

@@ -10,9 +10,11 @@ import {
   type WslBridgeDistroRegistry
 } from './wsl-bridge-removal-notice-eligibility'
 
-export const useWslBridgeDistroRegistry = create<{ registry: WslBridgeDistroRegistry }>(() => ({
-  registry: null
-}))
+/** `checked`: a read settled, so a null registry means it couldn't be read, not that it is pending. */
+export const useWslBridgeDistroRegistry = create<{
+  registry: WslBridgeDistroRegistry
+  checked: boolean
+}>(() => ({ registry: null, checked: false }))
 
 let inFlight: Promise<void> | null = null
 /** The latest request; an older, slower read must not overwrite a newer answer. */
@@ -27,6 +29,7 @@ export function refreshWslBridgeDistroRegistry({
 }: { fresh?: boolean } = {}): Promise<void> {
   const read = window.api.wslMove?.distroRegistrations
   if (!read) {
+    useWslBridgeDistroRegistry.setState({ checked: true })
     return Promise.resolve()
   }
   if (inFlight && !fresh) {
@@ -41,10 +44,11 @@ export function refreshWslBridgeDistroRegistry({
       if (request !== latestRequest) {
         return
       }
-      const { registry } = useWslBridgeDistroRegistry.getState()
-      useWslBridgeDistroRegistry.setState({
-        registry: nextWslBridgeDistroRegistry(registry, distros)
-      })
+      const { registry, checked } = useWslBridgeDistroRegistry.getState()
+      const next = nextWslBridgeDistroRegistry(registry, distros)
+      if (next !== registry || !checked) {
+        useWslBridgeDistroRegistry.setState({ registry: next, checked: true })
+      }
     })
     .finally(() => {
       if (inFlight === current) {
@@ -55,18 +59,41 @@ export function refreshWslBridgeDistroRegistry({
   return current
 }
 
-/**
- * Reads while bridge projects exist, and again on every window focus: a distro unregistered or
- * (re)registered outside Orca must update the cards without a restart, card shown or not.
- */
-export function useWslBridgeDistroRegistryRefresh(enabled: boolean): void {
+/** Reads once with bridge projects, then on focus only while a card could show (wslBridgeCardsRereadOnFocus). */
+export function useWslBridgeDistroRegistryRefresh(enabled: boolean, onFocus: boolean): void {
   useEffect(() => {
-    if (!enabled) {
+    if (enabled) {
+      void refreshWslBridgeDistroRegistry()
+    }
+  }, [enabled])
+  useEffect(() => {
+    if (!enabled || !onFocus) {
       return
     }
+    // The registry may have changed while no card could show; at mount this joins the read above.
     void refreshWslBridgeDistroRegistry()
     const onWindowFocus = (): void => void refreshWslBridgeDistroRegistry()
     window.addEventListener('focus', onWindowFocus)
     return () => window.removeEventListener('focus', onWindowFocus)
-  }, [enabled])
+  }, [enabled, onFocus])
+}
+
+let watchers = 0
+const reread = (): void => void refreshWslBridgeDistroRegistry()
+
+/** Reads once and on window focus while any offline mark or strip is on screen, shared by all of them. */
+export function useWslBridgeDistroRegistryWatch(): void {
+  useEffect(() => {
+    watchers += 1
+    if (watchers === 1) {
+      reread()
+      window.addEventListener('focus', reread)
+    }
+    return () => {
+      watchers -= 1
+      if (watchers === 0) {
+        window.removeEventListener('focus', reread)
+      }
+    }
+  }, [])
 }

@@ -1,11 +1,3 @@
-/** Pure guidance shared by desktop/web presentation paths; keep copy out of error constructors consumed by CLI/logs/mobile. */
-
-const TAILSCALE_DOWNLOAD_URL = 'https://tailscale.com/download'
-
-// Only unreachable-runtime errors have a Tailscale remedy; preserve auth/protocol errors.
-const REMOTE_RUNTIME_UNREACHABLE_RE =
-  /could not connect to the remote orca runtime|remote orca runtime closed the connection|timed out (?:waiting for|while connecting to) the remote orca runtime/i
-
 const TAILSCALE_MAGIC_DNS_SUFFIX_RE = /(?:^|\.)ts\.net$/i
 // Require an IPv4 literal so CGNAT-shaped DNS names do not qualify.
 const IPV4_LITERAL_RE =
@@ -53,24 +45,4 @@ export function tailscalePingCommand(host: string): string {
 
 export function isTailscaleEndpoint(endpoint: string | null | undefined): boolean {
   return tailscaleHostOfEndpoint(endpoint) !== null
-}
-
-/** Tailnet endpoints need reachability guidance; saved tokens survive restarts, so re-pair only for new devices. */
-const TAILNET_ENDPOINT_HINT =
-  "The server may be offline on your tailnet, or its Tailscale Funnel reverted to tailnet-only. Confirm it's reachable; re-pair only when adding a new device, since already-paired devices reconnect with their saved token."
-
-const OTHER_NETWORK_HINT = `If the server is on another network, connect both devices to Tailscale and pair using its Tailscale address (100.x or a *.ts.net name). See ${TAILSCALE_DOWNLOAD_URL}.`
-
-export function withRemoteRuntimeTailscaleHint(
-  message: string,
-  endpoint: string | null | undefined
-): string {
-  if (!REMOTE_RUNTIME_UNREACHABLE_RE.test(message)) {
-    return message
-  }
-  // Deduplicate exact hint suffixes; the endpoint itself may contain “tailscale”.
-  if (message.endsWith(TAILNET_ENDPOINT_HINT) || message.endsWith(OTHER_NETWORK_HINT)) {
-    return message
-  }
-  return `${message} ${isTailscaleEndpoint(endpoint) ? TAILNET_ENDPOINT_HINT : OTHER_NETWORK_HINT}`
 }

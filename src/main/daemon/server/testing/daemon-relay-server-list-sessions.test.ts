@@ -48,5 +48,6 @@ describe.skipIf(process.platform === 'win32')('relay-only daemon listSessions', 
     const result = await client.request<ListSessionsResult>('listSessions', undefined)
     expect(result).toMatchObject({ sessions: [], liveRelays: 2, runningRelays: 1 })
     expect(countLiveDaemonSessions(result)).toBe(2)
+    expect(client.getDaemonIdentity()?.providerRelayUnendableCap).toBe(true)
   })
 })

@@ -26,6 +26,8 @@ export type WorkspaceSpaceWorktree = {
   path: string
   branch: string
   isMainWorktree: boolean
+  /** The project is a plain folder, not a git worktree; absent from older hosts. */
+  isFolder?: boolean
   isRemote: boolean
   isSparse: boolean
   canDelete: boolean
@@ -97,3 +99,26 @@ export type WorkspaceSpaceScanProgress = {
   /** Append-only batch; absent for older senders and progress-only updates. */
   completedMeasurements?: WorkspaceSpaceWorktreeMeasurement[]
 }
+
+export type WorkspaceSpaceAnalysisHeader = Omit<WorkspaceSpaceAnalysis, 'repos' | 'worktrees'> & {
+  repoCount: number
+}
+
+export type WorkspaceSpaceAnalysisPage = {
+  analysisId: string
+  header: WorkspaceSpaceAnalysisHeader
+  repos: WorkspaceSpaceRepoSummary[]
+  worktrees: WorkspaceSpaceWorktree[]
+  nextRepoOffset: number
+  nextWorktreeOffset: number
+  done: boolean
+}
+
+export type WorkspaceSpaceAnalysisPageResponse =
+  | { empty: true }
+  | { empty: false; page: WorkspaceSpaceAnalysisPage }
+
+export type WorkspaceSpaceAnalyzeStreamFrame =
+  | { kind: 'progress'; progress: WorkspaceSpaceScanProgress }
+  | { kind: 'result'; result: WorkspaceSpaceAnalyzeResult }
+  | { kind: 'result-ready'; analysisId: string }

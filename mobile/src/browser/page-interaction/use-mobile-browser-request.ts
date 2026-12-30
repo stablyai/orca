@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import {
@@ -36,7 +37,6 @@ export function useMobileBrowserRequest(args: BrowserRequestArgs) {
 
   // Generic reply type preserves reader’s checked value; refused/failed commands stay caller-checked null.
   const sendBrowserRequest = useCallback(
-    // Use named generic function: recorder transpiles with JSX runtime, where generic arrow <Value> parses as element.
     async function sendBrowserCommand<Value>(
       send: BrowserPageCommandSend<Value>,
       opts: { showBusy?: boolean; suppressError?: boolean; timeoutMs?: number } = {}
@@ -54,7 +54,13 @@ export function useMobileBrowserRequest(args: BrowserRequestArgs) {
         setError(null)
         return result
       } catch (err) {
-        const message = browserErrorMessage(err, 'Browser command failed')
+        const message = browserErrorMessage(
+          err,
+          translate(
+            'session.useContentCreateActions.browserCommandFailed',
+            'Browser command failed'
+          )
+        )
         if (!opts.suppressError && shouldSurfaceBrowserError(message)) {
           setError(message)
         }

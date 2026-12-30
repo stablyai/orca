@@ -1,16 +1,18 @@
 import type { ExecutionHostId } from './execution-host'
 import type { GlobalSettings } from '../settings/global-settings-types'
+import type { PredictiveEchoMode } from '../terminal/predictive-echo/contracts'
+import { parsePredictiveEchoMode } from '../terminal/predictive-echo/settings'
 
-/** Limit per-host preferences to host-specific values: client-side display labels and filesystem worktree roots.
- * Remote hosts cannot reuse a local workspaceDir unchanged. */
+/** Per-host preferences this client reads itself: display labels and remote-terminal input prediction.
+ * A setting the host reads for its own work (like workspaceDir) belongs in HostOwnedSettings instead. */
 export type HostSettingOverrides = {
   displayLabel?: string
-  defaultWorktreeLocation?: string
+  terminalRemotePredictiveEcho?: PredictiveEchoMode
 }
 
 // Share host override ?? client default across UI/registry/tests.
 
-export type HostSettingOverrideKey = keyof HostSettingOverrides
+type HostSettingOverrideKey = keyof HostSettingOverrides
 
 type HostSettingsSlice = Pick<GlobalSettings, 'hostSettingOverrides'>
 
@@ -23,29 +25,37 @@ function normalize(value: string | undefined): string | undefined {
 export function getHostSettingOverride(
   settings: HostSettingsSlice | null | undefined,
   hostId: ExecutionHostId,
-  key: HostSettingOverrideKey
-): string | undefined {
-  return normalize(settings?.hostSettingOverrides?.[hostId]?.[key])
-}
-
-/** `host override ?? client default`. Unknown hosts and cleared overrides fall back. */
-export function getEffectiveHostSetting(
+  key: 'terminalRemotePredictiveEcho'
+): PredictiveEchoMode | undefined
+export function getHostSettingOverride(
   settings: HostSettingsSlice | null | undefined,
   hostId: ExecutionHostId,
-  key: HostSettingOverrideKey,
-  clientDefault: string
-): string {
-  return getHostSettingOverride(settings, hostId, key) ?? clientDefault
+  key: 'displayLabel'
+): string | undefined
+export function getHostSettingOverride(
+  settings: HostSettingsSlice | null | undefined,
+  hostId: ExecutionHostId,
+  key: HostSettingOverrideKey
+): string | undefined {
+  const entry = settings?.hostSettingOverrides?.[hostId]
+  if (!entry) {
+    return undefined
+  }
+  if (key === 'terminalRemotePredictiveEcho') {
+    return parsePredictiveEchoMode(entry.terminalRemotePredictiveEcho)
+  }
+  return normalize(entry[key])
 }
 
 /** Return the updated override map; empty/whitespace clears instead of persisting blanks. */
-export function setHostSettingOverride(
+export function setHostSettingOverride<K extends HostSettingOverrideKey>(
   settings: HostSettingsSlice | null | undefined,
   hostId: ExecutionHostId,
-  key: HostSettingOverrideKey,
-  value: string
+  key: K,
+  value: NonNullable<HostSettingOverrides[K]> | ''
 ): Partial<Record<ExecutionHostId, HostSettingOverrides>> {
-  const normalized = normalize(value)
+  const normalized =
+    key === 'terminalRemotePredictiveEcho' ? parsePredictiveEchoMode(value) : normalize(value)
   if (normalized === undefined) {
     return clearHostSettingOverride(settings, hostId, key)
   }

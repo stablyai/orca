@@ -6,7 +6,7 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceInstanceId } from '../../../ipc/worktrees/folder-workspace-model'
+import { getFolderWorkspaceInstanceId } from '../../../workspaces/catalog/folder-workspace-model'
 import { migrateWorktreeIdentity } from '../../tracking-repos/worktree-identity-migration'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -81,6 +81,6 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
   state.worktreeMeta = worktreeMeta
   state.worktreeLineageById ??= {}
   state.workspaceLineageByChildKey ??= {}
-  migrateWorktreeIdentity(state, oldKey, worktreeId)
+  migrateWorktreeIdentity(state, oldKey, worktreeId, false, getRepoExecutionHostId(anchorRepo))
   return worktreeId
 }

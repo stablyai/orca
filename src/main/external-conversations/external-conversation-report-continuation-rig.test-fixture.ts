@@ -1,13 +1,13 @@
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -17,6 +17,7 @@ import { conversationReplyFill } from './external-conversation-reply-fill'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import {
   assistantMessageItem,
   openReportContinuationStore,
@@ -149,19 +150,20 @@ export function createReportContinuationRig() {
       recovery.turnEnded(turn.sessionId)
       return filledTurn
     }
-    seam = new ExternalConversationSeam({
-      store: backing.store,
-      receipts: new DeliveryReceipts(() => backing.orchDb),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: (key) => (key === PANE_KEY ? currentRow : null),
-      onAgentPaneChange: (listener) => {
-        paneListeners.add(listener)
-        return () => paneListeners.delete(listener)
-      },
-      replyFill: () => liveFill,
-      actsForOf: () => 'owner',
-      promptsAudience: () => true
-    })
+    seam = new ExternalConversationSeam(
+      quietSeamDeps({
+        store: backing.store,
+        receipts: new DeliveryReceipts(() => backing.orchDb),
+        readHookRow: (key) => (key === PANE_KEY ? currentRow : null),
+        onAgentPaneChange: (listener) => {
+          paneListeners.add(listener)
+          return () => paneListeners.delete(listener)
+        },
+        replyFill: () => liveFill,
+        actsForOf: () => 'owner',
+        promptsAudience: () => true
+      })
+    )
     release = seam.watch(host, (event) => {
       if (event.kind !== 'snapshot') {
         events.push(event)
@@ -286,6 +288,8 @@ export function createReportContinuationRig() {
     journalDb: backing.journalDb,
     admitMessage,
     buildRealWorkerDoneBody: backing.buildRealWorkerDoneBody,
+    seam: () => seam,
+    chatHost: host.chat,
     startTurn,
     endTurn,
     simulateRestartAfterCut,

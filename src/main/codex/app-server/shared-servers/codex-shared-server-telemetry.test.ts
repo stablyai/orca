@@ -1,28 +1,57 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearHostQuitPending } from '../../../host/host-shutdown-state'
+import { Store } from '../../../persistence/loading-store/store'
+import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
+import { registerCodexServerTelemetry } from '../../../startup/main-process-observers'
+import { initTelemetry, setOptIn, shutdownTelemetry } from '../../../telemetry/client'
 import {
-  codexServerLaunchedSchema,
-  codexSharedServerProblemSchema
-} from '../../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
-import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { codexConnectionOpener } from '../../structured/acquisition/codex-structured-connection-opener'
-import {
+  reportCodexServerLaunch,
   setCodexServerLaunchTelemetry,
-  setCodexSharedServerProblemTelemetry,
-  type CodexSharedServerProblemReason
+  setCodexServerStartedTelemetry,
+  setCodexSharedServerProblemTelemetry
 } from '../codex-server-launch-telemetry'
-import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
-import { CodexSharedServerPool } from './codex-shared-server-pool'
-import {
-  chat,
-  fakeCodex,
-  launch,
-  startThread,
-  withKnownVersion
-} from './codex-shared-server-pool-fixture'
+import { chat, fakeCodex, launch } from './codex-shared-server-pool-fixture'
 
-afterEach(() => {
+type CapturedTelemetry = { event: string; properties: Record<string, unknown> }
+const { capturedTelemetry } = vi.hoisted(() => {
+  Object.assign(globalThis, {
+    ORCA_BUILD_IDENTITY: 'stable',
+    ORCA_POSTHOG_WRITE_KEY: 'phc_test_key'
+  })
+  const list: CapturedTelemetry[] = []
+  return { capturedTelemetry: list }
+})
+
+vi.mock('posthog-node', () => ({
+  PostHog: class {
+    optedOut = false
+    capture(msg: CapturedTelemetry) {
+      capturedTelemetry.push(msg)
+    }
+    optIn = () => {
+      this.optedOut = false
+      return Promise.resolve()
+    }
+    optOut = () => {
+      this.optedOut = true
+      return Promise.resolve()
+    }
+    on = () => () => {}
+    flush = () => Promise.resolve()
+    shutdown = () => Promise.resolve()
+  }
+}))
+
+afterEach(async () => {
+  await shutdownTelemetry()
+  capturedTelemetry.length = 0
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
   vi.useRealTimers()
+  clearHostQuitPending()
+  installProviderRelayRoute(null)
   setCodexServerLaunchTelemetry(undefined)
+  setCodexServerStartedTelemetry(undefined)
   setCodexSharedServerProblemTelemetry(undefined)
 })
 
@@ -43,148 +72,131 @@ describe('shared Codex server isolation and telemetry', () => {
     expect(servers).toHaveLength(2)
   })
 
-  it('reports shared server problems without reporting planned stops or cancelled opens', async () => {
-    const problems: CodexSharedServerProblemReason[] = []
-    setCodexSharedServerProblemTelemetry((reason) => problems.push(reason))
-
-    // 1. Unexpected crash reports crashed; planned idle stop and pre-initialize exit do not.
-    const { servers, pool } = fakeCodex()
-    const conn = await pool.open(launch(), chat().handlers, { sessionId: 'c1', skillRoots: [] })
-    servers[0]!.crash()
-    expect(problems).toEqual(['crashed'])
-    expect(conn.closed).toBe(true)
-
-    const earlyExitPool = withKnownVersion(
-      new CodexSharedServerPool(
-        async (_l, h) => {
-          h?.onExit?.(new Error('ENOENT'), { expected: false })
-          throw new Error('ENOENT')
-        },
-        undefined,
-        () => undefined
-      )
-    )
-    await expect(
-      earlyExitPool.open(launch(), chat().handlers, { sessionId: 'c1b', skillRoots: [] })
-    ).rejects.toThrow('ENOENT')
-    expect(problems).toEqual(['crashed'])
-
-    vi.useFakeTimers()
-    const planned = fakeCodex()
-    const connPlanned = await planned.pool.open(launch(), chat().handlers, {
-      sessionId: 'c1c',
-      skillRoots: []
-    })
-    await connPlanned.close()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(problems).toEqual(['crashed'])
-
-    // 2. Hang watch retirement reports hang_retired, not crashed.
-    const hung = fakeCodex()
-    const connHung = await hung.pool.open(launch(), chat().handlers, {
-      sessionId: 'c2',
-      skillRoots: []
-    })
-    const threadHung = await startThread(connHung)
-    void connHung.request('turn/start', { threadId: threadHung, timesOut: true }).catch(() => {})
-    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
-    expect(problems).toEqual(['crashed', 'hang_retired'])
-
-    // 3. Unproven stop reports stop_unproven.
-    const base = fakeCodex()
-    const unprovenPool = withKnownVersion(
-      new CodexSharedServerPool(
-        async (l, h) => {
-          const inner = await base.connect(l, h)
-          return { ...inner, close: async () => false }
-        },
-        undefined,
-        () => undefined
-      )
-    )
-    const connUnproven = await unprovenPool.open(launch(), chat().handlers, {
-      sessionId: 'c3',
-      skillRoots: []
-    })
-    await connUnproven.close()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(problems).toEqual(['crashed', 'hang_retired', 'stop_unproven'])
-    vi.useRealTimers()
-
-    // 4. Opener reports join_failed and system_home_refused, and skips cancelled opens.
-    const failOpen = codexConnectionOpener(
-      { sharedServers: () => true },
-      'c4',
-      {},
-      {},
-      'linux',
-      () => ({ open: () => Promise.reject(new Error('boom')) })
-    )
-    await expect(failOpen(launch(), chat().handlers)).rejects.toThrow('boom')
-
-    const refusedOpen = codexConnectionOpener(
-      { sharedServers: () => true },
-      'c5',
-      {},
-      {},
-      'linux',
-      () => ({
-        open: () =>
-          Promise.reject(
-            new AgentSessionPreSpawnError(new Error('missing'), {
-              reason: 'codexSystemHomeMissing'
-            })
-          )
+  it('still reports an unexpected stop when the matching server start is sampled out', async () => {
+    for (const envVar of [
+      'DO_NOT_TRACK',
+      'ORCA_TELEMETRY_DISABLED',
+      'CI',
+      'GITHUB_ACTIONS',
+      'GITLAB_CI',
+      'CIRCLECI',
+      'TRAVIS',
+      'BUILDKITE',
+      'JENKINS_URL',
+      'TEAMCITY_VERSION'
+    ]) {
+      vi.stubEnv(envVar, '')
+    }
+    const store = new Store({
+      serializedState: JSON.stringify({
+        settings: {
+          telemetry: {
+            installId: '11111111-1111-4111-8111-111111111111',
+            optedIn: true,
+            existedBeforeTelemetryRelease: false,
+            sharingWasOff: false
+          }
+        }
       })
-    )
-    await expect(refusedOpen(launch(), chat().handlers)).rejects.toThrow('missing')
+    })
+    let startClient: (() => void) | undefined
+    initTelemetry(store, (fn) => {
+      startClient = fn
+      return () => {}
+    })
+    startClient?.()
+    registerCodexServerTelemetry()
 
-    const cancelledOpen = codexConnectionOpener(
-      { sharedServers: () => true },
-      'c6',
-      {},
-      { attempt: { cancelled: true } },
-      'linux',
-      () => ({ open: () => Promise.reject(new Error('cancelled')) })
-    )
-    await expect(cancelledOpen(launch(), chat().handlers)).rejects.toThrow('cancelled')
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const { servers, pool } = fakeCodex()
+    await pool.open(launch('/home/sampled-out/.codex'), chat().handlers, {
+      sessionId: 'sampled-out',
+      skillRoots: []
+    })
+    servers[0]!.crash()
 
-    expect(problems).toEqual([
-      'crashed',
-      'hang_retired',
-      'stop_unproven',
-      'join_failed',
-      'system_home_refused'
-    ])
+    await vi.waitFor(() =>
+      expect(
+        capturedTelemetry.filter((entry) => entry.event === 'codex_shared_server_problem')
+      ).toHaveLength(1)
+    )
+    expect(
+      capturedTelemetry.filter((entry) => entry.event === 'codex_server_started')
+    ).toHaveLength(0)
+    expect(
+      capturedTelemetry.find((entry) => entry.event === 'codex_shared_server_problem')?.properties
+    ).toMatchObject({ reason: 'crashed', stage: 'running', mode: 'shared' })
+
+    random.mockReturnValue(0.005)
+    await pool.open(launch('/home/sampled-in/.codex'), chat().handlers, {
+      sessionId: 'sampled-in',
+      skillRoots: []
+    })
+    expect(
+      capturedTelemetry.filter((entry) => entry.event === 'codex_server_started')
+    ).toHaveLength(1)
+    expect(
+      capturedTelemetry.find((entry) => entry.event === 'codex_server_started')?.properties
+    ).toMatchObject({ mode: 'shared', relayed: false, sample_rate: 0.01 })
   })
 
-  it('validates strict enum-only payloads for launch and problem schemas', () => {
-    for (const reason of [
-      'join_failed',
-      'crashed',
-      'hang_retired',
-      'stop_unproven',
-      'system_home_refused'
-    ] as const) {
-      expect(codexSharedServerProblemSchema.safeParse({ reason }).success).toBe(true)
+  it('notes a sampled-out Codex server launch once recording is enabled instead of retrying', async () => {
+    for (const envVar of [
+      'DO_NOT_TRACK',
+      'ORCA_TELEMETRY_DISABLED',
+      'CI',
+      'GITHUB_ACTIONS',
+      'GITLAB_CI',
+      'CIRCLECI',
+      'TRAVIS',
+      'BUILDKITE',
+      'JENKINS_URL',
+      'TEAMCITY_VERSION'
+    ]) {
+      vi.stubEnv(envVar, '')
     }
+    const store = new Store({
+      serializedState: JSON.stringify({
+        settings: {
+          telemetry: {
+            installId: '11111111-1111-4111-8111-111111111111',
+            optedIn: false,
+            existedBeforeTelemetryRelease: false,
+            sharingWasOff: true
+          }
+        }
+      })
+    })
+    let startClient: (() => void) | undefined
+    initTelemetry(store, (fn) => {
+      startClient = fn
+      return () => {}
+    })
+    startClient?.()
+    registerCodexServerTelemetry()
+
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.05)
+    reportCodexServerLaunch('fallback', 'uncontained')
     expect(
-      codexSharedServerProblemSchema.safeParse({ reason: 'join_failed', path: '/tmp' }).success
-    ).toBe(false)
-    for (const reason of [
-      'custom_command',
-      'windows',
-      'tool_front',
-      'app_bound',
-      'own_run_kept',
-      'uncontained'
-    ] as const) {
-      expect(codexServerLaunchedSchema.safeParse({ mode: 'fallback', reason }).success).toBe(true)
-    }
-    expect(codexServerLaunchedSchema.safeParse({ mode: 'shared' }).success).toBe(true)
+      capturedTelemetry.filter((entry) => entry.event === 'codex_server_launched')
+    ).toHaveLength(0)
+
+    await setOptIn('settings', true)
+    random.mockReturnValue(0.5)
+    reportCodexServerLaunch('shared')
+    random.mockReturnValue(0.05)
+    reportCodexServerLaunch('shared')
     expect(
-      codexServerLaunchedSchema.safeParse({ mode: 'fallback', reason: 'windows', key: 'secret' })
-        .success
-    ).toBe(false)
+      capturedTelemetry.filter((entry) => entry.event === 'codex_server_launched')
+    ).toHaveLength(0)
+
+    reportCodexServerLaunch('fallback', 'uncontained')
+    const launched = capturedTelemetry.filter((entry) => entry.event === 'codex_server_launched')
+    expect(launched).toHaveLength(1)
+    expect(launched[0]?.properties).toMatchObject({
+      mode: 'fallback',
+      reason: 'uncontained',
+      sample_rate: 0.1
+    })
   })
 })

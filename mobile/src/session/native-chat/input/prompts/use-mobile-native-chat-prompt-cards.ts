@@ -3,6 +3,7 @@ import { retireMobileNativeChatAskFiles } from './use-mobile-native-chat-ask-att
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import { mobileChatQuestionKey } from './mobile-native-chat-question'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
+import { approvalHoldsComposer } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
 import type { useMobileStructuredAgentSession } from '../../agent-session/use-mobile-structured-agent-session'
 import { useNativeChatAcceptedAction } from './use-native-chat-action-outcomes'
 import { useMobileNativeChatPromptPresentation } from './use-mobile-native-chat-prompt-presentation'
@@ -105,7 +106,7 @@ export function useMobileNativeChatPromptCards({
       ? shownKey === null
         ? undefined
         : () => setCollapsedKey(shownKey)
-      : presentation.permission?.startupDialog
+      : presentation.permission && approvalHoldsComposer(presentation.permission)
         ? undefined
         : presentation.collapsePrompt,
     nativeChatCollapsedPrompt: structured ? collapsedQuestion : presentation.collapsed

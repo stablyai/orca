@@ -1,3 +1,4 @@
+import { getPtyCellSize } from '../../pty/resize-native-pty'
 import type * as pty from 'node-pty'
 import type { RustPtySubprocessMeta } from '../sessions/session-subprocess-handle'
 
@@ -46,6 +47,7 @@ export function extractRustPtySubprocessMeta(args: {
     ...(args.env.PATH ? { shellPathEnv: args.env.PATH } : {}),
     reportsChildExitStatus: args.reportsChildExitStatus,
     startupCommandDeliveredInShellArgs: args.startupCommandDeliveredInShellArgs,
+    getCellSize: () => getPtyCellSize(proc),
     getUtf8Carry: () => proc.getUtf8Carry(),
     getForegroundProcessGroup: () => proc.getForegroundProcessGroup(),
     detachLocally: () => proc.detachLocally()

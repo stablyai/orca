@@ -11,6 +11,10 @@ export const AntigravityAccountTargetParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const AntigravityAccountListParams = lazyZodSchema(() =>
+  AntigravityAccountTargetParams.extend({ usageMenu: z.literal(true).optional() })
+)
+
 export const AntigravityAccountMutationParams = lazyZodSchema(() =>
   z
     .object({
@@ -64,7 +68,8 @@ export const AntigravityUnheldTerminalsParams = lazyZodSchema(() =>
 
 export const AntigravityChatSignInStartParams = lazyZodSchema(() =>
   z.strictObject({
-    intent: z.enum(['signIn', 'changeAccount']).optional()
+    intent: z.enum(['signIn', 'changeAccount']).optional(),
+    signInAgain: z.literal(true).optional()
   })
 )
 
@@ -109,8 +114,6 @@ export type AntigravityChatAuthDetection = {
   adc: { available: boolean; project: string | null }
   /** Whether agy's own config or environment routes through a gateway or custom provider. Absent from older hosts. */
   gateway?: { available: boolean }
-  /** Antigravity chats with a running child, which switching methods restarts. */
-  liveChats: number
   /** The version of the host's agy that last passed Orca's check, else null. Absent from older hosts. */
   agyVersion?: string | null
   /** New chats here run on agy, which is definitely not signed in. Absent from older hosts. */

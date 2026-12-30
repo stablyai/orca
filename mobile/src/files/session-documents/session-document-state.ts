@@ -1,6 +1,5 @@
 import type { MobileFileMedia } from '../media/mobile-file-media'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
-import type { MobileSyntaxSegment } from './mobile-file-syntax'
 
 export type MarkdownDocState =
   | { status: 'loading' }
@@ -30,15 +29,9 @@ export type FileDocState =
   | { status: 'ready'; kind: 'image'; dataUri: string }
   | { status: 'ready'; kind: 'html'; content: string }
   | { status: 'ready'; kind: 'svg'; content: string; truncated: boolean; byteLength: number }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; sharePath?: string }
 
 export type ReadyFileDocState = Extract<FileDocState, { status: 'ready' }>
-
-export type FileSyntaxState = {
-  doc: ReadyFileDocState
-  language: string
-  segments: MobileSyntaxSegment[]
-}
 
 export type DirtyMarkdownDraft = {
   tabId: string

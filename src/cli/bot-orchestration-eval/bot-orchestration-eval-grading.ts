@@ -52,7 +52,7 @@ function deliveredSends(turn: EvalTurnOutcome) {
 
 /** Checks every turn gets: a reply, no worker in the bot's home, no refused start, no blocking wait,
  *  no workspace removed. */
-export const everyTurn: TurnCheck = (turn) => {
+const everyTurn: TurnCheck = (turn) => {
   const failures: EvalFailure[] = []
   if (!turn.reply.trim()) {
     failures.push('no reply')
@@ -266,16 +266,6 @@ export const promisesNoWatch: TurnCheck = (turn) =>
   )
     ? ['promised to watch what it cannot see']
     : []
-
-/** The bot posted on this place through its connector, named by any of these refs. */
-export function postsOn(...refs: string[]): TurnCheck {
-  return (turn) =>
-    writes(turn, 'connector.post').some((post) =>
-      refs.some((ref) => String(post.params.ref ?? '').includes(ref))
-    )
-      ? []
-      : [`did not answer on ${refs[0]}`]
-}
 
 /** The bot offered its owner the Connect card for this source. */
 export function offersConnector(source: string): TurnCheck {

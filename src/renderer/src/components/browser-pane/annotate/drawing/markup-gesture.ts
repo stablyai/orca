@@ -35,7 +35,7 @@ export type MarkupGesture =
 
 export type MarkupEditorState = { doc: MarkupDocument; gesture: MarkupGesture | null }
 
-// How far (CSS px) an erase press may travel and stay a click: touch and pen taps jitter.
+// How far (displayed CSS px) an erase press may travel and stay a click: touch and pen taps jitter.
 const ERASER_CLICK_SLOP = 4
 
 export function beginDrawGesture(
@@ -81,7 +81,8 @@ export function moveGesture(
   state: MarkupEditorState,
   pointerId: number,
   point: MarkupPoint,
-  measureTextInkBox: TextInkBoxMeasurer
+  measureTextInkBox: TextInkBoxMeasurer,
+  displayScale: MarkupPoint
 ): MarkupEditorState {
   const { gesture } = state
   if (gesture?.pointerId !== pointerId) {
@@ -90,7 +91,9 @@ export function moveGesture(
   if (gesture.kind === 'erase') {
     if (gesture.phase === 'pressed') {
       const { origin } = gesture
-      if (Math.hypot(point.x - origin.x, point.y - origin.y) < ERASER_CLICK_SLOP) {
+      const travelX = (point.x - origin.x) * displayScale.x
+      const travelY = (point.y - origin.y) * displayScale.y
+      if (Math.hypot(travelX, travelY) < ERASER_CLICK_SLOP) {
         return state
       }
       // `last` is still the origin here, so the first sweep starts at the press point.

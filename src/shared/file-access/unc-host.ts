@@ -123,5 +123,6 @@ export function isSameUncHost(
   if (!left || !right) {
     return false
   }
-  return normalizeUncHostKey(left) === normalizeUncHostKey(right)
+  const leftKey = normalizeUncHostKey(left)
+  return leftKey !== '' && leftKey === normalizeUncHostKey(right)
 }

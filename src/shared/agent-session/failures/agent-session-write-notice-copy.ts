@@ -2,6 +2,7 @@
 
 import type { AgentSessionFailureFact } from './agent-session-failure'
 import {
+  AGENT_SESSION_FAILURE_COPY,
   AGENT_STARTING,
   AGENT_STILL_WORKING,
   BACKGROUND_TASKS_RUNNING,
@@ -43,7 +44,7 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   historyUnusable: 'Unable to load this chat.',
   historyUnavailable: "Orca couldn't open this chat's history right now.",
   diskFull: 'The disk on the computer running this chat is full.',
-  freeDiskSpace: 'Free up space on that disk, then try again.',
+  freeDiskSpace: AGENT_SESSION_FAILURE_COPY.freeDiskSpace,
   savedInOtherFolder: 'This conversation was saved in another folder.',
   savedByNewerOrca: 'Chats were saved by a newer Orca.',
   updateOrcaToKeepUsing: 'Update Orca to keep using them.',
@@ -71,6 +72,8 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   answerFirst: 'Answer the question or approval first.',
   backgroundTasksRunning: BACKGROUND_TASKS_RUNNING,
   waitForBackgroundTasks: WAIT_FOR_BACKGROUND_TASKS,
+  workerTaskOpen: 'This chat still has an open worker task.',
+  waitForWorkerTask: 'Try again after that task ends.',
   messagesUnsettled: "A message you sent earlier isn't confirmed yet.",
   settleEarlierMessage: 'Wait for your earlier message to go through, or retry it.',
   agentStillWorking: AGENT_STILL_WORKING,

@@ -114,10 +114,10 @@ export class AcpSharedServerRetirementGuard {
   }
 
   /** Upgrades matching guard-retired servers that still have live siblings to draining and wakes waiters. */
-  drainMatching(predicate: (spec: AcpSharedServerSpec) => boolean): void {
-    for (const server of Array.from(this.retired)) {
+  drainMatching(predicate: (spec: AcpSharedServerSpec) => boolean, authRetired = false): void {
+    for (const server of [...this.retired, ...this.draining]) {
       if (predicate(server.spec) && !server.closed && server.hasActiveLeases) {
-        server.drain(true)
+        server.drain(true, authRetired)
       }
     }
     this.wakeMatching(predicate)

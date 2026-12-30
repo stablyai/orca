@@ -9,7 +9,7 @@ export const PairedServerAskListParams = lazyZodSchema(() => z.object({ botId: I
 export const PairedServerAskDecideParams = lazyZodSchema(() =>
   z.object({
     messageId: ID,
-    // An older phone's once/always allow the server, and its deny is Not now.
+    // allow/always turns the switch on; once/not_now/deny answer this held ask only.
     decision: z.enum(['allow', 'not_now', 'once', 'always', 'deny'])
   })
 )

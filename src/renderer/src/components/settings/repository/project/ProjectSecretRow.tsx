@@ -24,6 +24,7 @@ type ProjectSecretRowProps = {
   isYamlDeclared: boolean
   isRemoteHost: boolean
   activeHostLabel: string
+  hostUnsupported?: boolean
   connectors?: ProjectSecretConnectorsConfig
   onEdit: () => void
   onClearValue: () => void
@@ -38,6 +39,7 @@ export function ProjectSecretRow({
   isYamlDeclared,
   isRemoteHost,
   activeHostLabel,
+  hostUnsupported = false,
   connectors,
   onEdit,
   onClearValue,
@@ -157,7 +159,13 @@ export function ProjectSecretRow({
               ) : null}
             </span>
           ) : null}
-          <Button type="button" size="xs" variant={summary ? 'ghost' : 'outline'} onClick={onEdit}>
+          <Button
+            type="button"
+            size="xs"
+            variant={summary ? 'ghost' : 'outline'}
+            disabled={hostUnsupported}
+            onClick={onEdit}
+          >
             {summary
               ? t('settings.project.env.edit', 'Edit')
               : t('settings.project.secrets.setValue', 'Set value')}

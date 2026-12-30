@@ -1,3 +1,4 @@
+import { LAUNCH_PICTURE_TARGETS_KEY } from '../bridge/app-page/launch-picture-targets-key'
 /**
  * Which of the app's stored keys the page may read and write, and how much of each.
  *
@@ -14,7 +15,6 @@
  * Every key here was read off a page route's own closure rather than taken from a list: a key a
  * screen reads and this file does not name is a preference that silently falls back to its default
  * inside the page and keeps working outside it, which is the failure the grant exists to end
- * (rulings-ota-c7.md ruling 7).
  */
 const CLOSED_BOT_GROUP_THREADS_PREFIX = 'orca:closedBotGroupThreads:'
 
@@ -25,6 +25,8 @@ export const TERMINAL_SHORTCUT_STORAGE_KEYS = [
 
 export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   ...TERMINAL_SHORTCUT_STORAGE_KEYS,
+  'orca:defaultSessionView',
+  'orca:newAgentSurface',
   'orca:terminalTextScale',
   'orca:terminalFontStyle',
   'orca:terminalAutocompleteEnabled',
@@ -33,8 +35,16 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'orca:usagePercentageDisplay',
+  'orca:fileExplorerCompactFolders',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
-  'orca:terminal-input-history'
+  'orca:terminal-input-history',
+  /** Predictive local echo mode and style, so an open terminal follows Settings. */
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
+  'orca:browserViewModes',
+  /** Groups left on Everywhere from other pages, so an open page adds to the current list. */
+  'orca:botGroupItemsEverywhere'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -60,11 +70,58 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
   'orca:usagePercentageDisplay',
+  'orca:fileExplorerCompactFolders',
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'orca:terminal-input-history',
   /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
-  'orca:terminal-direction-pad'
+  'orca:terminal-direction-pad',
+  /** Predictive local echo mode and predicted text style. */
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
+  'orca:browserViewModes',
+  /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
+  'orca:nativeChat:recentMentions',
+  /** Task sources turned off in the Tasks filter. */
+  'orca:hiddenTaskSources',
+  /** Bot groups whose Items list was left on Everywhere. */
+  'orca:botGroupItemsEverywhere'
 ] as const
+
+/** What the app's own pages (Home) keep. Only a page opened on an app route is sent or may write these. */
+const APP_PAGE_STORAGE_KEYS = [
+  LAUNCH_PICTURE_TARGETS_KEY,
+  'orca:homeTabOrder:v1',
+  'orca:homeBotPins:v1',
+  'orca:feedPreviewLayout:v1',
+  'orca:homeTabHost:usage',
+  'orca:homeTabHost:automations',
+  'orca:homeWorkspaceView',
+  'orca:agentListView',
+  'orca:activityItemClears:v1',
+  'orca.bots.chatFolds',
+  ...TERMINAL_SETTINGS_STORAGE_KEYS
+] as const
+
+const APP_PAGE_PATHNAMES: ReadonlySet<string> = new Set([
+  '/',
+  '/settings',
+  '/appearance-settings',
+  '/browser-settings',
+  '/native-chat-settings',
+  '/terminal-settings',
+  '/host-settings',
+  '/terminal-font-settings',
+  '/terminal-keys',
+  '/notifications',
+  '/voice-settings',
+  '/about'
+])
+
+/** The app screens a page draws; they name no computer. */
+export function isAppPagePathname(pathname: string): boolean {
+  return APP_PAGE_PATHNAMES.has(pathname)
+}
 
 /**
  * Keys added after pages stopped sharing one allowlist with every host. An older page's `init`
@@ -77,8 +134,15 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChatText',
   'orca:newAgentSurface',
   'orca:usagePercentageDisplay',
+  'orca:fileExplorerCompactFolders',
   'orca:terminal-input-history',
   'orca:terminal-direction-pad',
+  'orca:terminalPredictiveEchoMode',
+  'orca:terminalPredictiveEchoStyle',
+  'orca:browserViewModes',
+  'orca:nativeChat:recentMentions',
+  'orca:hiddenTaskSources',
+  'orca:botGroupItemsEverywhere',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
@@ -124,6 +188,7 @@ export function isPageStorageKey(key: string): boolean {
   }
   return (
     PAGE_STORAGE_EXACT_KEYS.some((allowed) => allowed === key) ||
+    APP_PAGE_STORAGE_KEYS.some((allowed) => allowed === key) ||
     PAGE_STORAGE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix) && key.length > prefix.length)
   )
 }
@@ -179,16 +244,16 @@ export function closedBotGroupThreadsStorageKey(hostId: string, groupId: string)
 // Host-area pages may access any workspace or group here; encoded host ids contain no colon, preventing cross-host prefix matches.
 export function isHostWorkspaceStorageKey(key: string, hostId: string): boolean {
   const scope = `${encodeURIComponent(hostId)}:`
-  return (
-    isPageStorageKey(key) &&
-    HOST_SCOPED_KEY_PREFIXES.some(
-      (prefix) => key.startsWith(prefix + scope) && key.length > prefix.length + scope.length
-    )
+  return HOST_SCOPED_KEY_PREFIXES.some(
+    (prefix) => key.startsWith(prefix + scope) && key.length > prefix.length + scope.length
   )
 }
 
 // Filter generated keys through the page’s schema bounds: an overlong workspace id must not reject the whole init frame.
 export function pageStorageKeysForRoute(hostId: string, routePathname: string): string[] {
+  if (isAppPagePathname(routePathname)) {
+    return [...APP_PAGE_STORAGE_KEYS]
+  }
   const workspace = pageRouteWorkspace(routePathname)
   const group = pageRouteScope(routePathname, 'group')
   const scoped = [
@@ -218,7 +283,7 @@ export function isPageStorageKeyForRoute(
   )
 }
 
-// Refuse writes to oversized values omitted from init, including from old pages that ignore storageOversize; otherwise default data could overwrite the native journal (ruling 33.6).
+// Refuse writes to oversized values omitted from init, including from old pages that ignore storageOversize; otherwise default data could overwrite the native journal.
 export function pageMayWriteStorageKey(
   key: string,
   hostId: string,

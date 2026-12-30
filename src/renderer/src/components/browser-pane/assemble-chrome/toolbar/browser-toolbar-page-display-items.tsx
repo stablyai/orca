@@ -1,4 +1,4 @@
-import { Minus, Plus, RotateCcw, SunMoon, ZoomIn } from 'lucide-react'
+import { Check, Minus, MoveHorizontal, Plus, RotateCcw, SunMoon, ZoomIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenuItem,
@@ -15,12 +15,12 @@ import {
   browserPageZoomLevelToPercent,
   nextBrowserPageZoomLevel,
   type BrowserPageZoomDirection
-} from '../../../../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/browser/site-settings/browser-page-zoom'
 import {
   isBrowserSiteColorScheme,
   type BrowserPageSiteDisplay,
   type BrowserSiteColorScheme
-} from '../../../../../../shared/browser/site-settings/browser-site-display'
+} from '#shared/browser/site-settings/browser-site-display'
 
 const ZOOM_KEY_DIRECTIONS: Record<string, BrowserPageZoomDirection> = {
   '-': 'out',
@@ -100,6 +100,31 @@ export function BrowserToolbarZoomRow({
           <RotateCcw />
         </Button>
       </span>
+    </DropdownMenuItem>
+  )
+}
+
+export function BrowserToolbarFitWidthItem({
+  display,
+  onSetFitWidth
+}: {
+  display: BrowserPageSiteDisplay | null
+  onSetFitWidth: (fitWidth: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const checked = display?.fitWidth === true
+  return (
+    <DropdownMenuItem
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      disabled={!display?.site}
+      onSelect={() => onSetFitWidth(!checked)}
+    >
+      <MoveHorizontal className="size-3.5" />
+      <span className="min-w-0 flex-1 truncate">
+        {t('auto.components.browser.pane.BrowserToolbarMenu.fitWidth', 'Fit to Width')}
+      </span>
+      {checked ? <Check className="size-3.5 text-muted-foreground" aria-hidden /> : null}
     </DropdownMenuItem>
   )
 }

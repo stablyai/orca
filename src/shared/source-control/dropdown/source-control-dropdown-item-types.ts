@@ -17,6 +17,8 @@ export type DropdownActionInputs = SourceControlPrimaryActionDecisionInputs & {
   // The paused rebase's stop has been read and Git can continue it.
   rebaseContinueReady?: boolean
   primaryActionKind?: SourceControlPrimaryActionKind
+  // The primary Push face is Force Push, so its menu row is the one to hide.
+  primaryRequiresForceWithLease?: boolean
 }
 
 export type DropdownActionKind =
@@ -51,6 +53,8 @@ export type DropdownItem = {
   variant?: 'default' | 'destructive'
 }
 
-export type DropdownSeparator = { kind: 'separator'; id: string }
+export type DropdownStatus = Pick<DropdownItem, 'status' | 'statusTone' | 'idle'>
+
+type DropdownSeparator = { kind: 'separator'; id: string }
 
 export type DropdownEntry = DropdownItem | DropdownSeparator

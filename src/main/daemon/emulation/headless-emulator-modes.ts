@@ -2,6 +2,22 @@ import type { Terminal } from '@xterm/headless'
 import { readTerminalMouseEncoding } from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import type { TerminalModes } from '../protocol/terminal-modes'
 
+// Empty-string barriers are lost by xterm 6.1 writeSync's truthiness loop (#6201); use a truthy zero-length Uint8Array.
+const HEADLESS_PARSE_BARRIER = new Uint8Array(0)
+
+export function writeHeadlessParseBarrier(terminal: Terminal, callback: () => void): void {
+  terminal.write(HEADLESS_PARSE_BARRIER, callback)
+}
+
+export function flushHeadlessParseBarrier(
+  terminal: Terminal,
+  pendingAsyncWrites: number
+): Promise<void> {
+  return pendingAsyncWrites === 0
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => terminal.write(HEADLESS_PARSE_BARRIER, resolve))
+}
+
 type BufferCellLike = {
   getChars(): string
   getWidth(): number
@@ -64,7 +80,12 @@ export function restoreModifyOtherKeysState(terminal: Terminal, level: number): 
   }
 }
 
-export function trackModifyOtherKeys(terminal: Terminal): void {
+export function installParserHooks(terminal: Terminal): void {
+  trackModifyOtherKeys(terminal)
+  trackProtectedContent(terminal)
+}
+
+function trackModifyOtherKeys(terminal: Terminal): void {
   const state = { level: 0, armed: false }
   modifyOtherKeysByTerminal.set(terminal, state)
   // Return false to preserve xterm handlers, including RIS.
@@ -83,7 +104,7 @@ export function trackModifyOtherKeys(terminal: Terminal): void {
 }
 
 /** Track DECSCA (`CSI Pn " q`) in O(1) so panes with protected cells defer suspension. */
-export function trackProtectedContent(terminal: Terminal): void {
+function trackProtectedContent(terminal: Terminal): void {
   protectedContentByTerminal.set(terminal, false)
   terminal.parser.registerCsiHandler({ intermediates: '"', final: 'q' }, (params) => {
     if (params[0] === 1) {

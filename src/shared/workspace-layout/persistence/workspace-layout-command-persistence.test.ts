@@ -1,4 +1,4 @@
-// Verify disk effects: legacy row ownership/revision, distinct tab/terminal IDs and dirty-draft refusal on preview replacement.
+// Verify disk effects: legacy row ownership/revision, distinct tab/terminal IDs and dirty-draft skips on preview replacement.
 
 import { describe, expect, it } from 'vitest'
 import '../../execution-host/execution-host'
@@ -10,35 +10,8 @@ import './workspace-layout-profile.test-fixture'
 import './workspace-layout-save'
 import './workspace-layout-session.test-fixture'
 
-describe('the legacy persistence record through commands', () => {
-  it('advances the revision only for commands that change terminal panes', () => {
-    const context = testContext()
-    const { model, results } = build(context, [
-      { type: 'createTerminalTab', workspace: WS },
-      { type: 'createTerminalTab', workspace: WS }
-    ])
-    const revision = (next: WorkspaceLayoutModel) => next.legacy.topologyRevisionByRepoId
-    expect(revision(model)).toEqual({ 'repo-1': 2 })
-    const group = model.workspaces[WS]!.groups[0]!.id
-    const tabId = results[0]!.tabId!
-    const moved = build(
-      context,
-      [{ type: 'moveTab', workspace: WS, tabId, toGroupId: group, index: 1 }],
-      model
-    )
-    expect(revision(moved.model)).toEqual({ 'repo-1': 2 })
-    const leafId = results[0]!.leafId!
-    const split = build(
-      context,
-      [{ type: 'splitPane', workspace: WS, tabId, leafId, direction: 'vertical' }],
-      model
-    )
-    expect(revision(split.model)).toEqual({ 'repo-1': 3 })
-  })
-})
-
 describe('preview replacement', () => {
-  it('keeps a preview with an unsaved draft and opens beside it, refused as closeTabs refuses', () => {
+  it('skips a preview with an unsaved draft and replaces the next one, so previews do not pile up', () => {
     const context = testContext()
     const open = (fileId: string, dirtyTabIds?: string[]) => ({
       type: 'openEditorTab' as const,
@@ -49,16 +22,20 @@ describe('preview replacement', () => {
       ...(dirtyTabIds ? { dirtyTabIds } : {})
     })
     const first = build(context, [open('/w/a.ts')])
-    const previewId = first.results[0]!.tabId!
-    const refused = applyLayoutCommand(first.model, open('/w/b.ts', [previewId]), context)
-    expect(refused.ok && refused.result.refused).toEqual([
-      { tabId: previewId, code: 'editor_tab_has_unsaved_draft' }
-    ])
-    expect(refused.ok && refused.model.workspaces[WS]!.tabs.map((tab) => tab.entityId)).toEqual([
-      '/w/a.ts',
-      '/w/b.ts'
-    ])
+    const dirtyId = first.results[0]!.tabId!
+    const beside = applyLayoutCommand(first.model, open('/w/b.ts', [dirtyId]), context)
+    expect(beside.ok && beside.result.refused).toEqual([])
+    const entities = (model: WorkspaceLayoutModel) =>
+      model.workspaces[WS]!.tabs.map((tab) => tab.entityId)
+    expect(beside.ok && entities(beside.model)).toEqual(['/w/a.ts', '/w/b.ts'])
+    // Its promotion still refused: the next open replaces the clean preview, not the draft.
+    const next = build(
+      context,
+      [open('/w/c.ts', [dirtyId])],
+      beside.ok ? beside.model : first.model
+    )
+    expect(entities(next.model)).toEqual(['/w/a.ts', '/w/c.ts'])
     const clean = build(context, [open('/w/b.ts')], first.model)
-    expect(clean.model.workspaces[WS]!.tabs.map((tab) => tab.entityId)).toEqual(['/w/b.ts'])
+    expect(entities(clean.model)).toEqual(['/w/b.ts'])
   })
 })

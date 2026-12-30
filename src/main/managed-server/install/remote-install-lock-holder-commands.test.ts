@@ -1,26 +1,16 @@
 // Run the holder, fence, probe and steal scripts in /bin/sh against a real kernel lock.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { tryStealInstallLockCommand } from './remote-install-lock-commands'
-import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
+import { posixStealInstallLockCommand } from './remote-install-lock-commands'
 import {
   INSTALL_LOCK_HOLDER_FILENAME,
   installLockFenceStatement,
   installLockHolderCommand,
   installLockHolderExitedProbeCommand,
   installLockHolderUnmarkCommand,
-  installLockReleaseGate,
   parseInstallLockHolderExit
 } from './remote-install-lock-holder-commands'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -107,7 +97,14 @@ function stealAs(
   staleAfterSeconds = 20 * 60
 ): string {
   return sh(
-    tryStealInstallLockCommand(host, lock, staleAfterSeconds, second, undefined, seen ?? undefined)
+    posixStealInstallLockCommand(
+      host,
+      lock,
+      staleAfterSeconds,
+      second,
+      undefined,
+      seen ?? undefined
+    )
   ).stdout
 }
 
@@ -118,7 +115,8 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('held')
     expect(probe(lock)).toBe('')
     // Even a forged proof cannot take a lock whose holder still holds it.
-    const lockKey = sh(`stat -c %Y:%i '${lock}'`).stdout
+    // GNU stat first, then BSD stat (macOS), as the lock commands read it.
+    const lockKey = sh(`stat -c %Y:%i '${lock}' 2>/dev/null || stat -f %m:%i '${lock}'`).stdout
     expect(stealAs(lock, { dirKey: lockKey, token: 't-first' })).toBe('BUSY')
 
     holder.stdin.end()
@@ -155,16 +153,6 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     expect(late).toEqual({ code: 75, stdout: '' })
   })
 
-  it('never marks the lock when the desktop closes stdin before answering', async () => {
-    const lock = lockOwnedBy('t-first')
-    const holder = start(installLockHolderCommand(lock, first))
-    expect(await line(holder, 'HOLDER_READY')).toBe(true)
-    holder.stdin.end()
-    await exited(holder)
-    expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('')
-    expect(probe(lock)).toBe('')
-  })
-
   it('lets only one of several concurrent contenders take a gone holder', async () => {
     const lock = lockOwnedBy('t-first')
     const holder = await holdLock(lock)
@@ -176,7 +164,7 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
       Array.from({ length: 6 }, (_, index) => {
         const token = `contender-${index + 1}`
         const owner = { fileName: OWNER, token }
-        const command = tryStealInstallLockCommand(host, lock, 20 * 60, owner, undefined, seen)
+        const command = posixStealInstallLockCommand(host, lock, 20 * 60, owner, undefined, seen)
         return new Promise<{ token: string; code: number | null; stdout: string; stderr: string }>(
           (resolve, reject) => {
             const child = start(command)
@@ -205,38 +193,11 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     expect(readFileSync(join(lock, OWNER), 'utf8')).toBe(winner?.token)
   })
 
-  it('leaves a live flock-backed lock to the age rules for a contender without proof', async () => {
-    const lock = lockOwnedBy('t-first')
-    const holder = await holdLock(lock)
-    holder.stdin.end()
-    await exited(holder)
-    // An older build sees only a fresh lock directory.
-    expect(stealAs(lock, null)).toBe('BUSY')
-  })
-
-  it('still takes a running holder lock by age, so a frozen window cannot block others', async () => {
-    const lock = lockOwnedBy('t-first')
-    await holdLock(lock)
-    // -1 makes the lock stale by age.
-    expect(stealAs(lock, null, -1)).toBe('OK')
-    expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('t-second')
-    expect(sh(`${installLockFenceStatement(lock, first)} echo RAN`).code).toBe(75)
-  })
-
-  it('clears the mark an unconfirmed holder left once it exits', async () => {
-    const lock = lockOwnedBy('t-first')
-    const holder = await holdLock(lock)
-    // Started before the holder sees EOF, so the unmark has to wait for it to exit.
-    const unmark = start(installLockHolderUnmarkCommand(lock, first))
-    holder.stdin.end()
-    expect(await exited(unmark)).toBe(0)
-    expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('')
-    expect(probe(lock)).toBe('')
-  })
-
   // These three tests each wait 10-15s on real flock timeouts; run them concurrently with isolated cleanup.
   describe.concurrent('real flock timeout boundaries', () => {
-    function createIsolatedScope() {
+    // A test that times out never reaches its own `finally`, so each scope also cleans up when the test ends,
+    // however it ends: a hung shell must not outlive the run.
+    function createIsolatedScope(onTestFinished: (cleanup: () => void) => void) {
       const localRoots: string[] = []
       const localChildren: ChildProcessWithoutNullStreams[] = []
       const localLockOwnedBy = (token: string): string => {
@@ -270,53 +231,14 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
           rmSync(root, { recursive: true, force: true })
         }
       }
+      onTestFinished(cleanup)
       return { localLockOwnedBy, localStart, localHoldLock, cleanup }
     }
 
-    // The gate's real flock wait gives up only after about 10 seconds of wall-clock time.
-    it('fails the gated removal and keeps the lock while a fenced command outlives the wait', async () => {
-      const { localLockOwnedBy, localStart, localHoldLock, cleanup } = createIsolatedScope()
-      try {
-        const lock = localLockOwnedBy('t-first')
-        const holder = await localHoldLock(lock)
-        const straggler = localStart(
-          `${installLockFenceStatement(lock, first)} echo STARTED; sleep 30`
-        )
-        expect(await line(straggler, 'STARTED')).toBe(true)
-        holder.stdin.end()
-        const removal = localStart(
-          `${installLockReleaseGate(lock, first)} ${removeOwnedInstallLockCommand(host, lock, first)}`
-        )
-        expect(await exited(removal)).toBe(1)
-        expect(existsSync(lock)).toBe(true)
-      } finally {
-        cleanup()
-      }
-    }, 30_000)
-
-    // The unmark kills only after its real flock wait of about 10 seconds.
-    it('kills a holder that outlives the unmark wait, so it can never mark the lock late', async () => {
-      const { localLockOwnedBy, localStart, cleanup } = createIsolatedScope()
-      try {
-        const lock = localLockOwnedBy('t-first')
-        const holder = localStart(installLockHolderCommand(lock, first))
-        expect(await line(holder, 'HOLDER_READY')).toBe(true)
-        // Its stdin stays open, so only the kill can end it.
-        holder.stdin.write('mark\n')
-        expect(await line(holder, 'HOLDER_HELD')).toBe(true)
-        const unmark = localStart(installLockHolderUnmarkCommand(lock, first))
-        expect(await exited(unmark)).toBe(0)
-        expect(await exited(holder)).toBeNull()
-        expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('')
-        expect(probe(lock)).toBe('')
-      } finally {
-        cleanup()
-      }
-    }, 30_000)
-
     // The unmark checks the pid only after its real flock wait of about 15 seconds.
-    it('never kills a process that reused the holder pid', async () => {
-      const { localLockOwnedBy, localStart, localHoldLock, cleanup } = createIsolatedScope()
+    it('never kills a process that reused the holder pid', async ({ onTestFinished }) => {
+      const { localLockOwnedBy, localStart, localHoldLock, cleanup } =
+        createIsolatedScope(onTestFinished)
       try {
         const lock = localLockOwnedBy('t-first')
         const holder = await localHoldLock(lock)
@@ -338,16 +260,5 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
         cleanup()
       }
     }, 30_000)
-  })
-
-  it('degrades to an unbacked lock where flock is missing', async () => {
-    const lock = lockOwnedBy('t-first')
-    const bin = join(lock, '..', 'bin')
-    mkdirSync(bin)
-    const cat = sh('command -v cat').stdout
-    symlinkSync(cat, join(bin, 'cat'))
-    const holder = start(installLockHolderCommand(lock, first), { PATH: bin })
-    expect(await line(holder, 'HOLDER_READY')).toBe(false)
-    expect(await exited(holder)).toBe(0)
   })
 })

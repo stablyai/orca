@@ -1,8 +1,12 @@
-import { LINEAR_ATTACHMENTS_CAP } from '../../../shared/linear/agent-access'
-import type { LinearIssue, LinearIssueLinkedPullRequest } from '../../../shared/linear/issue-types'
+import { LINEAR_ATTACHMENTS_CAP, LINEAR_CHILDREN_NODE_CAP } from '#shared/linear/agent-access'
+import type {
+  LinearIssue,
+  LinearIssueChildSummary,
+  LinearIssueLinkedPullRequest
+} from '#shared/linear/issue-types'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { isAuthError } from '../accounts/linear-account-client'
-import { ATTACHMENTS_QUERY, ISSUE_QUERY } from './context/issue-context-graphql'
+import { ATTACHMENTS_QUERY, DRAWER_CHILDREN_QUERY, ISSUE_QUERY } from './context/issue-context-graphql'
 import { readConnectionPages, type LinearConnection } from './context/linear-connection-pages'
 import type { LinearIssueNode, LinearRawVariables } from './linear-issue-query-documents'
 import { mapRawIssueForWorkspace } from './linear-issue-query-support'
@@ -10,14 +14,10 @@ import { mapLinearLinkedPullRequests } from './linear-linked-pull-request-attach
 import { loadLinearSdk } from '../requests/linear-sdk'
 
 type LinearAttachmentNode = { id: string; title: string; url: string; subtitle?: string | null }
-type LinearIssueDetailNode = LinearIssueNode & {
-  children?: { nodes?: NonNullable<LinearIssue['subIssues']> } | null
-  attachments?: LinearConnection<LinearAttachmentNode>
-}
+type IssueChildren = { children?: LinearConnection<LinearIssueChildSummary> }
+type IssueAttachments = { attachments?: LinearConnection<LinearAttachmentNode> }
+type LinearIssueDetailNode = LinearIssueNode & IssueChildren & IssueAttachments
 type LinearIssueDetailResponse = { issue?: LinearIssueDetailNode | null }
-type LinearAttachmentsResponse = {
-  issue?: { attachments?: LinearConnection<LinearAttachmentNode> } | null
-}
 
 const OPTIONAL_RELATIONS = {
   state: true,
@@ -31,6 +31,73 @@ const OPTIONAL_RELATIONS = {
 
 function isOptionalRelation(field: string | undefined): field is keyof typeof OPTIONAL_RELATIONS {
   return field !== undefined && Object.hasOwn(OPTIONAL_RELATIONS, field)
+}
+
+async function readSubIssues(
+  { client }: LinearClientForWorkspace,
+  id: string,
+  firstPage: IssueChildren['children']
+): Promise<LinearIssueChildSummary[] | undefined> {
+  if (!firstPage?.nodes) {
+    return undefined
+  }
+  // Why: collected per page so a later-page failure still returns the pages already read.
+  const subIssues: LinearIssueChildSummary[] = []
+  try {
+    await readConnectionPages(LINEAR_CHILDREN_NODE_CAP, async (page) => {
+      const connection = page.after
+        ? (
+            await client.client.rawRequest<{ issue?: IssueChildren | null }, LinearRawVariables>(
+              DRAWER_CHILDREN_QUERY,
+              { id, ...page }
+            )
+          ).data?.issue?.children
+        : firstPage
+      subIssues.push(...(connection?.nodes ?? []))
+      return connection
+    })
+  } catch (error) {
+    client.options.signal?.throwIfAborted()
+    if (isAuthError(error)) {
+      throw error
+    }
+    console.warn('[linear] reading more sub-issues failed:', error)
+  }
+  return subIssues
+}
+
+// PRs can sit behind a first page of Slack, Sentry or doc links, so read on up to the agent read's cap.
+async function readLinkedPullRequests(
+  { client }: LinearClientForWorkspace,
+  id: string,
+  firstPage: IssueAttachments['attachments']
+): Promise<LinearIssueLinkedPullRequest[] | undefined> {
+  if (!firstPage?.nodes) {
+    return undefined
+  }
+  // Why: collected per page so a later-page failure still shows the PRs already read.
+  const attachments: LinearAttachmentNode[] = []
+  try {
+    await readConnectionPages(LINEAR_ATTACHMENTS_CAP, async (page) => {
+      const connection = page.after
+        ? (
+            await client.client.rawRequest<{ issue?: IssueAttachments | null }, LinearRawVariables>(
+              ATTACHMENTS_QUERY,
+              { id, ...page }
+            )
+          ).data?.issue?.attachments
+        : firstPage
+      attachments.push(...(connection?.nodes ?? []))
+      return connection
+    })
+  } catch (error) {
+    client.options.signal?.throwIfAborted()
+    if (isAuthError(error)) {
+      throw error
+    }
+    console.warn('[linear] reading more attachments failed:', error)
+  }
+  return mapLinearLinkedPullRequests(attachments)
 }
 
 export async function readLinearIssueDetail(
@@ -74,42 +141,7 @@ export async function readLinearIssueDetail(
   return {
     ...mapRawIssueForWorkspace(entry, issue),
     updatedAt: new Date(issue.updatedAt).toISOString(),
-    subIssues: issue.children?.nodes,
-    linkedPullRequests: issue.attachments?.nodes
-      ? await readLinkedPullRequests(entry, issue.id, issue.attachments)
-      : undefined
-  }
-}
-
-// PRs can sit behind a first page of Slack, Sentry or doc links, so read on up to the agent read's cap.
-async function readLinkedPullRequests(
-  entry: LinearClientForWorkspace,
-  issueId: string,
-  firstPage: NonNullable<LinearConnection<LinearAttachmentNode>>
-): Promise<LinearIssueLinkedPullRequest[]> {
-  const nodes = firstPage.nodes ?? []
-  const after = firstPage.pageInfo?.endCursor
-  if (!firstPage.pageInfo?.hasNextPage || !after) {
-    return mapLinearLinkedPullRequests(nodes)
-  }
-  try {
-    const rest = await readConnectionPages(
-      LINEAR_ATTACHMENTS_CAP - nodes.length,
-      async (page) => {
-        const result = await entry.client.client.rawRequest<
-          LinearAttachmentsResponse,
-          LinearRawVariables
-        >(ATTACHMENTS_QUERY, { id: issueId, ...page })
-        return result.data?.issue?.attachments ?? null
-      },
-      { after }
-    )
-    return mapLinearLinkedPullRequests([...nodes, ...rest.nodes])
-  } catch (error) {
-    if (isAuthError(error)) {
-      throw error
-    }
-    // Later pages are best effort; the PRs on the first page still show.
-    return mapLinearLinkedPullRequests(nodes)
+    subIssues: await readSubIssues(entry, id, issue.children),
+    linkedPullRequests: await readLinkedPullRequests(entry, id, issue.attachments)
   }
 }

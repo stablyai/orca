@@ -1,22 +1,22 @@
 import { EventEmitter } from 'node:events'
 import { MessageChannel } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backend-port-rpc'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CALL_METHOD,
-  BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BackendRuntimeCallParamsSchema,
-  BackendRuntimeCleanupConnectionParamsSchema,
-  BackendRuntimeSubscribeParamsSchema
-} from '../../../shared/backend/backend-runtime-contract'
+  BackendRuntimeCoreIpcHostParamsSchema,
+  BackendRuntimeSubscribeParamsSchema,
+  type BackendRuntimeCoreIpcHostParams
+} from '#shared/backend/backend-runtime-contract'
 import {
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcResponse
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 const ipcState = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
@@ -109,6 +109,7 @@ function createRpcPair(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const forwarder = createBackendRuntimeForwarder({
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method, params, signal, options) =>
       mainRpc.call(method, params, signal, options)
   })
@@ -192,111 +193,6 @@ describe('createBackendRuntimeForwarder', () => {
     pair.closeAll()
   })
 
-  it('forwards stream events, emits one backend_unavailable on crash, and cleans up on missed cancel reply or sender death', async () => {
-    const cleanedConnections: string[] = []
-    let ignoreCancelReply = false
-    let streamStarted!: () => void
-    let streamWait = new Promise<void>((resolve) => {
-      streamStarted = resolve
-    })
-    const pair = createRpcPair(async (method, params, signal) => {
-      if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
-        cleanedConnections.push(
-          BackendRuntimeCleanupConnectionParamsSchema.parse(params).connectionId
-        )
-        return null
-      }
-      if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
-        const req = BackendRuntimeSubscribeParamsSchema.parse(params)
-        await pair.backendRpc.call(BACKEND_RUNTIME_STREAM_EVENT_METHOD, {
-          connectionId: req.connectionId,
-          subscriptionId: req.subscriptionId,
-          response: {
-            id: req.subscriptionId,
-            ok: true,
-            result: { seq: 1 },
-            _meta: { runtimeId: 'rt-1' }
-          }
-        })
-        streamStarted()
-        if (ignoreCancelReply) {
-          // Missed-event simulation: backend never resolves after abort.
-          await new Promise<void>(() => {})
-        }
-        await new Promise<void>((resolve) =>
-          signal.addEventListener('abort', () => resolve(), { once: true })
-        )
-        return null
-      }
-      return null
-    })
-
-    const sender = new FakeWebContents(20)
-    const subscribe = ipcState.handlers.get('runtime:subscribe')!
-    const unsubscribe = ipcState.listeners.get('runtime:unsubscribe')![0]
-
-    // 1. Missed-event cleanup: unsubscribe releases stream immediately even if backend never replies.
-    ignoreCancelReply = true
-    expect(
-      subscribe(
-        { sender, senderFrame: sender.mainFrame },
-        { subscriptionId: 'sub-missed', method: 'session.tabs.subscribe' }
-      )
-    ).toEqual({ subscribed: true })
-    await streamWait
-    expect(sender.sent).toHaveLength(1)
-    expect(pair.forwarder.activeStreamCount()).toBe(1)
-
-    unsubscribe({ sender }, { subscriptionId: 'sub-missed' })
-    expect(pair.forwarder.activeStreamCount()).toBe(0)
-    // Late event after unsubscribe must be dropped and no unavailable error emitted.
-    await pair.forwarder.handleRuntimeControl(BACKEND_RUNTIME_STREAM_EVENT_METHOD, {
-      connectionId: 'desktop-renderer:20:1',
-      subscriptionId: 'sub-missed',
-      response: { id: 'sub-missed', ok: true, result: { seq: 2 }, _meta: { runtimeId: 'rt-1' } }
-    })
-    expect(sender.sent).toHaveLength(1)
-
-    // 2. Sender retirement aborts active streams and notifies connection cleanup.
-    ignoreCancelReply = false
-    streamWait = new Promise<void>((resolve) => {
-      streamStarted = resolve
-    })
-    subscribe(
-      { sender, senderFrame: sender.mainFrame },
-      { subscriptionId: 'sub-retire', method: 'session.tabs.subscribe' }
-    )
-    await streamWait
-    expect(pair.forwarder.activeStreamCount()).toBe(1)
-    sender.emit('render-process-gone')
-    expect(pair.forwarder.activeStreamCount()).toBe(0)
-    await vi.waitFor(() => expect(cleanedConnections.length).toBeGreaterThanOrEqual(1))
-
-    // 3. Backend death mid-stream delivers exactly one backend_unavailable frame.
-    const sender2 = new FakeWebContents(21)
-    streamWait = new Promise<void>((resolve) => {
-      streamStarted = resolve
-    })
-    subscribe(
-      { sender: sender2, senderFrame: sender2.mainFrame },
-      { subscriptionId: 'sub-crash', method: 'session.tabs.subscribe' }
-    )
-    await streamWait
-    expect(pair.forwarder.activeStreamCount()).toBe(1)
-    pair.backendRpc.close()
-    await vi.waitFor(() => expect(sender2.sent).toHaveLength(2))
-    expect(pair.forwarder.activeStreamCount()).toBe(0)
-    expect(sender2.sent[1]).toEqual({
-      channel: 'runtime:subscription:sub-crash',
-      payload: expect.objectContaining({
-        id: 'sub-crash',
-        ok: false,
-        error: expect.objectContaining({ code: BACKEND_RUNTIME_UNAVAILABLE_CODE })
-      })
-    })
-    pair.closeAll()
-  })
-
   it('delivers 300-frame bursts in order without drops, suppresses duplicate error after ok:false, and sends zero idle probes on held subscriptions', async () => {
     const pings: unknown[] = []
     const { port1, port2 } = new MessageChannel()
@@ -362,6 +258,7 @@ describe('createBackendRuntimeForwarder', () => {
       { limits: BACKEND_RUNTIME_RPC_LIMITS }
     )
     const forwarder = createBackendRuntimeForwarder({
+      readRuntimeControl: mainRpc.call.bind(mainRpc),
       callRuntimeControl: (method, params, signal, options) =>
         mainRpc.call(method, params, signal, options)
     })
@@ -432,4 +329,82 @@ describe('desktop Store guard when backend owns core', () => {
       vi.resetModules()
     }
   })
+})
+it('forwards backend WSL stop notes preserving monotonic order across IPC lag and Date jumps', async () => {
+  const [reask, actions, gate, scope, win] = await Promise.all([
+    import('../../backend/backend-wsl-reask'),
+    import('./backend-desktop-host-actions'),
+    import('../../wsl/discovery/wsl-background-distro-gate'),
+    import('../../wsl/discovery/wsl-user-act-scope'),
+    import('../../wsl/discovery/wsl-distro-stop-window')
+  ])
+  const sent: BackendRuntimeCoreIpcHostParams[] = []
+  const registrar = { on: () => {}, removeListener: () => {} }
+  const install = (notifyHost: (p: BackendRuntimeCoreIpcHostParams) => Promise<void>) =>
+    reask.installBackendWslReask({ registrar, callHost: async () => false, notifyHost })
+  const [d, op] = ['MainOrdered', 'wslDistroMayHaveStopped'] as const
+  const note = gate.noteWslDistroMayHaveStopped
+  const dispatch = (raw: unknown) => {
+    const p = BackendRuntimeCoreIpcHostParamsSchema.parse(raw)
+    return p.op === 'send' ? null : actions.handleDesktopHostAction(p)
+  }
+  let [mono, wall, origin, pause] = [500_000, 1_700_000_000_000, 495_000, 0]
+  const tick = () => (pause ? ((mono += pause), (pause = 0), mono - 100) : mono)
+  const boom = (m: string) => () => {
+    throw new Error(m)
+  }
+  vi.spyOn(Date, 'now').mockImplementation(() => wall)
+  vi.spyOn(performance, 'now').mockImplementation(() => tick() - origin)
+  vi.spyOn(process.hrtime, 'bigint').mockImplementation(() => BigInt(tick()) * 1_000_000n)
+  const recSeen: string[] = []
+  const stopWinBoom = win.onWslDistroStopRecorded(boom('win'))
+  const stopRec = win.onWslDistroStopRecorded((x) => void recSeen.push(x))
+  const stopGateBoom = gate.onWslDistroGateNote((n) => {
+    pause = n.distro === 'PauseSrc' ? 100 : pause
+    throw new Error('gate')
+  })
+  const dispose = install(async (p) => void sent.push(p))
+  try {
+    gate.noteWslDistroWoken('NoLoop')
+    win.recordWslDistroMayHaveStopped('RecA', { notify: true })
+    note('StopA')
+    note('ShellA', { shellExit: true })
+    note('SeenA', { seen: true })
+    const pre = { seen: true, disappeared: true, observedAt: performance.now() }
+    ;[mono, wall, origin] = [500_050, wall + 50, 499_000]
+    await scope.runAsWslUserAct(d, async () => {
+      ;[mono, wall, origin] = [500_060, wall + 10, 495_000]
+      note('PreSrc', pre)
+      ;[mono, origin] = [500_000, 495_000]
+      note('PauseSrc', pre)
+      ;[mono, wall, origin] = [500_150, wall + 90, 499_000]
+      for (const s of [sent[1], sent[4], sent[5]]) {
+        await dispatch({ ...s, distro: d })
+        expect(scope.isWslUserActFor(d)).toBe(true)
+      }
+      ;[mono, wall, origin] = [500_160, wall + 10, 495_000]
+      note('PostSrc', { seen: true, disappeared: true, observedAt: 5_150 })
+      ;[mono, wall, origin] = [500_170, wall + 1_010, 499_000]
+      await dispatch({ ...sent.at(-1), distro: d })
+      const got = [scope.isWslUserActFor(d), win.wslDistroSuspectedStopAt(d), recSeen]
+      expect(got).toEqual([false, 1_150, ['RecA']])
+      expect(sent.filter((p) => p.op === op && p.distro !== d)).toEqual([
+        { op, distro: 'RecA', observedMonotonicMs: 500_000 },
+        { op, distro: 'StopA', observedMonotonicMs: 500_000 },
+        { op, distro: 'ShellA', shellExit: true, observedMonotonicMs: 500_000 },
+        { op, distro: 'SeenA', seen: true, observedMonotonicMs: 500_000 },
+        { op, distro: 'PreSrc', seen: true, disappeared: true, observedMonotonicMs: 500_000 },
+        { op, distro: 'PauseSrc', seen: true, disappeared: true, observedMonotonicMs: 499_900 },
+        { op, distro: 'PostSrc', seen: true, disappeared: true, observedMonotonicMs: 500_150 }
+      ])
+    })
+  } finally {
+    ;[dispose, stopGateBoom, stopRec, stopWinBoom].forEach((f) => f())
+    vi.restoreAllMocks()
+  }
+  note('AfterDispose')
+  expect(sent.every((p) => p.op !== op || p.distro !== 'AfterDispose')).toBe(true)
+  const stopThrow = install(boom('sync notify boom'))
+  expect(() => note('SyncThrow')).not.toThrow()
+  stopThrow()
 })

@@ -17,11 +17,11 @@ import type { ActionSheetAction } from '../../../components/sheets/ActionSheetMo
 // The review screen's ⋯ menu: rarer file actions, the notes, and Discard last.
 export function useMobileDiffReviewOverflowActions(
   controller: ReturnType<typeof useMobileDiffReviewController>,
-  options: { showPullRequest: boolean }
+  options: { showPullRequest: boolean; isGitLab?: boolean }
 ) {
   const t = useMobileTranslation()
   const sessionTabsAvailable = useWorkspaceOnPairedHost()
-  const { showPullRequest } = options
+  const { showPullRequest, isGitLab = false } = options
   return useMemo<ActionSheetAction[]>(() => {
     const item = controller.currentItem
     const busy = controller.busyAction !== null
@@ -80,7 +80,9 @@ export function useMobileDiffReviewOverflowActions(
         ? [
             {
               id: 'pullRequest',
-              label: t('components.diffReviewDrawers.pullRequest', 'Pull Request'),
+              label: isGitLab
+                ? t('components.diffReviewDrawers.mergeRequest', 'Merge Request')
+                : t('components.diffReviewDrawers.pullRequest', 'Pull Request'),
               icon: ListChecks,
               closeBeforePress: true,
               onPress: () => controller.openPRSidebar()
@@ -113,5 +115,5 @@ export function useMobileDiffReviewOverflowActions(
           ]
         : [])
     ]
-  }, [controller, sessionTabsAvailable, showPullRequest, t])
+  }, [controller, isGitLab, sessionTabsAvailable, showPullRequest, t])
 }

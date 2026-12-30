@@ -100,14 +100,18 @@ function MountedRightDrawer({
   )
 
   const drag = useDrawerDrag({ ...motion, extent, screenExtent: screenWidth, onDismiss: onClose })
-  const scrollGesture = Gesture.Native()
+  const scrollGesture = useMemo(() => Gesture.Native(), [])
   // Positive horizontal swipe dismisses; activeOffset leaves vertical ScrollView gestures intact.
-  const panGesture = Gesture.Pan()
-    .activeOffsetX([-8, 8])
-    .simultaneousWithExternalGesture(scrollGesture)
-    .onBegin(() => drag.begin())
-    .onUpdate((e) => drag.follow(e.translationX))
-    .onEnd((e) => drag.release(e.velocityX))
+  const panGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-8, 8])
+        .simultaneousWithExternalGesture(scrollGesture)
+        .onBegin(() => drag.begin())
+        .onUpdate((e) => drag.follow(e.translationX))
+        .onEnd((e) => drag.release(e.velocityX)),
+    [drag, scrollGesture]
+  )
 
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
   const drawerStyle = useAnimatedStyle(() => {

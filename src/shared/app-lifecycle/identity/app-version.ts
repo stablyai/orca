@@ -1,3 +1,5 @@
+import { compareCodeUnits } from '../../text/compare-code-units'
+
 type ParsedVersion = {
   core: [string, string, string]
   prerelease: string[]
@@ -6,7 +8,7 @@ type ParsedVersion = {
 function parseVersion(value: string): ParsedVersion | null {
   const normalized = value.trim().replace(/^v/i, '')
   const match = normalized.match(
-    /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-.]+))?(?:\+([0-9A-Za-z-.]+))?$/
+    /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/
   )
   if (!match) {
     return null
@@ -26,7 +28,7 @@ export function isValidAppVersion(value: string): boolean {
 export function parseCliVersion(output: string | null | undefined): string | null {
   // A sentence may end on the version ("GitHub Copilot CLI 1.0.109."); a fourth part may not.
   const version = output?.match(
-    /(?<![\w.-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?![\w+-]|\.\w)/
+    /(?<![\w.-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)(?![\w+-]|\.\w)/
   )?.[1]
   return version && isValidAppVersion(version) ? version : null
 }
@@ -48,7 +50,7 @@ function compareIdentifiers(left: string, right: string): number {
   if (leftNumeric && rightNumeric) {
     const leftDigits = left.replace(/^0+(?=\d)/, '')
     const rightDigits = right.replace(/^0+(?=\d)/, '')
-    return leftDigits.length - rightDigits.length || compareAscii(leftDigits, rightDigits)
+    return leftDigits.length - rightDigits.length || compareCodeUnits(leftDigits, rightDigits)
   }
   if (leftNumeric) {
     return -1
@@ -56,11 +58,7 @@ function compareIdentifiers(left: string, right: string): number {
   if (rightNumeric) {
     return 1
   }
-  return compareAscii(left, right)
-}
-
-function compareAscii(left: string, right: string): number {
-  return left === right ? 0 : left < right ? -1 : 1
+  return compareCodeUnits(left, right)
 }
 
 /** Returns negative if left < right, 0 if equal, positive if left > right. */

@@ -1,10 +1,5 @@
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import {
-  composeWorktreeHostIdentity,
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity,
-  parseWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { applyWorktreeUpdates } from '../worktrees/metadata/worktree-meta-update-application'
 import {
@@ -13,20 +8,25 @@ import {
 } from '../worktrees/listing/detected-worktree-meta'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { persistPassiveWorktreeMetaForOwner } from '../worktrees/listing/worktree-owner-settings'
-import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-attention-contract'
-import { workspaceHasLiveMarkerForHost } from './workspace-marker-host'
+import { workspaceFlagHeldByMarkerForHost } from './workspace-marker-host'
+import {
+  forgetMarkerRaise,
+  markerRaiseIdentities,
+  noteMarkerRaise,
+  noteMarkerRaiseSaved
+} from './workspace-marker-raises'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
-import { folderRowOnHost, folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-reads'
+import { folderRowOnHost, folderRowToMark } from './workspace-unread-flag-reads'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 // The persisted workspace flag `isUnread`. Only the workspace-attention module writes it.
 
 export function markWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string
 ): void {
   noteMarkerRaise(set, get, worktreeId)
@@ -74,81 +74,9 @@ export function noteWorkspaceRead(worktreeId: string): void {
   }
 }
 
-/**
- * Record that a marker raises this workspace's flag, unless the flag is already up for another
- * reason (Mark as unread, a peer, a previous session): settling must not lower what it did not raise.
- * Checked before the raise, while the row still says whether the flag was down.
- */
-function noteMarkerRaise(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
-  worktreeId: string
-): void {
-  const state = get()
-  const workspaceScope = parseWorkspaceKey(worktreeId)
-  const folderRow =
-    workspaceScope?.type === 'folder'
-      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
-      : undefined
-  const row = folderRow ?? findKnownWorktreeById(state, worktreeId)
-  const hostId = folderRow
-    ? getFolderWorkspaceHostId(folderRow, state.projectGroups)
-    : getResolvedExecutionHostIdForWorktree(state, worktreeId)
-  if (!row || row.isUnread || !hostId) {
-    return
-  }
-  const identity = composeWorktreeHostIdentity(hostId, worktreeId)
-  if (state.workspaceUnreadRaisedByMarkers[identity]) {
-    return
-  }
-  set((s) => ({
-    workspaceUnreadRaisedByMarkers: { ...s.workspaceUnreadRaisedByMarkers, [identity]: true }
-  }))
-}
-
-function markerRaiseIdentities(
-  state: ReturnType<WorkspaceAttentionGet>,
-  worktreeId: string,
-  executionHostId?: ExecutionHostId | null
-) {
-  return Object.keys(state.workspaceUnreadRaisedByMarkers).flatMap((key) => {
-    const identity = parseWorktreeHostIdentity(key)
-    return identity &&
-      getWorktreeIdFromHostIdentity(identity) === worktreeId &&
-      (!executionHostId || getExecutionHostIdFromWorktreeHostIdentity(identity) === executionHostId)
-      ? [identity]
-      : []
-  })
-}
-
-/** Drop provenance for cleared host rows, or the row whose flag the user takes over. */
-export function forgetMarkerRaise(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
-  worktreeId: string,
-  options?: { evenIfFlagged?: boolean; executionHostId?: ExecutionHostId | null }
-): void {
-  const state = get()
-  const cleared = markerRaiseIdentities(state, worktreeId, options?.executionHostId).filter(
-    (identity) =>
-      options?.evenIfFlagged ||
-      !isWorkspaceFlagSet(state, worktreeId, getExecutionHostIdFromWorktreeHostIdentity(identity))
-  )
-  if (cleared.length === 0) {
-    return
-  }
-  set((s) => {
-    const next = { ...s.workspaceUnreadRaisedByMarkers }
-    for (const identity of cleared) {
-      delete next[identity]
-    }
-    return { workspaceUnreadRaisedByMarkers: next }
-  })
-}
-
 function raiseWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   /** The folder row's host when the news arrived; unset picks the on-screen row now. */
   folderHostId?: ExecutionHostId
@@ -171,12 +99,18 @@ function raiseWorkspaceUnreadFlag(
       sortEpoch: s.sortEpoch + 1
     }))
     // Why the row's own host: the row flipped here is the owner updateFolderWorkspace writes.
-    void get().updateFolderWorkspace(
-      folderWorkspaceId,
-      { isUnread: true, ...stamp },
-      {
-        executionHostId: getFolderWorkspaceHostId(marked, state.projectGroups)
-      }
+    const executionHostId = getFolderWorkspaceHostId(marked, state.projectGroups)
+    void noteMarkerRaiseSaved(
+      set,
+      get,
+      worktreeId,
+      executionHostId,
+      get().updateFolderWorkspace(
+        folderWorkspaceId,
+        { isUnread: true, ...stamp },
+        { executionHostId }
+      ),
+      stamp.lastActivityAt
     )
     return
   }
@@ -213,17 +147,24 @@ function raiseWorkspaceUnreadFlag(
     return
   }
 
-  persistPassiveWorktreeMetaForOwner(
+  void noteMarkerRaiseSaved(
+    set,
     get,
     worktreeId,
-    { isUnread: true, ...stamp },
-    'persist unread worktree state'
+    getResolvedExecutionHostIdForWorktree(get(), worktreeId),
+    persistPassiveWorktreeMetaForOwner(
+      get,
+      worktreeId,
+      { isUnread: true, ...stamp },
+      'persist unread worktree state'
+    ),
+    stamp.lastActivityAt
   )
 }
 
 export function clearWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   /** Folder rows share an id across hosts: the on-screen host's row, or null for every row. */
   executionHostId?: ExecutionHostId | null
@@ -233,8 +174,8 @@ export function clearWorkspaceUnreadFlag(
 }
 
 function lowerWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   executionHostId?: ExecutionHostId | null
 ): void {
@@ -298,7 +239,7 @@ function lowerWorkspaceUnreadFlag(
     return
   }
 
-  persistPassiveWorktreeMetaForOwner(
+  void persistPassiveWorktreeMetaForOwner(
     get,
     worktreeId,
     updates,
@@ -316,8 +257,8 @@ export type WorkspaceUnreadSettleCause = 'arrival' | 'markers'
 
 /** Lower each host flag only after its last live marker disappears. */
 export function settleWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   cause: WorkspaceUnreadSettleCause,
   executionHostId?: ExecutionHostId | null
@@ -328,13 +269,13 @@ export function settleWorkspaceUnreadFlag(
   if (cause === 'markers') {
     for (const identity of markerRaiseIdentities(state, worktreeId, executionHostId)) {
       const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
-      if (!workspaceHasLiveMarkerForHost(state, worktreeId, hostId)) {
+      if (!workspaceFlagHeldByMarkerForHost(state, worktreeId, hostId)) {
         clearWorkspaceUnreadFlag(set, get, worktreeId, hostId)
       }
     }
     return
   }
-  if (!workspaceHasLiveMarkerForHost(state, worktreeId, executionHostId)) {
+  if (!workspaceFlagHeldByMarkerForHost(state, worktreeId, executionHostId)) {
     clearWorkspaceUnreadFlag(set, get, worktreeId, executionHostId)
   }
 }

@@ -3,12 +3,12 @@ import { readdir, readFile, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { buildAgentPromptPasteBytes } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { removeTreeSync } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { buildAgentPromptPasteBytes } from '#shared/agent-launch/startup/agent-prompt-injection'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import {
   loadWindowsSecurity,
   type WindowsSecurity
-} from '../../../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 import { prepareWindowsAntigravityPromptWrite } from './windows-antigravity-prompt-file'
 
 const describeOnWindows = process.platform === 'win32' ? describe : describe.skip

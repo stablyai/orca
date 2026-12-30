@@ -1,13 +1,17 @@
 import { Platform } from 'react-native'
 import {
   DEVICE_KEY_RUNTIME_CAPABILITY,
+  DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY,
   REGISTER_DEVICE_KEY_METHOD
 } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import {
   activateHostDeviceKey,
-  getOrCreatePendingHostDeviceKey
+  getOrCreatePendingHostDeviceKey,
+  readActiveHostDeviceKey
 } from '../host-credentials/host-device-key-store'
+import { recordReportedDeviceLabel } from '../host-credentials/reported-device-label-store'
 import {
   generateMobileDeviceKeyPair,
   signMobileDeviceProof,
@@ -22,6 +26,7 @@ export type RegisteredMobileDeviceKey = MobileDeviceKeyPair & {
 type RegistrationClient = {
   sendRequest(method: string, params?: unknown): Promise<RpcResponse>
   getTranscriptHashB64?: () => string | null
+  isDeviceKeyAuthenticated?: () => boolean
 }
 
 type RegistrationLogger = (
@@ -77,11 +82,7 @@ async function submitDeviceKeyRegistration(args: {
     args.log?.('success', 'Registered Ed25519 device key')
     return { ...args.keyPair, deviceId }
   } catch (error) {
-    args.log?.(
-      'warn',
-      'Device key registration failed; keeping token auth',
-      error instanceof Error ? error.message : String(error)
-    )
+    args.log?.('warn', 'Device key registration failed; keeping token auth', errorMessage(error))
     return null
   }
 }
@@ -118,6 +119,8 @@ export async function migratePairedHostDeviceKey(args: {
   hostId: string
   client: RegistrationClient
   capabilities: readonly string[] | undefined
+  isDeviceKeyAuthenticated?: boolean
+  shouldAbort?: () => boolean
   deviceLabel?: string
   log?: RegistrationLogger
 }): Promise<RegisteredMobileDeviceKey | null> {
@@ -130,8 +133,32 @@ export async function migratePairedHostDeviceKey(args: {
   if (!args.client.getTranscriptHashB64?.()) {
     return null
   }
+  if (args.isDeviceKeyAuthenticated) {
+    // Key-authenticated sessions only refresh their own active key; never mint a new pending key.
+    const active = await readActiveHostDeviceKey(args.hostId)
+    if (!active || args.shouldAbort?.() || args.client.isDeviceKeyAuthenticated?.() === false) {
+      return null
+    }
+    if (args.capabilities.includes(DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY)) {
+      const deviceLabel = args.deviceLabel ?? resolveMobileDeviceLabel()
+      const refreshed = await submitDeviceKeyRegistration({
+        ...args,
+        deviceLabel,
+        keyPair: active
+      })
+      if (refreshed) {
+        await recordReportedDeviceLabel(args.hostId, refreshed.deviceId, deviceLabel)
+      }
+      return refreshed
+    }
+    return {
+      publicKeyB64: active.publicKeyB64,
+      secretKeyB64: active.secretKeyB64,
+      deviceId: active.deviceId
+    }
+  }
   const existing = await getOrCreatePendingHostDeviceKey(args.hostId)
-  if (!existing) {
+  if (!existing || args.shouldAbort?.()) {
     return null
   }
   if (existing.state === 'active') {
@@ -141,17 +168,22 @@ export async function migratePairedHostDeviceKey(args: {
       deviceId: existing.deviceId
     }
   }
+  const deviceLabel = args.deviceLabel ?? resolveMobileDeviceLabel()
   const registered = await submitDeviceKeyRegistration({
     client: args.client,
     keyPair: { publicKeyB64: existing.publicKeyB64, secretKeyB64: existing.secretKeyB64 },
     capabilities: args.capabilities,
-    deviceLabel: args.deviceLabel,
+    deviceLabel,
     log: args.log
   })
   if (!registered) {
     return null
   }
   await activateHostDeviceKey(args.hostId, existing, registered.deviceId)
+  // Older hosts ignore deviceLabel on idempotent pending-key retries; only cache completion if refresh is supported.
+  if (args.capabilities.includes(DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY)) {
+    await recordReportedDeviceLabel(args.hostId, registered.deviceId, deviceLabel)
+  }
   return registered
 }
 
@@ -190,6 +222,11 @@ export async function commitPairedHostWithDeviceKey<THost extends { id: string }
     try {
       await args.activateDeviceKey(args.host.id, args.registeredKey, args.registeredKey.deviceId)
       keyActivated = true
+      await recordReportedDeviceLabel(
+        args.host.id,
+        args.registeredKey.deviceId,
+        resolveMobileDeviceLabel()
+      )
     } catch {
       // Keychain write failed: keep the valid bearer token without aborting pairing.
     }

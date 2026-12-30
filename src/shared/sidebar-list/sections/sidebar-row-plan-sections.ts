@@ -29,6 +29,7 @@ export type SidebarOccurrenceSection = WorktreeOccurrenceSection<Worktree> & {
 export function buildSidebarOccurrenceSections(args: {
   groupBy: WorktreeGroupBy
   sortBy: WorkspaceSortBy
+  doneLaneOrder?: readonly string[]
   pinned: readonly Worktree[]
   natural: readonly Worktree[]
   displayRootByIdentity: ReadonlyMap<string, Worktree>
@@ -46,6 +47,7 @@ export function buildSidebarOccurrenceSections(args: {
   projectOrderBy: ProjectOrderBy
   renderableFolderWorkspaces: readonly RenderableFolderWorkspace[]
   projectGroupPaths: ReturnType<typeof getProjectGroupOccurrencePaths>
+  activityOnlyWorktrees?: readonly Worktree[]
 }): SidebarOccurrenceSection[] {
   const {
     groupBy,
@@ -73,7 +75,7 @@ export function buildSidebarOccurrenceSections(args: {
       ? folders.boundRowsByGroupId(natural, displayRootByIdentity, lineageChildren)
       : null
   // Rows under a folder still count in their own projects; only their display moves.
-  const naturalWorktrees = folders.projectRows(natural, groupBy === 'repo')
+  const naturalWorktrees = folders.projectRows(natural, folderBound?.bound)
   const groups: OrderedGroupEntry[] =
     groupBy === 'none'
       ? [[ALL_GROUP_KEY, { label: '', items: naturalWorktrees, repoIds: new Set() }]]
@@ -83,6 +85,7 @@ export function buildSidebarOccurrenceSections(args: {
           repoMap,
           prGroupOf,
           workspaceStatuses,
+          doneLaneOrder: args.doneLaneOrder,
           projectIndex,
           displayRootByIdentity: folderBound?.groupingRootByIdentity ?? displayRootByIdentity,
           placeholderRepoIds,
@@ -91,7 +94,8 @@ export function buildSidebarOccurrenceSections(args: {
           pendingByRepo,
           repoOrder,
           projectOrderBy,
-          folderWorkspaces: renderableFolderWorkspaces
+          folderWorkspaces: renderableFolderWorkspaces,
+          activityOnlyWorktrees: args.activityOnlyWorktrees
         })
   if (pinned.length > 0) {
     groups.unshift([PINNED_GROUP_KEY, { label: '', items: [...pinned], repoIds: new Set() }])

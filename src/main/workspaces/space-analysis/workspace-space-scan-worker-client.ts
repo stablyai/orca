@@ -2,11 +2,15 @@ import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { spawnHeavyWorker } from '../../utility-worker-host/heavy-worker-spawn'
 import type { HostedWorkerThread } from '../../utility-worker-host/utility-worker-host-protocol'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { Worktree } from '../../../shared/worktree/types'
-import type { WorkspaceSpaceWorktree } from '../../../shared/workspace-disk-space/workspace-space-types'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
+import {
+  assertWslBridgePathOnline,
+  wslBridgeOfflineDistroOfPath
+} from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -68,6 +72,8 @@ export async function scanLocalWorkspaceSpaceWorktreeViaWorker(
   duOutput: string | null,
   signal?: AbortSignal
 ): Promise<WorkspaceSpaceWorktree> {
+  // The worker can't see the offline bridge (its own module state): refuse before dispatch.
+  assertWslBridgePathOnline(worktree.path)
   const response = await (scanQueue ??= createQueue(createInteractiveWorker)).dispatch(
     (id) => ({ id, repo, worktree, scannedAt, duOutput }),
     WORKER_TIMEOUT_MS,
@@ -87,6 +93,10 @@ export async function measureReclaimableBytesViaWorker(
   budgetMs: number,
   signal: AbortSignal
 ): Promise<number | null> {
+  // An offline bridge project's size is unknown rather than read over 9P in the worker.
+  if (wslBridgeOfflineDistroOfPath(target.path)) {
+    return null
+  }
   try {
     signal.throwIfAborted()
     const deadline = performance.now() + budgetMs

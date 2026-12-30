@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/shell/command-resolution/command-token-scanner'
-import { parseLinuxProcStatStartTime } from '../../../shared/process-observation/tables/process-table-snapshot-reader'
-import { captureProcessTable } from '../../../shared/process-observation/tables/process-table-ps-capture'
+} from '#shared/shell/command-resolution/command-token-scanner'
+import { parseLinuxProcStatStartTime } from '#shared/process-observation/tables/process-table-snapshot-reader'
+import { captureProcessTable } from '#shared/process-observation/tables/process-table-ps-capture'
 import {
   ForegroundExitWatches,
   type ForegroundAgentIdentity

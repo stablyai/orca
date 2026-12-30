@@ -4,6 +4,7 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
+import { isProvenOutsideGitRepository } from '../../git/source-control/resolve-git-dir'
 import type { GitHubRepoContext } from './github-repository-identity'
 import { parseIncludedConfigPaths } from './local-git-config-include-parser'
 import {
@@ -17,6 +18,8 @@ type CachedConfigIncludes = ConfigFileStats & { paths: readonly string[]; onBran
 
 // A dead mount can stall stat before the bounded Git probe; missing signatures use shorter cache lifetimes.
 const CONFIG_SIGNATURE_DEADLINE_MS = 2_000
+const NON_GIT_DEADLINE_MS = 250
+const nonGitInFlight: CoalescedProbes<boolean> = new Map()
 const localGitConfigSignatureInFlight: CoalescedProbes<string | undefined> = new Map()
 const cachedConfigIncludes = new BoundedMap<string, CachedConfigIncludes>({ maxEntries: 64 })
 
@@ -24,28 +27,44 @@ const cachedConfigIncludes = new BoundedMap<string, CachedConfigIncludes>({ maxE
 export async function readLocalGitConfigSignature(
   context: GitHubRepoContext
 ): Promise<string | undefined> {
-  if (context.connectionId || context.wslDistro) {
-    // Remote runtimes have separate cache keys; this signature covers host filesystem config only.
-    return undefined
-  }
-  const routeInput: { cwd: string; wslDistro?: string } = { cwd: context.repoPath }
-  const routed = routeLocalGitOptions(routeInput)
-  if (routed.wslDistro || wslDistroForCommand(context.repoPath)) {
+  if (!runsHostGit(context)) {
     return undefined
   }
   // Deadline only the caller: keep the in-flight read shared so a hung mount cannot accumulate more reads.
-  return withConfigSignatureDeadline(
+  return withDeadline(
     runCoalescedProbe(localGitConfigSignatureInFlight, context.repoPath, () =>
       readUncachedRepoLocalGitConfigSignature(context.repoPath)
-    )
+    ),
+    CONFIG_SIGNATURE_DEADLINE_MS
   )
 }
 
-function withConfigSignatureDeadline(
-  read: Promise<string | undefined>
-): Promise<string | undefined> {
+/** Ask only after a missing signature: true means that Git cannot find a repository here either. */
+export async function isNonGitHostDirectory(context: GitHubRepoContext): Promise<boolean> {
+  if (!runsHostGit(context) || /^[\\/]{2}/.test(context.repoPath)) {
+    return false
+  }
+  const outside = await withDeadline(
+    runCoalescedProbe(nonGitInFlight, context.repoPath, () =>
+      isProvenOutsideGitRepository(context.repoPath)
+    ),
+    NON_GIT_DEADLINE_MS
+  )
+  return outside === true
+}
+
+/** Remote runtimes have separate cache keys; these reads cover the host filesystem only. */
+function runsHostGit(context: GitHubRepoContext): boolean {
+  if (context.connectionId || context.wslDistro) {
+    return false
+  }
+  const routeInput: { cwd: string; wslDistro?: string } = { cwd: context.repoPath }
+  return !routeLocalGitOptions(routeInput).wslDistro && !wslDistroForCommand(context.repoPath)
+}
+
+function withDeadline<T>(read: Promise<T>, deadlineMs: number): Promise<T | undefined> {
   return new Promise((settle) => {
-    const timer = setTimeout(() => settle(undefined), CONFIG_SIGNATURE_DEADLINE_MS)
+    const timer = setTimeout(() => settle(undefined), deadlineMs)
     if (typeof timer === 'object' && 'unref' in timer) {
       timer.unref()
     }

@@ -14,7 +14,10 @@ export function structuredAgentSessionFirstFrameOptionState(
   held: AgentSessionModelCatalogResult | undefined,
   options: { newLaunch: boolean; coherentCatalog?: boolean }
 ): StructuredAgentSessionOptionState {
-  const seeded = createStructuredAgentSessionOptionState(agent, seed)
+  const seeded = {
+    ...createStructuredAgentSessionOptionState(agent, seed),
+    ...(options.newLaunch ? { newChat: true as const } : {})
+  }
   return held && seed
     ? applyStructuredAgentSessionModelCatalog(seeded, seed, held, options)
     : seeded

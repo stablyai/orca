@@ -61,6 +61,9 @@ export function handleCodexSessionExit(input: {
     input.connection.closeResult.root !== 'exited'
       ? { deathEvidenceKind: 'kill-delivered' as const }
       : {}),
+    ...(providerOutcomeLost(input.error) || input.connection?.relay?.outcomeLost?.()
+      ? { outcomeLost: true as const }
+      : {}),
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
     observedAt: session.exitObservedAt
@@ -199,6 +202,8 @@ export async function prepareCodexSessionDelete(
     }
     return
   }
+  // Interrupt or unsubscribe can remove a command's shell before stdin closes.
+  await session.connection.captureBeforeDelete?.()
   await stopCodexDedicatedSubtree({
     connection: session.connection,
     rootThreadIds: roots,

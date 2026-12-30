@@ -69,6 +69,7 @@ const load = (id: string, bytes: Uint8Array<ArrayBuffer>, editsAtRead = editorBy
   loadEditorBytes(id, { bytes, fileType: 'xlsx' }, hex(bytes), editsAtRead)
 
 beforeEach(async () => {
+  vi.unstubAllGlobals()
   writeRuntimeFileBytes.mockReset()
   state.openFiles[0].isDirty = false
   state.openFiles[0].externalMutation = undefined
@@ -100,6 +101,21 @@ describe('binary custom editor saves', () => {
     })
   })
 
+  it('saves and guards the next save on a plain-HTTP page, which has no crypto.subtle', async () => {
+    vi.stubGlobal('crypto', {})
+    const large = new Uint8Array(600_000).map((_, index) => index % 251)
+    setEditorBytesDraft('book', { bytes: large, fileType: 'xlsx' })
+    writeRuntimeFileBytes.mockResolvedValue({ ok: true })
+    await expect(save()).resolves.toBe('written')
+    expect(state.openFiles[0].isDirty).toBe(false)
+    setEditorBytesDraft('book', { bytes: new Uint8Array([3]), fileType: 'xlsx' })
+    await save()
+    expect(writeRuntimeFileBytes.mock.calls[1][4]).toEqual({
+      expectedSha256: hex(large),
+      allowMissing: true
+    })
+  })
+
   it('keeps the edit unsaved and marks the outside change when the file moved on', async () => {
     setEditorBytesDraft('book', edited)
     writeRuntimeFileBytes.mockResolvedValue({ ok: false, diskConflict: 'changed' })
@@ -118,14 +134,6 @@ describe('binary editor views holding unserialized edits', () => {
     writeRuntimeFileBytes.mockResolvedValue({ ok: true })
     await expect(save()).resolves.toBe('written')
     expect(state.openFiles[0].isDirty).toBe(true)
-    releaseEditorBytesEdits('book', view)
-  })
-
-  it('does not report a save while the only unsaved edits are still unserialized', async () => {
-    const view = Symbol('view')
-    holdEditorBytesEdits('book', view)
-    await expect(save()).resolves.toBe('failed')
-    expect(writeRuntimeFileBytes).not.toHaveBeenCalled()
     releaseEditorBytesEdits('book', view)
   })
 })

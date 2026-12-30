@@ -7,7 +7,7 @@ import type {
   BotToolSignInAttemptView,
   BotToolSignInFailure
 } from '../../../shared/bot-tool-sign-in'
-import { readBotToolOAuth } from '../bot-tool-credentials'
+import { readBotToolOAuth } from '../tools/bot-tool-credentials'
 import { BotToolSignInError, now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type { BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import {
@@ -35,7 +35,7 @@ const NOT_THIS_SIGN_IN =
   'That address isn’t this sign-in’s return. Paste the whole address the page ended on.'
 
 type Pending = {
-  /** The device that started it (`rpcCallerOperationKey`); only it may wait, finish or cancel. */
+  /** The device that started it (`rpcCallerOperationKey`); only it may use its flow id. */
   owner: string
   flow: BotToolSignInFlow
   /** Null for a start that failed. */
@@ -131,7 +131,7 @@ export async function startBotToolSignInAttempt(
       revision: 1,
       expiresAt: now(),
       state: 'failed' as const,
-      code: failureOf(error)
+      ...failureOf(error)
     }
     attempts.set(flowId, { owner, flow, attempt: null, view, listeners: new Set() })
     setTimeout(() => attempts.delete(flowId), KEEP_SETTLED_MS).unref?.()
@@ -258,14 +258,16 @@ export async function finishBotToolSignInAttempt(
   return pending.view
 }
 
-/** Ends the attempt unless its code is already being exchanged; answers how it stands. */
+/** Ends the attempt unless its code is already being exchanged (`evenExchanging`: then too); answers
+ *  how it stands. */
 export function cancelBotToolSignInAttempt(
   owner: string,
-  flowId: string
+  flowId: string,
+  { evenExchanging = false } = {}
 ): BotToolSignInAttemptView {
   const pending = own(owner, flowId)
   const { state } = pending.view
-  if (state !== 'done' && state !== 'failed' && !pending.flow.completing) {
+  if (state !== 'done' && state !== 'failed' && (evenExchanging || !pending.flow.completing)) {
     pending.flow.controller.abort(new BotToolSignInError('cancelled'))
   }
   return pending.view

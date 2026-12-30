@@ -55,46 +55,62 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
   }
 
   async serverFor(sessionId: string, run: PooledRelayRun, spec: Spec): Promise<S | null> {
+    const resolved = await this.resolveServer(sessionId, run, spec)
+    return resolved.kind === 'server' ? resolved.server : null
+  }
+
+  async resolveServer(
+    sessionId: string,
+    run: PooledRelayRun,
+    spec: Spec
+  ): Promise<{ kind: 'server'; server: S } | { kind: 'ended' | 'gone' }> {
+    const missing = () => ({ kind: this.holds(sessionId, run.relayId) ? 'gone' : 'ended' }) as const
+    const gate = () =>
+      pooledRelayRunGate(sessionId).catch((error: unknown) => {
+        if (error instanceof KeptProviderRelayEndedError && !this.holds(sessionId, run.relayId)) {
+          return null
+        }
+        throw error
+      })
     await this.handing.get(run.relayId)
     let server = this.byRelay.get(run.relayId)
     if (server && !server.exited && server.keep?.endedChats.has(sessionId)) {
-      return null
+      return { kind: 'ended' }
     }
     if (!server || server.exited) {
-      const relay = await pooledRelayRunGate(sessionId)
+      const relay = await gate()
       if (!relay) {
-        return null
+        return missing()
       }
       server = this.byRelay.get(run.relayId)
       if (!server || server.exited) {
         try {
           server = await this.attachOnce(sessionId, spec, relay, run)
-        } catch (error) {
-          if (error instanceof KeptProviderRelayEndedError) {
-            const current = await pooledRelayRunGate(sessionId)
-            if (!current) {
-              return null
-            }
+        } catch {
+          const current = await gate()
+          if (!current) {
+            return missing()
           }
-          throw new KeptProviderRelayUnreachableError(sessionId)
+          throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
         }
       }
     }
     if (server.keep?.endedChats.has(sessionId) && !server.exited) {
-      return null
+      return { kind: 'ended' }
     }
     try {
       await server.ready
-    } catch (error) {
-      if (error instanceof KeptProviderRelayEndedError) {
-        const current = await pooledRelayRunGate(sessionId)
-        if (!current) {
-          return null
-        }
+    } catch {
+      if (this.byRelay.get(run.relayId) === server) {
+        this.byRelay.delete(run.relayId)
       }
-      throw new KeptProviderRelayUnreachableError(sessionId)
+      const current = await gate()
+      if (!current) {
+        return missing()
+      }
+      throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
     }
-    return server
+    return { kind: 'server', server }
   }
 
   private async attachOnce(
@@ -112,7 +128,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
         if (error instanceof KeptProviderRelayEndedError) {
           throw error
         }
-        throw new KeptProviderRelayUnreachableError(sessionId)
+        throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
       }
       if (!(started instanceof Promise)) {
         this.bindRelay(run.relayId, started)
@@ -133,7 +149,7 @@ export class PooledRelayServers<S extends PooledRelayServer, Spec> {
       if (error instanceof KeptProviderRelayEndedError) {
         throw error
       }
-      throw new KeptProviderRelayUnreachableError(sessionId)
+      throw new KeptProviderRelayUnreachableError(sessionId, 'attach-failed')
     }
   }
 

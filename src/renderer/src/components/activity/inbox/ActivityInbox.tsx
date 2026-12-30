@@ -1,6 +1,5 @@
-// Activity with the app rail on: one flat list of notifications, unread above read, newest first in each. Read rows
-// stay, at a lighter title weight, until you clear them; Unreads hides read news but keeps to-dos and every bot
-// item still in Needs you. Never a monitor of what is running.
+// Unreads shows unread news and to-dos, plus the row you opened: until you open another, or it left Needs you.
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { recomputeOn } from '@/lib/recompute-on'
 import React, {
   useCallback,
@@ -13,6 +12,7 @@ import React, {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -25,15 +25,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
-import { VirtualizedList } from '@/components/ui/virtualized-list'
+import { VIRTUALIZED_LIST_MIN_ROWS, VirtualizedList } from '@/components/ui/virtualized-list'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
 import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
-import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botOfWorkspace } from './activity-inbox-bot-workspace'
-import { withOpenedEntry } from './activity-inbox-opened'
+import { keptItemLeft } from './activity-inbox-opened'
+import { useActivityInboxOpenedEntry } from './use-activity-inbox-opened-entry'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 import { ActivityInboxBotItemsReader, useActivityInboxBotSources } from './ActivityInboxBotRows'
 import { ActivityInboxEntryRow, type ActivityInboxEntry } from './activity-inbox-entries'
@@ -41,10 +40,7 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
-import {
-  filterActivityInboxEntries,
-  type ActivityInboxStatusFilter
-} from './activity-inbox-filters'
+import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
@@ -61,22 +57,19 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
-import {
-  NO_ACTIVITY_INBOX_RANKS,
-  orderActivityInboxEntries,
-  sameActivityInboxRanks,
-  type ActivityInboxRanks
-} from './activity-inbox-order'
+import { orderActivityInboxEntries } from './activity-inbox-order'
+import { appStoreActions } from '@/store/actions'
+
+type OpenItem = { key: string; worktreeId: string | null; windowed: boolean }
 
 const NO_BOTS: readonly Bot[] = []
-const NO_KEYS: ReadonlySet<string> = new Set()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
+const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
 
 /**
- * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, unread
- * above read and newest first in each. A bot's own chats and workspaces show as that bot; dispatched child
- * workers never show.
+ * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, newest
+ * first. A bot's own chats and workspaces show as that bot; dispatched child workers never show.
  */
 export default function ActivityInbox({
   actionsTarget,
@@ -96,17 +89,18 @@ export default function ActivityInbox({
   const bots = botsEnabled ? allBots : NO_BOTS
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
-  const itemMarks = useAppStore((s) => s.botItemActivityMarks)
-  // The row you last opened from this list; kept listed and highlighted until you open another or leave.
+  const itemMarks = useAppStoreKey('botItemActivityMarks')
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
-  const [popoverItem, setPopoverItem] = useState<{
-    key: string
-    worktreeId: string | null
-  } | null>(null)
+  const [popoverItem, setPopoverItem] = useState<OpenItem | null>(null)
   const openedKey = opened?.key ?? null
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Clear popover state when navigating to a different workspace so switching back never reopens a stale popover.
   if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
+    setPopoverItem(null)
+  }
+  // Bots were switched off: a kept question must not open again.
+  if (!botsEnabled && opened?.kind === 'item') {
+    setOpened(null)
     setPopoverItem(null)
   }
   const popoverItemKey =
@@ -141,7 +135,7 @@ export default function ActivityInbox({
     () => new Map(sources.bots.map(({ bot }) => [botRefKey(bot), bot])),
     [sources.bots]
   )
-  const entries = useMemo(
+  const listedEntries = useMemo(
     () =>
       recomputeOn([seenVersion], () => {
         const all: ActivityInboxEntry[] = [
@@ -159,9 +153,7 @@ export default function ActivityInbox({
               bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId) ?? null
           })
         }
-        const botOfThread = (thread: AgentPaneThread): Bot | null =>
-          botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread)
+        return all
       }),
     [
       agentEntries,
@@ -171,11 +163,19 @@ export default function ActivityInbox({
       seenVersion,
       sources.requests,
       bots,
-      opened,
-      openedKey,
-      allThreads
+      openedKey
     ]
   )
+  const { entries, openedItemLeft } = useActivityInboxOpenedEntry({
+    listedEntries,
+    opened,
+    setOpened,
+    popoverItemKey,
+    countedBotsByKey,
+    itemsByBot,
+    allThreads,
+    bots
+  })
 
   // Keep the host cursor and the marks in step with what the bots' lists hold now.
   useEffect(() => {
@@ -187,57 +187,37 @@ export default function ActivityInbox({
   }, [itemsByBot, countedBotsByKey, itemMarks, seenVersion, botsEnabled, allBots])
 
   const unreadsOnly = readFilter === 'unread'
-  const [statusFilter, setStatusFilter] = useState<ActivityInboxStatusFilter>('all')
+  // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
+  const statusFilter = useAppStoreKey('activityInboxStatusFilter')
+  const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
+  const setUnreadsOnly = useCallback(
+    (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
+    [setReadFilter]
+  )
+  const orderedEntries = useMemo(() => orderActivityInboxEntries(entries), [entries])
+  // Unreads is a filter too: clearing leaves nothing hiding rows.
   const clearFilters = useCallback(() => {
     setStatusFilter('all')
     setSearchQuery('')
-  }, [])
-  // Rows read while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
-  const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
-  const keepListed = useCallback(
-    (keys: readonly string[]) => {
-      if (!unreadsOnly || keys.length === 0) {
-        return
-      }
-      setKeptWhileUnreadsOnly((previous) => new Set([...previous, ...keys]))
-    },
-    [unreadsOnly]
-  )
-  // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
-  // The groups are React state, moved on only once a render commits, so a render React discards changes none.
-  const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
-  const setUnreadsOnly = useCallback(
-    (on: boolean) => {
-      setKeptWhileUnreadsOnly(NO_KEYS)
-      // Flipping the view regroups, as kept rows reset with it.
-      setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
-      setReadFilter(on ? 'unread' : 'all')
-    },
-    [setReadFilter]
-  )
-  // On every entry, filtered or not, so a filter or search never drops a row's group.
-  const ordering = useMemo(
-    () => orderActivityInboxEntries(committedRanks, entries),
-    [committedRanks, entries]
-  )
-  useEffect(() => {
-    // Only a change commits: committing equal ranks would render again for nothing.
-    if (!sameActivityInboxRanks(committedRanks, ordering.ranks)) {
-      setCommittedRanks(ordering.ranks)
-    }
-  }, [committedRanks, ordering.ranks])
-  const orderedEntries = ordering.ordered
+    setUnreadsOnly(false)
+  }, [setStatusFilter, setUnreadsOnly])
   const shownEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {
         unreadsOnly,
-        keptWhileUnreadsOnly,
+        openedKey,
         statusFilter,
         searchQuery
       }),
-    [orderedEntries, unreadsOnly, keptWhileUnreadsOnly, statusFilter, searchQuery]
+    [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
   )
+
+  // Crossing back to natural flow remounts the open reply and rereads it from the host.
+  const windowed = shownEntries.length >= VIRTUALIZED_LIST_MIN_ROWS
+  if (unreadsOnly && popoverItem && !popoverItem.windowed && windowed) {
+    setPopoverItem((current) => current && { ...current, windowed })
+  }
 
   const [selection] = useState(createActivityInboxSelection)
   const pickableEntries = useMemo(
@@ -276,14 +256,14 @@ export default function ActivityInbox({
   const hasUnread = threadActions.hasUnreadThreads || unreadItemRows.length > 0
 
   const actions = useActivityInboxActions({
-    entries,
     shownEntries,
     itemsByBot,
     unreadItemRows,
     threadActions,
     selection,
-    keepListed,
+    unreadsOnly,
     openedKey,
+    openedItemLeft,
     setOpened,
     setPopoverItem
   })
@@ -307,6 +287,9 @@ export default function ActivityInbox({
     listRef,
     fallbackFocusRef: scrollRef,
     orderedKeys,
+    openedKey,
+    unreadsOnly,
+    openEntry: actions.openEntry,
     onToggleRead: actions.toggleReadByKey,
     onClear: actions.clearByKey,
     onPick: actions.pickByKey,
@@ -324,19 +307,23 @@ export default function ActivityInbox({
       )
     : null
 
-  const handlePopoverOpenChange = useCallback((key: string, open: boolean) => {
-    setPopoverItem((current) =>
-      open
-        ? { key, worktreeId: useAppStore.getState().activeWorktreeId }
-        : current?.key === key
-          ? null
-          : current
-    )
-  }, [])
-  const closePopover = useCallback(() => {
-    setPopoverItem(null)
-  }, [])
+  const handlePopoverOpenChange = useLatestHandler(
+    (key: string, open: boolean, restoreFocus = false) => {
+      if (open) {
+        setPopoverItem({ key, worktreeId: useAppStore.getState().activeWorktreeId, windowed })
+        return
+      }
+      if (restoreFocus) {
+        keyboard.restoreAfterDismiss(key)
+      }
+      setPopoverItem((current) => (current?.key === key ? null : current))
+    }
+  )
+  const closePopover = useCallback(() => setPopoverItem(null), [])
   const firstRowKey = shownEntries[0]?.key ?? null
+  // Under Unreads only the reply an item left under reads the bot's list for it; after that the inbox's own list tells.
+  const keptPastReply =
+    unreadsOnly && opened?.kind === 'item' && (popoverItemKey !== openedKey || opened.gone === true)
   const renderRow = useCallback(
     (entry: ActivityInboxEntry) => (
       <ActivityInboxEntryRow
@@ -345,9 +332,10 @@ export default function ActivityInbox({
         isFirst={entry.key === firstRowKey}
         selected={entry.key === selectedKey}
         popoverOpen={entry.key === popoverItemKey}
+        keptLeft={keptPastReply ? keptItemLeft(entry) : undefined}
         onPopoverOpenChange={handlePopoverOpenChange}
         onClosePopover={closePopover}
-        onOpened={actions.openEntry}
+        onOpened={keyboard.onOpened}
         onOpenThread={threadActions.selectThread}
       />
     ),
@@ -355,9 +343,10 @@ export default function ActivityInbox({
       firstRowKey,
       selectedKey,
       popoverItemKey,
+      keptPastReply,
       handlePopoverOpenChange,
       closePopover,
-      actions.openEntry,
+      keyboard.onOpened,
       threadActions.selectThread
     ]
   )
@@ -376,14 +365,21 @@ export default function ActivityInbox({
   )
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
+  // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
+  const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
-      <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} pending={itemsPending} />
+      <ActivityInboxHeaderCount
+        rows={shownEntries}
+        unreadsOnly={unreadsOnly}
+        target={countTarget}
+        pending={itemsPending}
+      />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      {hasRows ? (
+      {hasRows || statusFilter !== 'all' ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -404,6 +400,7 @@ export default function ActivityInbox({
       ) : null}
       <div
         ref={attachScrollElement}
+        data-activity-inbox-scroll={readFilter}
         tabIndex={-1}
         className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek"
       >
@@ -415,12 +412,16 @@ export default function ActivityInbox({
               aria-label={t('appRail.activity', 'Activity')}
               data-picking={pickedEntries.length > 0 ? 'true' : undefined}
               className="group/inbox isolate"
+              onMouseDownCapture={keyboard.onClickCapture}
+              onClickCapture={keyboard.onClickCapture}
               onKeyDown={keyboard.onKeyDown}
               onFocus={keyboard.onFocus}
+              onBlur={keyboard.onBlur}
             >
               <VirtualizedList
                 rows={shownEntries}
-                getRowKey={(entry) => entry.key}
+                minimumRows={unreadsOnly && popoverItem?.windowed ? 1 : undefined}
+                getRowKey={getActivityInboxRowKey}
                 renderRow={renderRow}
                 scrollElement={scrollElement}
                 estimateRowHeightPx={ROW_HEIGHT_ESTIMATE_PX}
@@ -431,9 +432,7 @@ export default function ActivityInbox({
           </ActivityInboxRowHandlersContext.Provider>
         ) : itemsPending ? null : (
           <ActivityInboxEmpty
-            onClearFilters={
-              statusFilter !== 'all' || searchQuery.trim().length > 0 ? clearFilters : undefined
-            }
+            onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
         )}

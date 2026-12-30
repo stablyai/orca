@@ -9,6 +9,7 @@ import type {
 import type { RemoteForegroundEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
 import { getStrictProcessTableSnapshotWithAge } from '../../../shared/process-observation/tables/process-table-snapshot-reader'
 import { resolveRemoteForegroundEvidence } from '../../providers/foreground/agent-process-batch'
+import { unverifiableRemoteForegroundEvidence } from '../../providers/foreground/remote-evidence'
 import type { Session } from '../sessions/session'
 import { resolveSpawnFileForegroundFromRows } from '../pty-subprocess/spawn-file-foreground-process'
 import { inspectSpawnFileChildProcessesFromRows } from '../pty-subprocess/spawn-file-child-processes'
@@ -18,6 +19,10 @@ import {
   rememberSteadyStateAnchor
 } from './terminal-host-steady-state-anchor'
 import { SessionNotFoundError } from '../protocol/daemon-errors'
+import {
+  observeForegroundOnlyInspection,
+  retiredIncarnationInspection
+} from './terminal-host-session-inspection-operations'
 import {
   paneActivity,
   readProvenIdleShell,
@@ -63,6 +68,7 @@ export async function inspectTerminalHostProcess(args: {
   /** A steady poll from a pane tracking no agent; a proven idle macOS shell answers from its group. */
   jobMembershipOnly?: boolean
   ignoreDetached?: boolean
+  includeForegroundCommandLines?: boolean
   retiredIncarnation?: RetiredIncarnation
   authorityGeneration: string
   nextObservationEpoch: () => number
@@ -76,20 +82,14 @@ export async function inspectTerminalHostProcess(args: {
       retiredIncarnation.expiresAt > Date.now() &&
       expectedIncarnationId === retiredIncarnation.incarnationId
     ) {
-      return {
-        foregroundProcess: null,
-        hasChildProcesses: args.foregroundOnly === true,
-        ...(args.foregroundOnly === true ? { childProcessEvidence: 'unverifiable' as const } : {}),
-        foregroundProcessEvidence: {
-          authorityGeneration: args.authorityGeneration,
-          observationEpoch: args.nextObservationEpoch(),
-          capturedAgeMs: 0,
-          ptyId: sessionId,
-          ptyIncarnationId: retiredIncarnation.incarnationId,
-          verdict: 'exited',
-          reason: `pty_exit_${retiredIncarnation.code}`
-        }
-      }
+      return retiredIncarnationInspection({
+        sessionId,
+        foregroundOnly: args.foregroundOnly,
+        incarnationId: retiredIncarnation.incarnationId,
+        code: retiredIncarnation.code,
+        authorityGeneration: args.authorityGeneration,
+        observationEpoch: args.nextObservationEpoch()
+      })
     }
     throw new SessionNotFoundError(sessionId)
   }
@@ -97,24 +97,14 @@ export async function inspectTerminalHostProcess(args: {
   const incarnationMatches =
     !expectedIncarnationId || expectedIncarnationId === session.incarnationId
   if (args.foregroundOnly === true) {
-    const requestedAt = Date.now()
-    const sample = incarnationMatches
-      ? await session.observeForeground()
-      : { verdict: 'unverifiable' as const, reason: 'incarnation_mismatch' }
-    const current = session.isAlive && (!args.currentSession || args.currentSession() === session)
-    return {
-      foregroundProcess: current && sample.verdict === 'observed' ? sample.processName : null,
-      hasChildProcesses: true,
-      childProcessEvidence: 'unverifiable',
-      foregroundObservation: {
-        ptyId: sessionId,
-        ptyIncarnationId: session.incarnationId,
-        authorityGeneration: args.authorityGeneration,
-        observationEpoch: args.nextObservationEpoch(),
-        capturedAgeMs: Math.max(0, Date.now() - requestedAt),
-        ...(current ? sample : { verdict: 'unverifiable' as const, reason: 'session_changed' })
-      }
-    }
+    return observeForegroundOnlyInspection({
+      sessionId,
+      session,
+      currentSession: args.currentSession,
+      incarnationMatches,
+      authorityGeneration: args.authorityGeneration,
+      nextObservationEpoch: args.nextObservationEpoch
+    })
   }
   const canProveIdleShell = !session.processNameIsSpawnFile || session.hasLiveForegroundGroupReader
   // Idle shell panes poll forever; a recent full capture plus the PTY's foreground group answers them in O(1).
@@ -157,8 +147,13 @@ export async function inspectTerminalHostProcess(args: {
     : undefined
   let evidence: RemoteForegroundEvidence
   let idleShellProven = false
+  let foregroundCommandLines: readonly string[] | undefined
   if (!incarnationMatches) {
-    evidence = unverifiableEvidence(args, session, 'incarnation_mismatch')
+    evidence = unverifiableRemoteForegroundEvidence(
+      args,
+      session.incarnationId,
+      'incarnation_mismatch'
+    )
   } else if (process.platform === 'win32') {
     if (decidingRunningWork) {
       // A job can miss guest work and packaged shells' children; a Git Bash census accepts any bash chain.
@@ -179,10 +174,17 @@ export async function inspectTerminalHostProcess(args: {
     } else {
       const activity = paneActivity(session)
       const readStartedAt = Date.now()
-      if (windowsDecision || session.processNameIsSpawnFile) {
-        foregroundProcess = await session.confirmForegroundProcess(
-          windowsDecision ? { decision: true } : undefined
-        )
+      // Steady polls of a pane in a job read the tracker, as node-pty panes do: a fresh read can stall the daemon.
+      const onCommandLines = (lines: readonly string[] | undefined): void => {
+        foregroundCommandLines = lines
+      }
+      if (windowsDecision || (session.processNameIsSpawnFile && !session.hasRustPtyJob)) {
+        const confirmContext = !windowsDecision
+          ? undefined
+          : args.includeForegroundCommandLines === true
+            ? { decision: true, onCommandLines }
+            : { decision: true }
+        foregroundProcess = await session.confirmForegroundProcess(confirmContext)
       } else {
         // The name lookup runs after the shell name is returned; an event read must carry its result,
         // because nothing re-reads once it lands.
@@ -220,7 +222,11 @@ export async function inspectTerminalHostProcess(args: {
         paneActivity(session) === activity
     }
     // Windows cannot provide this POSIX evidence; avoid spawning an MSYS ps.exe console.
-    evidence = unverifiableEvidence(args, session, 'windows_ssh_foreground_unavailable')
+    evidence = unverifiableRemoteForegroundEvidence(
+      args,
+      session.incarnationId,
+      'windows_ssh_foreground_unavailable'
+    )
   } else {
     try {
       const activity = paneActivity(session)
@@ -260,6 +266,10 @@ export async function inspectTerminalHostProcess(args: {
           childProcessEvidence = 'children'
         }
       }
+      const captureCommandLines =
+        args.includeForegroundCommandLines === true &&
+        !decidingRunningWork &&
+        args.steadyState !== true
       evidence = resolveRemoteForegroundEvidence(
         { rootPid: session.pid, fallbackProcess: foregroundProcess },
         {
@@ -268,7 +278,10 @@ export async function inspectTerminalHostProcess(args: {
           authorityGeneration: args.authorityGeneration,
           observationEpoch: args.nextObservationEpoch(),
           capturedAgeMs: snapshot.capturedAgeMs,
-          platform: process.platform
+          platform: process.platform,
+          ...(captureCommandLines
+            ? { onCommandLines: (lines) => (foregroundCommandLines = lines) }
+            : {})
         },
         snapshot.rows
       )
@@ -279,14 +292,19 @@ export async function inspectTerminalHostProcess(args: {
     } catch {
       args.signal?.throwIfAborted()
       idleShellProven = false
-      evidence = unverifiableEvidence(args, session, 'process_table_unreadable')
+      evidence = unverifiableRemoteForegroundEvidence(
+        args,
+        session.incarnationId,
+        'process_table_unreadable'
+      )
       clearSteadyStateAnchor(session)
     }
   }
   if (!session.isAlive || (args.currentSession && args.currentSession() !== session)) {
     childProcessEvidence = 'unverifiable'
-    evidence = unverifiableEvidence(args, session, 'session_changed')
+    evidence = unverifiableRemoteForegroundEvidence(args, session.incarnationId, 'session_changed')
     idleShellProven = false
+    foregroundCommandLines = undefined
   }
   const nonShellForeground = foregroundProcess !== null && !isShellProcess(foregroundProcess)
   // Agent-only evidence must not erase an ordinary foreground command.
@@ -303,26 +321,7 @@ export async function inspectTerminalHostProcess(args: {
         : childProcessEvidence !== 'no-children',
     ...(childProcessEvidence === undefined ? {} : { childProcessEvidence }),
     foregroundProcessEvidence: evidence,
-    ...(idleShellProven ? { idleShellProven: true as const } : {})
-  }
-}
-
-function unverifiableEvidence(
-  args: {
-    sessionId: string
-    authorityGeneration: string
-    nextObservationEpoch: () => number
-  },
-  session: Session,
-  reason: string
-): RemoteForegroundEvidence {
-  return {
-    authorityGeneration: args.authorityGeneration,
-    observationEpoch: args.nextObservationEpoch(),
-    capturedAgeMs: 0,
-    ptyId: args.sessionId,
-    ptyIncarnationId: session.incarnationId,
-    verdict: 'unverifiable',
-    reason
+    ...(idleShellProven ? { idleShellProven: true as const } : {}),
+    ...(foregroundCommandLines ? { foregroundCommandLines } : {})
   }
 }

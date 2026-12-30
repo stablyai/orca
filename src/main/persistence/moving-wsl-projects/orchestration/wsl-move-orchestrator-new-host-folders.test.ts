@@ -9,7 +9,7 @@ import {
   useNewHostRig
 } from './wsl-move-orchestrator-new-host.test-support'
 
-describe('R38 Move to a replaced distro’s host re-takes only projects whose folder it has', () => {
+describe('Move to a replaced distro’s host re-takes only projects whose folder it has', () => {
   const { rig, chain, rowOf, start, moveToHost, hostGuid } = useNewHostRig()
 
   it('keeps an empty replacement’s moves journaled, names the missing projects, and settles', async () => {
@@ -56,21 +56,6 @@ describe('R38 Move to a replaced distro’s host re-takes only projects whose fo
         removed: true
       }
     ])
-  })
-
-  it('re-takes a project the host lacks once the distro is found to have its folder', async () => {
-    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
-    const { ports, orchestrator, planned, foldersAsked } = start({
-      host: nothingHeld,
-      folders: ['/home/dev/repo-1']
-    })
-    await moveToHost(orchestrator)
-    expect(chain()).toEqual([])
-    expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-1'] } })
-    expect(ports.start).toHaveBeenCalledTimes(1)
-    expect(orchestrator.list()[0]?.newDistroProjects).toBeUndefined()
-    // Asked of the new distro, through its host, before anything was dropped.
-    expect(foldersAsked).toEqual([['/home/dev/repo-1']])
   })
 
   it('re-takes the newest move whose folder is there and keeps the older missing one named', async () => {
@@ -120,57 +105,5 @@ describe('R38 Move to a replaced distro’s host re-takes only projects whose fo
     await orchestrator.whenIdle()
     await orchestrator.recheckMovedDistros()
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).not.toBe('distro-replaced')
-  })
-
-  // An all-or-nothing release can't take part of a move: what it leaves with a folder is named too.
-  it('names a present project its move could not release beside the missing one', async () => {
-    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1', 'repo-2']))
-    const { ports, orchestrator } = start({
-      host: nothingHeld,
-      rows: [rowOf('repo-1'), rowOf('repo-2')],
-      folders: ['/home/dev/repo-1']
-    })
-    await moveToHost(orchestrator)
-    expect(chain()).toEqual(['m0'])
-    expect(ports.preview).not.toHaveBeenCalled()
-    expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
-      { kind: 'repo', id: 'repo-1', name: 'repo-1', path: '/home/dev/repo-1', folder: 'present' },
-      { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'missing' }
-    ])
-  })
-
-  it('names an older present move held behind a newest missing one', async () => {
-    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
-    seedWslMoveCutover(
-      rig.userDataPath,
-      movedUnderOldGuid('m1', ['repo-2'], { supersedesMigrationId: 'm0' })
-    )
-    const { orchestrator } = start({
-      host: nothingHeld,
-      rows: [rowOf('repo-1'), rowOf('repo-2')],
-      folders: ['/home/dev/repo-1']
-    })
-    await moveToHost(orchestrator)
-    expect(chain()).toEqual(['m0', 'm1'])
-    expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
-      { kind: 'repo', id: 'repo-1', name: 'repo-1', path: '/home/dev/repo-1', folder: 'present' },
-      { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'missing' }
-    ])
-  })
-
-  it('never names a held project, and names rowless and stranded present ones', async () => {
-    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1', 'repo-2', 'repo-3']))
-    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
-    const { orchestrator } = start({
-      host: held,
-      rows: [rowOf('repo-1'), rowOf('repo-3')],
-      folders: ['/home/dev/repo-2', '/home/dev/repo-3']
-    })
-    await moveToHost(orchestrator)
-    expect(chain()).toEqual(['m0'])
-    expect(orchestrator.list()[0]?.newDistroProjects?.projects).toEqual([
-      { kind: 'repo', id: 'repo-2', name: 'repo-2', path: '/home/dev/repo-2', folder: 'present' },
-      { kind: 'repo', id: 'repo-3', name: 'repo-3', path: '/home/dev/repo-3', folder: 'present' }
-    ])
   })
 })

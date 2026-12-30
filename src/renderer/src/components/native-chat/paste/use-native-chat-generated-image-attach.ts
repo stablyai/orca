@@ -3,7 +3,7 @@ import type { useNativeChatComposerPaste } from './use-native-chat-composer-past
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
 import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
 import { settleNativeChatImageOnlyPending } from '../attachments/chips/use-native-chat-image-only-pending'
-import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
+import type { NativeChatGeneratedImageBytes } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import {
   nativeChatLocalAttachmentUnsupportedNotice,
   nativeChatWorktreeNotReadyNotice
@@ -19,12 +19,10 @@ type PasteParts = Pick<
  *  message-box notice of its own: the viewer that asked reports the failure. */
 export function useNativeChatGeneratedImageAttach(
   { startImageChip, saveClipboardImage, canPaste }: PasteParts,
-  resolveAttachmentOwner: UseNativeChatComposerPasteArgs['resolveAttachmentOwner'],
-  /** The message box's editor, whose caret the chip goes in at. */
-  input: () => NativeChatComposerInput | null = () => null
-): (image: Blob) => Promise<string | null> {
+  resolveAttachmentOwner: UseNativeChatComposerPasteArgs['resolveAttachmentOwner']
+): (image: Blob, generated?: NativeChatGeneratedImageBytes) => Promise<string | null> {
   return useCallback(
-    async (image: Blob): Promise<string | null> => {
+    async (image: Blob, generated?: NativeChatGeneratedImageBytes): Promise<string | null> => {
       const owner = resolveAttachmentOwner()
       if (!ownerAcceptsClipboardImage(owner)) {
         // The viewer that asked says the image wasn't added; this says why, in its log.
@@ -35,13 +33,8 @@ export function useNativeChatGeneratedImageAttach(
         )
       }
       // Read before the chip starts, so a failed read leaves no pending chip behind.
-      const png = new Uint8Array(await image.arrayBuffer())
-      // The chip goes in at the caret like a paste, but never in place of selected words: a
-      // selection left in the message box keeps them, and the chip goes after it.
-      const editor = input()
-      if (editor && editor.selectionEnd !== null && editor.selectionStart !== editor.selectionEnd) {
-        editor.setSelectionRange(editor.selectionEnd, editor.selectionEnd)
-      }
+      // Bytes read ahead let a caller attaching several images start each one at once.
+      const png = generated?.png ?? new Uint8Array(await image.arrayBuffer())
       const { id: pendingId } = startImageChip(owner, image, {
         deferPreview: false,
         canShow: canPaste
@@ -50,11 +43,19 @@ export function useNativeChatGeneratedImageAttach(
         return null
       }
       return settleNativeChatImageOnlyPending(pendingId, async () =>
-        (await saveClipboardImage(owner, pendingId, false, undefined, undefined, png))
+        (await saveClipboardImage(
+          owner,
+          pendingId,
+          false,
+          undefined,
+          undefined,
+          png,
+          generated?.fileName
+        ))
           ? pendingId
           : null
       )
     },
-    [canPaste, input, resolveAttachmentOwner, saveClipboardImage, startImageChip]
+    [canPaste, resolveAttachmentOwner, saveClipboardImage, startImageChip]
   )
 }

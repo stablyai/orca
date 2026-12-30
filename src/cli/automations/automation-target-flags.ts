@@ -4,7 +4,7 @@ import {
 } from '../../shared/work-items/task-source-context'
 import type { ProjectHostSetup } from '../../shared/project/project-types'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import {
@@ -20,11 +20,13 @@ export async function getExplicitTarget(
   client: Parameters<CommandHandler>[0]['client']
 ): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
   assertWorkspaceTargetFlagsCompatible(flags)
-  const repo = getOptionalStringFlag(flags, 'repo')
-  if (repo && getOptionalStringFlag(flags, 'workspace')) {
+  // A present-but-empty --repo/--workspace (an unset variable) must fail, not silently retarget the caller's workspace.
+  const repo = getPresentStringFlag(flags, 'repo')
+  const workspaceFlag = getPresentStringFlag(flags, 'workspace')
+  if (repo && workspaceFlag) {
     throw new RuntimeClientError('invalid_argument', 'Use either --repo or --workspace, not both.')
   }
-  if (hasWorkspaceProjectTarget(flags) && getOptionalStringFlag(flags, 'workspace')) {
+  if (hasWorkspaceProjectTarget(flags) && workspaceFlag) {
     throw new RuntimeClientError(
       'invalid_argument',
       'Use either --workspace or project target flags, not both.'

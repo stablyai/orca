@@ -1,4 +1,4 @@
-// Upstream @xterm/addon-ligatures's module entry imports node:diagnostics_channel; config/patches and the Vite alias pin it to lib/addon-ligatures.js.
+// Orca's addon-ligatures manifest points at lib/addon-ligatures.js: upstream's .mjs entry imports node:diagnostics_channel.
 import { LigaturesAddon } from '@xterm/addon-ligatures'
 import type { Terminal } from '@xterm/xterm'
 
@@ -109,7 +109,6 @@ export class TerminalLigaturesAddon extends LigaturesAddon {
     // Without a font family upstream never reads font files (whole-file parse per terminal OOMed renderers) and joins its common-ligature list, as before 1.4.247.
     const optionsWithoutFontFamily = new Proxy(terminal.options, {
       get(options, key) {
-        // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy get trap default forward.
         return key === 'fontFamily' ? undefined : Reflect.get(options, key, options)
       }
     })
@@ -128,7 +127,6 @@ export class TerminalLigaturesAddon extends LigaturesAddon {
             target.refresh(start, end)
           }
         }
-        // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy get trap default forward.
         const value = Reflect.get(target, property, target) as unknown
         return typeof value === 'function' ? value.bind(target) : value
       }

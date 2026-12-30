@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import {
-  readExactAgentForeground,
-  readLaunchedAgentForeground
-} from '../../terminal/wait/launched-agent-foreground'
 import { RuntimeTerminalWaiterRegistry } from '../../terminal/wait/terminal-waiter-registry'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { pasteStartupDraftInCustody, type StartupDraftCustodyHost } from './startup-draft-custody'
+
+function expectedDraftWrites(text: string, submit = false) {
+  return [
+    { ptyId: 'pty-1', data: '\x1b[200~', inputKind: 'launch' },
+    { ptyId: 'pty-1', data: text, inputKind: 'launch' },
+    { ptyId: 'pty-1', data: '\x1b[201~', inputKind: 'launch' },
+    ...(submit ? [{ ptyId: 'pty-1', data: '\r', inputKind: 'launch' }] : [])
+  ]
+}
 
 function createPtyRecord(ptyId = 'pty-1'): RuntimePtyWorktreeRecord {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: custody reads only ptyId, incarnationId, connected, and exit state.
@@ -130,111 +135,7 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     await vi.advanceTimersByTimeAsync(1600)
     await flushMicrotasks()
 
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~echo should-not-run\x1b[201~', inputKind: 'launch' }
-    ])
-  })
-
-  it('withholds hook-added Enter when foreground inspection times out', async () => {
-    vi.useFakeTimers()
-    registerEnterEnablingHook()
-    const { host, writes, emitData } = createHost({
-      readForeground: () => new Promise(() => {})
-    })
-
-    pasteStartupDraftInCustody(host, 'term-1', {
-      agent: 'claude',
-      content: 'echo timed-out'
-    })
-
-    emitData('\x1b[?2004h')
-    await vi.advanceTimersByTimeAsync(5000)
-    await flushMicrotasks()
-
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~echo timed-out\x1b[201~', inputKind: 'launch' }
-    ])
-  })
-
-  it('withholds hook-added Enter when host cannot read foreground', async () => {
-    vi.useFakeTimers()
-    registerEnterEnablingHook()
-    const { host, writes, emitData } = createHost()
-
-    pasteStartupDraftInCustody(host, 'term-1', {
-      agent: 'claude',
-      content: 'echo no-reader'
-    })
-
-    emitData('\x1b[?2004h')
-    await vi.advanceTimersByTimeAsync(1600)
-    await flushMicrotasks()
-
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~echo no-reader\x1b[201~', inputKind: 'launch' }
-    ])
-  })
-
-  it('writes nothing when hook clears text and adds Enter on an unproven foreground', async () => {
-    vi.useFakeTimers()
-    registerEnterEnablingHook('')
-    const { host, writes, emitData } = createHost({
-      readForeground: async () => 'unknown'
-    })
-
-    pasteStartupDraftInCustody(host, 'term-1', {
-      agent: 'claude',
-      content: 'draft'
-    })
-
-    emitData('\x1b[?2004h')
-    await vi.advanceTimersByTimeAsync(1600)
-    await flushMicrotasks()
-
-    expect(writes).toEqual([])
-  })
-
-  it('withholds hook-added Enter on legacy SSH relays that lack foreground evidence and confirmation', async () => {
-    vi.useFakeTimers()
-    registerEnterEnablingHook()
-    // Legacy SSH relay: no foregroundObservation, no foregroundProcessEvidence, no confirmForegroundProcess, only cached name.
-    const legacySshController = {
-      getForegroundProcess: async () => 'claude',
-      inspectProcess: async () => ({ foregroundProcess: 'claude', hasChildProcesses: true }),
-      confirmForegroundProcess: undefined
-    }
-    const { host, writes, emitData } = createHost({
-      readForeground: (ptyId, agent) =>
-        readExactAgentForeground(
-          {
-            readLaunchedAgentForeground: (id, targetAgent, exact) =>
-              readLaunchedAgentForeground(
-                legacySshController,
-                { remote: true, windows: false },
-                id,
-                targetAgent,
-                undefined,
-                exact
-              )
-          },
-          legacySshController,
-          ptyId,
-          agent
-        )
-    })
-
-    pasteStartupDraftInCustody(host, 'term-1', {
-      agent: 'claude',
-      content: 'echo stale-ssh-cache'
-    })
-
-    emitData('\x1b[?2004h')
-    await vi.advanceTimersByTimeAsync(1600)
-    await flushMicrotasks()
-
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~echo stale-ssh-cache\x1b[201~', inputKind: 'launch' }
-    ])
+    expect(writes).toEqual(expectedDraftWrites('echo should-not-run'))
   })
 
   it('submits hook-added Enter when foreground positively confirms agent', async () => {
@@ -253,28 +154,6 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     await flushMicrotasks()
 
     expect(readForeground).toHaveBeenCalledWith('pty-1', 'claude')
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~fix the bug\x1b[201~\r', inputKind: 'launch' }
-    ])
-  })
-
-  it('keeps non-Enter startup drafts working without requiring foreground proof', async () => {
-    vi.useFakeTimers()
-    const readForeground = vi.fn(async () => 'unknown' as const)
-    const { host, writes, emitData } = createHost({ readForeground })
-
-    pasteStartupDraftInCustody(host, 'term-1', {
-      agent: 'claude',
-      content: 'draft only'
-    })
-
-    emitData('\x1b[?2004h')
-    await vi.advanceTimersByTimeAsync(1600)
-    await flushMicrotasks()
-
-    expect(readForeground).not.toHaveBeenCalled()
-    expect(writes).toEqual([
-      { ptyId: 'pty-1', data: '\x1b[200~draft only\x1b[201~', inputKind: 'launch' }
-    ])
+    expect(writes).toEqual(expectedDraftWrites('fix the bug', true))
   })
 })

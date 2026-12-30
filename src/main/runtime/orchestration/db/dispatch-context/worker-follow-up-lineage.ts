@@ -18,7 +18,12 @@ import { isLocalHookConnectionId } from '../../../../../shared/agent-hook-listen
 import type { DispatchContextRow } from '../orchestration-records'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../orchestration-db'
-import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
+import type { DispatchStore } from './dispatch-context-store'
+import type { WorkerTerminalStore } from '../worker-terminal/worker-terminal-resource-store'
+import {
+  DISPATCH_CONTEXT_COLUMN_LIST,
+  WORKER_TERMINAL_RESOURCE_COLUMN_LIST
+} from '../row-column-lists'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { OrchestrationError } from '../../orchestration-error'
@@ -62,18 +67,18 @@ export function assertWorkerFollowUpUnclaimed(
 /** Whether a report's task id names a Task from earlier in its Dispatch's follow-up chain, which a
  *  worker that ran them all may still quote. Its own Task, or any other, is not. */
 export function isEarlierTaskOfDispatch(
-  db: { getDispatchContextById(dispatchId: string): DispatchContextRow | undefined },
+  db: { dispatches: Pick<DispatchStore, 'getDispatchContextById'> },
   dispatch: Pick<DispatchContextRow, 'id' | 'task_id' | 'follow_up_of_dispatch_id'>,
   taskId: string
 ): boolean {
   const seen = new Set([dispatch.id])
   for (
     let earlier = dispatch.follow_up_of_dispatch_id
-      ? db.getDispatchContextById(dispatch.follow_up_of_dispatch_id)
+      ? db.dispatches.getDispatchContextById(dispatch.follow_up_of_dispatch_id)
       : undefined;
     earlier && !seen.has(earlier.id);
     earlier = earlier.follow_up_of_dispatch_id
-      ? db.getDispatchContextById(earlier.follow_up_of_dispatch_id)
+      ? db.dispatches.getDispatchContextById(earlier.follow_up_of_dispatch_id)
       : undefined
   ) {
     if (earlier.task_id === taskId) {
@@ -91,11 +96,11 @@ export type WorkerLineage = {
 
 /** The reads a lineage walk needs; the database itself, or a reader that memoizes them. */
 export type WorkerLineageReader = Pick<OrchestrationDb, 'db'> & {
-  getDispatchContextById(dispatchId: string): DispatchContextRow | undefined
-  getWorkerTerminalResourceByOwner(dispatchId: string): WorkerTerminalResourceRow | undefined
-  getWorkerTerminalResourceFormerlyOwnedBy(
-    dispatchId: string
-  ): WorkerTerminalResourceRow | undefined
+  dispatches: Pick<DispatchStore, 'getDispatchContextById'>
+  workerTerminals: Pick<
+    WorkerTerminalStore,
+    'getWorkerTerminalResourceByOwner' | 'getWorkerTerminalResourceFormerlyOwnedBy'
+  >
 }
 
 /** A worker's newest Dispatch and resource, from any Dispatch it ran; follow-ups and `worker-start --terminal` both continue it. */
@@ -107,9 +112,9 @@ export function resolveWorkerLineage(
 ): WorkerLineage | undefined {
   return resolveWorkerLineageFacts(
     {
-      dispatch: (id) => db.getDispatchContextById(id),
-      ownedResource: (id) => db.getWorkerTerminalResourceByOwner(id),
-      formerResource: (id) => db.getWorkerTerminalResourceFormerlyOwnedBy(id),
+      dispatch: (id) => db.dispatches.getDispatchContextById(id),
+      ownedResource: (id) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
+      formerResource: (id) => db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(id),
       followUp
     },
     dispatchId,
@@ -188,7 +193,7 @@ function recordedLaunchConfigOf(
   session: ExactWorkerProviderSession,
   connectionId: string | null
 ): SleepingAgentLaunchConfig | undefined {
-  const stored = readWorkerResumeSession(db.getWorkerTerminalResource(resourceId))
+  const stored = readWorkerResumeSession(db.workerTerminals.getWorkerTerminalResource(resourceId))
   return stored &&
     stored.agent === session.agent &&
     stored.captureHostId === getConnectionExecutionHostId(connectionId) &&
@@ -236,7 +241,9 @@ export function takeFollowUpMail(
   fromDispatchId: string,
   toDispatchId: string
 ): void {
-  const chat = receivesMailWhole(db.getDispatchContextById(fromDispatchId)?.assignee_handle)
+  const chat = receivesMailWhole(
+    db.dispatches.getDispatchContextById(fromDispatchId)?.assignee_handle
+  )
   db.db
     .prepare(
       `UPDATE messages
@@ -292,11 +299,11 @@ export function findHeldWorkerResourceForPane(
   db: OrchestrationDb,
   paneKey: string
 ): WorkerTerminalResourceRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table is exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   return db.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
-        WHERE pane_key = ? AND ownership_state != 'released' ORDER BY updated_at DESC LIMIT 1`
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, process_boot_id FROM worker_terminal_resources
+        WHERE pane_key = +? AND ownership_state != 'released' ORDER BY updated_at DESC LIMIT 1`
     )
     .get(paneKey) as WorkerTerminalResourceRow | undefined
 }

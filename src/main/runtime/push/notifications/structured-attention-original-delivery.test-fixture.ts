@@ -1,7 +1,5 @@
-import {
-  RuntimeMobileNotificationController,
-  type MobileNotificationDismissEvent
-} from './runtime-mobile-notification-controller'
+import type { MobileNotificationDismissEvent } from '#shared/notifications/mobile-notification-events'
+import { RuntimeMobileNotificationController } from './runtime-mobile-notification-controller'
 
 export async function captureOriginalDeliveryRetirement(directory: string): Promise<{
   originalEpoch: string

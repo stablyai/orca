@@ -1,3 +1,5 @@
+import { translate } from '@/i18n/i18n'
+
 export type DiffLine = { kind: 'ctx' | 'add' | 'rem'; t: string }
 export type Hunk = {
   header: string
@@ -41,21 +43,57 @@ export const NOTE_TARGETS: readonly {
   {
     hunk: 0,
     lineIdx: 2,
-    body: 'Backfill must run before commit if schema assumes new columns.',
-    summary: 'Sequence schema → backfill before commit'
+    get body() {
+      return translate(
+        'auto.components.feature.wall.reviewStoryboard.note0Body',
+        'Backfill must run before commit if schema assumes new columns.'
+      )
+    },
+    get summary() {
+      return translate(
+        'auto.components.feature.wall.reviewStoryboard.note0Summary',
+        'Sequence schema → backfill before commit'
+      )
+    }
   },
   {
     hunk: 1,
     lineIdx: 2,
-    body: 'Silently skipping rows — log the count or surface it in the result.',
-    summary: 'Log skipped rows in result'
+    get body() {
+      return translate(
+        'auto.components.feature.wall.reviewStoryboard.note1Body',
+        'Silently skipping rows — log the count or surface it in the result.'
+      )
+    },
+    get summary() {
+      return translate(
+        'auto.components.feature.wall.reviewStoryboard.note1Summary',
+        'Log skipped rows in result'
+      )
+    }
   }
 ]
 
-export const COMMIT_MSG = 'Run schema + backfill steps in order during migration'
-export const PR_TITLE = 'Run schema + backfill in order during migration'
-export const PR_BODY =
-  'Awaits schema before backfill so commits stay in order. Skips rows with no tier on reruns.'
+export function getCommitMsg(): string {
+  return translate(
+    'auto.components.feature.wall.reviewStoryboard.commitMsg',
+    'Run schema + backfill steps in order during migration'
+  )
+}
+
+export function getPrTitle(): string {
+  return translate(
+    'auto.components.feature.wall.reviewStoryboard.prTitle',
+    'Run schema + backfill in order during migration'
+  )
+}
+
+export function getPrBody(): string {
+  return translate(
+    'auto.components.feature.wall.reviewStoryboard.prBody',
+    'Awaits schema before backfill so commits stay in order. Skips rows with no tier on reruns.'
+  )
+}
 
 export const SHIP_FILES: readonly string[] = ['migrate.ts', 'backfill-users.ts', 'migrate.test.ts']
 

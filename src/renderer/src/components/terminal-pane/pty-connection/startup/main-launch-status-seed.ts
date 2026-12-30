@@ -1,15 +1,19 @@
 import { useAppStore } from '@/store'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtyPaneStartup } from './pty-pane-startup'
+
+export type MainLaunchStatusSeed = {
+  mainLaunchFacts?: NonNullable<PtyPaneStartup>
+}
+
+type MainLaunchStatusSeedSession = MainLaunchStatusSeed &
+  Pick<ConnectPanePtySession, 'cacheKey' | 'applyInitialAgentStatus'>
 
 /**
  * Attaching to the terminal main launched a window tab's agent in seeds its working status, as the
  * pane's own start would: after a remount or a reload too, unless the agent already reported one.
  */
-export function seedMainLaunchStatus(session: ConnectPanePtySession, ptyId: string): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
+export function seedMainLaunchStatus(session: MainLaunchStatusSeedSession, ptyId: string): void {
   const state = useAppStore.getState()
   const published = state.terminalPaneLaunchStatusesByPaneKey[session.cacheKey]
   if (!published || published.ptyId !== ptyId || state.agentStatusByPaneKey.get(session.cacheKey)) {

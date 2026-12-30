@@ -166,12 +166,7 @@ export function HostCombobox({
           label={searchLabel}
         >
           {searchable ? (
-            <CommandInput
-              value={query}
-              onValueChange={setQuery}
-              placeholder={searchLabel}
-              aria-label={searchLabel}
-            />
+            <CommandInput value={query} onValueChange={setQuery} placeholder={searchLabel} />
           ) : null}
           <CommandList>
             <CommandEmpty>{noHostsMatchLabel(t)}</CommandEmpty>

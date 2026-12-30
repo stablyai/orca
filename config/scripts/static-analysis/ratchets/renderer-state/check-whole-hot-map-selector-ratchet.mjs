@@ -1,18 +1,19 @@
-import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
-import { resolveOxlintInvocation } from '../../../tool-invocation/oxlint-cli-invocation.mjs'
+import { collectCachedOxlintCounts } from '../../structural-scan/cached-oxlint-counts.mjs'
 
 // Ratchet whole fleet-map selectors downward: each re-renders its owner whenever any host, pane, tab or worktree changes.
 
 const BASELINE_PATH = 'config/whole-hot-map-selector-baseline.txt'
 const CONFIG_PATH = 'config/oxlint-whole-hot-map-ratchet.json'
+const WILDCARD = 'app-store-performance(no-wildcard-subscription)'
 const RULE = 'app-store-performance(no-whole-hot-map-selector)'
 const FIELD = /^The whole (\w+) map /
 export const HEADER = [
   '# Store selectors returning a whole fleet-keyed map, per file and field.',
+  '# :wildcard counts subscriptions to every app store write, including indirect selectors.',
   '# This is a RATCHET: counts may only go DOWN. Select a stable derived answer instead.',
   '# Prune after a fix: pnpm check:whole-hot-map-selector-ratchet --prune'
 ]
@@ -21,7 +22,12 @@ export const HEADER = [
 export function countWholeHotMapSelectors(diagnostics, root = process.cwd()) {
   const counts = new Map()
   for (const diagnostic of diagnostics) {
-    const field = diagnostic.code === RULE ? FIELD.exec(diagnostic.message)?.[1] : undefined
+    const field =
+      diagnostic.code === WILDCARD
+        ? 'wildcard'
+        : diagnostic.code === RULE
+          ? FIELD.exec(diagnostic.message)?.[1]
+          : undefined
     if (field) {
       const file = path.relative(root, path.resolve(root, diagnostic.filename))
       const key = `${file.split(path.sep).join('/')}:${field}`
@@ -32,14 +38,14 @@ export function countWholeHotMapSelectors(diagnostics, root = process.cwd()) {
 }
 
 export function collectWholeHotMapSelectorCounts(root = process.cwd()) {
-  const oxlint = resolveOxlintInvocation(path.resolve(root))
-  // Warnings exit 0; a parse or plugin failure exits non-zero and throws here.
-  const output = execFileSync(
-    oxlint.command,
-    [...oxlint.prefixArgs, '--config', CONFIG_PATH, '--format', 'json', 'src/renderer/src'],
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true }
-  )
-  return countWholeHotMapSelectors(JSON.parse(output).diagnostics, path.resolve(root))
+  return collectCachedOxlintCounts(path.resolve(root), {
+    name: 'whole-hot-map-selectors-v1',
+    configPath: CONFIG_PATH,
+    pluginPath: 'config/oxlint-plugins/app-store-performance.mjs',
+    counterPath: import.meta.filename,
+    scanRoots: ['src/renderer/src'],
+    countDiagnostics: countWholeHotMapSelectors
+  })
 }
 
 export function main(root = process.cwd(), arg = undefined) {
@@ -49,8 +55,9 @@ export function main(root = process.cwd(), arg = undefined) {
       baselinePath: BASELINE_PATH,
       header: HEADER,
       collect: collectWholeHotMapSelectorCounts,
-      unit: 'whole fleet-map selector(s)',
+      unit: 'broad subscription(s)',
       fix: [
+        'For :wildcard use useAppStoreKey, useAppStoreFields, useAppStoreEntry or subscribeAppStoreKeys.',
         'A selector that returns a whole fleet-keyed map re-renders its component whenever any',
         'entry changes, which is every status update at fleet scale. Select the derived answer',
         'for your own item with a stable result, or, when this consumer needs every entry, add',

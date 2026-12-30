@@ -3,6 +3,7 @@ import type { Virtualizer } from '@tanstack/react-virtual'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 
 type UseFileExplorerAutoRevealParams = {
@@ -11,12 +12,38 @@ type UseFileExplorerAutoRevealParams = {
   worktreePath: string | null
   displayRootPath?: string | null
   pendingExplorerReveal: { worktreeId: string; filePath: string; requestId: number } | null
-  openFiles: OpenFile[]
   hasNameFilterQuery: boolean
   rowProjection: FileExplorerRowProjection
   selectedPath: string | null
   setSelectedPath: (path: string | null) => void
   virtualizer: Virtualizer<HTMLDivElement, Element>
+}
+
+// Unstaged/staged diffs show one working-tree file; combined, branch and commit diffs show other content.
+function showsWorktreeFile(file: OpenFile, statusEntries: readonly GitStatusEntry[]): boolean {
+  if (file.mode !== 'diff') {
+    return file.mode === 'edit' || file.mode === 'markdown-preview'
+  }
+  return (
+    (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
+    !isMissingFromWorktree(file.relativePath, statusEntries)
+  )
+}
+
+// A deletion or rename away, staged or not, leaves no tree row unless the working tree has the path again.
+function isMissingFromWorktree(
+  relativePath: string,
+  statusEntries: readonly GitStatusEntry[]
+): boolean {
+  const pathLeft = statusEntries.some(
+    (entry) =>
+      (entry.path === relativePath && entry.status === 'deleted') ||
+      (entry.oldPath === relativePath && entry.status === 'renamed')
+  )
+  const pathBackInWorktree = statusEntries.some(
+    (entry) => entry.path === relativePath && entry.area !== 'staged' && entry.status !== 'deleted'
+  )
+  return pathLeft && !pathBackInWorktree
 }
 
 /** Follow active editor files without flashing; expand collapsed ancestors through the reveal machinery. */
@@ -26,7 +53,6 @@ export function useFileExplorerAutoReveal({
   worktreePath,
   displayRootPath = worktreePath,
   pendingExplorerReveal,
-  openFiles,
   hasNameFilterQuery,
   rowProjection,
   selectedPath,
@@ -85,12 +111,12 @@ export function useFileExplorerAutoReveal({
       return
     }
 
-    // Markdown previews own concrete files and sync selection; diff/conflict surfaces do not.
+    const { openFiles, gitStatusByWorktree } = useAppStore.getState()
     const activeFile = openFiles.find((f) => f.id === activeFileId)
     if (
       !activeFile ||
       activeFile.worktreeId !== activeWorktreeId ||
-      (activeFile.mode !== 'edit' && activeFile.mode !== 'markdown-preview')
+      !showsWorktreeFile(activeFile, gitStatusByWorktree[activeWorktreeId] ?? [])
     ) {
       return
     }
@@ -141,7 +167,6 @@ export function useFileExplorerAutoReveal({
     worktreePath,
     displayRootPath,
     pendingExplorerReveal,
-    openFiles,
     hasNameFilterQuery,
     rowProjection,
     selectedPath,

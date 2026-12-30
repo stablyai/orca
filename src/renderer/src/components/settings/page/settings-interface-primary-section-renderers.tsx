@@ -32,12 +32,16 @@ export function renderTerminalSettingsSection(
           updateSettings={model.updateSettings}
           scrollbackMode={model.scrollbackMode}
           setScrollbackMode={model.setScrollbackMode}
-          wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-          wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-          wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
-          pwshAvailable={terminal.windowsTerminalCapabilities.pwshAvailable}
-          gitBashAvailable={terminal.windowsTerminalCapabilities.gitBashAvailable}
-          isWindowsTerminalHost={terminal.isWindowsTerminalHost}
+          pwshAvailable={terminal.terminalWindowsShellCapabilities.pwshAvailable}
+          gitBashAvailable={terminal.terminalWindowsShellCapabilities.gitBashAvailable}
+          wslAvailable={terminal.terminalWindowsShellCapabilities.wslAvailable}
+          offersWslDefaultShell={terminal.offersWslDefaultShell}
+          hasLocalWslDistro={
+            terminal.localWslSupportedPlatform &&
+            terminal.localWindowsRuntimeCapabilities.wslDistros.length > 0
+          }
+          isLocalWindowsHost={terminal.localWslSupportedPlatform}
+          isWindowsTerminalHost={terminal.runtimeWslSupportedPlatform}
         />
       ) : null}
     </SettingsSection>

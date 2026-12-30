@@ -5,7 +5,7 @@ import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ss
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import { legacyRelayBridgedPane } from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
+import { legacyRelayBridgedPane } from '@/store/terminals/pty/legacy-relay-bridge-panes'
 
 type OwnerTransport = Pick<PtyTransport, 'getPtyId' | 'getRuntimeEnvironmentId' | 'getConnectionId'>
 

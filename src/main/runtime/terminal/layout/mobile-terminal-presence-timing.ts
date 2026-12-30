@@ -1,0 +1,1 @@
+export const MOBILE_SOFT_LEAVE_GRACE_MS = 250

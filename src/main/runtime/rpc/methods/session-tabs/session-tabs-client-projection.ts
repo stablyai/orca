@@ -1,12 +1,12 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { projectAgentSessionTabsSnapshot } from '../../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
-import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../../construction/mobile-session-tab-subscription'
 import { projectSessionTabAgentStatus } from './session-tab-agent-status-projection'
 import {
   projectSessionTabBrowserPlacements,
   type ClientHostedPageHosts
 } from './session-tab-browser-placement-projection'
-import { projectSessionTabFileHosts } from './session-tab-file-host-projection'
+import { projectSessionTabFileHosts } from '../../../../../shared/remote-runtime/session-graph/session-tab-file-host-projection'
 import { BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 
 function narrowSnapshotToAgentSessions(
@@ -14,6 +14,7 @@ function narrowSnapshotToAgentSessions(
 ): RuntimeMobileSessionTabsResult {
   const {
     retiredTerminalSurfaces: _retiredTerminals,
+    closedTerminalSurfaces: _closedTerminals,
     clientHostedPagesUnreconciled: _unreconciledPages,
     ...projected
   } = projectAgentSessionTabsSnapshot(snapshot)

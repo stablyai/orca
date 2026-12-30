@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { WorkspaceSleepRequest } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
@@ -13,23 +12,24 @@ function isRestoredPane(value: unknown): value is RestoredPane {
     'tabId' in value &&
     typeof value.tabId === 'string' &&
     'leafId' in value &&
-    typeof value.leafId === 'string'
+    typeof value.leafId === 'string' &&
+    (!('passive' in value) || value.passive === true)
   )
 }
 
 export function registerWorktreeSleepHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('worktrees:sleep', (_event, request: WorkspaceSleepRequest) =>
-    context.runtime.sleepWorkspaces({
+    context.runtime.parts.workspaces.sleepWorkspaces({
       targets: request.targets,
       markChatsAsleep: request.markChatsAsleep
     })
   )
   // Reopening during sleep must preserve the running VM.
   ipc.handle('worktrees:sleepReopened', (_event, worktreeId: string) =>
-    context.runtime.noteWorkspaceReopened(worktreeId)
+    context.runtime.parts.workspaces.noteWorkspaceReopened(worktreeId)
   )
   // Main resumes the session before the renderer attaches its spawn.
   ipc.handle('worktrees:resumeSleptPane', (_event, pane: unknown, automatic: unknown) => {
@@ -39,15 +39,19 @@ export function registerWorktreeSleepHandlers(
     if (automatic !== undefined && typeof automatic !== 'boolean') {
       throw new Error('invalid_automatic')
     }
-    return context.runtime.resumeSleptPane(pane, automatic)
+    return context.runtime.parts.resume.resumeSleptPane(pane, automatic)
   })
   ipc.handle(
-    'worktrees:retireStrandedSleepRecord',
-    (_event, args: { worktreeId?: unknown; paneKey?: unknown } | undefined) => {
-      if (typeof args?.worktreeId !== 'string' || typeof args.paneKey !== 'string') {
+    'worktrees:retireStrandedSleepRecords',
+    (_event, args: { worktreeId?: unknown; paneKeys?: unknown } | undefined) => {
+      if (
+        typeof args?.worktreeId !== 'string' ||
+        !Array.isArray(args.paneKeys) ||
+        !args.paneKeys.every((paneKey): paneKey is string => typeof paneKey === 'string')
+      ) {
         throw new Error('invalid_sleep_record')
       }
-      return context.runtime.retireStrandedSleepRecord(args.worktreeId, args.paneKey)
+      return context.runtime.parts.resume.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
     }
   )
 }

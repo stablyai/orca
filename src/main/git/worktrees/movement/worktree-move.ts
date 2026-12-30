@@ -14,7 +14,7 @@ export async function moveWorktree(
   try {
     await withGitCatFileBatchPoolSuspended(() =>
       runWithGitReadCacheInvalidation(() =>
-        gitExecFileAsync(['worktree', 'move', oldPath, newPath], { cwd: repoPath })
+        gitExecFileAsync(['worktree', 'move', '--', oldPath, newPath], { cwd: repoPath })
       )
     )
   } finally {

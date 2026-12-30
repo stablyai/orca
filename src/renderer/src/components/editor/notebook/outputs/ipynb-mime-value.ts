@@ -1,4 +1,4 @@
-import type { IpynbOutputItem } from '../document/ipynb-parse'
+import type { IpynbOutputItem } from '@/lib/editor/notebook/ipynb-parse'
 
 // Why: indentation repeats on every nested line, so deep nesting grows pretty JSON quadratically.
 const MAX_PRETTY_JSON_INDENT_CHARS = 2 * 1024 * 1024
@@ -81,4 +81,13 @@ export function ipynbImageDataUri(item: IpynbOutputItem): string | undefined {
   }
   const svg = ipynbMimeValueText(item.value)
   return svg.trim() ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : undefined
+}
+
+export function isRenderableMime(mime: string): boolean {
+  return (
+    mime.startsWith('image/') ||
+    mime.startsWith('text/') ||
+    mime === 'application/json' ||
+    mime.endsWith('+json')
+  )
 }

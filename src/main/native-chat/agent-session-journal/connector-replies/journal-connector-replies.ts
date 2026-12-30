@@ -4,6 +4,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   answersThroughOutbox,
+  type JournalConnectorFilledReply,
   type JournalConnectorReplyCut,
   type JournalConnectorReplyCutRows,
   type JournalConnectorReplyFill,
@@ -11,7 +12,7 @@ import {
   type JournalConnectorReplyRetryRows
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 
-// The reply outbox's writes (design item 125 §2). Each runs on the journal's writer connection,
+// The reply outbox's writes. Each runs on the journal's writer connection,
 // inside the command or maintenance transaction that owns the change it follows.
 
 type Target = { sessionId: string; epoch: string }
@@ -32,8 +33,11 @@ export function recordJournalConnectorReplies(
     return
   }
   const insert = db.prepare(`INSERT INTO journal_connector_replies
-    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule)
-    VALUES(?,?,?,?,?,?,?,?,'trailing') ON CONFLICT(account,delivery_id) DO NOTHING`)
+    (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,quiet_rule,directed_slack_ref,ack_message_id,binding_id)
+    VALUES(?,?,?,?,?,?,?,?,'trailing',?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`)
+  const directed = new Map(
+    stamp.directedSlack?.map(({ deliveryId, messageRef }) => [deliveryId, messageRef ?? ''])
+  )
   for (const deliveryId of [stamp.deliveryId, ...(stamp.carried ?? [])]) {
     insert.run(
       stamp.account,
@@ -43,7 +47,10 @@ export function recordJournalConnectorReplies(
       target.sessionId,
       target.epoch,
       messageId,
-      Number(queued)
+      Number(queued),
+      directed.get(deliveryId) ?? null,
+      directed.has(deliveryId) ? messageId : null,
+      stamp.bindingId ?? null
     )
   }
 }
@@ -98,9 +105,16 @@ export function repointJournalConnectorClaim(
     target.sessionId,
     cardId
   )
+  // Indexed lookups for both the card's own row and any earlier handed-over card id.
+  db.prepare(`UPDATE journal_connector_replies SET ack_message_id=?
+    WHERE session_id=? AND epoch=? AND message_id=? AND outcome IS NULL
+      AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
+  db.prepare(`UPDATE journal_connector_replies SET ack_message_id=?
+    WHERE session_id=? AND epoch=? AND ack_message_id=? AND outcome IS NULL
+      AND directed_slack_ref IS NOT NULL`).run(messageId, target.sessionId, target.epoch, cardId)
 }
 
-/** The first fill wins (O7): a row already filled keeps its outcome, and a row in another state than
+/** The first fill wins: a row already filled keeps its outcome, and a row in another state than
  *  the fill expects keeps its own. */
 export function fillJournalConnectorReplies(
   db: Database.Database,
@@ -108,7 +122,8 @@ export function fillJournalConnectorReplies(
   now: number
 ): number {
   const fillWhere = (expect: string) =>
-    db.prepare(`UPDATE journal_connector_replies SET outcome=?,answer_delivery_id=?,
+    db.prepare(`UPDATE journal_connector_replies
+    SET outcome=CASE WHEN ?=1 AND COALESCE(acknowledgements,0)=0 THEN 'no_answer' ELSE ? END,answer_delivery_id=?,
     turn_item_id=?,prose=?,failure_json=?,links_json=?,took_ms=?,turn_started_at=?,
     tools_ran=COALESCE(?,tools_ran),filled_at=? WHERE account=? AND delivery_id=? AND outcome IS NULL AND ${expect}`)
   const open = fillWhere(EXPECT_OPEN)
@@ -125,6 +140,7 @@ export function fillJournalConnectorReplies(
           : [owed, [expect.cutTurnId]]
     filled += Number(
       fill.run(
+        row.acknowledged ? 1 : 0,
         row.outcome,
         row.answerDeliveryId,
         row.turnItemId ?? null,
@@ -168,14 +184,14 @@ export function cutJournalConnectorReplies(
  *  before are never held again. */
 export function holdJournalConnectorRepliesForRetry(
   db: Database.Database,
-  { keys, claims, cut }: JournalConnectorReplyRetryRows
+  { keys, claims, cut, toolsRan }: JournalConnectorReplyRetryRows
 ): number {
-  const set = `cut_turn_id=?,cut_kind=?,empty_retried=1`
+  const set = `cut_turn_id=?,cut_kind=?,tools_ran=?,empty_retried=1`
   const open = db.prepare(`UPDATE journal_connector_replies SET ${set}
     WHERE account=? AND delivery_id=? AND outcome IS NULL AND empty_retried IS NULL AND ${EXPECT_OPEN}`)
   const claimed = db.prepare(`UPDATE journal_connector_replies SET ${set},claim_message_id=NULL
     WHERE claim_message_id=? AND outcome IS NULL AND empty_retried IS NULL`)
-  const marks = [cut.turnId, cut.kind] as const
+  const marks = [cut.turnId, cut.kind, toolsRan ? 1 : null] as const
   let held = 0
   for (const key of keys) {
     held += Number(open.run(...marks, key.account, key.deliveryId).changes)
@@ -291,6 +307,28 @@ export function forgetJournalConnectorReplies(
   db.prepare(
     'DELETE FROM journal_connector_replies WHERE session_id=? AND sent_at IS NOT NULL'
   ).run(sessionId)
+}
+
+/** Ensures a pre-filled outbox row exists (idempotent per account + deliveryId); returns true once stored. */
+export function enqueueFilledJournalConnectorReply(
+  db: Database.Database,
+  row: JournalConnectorFilledReply
+): boolean {
+  db.prepare(`INSERT INTO journal_connector_replies
+      (account,delivery_id,source,external_id,session_id,epoch,message_id,queued,binding_id,outcome,answer_delivery_id,prose,filled_at,turn_started_at)
+      VALUES(?,?,?,?,?,'','',0,?,'answered',?,?,?,?) ON CONFLICT(account,delivery_id) DO NOTHING`).run(
+    row.account,
+    row.deliveryId,
+    row.conversation.source,
+    row.conversation.externalId,
+    row.sessionId,
+    row.bindingId ?? null,
+    row.deliveryId,
+    row.prose,
+    row.filledAt,
+    row.turnStartedAt ?? null
+  )
+  return true
 }
 
 /** The cloud accepted these rows: marked sent, then gone. */

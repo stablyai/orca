@@ -1,7 +1,10 @@
 import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
-import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
+import {
+  COMPOSER_CONTROL_SIZE,
+  composerInputStylesSheet
+} from '../../../components/composer-input/composer-input-styles'
 
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
@@ -56,15 +59,14 @@ export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center'
   },
   // The phone's live field takes keystrokes unseen: still focusable, so never display none.
-  // Full width: Chromium puts the caret of a zero-width input at 0, so Android typed text backwards.
+  // Keep full width and unclipped height: Android WebView resets the caret to 0 when width or height clips the input.
   hiddenLiveField: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: 1,
-    opacity: 0,
-    overflow: 'hidden'
+    height: COMPOSER_CONTROL_SIZE,
+    opacity: 0
   },
   keyRow: {
     height: KEY_ROW_HEIGHT,

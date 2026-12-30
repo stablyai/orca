@@ -9,6 +9,7 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
     dismiss: () => Promise.resolve({ dismissed: 0 }),
     // The browser client relays nothing to phones, so there is nothing to settle.
     settleStructuredPrompts: () => Promise.resolve(),
+    structuredChatClosed: () => Promise.resolve(),
     openSystemSettings: () => Promise.resolve(),
     getPermissionStatus: () =>
       Promise.resolve({ supported: false, platform: getBrowserPlatform(), requested: false }),

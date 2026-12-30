@@ -17,6 +17,11 @@ function isStandaloneSelector(enValue) {
   if (!tokens.every((token) => SELECTOR_TOKEN.test(token))) {
     return false
   }
+  // Ignore periods inside quoted attributes such as [data-label^="hello. world"].
+  const outsideAttributes = enValue.replace(/="[^"]*"|='[^']*'/g, '=')
+  if (/\.(?:\s|$)/.test(outsideAttributes)) {
+    return false
+  }
   // A selector join, not a sentence period: two sentences would otherwise clear the threshold.
   const marked = tokens.filter((token) => /^[#.][a-zA-Z]|[\w-][.#:][a-zA-Z]|\[/.test(token))
   if (marked.length >= 2) {

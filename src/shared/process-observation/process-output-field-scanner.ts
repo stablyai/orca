@@ -1,3 +1,5 @@
+import { isWhitespaceCode } from '../text/whitespace-code'
+
 export const PROCESS_OUTPUT_FIELD_SCAN_MAX_CHARS = 4096
 
 // Why: process output can be multi-MB; callers should not materialize every line up front.
@@ -34,7 +36,7 @@ export function getProcessOutputFields(line: string, maxFields: number): string[
 
   for (let index = 0; index <= scanLimit; index += 1) {
     const isEnd = index === scanLimit
-    if (!isEnd && !isProcessOutputWhitespace(line.charCodeAt(index))) {
+    if (!isEnd && !isWhitespaceCode(line.charCodeAt(index))) {
       if (tokenStart === -1) {
         tokenStart = index
       }
@@ -53,20 +55,4 @@ export function getProcessOutputFields(line: string, maxFields: number): string[
   }
 
   return fields
-}
-
-function isProcessOutputWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }

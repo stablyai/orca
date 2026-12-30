@@ -5,12 +5,14 @@ import * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Minus, XIcon } from 'lucide-react'
 import * as DialogPrimitive from 'radix-ui/dialog'
+import { useComposedRefs } from 'radix-ui/internal'
 
 import { usePortalContainer } from './portal-container-context'
 import { useInsidePopover } from './popover-layer-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -80,7 +82,10 @@ const dialogContentVariants = cva('', {
   variants: {
     density: {
       default: '',
-      compact: 'gap-3.5 p-4'
+      compact: 'gap-3.5 p-4',
+      // Each step supplies its own header, scrolling body and footer.
+      step: 'flex max-h-[calc(100dvh-3rem)] flex-col gap-0 overflow-hidden bg-popover p-0 tracking-normal text-popover-foreground',
+      responsive: '[@media(max-height:460px)]:gap-2 [@media(max-height:460px)]:p-3'
     },
     surface: {
       default: '',
@@ -91,6 +96,9 @@ const dialogContentVariants = cva('', {
       panel: 'gap-0 p-0',
       /** `panel`, opaque: content scrolling under sticky headings (`bg-popover`) must not show through. */
       'opaque-panel': 'gap-0 bg-popover p-0',
+      /** The still frame shown until a lazy command palette takes its place. */
+      'palette-loading':
+        'block rounded-xl border-floating-border/70 p-0 data-[state=closed]:animate-none! data-[state=open]:animate-none!',
       /** Full window over the frosted scrim, keeping controls stationary with no scale bounce. */
       'media-canvas': `${MEDIA_SURFACE_CLASS} text-media-canvas-foreground`,
       /** Trust, consent and provenance decisions: host-owned tokens a plugin theme cannot restyle. */
@@ -171,6 +179,11 @@ function DialogContent({
   }) {
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
+  const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
+  const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
   const unified = isUnifiedDialogSize(size)
   const hasCloseButton = showCloseButton ?? !unified
   const layout = React.useMemo<DialogLayout>(
@@ -189,9 +202,10 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-size={size}
+        // Match the overlay’s exit duration so reopening cannot mount a new backdrop above lingering content.
         // Match dropdown surface/border/shadow tokens for dark-mode contrast; minmax(0,1fr) prevents long tokens from widening the grid and pushing footers outside.
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] duration-200 outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:duration-200 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
           insidePopover && 'z-[65]',
           unified &&
             cn(
@@ -205,7 +219,8 @@ function DialogContent({
           className
         )}
         {...props}
-        ref={focusScopeRef}
+        {...initialFocusRingHandlers}
+        ref={contentRef}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
           if (event.defaultPrevented || initialFocus !== 'cancel') {
@@ -359,7 +374,7 @@ function DialogTitle({
 }: React.ComponentProps<typeof DialogPrimitive.Title> & {
   /** `display` is the large headline of the two-column feature tip dialogs; `compact` is a short
    *  confirmation's title. */
-  size?: 'default' | 'display' | 'compact'
+  size?: 'default' | 'display' | 'compact' | 'step'
 }) {
   const { unified } = useDialogLayout()
   return (
@@ -369,6 +384,7 @@ function DialogTitle({
       className={cn(
         'text-lg leading-snug font-semibold break-words data-[size=compact]:text-sm data-[size=display]:text-2xl data-[size=display]:leading-tight data-[size=display]:tracking-tight md:data-[size=display]:text-[1.75rem]',
         unified && 'text-[15px] data-[size=compact]:text-[15px]',
+        size === 'step' && 'leading-5.5 outline-none',
         className
       )}
       {...props}
@@ -383,7 +399,7 @@ function DialogDescription({
 }: React.ComponentProps<typeof DialogPrimitive.Description> & {
   /** `compact` pairs with a compact title in a short confirmation; in the unified layout it is
    *  the 12px meta line under the title. */
-  size?: 'default' | 'compact'
+  size?: 'default' | 'compact' | 'step'
 }) {
   const { unified } = useDialogLayout()
   return (
@@ -393,6 +409,7 @@ function DialogDescription({
       className={cn(
         'text-sm text-muted-foreground data-[size=compact]:text-xs',
         unified && 'text-[13px] leading-normal',
+        size === 'step' && 'leading-4.5',
         className
       )}
       {...props}

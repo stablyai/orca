@@ -1,8 +1,4 @@
-import {
-  comparablePath,
-  findInterpreterEntrypoint,
-  isInterpreterProcessName
-} from './agent-command-line-entrypoint'
+import { comparablePath } from './agent-command-line-entrypoint'
 
 const VALUE_OPTIONS = new Set([
   '--cwd',
@@ -50,32 +46,17 @@ const OPTIONAL_VALUE_OPTIONS = new Set(['--resume', '-r', '--worktree', '-w'])
 
 const ONE_SHOT_OPTIONS = new Set(['-p', '--single', '--print', '--prompt-json', '--prompt-file'])
 
-function isDsbScriptEntrypoint(token: string): boolean {
-  const base = token.split(/[\\/]/).pop()?.toLowerCase() ?? ''
-  return (
-    base === 'dsb.js' || base === 'dsb.mjs' || base === 'dsb.cjs' || base === 'deepseek-build.js'
-  )
-}
-
-// Outer `agent` forwards native one-shot flags; preload arguments precede npm shims.
+// Outer `agent` forwards native one-shot flags.
 export function isDsbHeadlessOneShotCommand(tokens: readonly string[]): boolean {
   const command =
     comparablePath(tokens[0] ?? '')
       .split('/')
       .pop()
       ?.replace(/\.(?:exe|cmd|bat|ps1)$/i, '') ?? ''
-  let commandIndex = 0
-  if (isInterpreterProcessName(command)) {
-    const entrypoint = findInterpreterEntrypoint(tokens, command)
-    if (!entrypoint || !isDsbScriptEntrypoint(entrypoint.token)) {
-      return false
-    }
-    commandIndex = entrypoint.index
-  }
   let forwardsNativeArgs = false
   let outerCommandSeen = command === 'deepseek-build-agent'
   let outerSeparatorConsumed = false
-  for (let index = commandIndex + 1; index < tokens.length; index += 1) {
+  for (let index = 1; index < tokens.length; index += 1) {
     const token = tokens[index]
     if (!token) {
       return false

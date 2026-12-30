@@ -265,7 +265,7 @@ export function fakeCodex(
         }
       },
       notify: () => {},
-      respond: () => {},
+      respond: () => true,
       respondWithError: (id) => {
         server.refused.push(id)
       },

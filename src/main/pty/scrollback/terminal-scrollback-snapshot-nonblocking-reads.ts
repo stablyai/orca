@@ -1,8 +1,8 @@
 import { open, stat } from 'node:fs/promises'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT } from '../../../shared/terminal/replay/terminal-scrollback-limits'
-import { MAX_PARTIAL_ESCAPE_TAIL_LENGTH } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
-import { dropEscapeSplitByTailCut } from '../../../shared/terminal/protocol/escape/terminal-tail-cut-escape'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
+import { MAX_PARTIAL_ESCAPE_TAIL_LENGTH } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { dropEscapeSplitByTailCut } from '#shared/terminal/protocol/escape/terminal-tail-cut-escape'
 import {
   decodeFromFirstUtf8Boundary,
   snapshotReadPaths,

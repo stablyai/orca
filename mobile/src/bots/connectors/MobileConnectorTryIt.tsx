@@ -1,11 +1,11 @@
 // A connector setup's last page, the desktop's ConnectorTryIt: how to ask the bot, ready to copy, then Done.
 import type { ReactNode } from 'react'
-import { Copy } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { Check, Copy } from 'lucide-react-native'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -27,11 +27,14 @@ export function MobileConnectorTryIt(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const { prompt, showToast } = props
   const copy = prompt.copy
+  const copied = copy && copiedText === copy
+  const CopyIcon = copied ? Check : Copy
   return (
     <>
+      {copyAnnouncement}
       <SheetHeader
         title={BOT_CONNECTOR_NAMES[props.connector]}
         subtitle={props.subtitle}
@@ -42,16 +45,19 @@ export function MobileConnectorTryIt(props: {
         <ListRow
           title={prompt.text}
           wrapTitle
-          accessory={copy ? <Copy size={17} color={colors.textSecondary} /> : undefined}
+          accessory={copy ? <CopyIcon size={17} color={colors.textSecondary} /> : undefined}
           accessibilityLabel={
-            copy ? t('bots.setup.copyHowToAsk', 'Copy {{text}}', { text: copy }) : undefined
+            copied
+              ? copiedLabel
+              : copy
+                ? t('bots.setup.copyHowToAsk', 'Copy {{text}}', { text: copy })
+                : undefined
           }
           onPress={
             copy
               ? () =>
-                  void clipboard.writeText(copy).then(
-                    () => showToast(t('common.copied', 'Copied')),
-                    () => showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
+                  void copyText(copy, () =>
+                    showToast(t('bots.settings.copyFailed', 'Couldn’t copy'))
                   )
               : undefined
           }

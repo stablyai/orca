@@ -2,13 +2,17 @@ import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-connect-state'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { startConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { awaitGitHubChange, refreshBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { GITHUB_INSTALL_FOLLOW } from '@/lib/bot-github-install-record'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
@@ -17,10 +21,10 @@ import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import {
   type ConnectorGitHubLinkedAccount,
   gitHubLinkedAccounts
-} from '../../../../../shared/connector-bot-github-contract'
-import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+} from '#shared/connector-bot-github-contract'
+import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
 
 /** The default is one of the bots turned on for GitHub. */
@@ -75,7 +79,6 @@ function GitHubLoginRow({
   installUrl: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const connect = useConnectorConnect(hostId, 'github')
   const pagesOpen = useBotHostPagesOpen(hostId)
   const bots = useHostBots(hostId)
   const bot = bots.find(({ id }) => id === login.defaultBotId) ?? bots[0]
@@ -91,13 +94,13 @@ function GitHubLoginRow({
     }
     await refreshBotGitHub(hostId)
   }
-  // A wrong user is fixed by signing in again as the right one; its sign-in replaces this link.
+  // Never unlinks: the same user is refreshed, another one joins the list. Pressing again restarts it.
   const reconnect = (): void =>
-    void connectAnotherAccount(hostId, 'github', () => botGitHubCalls(hostId).unlink({ userId }))
+    void startConnectorConnect(hostId, 'github', { switchAccount: true })
 
   return (
-    <div className="flex items-center gap-3 px-3 py-2">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+      <div className="min-w-0 grow basis-40">
         <p className="truncate text-sm font-medium">
           {t('bots.github.account.linkedAs', 'Linked as {{login}}', { login: login.login })}
         </p>
@@ -125,6 +128,7 @@ function GitHubLoginRow({
           service="GitHub"
           label={finishLabel}
           choices={connectorBrowserChoices('cloud', { hostId })}
+          keepViewForForeignHome
           size="sm"
           className="w-auto shrink-0"
           onOpened={followInstall}
@@ -143,12 +147,7 @@ function GitHubLoginRow({
         </Button>
       ) : null}
       {isPairedWebClientWindow() || !pagesOpen ? null : (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={connect.status === 'waiting'}
-          onClick={reconnect}
-        >
+        <Button size="sm" variant="outline" onClick={reconnect}>
           {t('bots.github.account.reconnect', 'Reconnect')}
         </Button>
       )}
@@ -210,10 +209,10 @@ export function GitHubAccountSettings({
   )
   if (view.status === 'failed') {
     return (
-      <section className="space-y-3">
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
         {header}
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
             {botGitHubErrorMessage(view.error, hostName)}
           </p>
           <Button size="sm" variant="outline" onClick={() => void refreshBotGitHub(hostId)}>
@@ -225,10 +224,13 @@ export function GitHubAccountSettings({
   }
   const { accounts, installUrl } = view.github
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       {header}
       {logins.length > 0 ? (
-        <div className="divide-y divide-border rounded-md border border-border">
+        <SettingsGroupInsetList
+          rowCount={logins.length}
+          label={t('bots.github.account.title', 'GitHub')}
+        >
           {logins.map((login) => (
             <GitHubLoginRow
               key={login.userId}
@@ -239,9 +241,9 @@ export function GitHubAccountSettings({
               installUrl={login.installations.length === 0 ? installUrl : null}
             />
           ))}
-        </div>
+        </SettingsGroupInsetList>
       ) : (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {isPairedWebClientWindow()
             ? t(
                 'bots.github.account.linkFromApp',
@@ -255,7 +257,7 @@ export function GitHubAccountSettings({
         </p>
       )}
       {connect.status === 'failed' ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {botGitHubErrorMessage(connect.error, hostName)}
         </p>
       ) : null}

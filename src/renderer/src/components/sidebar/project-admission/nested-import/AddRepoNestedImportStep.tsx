@@ -10,9 +10,9 @@ import { NestedRepoChecklist } from '@/components/repo/NestedRepoChecklist'
 import type {
   NestedRepoScanResult,
   ProjectGroupImportMode
-} from '../../../../../../shared/project/groups/project-group-types'
+} from '#shared/project/groups/project-group-types'
 import { NestedRepoScanLimitNotice } from '../../../repo/NestedRepoScanLimitNotice'
-import { getRuntimePathBasename } from '../../../../../../shared/file-access/cross-platform-path'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { useTranslate } from '@/i18n/use-translate'
 
 type AddRepoNestedImportStepProps = {
@@ -215,7 +215,7 @@ export function AddRepoNestedImportStep({
   )
 }
 
-function AddRepoNestedImportStopButton({
+export function AddRepoNestedImportStopButton({
   onStopScan
 }: {
   onStopScan: () => void
@@ -230,7 +230,6 @@ function AddRepoNestedImportStopButton({
           size="icon-xs"
           className="group text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive focus-visible:ring-destructive/40"
           aria-label={t('auto.components.sidebar.AddRepoNestedImportStep.2f8298f3c3', 'Stop scan')}
-          title={t('auto.components.sidebar.AddRepoNestedImportStep.a32bef9516', 'Stop scanning')}
           onClick={onStopScan}
         >
           <Loader2 className="size-3.5 animate-spin text-annotation-highlight group-hover:hidden group-focus-visible:hidden" />

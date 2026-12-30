@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,7 +17,11 @@ import {
   MARKUP_WIDTHS,
   type MarkupTool
 } from '../drawing/markup-drawing-model'
-import { markupToolItems, type MarkupToolbarProps } from '../markup-tools/MarkupToolbar'
+import {
+  keepMarkupTextFocus,
+  markupToolItems,
+  type MarkupToolbarProps
+} from '../markup-tools/MarkupToolbar'
 import { PALETTE_TOOLTIP_OFFSET_PX } from './palette-placement'
 
 /** Kept in the row; the rest of the drawing tools sit in the ⋯ menu so the palette stays one line. */
@@ -86,7 +90,8 @@ export function MarkupPaletteTools({
   canClear = canUndo || canRedo,
   density = 'full',
   popupSide = 'top',
-  tooltipOffset = PALETTE_TOOLTIP_OFFSET_PX
+  tooltipOffset = PALETTE_TOOLTIP_OFFSET_PX,
+  ownerPageId
 }: MarkupToolbarProps & {
   density?: MarkupPaletteDensity
   /** False on an empty canvas: there is nothing to clear, even with redo history. */
@@ -143,7 +148,13 @@ export function MarkupPaletteTools({
               {moreLabel}
             </TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="start" side={side} sideOffset={menuOffset}>
+          <DropdownMenuContent
+            align="start"
+            side={side}
+            sideOffset={menuOffset}
+            onCloseAutoFocus={keepMarkupTextFocus}
+            data-browser-annotate-page={ownerPageId}
+          >
             {menuItems.map((item) => (
               <DropdownMenuItem key={item.kind} onSelect={() => onToolChange(item.kind)}>
                 <item.icon className="size-3.5" />
@@ -185,7 +196,13 @@ export function MarkupPaletteTools({
             {styleLabel}
           </TooltipContent>
         </Tooltip>
-        <PopoverContent side={side} sideOffset={menuOffset} align="start" className="w-auto">
+        <PopoverContent
+          side={side}
+          sideOffset={menuOffset}
+          align="start"
+          className="w-auto"
+          data-browser-annotate-page={ownerPageId}
+        >
           <div className="flex flex-wrap gap-1">
             {MARKUP_COLORS.map((swatch) => (
               <button
@@ -240,10 +257,17 @@ export function MarkupPaletteTools({
               {fontSizeLabel}
             </TooltipContent>
           </Tooltip>
-          <PopoverContent side={side} sideOffset={menuOffset} align="start" className="w-auto">
+          <PopoverContent
+            side={side}
+            sideOffset={menuOffset}
+            align="start"
+            className="w-auto"
+            onCloseAutoFocus={keepMarkupTextFocus}
+            data-browser-annotate-page={ownerPageId}
+          >
             <div className="flex items-center gap-1">
               {MARKUP_FONT_SIZES.map((size) => (
-                <button
+                <PopoverClose
                   key={size}
                   type="button"
                   aria-label={t(
@@ -260,7 +284,7 @@ export function MarkupPaletteTools({
                   )}
                 >
                   {size}
-                </button>
+                </PopoverClose>
               ))}
             </div>
           </PopoverContent>

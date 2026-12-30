@@ -9,7 +9,7 @@ import type { MobileSessionTab } from './mobile-session-tabs'
 
 const storedTabSchema = z.looseObject({ type: z.string(), id: z.string(), title: z.string() })
 
-/** Agent dots and unread marks come only from the host's live snapshot (K1), so a stored strip carries no agent state. */
+/** Agent dots and unread marks come only from the host's live snapshot, so a stored strip carries no agent state. */
 function withoutAgentState(tab: MobileSessionTab): MobileSessionTab {
   if (
     tab.type === 'terminal' &&

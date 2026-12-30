@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { deriveIntegrationConnectionStatus } from './use-integration-connection-status'
 import type { FeatureWallWorkflow } from '../../../../../../shared/feature-education/explore/feature-wall-workflows'
 import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/local-preflight-context-key'
+import { appStoreActions } from '@/store/actions'
 
 export type FeatureWallTaskSourcePresentation = {
   workflow: FeatureWallWorkflow
@@ -17,21 +19,21 @@ export function useFeatureWallTaskSourcePresentation(
   isOpen: boolean,
   selected: FeatureWallWorkflow
 ): FeatureWallTaskSourcePresentation {
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
-  const preflightStatusError = useAppStore((s) => s.preflightStatusError)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const jiraStatus = useAppStore((s) => s.jiraStatus)
-  const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
-  const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const settings = useAppStore((s) => s.settings)
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
+  const preflightStatusContextKey = useAppStoreKey('preflightStatusContextKey')
+  const preflightStatusError = useAppStoreKey('preflightStatusError')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const jiraStatus = useAppStoreKey('jiraStatus')
+  const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
+  const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const settings = useAppStoreKey('settings')
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
@@ -73,7 +75,14 @@ export function useFeatureWallTaskSourcePresentation(
   ])
 
   const taskSourceStatus = deriveIntegrationConnectionStatus({
-    preflightStatus,
+    preflightStatus: preflightStatus && {
+      ...preflightStatus,
+      gh:
+        preflightStatus.gh.fromWslCache || preflightStatus.gh.authRetryAt
+          ? undefined
+          : preflightStatus.gh,
+      glab: preflightStatus.glab?.fromWslCache ? undefined : preflightStatus.glab
+    },
     preflightStatusChecked,
     preflightStatusContextKey,
     preflightStatusError,

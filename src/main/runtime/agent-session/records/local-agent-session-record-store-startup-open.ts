@@ -7,16 +7,15 @@ import {
   neverThrowingStructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
-  hasPersistedStructuredAgentSessionStore,
-  openAgentSessionRecordStoreOnce,
+  openPersistedAgentSessionRecordStore,
   type AgentSessionRecordStoreLocation
 } from './agent-session-record-store-slot'
 
 /** One startup's saved-chat probe and open attempt; startup restoration consumes it once. */
 export type AgentSessionRecordStoreStartupOpen = {
   legacySessionTabIds: readonly string[]
-  persisted: boolean
-  opened: Promise<unknown> | null
+  /** False skips host installation for a chat-free profile. */
+  opened: Promise<boolean>
 }
 
 export function localAgentSessionRecordStoreLocation(
@@ -38,11 +37,8 @@ export function startLocalAgentSessionRecordStoreOpen(
   maintenanceAfter: Promise<void>
 ): AgentSessionRecordStoreStartupOpen {
   const { legacySessionTabIds } = location
-  if (!hasPersistedStructuredAgentSessionStore(location.stateDirectory)) {
-    return { legacySessionTabIds, persisted: false, opened: null }
-  }
-  const opened = openAgentSessionRecordStoreOnce({ ...location, maintenanceAfter })
+  const opened = openPersistedAgentSessionRecordStore({ ...location, maintenanceAfter })
   // Restoration reads the outcome; the open already logs and records its own refusal.
   opened.catch(() => {})
-  return { legacySessionTabIds, persisted: true, opened }
+  return { legacySessionTabIds, opened }
 }

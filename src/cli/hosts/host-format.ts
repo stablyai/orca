@@ -1,5 +1,5 @@
 export type HostListEntry = {
-  kind: 'local' | 'ssh' | 'environment'
+  kind: 'local' | 'ssh' | 'environment' | 'wsl'
   name: string
   id: string
   selector: string
@@ -7,21 +7,29 @@ export type HostListEntry = {
   machineName?: string
   connected?: boolean
   connectionStatus?: string
+  /** A relayed WSL host's state on the computer it runs on (relayed-wsl-host-list.ts). */
+  state?: string
 }
 
 // Explicit host selectors prevent callers from using a display name on the wrong host scope.
-export function formatHostList(result: { hosts: HostListEntry[] }): string {
+export function formatHostList(result: {
+  hosts: HostListEntry[]
+  relayedWslUnknown?: string[]
+}): string {
   const kindLabel: Record<HostListEntry['kind'], string> = {
     local: 'local',
     ssh: 'ssh target',
-    environment: 'orca server'
+    environment: 'orca server',
+    wsl: 'wsl host'
   }
-  return result.hosts
-    .map(
-      (host) =>
-        `${kindLabel[host.kind].padEnd(11)} ${host.name}${host.machineName ? ` (${host.machineName})` : ''}  ${host.platform ?? 'platform unknown'}  ${formatHostConnection(host)}  ->  ${host.selector}`
-    )
-    .join('\n')
+  const rows = result.hosts.map(
+    (host) =>
+      `${kindLabel[host.kind].padEnd(11)} ${host.name}${host.machineName ? ` (${host.machineName})` : ''}  ${host.platform ?? 'platform unknown'}  ${formatHostConnection(host)}  ->  ${host.selector}`
+  )
+  const unknown = result.relayedWslUnknown?.length
+    ? [`WSL hosts unknown (not reachable now): ${result.relayedWslUnknown.join(', ')}`]
+    : []
+  return [...rows, ...unknown].join('\n')
 }
 
 /** What one runtime calls itself; `machineName` is absent when the runtime predates the field. */
@@ -35,6 +43,14 @@ export function formatHostName(result: HostNameResult): string {
 }
 
 function formatHostConnection(host: HostListEntry): string {
+  if (host.kind === 'wsl') {
+    // Only the computer it runs on starts a stopped WSL host.
+    if (host.state === 'stopped') {
+      return 'stopped (start it on that computer)'
+    }
+    // Its machine stopped it idle; a call that names it is a person's and wakes it.
+    return host.state === 'idle' ? 'idle (a call to it wakes it)' : (host.state ?? '')
+  }
   if (host.kind !== 'ssh') {
     return ''
   }

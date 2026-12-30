@@ -58,6 +58,9 @@ export async function postWithRetries<TSchema extends z.ZodType>(
     if (!retryable || failures + 1 >= REPLY_ATTEMPTS) {
       return sent
     }
+    if (proceed && !proceed()) {
+      return sent
+    }
     const waitMs = connectorRetryDelayMs(failures, sent, random)
     if (waitMs > MAX_REPLY_WAIT_MS || signal.aborted) {
       return sent

@@ -125,6 +125,8 @@ export type BrowserWorkspace = {
   pageIds?: string[]
   /** Layout owner: the tab's page runs on this paired desktop, not on the server. */
   clientHost?: BrowserTabClientHost
+  /** Another paired desktop's page in a workspace a server owns: shown here, but not activity here. */
+  isPairedDesktopPage?: true
   // Mirror active-page title/URL/loading into the outer workspace entry for existing tab-strip consumers.
   url: string
   title: string
@@ -136,6 +138,11 @@ export type BrowserWorkspace = {
   createdAt: number
   /** Mirrored from the active page, like the fields above it. */
   docLocation?: BrowserPageDocLocation | null
+}
+
+export type BrowserSessionProfileChange = {
+  defaultProfileSet?: true
+  deletedProfileId?: string
 }
 
 export type BrowserSessionProfileScope = 'default' | 'isolated' | 'imported'
@@ -167,6 +174,12 @@ export type BrowserSessionProfile = {
   owner?: ManagedBrowserProfileOwner
 }
 
+export type BrowserProfileSetDefaultResult = {
+  defaultProfileId: string | null
+  profileId: string
+  profileLabel: string
+}
+
 export type LinuxCookieKeyFailure = 'secret-tool-missing' | 'keyring-locked' | 'key-unavailable'
 
 export type BrowserCookieImportSummary = {
@@ -183,6 +196,13 @@ export type BrowserCookieImportSummary = {
     preservedRelatedCookies: number
   }
   domains: string[]
+  /** Set by a refresh: which recorded sites changed, were already current, or were kept. */
+  refresh?: {
+    refreshedSites: string[]
+    upToDateSites: string[]
+    /** Changed in Orca since the import (a sign-out, another account); left alone. */
+    keptChangedSites: string[]
+  }
   warning?: {
     // Capture decrypt failure cause before null merges unreadable and corrupt rows, preventing false successful-empty imports.
     code: 'cookies-undecryptable'

@@ -2,8 +2,8 @@ import {
   DASHBOARD_MAX_LABEL_LENGTH,
   DASHBOARD_MAX_MAP_WORKSPACES,
   type DashboardWorkspace
-} from '../../../shared/agent-status/presentation/dashboard-snapshot'
-import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/agent-status/presentation/dashboard-snapshot'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 
 const MAX_ID_LENGTH = 4_096
 const HOST_KINDS = new Set(['local', 'ssh', 'wsl', 'remote'])
@@ -58,15 +58,6 @@ export function isDashboardWorkspace(value: unknown): value is DashboardWorkspac
     isOptionalString(workspace.workspaceStatusColor, MAX_ID_LENGTH) &&
     (workspace.hasReview === undefined || typeof workspace.hasReview === 'boolean') &&
     isReview(workspace.review)
-  )
-}
-
-export function isDashboardWorkspaceList(value: unknown): boolean {
-  return (
-    value === undefined ||
-    (Array.isArray(value) &&
-      value.length <= DASHBOARD_MAX_MAP_WORKSPACES &&
-      value.every(isDashboardWorkspace))
   )
 }
 

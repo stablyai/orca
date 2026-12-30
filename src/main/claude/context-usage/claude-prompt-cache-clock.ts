@@ -2,7 +2,7 @@ import type { AgentSessionPromptCacheClock } from '../../native-chat/agent-sessi
 import { contextTokensFromUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
-import { claudeTokenUsage, positiveCount } from './claude-context-usage'
+import { claudeContextResetKind, claudeTokenUsage, positiveCount } from './claude-context-usage'
 
 type Fields = Record<string, unknown>
 type Frame = { message: Fields; observedAt?: number; startedSend?: unknown }
@@ -21,6 +21,11 @@ export class ClaudePromptCacheClock {
   observe({ message, observedAt, startedSend }: Frame): void {
     if (startedSend) {
       this.replaying = false
+    }
+    // The cache held the prompt the reset replaced; compacting streams no request of its own.
+    if (claudeContextResetKind(message) && isRootClaudeFrame(message)) {
+      this.current = null
+      return
     }
     const event = claudeRecord(message.event)
     const usage = claudeRecord(claudeRecord(event?.message)?.usage)

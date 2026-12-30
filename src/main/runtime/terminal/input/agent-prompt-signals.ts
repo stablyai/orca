@@ -72,3 +72,39 @@ export function agentPromptObservationSignal(
     ? AbortSignal.any([options.signal, options.observationSignal])
     : (options.signal ?? options.observationSignal)
 }
+
+export function createAgentPromptSignals(
+  observationSignal: AbortSignal | undefined,
+  callerSignal: AbortSignal | undefined,
+  lifecycleSignal: AbortSignal
+): {
+  deliverySignal: AbortSignal
+  admissionSignal: AbortSignal
+} {
+  const deliverySignal = callerSignal
+    ? AbortSignal.any([callerSignal, lifecycleSignal])
+    : lifecycleSignal
+  const admissionSignal = observationSignal
+    ? AbortSignal.any([observationSignal, deliverySignal])
+    : deliverySignal
+  return { deliverySignal, admissionSignal }
+}
+
+/** Claude loses an Enter sent before its composer is up (#34580). Returns the paste's signal: a caller
+ *  that disconnects during the hold must not withdraw its prompt. A timed-out watch still pastes. */
+export async function holdForLaunchComposer(
+  launchWatch: Promise<boolean> | undefined,
+  signals: ReturnType<typeof createAgentPromptSignals>,
+  assertGeneration: () => void
+): Promise<AbortSignal> {
+  if (!launchWatch) {
+    return signals.admissionSignal
+  }
+  try {
+    await waitForAgentPromptPromise(launchWatch, signals.deliverySignal)
+  } catch (error) {
+    assertGeneration()
+    throw error
+  }
+  return signals.deliverySignal
+}

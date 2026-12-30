@@ -11,8 +11,25 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { feedback, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
+import {
+  PromptSuggestionSwipeOverflow,
+  promptSuggestionSwipeStyle
+} from './PromptSuggestionSwipeOverflow'
+import { hitTarget } from '../../../../ui/theme/tokens'
 
 const EXPANDED_SUGGESTION_MAX_LINES = 3
+const HINT_ICON_SIZE = 25
+const HINT_ICON_STROKE = 1.6
+// The room the text leaves for the glyph.
+const HINT_WIDTH = 22
+// Centres the glyph on the first line.
+const GLYPH_TOP = MESSAGE_PADDING_VERTICAL + (COMPOSER_LINE_HEIGHT - HINT_ICON_SIZE) / 2
+// The chevrons end at 18 of the icon's 24 units, plus half a stroke; that edge sits on the text inset.
+const GLYPH_RIGHT =
+  MESSAGE_PADDING_HORIZONTAL - (HINT_ICON_SIZE * (24 - 18 - HINT_ICON_STROKE / 2)) / 24
+// How far the button reaches above the field: up to the context line's Compact, never over it.
+const ACCEPT_RISE = spacing.sm
 
 // Matches `composerInputStyles.messageText` padding and line height so accepting causes no jump.
 export function MobileNativeChatPromptSuggestionGhost({
@@ -33,46 +50,56 @@ export function MobileNativeChatPromptSuggestionGhost({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const keepsField = useKeyboardPersistingTaps('always')
   return (
-    <View
-      pointerEvents="box-none"
-      style={styles.overlay}
-      testID="native-chat-prompt-suggestion-ghost"
-    >
-      {/* Keep layout observation attached from mount (RNW skips late onLayout) and measure unclipped height. */}
+    <>
       <View
         pointerEvents="box-none"
-        style={styles.intrinsic}
-        onLayout={(event) => onMeasureHeight?.(Math.ceil(event.nativeEvent.layout.height))}
+        style={styles.overlay}
+        testID="native-chat-prompt-suggestion-ghost"
       >
-        <Animated.View
+        {/* Keep layout observation attached from mount (RNW skips late onLayout) and measure unclipped height. */}
+        <View
           pointerEvents="box-none"
-          style={[styles.row, collapsed ? styles.rowCollapsed : styles.rowExpanded, textStyle]}
+          style={styles.intrinsic}
+          onLayout={(event) => onMeasureHeight?.(Math.ceil(event.nativeEvent.layout.height))}
         >
-          <View pointerEvents="none" aria-hidden style={styles.textWrap}>
-            <Text
-              numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
-              ellipsizeMode="tail"
-              style={styles.text}
-            >
-              {suggestion}
-            </Text>
+          <View pointerEvents="none" style={styles.row}>
+            <View aria-hidden style={styles.textWrap}>
+              <Animated.View style={textStyle}>
+                <Text
+                  numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
+                  ellipsizeMode="tail"
+                  style={styles.text}
+                >
+                  {suggestion}
+                </Text>
+              </Animated.View>
+            </View>
+            <View style={styles.hintSlot} />
           </View>
-          <Animated.View style={[styles.hint, !collapsed && styles.hintExpanded, hintStyle]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')}
-              hitSlop={8}
-              onPress={onAccept}
-              style={({ pressed }) => [styles.hintButton, pressed && styles.hintPressed]}
-              testID="native-chat-prompt-suggestion-accept"
-            >
-              <ChevronsRight size={14} color={colors.textMuted} strokeWidth={2} />
-            </Pressable>
-          </Animated.View>
-        </Animated.View>
+        </View>
       </View>
-    </View>
+      {/* Outside the clipped overlay so the whole box takes taps over the field; RNW ignores hitSlop. */}
+      <View ref={keepsField} style={[styles.accept, promptSuggestionSwipeStyle]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')}
+          onPress={onAccept}
+          style={({ pressed }) => [styles.acceptButton, pressed && styles.acceptPressed]}
+          testID="native-chat-prompt-suggestion-accept"
+        >
+          <Animated.View style={hintStyle}>
+            <ChevronsRight
+              size={HINT_ICON_SIZE}
+              color={colors.textSecondary}
+              strokeWidth={HINT_ICON_STROKE}
+            />
+          </Animated.View>
+        </Pressable>
+        <PromptSuggestionSwipeOverflow />
+      </View>
+    </>
   )
 }
 
@@ -94,34 +121,37 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: MESSAGE_PADDING_HORIZONTAL,
     paddingVertical: MESSAGE_PADDING_VERTICAL
   },
-  rowCollapsed: {
-    alignItems: 'center'
-  },
-  rowExpanded: {
-    alignItems: 'flex-start'
-  },
+  // Clips the text's swipe drift before it reaches the glyph.
   textWrap: {
     flex: 1,
-    minWidth: 0
+    minWidth: 0,
+    overflow: 'hidden'
   },
   text: {
     fontSize: COMPOSER_TEXT_SIZE,
     lineHeight: COMPOSER_LINE_HEIGHT,
     color: colors.textMuted
   },
-  hint: {
-    flexShrink: 0,
-    justifyContent: 'center'
+  hintSlot: {
+    width: HINT_WIDTH
   },
-  hintExpanded: {
-    height: COMPOSER_LINE_HEIGHT
+  // Ends at the field's right edge, clear of the send slot beside it.
+  accept: {
+    position: 'absolute',
+    top: -ACCEPT_RISE,
+    right: 0,
+    width: hitTarget,
+    height: hitTarget
   },
-  hintButton: {
-    paddingHorizontal: spacing.xs,
-    justifyContent: 'center',
-    alignItems: 'center'
+  // Keeps the glyph's empty margin from widening the iOS swipe scroller as it drifts.
+  acceptButton: {
+    flex: 1,
+    alignItems: 'flex-end',
+    paddingTop: GLYPH_TOP + ACCEPT_RISE,
+    paddingRight: GLYPH_RIGHT,
+    overflow: 'hidden'
   },
-  hintPressed: {
+  acceptPressed: {
     opacity: feedback.pressedOpacity
   }
 }))

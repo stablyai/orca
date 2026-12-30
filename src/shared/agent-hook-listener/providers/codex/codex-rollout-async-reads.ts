@@ -10,6 +10,7 @@ import {
   type JsonlCursorBytes,
   type JsonlFirstRecord
 } from './codex-rollout-jsonl-format'
+import { findSkippedRecord, type SkippedLineRecovery } from './codex-rollout-skipped-line-recovery'
 
 // Why: an open stalled by an on-access scan holds a libuv thread (4 by default); leave one free for other file work.
 const MAX_CONCURRENT_ROLLOUT_READS = 3
@@ -237,14 +238,20 @@ async function readJsonlFirstRecordAsyncUnslotted(
 /** Reads a cursor's new bytes off the main thread without moving it; undefined when unreadable or vanished, 'deferred' when the batch should retry next time. */
 export function readJsonlCursorBytes(
   cursor: JsonlCursor,
-  batch: RolloutReadBatch
+  batch: RolloutReadBatch,
+  recovery?: SkippedLineRecovery
 ): Promise<JsonlCursorBytes | undefined | 'deferred'> {
-  return withRolloutReadSlot(() => readJsonlCursorBytesUnslotted(cursor, batch), batch, 'deferred')
+  return withRolloutReadSlot(
+    () => readJsonlCursorBytesUnslotted(cursor, batch, recovery),
+    batch,
+    'deferred'
+  )
 }
 
 async function readJsonlCursorBytesUnslotted(
   cursor: JsonlCursor,
-  batch: RolloutReadBatch
+  batch: RolloutReadBatch,
+  recovery: SkippedLineRecovery | undefined
 ): Promise<JsonlCursorBytes | undefined | 'deferred'> {
   if (!cursor.filePath) {
     return undefined
@@ -267,18 +274,24 @@ async function readJsonlCursorBytesUnslotted(
   if (!batch.reserve(plan.length)) {
     return 'deferred'
   }
+  let read: JsonlCursorBytes
   let handle: FileHandle | undefined
   try {
     // Why: open per read, never held, so a replaced rollout is always read at its current path.
     handle = await open(plan.filePath, 'r')
     const buffer = Buffer.allocUnsafe(plan.length)
     const { bytesRead } = await handle.read(buffer, 0, plan.length, plan.start)
-    return { ...plan, bytes: buffer.subarray(0, bytesRead) }
+    read = { ...plan, bytes: buffer.subarray(0, bytesRead) }
   } catch {
     return { ...plan, failed: true }
   } finally {
     await handle?.close().catch(() => {})
   }
+  if (!recovery || plan.start === plan.from || read.bytes.length === 0) {
+    return read
+  }
+  const skippedRecord = await findSkippedRecord(read, recovery, () => batch.wanted())
+  return skippedRecord ? { ...read, skippedRecord } : read
 }
 
 export function readTranscriptDirectoryAsync(

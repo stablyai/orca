@@ -47,6 +47,25 @@ function useRetainedKeySequence(itemKeys: readonly string[]): readonly string[] 
   return keys
 }
 
+// Isolate TanStack's mutating virtualizer instance so callers compile under React Compiler.
+export function useWindowedVirtualizer<TItemElement extends Element = Element>(
+  options: Parameters<typeof useVirtualizer<HTMLDivElement, TItemElement>>[0],
+  shouldAdjustScrollPositionOnItemSizeChange?: ReturnType<
+    typeof useVirtualizer<HTMLDivElement, TItemElement>
+  >['shouldAdjustScrollPositionOnItemSizeChange']
+) {
+  const virtualizer = useVirtualizer(options)
+  if (shouldAdjustScrollPositionOnItemSizeChange) {
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange =
+      shouldAdjustScrollPositionOnItemSizeChange
+  }
+  return {
+    virtualizer,
+    virtualItems: virtualizer.getVirtualItems(),
+    totalSize: virtualizer.getTotalSize()
+  }
+}
+
 /** Windows a command list whose surface owns selection; the active option stays mounted so aria-activedescendant names a real element. */
 export function useWindowedCommandVirtualizer({
   itemKeys,
@@ -71,7 +90,7 @@ export function useWindowedCommandVirtualizer({
     },
     [activeIndex, count]
   )
-  const virtualizer = useVirtualizer({
+  const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer({
     count,
     getScrollElement: scrollElement,
     estimateSize,
@@ -86,9 +105,9 @@ export function useWindowedCommandVirtualizer({
   })
   // TanStack mutates the instance in place while scrolling.
   return {
-    virtualItems: virtualizer.getVirtualItems(),
+    virtualItems,
     viewportHeight: virtualizer.scrollRect?.height ?? 0,
-    totalSize: virtualizer.getTotalSize(),
+    totalSize,
     scrollToIndex: virtualizer.scrollToIndex,
     scrollToOffset: virtualizer.scrollToOffset
   }

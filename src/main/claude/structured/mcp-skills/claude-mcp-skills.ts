@@ -1,17 +1,23 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import { MCP_SKILL_NOTICES } from '../../../../shared/native-chat/input/composer/native-chat-reported-skill'
-import { record, stringRecord, type McpSkillEntry } from '../../../mcp-skills/mcp-skill-entries'
+import { stringRecord, type McpSkillEntry } from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
+import type { ClaudeOAuthCredentialReadResult } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export type McpSkillOffer = { server: McpSkillsServer; entry: McpSkillEntry }
+export type ClaudeOAuthMetadata = Pick<
+  ClaudeOAuthCredentialReadResult,
+  'planType' | 'mcpOAuthServers'
+>
 
 export type ClaudeMcpSkillsSources = {
   status: () => Promise<McpServerStatus[]>
   settings: () => Promise<unknown>
   account: () => Promise<unknown>
-  planType?: () => Promise<string | undefined>
+  oauthMetadata?: () => Promise<ClaudeOAuthMetadata>
   list: (server: McpSkillsServer) => Promise<McpSkillsListing>
   resolveStdio?: (row: McpServerStatus) => McpSkillsServer | null
   probeStdioServer?: string
@@ -24,19 +30,37 @@ const RAW_PLAN = /^(?:(pro|max(?:_\d+x)?)|(team|enterprise))$/i
 const DISPLAY_PLAN = /^claude (?:(pro|max(?: \d+x)?)|(team|enterprise))$/i
 const MANAGED = new Set(['plugin', 'managed', 'enterprise'])
 const escToken = (s: string) => s.replace(/%/g, '%25').replace(/:/g, '%3A')
-const isStdio = (row: McpServerStatus) => (record(row.config)?.type ?? 'stdio') === 'stdio'
+const isStdio = (row: McpServerStatus) => (asPlainRecord(row.config)?.type ?? 'stdio') === 'stdio'
 const isManagedOrPlugin = (r: McpServerStatus) =>
   MANAGED.has(String(r.source ?? '')) || MANAGED.has(String(r.scope ?? ''))
 const httpServerOf = (row: McpServerStatus): McpSkillsServer | null => {
-  const c = record(row.config)
+  const c = asPlainRecord(row.config)
   return c?.type === 'http' && typeof c.url === 'string'
     ? { name: row.name, transport: 'http', url: c.url, headers: stringRecord(c.headers) }
     : null
 }
+export const hasExplicitAuthHeader = (headers: Record<string, string>) =>
+  Object.entries(headers).some(([k, v]) => k.toLowerCase() === 'authorization' && v.trim() !== '')
+function createClaudeManagedOAuthMatcher(entries: ClaudeOAuthMetadata['mcpOAuthServers']) {
+  let byName: Map<string, Set<string>> | undefined
+  return (server: Extract<McpSkillsServer, { transport: 'http' }>): boolean => {
+    if (!entries?.length || hasExplicitAuthHeader(server.headers)) {
+      return false
+    }
+    if (!byName) {
+      byName = new Map<string, Set<string>>()
+      for (const { name, url } of entries) {
+        const urls = byName.get(name) ?? new Set<string>()
+        byName.set(name, urls.add(url))
+      }
+    }
+    return byName.get(server.name)?.has(server.url) === true
+  }
+}
 
 function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: string) {
-  const root = record(settings)
-  const acct = record(account)
+  const root = asPlainRecord(settings)
+  const acct = asPlainRecord(account)
   if (!root || root.withheld === true || !Array.isArray(root.sources) || !acct) {
     return undefined
   }
@@ -49,12 +73,12 @@ function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: stri
     acct.tokenSource === 'none'
   const raw = typeof rawPlanType === 'string' ? rawPlanType.trim() : ''
   const match = blocked ? null : raw ? RAW_PLAN.exec(raw) : DISPLAY_PLAN.exec(display)
-  const managed = root.sources.map(record).filter((e) => e?.source === 'policySettings')
+  const managed = root.sources.map(asPlainRecord).filter((e) => e?.source === 'policySettings')
   const strictPluginOnly = managed.some((e) => {
-    const v = record(e?.settings)?.strictPluginOnlyCustomization
+    const v = asPlainRecord(e?.settings)?.strictPluginOnlyCustomization
     return v === true || (Array.isArray(v) && v.includes('skills'))
   })
-  const flags = managed.map((e) => record(e?.settings)?.disableDirectMcpSkills)
+  const flags = managed.map((e) => asPlainRecord(e?.settings)?.disableDirectMcpSkills)
   return match?.[1]
     ? { allowed: !flags.includes(true), strictPluginOnly }
     : match?.[2]
@@ -153,16 +177,18 @@ export class ClaudeMcpSkills {
 
   private async read(sources: ClaudeMcpSkillsSources): Promise<boolean> {
     const resets = this.resets
-    const [status, settings, account, planType] = await Promise.allSettled([
+    const [status, settings, account, oauthMetadata] = await Promise.allSettled([
       sources.status(),
       sources.settings(),
       sources.account(),
-      sources.planType?.() ?? Promise.resolve(undefined)
+      sources.oauthMetadata?.() ?? Promise.resolve(undefined)
     ])
     const rows: AgentSessionSlashCommand[] = []
     const offers = new Map<string, McpSkillOffer>()
     // Fail-closed: require a readable policy and account plan; unknown or failed reads deny.
-    const plan = planType.status === 'fulfilled' ? planType.value : undefined
+    const oauth = oauthMetadata.status === 'fulfilled' ? oauthMetadata.value : undefined
+    const plan = oauth?.planType
+    const usesClaudeManagedOAuth = createClaudeManagedOAuthMatcher(oauth?.mcpOAuthServers)
     const policy =
       settings.status === 'fulfilled' && account.status === 'fulfilled'
         ? mcpSkillsPolicy(settings.value, account.value, plan)
@@ -184,11 +210,16 @@ export class ClaudeMcpSkills {
           row.status === 'connected'
             ? (httpServerOf(row) ?? (wanted ? (sources.resolveStdio?.(row) ?? null) : null))
             : null
-        return { row, wanted, server, listing: server ? await sources.list(server) : null }
+        const listing: McpSkillsListing | null = !server
+          ? null
+          : server.transport === 'http' && usesClaudeManagedOAuth(server)
+            ? { status: 'unauthorized' }
+            : await sources.list(server)
+        return { row, wanted, server, listing }
       })
     )
     for (const { row, server, listing } of listings) {
-      const http = record(row.config)?.type === 'http'
+      const http = asPlainRecord(row.config)?.type === 'http'
       const notice =
         http && row.status === 'pending'
           ? MCP_SKILL_NOTICES.connecting

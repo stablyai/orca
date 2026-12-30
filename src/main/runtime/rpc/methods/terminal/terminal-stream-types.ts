@@ -33,6 +33,8 @@ export type SnapshotFrameOptions = {
   terminalOwner?: 'shell'
   /** The host's tracked title when this image was taken. */
   lastTitle?: string
+  /** The program follows light/dark switches (mode 2031); desktop viewers only. */
+  mode2031Subscribed?: boolean
 }
 
 export type SerializedSnapshot = {
@@ -67,6 +69,7 @@ export type TerminalMultiplexStream = {
   ackOutput: boolean
   ackInFlightBytes: number
   ackWindowBytes: number
+  exitDrainTimer?: ReturnType<typeof setTimeout>
   supportsOutputPause: boolean
   // Why: lets the client skip the reveal snapshot when a pause discarded nothing.
   supportsOutputPauseDropNotice: boolean
@@ -76,6 +79,8 @@ export type TerminalMultiplexStream = {
   supportsEndpointLossNotice: boolean
   // Set only when the client negotiated `inputAck`; sequenced Input frames are then deduped and acked.
   inputSessionId: string | null
+  // Client tags synthetic query replies with TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY so user-typed modified F3 stays driving input.
+  supportsQueryReplyInputFlag: boolean
   // Unsequenced input runs one frame at a time so a chunked paste cannot interleave with later frames.
   unsequencedInputTail: Promise<unknown>
   outputPaused: boolean
@@ -87,9 +92,13 @@ export type TerminalMultiplexStream = {
   remoteDesktopSubscriptionKey: string
   pendingRemoteDesktopViewport: { cols: number; rows: number } | null
   buffering: boolean
+  /** Exit can replay only a continuous run of output since the snapshot request. */
+  canDrainSnapshotOutput?: boolean
   ackPendingOutput: TerminalOutputFrameChunk[]
   ackPendingOutputBytes: number
   ackPendingOutputOverflowed: boolean
+  /** Held output was dropped after the recovery image in flight was taken, so that image may miss it. */
+  ackRecoveryImageOutdated: boolean
   ackRecoverySnapshotInFlight: boolean
   // Output sent before the last recovery image and not yet acknowledged; the next image waits for it so images cannot stack up on a slow link.
   ackRecoveryAwaitedBytes: number
@@ -115,6 +124,8 @@ export type TerminalMultiplexStream = {
   unsubscribeFit: () => void
   unsubscribeDriver: () => void
   unregisterBinaryHandler: () => void
+  // Lets the exit drain read the host's screen after the PTY's exit would have disposed it.
+  releaseHeldScreen: () => void
   // Abort on detach: runtime releases exit-waiters only on real PTY exit, so long-lived agents would leak them.
   exitWaiterAbort: AbortController
 }

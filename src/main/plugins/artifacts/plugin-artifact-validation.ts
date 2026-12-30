@@ -8,10 +8,12 @@ import {
 import { parsePluginVmRecipeArtifact } from '../../../shared/plugins/artifacts/plugin-vm-recipe-artifact'
 import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
 import { PLUGIN_NEW_FILE_TEMPLATE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-new-file-contribution'
+import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 import { validatePluginImageArtifacts } from '../media/plugin-image-artifact-validation'
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   PLUGIN_WORKER_ENTRY_MAX_BYTES,
   readContainedPluginArtifactBytes,
@@ -112,6 +114,15 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
   ]
 }
 
+/** Every file the manifest names, lowercased and `/`-separated. */
+export function declaredPluginPaths(manifest: PluginManifest): ReadonlySet<string> {
+  return new Set(
+    declaredArtifactPaths(manifest).map(({ path }) =>
+      normalizePluginManifestEntryPath(path).toLowerCase()
+    )
+  )
+}
+
 /** Why: APFS and NTFS resolve `dark.json` to a committed `DARK.json`, but Linux does not. */
 async function assertExactPathSpelling(
   rootDir: string,
@@ -159,7 +170,7 @@ export async function validateDeclaredPluginArtifacts(
   try {
     rootReal = await realpath(resolve(rootDir))
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
   for (const artifact of artifacts) {
     if (seen.has(artifact.path)) {
@@ -180,7 +191,7 @@ export async function validateDeclaredPluginArtifacts(
     } catch (error) {
       return {
         ok: false,
-        error: `${artifact.label} ${artifact.path}: ${error instanceof Error ? error.message : String(error)}`
+        error: `${artifact.label} ${artifact.path}: ${errorMessage(error)}`
       }
     }
   }
@@ -220,7 +231,7 @@ export async function validatePluginInstallContent(
     } catch (error) {
       return {
         ok: false,
-        error: `VM recipe ${contribution.path}: ${error instanceof Error ? error.message : String(error)}`
+        error: `VM recipe ${contribution.path}: ${errorMessage(error)}`
       }
     }
   }
@@ -233,7 +244,7 @@ export async function validatePluginInstallContent(
     } catch (error) {
       return {
         ok: false,
-        error: `new file "${newFile.id}" template ${newFile.template}: ${error instanceof Error ? error.message : String(error)}`
+        error: `new file "${newFile.id}" template ${newFile.template}: ${errorMessage(error)}`
       }
     }
   }

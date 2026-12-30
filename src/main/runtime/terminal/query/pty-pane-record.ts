@@ -6,6 +6,11 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import type { PtyPaneOf } from '../surface/pty-pane-query'
 import type { TerminalIdentityReadContext } from './terminal-identity-read-context'
 
+function* prependKey(first: string, rest: IterableIterator<string>): Iterable<string> {
+  yield first
+  yield* rest
+}
+
 export function ptyRecordForPaneKey(
   paneKey: string,
   source: {
@@ -15,10 +20,15 @@ export function ptyRecordForPaneKey(
     capturePaneOf: () => PtyPaneOf
     paneOf?: PtyPaneOf
     leavesForId?: (id: string) => Iterable<string>
-    ptysForPane?: (pane: string) => Iterable<string>
+    ptysForPane?: (pane: string) => Iterable<string> | null
   },
   context?: TerminalIdentityReadContext
 ): RuntimePtyWorktreeRecord | null {
+  const ptyKeys = source.ptys.keys()
+  const firstPtyKey = ptyKeys.next()
+  if (firstPtyKey.done) {
+    return null
+  }
   const parsed = parsePaneKey(paneKey)
   let leafPty: RuntimePtyWorktreeRecord | null = null
   if (parsed) {
@@ -50,7 +60,7 @@ export function ptyRecordForPaneKey(
   let paneOf: PtyPaneOf | undefined
   const candidates = context
     ? context.ptysForPane(paneKey)
-    : (source.ptysForPane?.(paneKey) ?? source.ptys.keys())
+    : (source.ptysForPane?.(paneKey) ?? prependKey(firstPtyKey.value, ptyKeys))
   for (const ptyId of candidates) {
     const pty = source.ptys.get(ptyId)
     if (!pty) {

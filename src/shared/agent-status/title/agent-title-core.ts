@@ -47,9 +47,9 @@ export const STRONG_WORKING_KEYWORDS_RE = new RegExp(
 
 export const STRONG_WORKING_KEYWORDS_RE_GLOBAL = new RegExp(STRONG_WORKING_KEYWORDS_RE.source, 'gi')
 
-// Same boundaries so ~/x/permission, permission-check and awaiting are not prompts.
-export const STRONG_PERMISSION_KEYWORDS_RE =
-  /(^|[^\w./\\-])(action required|permission|waiting)(?![\w-])/i
+// A trailing status word only, so ~/x/permission, permission-check, awaiting and task text like `fix permission bug` are not prompts.
+export const STRONG_PERMISSION_STATUS_SUFFIX_RE =
+  /(^|[^\w./\\-])(action required|permission|waiting)\]?\s*$/i
 
 export const CURSOR_NATIVE_TITLE_LOWER = 'cursor agent'
 
@@ -146,10 +146,6 @@ export function isClaudeIdentityFrameSegment(title: string): boolean {
   return CLAUDE_IDENTITY_FRAME_RE.test(
     stripLeadingAgentTitleDecorationOrEmpty(title).trim().toLowerCase()
   )
-}
-
-export function isClaudeIdentityFrameTitle(title: string): boolean {
-  return getWrapperTitleSegments(title).some(isClaudeIdentityFrameSegment)
 }
 
 // Cursor is ordinary task vocabulary; match only its native literal and controlled hook-synthesized titles.

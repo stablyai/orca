@@ -1,18 +1,25 @@
-import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
 import { withheldHostRecoveryMessage } from '@/lib/agent-session/launch/failure/agent-launch-failure'
 import { confirmDirectWorkItemSetup, prepareDirectWorkItemSetup } from './direct-work-item-setup'
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import type { DirectWorkItemLaunchResult } from './direct-work-item-setup'
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import {
+  dispatchWorkItemDirectInOwnerWindow,
+  launchPreparedDirectWorkItemInWindow
+} from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
+import { createDirectWorkItemWorktree } from '@/lib/workspace/creation/work-item/launch-work-item-direct-worktree-create'
 import {
   directWorkItemFailureReporter,
-  gitLabIssueNumber,
+  resolveMrBaseErrorMessage,
   resolvePrHeadErrorMessage,
-  unavailableAgentErrorMessage,
-  workspaceActivationErrorMessage
+  unavailableAgentErrorMessage
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
-import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
-import { buildDirectWorkItemStartupOpts } from '@/lib/workspace/creation/work-item/launch-work-item-direct-agent'
+import type {
+  GitHubPrStartPoint,
+  GitLabMrStartPoint
+} from '../../../../../../shared/worktree/types'
 import {
   getDirectWorkItemIdentity,
   getDirectWorkItemWorkspaceNames
@@ -20,6 +27,7 @@ import {
 import { getLaunchableWorkItemDraftContent } from '@/lib/work-items/linked-work-item-context'
 import {
   directWorkItemAgentArgsError,
+  resolveDirectMrStartPoint,
   resolveDirectPrStartPoint,
   prepareDirectLaunchContext,
   planDirectWorkItemLaunch,
@@ -27,9 +35,9 @@ import {
   captureDirectWorkItemLaunchArgs
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-preflight'
 import type { LaunchWorkItemDirectArgs } from '@/lib/workspace/creation/work-item/launch-work-item-direct-types'
-import * as routing from './launch-work-item-direct-agent-routing'
 import { prepareDirectWorkItemAgentLaunch } from '@/lib/workspace/creation/work-item/launch-work-item-direct-route-preparation'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 /** Create/activate a workspace and deliver work-item context to its agent. Setup decisions, unresolved repos or unavailable agents fall back to the modal; paste failures retain the usable workspace and surface a notice. */
@@ -39,7 +47,7 @@ export async function launchWorkItemDirect(
   const { item, repoId, openModalFallback, baseBranch } = args
   const { telemetrySource, launchSource, agentOverride } = args
   args = captureDirectWorkItemLaunchArgs(args)
-  let agentArgs = args.agentArgs
+  refreshGitBashBeforeCreate()
   let creationAccepted = false
   let failureAgent = agentOverride
   const reportFailure = directWorkItemFailureReporter(args.onFailureNotified, () => failureAgent)
@@ -74,21 +82,25 @@ export async function launchWorkItemDirect(
       itemType,
       itemNumber
     )
-    let prStart: GitHubPrStartPoint | undefined
-    if (!baseBranch && itemType === 'pr' && itemNumber) {
+    let reviewStart: GitHubPrStartPoint | GitLabMrStartPoint | undefined
+    if (!baseBranch && itemNumber && itemType !== 'issue') {
+      const resolveStartPoint =
+        itemType === 'pr' ? resolveDirectPrStartPoint : resolveDirectMrStartPoint
       try {
-        // Direct Use PR bypasses the picker but still needs its resolved head before git worktree add.
-        prStart = await resolveDirectPrStartPoint(repoId, itemNumber, context.target, item)
-      } catch {
+        // Direct launch bypasses the picker but still needs the review's resolved head before git worktree add.
+        reviewStart = await resolveStartPoint(repoId, itemNumber, context.target, item)
+      } catch (error) {
         if (args.signal?.aborted) {
           return 'cancelled'
         }
-        reportFailure(resolvePrHeadErrorMessage())
+        reportFailure(
+          itemType === 'pr' ? resolvePrHeadErrorMessage() : resolveMrBaseErrorMessage(error)
+        )
         openModalFallback()
         return false
       }
     }
-    const resolvedBaseBranch = prStart?.baseBranch ?? baseBranch
+    const resolvedBaseBranch = reviewStart?.baseBranch ?? baseBranch
     // Approve the orca.yaml at the start point the create checks out, so a PR's own setup is what's reviewed.
     const confirmedSetup = await confirmDirectWorkItemSetup(
       repo,
@@ -108,11 +120,10 @@ export async function launchWorkItemDirect(
     if (!projectPreflight) {
       return reportFailure(unavailableAgentErrorMessage())
     }
-    const projectContext = projectPreflight.context
     const { prospectiveAgent, unavailable } = await resolveDirectProspectiveAgent(
       store,
       repo,
-      projectContext,
+      projectPreflight.context,
       args
     )
     if (args.signal?.aborted) {
@@ -134,7 +145,7 @@ export async function launchWorkItemDirect(
     const preflightPlan = await planDirectWorkItemLaunch({
       requestId,
       prospectiveAgent,
-      projectContext,
+      projectContext: projectPreflight.context,
       repoId,
       repoOwnerHostId: context.executionHostId,
       draftContent,
@@ -151,7 +162,7 @@ export async function launchWorkItemDirect(
     const agentArgsError = directWorkItemAgentArgsError(
       preflightInputs ? preflightInputs.agentArgs : args.agentArgs,
       context.shell,
-      Boolean(projectContext && preflightPlan?.route === 'structured-native-chat'),
+      Boolean(projectPreflight.context && preflightPlan?.route === 'structured-native-chat'),
       failureAgent
     )
     if (agentArgsError) {
@@ -163,39 +174,26 @@ export async function launchWorkItemDirect(
     }
     creationAccepted = true
     args.onCreateAccepted?.()
-    const result = await store.createWorktree(
+    const result = await createDirectWorkItemWorktree({
+      store,
       repoId,
       workspaceName,
+      displayName: workspaceIntentName?.displayName ?? item.title,
       resolvedBaseBranch,
-      confirmedSetup.setupDecision,
-      undefined,
+      setupDecision: confirmedSetup.setupDecision,
+      confirmedSetup,
       telemetrySource,
-      workspaceIntentName?.displayName ?? item.title,
-      itemType === 'issue' && itemNumber ? itemNumber : undefined,
-      itemType === 'pr' && itemNumber ? itemNumber : undefined,
-      prStart?.pushTarget,
-      undefined,
-      item.linearIdentifier,
-      prStart?.branchNameOverride,
-      undefined,
-      itemType === 'mr' && itemNumber ? itemNumber : undefined,
-      gitLabIssueNumber({ ...item, type: itemType, number: itemNumber }),
-      undefined,
-      undefined,
-      undefined,
-      item.linearWorkspaceId,
-      item.linearOrganizationUrlKey,
-      undefined,
-      undefined,
-      undefined,
-      prStart?.compareBaseRef,
-      {
-        executionHostId: context.executionHostId,
-        ...pickApprovedSetupHashes(confirmedSetup)
-      }
-    )
-    const worktreeId = result.worktree.id
-    const worktreePath = result.worktree.path
+      item,
+      itemType,
+      itemNumber,
+      reviewStart,
+      executionHostId: context.executionHostId,
+      agent: prospectiveAgent
+    })
+    const { id: worktreeId, path: worktreePath } = result.worktree
+    const otherOwner = resolveCreatedWorkspaceOtherOwner(result, context.executionHostId, {
+      repoId
+    })
 
     const launchPreparation = await prepareDirectWorkItemAgentLaunch({
       worktreeId,
@@ -226,86 +224,57 @@ export async function launchWorkItemDirect(
       preflightPlan
     })
     if (launchPreparation.unavailable) {
-      activateAndRevealWorktree(worktreeId, {
-        sidebarRevealBehavior: 'auto',
-        setup: result.setup,
-        defaultTabs: result.defaultTabs
-      })
+      if (!otherOwner) {
+        activateAndRevealWorktree(worktreeId, {
+          sidebarRevealBehavior: 'auto',
+          setup: result.setup,
+          defaultTabs: result.defaultTabs
+        })
+      }
       return reportFailure(unavailableAgentErrorMessage())
     }
-    agentArgs = launchPreparation.agentArgs
     const { effectiveAgent, startupPlan, draftLaunchedNatively, startupPlanFailed, plan } =
       launchPreparation
-
-    const activationHolder: { value: ReturnType<typeof activateAndRevealWorktree> } = {
-      value: false
-    }
-    const revealWorkspace = (): boolean => {
-      activationHolder.value = activateAndRevealWorktree(worktreeId, {
-        sidebarRevealBehavior: 'auto',
-        setup: result.setup,
-        defaultTabs: result.defaultTabs,
-        ...(launchPreparation.structuredLaunch
-          ? { providesInitialSurface: true }
-          : buildDirectWorkItemStartupOpts(effectiveAgent, startupPlan, launchSource, {
-              ...launchPreparation.freshLaunchInputs,
-              prompt: draftContent,
-              promptDelivery,
-              legacy: () => ({
-                startupPlan,
-                pasteDraftAfterLaunch: draftLaunchedNatively ? null : draftContent,
-                submitPastedPrompt: promptDelivery !== 'draft'
-              })
-            }))
+    if (otherOwner) {
+      return await dispatchWorkItemDirectInOwnerWindow({
+        requestId,
+        launchArgs: args,
+        target: otherOwner,
+        result,
+        launchPreparation,
+        draftContent,
+        promptDelivery,
+        isEnvironmentTarget: context.target.kind === 'environment',
+        reportFailure
       })
-      return activationHolder.value !== false
     }
-    const structuredResult = routing.beginDirectWorkItemStructuredLaunch({
-      plan,
-      primaryTabId: null,
-      beforeOpen: revealWorkspace,
-      declinedTerminal: {
-        ...(agentArgs !== undefined ? { agentArgs } : {}),
-        sessionOptionsYieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
-        ...(args.launchPlatform ? { launchPlatform: args.launchPlatform } : {}),
-        ...(launchSource ? { launchSource } : {})
-      }
-    })
-    if (!structuredResult.structuredLaunch) {
-      revealWorkspace()
-    }
-    const activation = activationHolder.value
-    if (!activation) {
-      // Report a workspace disappearing between create and activation rather than silently drop its draft.
-      return reportFailure(workspaceActivationErrorMessage())
-    }
-    store.setSidebarOpen(true)
-
-    if (structuredResult.completed) {
-      return true
-    }
-
-    if (context.target.kind === 'environment' && startupPlan && !startupPlanFailed) {
-      // The seeded startup carries the prompt and token until the shared pane delivery owner attaches.
-      return (
-        routing.directWorkItemStartupAccepted(activation, startupPlan, startupPlanFailed) ||
-        reportFailure(workspaceActivationErrorMessage())
-      )
-    }
-    return routing.finishDirectWorkItemPrompt({
-      primaryTabId: activation.primaryTabId,
+    return launchPreparedDirectWorkItemInWindow({
+      worktreeId,
+      executionHostId: context.executionHostId,
+      activate: true,
+      setup: result.setup,
+      defaultTabs: result.defaultTabs,
       effectiveAgent,
-      promptDelivery,
-      draftContent,
+      structuredLaunch: launchPreparation.structuredLaunch,
+      plan,
       startupPlan,
       draftLaunchedNatively,
       startupPlanFailed,
-      onFailureNotified: () => args.onFailureNotified?.()
-    })
+      draftContent,
+      promptDelivery,
+      launchSource,
+      agentArgs: launchPreparation.agentArgs,
+      freshLaunchInputs: launchPreparation.freshLaunchInputs,
+      sessionOptionsYieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
+      launchPlatform: args.launchPlatform,
+      isEnvironmentTarget: context.target.kind === 'environment',
+      onFailureNotified: () => args.onFailureNotified?.(),
+      reportFailure
+    }).ok
   } catch (error) {
     if (!creationAccepted && args.signal?.aborted) {
       return 'cancelled'
     }
-    return reportFailure(error instanceof Error ? error.message : 'Failed to create workspace.')
+    return reportFailure(readIpcErrorDetail(error) ?? 'Failed to create workspace.')
   }
 }

@@ -1,6 +1,7 @@
 import React, { useCallback, useLayoutEffect, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 
 export function isSidebarLabelTruncated(
   element: Pick<HTMLElement, 'clientWidth' | 'scrollWidth'> &
@@ -25,7 +26,7 @@ type TruncatedSidebarLabelVariant = 'default' | 'meta' | 'shortcutTitle'
 const VARIANT_CLASS_NAMES: Readonly<Record<TruncatedSidebarLabelVariant, string>> = {
   default: 'block min-w-0 truncate',
   // Why: a 1em line box crops CJK glyphs; the negative margin keeps the taller box from growing the row.
-  meta: 'block min-w-0 truncate -my-0.5 text-[11px] leading-3.75 text-muted-foreground',
+  meta: 'block min-w-0 truncate -my-0.5 text-[11px] leading-3.75 text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
   shortcutTitle:
     'block min-w-0 truncate text-sm @max-[416px]/shortcut-row:whitespace-normal @max-[416px]/shortcut-row:line-clamp-2'
 }
@@ -50,47 +51,41 @@ export function TruncatedSidebarLabel({
   checkVerticalTruncation = false
 }: TruncatedSidebarLabelProps): React.JSX.Element {
   const nodeRef = React.useRef<HTMLSpanElement | null>(null)
-  const resizeObserverRef = React.useRef<ResizeObserver | null>(null)
-  const removeResizeListenerRef = React.useRef<(() => void) | null>(null)
+  const stopObservingRef = React.useRef<(() => void) | null>(null)
   const [truncated, setTruncated] = useState(false)
+  const [focused, setFocused] = useState(false)
 
   const measureTruncated = useCallback(
     (element: HTMLSpanElement | null) => {
-      const nextTruncated = element
-        ? isSidebarLabelTruncated(element, { checkVerticalTruncation })
-        : false
+      const nextTruncated =
+        tooltipEnabled && element
+          ? isSidebarLabelTruncated(element, { checkVerticalTruncation })
+          : false
       setTruncated((current) => (current === nextTruncated ? current : nextTruncated))
     },
-    [checkVerticalTruncation]
+    [checkVerticalTruncation, tooltipEnabled]
   )
 
   const handleRef = useCallback(
     (node: HTMLSpanElement | null): void => {
-      resizeObserverRef.current?.disconnect()
-      resizeObserverRef.current = null
-      removeResizeListenerRef.current?.()
-      removeResizeListenerRef.current = null
+      stopObservingRef.current?.()
+      stopObservingRef.current = null
 
       nodeRef.current = node
-      if (!node) {
-        measureTruncated(null)
+      if (!node || !tooltipEnabled) {
         return
       }
 
-      measureTruncated(node)
       const updateTruncated = () => measureTruncated(node)
       if (typeof ResizeObserver === 'undefined') {
         window.addEventListener('resize', updateTruncated)
-        removeResizeListenerRef.current = () =>
-          window.removeEventListener('resize', updateTruncated)
+        stopObservingRef.current = () => window.removeEventListener('resize', updateTruncated)
         return
       }
 
-      const observer = new ResizeObserver(updateTruncated)
-      observer.observe(node)
-      resizeObserverRef.current = observer
+      stopObservingRef.current = observeElementResize(node, updateTruncated)
     },
-    [measureTruncated]
+    [measureTruncated, tooltipEnabled]
   )
 
   // Text can change scrollWidth without firing ResizeObserver; remeasure without remounting the observer.
@@ -104,17 +99,31 @@ export function TruncatedSidebarLabel({
     </span>
   )
 
-  if (!tooltipEnabled || !truncated) {
+  // Removing the trigger while the sidebar grows would unmount the focused label.
+  if (!tooltipEnabled || (!truncated && !focused)) {
     return label
   }
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{label}</TooltipTrigger>
+      <TooltipTrigger
+        asChild
+        tabIndex={variant === 'meta' ? 0 : undefined}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      >
+        {label}
+      </TooltipTrigger>
       <TooltipContent
+        hidden={!truncated}
         side={tooltipSide}
         sideOffset={tooltipSideOffset}
-        className="max-w-80 whitespace-normal break-all text-left"
+        className={cn(
+          'max-w-80 whitespace-normal break-all text-left',
+          variant === 'meta' &&
+            tooltipSide === 'bottom' &&
+            'max-w-[clamp(8rem,var(--radix-tooltip-trigger-width),20rem)]'
+        )}
       >
         {text}
       </TooltipContent>

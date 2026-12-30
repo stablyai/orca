@@ -129,24 +129,39 @@ async function materialize(descriptor: IconThemeDescriptor): Promise<PluginIconT
   const { artifact } = descriptor
   const paths = [...new Set(pluginIconThemeIconRefs(artifact))]
   const svgs: string[] = []
+  const indexByPath = new Map<string, number>()
   let totalBytes = 0
-  for (const path of paths) {
-    const svg = await readContainedPluginArtifactText(
-      descriptor.rootDir,
-      path,
-      PLUGIN_ICON_SVG_MAX_BYTES
+  while (svgs.length < paths.length) {
+    // Near the aggregate limit, read only as many full-sized icons as can still fit.
+    const remaining = ICON_THEME_TOTAL_SVG_MAX_BYTES - totalBytes
+    const batchSize = Math.max(1, Math.min(8, Math.floor(remaining / PLUGIN_ICON_SVG_MAX_BYTES)))
+    const batch = paths.slice(svgs.length, svgs.length + batchSize)
+    const reads = await Promise.allSettled(
+      batch.map((path) =>
+        readContainedPluginArtifactText(descriptor.rootDir, path, PLUGIN_ICON_SVG_MAX_BYTES)
+      )
     )
-    totalBytes += Buffer.byteLength(svg, 'utf8')
-    if (totalBytes > ICON_THEME_TOTAL_SVG_MAX_BYTES) {
-      throw new Error(`icon theme SVGs exceed ${ICON_THEME_TOTAL_SVG_MAX_BYTES} bytes in total`)
+    for (const read of reads) {
+      if (read.status === 'rejected') {
+        throw read.reason
+      }
+      const svg = read.value
+      const path = paths[svgs.length]
+      totalBytes += Buffer.byteLength(svg, 'utf8')
+      if (totalBytes > ICON_THEME_TOTAL_SVG_MAX_BYTES) {
+        throw new Error(`icon theme SVGs exceed ${ICON_THEME_TOTAL_SVG_MAX_BYTES} bytes in total`)
+      }
+      if (!isPlausiblePluginIconSvg(svg)) {
+        throw new Error(`${path}: not a single SVG document`)
+      }
+      indexByPath.set(path, svgs.length)
+      svgs.push(svg)
     }
-    if (!isPlausiblePluginIconSvg(svg)) {
-      throw new Error(`${path}: not a single SVG document`)
-    }
-    svgs.push(svg)
   }
   const indexOf = (entries: Record<string, string>): Record<string, number> =>
-    Object.fromEntries(Object.entries(entries).map(([key, path]) => [key, paths.indexOf(path)]))
+    Object.fromEntries(
+      Object.entries(entries).map(([key, path]) => [key, indexByPath.get(path) ?? -1])
+    )
   return {
     id: descriptor.id,
     pluginKey: descriptor.pluginKey,

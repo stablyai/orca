@@ -1,3 +1,9 @@
+import {
+  CODEX_DISABLE_PLUGINS_ARGS,
+  CODEX_FILE_AUTH_STORE_ARGS
+} from '../../../codex-cli/codex-read-only-app-server-args'
+import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
@@ -25,7 +31,8 @@ const DROPPED_VALUE_OPTIONS = new Set([
   '--add-dir',
   '-i',
   '--image',
-  // Terminal-only: a chat runs its own app-server over stdio.
+  // Native chat starts its own app-server without a Cloud environment or remote endpoint.
+  '--env',
   '--remote',
   '--remote-auth-token-env'
 ])
@@ -33,6 +40,7 @@ const DROPPED_VALUE_OPTIONS = new Set([
 const DROPPED_SWITCHES = new Set([
   '--dangerously-bypass-approvals-and-sandbox',
   '--yolo',
+  '--full-auto',
   '--approve-for-me',
   '--not-so-yolo',
   '--dangerously-bypass-hook-trust',
@@ -78,7 +86,8 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
       break
     }
     const option = optionName(token)
-    if (DROPPED_SWITCHES.has(option)) {
+    // Matching --cloud by option name would also accept --cloud=false.
+    if (token === '--cloud' || DROPPED_SWITCHES.has(option)) {
       continue
     }
     if (PASSTHROUGH_SWITCHES.has(option) && token === option) {
@@ -108,6 +117,27 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
     throw new StructuredAgentArgumentsError('Codex', token, 'unsupportedOption')
   }
   return args
+}
+
+/** Builds the app-server argv: hooks-off precedes user args so user hooks.state wins, while read-only disables plugins last so initialize cannot clone marketplaces before thread/start. */
+export function codexAppServerArgs(
+  prefixArgs: readonly string[],
+  codexHome: string,
+  userArgs: readonly string[],
+  readOnly: boolean,
+  /** Known from the selection: an account home behind a symlink has another path. */
+  onManagedAccount: boolean
+): string[] {
+  return [
+    ...prefixArgs,
+    ...(onManagedAccount || isPerAccountManagedCodexHome(codexHome)
+      ? CODEX_FILE_AUTH_STORE_ARGS
+      : []),
+    ...codexOrcaHooksOffArgs(codexHome),
+    ...userArgs,
+    ...(readOnly ? CODEX_DISABLE_PLUGINS_ARGS : []),
+    'app-server'
+  ]
 }
 
 /**

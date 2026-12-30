@@ -7,9 +7,10 @@ import type { NativeChatMentionChatDrill } from './composer/pickers/use-native-c
 /** The composer's room, if any: its reply control for this draft, its `@` members, and the matching
  *  members `@` shows but can't pick. */
 export const NativeChatRoomContext = createContext<{
-  replies: ReactNode
+  replies: ((focusComposer?: () => void) => ReactNode) | null
   mentions: NativeChatComposerRoom['mentions']
   withFiles: boolean
+  holdsContextUsage?: true
   unavailable: readonly string[]
   /** This chat's crew agents, listed above the bots; their values lead the `@` list. */
   agents?: NativeChatComposerRoom['mentions']

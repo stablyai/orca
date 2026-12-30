@@ -6,8 +6,7 @@ import type {
 import { isCodexAppServerRequestError } from '../codex-app-server-request-error'
 import { readRecord } from '../codex-item-field-readers'
 import { readCodexTurnStatus } from '../codex-structured-thread-facts'
-import { CodexSharedServerLease } from './codex-shared-server-lease'
-import type { CodexLeaseRelease } from './codex-shared-lease-host'
+import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { CODEX_SHARED_METADATA_READS } from './codex-shared-server-open-work'
@@ -19,6 +18,7 @@ const TURN_STOP_PROOF_MS = 10_000
 type Reads = Pick<CodexAppServerConnection, 'request'>
 
 export type StopCodexLeaseWriterOptions = {
+  quietOnly?: (threads: readonly string[]) => boolean
   spawnSources?: CodexThreadSpawnSources
   isHeldByOther?: (threadId: string) => boolean
   claimDiscovered?: (threadId: string) => void
@@ -143,6 +143,17 @@ export async function stopCodexLeaseWriter(
   const seeded =
     discovered.ok &&
     (await seedRunningCodexTurns(reads, discovered.loadedSubtree, turns, requestTimeoutMs))
+  if (writerOptions.quietOnly) {
+    if (!seeded || !writerOptions.quietOnly([...lease.threads, ...lease.abandonedThreads])) {
+      return false
+    }
+    const final = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
+    return (
+      final.ok &&
+      final.loadedSubtree.every((id) => discovered.loadedSubtree.includes(id)) &&
+      writerOptions.quietOnly([...lease.threads, ...lease.abandonedThreads])
+    )
+  }
   // Opens that answer from here on are abandoned (lease.ts), so none outlives the chat.
   await turns.waitUntil(
     () => lease.pendingOpens.size === 0 && !turns.anyStartPending([...lease.threads]),
@@ -220,7 +231,8 @@ export async function stopCodexLeaseWriter(
 export function stopSharedServerLeaseWriter(
   server: CodexSharedServer,
   lease: CodexSharedServerLease,
-  requestTimeoutMs: number
+  requestTimeoutMs: number,
+  quietOnly?: (() => void) | undefined
 ): Promise<boolean> {
   if (!server.physicalConnection) {
     return Promise.resolve(true)
@@ -232,6 +244,24 @@ export function stopSharedServerLeaseWriter(
     requestTimeoutMs,
     server.keep.limited(server.physicalConnection, { priority: -1 }),
     {
+      ...(quietOnly
+        ? {
+            quietOnly: (threads: readonly string[]) => {
+              const live =
+                lease.pendingOpens.size > 0 ||
+                server.turns.anyStartPending(threads) ||
+                threads.some(
+                  (id) =>
+                    server.turns.runningOn(id) !== undefined ||
+                    server.keep.requests.takeFor(id).length > 0
+                )
+              if (live) {
+                quietOnly()
+              }
+              return !live
+            }
+          }
+        : {}),
       spawnSources: server.keep.spawnSources,
       isHeldByOther: (threadId) => server.router.heldByOther(threadId, lease),
       claimDiscovered: (threadId) => server.router.claim(threadId, lease)
@@ -239,76 +269,4 @@ export function stopSharedServerLeaseWriter(
   )
 }
 
-/** In-flight unopened-kept delete teardowns per server so concurrent deletes join one proof. */
-const inFlightKeptDeletes = new WeakMap<CodexSharedServer, Map<string, Promise<boolean>>>()
-
-/** Stops an unopened kept chat's threads on a shared server (delete before tab reopen): interrupts
- *  its loaded root + subagent subtree, stops its workload commands, unsubscribes its threads, and
- *  retires its kept-run entry. False when turn-stop proof failed or another lease owns a root. */
-export function stopUnopenedKeptCodexChat(
-  server: CodexSharedServer,
-  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
-): Promise<boolean> {
-  const key = `${input.sessionId}\0${input.workload}`
-  let active = inFlightKeptDeletes.get(server)
-  if (!active) {
-    active = new Map()
-    inFlightKeptDeletes.set(server, active)
-  }
-  const existing = active.get(key)
-  if (existing) {
-    return existing
-  }
-  const run = runUnopenedKeptDelete(server, input).finally(() => {
-    if (active.get(key) === run) {
-      active.delete(key)
-    }
-  })
-  active.set(key, run)
-  return run
-}
-
-async function runUnopenedKeptDelete(
-  server: CodexSharedServer,
-  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
-): Promise<boolean> {
-  if (server.exited) {
-    await server.afterReap()
-    if (server.workloadVerdict() !== 'exited') {
-      return false
-    }
-    server.keep.partEnded(input.sessionId, input.workload)
-    return true
-  }
-  const lease = new CodexSharedServerLease(server, {}, input.sessionId, {}, input.workload, true)
-  server.leases.add(lease)
-  lease.beginDeleteRelease()
-  for (const threadId of input.rootThreadIds) {
-    if (!threadId) {
-      continue
-    }
-    if (server.router.heldByOther(threadId, lease)) {
-      lease.endQuietly()
-      server.router.leave(lease)
-      server.leases.delete(lease)
-      server.ended()
-      return false
-    }
-    server.router.claim(threadId, lease, false, true)
-  }
-  const result = await server
-    .release(lease)
-    .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
-  if (!result.writerStopped || !result.workloadGone) {
-    // Never leave a temporary delete lease pinned on a shared server; release it cleanly so a
-    // retry can re-discover and interrupt the chat's subtree again.
-    lease.endQuietly()
-    server.router.leave(lease)
-    server.leases.delete(lease)
-    server.ended()
-    return false
-  }
-  lease.endQuietly()
-  server.keep.partEnded(input.sessionId, input.workload)
-  return true
-}
+export { stopUnopenedKeptCodexChat } from './codex-shared-server-kept-cleanup'

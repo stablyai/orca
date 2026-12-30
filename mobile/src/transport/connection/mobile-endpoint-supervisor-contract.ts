@@ -28,9 +28,12 @@ export type MobileEndpointSupervisorDependencies = {
   lastGoodPathWasDirectHere: (hostId: string) => Promise<boolean>
   recordGoodPath: (hostId: string, path: HostGoodPath) => Promise<void>
   readLocalNetwork: () => Promise<string | null>
+  /** The phone moved to another network (deduped by fingerprint; repeated nudges on one network don't count). */
+  onNetworkMoved?: () => void
   now: () => number
   randomBytes: (length: number) => Uint8Array
   setTimer: ScheduleTimer
   clearTimer: typeof clearTimeout
+  getGraceMs?: () => number
   onLog?: ConnectionLogSink
 }

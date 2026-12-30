@@ -25,19 +25,16 @@ const PLAIN_CSS = ['src/renderer/*.css', 'src/shared/*.css']
 const VENDOR_CSS = [
   '@xterm/xterm/css/xterm.css',
   'katex/dist/katex.min.css',
-  'monaco-editor/min/vs/editor/editor.main.css',
-  'pdfjs-dist/web/pdf_viewer.css',
-  'react-grab/styles.css'
+  'pdfjs-dist/web/pdf_viewer.css'
 ]
 // Accepted baseline findings. pdf.js's sheet stays loaded once the lazy ImageViewer first opens,
-// and these anchor on viewer-only widgets (#34312). Existing `[attr] *` rules in main.css and
-// react-grab are grandfathered so no new universal-subject `[attr] *` rules can be added; removing
+// and these anchor on viewer-only widgets (#34312). Existing `[attr] *` rules in main.css
+// are grandfathered so no new universal-subject `[attr] *` rules can be added; removing
 // any entry here fails the stale-baseline check.
 const BASELINE = new Set([
   'pdfjs-dist/web/pdf_viewer.css: .annotationLayer .buttonWidgetAnnotation:is(.checkBox, .radioButton):has([data-canvas-name="checked"]) input:checked',
   'pdfjs-dist/web/pdf_viewer.css: .annotationLayer .buttonWidgetAnnotation:is(.checkBox, .radioButton):has([data-canvas-name="unchecked"]) input:not(:checked)',
   'pdfjs-dist/web/pdf_viewer.css: #addSignatureDialog .mainContainer #addSignatureActionContainer #addSignatureControls #horizontalContainer #addSignatureDescriptionContainer:has(input:disabled) > label',
-  'react-grab/styles.css: [data-react-grab-unread-indicator] *',
   'src/renderer/src/assets/main.css (compiled): :root[data-reduce-effects] *',
   'src/renderer/src/assets/main.css (compiled): :root[data-reduce-effects] :before',
   'src/renderer/src/assets/main.css (compiled): :root[data-reduce-effects] :after',
@@ -52,7 +49,7 @@ const CSS_IMPORT =
   /(?:\bimport\s*(?:[\w*{}\s,]+?\bfrom\s*)?\(?|@import\s+(?:url\()?)\s*(?:['"]([^'"]+\.css)['"]|([^'"()\s]+\.css)\s*\))/g
 const IMPORT_SCAN = ['src/renderer/*.ts', 'src/renderer/*.tsx', ...PLAIN_CSS]
 const LS_FILES = ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--']
-const GREP_CSS = ['grep', '-lz', '--untracked', '-F', '.css', '--']
+const GREP_CSS = ['grep', '--no-color', '-lz', '--untracked', '-F', '.css', '--']
 // Whole-line comments only: stripping mid-line `//` would eat imports after a URL string.
 const COMMENT = /^\s*\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm
 const SPECIFIC = new Set(['class', 'id', 'attribute'])

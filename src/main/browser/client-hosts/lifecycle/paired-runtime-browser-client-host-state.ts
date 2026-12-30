@@ -1,5 +1,6 @@
 import type { BrowserClientPageAuthorityIdentity } from '../../client-pages/execution/browser-client-page-command-executor-dependencies'
 import { getBrowserClientHostId } from './browser-client-host-id'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
 
 export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
   orcaProfileId: string
@@ -13,7 +14,8 @@ export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
 let activeOrcaProfileId: string | null = null
 // Storage operations need a route identity even without an open page.
 export const clientHostRouteIdentities = new Map<string, ClientHostRouteIdentity>()
-let hostPageQuery: ((environmentId: string, browserPageId: string) => boolean) | null = null
+let hostPageQuery: ((environmentId: string | null, browserPageId: string) => boolean) | null = null
+let placeNextTab: ((environmentId: string) => Promise<BrowserPageCreationPlacement>) | null = null
 
 export function configurePairedRuntimeBrowserClientHostsForOrcaProfile(options: {
   orcaProfileId: string
@@ -34,12 +36,32 @@ export function getPairedRuntimeBrowserClientRouteIdentity(
   return clientHostRouteIdentities.get(environmentId) ?? null
 }
 
+export function registerPairedRuntimeBrowserNextTabPlacement(
+  place: (environmentId: string) => Promise<BrowserPageCreationPlacement>
+): void {
+  placeNextTab = place
+}
+
+/**
+ * Settings names no page, so it works on the jar of the server's next tab; null when the server draws that tab.
+ * Asking makes this desktop the host, as opening the tab would. A server that can't be asked keeps its last jar,
+ * unless the setting gives it the tab and its last answer said it can stream one.
+ */
+export async function nextTabClientRouteIdentity(
+  environmentId: string
+): Promise<ClientHostRouteIdentity | null> {
+  const placement = await placeNextTab?.(environmentId).catch(() => null)
+  return placement?.kind === 'server'
+    ? null
+    : getPairedRuntimeBrowserClientRouteIdentity(environmentId)
+}
+
 export function pairedRuntimeBrowserClientHostId(environmentId: string): string | null {
   return clientHostRouteIdentities.has(environmentId) ? getBrowserClientHostId() : null
 }
 
 export function registerPairedRuntimeBrowserClientHostPageQuery(
-  query: (environmentId: string, browserPageId: string) => boolean
+  query: (environmentId: string | null, browserPageId: string) => boolean
 ): void {
   hostPageQuery = query
 }
@@ -53,4 +75,8 @@ export function pairedRuntimeBrowserClientHostsPage(
   browserPageId: string
 ): boolean {
   return hostPageQuery ? hostPageQuery(environmentId, browserPageId) : false
+}
+
+export function pairedRuntimeBrowserClientHostsAnyPage(browserPageId: string): boolean {
+  return hostPageQuery ? hostPageQuery(null, browserPageId) : false
 }

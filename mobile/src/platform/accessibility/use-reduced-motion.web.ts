@@ -21,6 +21,3 @@ export function readReduceMotion(): boolean {
 export function useReduceMotion(): boolean {
   return useSyncExternalStore(subscribe, readReduceMotion, readReduceMotion)
 }
-
-/** @deprecated Use `useReduceMotion`; it never reports "unknown". */
-export const useReducedMotionEnabled: () => boolean | null = useReduceMotion

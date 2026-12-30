@@ -1,25 +1,25 @@
-import { automationRequiresHostReselection } from '../../../shared/automations/ownership/automation-repo-target'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { automationRequiresHostReselection } from '#shared/automations/ownership/automation-repo-target'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   resolveAutomationWorkspaceSshTargetId,
   resolveAutomationWorkspaceHost,
   type AutomationWorkspaceSshPin
-} from '../../../shared/automations/ownership/automation-workspace-pin'
+} from '#shared/automations/ownership/automation-workspace-pin'
 import {
   isWorkspaceSshPinRepinned,
   type SshTargetIdForGeneration
-} from '../../../shared/automations/ownership/automation-workspace-repin'
-import type { FolderWorkspaceHostState } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
+} from '#shared/automations/ownership/automation-workspace-repin'
+import type { FolderWorkspaceHostState } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   nextSshTargetGeneration,
   resolveSshTargetGenerationHighWaterMark,
   sanitizeSshTargetGeneration
-} from '../../../shared/remote-runtime/ssh/ssh-target-generation'
+} from '#shared/remote-runtime/ssh/ssh-target-generation'
 
 export type AutomationOwnerClassification = 'owned' | 'orphan' | 'ambiguous'
 

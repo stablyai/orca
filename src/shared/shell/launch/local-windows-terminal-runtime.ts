@@ -16,23 +16,26 @@ export function isWslShellName(shellPath: string | undefined): boolean {
   return shellName === 'wsl.exe' || shellName === 'wsl'
 }
 
+/** What a Windows-host spawn falls back to when neither the tab nor the setting names a Windows shell. */
+export const WINDOWS_HOST_LAST_RESORT_SHELL = 'powershell.exe'
+
+/** A Windows-host runtime's shell: the tab's, else the setting's, skipping WSL choices it can't run. */
 export function getHostShellForProjectRuntime(
   requestedShell: string | undefined,
-  settingsShell: string | undefined,
-  fallbackHostShell = 'powershell.exe'
+  settingsShell: string | undefined
 ): string {
-  const candidate = requestedShell ?? settingsShell
-  if (candidate && !isWslShellName(candidate)) {
-    return candidate
+  for (const candidate of [requestedShell, settingsShell]) {
+    if (candidate?.trim() && !isWslShellName(candidate)) {
+      return candidate
+    }
   }
-  return fallbackHostShell
+  return WINDOWS_HOST_LAST_RESORT_SHELL
 }
 
 export function resolveLocalWindowsTerminalRuntimeOptions(args: {
   requestedShellOverride: string | undefined
   settings: LocalWindowsTerminalRuntimeSettings
   projectRuntime: ProjectExecutionRuntimeResolution | undefined
-  fallbackHostShell?: string
   /** OpenSSH login shell; outranks only the shipped `powershell.exe` default, as on the relay. */
   sshLoginShell?: string
 }): LocalWindowsTerminalRuntimeOptions {
@@ -62,11 +65,7 @@ export function resolveLocalWindowsTerminalRuntimeOptions(args: {
   }
 
   return {
-    shellOverride: getHostShellForProjectRuntime(
-      args.requestedShellOverride,
-      settingsShell,
-      args.fallbackHostShell
-    ),
+    shellOverride: getHostShellForProjectRuntime(args.requestedShellOverride, settingsShell),
     terminalWindowsWslDistro: null
   }
 }
@@ -76,7 +75,6 @@ export function resolveLocalWindowsTerminalShellOverrideForTab(args: {
   defaultWindowsShell: string | undefined
   isWslWorktree: boolean
   projectRuntime: ProjectExecutionRuntimeResolution | undefined
-  fallbackHostShell?: string
 }): string | undefined {
   if (args.projectRuntime?.status === 'repair-required') {
     // Repair-required WSL still owns the runtime; advertise it rather than host metadata.
@@ -90,8 +88,7 @@ export function resolveLocalWindowsTerminalShellOverrideForTab(args: {
         terminalWindowsShell: args.defaultWindowsShell,
         terminalWindowsWslDistro: null
       },
-      projectRuntime: args.projectRuntime,
-      fallbackHostShell: args.fallbackHostShell
+      projectRuntime: args.projectRuntime
     }).shellOverride
   }
 

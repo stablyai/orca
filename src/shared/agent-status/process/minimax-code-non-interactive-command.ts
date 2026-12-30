@@ -1,8 +1,3 @@
-import {
-  findInterpreterEntrypoint,
-  isInterpreterProcessName
-} from './agent-command-line-entrypoint'
-
 // mcode 0.8.3 grammar. `init` and bare `provider`/`plugin`/`mcp` open the TUI; their child commands do not.
 const ONE_SHOT_SUBCOMMANDS = new Set([
   'exec',
@@ -35,10 +30,6 @@ const VALUE_OPTIONS = new Set([
 ])
 const EXIT_OPTIONS = new Set(['-h', '--help', '-V', '--version'])
 
-function basename(token: string): string {
-  return (token.replace(/\\/g, '/').split('/').pop() ?? token).toLowerCase()
-}
-
 function isOneShotOperand(tokens: readonly string[], index: number): boolean {
   const operand = tokens[index] ?? ''
   if (ONE_SHOT_SUBCOMMANDS.has(operand)) {
@@ -48,17 +39,8 @@ function isOneShotOperand(tokens: readonly string[], index: number): boolean {
 }
 
 export function isMiniMaxCodeNonInteractiveCommand(tokens: readonly string[]): boolean {
-  const command = basename(tokens[0] ?? '').replace(/\.(?:exe|cmd|bat|ps1)$/i, '')
-  let entrypointIndex = 0
-  if (isInterpreterProcessName(command)) {
-    const entrypoint = findInterpreterEntrypoint(tokens, command)
-    if (!entrypoint) {
-      return false
-    }
-    entrypointIndex = entrypoint.index
-  }
   let sawPrompt = false
-  for (let index = entrypointIndex + 1; index < tokens.length; index += 1) {
+  for (let index = 1; index < tokens.length; index += 1) {
     const token = tokens[index] ?? ''
     // Why: mcode still dispatches a subcommand named right after `--` (`mcode -- logout` logs out).
     if (token === '--') {

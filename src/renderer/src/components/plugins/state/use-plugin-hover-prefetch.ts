@@ -8,8 +8,8 @@ export const PLUGIN_PREFETCH_INTENT_MS = 150
 export const PLUGIN_PREFETCH_SESSION_CAP = 12
 
 /**
- * Reads a plugin's files before its page opens, but only on hover intent: one pending at a time
- * (the latest hover wins), cancelled when the pointer leaves, and capped per visit.
+ * Reads a plugin's files before its page opens, but only on hover intent: one read at a time, one
+ * waiting (the latest hover wins, dropped when the pointer leaves), and capped per visit.
  */
 export function usePluginHoverPrefetch(
   fetchPreview: (listing: PluginMarketplaceHostListing) => Promise<PluginPagePreview>
@@ -19,8 +19,11 @@ export function usePluginHoverPrefetch(
 } {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fetchedRef = useRef(new Set<string>())
+  const readingRef = useRef(false)
+  const waitingRef = useRef<(() => void) | null>(null)
 
   const cancel = useCallback(() => {
+    waitingRef.current = null
     if (timerRef.current) {
       clearTimeout(timerRef.current)
       timerRef.current = null
@@ -37,8 +40,21 @@ export function usePluginHoverPrefetch(
       }
       timerRef.current = setTimeout(() => {
         timerRef.current = null
-        fetchedRef.current.add(key)
-        void fetchPreview(listing)
+        const read = (): void => {
+          readingRef.current = true
+          fetchedRef.current.add(key)
+          void fetchPreview(listing).finally(() => {
+            readingRef.current = false
+            const next = waitingRef.current
+            waitingRef.current = null
+            next?.()
+          })
+        }
+        if (readingRef.current) {
+          waitingRef.current = read
+        } else {
+          read()
+        }
       }, PLUGIN_PREFETCH_INTENT_MS)
     },
     [cancel, fetchPreview]

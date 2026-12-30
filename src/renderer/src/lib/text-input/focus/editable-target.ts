@@ -5,6 +5,10 @@ export function isNativeChatPromptTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-native-chat-prompt-editor]') !== null
 }
 
+export function isFileSearchInputTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement && target.hasAttribute('data-file-search-input')
+}
+
 export function isNativeChatPaneTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-native-chat-root]') !== null
 }
@@ -45,4 +49,20 @@ export function isSelectAllShortcut(
       ? Boolean(event.metaKey) && !event.ctrlKey
       : Boolean(event.ctrlKey) && !event.metaKey
   return modifier && keyTokenFromInput(event, platform) === 'A'
+}
+
+/** Focus an element and, when it is a textarea, place the caret at the end of its value. */
+export function focusAtEnd(node: HTMLElement | null | undefined, options?: FocusOptions): void {
+  if (!node) {
+    return
+  }
+  if (options) {
+    node.focus(options)
+  } else {
+    node.focus()
+  }
+  if (node instanceof HTMLTextAreaElement) {
+    const end = node.value.length
+    node.setSelectionRange(end, end)
+  }
 }

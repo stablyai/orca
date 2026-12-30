@@ -10,10 +10,12 @@ import type { ConnectionState } from './connection-state'
 // ever answer the phone, so a relay-paired host skips them instead of redialing on every reconnect;
 // relay-less hosts keep dialing because the direct session is their only route to relay credentials.
 export function skipsDirectEndpoint(host: Pick<HostProfile, 'endpoint' | 'relay'>): boolean {
-  return (
-    host.relay !== undefined &&
-    (isLinkLocalEndpoint(host.endpoint) || isLoopbackEndpoint(host.endpoint))
-  )
+  return host.relay !== undefined && isUnreachableFromPhone(host.endpoint)
+}
+
+// Pairing applies the same rule to a Relay offer's direct candidate.
+export function isUnreachableFromPhone(endpoint: string): boolean {
+  return isLinkLocalEndpoint(endpoint) || isLoopbackEndpoint(endpoint)
 }
 
 /**

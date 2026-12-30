@@ -1,37 +1,17 @@
+import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import {
   formatAgentFieldsText,
   renderOrchestrationArgv,
   type OrchestrationAgentView
 } from '../agent-view'
-import { formatLinkedItem, type WorkerStartReceipt } from './worker-output'
+import { createdWorktreeField, formatLinkedItem } from './worker-output'
+import type {
+  WorkerFollowUpReceipt,
+  WorkerStartReceipt
+} from '#shared/orchestration/workers/orchestration-worker-start-result'
 
-type LaunchChoice = {
-  agent?: string | null
-  model?: string | null
-  effort?: string | null
-}
-
-export type WorkerStartAgentReceipt = WorkerStartReceipt & {
-  runId?: string
-  readyBy?: string
-  blockedReason?: string
-  screen?: string
-  mode?: { mode?: string; preferred?: string; detail: string }
-  launch?: { requested?: LaunchChoice; effective?: LaunchChoice }
-  recovery?: string
-  stage?: string
-  turnStart?: string
-  next?: string
-  keptOpen?: true
-  /** Whether to keep it open when the caller asked nothing; older hosts send none. */
-  keepOpenByDefault?: boolean
-  /** `--for`: whether the worker was linked to that question, and why not. */
-  forQuestion?: { question: string; linked: boolean; why?: string }
-  /** Started without `--for` by a caller holding an unanswered question. */
-  openQuestion?: string
-  /** Terminals in use on the worker's computer, sent only near its cap. */
-  terminals?: string
-}
+export type WorkerStartAgentReceipt = WorkerStartReceipt & { keptOpen?: true }
 
 // A hook-capable agent that has not shown its turn yet is usually slow, not dead; a resend duplicates the task.
 export function isUnobservedTurnStart(value: WorkerStartAgentReceipt): boolean {
@@ -64,8 +44,9 @@ type WorkerStartFields = {
   modeDetail?: string
   terminal?: string
   workspace?: string
+  baseRef?: string
   failedStage?: string
-  lastError?: string
+  lastError?: string | null
   warning?: string
   residualResources?: string[]
   nextCommands?: string[]
@@ -100,9 +81,12 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         // Derived from effects so older runtimes show the handle a reuse needs.
         terminal: findEffectId(value.effects, 'terminal', 'agent'),
         workspace: findEffectId(value.effects, 'worktree'),
+        baseRef: createdWorktreeField(value.effects, 'baseRef'),
         failedStage: value.failedStage,
         lastError: unobserved ? undefined : value.lastError,
-        warning: value.lastError ? undefined : value.warning,
+        warning: value.warning
+          ? toSafeDisplayLine(stripAnsiEscapeSequences(value.warning)) || undefined
+          : undefined,
         // Its terminal is the live worker, and abandon or a screen read would invite a retry.
         residualResources:
           value.state !== 'ready' && !unobserved && residual.length ? residual : undefined,
@@ -152,12 +136,6 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
                 message: `${value.failedStage ?? 'start'}: ${value.lastError ?? value.state}`
               }
   }
-
-/** A send a finished worker took as its next Task: worker-start's receipt plus where it went. */
-export type WorkerFollowUpReceipt = WorkerStartAgentReceipt & {
-  delivery: 'follow_up' | 'reopened' | 'started_fresh'
-  followUpOf: string
-}
 
 type WorkerFollowUpFields = Omit<WorkerStartFields, 'mode' | 'modeDetail'> & {
   delivery: WorkerFollowUpReceipt['delivery']

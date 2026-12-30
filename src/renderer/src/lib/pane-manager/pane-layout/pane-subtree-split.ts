@@ -2,19 +2,14 @@ import type {
   ManagedPane,
   ManagedPaneInternal,
   PaneManagerOptions,
+  PaneSplitOptions,
   PaneStyleOptions
 } from '../pane-manager-types'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
 import { splitManagedPane } from './pane-split-close'
+import { setsEqual } from '#shared/collections/sets-equal'
 
-export type SplitPaneAroundLeafIdsOptions = {
-  ratio?: number
-  cwd?: string
-  cwdPromise?: Promise<string>
-  leafId?: string
-  ptyId?: string
-  placement?: 'before' | 'after'
-}
+export type SplitPaneAroundLeafIdsOptions = PaneSplitOptions & { placement?: 'before' | 'after' }
 
 type SplitPaneAroundLeafIdsArgs = {
   sourceLeafIds: readonly string[]
@@ -106,16 +101,4 @@ function leafIdsInContainer(container: HTMLElement): Set<string> {
     }
   }
   return leafIds
-}
-
-function setsEqual(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
-  if (left.size !== right.size) {
-    return false
-  }
-  for (const value of left) {
-    if (!right.has(value)) {
-      return false
-    }
-  }
-  return true
 }
