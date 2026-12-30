@@ -1,3 +1,9 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { installBackendNotifications } from '../../backend/backend-notifications'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { Store } from '../../persistence/loading-store/store'
 import { EventEmitter } from 'node:events'
 import { MessageChannel } from 'node:worker_threads'
 import type { BrowserWindow } from 'electron'
@@ -22,6 +28,8 @@ import {
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '#shared/backend/backend-runtime-contract'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { NOTIFICATION_FACTS, NOTIFICATION_PHONE } from '#shared/backend/backend-notifications'
+import { createNotificationRequests } from '../notifications/backend-notification-requests'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
@@ -165,6 +173,113 @@ describe('backend runtime-control lane over paired MessagePorts', () => {
   afterEach(() => {
     resetAppWindowRegistryForTests()
     vi.restoreAllMocks()
+  })
+
+  it('keeps a newer phone question when an earlier answer reaches the core after reconnect', async () => {
+    const pair = createPairedRuntimePorts()
+    const requests = createNotificationRequests(pair.client)
+    const runtime = new OrcaRuntimeService()
+    const phone = runtime.parts.events.mobileNotifications
+    const dir = await mkdtemp(join(tmpdir(), 'orca-phone-'))
+    const settled = Promise.withResolvers<void>()
+    const stop = installBackendNotifications(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only notification facts use the store.
+      { registrar: pair.coreIpc.registrar, runtime, store: {} as Store },
+      async () => settled.resolve()
+    )
+    const scope = {
+      executionHostId: 'local',
+      workspaceId: 'ws',
+      workspaceKind: 'folder',
+      wslDistro: null
+    } as const
+    const origin = (sequence: number) => ({
+      scope,
+      sessionId: 'chat',
+      journalCursor: { epoch: 'e', sequence }
+    })
+    const raise = (id: string, sequence: number) =>
+      phone.dispatch({
+        type: 'notification',
+        source: 'agent-task-complete',
+        title: id,
+        body: '',
+        notificationId: id,
+        structuredOrigin: { ...origin(sequence), cause: { kind: 'prompt', promptId: id } }
+      })
+    try {
+      phone.configureDismissalStore(dir)
+      raise('first', 5)
+      const answer = { ...origin(10), pendingPromptIds: [] }
+      requests.send({ method: 'reconcileStructuredPromptAttention', args: [answer] })
+      raise('second', 20)
+      requests.connectionChanged(true)
+      await settled.promise
+      expect(phone.liveDeliveries().map((d) => d.notificationId)).toEqual(['second'])
+    } finally {
+      stop()
+      requests.dispose()
+      pair.dispose()
+      await phone.closeDismissals()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('only delivers still-unread owner work after a lost reply and forwards offline retirement', async () => {
+    const pair = createPairedRuntimePorts()
+    const requests = createNotificationRequests(pair.client)
+    const interrupted = Promise.withResolvers<void>()
+    const retired = Promise.withResolvers<string>()
+    const shown: string[] = []
+    const dispatch = (id: string) =>
+      requests.dispatch(
+        { source: 'agent-task-complete', notificationId: id },
+        Promise.resolve({
+          dispatch: () => {
+            shown.push(id)
+            return { delivered: true }
+          }
+        }),
+        (request) => request
+      )
+    let first = true
+    pair.coreIpc.registrar.handle(NOTIFICATION_FACTS, (_event, request) => {
+      if (first) {
+        first = false
+        interrupted.resolve()
+        throw new Error('lost backend')
+      }
+      return {
+        owner: request.notificationId !== 'teammate',
+        workspace: null,
+        bot: false,
+        slack: false
+      }
+    })
+    pair.coreIpc.registrar.on(NOTIFICATION_PHONE, (_event, message) =>
+      retired.resolve(message.args[0])
+    )
+    try {
+      requests.connectionChanged(true)
+      const own = dispatch('own')
+      await interrupted.promise
+      requests.connectionChanged(false)
+      const read = dispatch('read')
+      const teammate = dispatch('teammate')
+      requests.cancel((request) => request.notificationId === 'read')
+      requests.send({ method: 'dismissMobileNotification', args: ['read'] })
+      requests.connectionChanged(true)
+      expect(await Promise.all([own, read, teammate, retired.promise])).toEqual([
+        { delivered: true },
+        { delivered: false, reason: 'already-read' },
+        { delivered: false, reason: 'host-muted' },
+        'read'
+      ])
+      expect(shown).toEqual(['own'])
+    } finally {
+      requests.dispose()
+      pair.dispose()
+    }
   })
 
   it('delivers settings, onboarding, cache, sort-order edits and final save in order while ordinary lane is full', async () => {
