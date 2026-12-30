@@ -15,11 +15,11 @@ import { snapshot } from './move-snapshot'
 
 const limit = 50 * 1024 * 1024
 
-/** `output` is a new file of the caller's own; `state` is what the workspace must still be at the lock. */
+/** `held` is what the other computer has; `output` is a new file of the caller's own; `state` is what the workspace must still be at the lock. */
 export function packMoveBundle(
   cwd: string,
   output: string,
-  remote: string,
+  held: string[],
   id: string,
   signal?: AbortSignal
 ) {
@@ -28,29 +28,46 @@ export function packMoveBundle(
     async (git) => {
       requireMove(isAbsolute(output))
       await expireMoveRefs(git, id)
-      return pack(git, output, remote, id)
+      return pack(git, output, held, id)
     },
     signal
   )
 }
 
-async function pack(git: MoveGit, output: string, remote: string, id: string, trial = false) {
-  requireMove(remote.length > 0 && !/[*?[\\]/.test(remote))
-  await git.run(['check-ref-format', `refs/remotes/${remote}/HEAD`])
+const newest = 500
+
+/** The newest commits of the chat's branch, for the other computer to say which it has. */
+export async function readBranchCommits(git: MoveGit) {
+  return (await git.run(['rev-list', `--max-count=${newest}`, 'HEAD'])).split(/\r?\n/)
+}
+
+/** What needn't be sent here: the newest remote branches, and `commits` as far as they are here. */
+export async function readHeldCommits(git: MoveGit, commits: string[]) {
+  const format = ['--sort=-committerdate', `--count=${newest}`, '--format=%(objectname)']
+  const tips = await git.run(['for-each-ref', ...format, 'refs/remotes'])
+  return knownCommits(git, [...tips.split(/\r?\n/), ...commits])
+}
+
+async function knownCommits(git: MoveGit, commits: string[]) {
+  const found = await git.run(['cat-file', '--batch-check=%(objectname) %(objecttype)'], {
+    stdin: `${[...new Set(commits)].join('\n')}\n`
+  })
+  return found.match(/^\w+(?= commit\r?$)/gm) ?? []
+}
+
+async function pack(git: MoveGit, output: string, held: string[], id: string, trial = false) {
   const disk = await statfs(dirname(output))
   requireMove(disk.bavail * disk.bsize >= limit, 'disk')
-  let cwd: string | undefined
+  const cwd = await scratchRepository(git)
   if (trial) {
-    cwd = await scratchRepository(git)
     git.objects = join(cwd, 'objects')
-    const format = '--format=%(objectname) %(refname)'
-    const known = await git.run(['for-each-ref', format, `refs/remotes/${remote}`])
-    await writeFile(join(cwd, 'packed-refs'), known && `${known}\n`)
   }
   const state = await snapshot(git, trial)
-  const commit = await saveMoveState(git, id, state, cwd)
-  const range = [moveRef(id), '--not', `--remotes=${remote}`]
-  await git.run(['bundle', 'create', output, ...range], { cwd })
+  const commit = await saveMoveState(git, id, state, trial ? cwd : undefined)
+  // As refs, because the list can be too long for a command line and old Gits read no other way.
+  const refs = (await knownCommits(git, held)).map((oid) => `${oid} refs/remotes/${oid}`)
+  await writeFile(join(cwd, 'packed-refs'), `${[...refs, `${commit} ${moveRef(id)}`].join('\n')}\n`)
+  await git.run(['bundle', 'create', output, moveRef(id), '--not', '--remotes'], { cwd })
   requireMove((await stat(output)).size <= limit, 'size')
   return { bundle: { id, commit }, state }
 }
@@ -81,11 +98,11 @@ export async function clearMoveTrials(folder: string) {
 /** Packs a working chat's changes inside `folder` and keeps nothing; the project is only read. */
 export async function tryMoveBundle(
   cwd: string,
-  remote: string,
+  held: string[],
   folder: string,
   signal: AbortSignal
 ) {
-  const run = (git: MoveGit) => pack(git, join(git.root, 'bundle'), remote, randomUUID(), true)
+  const run = (git: MoveGit) => pack(git, join(git.root, 'bundle'), held, randomUUID(), true)
   const attempt = () => withMoveGit(cwd, run, signal, join(folder, `${ownTrials}-`))
   await attempt().catch((error) => {
     // The agent can remove a file while Git reads it.

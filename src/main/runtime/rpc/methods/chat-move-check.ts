@@ -7,10 +7,7 @@ import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/cha
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
 import { join } from 'node:path'
-import {
-  deriveGitRemoteIdentities,
-  type GitRemoteIdentity
-} from '#shared/git/remotes/git-remote-identity'
+import { deriveGitRemoteIdentities } from '#shared/git/remotes/git-remote-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
@@ -41,7 +38,12 @@ import { structuredAgentChatProgramInstalled } from '../../agent-session/launch/
 import { filterSupportedSwitchOptions } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import { resolveLocalProjectRuntimeForRepo } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { MoveGitError, withMoveGit } from '../../../workspaces/chat-move/move-git'
-import { clearMoveTrials, tryMoveBundle } from '../../../workspaces/chat-move/move-bundle'
+import {
+  clearMoveTrials,
+  readBranchCommits,
+  readHeldCommits,
+  tryMoveBundle
+} from '../../../workspaces/chat-move/move-bundle'
 import { readMoveHead } from '../../../workspaces/chat-move/move-snapshot'
 import {
   requireInstalledStructuredHost,
@@ -154,6 +156,7 @@ async function checkSource(
     return { reason: 'command' }
   }
   let projects: string[] = []
+  let commits: string[] = []
   let largeFiles = false
   if (!isFloatingWorkspaceId(location.workspaceId)) {
     const tree = await parts.catalog.showManagedWorktree(
@@ -164,28 +167,27 @@ async function checkSource(
     if (!repo || !isRepoOnCatalogHost(repo) || isWslUncPath(tree.path)) {
       return { reason: 'unsupported' }
     }
-    const remotes = await withMoveGit(
+    projects = await withMoveGit(
       tree.path,
       async (git) => {
         await git.records(['ls-files', '-z', '--', ':(top,attr:filter=lfs)'], () => {
           largeFiles = true
           return true
         })
-        const named = deriveGitRemoteIdentities(await git.run(['remote', '-v']))
+        const named = remoteProjects(repo, await git.run(['remote', '-v']))
         if (named.length) {
           await readMoveHead(git)
+          commits = await readBranchCommits(git)
         }
-        return named.slice(0, 100)
+        return named
       },
       signal
     )
-    if (!remotes.length) {
+    if (!projects.length) {
       return { reason: 'no-remote' }
     }
-    projects = remotes.map((remote) => remoteProject(repo, remote))
-    const remote = remotes[projects.indexOf(params.trial ?? '')]
-    if (remote && working) {
-      await tryMoveBundle(tree.path, remote.remoteName, trialFolder(host), signal)
+    if (params.trial && working) {
+      await tryMoveBundle(tree.path, params.trial, trialFolder(host), signal)
     }
   }
   const options = filterSupportedSwitchOptions(
@@ -200,6 +202,7 @@ async function checkSource(
     side: 'source',
     installationId,
     projects,
+    commits,
     agent,
     options,
     permissionMode: structuredAgentSessionImmediatePermission(host.deps, record) ?? undefined,
@@ -210,9 +213,15 @@ async function checkSource(
   }
 }
 
-/** The project one remote names, without a saved parent the other computer can't see. */
-const remoteProject = (repo: Repo, gitRemoteIdentity?: GitRemoteIdentity | null) =>
-  getProjectIdentityKey({ id: repo.id, gitRemoteIdentity })
+/** The project a repo's own remote names, then its parent. Any other remote says nothing about it. */
+function remoteProjects(repo: Repo, remoteVerbose: string) {
+  const remotes = deriveGitRemoteIdentities(remoteVerbose)
+  const own = remotes.find((it) => it.remoteName !== 'upstream')
+  const parent = remotes.find((it) => it.remoteName === 'upstream')
+  return [own, parent].flatMap((gitRemoteIdentity) =>
+    gitRemoteIdentity ? [getProjectIdentityKey({ id: repo.id, gitRemoteIdentity })] : []
+  )
+}
 
 async function checkTarget(
   ctx: RpcContext,
@@ -235,34 +244,26 @@ async function checkTarget(
       (runtime && (runtime.status !== 'resolved' || runtime.runtime.kind === 'wsl'))
     )
   }
-  const find = (named: (repo: Repo) => string[]) =>
-    projects
-      .map((project) => ({ project, matches: repos.filter((it) => named(it).includes(project)) }))
-      .find(({ matches }) => matches.length)
-  let found = find((repo) => [remoteProject(repo, repo.gitRemoteIdentity)])
-  if (!found && projects.length) {
-    // Orca saves only a project's first remote.
-    const named = new Map<Repo, string[]>()
-    const native = repos.filter((repo) => !inWsl(repo))
-    await mapWithConcurrency(native, 4, async (repo) => {
-      const remotes = await readCachedRemoteVerbose(repo.path, { signal }).catch(() => '')
-      const projects = deriveGitRemoteIdentities(remotes).map((it) => remoteProject(repo, it))
-      named.set(repo, projects)
-    })
-    found = find((repo) => named.get(repo) ?? [])
-  }
+  const native = projects.length ? repos.filter((repo) => !inWsl(repo)) : []
+  const named = await mapWithConcurrency(native, 4, async (repo) =>
+    remoteProjects(repo, await readCachedRemoteVerbose(repo.path, { signal }).catch(() => ''))
+  )
+  const fits = (project: string | undefined, theirs: 0 | 1) => ({
+    project,
+    matches: native.filter((_, index) => project && named[index][theirs] === project)
+  })
+  // One's own remote may be the other's parent; a parent both have is no match.
+  const [own, parent] = projects
+  const found = [fits(own, 0), fits(own, 1), fits(parent, 0)].find((it) => it.matches.length)
   const { project = null, matches = [] } = found ?? {}
   if (projects.length && matches.length !== 1) {
-    return { reason: matches.length ? 'project-ambiguous' : 'project-missing' }
+    const wsl = repos.some((it) => inWsl(it) && projects.includes(getProjectIdentityKey(it)))
+    return { reason: found ? 'project-ambiguous' : wsl ? 'unsupported' : 'project-missing' }
   }
   const repo = matches[0]
-  if (repo) {
-    if (inWsl(repo)) {
-      return { reason: 'unsupported' }
-    }
-    // Refuses an old Git; a saved remote that changed fails at the arrival.
-    await withMoveGit(repo.path, async () => {}, signal)
-  }
+  const held = repo
+    ? await withMoveGit(repo.path, (git) => readHeldCommits(git, params.commits), signal)
+    : []
   const definition = host.deps.agents.definition(agent)
   if (!definition || !(await structuredAgentChatProgramInstalled(agent, parts.host))) {
     return { reason: 'not-installed' }
@@ -297,6 +298,7 @@ async function checkTarget(
     side: 'target',
     installationId,
     project,
+    held,
     repoId: repo?.id ?? null,
     folder: repo?.path ?? null,
     options,
@@ -326,7 +328,7 @@ export async function checkChatMove(
     const { withRemoteHost, readCheck } = await import('./chat-move-remote')
     return await withRemoteHost(id, local, signal, async (remote, signal) => {
       const { sessionId } = params
-      const askSource = (trial?: string) =>
+      const askSource = (trial?: string[]) =>
         params.from
           ? readCheck(id, { sessionId, trial, installationId: remote }, signal)
           : hostCheck(ctx, { sessionId, trial, installationId: local }, signal)
@@ -337,8 +339,8 @@ export async function checkChatMove(
       if (source.side !== 'source') {
         return { reason: 'invalid' }
       }
-      const { agent, options, projects, permissionMode } = source
-      const targetParams = { agent, options, projects, permissionMode }
+      const { agent, options, projects, commits, permissionMode } = source
+      const targetParams = { agent, options, projects, commits, permissionMode }
       const target = params.to
         ? await readCheck(id, { ...targetParams, installationId: remote }, signal)
         : await hostCheck(ctx, { ...targetParams, installationId: local }, signal)
@@ -349,7 +351,7 @@ export async function checkChatMove(
         return { reason: 'invalid' }
       }
       if (params.trial && source.working && target.project) {
-        const tried = await askSource(target.project)
+        const tried = await askSource(target.held)
         if ('reason' in tried) {
           return tried
         }
