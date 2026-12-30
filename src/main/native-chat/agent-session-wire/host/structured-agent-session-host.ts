@@ -169,7 +169,11 @@ export class StructuredAgentSessionHost {
       return await run()
     } finally {
       if (reopen) {
-        await this.conversationDelivery.open(id, { signal: this.lifetime.signal })
+        const session = await this.conversationDelivery.open(id, { signal: this.lifetime.signal })
+        if (session) {
+          // Recovery commits before adoption, so existing viewers missed its frames.
+          this.clientDelivery.subscribers.deliverFrames(id, session.journal)
+        }
       }
     }
   }
