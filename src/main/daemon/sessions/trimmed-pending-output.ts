@@ -6,7 +6,9 @@ import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 type KeptTail = { base: TerminalSnapshot; records: PendingOutputRecord[] }
 
 const MAX_CARRIED_STYLES = 64
-const SCAN_CHARS = 64 * 1024
+const SCAN_CHARS = 16 * 1024
+// 20 terminals reopen together: 80 ms at most for checks that lead nowhere, and a quarter of a frame each.
+const CHECK_BUDGET_MS = 4
 // Anything but text, line ends, and sequences that never move the cursor up nor change how later lines scroll.
 const NOT_PLAIN_OUTPUT =
   // oxlint-disable-next-line no-control-regex -- terminal output is made of control characters
@@ -31,14 +33,14 @@ function startOfLastLines(text: string, lineEnds: number): number {
 }
 
 /** Both ends first: a program that redraws its screen, or did before this output, shows it at once. */
-function isPlainOutput(text: string): boolean {
+function isPlainOutput(text: string, deadline: number): boolean {
   // No plain sequence spans a line end, so each run of lines can be judged alone.
   const oldestEnd = text.indexOf('\n', SCAN_CHARS) + 1 || text.length
   let end = text.length
   let oldestSeen = false
   while (end > 0) {
     const start = end > SCAN_CHARS ? text.lastIndexOf('\n', end - SCAN_CHARS) + 1 : 0
-    if (NOT_PLAIN_OUTPUT.test(text.slice(start, end))) {
+    if (performance.now() > deadline || NOT_PLAIN_OUTPUT.test(text.slice(start, end))) {
       return false
     }
     if (!oldestSeen && NOT_PLAIN_OUTPUT.test(text.slice(0, oldestEnd))) {
@@ -50,22 +52,30 @@ function isPlainOutput(text: string): boolean {
   return true
 }
 
-/** The colors and the link still set at the end of `text`; null when too many to carry. */
-function openStyles(text: string): string | null {
-  const reset = Math.max(text.lastIndexOf('\x1b[0m'), text.lastIndexOf('\x1b[m'))
-  const newestFirst = (text.slice(Math.max(reset, 0)).match(STYLE) ?? []).toReversed()
+/** The colors and the link still set at the end of `text`; null when too many to carry or out of time. */
+function openStyles(text: string, deadline: number): string | null {
+  const reset = Math.max(text.lastIndexOf('\x1b[0m'), text.lastIndexOf('\x1b[m'), 0)
   // A style only assigns, so its last use alone counts.
-  const styles = new Set(newestFirst)
-  if (styles.size > MAX_CARRIED_STYLES) {
-    return null
+  const newestFirst = new Set<string>()
+  let end = text.length
+  while (end > reset) {
+    const start = Math.max(text.lastIndexOf('\n', end - SCAN_CHARS) + 1, reset)
+    for (const style of (text.slice(start, end).match(STYLE) ?? []).toReversed()) {
+      newestFirst.add(style)
+    }
+    if (newestFirst.size > MAX_CARRIED_STYLES || performance.now() > deadline) {
+      return null
+    }
+    end = start
   }
   const link = text.lastIndexOf('\x1b]8;')
   const openLink = link === -1 ? '' : (LINK.exec(text.slice(link))?.[0] ?? '')
-  return [...styles].toReversed().join('') + openLink
+  return [...newestFirst].toReversed().join('') + openLink
 }
 
-/** Drops output whose rows a replay would push out of its scrollback anyway; unchanged when that can't be proven. */
+/** Drops output whose rows a replay would push out of its scrollback anyway; unchanged when that can't be proven in time. */
 export function trimKeptOutput(tail: KeptTail): KeptTail {
+  const deadline = performance.now() + CHECK_BUDGET_MS
   const { base, records } = tail
   const pending = base.pendingEscapeTailAnsi ?? ''
   if (
@@ -84,7 +94,8 @@ export function trimKeptOutput(tail: KeptTail): KeptTail {
   }
   // Two screens push out the base; the rest fills a whole screen and its scrollback.
   const start = startOfLastLines(text, DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT + 3 * base.rows)
-  const styles = start > 0 && isPlainOutput(text) ? openStyles(text.slice(0, start)) : null
+  const styles =
+    start > 0 && isPlainOutput(text, deadline) ? openStyles(text.slice(0, start), deadline) : null
   if (styles === null) {
     return tail
   }

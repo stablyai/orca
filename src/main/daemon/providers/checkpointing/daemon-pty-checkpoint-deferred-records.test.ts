@@ -95,6 +95,20 @@ it('keeps the full history depth, each line once and in its color, when a burst 
   expect(snapshot?.data).toContain(`\x1b[31mburst-${lines[0]}-`)
 })
 
+it('keeps the rows above a progress display that redrew itself thousands of times', async () => {
+  const session = await spawnCoolingDownSession()
+
+  // Moving up undoes each line end, so none of these pushes a row out of the history.
+  const redraws = 'working\r\n\x1b[A'.repeat(8_000)
+  await session.emitSettled(markedRows('KEPT', 40_000, 'x'.repeat(60)) + redraws, 'AFTER_REDRAWS')
+
+  const snapshot = await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+  expect(snapshot?.data).toContain('AFTER_REDRAWS')
+  expect(snapshot?.data.match(/KEPT-\d+-/g)?.slice(-4_900)).toEqual(
+    rowMarks('KEPT', 40_000).slice(-4_900)
+  )
+})
+
 it('still saves the screen when the kept burst would not fit one reply with it', async () => {
   const session = await spawnCoolingDownSession(350)
 
