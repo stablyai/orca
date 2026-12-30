@@ -935,9 +935,9 @@
       "fileImported_one": "Dosyadan {{count}} çerez içe aktarıldı.",
       "fileImported_other": "Dosyadan {{count}} çerez içe aktarıldı.",
       "category": {
-        "passwords": "Kayıtlı parolalar",
+        "passwords": "Parolalar",
         "cookies": "Çerezler",
-        "history": "Tarama geçmişi",
+        "history": "Geçmiş",
         "extensions": "Uzantılar"
       },
       "completeTitle": "İçe aktarma tamamlandı",
@@ -948,20 +948,31 @@
       "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
-      "chromiumOnly": "Yalnızca Chromium tabanlı tarayıcılar",
       "fromFile": "Çerez dosyası…",
       "cancel": "İptal",
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
       "result": {
-        "passwordsCount_one": "{{count}} parola eklendi",
-        "passwordsCount_other": "{{count}} parola eklendi",
         "cookiesCount_one": "{{count}} çerez içe aktarıldı",
         "cookiesCount_other": "{{count}} çerez içe aktarıldı",
         "historyCount_one": "{{count}} sayfa içe aktarıldı",
         "historyCount_other": "{{count}} sayfa içe aktarıldı",
         "extensionsCount": "{{count}} uzantı yüklendi",
-        "extensionsAlready": "{{count}} uzantı zaten yüklü"
+        "extensionsAlready": "{{count}} uzantı zaten yüklü",
+        "sitesAdded_one": "{{count, number}} site eklendi",
+        "sitesAdded_other": "{{count, number}} site eklendi",
+        "pagesAdded_one": "{{count, number}} sayfa eklendi",
+        "pagesAdded_other": "{{count, number}} sayfa eklendi",
+        "cookiesFailed": "Çerezler içe aktarılamadı",
+        "passwordsFailed": "Parolalar içe aktarılamadı",
+        "historyFailed": "Geçmiş içe aktarılamadı",
+        "extensionsFailed": "Uzantılar yüklenemedi",
+        "partial": "Bazı öğeler içe aktarılamadı",
+        "notImported": "İçe aktarılmadı",
+        "retryLabel": "Yeniden dene · {{category}}",
+        "again": "Yeniden dene",
+        "added_other": "{{count, number}} eklendi",
+        "added_one": "{{count, number}} eklendi"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
@@ -977,7 +988,6 @@
       "actionShort": "İçe aktar",
       "completeSubtitle": "{{browser}} için özet",
       "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
-      "localProfilesOnly": "Yalnızca yerel profiller",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
@@ -1025,7 +1035,12 @@
         "manifestV2Unsupported": "Manifest V2 uzantıları artık desteklenmiyor",
         "onlyChromeWebStore": "Yalnızca Chrome Web Store uzantıları içe aktarılabilir",
         "turnedOff": "Tarayıcı uzantıları Ayarlar bölümünde kapalı.",
-        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin."
+        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin.",
+        "fromStore": "Chrome Web Mağazası’ndan",
+        "approval": "Onayınızla Chrome Web Mağazası’ndan",
+        "list": "Yüklenecek uzantılar",
+        "available_other": "{{count}} kullanılabilir",
+        "available_one": "{{count}} kullanılabilir"
       },
       "historyNotFound": "{{browser}} içinde tarama geçmişi bulunamadı.",
       "historyPermissionDenied": "macOS, {{browser}} geçmişine erişimi reddetti. Sistem Ayarları bölümünden Orca’ya Tam Disk Erişimi verin.",
@@ -1075,6 +1090,7 @@
       },
       "files": {
         "failed": "Dosya içe aktarılamadı. Biçimi kontrol edip tekrar deneyin.",
+        "from": "{{file}} dosyasından",
         "invalid": "{{file}} dosyasında parola veya çerez yok.",
         "large": "Bu dışa aktarma dosyası çok büyük. Daha küçük bir dosya seçin.",
         "unavailable": "Bu dosya bu bilgisayarda içe aktarılamıyor.",
@@ -1089,7 +1105,11 @@
         "have": "Dışa aktardığınız bir dosya var mı?",
         "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       },
+      "historyShared": "Orca’daki tüm tarayıcı profilleriniz tarafından paylaşılır",
+      "cookieDescription": "Site oturumları ve tercihleri",
       "another": "Başka bir tarayıcı",
+      "running": "{{browser}} tarayıcısından içe aktarılıyor",
+      "stopped": "İçe aktarma durduruldu",
       "kinds": {
         "passwords": "parolalar",
         "cookies": "çerezler",
@@ -1214,6 +1234,9 @@
         "insert": "Ekle",
         "codeBlock": "Kod bloğu",
         "math": "Matematik"
+      },
+      "tableCellCheckbox": {
+        "label": "Onay kutusunu değiştir"
       }
     },
     "markdownPreview": {
@@ -29834,7 +29857,6 @@
       "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} indiriliyor…",
       "installing": "Orca {{version}} kuruluyor…",
       "restarting": "Orca otomatik olarak yeniden başlayacak."
     },
@@ -34149,7 +34171,9 @@
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik.",
-      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin."
+      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin.",
+      "agentDisabledWithAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede kullanılabilir ajanlar: {{agents}}.",
+      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok."
     },
     "google": {
       "signInRun": {
@@ -37330,7 +37354,8 @@
     "workspacePortStopFailed": "Süreç durdurulamadı.",
     "workspacePortHostMismatch": "Bu bağlantı noktası, çalışma alanının çalıştığı ana makineden farklı bir ana makinede bulundu. Önce yeniden tarayın.",
     "workspacePortSshStopUnsupported": "SSH ana makinesindeki süreçleri durdurma henüz desteklenmiyor.",
-    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor."
+    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor.",
+    "gitLabJobTraceHeadOmitted": "[Önceki günlük çıktısı atlandı: bu iş günlüğü tamamen yüklenemeyecek kadar büyük.]"
   },
   "ports": {
     "relayedForwards": {

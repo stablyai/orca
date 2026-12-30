@@ -18,6 +18,7 @@ import {
   ImportHeader,
   ImportLabel,
   ImportNote,
+  ImportPolicyNotice,
   SourceRow
 } from './BrowserImportLayout'
 import type { BrowserImportSources } from './use-browser-import-sources'
@@ -73,7 +74,9 @@ export function BrowserDataImportPicker({
         description={destination}
       />
       <ImportBody>
-        {groups.length ? (
+        {sources.blockedByPolicy ? (
+          <ImportPolicyNotice />
+        ) : groups.length ? (
           <>
             <ImportLabel>
               {sources.sourceMachine === 'remote' && remoteHostLabel

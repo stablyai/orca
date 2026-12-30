@@ -1037,9 +1037,9 @@
       "fileImported_many": "Из файла импортировано {{count}} файлов cookie.",
       "fileImported_other": "Из файла импортировано {{count}} файла cookie.",
       "category": {
-        "passwords": "Сохранённые пароли",
+        "passwords": "Пароли",
         "cookies": "Файлы cookie",
-        "history": "История просмотров",
+        "history": "История",
         "extensions": "Расширения"
       },
       "completeTitle": "Импорт завершён",
@@ -1050,16 +1050,11 @@
       "fromLabel": "Источник",
       "noBrowsers": "На этом устройстве нет поддерживаемых браузеров.",
       "detectingBrowsers": "Поиск установленных браузеров…",
-      "chromiumOnly": "Только браузеры на базе Chromium",
       "fromFile": "Файл с cookie…",
       "cancel": "Отмена",
       "importing": "Импорт…",
       "submit": "Импортировать",
       "result": {
-        "passwordsCount_one": "Добавлен {{count}} пароль",
-        "passwordsCount_few": "Добавлено {{count}} пароля",
-        "passwordsCount_many": "Добавлено {{count}} паролей",
-        "passwordsCount_other": "Добавлено {{count}} пароля",
         "cookiesCount_one": "Импортирован {{count}} файл cookie",
         "cookiesCount_few": "Импортировано {{count}} файла cookie",
         "cookiesCount_many": "Импортировано {{count}} файлов cookie",
@@ -1069,7 +1064,27 @@
         "historyCount_many": "Импортировано {{count}} страниц",
         "historyCount_other": "Импортировано {{count}} страницы",
         "extensionsCount": "Установлено расширений: {{count}}",
-        "extensionsAlready": "Уже установлено: {{count}}"
+        "extensionsAlready": "Уже установлено: {{count}}",
+        "sitesAdded_one": "Добавлен {{count, number}} сайт",
+        "sitesAdded_other": "Добавлено {{count, number}} сайта",
+        "pagesAdded_one": "Добавлена {{count, number}} страница",
+        "pagesAdded_other": "Добавлено {{count, number}} страницы",
+        "cookiesFailed": "Файлы cookie не импортированы",
+        "passwordsFailed": "Пароли не импортированы",
+        "historyFailed": "История не импортирована",
+        "extensionsFailed": "Расширения не установлены",
+        "partial": "Некоторые данные не импортированы",
+        "notImported": "Не импортировано",
+        "retryLabel": "Повторить · {{category}}",
+        "again": "Повторить",
+        "added_other": "Добавлено {{count, number}}",
+        "added_one": "Добавлено {{count, number}}",
+        "pagesAdded_few": "Добавлено {{count, number}} страницы",
+        "pagesAdded_many": "Добавлено {{count, number}} страниц",
+        "sitesAdded_few": "Добавлено {{count, number}} сайта",
+        "sitesAdded_many": "Добавлено {{count, number}} сайтов",
+        "added_few": "Добавлено {{count, number}}",
+        "added_many": "Добавлено {{count, number}}"
       },
       "cookieWarning": {
         "undecryptable": "Не удалось расшифровать файлы cookie ({{count}}). Попробуйте закрыть браузер или импортировать файл с cookie.",
@@ -1091,7 +1106,6 @@
       "actionShort": "Импортировать",
       "completeSubtitle": "Результаты импорта из {{browser}}",
       "completeSubtitleGeneric": "Просмотрите результаты импорта ниже",
-      "localProfilesOnly": "Только локальные профили",
       "status": {
         "success": "Импортировано",
         "warning": "Импортировано с предупреждениями",
@@ -1149,7 +1163,14 @@
         "manifestV2Unsupported": "Расширения Manifest V2 больше не поддерживаются",
         "onlyChromeWebStore": "Можно импортировать только расширения из Chrome Web Store",
         "turnedOff": "Расширения браузера отключены в Настройках.",
-        "alreadyDisabled": "Уже установлено. Включите в разделе «Расширения»."
+        "alreadyDisabled": "Уже установлено. Включите в разделе «Расширения».",
+        "fromStore": "Из Интернет-магазина Chrome",
+        "approval": "Из Интернет-магазина Chrome с вашего согласия",
+        "list": "Расширения для установки",
+        "available_other": "Доступно {{count}}",
+        "available_one": "Доступно {{count}}",
+        "available_few": "Доступно {{count}}",
+        "available_many": "Доступно {{count}}"
       },
       "historyNotFound": "В {{browser}} не найдена история просмотров.",
       "historyPermissionDenied": "macOS запретила доступ к истории {{browser}}. Предоставьте Orca полный доступ к диску в Системных настройках.",
@@ -1208,6 +1229,7 @@
       },
       "files": {
         "failed": "Не удалось импортировать файл. Проверьте формат и повторите попытку.",
+        "from": "Из файла {{file}}",
         "invalid": "В файле {{file}} нет паролей или файлов cookie.",
         "large": "Файл экспорта слишком большой. Выберите файл поменьше.",
         "unavailable": "На этом компьютере нельзя импортировать данные из этого файла.",
@@ -1222,7 +1244,11 @@
         "have": "Уже экспортировали данные?",
         "expired": "Выберите экспортированный файл ещё раз, чтобы продолжить."
       },
+      "historyShared": "Общая для всех ваших профилей браузера в Orca",
+      "cookieDescription": "Вход на сайты и настройки",
       "another": "Другой браузер",
+      "running": "Импорт из {{browser}}",
+      "stopped": "Импорт остановлен",
       "kinds": {
         "passwords": "пароли",
         "cookies": "файлы cookie",
@@ -30931,7 +30957,6 @@
       "rateLimitedInMinutesSignedOut_many": "Достигнут лимит запросов GitHub. Повторите попытку примерно через {{count}} минут или выполните `gh auth login`, чтобы Orca могла использовать более высокий лимит вашей учётной записи."
     },
     "automatic": {
-      "downloading": "Загрузка Orca {{version}}…",
       "installing": "Установка Orca {{version}}…",
       "restarting": "Orca перезапустится автоматически."
     },
@@ -36031,6 +36056,8 @@
       "until": "До {{time}}"
     },
     "failures": {
+      "agentDisabledWithAlternatives": "Агент бота «{{agent}}» отключён в настройках агентов на этом хосте. Доступные агенты на этом хосте: {{agents}}.",
+      "agentDisabledNoAlternatives": "Агент бота «{{agent}}» отключён в настройках агентов на этом хосте. Сейчас на этом хосте нет доступных агентов для запуска бота.",
       "lookUnfinished": "Последний осмотр не завершился.",
       "lookTimedOut": "Последний осмотр остановлен через {{minutes}} мин.",
       "lookInterrupted": "Orca остановилась во время последнего осмотра.",
@@ -38671,7 +38698,8 @@
     "workspacePortStopFailed": "Не удалось остановить процесс.",
     "workspacePortHostMismatch": "Этот порт найден на другом хосте, не на том, где работает рабочее пространство. Сначала просканируйте заново.",
     "workspacePortSshStopUnsupported": "Остановка процессов на SSH-хосте пока не поддерживается.",
-    "workspacePortNotOnServer": "Это рабочее пространство не работает на этом сервере."
+    "workspacePortNotOnServer": "Это рабочее пространство не работает на этом сервере.",
+    "gitLabJobTraceHeadOmitted": "[Предыдущий вывод журнала опущен: журнал этого задания слишком велик для полной загрузки.]"
   },
   "ports": {
     "relayedForwards": {

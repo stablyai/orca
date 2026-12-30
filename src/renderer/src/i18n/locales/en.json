@@ -978,12 +978,12 @@
       "fileImported_one": "Imported {{count}} cookie from file.",
       "fileImported_other": "Imported {{count}} cookies from file.",
       "category": {
-        "passwords": "Saved passwords",
+        "passwords": "Passwords",
         "cookies": "Cookies",
-        "history": "Browsing history",
+        "history": "History",
         "extensions": "Extensions"
       },
-      "completeTitle": "Import complete",
+      "completeTitle": "Import finished",
       "retry": "Retry",
       "done": "Done",
       "title": "Import browsing data",
@@ -991,20 +991,31 @@
       "fromLabel": "From",
       "noBrowsers": "No supported browsers found on this device.",
       "detectingBrowsers": "Looking for installed browsers…",
-      "chromiumOnly": "Chromium browsers only",
       "fromFile": "Cookie file…",
       "cancel": "Cancel",
       "importing": "Importing…",
       "submit": "Import",
       "result": {
-        "passwordsCount_one": "{{count}} password added",
-        "passwordsCount_other": "{{count}} passwords added",
         "cookiesCount_one": "{{count}} cookie imported",
         "cookiesCount_other": "{{count}} cookies imported",
         "historyCount_one": "{{count}} page imported",
         "historyCount_other": "{{count}} pages imported",
         "extensionsCount": "{{count}} installed",
-        "extensionsAlready": "{{count}} already installed"
+        "extensionsAlready": "{{count}} already installed",
+        "sitesAdded_one": "{{count, number}} site added",
+        "sitesAdded_other": "{{count, number}} sites added",
+        "pagesAdded_one": "{{count, number}} page added",
+        "pagesAdded_other": "{{count, number}} pages added",
+        "cookiesFailed": "Cookies weren’t imported",
+        "passwordsFailed": "Passwords weren’t imported",
+        "historyFailed": "History wasn’t imported",
+        "extensionsFailed": "Extensions weren’t installed",
+        "partial": "Some items weren’t imported",
+        "notImported": "Not imported",
+        "retryLabel": "Try again · {{category}}",
+        "again": "Try again",
+        "added_one": "{{count, number}} added",
+        "added_other": "{{count, number}} added"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
@@ -1020,7 +1031,6 @@
       "actionShort": "Import",
       "completeSubtitle": "Summary for {{browser}}",
       "completeSubtitleGeneric": "Review the import results below",
-      "localProfilesOnly": "Local profiles only",
       "cookiesHost": "Imports into {{host}}",
       "status": {
         "success": "Imported",
@@ -1050,7 +1060,12 @@
         "manifestV2Unsupported": "Manifest V2 extensions are no longer supported",
         "onlyChromeWebStore": "Only Chrome Web Store extensions can be imported",
         "turnedOff": "Browser extensions are turned off in Settings.",
-        "alreadyDisabled": "Already installed. Enable it in Extensions."
+        "alreadyDisabled": "Already installed. Enable it in Extensions.",
+        "fromStore": "From the Chrome Web Store",
+        "approval": "From the Chrome Web Store, with your approval",
+        "list": "Extensions to install",
+        "available_one": "{{count}} available",
+        "available_other": "{{count}} available"
       },
       "historyNotFound": "No browsing history found in {{browser}}.",
       "historyPermissionDenied": "macOS denied access to {{browser}} history. Grant Full Disk Access to Orca in System Settings.",
@@ -1118,6 +1133,7 @@
       },
       "files": {
         "failed": "Couldn’t import this file. Check the format and try again.",
+        "from": "From {{file}}",
         "invalid": "No passwords or cookies in {{file}}.",
         "large": "This export is too large. Choose a smaller file.",
         "unavailable": "Import isn’t available for this file on this computer.",
@@ -1132,7 +1148,11 @@
         "have": "Have an export?",
         "expired": "Choose the exported file again to continue."
       },
+      "historyShared": "Shared by all your Orca browser profiles",
+      "cookieDescription": "Site sign-ins and preferences",
       "another": "Another browser",
+      "running": "Importing from {{browser}}",
+      "stopped": "Import stopped",
       "kinds": {
         "passwords": "passwords",
         "cookies": "cookies",
@@ -29867,7 +29887,6 @@
       "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
     },
     "automatic": {
-      "downloading": "Downloading Orca {{version}}…",
       "installing": "Installing Orca {{version}}…",
       "restarting": "Orca will restart automatically."
     },
