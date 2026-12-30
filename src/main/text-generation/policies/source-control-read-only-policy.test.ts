@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createFakeSpawnedChild } from '../../../shared/__fixtures__/fake-spawned-child'
-import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
-import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
+import { createFakeSpawnedChild } from '#shared/__fixtures__/fake-spawned-child'
+import { planCommitMessageGeneration } from '#shared/source-control/ai/generation/commit-message-plan'
+import { generationArgumentText } from '#shared/source-control/ai/generation/generation-argument'
 import type { SpawnSourceControlAgent } from '../source-control-text-generation-types'
 import { prepareSourceControlReadOnlyPlan } from './source-control-read-only-policy'
 

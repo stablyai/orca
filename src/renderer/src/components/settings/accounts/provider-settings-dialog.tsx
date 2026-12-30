@@ -1,0 +1,148 @@
+import { useState } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import {
+  antigravityAccountSwitchCopy,
+  claudeAccountSwitchCopy
+} from '@/lib/provider-accounts/account-switch-copy'
+import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
+import { Button } from '../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from '../../ui/dialog'
+import type { AccountsPaneSectionModel } from './accounts-pane-types'
+import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
+import { RunningSessionSwitchSetting } from './running-session-switch-setting'
+
+function focusSettingsControl(event: Event, target: 'dialog' | 'terminals' | 'polling'): void {
+  if (!(event.currentTarget instanceof HTMLElement)) {
+    return
+  }
+  // An info icon that took the focus would open its tooltip over the title.
+  const control = event.currentTarget.querySelector<HTMLElement>(
+    target === 'polling' ? '#claude-oauth-usage' : '[role="combobox"], [role="switch"]'
+  )
+  if (control) {
+    event.preventDefault()
+    control.focus()
+  }
+}
+
+export function ProviderSettings({
+  provider,
+  model
+}: {
+  provider: 'claude' | 'codex' | 'antigravity'
+  model: AccountsPaneSectionModel
+}) {
+  const t = useTranslate()
+  const {
+    settings,
+    updateSettings,
+    accountRuntime,
+    isRemoteAccountScope,
+    recordFeatureInteraction
+  } = model
+  const onHost = accountRuntime.runtime === 'host'
+  const claude = provider === 'claude' && !isRemoteAccountScope
+  const agy = provider === 'antigravity' && !isRemoteAccountScope && onHost
+  const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
+  const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))
+  const polling = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('polling'))
+  const label = t('accounts.directory.settings', '{{provider}} settings', {
+    provider: getAgentLabel(provider)
+  })
+  if (provider === 'claude' && !claude) {
+    return null
+  }
+  const about =
+    provider === 'codex'
+      ? t('accounts.directory.codexSessions', 'Only new Codex sessions use the selected account.')
+      : provider !== 'antigravity'
+        ? null
+        : !onHost
+          ? t(
+              'accounts.antigravity.terminalDescription',
+              "Uses agy's own saved accounts. Switching applies to new agy sessions."
+            )
+          : model.accountVisibilityOptions.ownerPlatform === 'win32'
+            ? t(
+                'accounts.antigravity.descriptionWindows',
+                'Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.'
+              )
+            : t(
+                'accounts.antigravity.description',
+                'Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.'
+              )
+  return (
+    <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
+      {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
+      {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DialogTrigger asChild>
+            <Button size="icon-sm" variant="ghost-muted-inset" aria-label={label}>
+              <SlidersHorizontal />
+            </Button>
+          </DialogTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <DialogContent
+        scrollable
+        className="sm:max-w-xl"
+        onOpenAutoFocus={(event) => focusSettingsControl(event, target ?? 'dialog')}
+      >
+        <DialogHeader>
+          <DialogTitle>{label}</DialogTitle>
+          {/* "This device" says nothing; another machine or WSL does. */}
+          <DialogDescription className={isRemoteAccountScope || !onHost ? undefined : 'sr-only'}>
+            {accountRuntime.label}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="divide-y border-y">
+          {about && <p className="py-3 text-sm">{about}</p>}
+          {claude && (
+            <>
+              <RunningSessionSwitchSetting
+                copy={claudeAccountSwitchCopy(t)}
+                value={settings.claudeAccountSwitchRunningSessions}
+                onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
+              />
+              <ClaudeOAuthUsageSetting
+                settings={settings}
+                updateSettings={updateSettings}
+                recordFeatureInteraction={recordFeatureInteraction}
+              />
+            </>
+          )}
+          {agy && (
+            <RunningSessionSwitchSetting
+              copy={antigravityAccountSwitchCopy(t)}
+              value={settings.antigravityAccountSwitchRunningSessions}
+              onChange={(value) =>
+                updateSettings({ antigravityAccountSwitchRunningSessions: value })
+              }
+            />
+          )}
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button>{t('accounts.directory.done', 'Done')}</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

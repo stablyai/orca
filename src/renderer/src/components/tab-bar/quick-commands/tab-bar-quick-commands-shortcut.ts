@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingContext, KeybindingInput } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingContext, KeybindingInput } from '#shared/keybindings/types'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
-} from '../../../../../shared/keybindings/modifier-double-tap-detector'
+} from '#shared/keybindings/modifier-double-tap-detector'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

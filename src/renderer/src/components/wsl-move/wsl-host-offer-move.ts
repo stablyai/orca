@@ -5,15 +5,15 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/execution-host/execution-host'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import { openWslMoveDialogFor } from './wsl-move-entry'
 import { resolveWslMappedDrivePath } from '../sidebar/project-admission/host-selection/wsl-mapped-drive-path'
-import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMappedDrivePathToShare } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { wslMoveDistroOfPath } from './wsl-move-scope-rows'
 import type { WslHostOffer } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 

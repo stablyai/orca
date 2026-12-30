@@ -4,26 +4,26 @@
  * browser tabs are retained on disk for a downgrade, but the host's partition now holds the live
  * copies under the same tab ids, so they must leave before the host partitions merge in.
  */
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { HostSessionSlices } from '../../lib/workspace/persistence/workspace-session-host-split'
 import {
   folderWorkspaceKey,
   isWorkspaceKey,
   normalizeWorkspaceSessionKeyToWorkspaceId
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   filterWorkspaceRows,
   workspaceIdsNamedByPartition
-} from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import { mergeWorkspaceSessionRecordField } from '../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import { mergeWorkspaceSessionRecordField } from '#shared/workspace-session/workspace-session-host-records'
 import type { AppState } from '../types'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { drawnTabsSession } from './wsl-moved-folder-chats'
