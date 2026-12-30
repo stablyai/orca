@@ -2342,7 +2342,8 @@
       "modelExtracting": "{{size}} · 解壓縮中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推薦"
+      "recommended": "推薦",
+      "needsKey": "需要 OpenAI 金鑰。請在電腦上的 Orca 中新增。"
     },
     "workspaceDetailPlaceholder": {
       "description": "從側邊欄選擇工作區，即可在這裡開啟其終端機。",
@@ -5429,16 +5430,13 @@
       "pseudoLanguage": "偽語系（en-XA）"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "連線至電腦以管理語音設定。",
       "deleteFailed": "刪除失敗",
       "autoMode": "自動",
       "downloadFailed": "下載失敗",
       "holdMode": "按住",
       "loadFailed": "無法載入語音設定",
-      "loadFailedMessage": "無法載入語音設定。",
       "noneSelected": "尚未選擇",
       "selectModelFailed": "無法選擇模型",
-      "loading": "正在載入語音設定…",
       "toggleModeHint": "點一下開始，再點一下停止",
       "holdModeHint": "按住時說話",
       "autoModeHint": "點一下開始，再點一下停止；在電腦上則按住快速鍵",
@@ -5465,7 +5463,9 @@
       "download": "下載到此手機",
       "downloadSize": "約 {{size}} MB",
       "phoneChecking": "正在檢查…",
-      "footer": "「自動」會在可行時使用此手機。"
+      "footer": "「自動」會在可行時使用此手機。",
+      "saveFailed": "你的選擇未儲存，請再試一次。",
+      "downloadFailed": "語言未下載。請檢查連線後再試一次。"
     },
     "bots": {
       "memoryAlreadySaved": "這條已經在記憶裡了",

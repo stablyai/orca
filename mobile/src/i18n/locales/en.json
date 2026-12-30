@@ -182,10 +182,7 @@
       "deleteFailed": "Delete failed",
       "noneSelected": "None selected",
       "title": "Voice",
-      "connectDesktop": "Connect to a desktop to manage voice settings.",
-      "loadFailedMessage": "Failed to load voice settings.",
       "autoMode": "Auto",
-      "loading": "Loading voice settings…",
       "toggleModeHint": "Tap to start, tap again to stop",
       "holdModeHint": "Talk while you hold",
       "autoModeHint": "Tap to start and stop; hold the shortcut on the computer",
@@ -209,7 +206,9 @@
       "download": "Download for this phone",
       "downloadSize": "About {{size}} MB",
       "phoneChecking": "Checking…",
-      "footer": "Automatic uses this phone when it can."
+      "footer": "Automatic uses this phone when it can.",
+      "saveFailed": "Your choice wasn’t saved. Try again.",
+      "downloadFailed": "The language didn’t download. Check your connection and try again."
     },
     "bots": {
       "slackStatus": {
@@ -1926,7 +1925,8 @@
       "recommended": "Recommended",
       "deleteModel": "Delete {{label}}",
       "downloadModel": "Download {{label}}",
-      "delete": "Delete"
+      "delete": "Delete",
+      "needsKey": "Needs an OpenAI key. Add it in Orca on your computer."
     },
     "workspaceDetailPlaceholder": {
       "title": "No workspace open",

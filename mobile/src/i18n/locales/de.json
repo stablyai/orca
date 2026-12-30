@@ -2418,7 +2418,8 @@
       "modelExtracting": "{{size}} · wird entpackt…",
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} MB",
-      "recommended": "Empfohlen"
+      "recommended": "Empfohlen",
+      "needsKey": "Benötigt einen OpenAI-Schlüssel. Füge ihn in Orca auf deinem Computer hinzu."
     },
     "workspaceDetailPlaceholder": {
       "description": "Einen Arbeitsbereich in der Seitenleiste auswählen, um dessen Terminal hier zu öffnen.",
@@ -5505,16 +5506,13 @@
       "pseudoLanguage": "Pseudosprache (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Mit einem Desktop verbinden, um die Einstellungen für die Spracheingabe zu verwalten.",
       "deleteFailed": "Löschen fehlgeschlagen",
       "autoMode": "Automatisch",
       "downloadFailed": "Download fehlgeschlagen",
       "holdMode": "Gedrückt halten",
       "loadFailed": "Einstellungen für die Spracheingabe konnten nicht geladen werden.",
-      "loadFailedMessage": "Die Einstellungen für die Spracheingabe konnten nicht geladen werden.",
       "noneSelected": "Keines ausgewählt",
       "selectModelFailed": "Modell konnte nicht ausgewählt werden",
-      "loading": "Einstellungen für die Spracheingabe werden geladen…",
       "toggleModeHint": "Zum Starten tippen, zum Stoppen erneut tippen",
       "holdModeHint": "Sprechen, solange du gedrückt hältst",
       "autoModeHint": "Zum Starten und Stoppen tippen; auf dem Computer das Tastenkürzel gedrückt halten",
@@ -5541,7 +5539,9 @@
       "download": "Für dieses Telefon herunterladen",
       "downloadSize": "Etwa {{size}} MB",
       "phoneChecking": "Wird geprüft…",
-      "footer": "„Automatisch“ nutzt nach Möglichkeit dieses Telefon."
+      "footer": "„Automatisch“ nutzt nach Möglichkeit dieses Telefon.",
+      "saveFailed": "Deine Auswahl wurde nicht gespeichert. Versuche es erneut.",
+      "downloadFailed": "Die Sprache wurde nicht geladen. Prüfe deine Verbindung und versuche es erneut."
     },
     "bots": {
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",

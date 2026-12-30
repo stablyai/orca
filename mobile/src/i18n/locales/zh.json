@@ -2342,7 +2342,8 @@
       "modelExtracting": "{{size}} · 解压中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推荐"
+      "recommended": "推荐",
+      "needsKey": "需要 OpenAI 密钥。请在电脑上的 Orca 中添加。"
     },
     "workspaceDetailPlaceholder": {
       "description": "从侧边栏选择一个工作区，即可在此处打开其终端",
@@ -5429,16 +5430,13 @@
       "pseudoLanguage": "伪本地化（en-XA）"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "连接到桌面后即可管理语音设置",
       "deleteFailed": "删除失败",
       "autoMode": "自动",
       "downloadFailed": "下载失败",
       "holdMode": "按住",
       "loadFailed": "加载语音设置失败",
-      "loadFailedMessage": "加载语音设置失败",
       "noneSelected": "未选择",
       "selectModelFailed": "无法选择模型",
-      "loading": "正在加载语音设置…",
       "toggleModeHint": "轻按开始，再按一次停止",
       "holdModeHint": "按住时说话",
       "autoModeHint": "轻按开始和停止；在电脑上按住快捷键",
@@ -5465,7 +5463,9 @@
       "download": "下载到此手机",
       "downloadSize": "约 {{size}} MB",
       "phoneChecking": "正在检查…",
-      "footer": "选择“自动”时，会尽可能使用此手机"
+      "footer": "选择“自动”时，会尽可能使用此手机",
+      "saveFailed": "你的选择未保存。请重试。",
+      "downloadFailed": "语言未下载。请检查网络连接后重试。"
     },
     "bots": {
       "slackStatus": {

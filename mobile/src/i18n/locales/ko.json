@@ -2407,7 +2407,8 @@
       "modelExtracting": "{{size}} · 압축 해제 중…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "권장"
+      "recommended": "권장",
+      "needsKey": "OpenAI 키가 필요합니다. 컴퓨터의 Orca에서 추가하세요."
     },
     "workspaceDetailPlaceholder": {
       "description": "사이드바에서 워크스페이스를 선택하면 해당 터미널이 여기에 열립니다.",
@@ -5504,16 +5505,13 @@
       "pseudoLanguage": "가상 언어 (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "음성 설정을 관리하려면 데스크톱에 연결하세요.",
       "deleteFailed": "삭제 실패",
       "autoMode": "자동",
       "downloadFailed": "다운로드 실패",
       "holdMode": "길게 누르기",
       "loadFailed": "음성 설정을 불러오지 못했습니다.",
-      "loadFailedMessage": "음성 설정을 불러오지 못했습니다.",
       "noneSelected": "선택 안 됨",
       "selectModelFailed": "모델을 선택하지 못했습니다.",
-      "loading": "음성 설정 불러오는 중…",
       "toggleModeHint": "탭하여 시작, 다시 탭하여 중지",
       "holdModeHint": "누르고 있는 동안 말하기",
       "autoModeHint": "탭하여 시작 및 중지, 컴퓨터에서는 단축키 길게 누르기",
@@ -5540,7 +5538,9 @@
       "download": "이 휴대폰에 다운로드",
       "downloadSize": "약 {{size}}MB",
       "phoneChecking": "확인 중…",
-      "footer": "자동을 선택하면 가능한 경우 이 휴대폰을 사용합니다."
+      "footer": "자동을 선택하면 가능한 경우 이 휴대폰을 사용합니다.",
+      "saveFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+      "downloadFailed": "언어를 다운로드하지 못했습니다. 연결을 확인하고 다시 시도하세요."
     },
     "bots": {
       "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",

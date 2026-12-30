@@ -2481,7 +2481,8 @@
       "modelExtracting": "{{size}} · extraindo…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "Recomendado"
+      "recommended": "Recomendado",
+      "needsKey": "Requer uma chave da OpenAI. Adicione-a no Orca do seu computador."
     },
     "workspaceDetailPlaceholder": {
       "description": "Selecione um espaço de trabalho na barra lateral para abrir seu terminal aqui.",
@@ -5639,19 +5640,16 @@
       "pseudoLanguage": "Pseudoidioma (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Conecte-se a um desktop para gerenciar as configurações de voz.",
       "deleteFailed": "Falha ao excluir",
       "autoMode": "Automático",
       "downloadFailed": "Falha no download",
       "holdMode": "Manter Pressionado",
       "loadFailed": "Falha ao carregar as configurações de voz",
-      "loadFailedMessage": "Falha ao carregar as configurações de voz.",
       "noneSelected": "Nenhum selecionado",
       "selectModelFailed": "Não foi possível selecionar o modelo",
       "title": "Voz",
       "toggleMode": "Alternar",
       "updateFailed": "Não foi possível atualizar",
-      "loading": "Carregando configurações de voz…",
       "toggleModeHint": "Toque para iniciar e toque novamente para parar",
       "holdModeHint": "Fale enquanto mantém pressionado",
       "autoModeHint": "Toque para iniciar e parar; mantenha o atalho pressionado no computador",
@@ -5675,7 +5673,9 @@
       "download": "Baixar para este celular",
       "downloadSize": "Cerca de {{size}} MB",
       "phoneChecking": "Verificando…",
-      "footer": "O modo Automático usa este celular quando possível."
+      "footer": "O modo Automático usa este celular quando possível.",
+      "saveFailed": "Sua escolha não foi salva. Tente novamente.",
+      "downloadFailed": "O idioma não foi baixado. Verifique sua conexão e tente novamente."
     },
     "bots": {
       "memoryAlreadySaved": "Essa informação já está na memória.",

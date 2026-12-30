@@ -2481,7 +2481,8 @@
       "modelExtracting": "{{size}} · extraction…",
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} Mo",
-      "recommended": "Recommandé"
+      "recommended": "Recommandé",
+      "needsKey": "Nécessite une clé OpenAI. Ajoutez-la dans Orca sur votre ordinateur."
     },
     "workspaceDetailPlaceholder": {
       "description": "Choisissez un espace de travail dans la barre latérale pour ouvrir son terminal ici.",
@@ -5639,16 +5640,13 @@
       "pseudoLanguage": "Pseudo-langue (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Connectez-vous à un ordinateur pour gérer les paramètres vocaux.",
       "deleteFailed": "Échec de la suppression",
       "autoMode": "Auto",
       "downloadFailed": "Échec du téléchargement",
       "holdMode": "Maintien",
       "loadFailed": "Impossible de charger les paramètres de voix",
-      "loadFailedMessage": "Impossible de charger les paramètres vocaux.",
       "noneSelected": "Aucun modèle sélectionné",
       "selectModelFailed": "Impossible de sélectionner le modèle",
-      "loading": "Chargement des paramètres de voix…",
       "toggleModeHint": "Touchez pour démarrer, touchez à nouveau pour arrêter",
       "holdModeHint": "Parlez en maintenant appuyé",
       "autoModeHint": "Touchez pour démarrer et arrêter ; maintenez le raccourci sur l'ordinateur",
@@ -5675,7 +5673,9 @@
       "download": "Télécharger pour ce téléphone",
       "downloadSize": "Environ {{size}} Mo",
       "phoneChecking": "Vérification…",
-      "footer": "L'option Automatique utilise ce téléphone quand c'est possible."
+      "footer": "L'option Automatique utilise ce téléphone quand c'est possible.",
+      "saveFailed": "Votre choix n’a pas été enregistré. Réessayez.",
+      "downloadFailed": "La langue n’a pas été téléchargée. Vérifiez votre connexion et réessayez."
     },
     "bots": {
       "memoryAlreadySaved": "Ce fait est déjà en mémoire.",
