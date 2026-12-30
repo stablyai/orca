@@ -99,11 +99,12 @@ async function resolveHeadPushTarget(
 /** Resolve plain-push target, first-publish fallback, or explicit refusal.
  * Share local/SSH routing: an incorrect destination cannot be repaired by retrying. */
 export async function resolveConfiguredGitPushTarget(
-  execGit: GitCommandRunner
+  execGit: GitCommandRunner,
+  expectedBranch?: string
 ): Promise<GitPushTargetResolution> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   try {
-    const branch = await getGitCurrentBranchName(runGit)
+    const branch = expectedBranch ?? (await getGitCurrentBranchName(runGit))
     if (!branch) {
       return { kind: 'first-publish' }
     }

@@ -156,6 +156,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     client,
     connState,
     worktreeId,
+    branch: status?.branch,
     onSyncStopped: keepStoppedSync
   })
 

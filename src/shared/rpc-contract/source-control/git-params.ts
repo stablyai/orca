@@ -148,6 +148,7 @@ export const GitPush = lazyZodSchema(() =>
   WorktreeSelector.extend({
     publish: z.boolean().optional(),
     forceWithLease: z.boolean().optional(),
+    expectedBranch: z.string().startsWith('refs/heads/').optional(),
     pushTarget: GitPushTargetParam.optional()
   })
 )
@@ -160,8 +161,13 @@ export const GitTargetedRemote = lazyZodSchema(() =>
   })
 )
 
+export const GitPull = lazyZodSchema(() =>
+  GitTargetedRemote.extend({ expectedBranch: z.string().startsWith('refs/heads/').optional() })
+)
+
 export const GitUpstreamStatusParams = lazyZodSchema(() =>
   GitTargetedRemote.extend({
+    expectedBranch: z.string().startsWith('refs/heads/').optional(),
     // Optional and tolerant so older hosts strip it and unknown values degrade safely to exact verification.
     divergedProbeMode: z
       .unknown()
