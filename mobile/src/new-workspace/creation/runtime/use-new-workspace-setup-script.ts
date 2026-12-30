@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { readAcrossReconnect } from '../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { readRepoHooksSetupCommand } from '../setup-hook-trust'
 import { newWorkspaceSetupHooksRead } from './new-workspace-operations'
@@ -73,12 +74,15 @@ export function useNewWorkspaceSetupScript(args: {
     if (!client || !repoId) {
       return
     }
-    let stale = false
-    void newWorkspaceSetupHooksRead
-      .request(client, { repo: `id:${repoId}` })
+    const reading = new AbortController()
+    void readAcrossReconnect(
+      client,
+      () => newWorkspaceSetupHooksRead.request(client, { repo: `id:${repoId}` }),
+      reading.signal
+    )
       .then((reply) => {
         const hooks = newWorkspaceSetupHooksRead.interpret(reply)
-        if (stale) {
+        if (reading.signal.aborted) {
           return
         }
         if (!hooks.accepted) {
@@ -104,13 +108,11 @@ export function useNewWorkspaceSetupScript(args: {
         })
       })
       .catch(() => {
-        if (!stale) {
+        if (!reading.signal.aborted) {
           updateChoices({ pending: false })
         }
       })
-    return () => {
-      stale = true
-    }
+    return () => reading.abort()
   }, [client, repoId, updateChoices])
 
   return {

@@ -1,8 +1,8 @@
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 type MovedTabs = Readonly<Record<string, Tab[]>>
 

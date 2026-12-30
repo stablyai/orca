@@ -16,10 +16,10 @@ export function automationRunStatusLabel(status: string, t: Translate): string {
   const runStatusLabels: Record<string, string> = {
     pending: t('automations.mobile.pending', 'Pending'),
     dispatching: t('automations.mobile.starting', 'Starting'),
-    dispatched: t('automations.mobile.dispatched', 'Dispatched'),
+    dispatched: t('automations.mobile.inProgress', 'In progress'),
     completed: t('automations.mobile.completed', 'Completed'),
     skipped_precheck: t('automations.mobile.skippedPrecheck', 'Skipped · precheck'),
-    skipped_missed: t('automations.mobile.skippedMissedSchedule', 'Skipped · missed schedule'),
+    skipped_missed: t('automations.mobile.skipped', 'Skipped'),
     skipped_unavailable: t(
       'automations.mobile.skippedHostUnavailable',
       'Skipped · host unavailable'
@@ -62,6 +62,10 @@ export function runMatchesOutcome(run: MobileAutomationRun, outcome: string): bo
     return ['pending', 'dispatching', 'dispatched'].includes(run.status)
   }
   return run.status === outcome
+}
+
+export function automationRunStartedAt(run: MobileAutomationRun): number | null {
+  return run.trigger === 'scheduled' && runMatchesOutcome(run, 'skipped') ? null : run.startedAt
 }
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
@@ -243,6 +247,10 @@ const COPY: Record<
   },
   earlierRunQueued: (_params, t) =>
     t('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  mailSenderNotConfirmed: (_params, t) =>
+    t('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
+  chatMoveInProgress: (_params, t) =>
+    t('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params, t) =>
     withSeconds(params, (seconds) =>

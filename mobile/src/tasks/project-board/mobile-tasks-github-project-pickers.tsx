@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable } from 'react-native'
 import { TextField } from '../../components/composer-input/TextField'
 import { Search, AlertTriangle } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
@@ -17,12 +17,14 @@ import {
   PROJECT_VIEW_DEFAULT_SORT,
   TASK_SECONDARY_DRAWER_Z_INDEX
 } from '../task-list/mobile-tasks-options'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export function renderMobileTasksGitHubProjectPicker(model: ProjectBoardSheetModel) {
   const { setShowGitHubProjectPicker, showGitHubProjectPicker, styles, t, taskUiReady } = model
   return (
     <BottomDrawer
       visible={taskUiReady && showGitHubProjectPicker}
+      onDismissChange={model.cancelGitHubProjectAdd}
       onClose={() => setShowGitHubProjectPicker(false)}
     >
       <View style={styles.sheetHeader}>
@@ -47,7 +49,6 @@ export function renderMobileTasksGitHubProjectPickerBody(
     activeGitHubProject,
     browseGitHubProjects,
     colors,
-    githubProjectError,
     githubProjectPartialFailures,
     githubProjectPasteBusy,
     githubProjectPasteError,
@@ -62,7 +63,6 @@ export function renderMobileTasksGitHubProjectPickerBody(
     recentGitHubProjects,
     resolveGitHubProjectFromInput,
     selectGitHubProject,
-    setGithubProjectError,
     setGithubProjectPasteError,
     setGithubProjectPasteInput,
     setGithubProjectPickerSearch,
@@ -74,13 +74,17 @@ export function renderMobileTasksGitHubProjectPickerBody(
     githubProjects.length === 0 &&
     pinnedGitHubProjects.length === 0 &&
     recentGitHubProjects.length === 0
-  // Until the list is read, an empty one says nothing about which projects exist.
-  const browseUnread = githubProjects.length === 0 && githubProjectsLoad !== 'idle'
+  const listError = typeof githubProjectsLoad === 'object' ? githubProjectsLoad.error : ''
+  const isSearching = githubProjectPickerSearch.trim().length > 0
+  const showEmpty = count === 0 || (isSearching && githubProjects.length > 0)
+  const retryEmpty =
+    githubProjectsLoad === 'idle' && !showEmpty && browseGitHubProjects.length === 0
   const isActiveProject = (project: GitHubProjectRef) =>
     activeGitHubProject !== null &&
     githubProjectKey(activeGitHubProject) === githubProjectKey(project)
   const inlineAction = (label: string, run: () => void) => (
     <Pressable
+      accessibilityRole="button"
       style={({ pressed }) => [styles.inlineSaveButtonCompact, pressed && pressedStyle]}
       onPress={(event) => {
         event.stopPropagation()
@@ -98,6 +102,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
       accessory={action}
       selected={isActiveProject(project)}
       onPress={() => {
+        model.cancelGitHubProjectAdd()
         onPicked()
         void selectGitHubProject(project)
       }}
@@ -107,17 +112,17 @@ export function renderMobileTasksGitHubProjectPickerBody(
     <ListGroup>
       <ListRow
         key="retry"
-        title={t('tasks.githubProjectPickers.noProjects', 'No projects loaded')}
-        subtitle={t('tasks.githubProjectPickers.retryHint', 'Tap to retry.')}
-        onPress={() =>
-          void loadGitHubProjects().catch((err) => {
-            setGithubProjectError(
-              err instanceof Error
-                ? err.message
-                : t('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-            )
-          })
+        title={
+          githubProjects.length > 0
+            ? t('common.retry', 'Retry')
+            : t('tasks.githubProjectPickers.noProjects', 'No projects loaded')
         }
+        subtitle={
+          githubProjects.length > 0
+            ? undefined
+            : t('tasks.githubProjectPickers.retryHint', 'Tap to retry.')
+        }
+        onPress={() => void loadGitHubProjects()}
       />
     </ListGroup>
   )
@@ -135,6 +140,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
         <View style={styles.projectPasteRow}>
           <TextField
             style={styles.projectPasteInput}
+            editable={!githubProjectPasteBusy}
             value={githubProjectPasteInput}
             onChangeText={(next) => {
               setGithubProjectPasteInput(next)
@@ -156,6 +162,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
             ]}
             disabled={githubProjectPasteBusy || githubProjectPasteInput.trim().length === 0}
             onPress={() => void resolveGitHubProjectFromInput()}
+            accessibilityRole="button"
           >
             <Text style={styles.inlineSaveText}>
               {githubProjectPasteBusy
@@ -169,7 +176,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
         ) : null}
       </View>
 
-      {githubProjectError ? <Text style={styles.detailError}>{githubProjectError}</Text> : null}
+      {listError ? <Text style={styles.detailError}>{listError}</Text> : null}
 
       {githubProjectPartialFailures.length > 0 ? (
         <View style={styles.projectWarningBanner}>
@@ -214,9 +221,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
 
       {nothingListed && githubProjectsLoad === 'loading' ? (
         <ListGroup>
-          <View key="loading" style={styles.drawerLoadingRow}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          </View>
+          <WaitSpinner style={styles.drawerLoadingRow} />
         </ListGroup>
       ) : nothingListed ? (
         retryRow
@@ -280,21 +285,20 @@ export function renderMobileTasksGitHubProjectPickerBody(
                 : t('tasks.githubProjectPickers.browseAll', 'Browse all')
             }
           />
-          {browseUnread && githubProjectsLoad === 'loading' ? null : browseUnread ? (
-            retryRow
-          ) : browseGitHubProjects.length === 0 ? (
-            <Text style={styles.emptyInlineText}>
-              {githubProjectPickerSearch.trim()
-                ? t('tasks.githubProjectPickers.noMatches', 'No matching projects.')
-                : t('tasks.githubProjectPickers.noMoreProjects', 'No more projects.')}
-            </Text>
-          ) : (
+          {listError || retryEmpty ? retryRow : null}
+          {browseGitHubProjects.length > 0 ? (
             <ListGroup>
               {browseGitHubProjects.map((project) =>
                 projectRow(`browse:${githubProjectKey(project)}`, project, project.title, undefined)
               )}
             </ListGroup>
-          )}
+          ) : githubProjectsLoad === 'idle' && showEmpty ? (
+            <Text style={styles.emptyInlineText}>
+              {isSearching
+                ? t('tasks.githubProjectPickers.noMatches', 'No matching projects.')
+                : t('tasks.githubProjectPickers.noMoreProjects', 'No more projects.')}
+            </Text>
+          ) : null}
         </>
       )}
     </>
@@ -346,9 +350,9 @@ export function selectMobileTasksGitHubProjectView(model: ProjectBoardSheetModel
     )
     return
   }
+  model.cancelGitHubProjectAdd()
   if (pending) {
     model.commitGitHubProjectView(pending.project, viewId, pending.views)
-    model.setPendingGitHubProjectViewSelection(null)
     return
   }
   if (!model.activeGitHubProject || !model.activeGitHubProjectKey) {

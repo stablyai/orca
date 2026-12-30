@@ -8,7 +8,7 @@ import type { HostProfile } from '../host-profile'
 export function hostPickerOptions(t: Translate, hosts: HostProfile[]) {
   const entries = hosts.map((host) => ({
     host,
-    endpointLabel: hostEndpointLabel(host.endpoint, t)
+    endpointLabel: hostEndpointLabel(host, t)
   }))
   const endpointCounts = new Map<string, number>()
   for (const entry of entries) {

@@ -20,6 +20,7 @@ import {
   pendingSelectionTabId,
   withoutPendingTabId
 } from './tabs/pending-session-selection'
+import { failToast } from '../components/feedback/fail-toast'
 
 export type OpenMobileNativeSessionOptions = {
   /** A tab whose optimistic activation failed; skip it in local inventory and selection pinning. */
@@ -32,7 +33,7 @@ export type OpenMobileNativeSessionOptions = {
 
 /** Starts the chat to open; a tab picked before it settles wins over it. `refusal`: why the host
  *  would not, null when it failed otherwise. */
-export type MobileNativeSessionStart = (
+type MobileNativeSessionStart = (
   hostUpdate: string
 ) => Promise<StructuredSessionOpenSource | { refusal: string | null }>
 
@@ -115,7 +116,8 @@ export function useMobileStructuredSessionOpening(
         return
       }
       if ('refusal' in source) {
-        showToast(
+        failToast(
+          showToast,
           source.refusal ?? translate('bots.chatStartFailed', 'Couldn’t start the chat'),
           3_000
         )
@@ -161,7 +163,7 @@ export function useMobileStructuredSessionOpening(
         // The workspace router adds this route's server, so the room opens on the same computer.
         router.push(botGroupRouteHref(hostId, result.groupId, undefined, result.threadId))
       } else if (result.kind === 'failed' && result.failure.reason === 'workspace-missing') {
-        router.replace(hostRouteWithNotice(hostId, 'worktree-missing'))
+        router.dismissTo(hostRouteWithNotice(hostId, 'worktree-missing'))
       } else if (result.kind === 'failed') {
         showToast(
           {

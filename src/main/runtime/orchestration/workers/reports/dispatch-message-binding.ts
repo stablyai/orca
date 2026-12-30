@@ -1,4 +1,4 @@
-import { workerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
+import { workerSettings } from '#shared/orchestration/workers/worker-settings'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { workerStartOptions } from '../launch/worker-launch-observation'
 import type { MessageType } from '../../db/orchestration-records'

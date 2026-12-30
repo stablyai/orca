@@ -32,6 +32,7 @@ import { createdSetupReviewPrompt } from '../../new-workspace/creation/created-w
 import { setupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 import { shouldResolveHostedReviewStartPoint } from '../../new-workspace/creation/hosted-review-start-point'
 import { useCallback } from 'react'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import type { TaskWorkspaceCreateRequest } from '../mobile-tasks-project-workspace-types'
 import type { RuntimeTaskSettings } from '../mobile-tasks-view-state-types'
 import {
@@ -56,6 +57,7 @@ export function useMobileTasksWorkspaceCreateActions(
     setActionItem,
     setCreatingKey,
     setError,
+    clearItemFailure,
     setMergeMethodTaskItem,
     setOrcaYamlTrustPrompt,
     setPendingHostedMerge,
@@ -90,6 +92,7 @@ export function useMobileTasksWorkspaceCreateActions(
       }
       setCreatingKey(item.key)
       setError('')
+      clearItemFailure(taskItemResultKey(item), 'create')
       try {
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {
@@ -189,7 +192,8 @@ export function useMobileTasksWorkspaceCreateActions(
               : hostedStartPoint?.branchNameOverride),
           pushTarget: hostedStartPoint?.pushTarget,
           sparseCheckout: sparseCheckoutOverride,
-          nameIsAutoManaged
+          nameIsAutoManaged,
+          jiraIssueKeyCasing: latestRuntimeTaskSettings.jiraIssueKeyCasing
         })
         let approvedSetup = approved?.setup
         // The checkout may lack setup the created branch has, so check whenever setup isn't skipped.
@@ -303,11 +307,14 @@ export function useMobileTasksWorkspaceCreateActions(
         })
       } catch (err) {
         triggerError()
+        // The reason shows in the sheet under this question.
+        setSetupPrompt(null)
         setError(
           err instanceof Error
             ? err.message
             : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace'),
-          item
+          item,
+          'create'
         )
       } finally {
         setCreatingKey(null)

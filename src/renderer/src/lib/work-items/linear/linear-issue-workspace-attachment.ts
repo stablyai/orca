@@ -1,16 +1,16 @@
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getLinearOrganizationUrlKeyFromIssueUrl,
   parseLinearIssueInput
-} from '../../../../../shared/linear/links'
+} from '#shared/linear/links'
 
 export type LinearIssueAttachmentRef = Pick<LinearIssue, 'identifier'> &
   Partial<Pick<LinearIssue, 'workspaceId' | 'url'>>
 
-export type LinearIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
+type LinearIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
 
 export function normalizeLinearIdentifier(value: string | null | undefined): string | null {
   const trimmed = value?.trim()

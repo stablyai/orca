@@ -6,17 +6,17 @@ import { z } from 'zod'
 import {
   bestEffortFsyncDirectorySync,
   writeDurableSecureJsonFile
-} from '../../shared/secure-storage/secure-file'
-import { E2EE_KEYPAIR_FILENAME } from '../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+} from '#shared/secure-storage/secure-file'
+import { E2EE_KEYPAIR_FILENAME } from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
 import { writeNewE2EEKeypair } from './rpc/server/pairing/e2ee-keypair'
 import {
   BOT_SHARE_DEVICES_FILENAME,
   DEVICE_REGISTRY_FILENAME
 } from './rpc/server/pairing/mobile-pairing-files'
 import { HOST_INSTALLATION_FILENAME } from './hosts/platform-probe/host-descriptor'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isFileMissing } from '../../shared/errors/errno-code'
-import { errorMessage } from '../../shared/errors/error-message'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const HOST_INSTANCE_FILENAME = 'orca-host-instance.json'
 export const ORCA_INSTANCE_ID_ENV = 'ORCA_INSTANCE_ID'

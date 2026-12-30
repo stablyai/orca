@@ -3,13 +3,13 @@ import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/
 import { sharedBotHostsAnswered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { refreshRuntimeEnvironmentCatalogWithResult } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
-import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export const CONNECTOR_TRIP_MS = 10 * 60_000
 

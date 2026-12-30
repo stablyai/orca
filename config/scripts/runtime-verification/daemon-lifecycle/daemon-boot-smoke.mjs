@@ -2,6 +2,8 @@
 // Require IPC ready and clean shutdown; PTY health is best-effort because constrained CI spawning can be flaky.
 import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { fork } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { daemonBareRequires } from '../../macos/terminal-host-bundle/macos-terminal-host-bundle.cjs'
 import { connect } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
@@ -135,6 +137,11 @@ async function runPtySpawnHealthCheck(socketPath, tokenPath, protocolVersion) {
 }
 
 async function main() {
+  // Resolve the same dependencies Orca Agents must ship, including lazy imports.
+  const require = createRequire(entryPath)
+  for (const specifier of daemonBareRequires(join(projectDir, 'out', 'main'))) {
+    require.resolve(specifier)
+  }
   const userDataDir = mkdtempSync(join(tmpdir(), 'orca-daemon-boot-smoke-'))
   const socketPath = makeSocketPath(userDataDir)
   const tokenPath = join(userDataDir, 'daemon.token')
