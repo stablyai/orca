@@ -8,7 +8,6 @@ const RESEND_DELAY_MS = 1_000
 // Refused before the server looks at the start, so they say nothing about the send it may have taken.
 const REFUSED_UNREAD = new Set([
   'orchestration_migration_required',
-  'runtime_compat_block',
   'runtime_manually_disconnected',
   'unauthorized'
 ])
