@@ -17,6 +17,7 @@ export const MAIN_OWNED_UI_KEYS = [
   'dismissedUpdateNudgeId',
   'dismissedUpdateVersion',
   'trayMinimizeNoticeShown',
+  'notificationPermissionRequested',
   'windowMaximized',
   'windowFullScreen',
   'windowBounds',
@@ -47,6 +48,7 @@ export const MainOwnedUiUpdatesSchema = lazyZodSchema(() => {
       dismissedUpdateNudgeId: z.string().nullable().optional(),
       dismissedUpdateVersion: z.string().nullable().optional(),
       trayMinimizeNoticeShown: z.boolean().optional(),
+      notificationPermissionRequested: z.boolean().optional(),
       windowMaximized: z.boolean().optional(),
       windowFullScreen: z.boolean().optional(),
       windowBounds: bounds.nullable().optional(),
@@ -81,6 +83,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
     z.object({ call: z.literal('prepareRestart') }),
+    z.object({ call: z.literal('settleCloudSessions') }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })

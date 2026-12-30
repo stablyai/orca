@@ -38,7 +38,11 @@ import {
   type WorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatchResult
 } from '../../shared/workspace-session/workspace-session-entries-patch'
-import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
+import {
+  checkpointHistoryFilters,
+  windowSessionWrite,
+  withoutTeammateWindowView
+} from '../persistence/window-session-write'
 import { isWslMoveUnsavedTextSaved } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { openFilesWithUnsavedText } from '../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 
@@ -84,13 +88,22 @@ export function registerSessionHandlers(
   }
 
   const fencer = createWindowSessionFencer(runtime.parts.window.windowOwnership, store)
-  registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
   const historyEdits = registerBrowserHistoryEdits(
     store,
     ipc,
     resolveSender,
     isFenced,
     (windowKey, rows) => void patchWindowSession(windowKey, () => rows, null)
+  )
+  checkpointHistoryFilters.set(store, (state, windowKey) =>
+    historyEdits.withoutRemoved(state, windowKey, true)
+  )
+  registerSessionReadAndFlushHandlers(
+    store,
+    runtime,
+    fencer.noteHydrated,
+    ipc,
+    historyEdits.readSender
   )
 
   const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>
