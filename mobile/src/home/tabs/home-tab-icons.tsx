@@ -35,9 +35,9 @@ function FeedIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-// The bar draws the face smaller than its 24 grid, to weigh the same as the glyphs beside it.
-const BOTS_VIEW_BOX = '-2.54545 -2.54545 29.09091 29.09091'
-const BOTS_STROKE = 1.81818
+// The bar draws the face slightly smaller than its 24 grid, to weigh the same as the glyphs beside it.
+const BOTS_VIEW_BOX = '-1.33333 -1.33333 26.66667 26.66667'
+const BOTS_STROKE = 1.66667
 
 function BotsIcon({ size, color, active }: HomeTabIconProps) {
   return (
