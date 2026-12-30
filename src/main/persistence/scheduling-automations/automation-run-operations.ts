@@ -180,6 +180,9 @@ export function createAutomationRun(
           }
         }
       : {}),
+    ...(automation.bot?.resultsTo
+      ? { resultsTo: automation.bot.resultsTo, reportChatId: automation.bot.reportChatId ?? null }
+      : {}),
     ...(startedBy ? { startedBy } : {})
   } satisfies SentAutomationRun
   const prev = operations.state.automationRuns

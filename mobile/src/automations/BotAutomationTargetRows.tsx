@@ -12,6 +12,9 @@ import {
   withBotResultsPlace,
   type BotResultsToChoice
 } from '../../../src/shared/automations/bot-automation-target-edit'
+import { AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { botResultApps } from '../../../src/shared/connectors/chat-app-registry'
 import { botAutomationSetup } from '../../../src/shared/bots/settings/bot-agent-setup'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -130,6 +133,8 @@ export function BotAutomationTargetRows(props: {
   ]
 
   const choice = botResultsToChoice(target.resultsTo)
+  const anyApp = useRouteCapability(AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY)
+  const channelApps = botResultApps(bot).filter((app) => anyApp || app === 'slack')
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const threadReady = props.threadReplies && props.hasEventThread && target.runsIn === 'new'
   const icon = (Icon: typeof MessageSquare) => () => (
@@ -157,8 +162,8 @@ export function BotAutomationTargetRows(props: {
           }
         ]
       : []),
-    // A channel post goes through the agent's Slack app, so it needs one.
-    ...(bot.slack || choice === 'channel'
+    // A channel post goes through a chat app the agent is in, so it needs one.
+    ...(channelApps.length > 0 || choice === 'channel'
       ? [
           {
             value: 'channel' as const,
@@ -209,7 +214,7 @@ export function BotAutomationTargetRows(props: {
           present={props.present}
           disabled={props.disabled}
           onSelect={(next) => {
-            if (next === RUNS_IN_SAVED_CHAT) {
+            if (next === runsIn || next === RUNS_IN_SAVED_CHAT) {
               return
             }
             // A run in a chat stays on that chat's agent, so its own agent goes.
@@ -290,7 +295,9 @@ export function BotAutomationTargetRows(props: {
           value={botResultsPlace(posted)}
           placeholder={
             choice === 'channel'
-              ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
+              ? channelApps.some((app) => app !== 'slack')
+                ? t('automations.botTarget.anyChannelPlaceholder', 'Name of a channel or group')
+                : t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
               : t(
                   'automations.botTarget.linearIssuePlaceholder',
                   'Issue key (e.g. ENG-123) or a Linear link'

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { itemChatTarget } from './items/item-chat-target'
@@ -40,6 +40,7 @@ import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-yo
 import { needsYouItemKey, openPhoneAsk, type PhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
+import { useBotItemVisit } from './items/use-bot-item-visit'
 import { MobileBotGroupItemsFilter, MobileBotGroupScopeChip } from './MobileBotGroupItemsFilter'
 import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
 import { memberItemReads, useMobileBotGroupItems } from './use-mobile-bot-group-items'
@@ -86,8 +87,6 @@ export function MobileBotGroupItems({
   // Each open lands on the list, as the bot panel's does.
   const { forget } = pager
   useEffect(() => void (visible && forget()), [visible, forget])
-  // A worker lookup that answers after the drawer closed, or its item was left, opens nothing.
-  const showing = useRef<{ visible: boolean; item: string | null }>({ visible, item: null })
   const { message, action, showToast } = useTransientToast()
   useNeedsYouAnswersOwner(visible, showToast)
   const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
@@ -135,6 +134,11 @@ export function MobileBotGroupItems({
   )
   const needsYouShown = visibleGroups.needs_you.length + asks.length
 
+  const page = pager.page
+  const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
+  const itemUid = shownItem?.uid ?? null
+  const itemBot = itemUid ? ownerOf.get(itemUid) : undefined
+  const visit = useBotItemVisit(visible, `${groupId}\n${page ?? ''}\n${itemUid ?? ''}`, client)
   const open = useMobileBotGroupItemOpeners({
     client,
     hostId,
@@ -160,13 +164,12 @@ export function MobileBotGroupItems({
       openPhoneAsk(ask, {
         chat: (chat) => open.chat(bot, chat.chatId, chat.origin === 'home'),
         // Opening an item or closing the drawer meanwhile drops a late lookup.
-        worker: (worker) =>
-          open.worker(worker, () => showing.current.visible && showing.current.item === null),
+        worker: (worker) => open.worker(worker, visit()),
         // The group lists no access requests.
         access: () => {}
       })
     },
-    [askBots, open]
+    [askBots, open, visit]
   )
 
   let body: ReactNode
@@ -335,13 +338,6 @@ export function MobileBotGroupItems({
     </View>
   )
 
-  const page = pager.page
-  const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
-  const itemUid = shownItem?.uid ?? null
-  const itemBot = itemUid ? ownerOf.get(itemUid) : undefined
-  useEffect(() => {
-    showing.current = { visible, item: itemUid }
-  }, [visible, itemUid])
   const pageNode =
     page === 'filter' ? (
       <MobileBotGroupItemsFilter read={read} onDone={pager.close} />
@@ -361,17 +357,8 @@ export function MobileBotGroupItems({
         onBack={pager.close}
         setSheet={setSheet}
         onOpenChat={openChat}
-        onOpenWorker={(worker) =>
-          open.worker(worker, () => showing.current.visible && showing.current.item === itemUid)
-        }
-        onOpenFile={(path, options) =>
-          open.file(
-            itemBot,
-            path,
-            () => showing.current.visible && showing.current.item === itemUid,
-            options
-          )
-        }
+        onOpenWorker={(worker) => open.worker(worker, visit())}
+        onOpenFile={(path, options) => open.file(itemBot, path, visit(), options)}
         onCommentBoxHeight={setBoxHeight}
       />
     ) : null

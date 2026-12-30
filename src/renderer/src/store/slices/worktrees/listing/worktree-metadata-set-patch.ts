@@ -57,7 +57,9 @@ export function patchWorktreeMetadataSet(
   if (name && row.instanceId !== name.instanceId) {
     return { patch: null, applied: true }
   }
-  const rename = name && row.pendingFirstAgentMessageRename === true
+  // A later title (a "-2" suffix) replaces only the automatic one still shown.
+  const rename =
+    name && (row.pendingFirstAgentMessageRename === true || row.displayName === name.replaces)
   const seen = new Set<string>()
   let filled = false
   const linkedItems =

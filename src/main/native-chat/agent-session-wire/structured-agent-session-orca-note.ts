@@ -33,9 +33,11 @@ export async function writeStructuredAgentSessionOrcaNote(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
   sessionId: string,
   clientMessageId: string,
-  body: AgentJournalPlainStatusItem
+  body: AgentJournalPlainStatusItem,
+  beforeAppend?: () => void
 ): Promise<void> {
   const { journal } = await host.conversation(sessionId)
+  beforeAppend?.()
   await journal.appendItem({ provider: 'orca', clientMessageId }, body, {
     fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
     turnScope: AGENT_JOURNAL_THREAD_SCOPE

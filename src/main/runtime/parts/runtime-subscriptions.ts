@@ -19,6 +19,7 @@ import { watchPairedServerAskListening } from '../orchestration/federation/paire
 import { resolveReportChat } from '../../bots/runs/bot-run-result-note'
 import { automationHome } from '../../bots/access/bot-conversation-acts-for'
 import { botChatTakingMail } from '../rpc/methods/bots/chats/chat-reach'
+import { resultPlaceLookup } from '../../bots/runs/bot-result-place'
 import { withLocalTriggerRefs } from '../../local-connectors/message-trigger-refs'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
@@ -33,17 +34,21 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   parts.window.graphSyncCallbacks.push(() =>
     parts.recovery.terminalWorkerRestartResume.recheckHeldPanes()
   )
-  parts.commands.automationController.botChat = (bot, id, reportFor) =>
-    reportFor
-      ? resolveReportChat(
+  parts.commands.automationController.botChat = async (bot, id, reportFor) => {
+    const chat = reportFor
+      ? await resolveReportChat(
           parts.host.service,
           bot,
           id,
           automationHome(parts.host.service, bot, reportFor)
         )
-      : botChatTakingMail(parts.host.service, bot, id)
+      : await botChatTakingMail(parts.host.service, bot, id)
+    const link = chat && parts.bots.getExternalConversationSeam()?.linkForSession(chat.sessionId)
+    return chat && { title: chat.title, inThread: link?.bot?.kind === 'bot' }
+  }
   parts.commands.automationController.localTriggerRefs = (bot, on, saved) =>
     withLocalTriggerRefs(parts.host.service, bot, on, saved)
+  parts.commands.automationController.resultPlaces = resultPlaceLookup(parts.host.service)
   followAgentChanges(parts)
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))
