@@ -153,6 +153,17 @@ export function savedConversationAccount(
   return id ? { agentArgs: '', agentEnv: { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: id } } : undefined
 }
 
+export function isAccountOnlyLaunchConfig(config: SleepingAgentLaunchConfig): boolean {
+  return (
+    !config.agentCommand &&
+    !config.agentArgs &&
+    !config.ompResumeFilePath &&
+    !config.forkParentSessionId &&
+    !!config.agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV] &&
+    Object.keys(config.agentEnv).length === 1
+  )
+}
+
 /** Checkpoint live sessions for terminal loss; finished resumable sessions retain identity but drop turn text. */
 export function liveResumeRecord(args: {
   entry: ResumeRecordStatus
@@ -201,7 +212,11 @@ export function liveResumeRecordChange(
               effort: live.providerSession.effort,
               permissionMode: live.providerSession.permissionMode
             },
-            launchConfig: live.launchConfig ?? existing.launchConfig
+            launchConfig:
+              existing.launchConfig &&
+              (!live.launchConfig || isAccountOnlyLaunchConfig(live.launchConfig))
+                ? existing.launchConfig
+                : live.launchConfig
           }
         : live
     return recoveryRecordMatches(existing, next) ? null : { set: next }
