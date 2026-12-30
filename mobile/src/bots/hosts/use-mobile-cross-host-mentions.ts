@@ -136,7 +136,7 @@ export function useMobileCrossHostMentions(p: {
         const preserved = Boolean(incoming && !incoming.has(s.hostKey))
         const r = h.syncCachedHost(st.staged, s, feed, refs.current.t, preserved)
         imm = imm || r.changed
-        if (!r.fetch || started.has(r.jobId)) {
+        if (preserved || !r.fetch || started.has(r.jobId)) {
           continue
         }
         void (started.add(r.jobId), busy.add(s.hostKey), (inFlight += 1))

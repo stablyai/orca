@@ -170,6 +170,37 @@ const botScopesOf = (latest: ReturnType<typeof useMobileCrossHostMentions>, id: 
     .filter((b) => b.id === id)
     .map(({ client, server, hostOffline }) => ({ client, server, hostOffline }))
 
+const botRowsOf = (latest: ReturnType<typeof useMobileCrossHostMentions>, withPurpose = false) =>
+  latest.bots.map(({ id, client, server, hostOffline, purpose }) =>
+    withPurpose ? { id, client, server, hostOffline, purpose } : { id, client, server, hostOffline }
+  )
+
+async function mountMentions(rpcCtx: RpcClientContextValue, initialClient: RpcClient) {
+  let latest!: ReturnType<typeof useMobileCrossHostMentions>
+  function Harness(props: { client: RpcClient }) {
+    latest = useMobileCrossHostMentions({
+      open: true,
+      enabled: true,
+      client: props.client,
+      hostKey: hostBotsKey('host-linux'),
+      pairedHostId: 'host-linux',
+      t
+    })
+    return null
+  }
+  const render = (client: RpcClient) =>
+    createElement(RpcClientContext.Provider, { value: rpcCtx }, createElement(Harness, { client }))
+  let root!: ReturnType<typeof create>
+  await runAndFlush(() => void (root = create(render(initialClient))))
+  return {
+    latest: () => latest,
+    botScopes: (id: string) => botScopesOf(latest, id),
+    botRows: (withPurpose = false) => botRowsOf(latest, withPurpose),
+    update: (client: RpcClient) => runAndFlush(() => root.update(render(client))),
+    unmount: () => act(async () => void root.unmount())
+  }
+}
+
 const holdCatalog = () => {
   let release!: () => void
   vi.mocked(loadHostCatalog).mockImplementationOnce(
@@ -275,20 +306,37 @@ function makeLinuxRelayRpc(
   return rpc
 }
 
+const testBot = (id: string, name: string, paused = false) =>
+  phoneBotSchema.parse(makeTestBot({ id, name, paused }))
+
+const botReadCalls = (methods: readonly string[], from: number) =>
+  methods.slice(from).filter((m) => m === 'bots.list' || m === 'bots.roster')
+
+const connectedStates = () =>
+  new Map<string, 'connected' | 'disconnected'>([
+    ['host-linux', 'connected'],
+    ['host-mac', 'connected']
+  ])
+
 const makeMacPairRpc = (
-  inst: string,
+  inst: string | (() => string),
   serverKey: string,
-  bots: ReturnType<typeof phoneBotSchema.parse>[]
+  bots:
+    | ReturnType<typeof phoneBotSchema.parse>[]
+    | (() => ReturnType<typeof phoneBotSchema.parse>[]),
+  roster: () => { id: string; specialty: string }[] = () => [
+    { id: 'bot-devex', specialty: 'Desktop devex' }
+  ]
 ) =>
   makeRpc({
     'status.get': () => ({
       machineName: 'Brennan Mac',
       capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY],
-      hostDescriptor: { installationId: inst }
+      hostDescriptor: { installationId: typeof inst === 'function' ? inst() : inst }
     }),
     'pairedServerAsks.servers': () => ({ servers: [pairedLinuxEntry(serverKey)] }),
-    'bots.list': () => ({ botsEnabled: true, bots }),
-    'bots.roster': () => ({ bots: [{ id: 'bot-devex', specialty: 'Desktop devex' }] })
+    'bots.list': () => ({ botsEnabled: true, bots: typeof bots === 'function' ? bots() : bots }),
+    'bots.roster': () => ({ bots: roster() })
   })
 
 describe('paired-server-host-query and mobile plumbing', () => {
@@ -423,15 +471,7 @@ describe('paired-server-host-query and mobile plumbing', () => {
     // Absent fingerprint + masked catalog falls back to populated Mac relay snapshot by activeInstallId.
     const seededMac = makeRpc({
       'mobileRelay.hosts.list': () => ({
-        hosts: [
-          {
-            hostId: 'runtime:env-linux',
-            label: 'Linux',
-            health: 'available',
-            relay: 'ready',
-            installationId: 'inst-linux'
-          } satisfies MobileRelayHost
-        ]
+        hosts: [relayHost('env-linux', 'Linux', 'inst-linux', true)]
       })
     })
     await relayHostsFeed(seededMac.client).readAll()
@@ -483,61 +523,39 @@ describe('paired-server-host-query and mobile plumbing', () => {
 
     const summary = (targets: HostTarget[]) =>
       targets.map(({ hostKey, server, client, offline }) => ({ hostKey, server, client, offline }))
+    const srvRow = (offline: boolean) => ({
+      hostKey: hostBotsKey('host-linux', 'runtime:env-mac'),
+      server: 'env-mac',
+      client: undefined,
+      offline
+    })
+    const macRow = { hostKey: macKey, server: undefined, client: 'inst-mac', offline: false }
 
     // Direct Linux with ready Mac relay only.
-    expect(summary(run([macServerTarget(linuxRpc, false)], []))).toEqual([
-      {
-        hostKey: hostBotsKey('host-linux', 'runtime:env-mac'),
-        server: 'env-mac',
-        client: undefined,
-        offline: false
-      }
-    ])
+    expect(summary(run([macServerTarget(linuxRpc, false)], []))).toEqual([srvRow(false)])
     // Both routes live -> server wins.
     expect(
       summary(run([macServerTarget(linuxRpc, false)], [macPairTarget(macRpc, false)]))
-    ).toEqual([
-      {
-        hostKey: hostBotsKey('host-linux', 'runtime:env-mac'),
-        server: 'env-mac',
-        client: undefined,
-        offline: false
-      }
-    ])
+    ).toEqual([srvRow(false)])
     // Offline server duplicate + connected supported client -> live client wins once.
     expect(summary(run([macServerTarget(linuxRpc, true)], [macPairTarget(macRpc, false)]))).toEqual(
-      [{ hostKey: macKey, server: undefined, client: 'inst-mac', offline: false }]
+      [macRow]
     )
     // Offline server + offline client -> offline server stays (offline client never suppresses offline server).
     expect(summary(run([macServerTarget(linuxRpc, true)], [macPairTarget(macRpc, true)]))).toEqual([
-      {
-        hostKey: hostBotsKey('host-linux', 'runtime:env-mac'),
-        server: 'env-mac',
-        client: undefined,
-        offline: true
-      }
+      srvRow(true)
     ])
     // Offline server without installationId is never suppressed by a connected client.
     expect(
       summary(run([macServerTarget(linuxRpc, true, null)], [macPairTarget(macRpc, false)]))
-    ).toEqual([
-      {
-        hostKey: hostBotsKey('host-linux', 'runtime:env-mac'),
-        server: 'env-mac',
-        client: undefined,
-        offline: true
-      },
-      { hostKey: macKey, server: undefined, client: 'inst-mac', offline: false }
-    ])
+    ).toEqual([srvRow(true), macRow])
   })
 
   it('discovers verified Mac client on app page with masked catalog, preserves local/paused/sibling isolation, and refreshes on reconnect', async () => {
-    const devexBot = phoneBotSchema.parse(makeTestBot({ id: 'bot-devex', name: 'Brennan devex' }))
-    const pausedBot = phoneBotSchema.parse(
-      makeTestBot({ id: 'bot-paused', name: 'Paused', paused: true })
-    )
-    const siblingBot = phoneBotSchema.parse(makeTestBot({ id: 'bot-shared', name: 'Mac Shared' }))
-    const winBot = phoneBotSchema.parse(makeTestBot({ id: 'bot-win', name: 'Win Bot' }))
+    const devexBot = testBot('bot-devex', 'Brennan devex')
+    const pausedBot = testBot('bot-paused', 'Paused', true)
+    const siblingBot = testBot('bot-shared', 'Mac Shared')
+    const winBot = testBot('bot-win', 'Win Bot')
     let linuxRelays: MobileRelayHost[] = [MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY]
     let nextRelayListPromise: (() => Promise<MobileRelayHost[]>) | null = null
     const readRelays = async () => {
@@ -557,45 +575,20 @@ describe('paired-server-host-query and mobile plumbing', () => {
       { hostId: 'host-linux', client: linux1.client, pairedPeerFingerprint: PUB_KEY_FINGERPRINT },
       { hostId: 'host-mac', client: mac1.client }
     ]
-    const hostStates = new Map<string, 'connected' | 'disconnected'>([
-      ['host-linux', 'connected'],
-      ['host-mac', 'connected']
-    ])
+    const hostStates = connectedStates()
     const { rpcCtx, acquire, allListeners } = makeHookRpcCtx(() => allClients, hostStates)
+    const mounted = await mountMentions(rpcCtx, linux1.client)
+    const { botScopes } = mounted
 
-    let latest!: ReturnType<typeof useMobileCrossHostMentions>
-    function Harness(props: { client: RpcClient }) {
-      latest = useMobileCrossHostMentions({
-        open: true,
-        enabled: true,
-        client: props.client,
-        hostKey: hostBotsKey('host-linux'),
-        pairedHostId: 'host-linux',
-        t
-      })
-      return null
-    }
-
-    let root!: ReturnType<typeof create>
-    await runAndFlush(() => {
-      root = create(
-        createElement(
-          RpcClientContext.Provider,
-          { value: rpcCtx },
-          createElement(Harness, { client: linux1.client })
-        )
-      )
-    })
-
-    expect(latest.entries).toHaveLength(1)
+    expect(mounted.latest().entries).toHaveLength(1)
     expect(
-      latest.bots.map((b) => ({
-        id: b.id,
-        name: b.name,
-        paused: b.paused,
-        client: b.client,
-        server: b.server,
-        hostOffline: b.hostOffline
+      mounted.latest().bots.map(({ id, name, paused, client, server, hostOffline }) => ({
+        id,
+        name,
+        paused,
+        client,
+        server,
+        hostOffline
       }))
     ).toEqual([
       {
@@ -625,13 +618,16 @@ describe('paired-server-host-query and mobile plumbing', () => {
     ])
     // Local purpose match and same-ID sibling stay isolated across scopes.
     const localShared = {
-      ...latest.bots[2],
+      ...mounted.latest().bots[2],
       key: `${hostBotsKey('host-linux')}\0bot-shared`,
       name: 'Linux Shared',
       purpose: 'Talk to devex',
       client: undefined
     }
-    const lookup = createScopedBotLookup(new Map([['bot-shared', localShared]]), latest.slices)
+    const lookup = createScopedBotLookup(
+      new Map([['bot-shared', localShared]]),
+      mounted.latest().slices
+    )
     expect(lookup('bot-shared')?.purpose).toBe('Talk to devex')
     expect(lookup('bot-shared', undefined, 'inst-mac')?.name).toBe('Mac Shared')
     expect(lookup('bot-devex', undefined, 'inst-mac')?.name).toBe('Brennan devex')
@@ -644,8 +640,6 @@ describe('paired-server-host-query and mobile plumbing', () => {
       'bots.list',
       'bots.roster'
     ])
-
-    const botScopes = (id: string) => botScopesOf(latest, id)
 
     // Deferred refresh with cached relay bots: live client stays unique before and after catalog settles,
     // while unrelated offline relay rows remain visible.
@@ -665,40 +659,30 @@ describe('paired-server-host-query and mobile plumbing', () => {
         'prior'
       )
     })
+    const liveClient = [{ client: 'inst-mac', server: undefined, hostOffline: false }]
+    const liveServer = [{ client: undefined, server: 'env-mac', hostOffline: false }]
+    const offlineServer = [{ client: undefined, server: 'env-mac', hostOffline: true }]
+    const offlineWin = [{ client: undefined, server: 'env-win', hostOffline: true }]
     let releaseCatalog = holdCatalog()
     await runAndFlush(() => allListeners.forEach((fn) => fn()))
-    expect(botScopes('bot-devex')).toEqual([
-      { client: 'inst-mac', server: undefined, hostOffline: false }
-    ])
-    expect(botScopes('bot-win')).toEqual([
-      { client: undefined, server: 'env-win', hostOffline: true }
-    ])
+    expect(botScopes('bot-devex')).toEqual(liveClient)
+    expect(botScopes('bot-win')).toEqual(offlineWin)
     await runAndFlush(releaseCatalog)
-    expect(botScopes('bot-devex')).toEqual([
-      { client: 'inst-mac', server: undefined, hostOffline: false }
-    ])
-    expect(botScopes('bot-win')).toEqual([
-      { client: undefined, server: 'env-win', hostOffline: true }
-    ])
+    expect(botScopes('bot-devex')).toEqual(liveClient)
+    expect(botScopes('bot-win')).toEqual(offlineWin)
 
     // Disconnecting the client restores the offline-only server fallback without exposing a duplicate.
     hostStates.set('host-mac', 'disconnected')
     releaseCatalog = holdCatalog()
     await runAndFlush(() => allListeners.forEach((fn) => fn()))
-    expect(botScopes('bot-devex')).toEqual([
-      { client: undefined, server: 'env-mac', hostOffline: true }
-    ])
+    expect(botScopes('bot-devex')).toEqual(offlineServer)
     await runAndFlush(releaseCatalog)
-    expect(botScopes('bot-devex')).toEqual([
-      { client: undefined, server: 'env-mac', hostOffline: true }
-    ])
+    expect(botScopes('bot-devex')).toEqual(offlineServer)
 
     // Reconnecting the client restores live client priority.
     hostStates.set('host-mac', 'connected')
     await runAndFlush(() => allListeners.forEach((fn) => fn()))
-    expect(botScopes('bot-devex')).toEqual([
-      { client: 'inst-mac', server: undefined, hostOffline: false }
-    ])
+    expect(botScopes('bot-devex')).toEqual(liveClient)
 
     // Early callback #1 (while relay feed re-reads after reconnect) keeps live client unique,
     // and server recovery online takes server priority before and after catalog settles.
@@ -707,22 +691,14 @@ describe('paired-server-host-query and mobile plumbing', () => {
     releaseCatalog = holdCatalog()
     await reconnectRpc(linux1.client)
     expect(relayHostsFeed(linux1.client).getAllSnapshot()).toBeNull()
-    expect(botScopes('bot-devex')).toEqual([
-      { client: 'inst-mac', server: undefined, hostOffline: false }
-    ])
-    expect(botScopes('bot-win')).toEqual([
-      { client: undefined, server: 'env-win', hostOffline: true }
-    ])
+    expect(botScopes('bot-devex')).toEqual(liveClient)
+    expect(botScopes('bot-win')).toEqual(offlineWin)
 
     linuxRelays = [MAC_ONLINE_RELAY, WIN_OFFLINE_RELAY]
     await runAndFlush(() => releaseRelayList(linuxRelays))
-    expect(botScopes('bot-devex')).toEqual([
-      { client: undefined, server: 'env-mac', hostOffline: false }
-    ])
+    expect(botScopes('bot-devex')).toEqual(liveServer)
     await runAndFlush(releaseCatalog)
-    expect(botScopes('bot-devex')).toEqual([
-      { client: undefined, server: 'env-mac', hostOffline: false }
-    ])
+    expect(botScopes('bot-devex')).toEqual(liveServer)
     linuxRelays = [MAC_OFFLINE_RELAY]
 
     // Reconnect with a different Linux client/fingerprint drops old Mac match, then matches a reconnected Mac client.
@@ -732,16 +708,8 @@ describe('paired-server-host-query and mobile plumbing', () => {
       { hostId: 'host-linux', client: linux2.client, pairedPeerFingerprint: newFp },
       { hostId: 'host-mac', client: mac1.client }
     ]
-    await runAndFlush(() => {
-      root.update(
-        createElement(
-          RpcClientContext.Provider,
-          { value: rpcCtx },
-          createElement(Harness, { client: linux2.client })
-        )
-      )
-    })
-    expect(latest.bots).toEqual([])
+    await mounted.update(linux2.client)
+    expect(mounted.latest().bots).toEqual([])
 
     const mac2 = makeMac('inst-mac-2', newFp, [devexBot])
     allClients = [
@@ -749,23 +717,17 @@ describe('paired-server-host-query and mobile plumbing', () => {
       { hostId: 'host-mac', client: mac2.client }
     ]
     await runAndFlush(() => allListeners.forEach((fn) => fn()))
-    expect(
-      latest.bots.map(({ id, client, server, hostOffline }) => ({
-        id,
-        client,
-        server,
-        hostOffline
-      }))
-    ).toEqual([{ id: 'bot-devex', client: 'inst-mac-2', server: undefined, hostOffline: false }])
-
-    await act(async () => {
-      root.unmount()
-    })
+    expect(mounted.botRows()).toEqual([
+      { id: 'bot-devex', client: 'inst-mac-2', server: undefined, hostOffline: false }
+    ])
+    await mounted.unmount()
   })
 
   it('restores connected client candidate after partial live-server takeover without resurrecting disconnected clients', async () => {
-    const devexBot = phoneBotSchema.parse(makeTestBot({ id: 'bot-devex', name: 'Brennan devex' }))
-    const winBot = phoneBotSchema.parse(makeTestBot({ id: 'bot-win', name: 'Win Bot' }))
+    const [devexBot, winBot] = [
+      testBot('bot-devex', 'Brennan devex'),
+      testBot('bot-win', 'Win Bot')
+    ]
     let linuxRelays: MobileRelayHost[] = [MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY]
     let nextRelayListPromise: (() => Promise<MobileRelayHost[]>) | null = null
     const linux = makeLinuxRelayRpc('inst-linux', devexBot, async () => {
@@ -775,41 +737,19 @@ describe('paired-server-host-query and mobile plumbing', () => {
     })
     const mac = makeMacPairRpc('inst-mac', PUB_KEY_FINGERPRINT, [devexBot])
     seedMaskedCatalog()
-    const hostStates = new Map<string, 'connected' | 'disconnected'>([
-      ['host-linux', 'connected'],
-      ['host-mac', 'connected']
-    ])
+    const hostStates = connectedStates()
     let allClients: ReturnType<RpcClientContextValue['getAllClients']> = [
       { hostId: 'host-linux', client: linux.client, pairedPeerFingerprint: PUB_KEY_FINGERPRINT },
       { hostId: 'host-mac', client: mac.client }
     ]
     const { rpcCtx } = makeHookRpcCtx(() => allClients, hostStates)
-
-    let latest!: ReturnType<typeof useMobileCrossHostMentions>
-    function Harness() {
-      latest = useMobileCrossHostMentions({
-        open: true,
-        enabled: true,
-        client: linux.client,
-        hostKey: hostBotsKey('host-linux'),
-        pairedHostId: 'host-linux',
-        t
-      })
-      return null
-    }
-    const botScopes = (id: string) => botScopesOf(latest, id)
+    const mounted = await mountMentions(rpcCtx, linux.client)
+    const { botScopes } = mounted
     const holdNextRelayList = () => {
       let release!: (hosts: MobileRelayHost[]) => void
       nextRelayListPromise = () => new Promise((resolve) => void (release = resolve))
       return (hosts: MobileRelayHost[]) => release(hosts)
     }
-
-    let root!: ReturnType<typeof create>
-    await runAndFlush(() => {
-      root = create(
-        createElement(RpcClientContext.Provider, { value: rpcCtx }, createElement(Harness))
-      )
-    })
     await act(async () => {
       publishHostBots(
         hostBotsKey('host-linux', 'runtime:env-win'),
@@ -858,21 +798,82 @@ describe('paired-server-host-query and mobile plumbing', () => {
     allClients = [
       { hostId: 'host-linux', client: linux.client, pairedPeerFingerprint: PUB_KEY_FINGERPRINT }
     ]
-    const linuxBefore = linux.methods.length
-    const macBefore = mac.methods.length
+    const [linuxBefore, macBefore] = [linux.methods.length, mac.methods.length]
     const releaseRelay4 = holdNextRelayList()
     await reconnectRpc(linux.client)
     expect(botScopes('bot-devex')).toEqual(offlineServer)
-    expect(
-      [...linux.methods.slice(linuxBefore), ...mac.methods.slice(macBefore)].filter(
-        (m) => m === 'bots.list' || m === 'bots.roster'
-      )
-    ).toEqual([])
+    expect([
+      ...botReadCalls(linux.methods, linuxBefore),
+      ...botReadCalls(mac.methods, macBefore)
+    ]).toEqual([])
     await runAndFlush(() => releaseRelay4([MAC_OFFLINE_RELAY, WIN_OFFLINE_RELAY]))
     expect(botScopes('bot-devex')).toEqual(offlineServer)
+    await mounted.unmount()
+  })
 
-    await act(async () => {
-      root.unmount()
-    })
+  it('defers preserved-client fetches across same-client installation changes until settled reconciliation', async () => {
+    const [oldBot, newBot] = [testBot('bot-old', 'Old Mac Bot'), testBot('bot-new', 'New Mac Bot')]
+    const linux = makeLinuxRelayRpc('inst-linux', oldBot, async () => [WIN_OFFLINE_RELAY])
+    let [macInst, macGen, macBots, macRoster] = [
+      'inst-mac-1',
+      1,
+      [oldBot],
+      [{ id: 'bot-old', specialty: 'Old purpose' }]
+    ]
+    const mac = makeMacPairRpc(
+      () => macInst,
+      PUB_KEY_FINGERPRINT,
+      () => macBots,
+      () => macRoster
+    )
+    mac.client.getGeneration = () => macGen
+    seedMaskedCatalog()
+
+    const allClients: ReturnType<RpcClientContextValue['getAllClients']> = [
+      { hostId: 'host-linux', client: linux.client, pairedPeerFingerprint: PUB_KEY_FINGERPRINT },
+      { hostId: 'host-mac', client: mac.client }
+    ]
+    const { rpcCtx, allListeners } = makeHookRpcCtx(() => allClients, connectedStates())
+    const mounted = await mountMentions(rpcCtx, linux.client)
+    expect(mounted.botRows(true)).toEqual([
+      {
+        id: 'bot-old',
+        client: 'inst-mac-1',
+        server: undefined,
+        hostOffline: false,
+        purpose: 'Old purpose'
+      }
+    ])
+
+    // Same RpcClient reconnects with a new connection epoch and a new installation ID while
+    // a partial callback fires before settled reconciliation completes.
+    ;[macInst, macGen, macBots, macRoster] = [
+      'inst-mac-2',
+      2,
+      [newBot],
+      [{ id: 'bot-new', specialty: 'New purpose' }]
+    ]
+    const macBefore = mac.methods.length
+    const releaseCatalog = holdCatalog()
+    await runAndFlush(() => allListeners.forEach((fn) => fn()))
+
+    // Partial pass retains the cached projection without starting a stale-installation fetch.
+    expect(mounted.botRows()).toEqual([
+      { id: 'bot-old', client: 'inst-mac-1', server: undefined, hostOffline: false }
+    ])
+    expect(botReadCalls(mac.methods, macBefore)).toEqual([])
+
+    // Settled reconciliation confirms inst-mac-2 and fetches its bots without a second trigger.
+    await runAndFlush(releaseCatalog)
+    expect(mounted.botRows(true)).toEqual([
+      {
+        id: 'bot-new',
+        client: 'inst-mac-2',
+        server: undefined,
+        hostOffline: false,
+        purpose: 'New purpose'
+      }
+    ])
+    await mounted.unmount()
   })
 })
