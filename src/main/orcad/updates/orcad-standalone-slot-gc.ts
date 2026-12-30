@@ -14,12 +14,12 @@ import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation
 import { readOrcadActivationRecordStrict } from '../../managed-server/activation/orcad-activation-record-store'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
-import { gcOldOrcadVersions } from '../../managed-server/install/orcad-remote-gc'
+import { gcOldOrcadVersions } from '../../managed-server/install/cleanup/orcad-remote-gc'
 import {
   ORCAD_INSTALL_MODEL,
   remoteInstallVersionDirRegex
 } from '../../managed-server/install/remote-install-model'
-import { gcRemoteNodeRuntimeStore } from '../../managed-server/install/remote-node-runtime-store-gc'
+import { gcRemoteNodeRuntimeStore } from '../../managed-server/install/cleanup/remote-node-runtime-store-gc'
 import { computeRemoteInstallDir } from '../../managed-server/install/remote-versioned-install'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'

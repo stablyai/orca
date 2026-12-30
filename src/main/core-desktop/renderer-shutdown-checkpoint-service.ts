@@ -1,4 +1,4 @@
-import type { WorkspaceShareLookup } from '../runtime/window-ownership/window-view-split-fence'
+import type { WorkspaceShareLookup } from '../runtime/window-ownership/window-view/window-view-split-fence'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
@@ -34,7 +34,7 @@ import {
 import {
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
-} from '../runtime/window-ownership/window-view-save-fence'
+} from '../runtime/window-ownership/window-view/window-view-save-fence'
 import {
   resolveSessionWriteOwnerGate,
   type RuntimeRehydrationReader

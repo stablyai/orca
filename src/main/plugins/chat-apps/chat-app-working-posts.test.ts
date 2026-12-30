@@ -71,6 +71,7 @@ afterEach(() => {
 async function startOrca() {
   quit()
   const state = new ChatAppStateStore(join(folder, 'state.json'))
+  written = () => state.saved()
   await state.ready()
   written = () => state.saved()
   state.met(ID, { id: 'maya' }, 'dm')
