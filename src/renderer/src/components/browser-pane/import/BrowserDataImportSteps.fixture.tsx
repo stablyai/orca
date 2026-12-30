@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import type {
   BrowserImportGroup,
