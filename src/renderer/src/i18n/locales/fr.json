@@ -609,6 +609,9 @@
       "passwordsUnsupportedBrowser": "Les mots de passe ne peuvent pas être importés directement depuis {{browser}}.",
       "folder": {
         "expired": "Sélectionnez à nouveau le dossier du profil pour continuer."
+      },
+      "files": {
+        "expired": "Choisissez à nouveau le fichier exporté pour continuer."
       }
     },
     "passkey": {
@@ -29490,6 +29493,7 @@
       "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité avec le compte sélectionné. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex.",
       "title": "Compte Codex changé",
       "keepOld": "Garder l’ancien",
+      "unavailable": "Le redémarrage n’est pas disponible ici. Pour utiliser le nouveau compte, ouvrez un nouveau terminal et démarrez-y Codex. Choisissez « {{keepOld}} » pour continuer dans celui-ci.",
       "heldProgram": "{{program}} est en cours d'exécution dans son terminal dans {{workspace}}. Rien n'a été arrêté.",
       "heldShell": "Un autre programme ou shell est encore en cours d'exécution dans son terminal dans {{workspace}}. Rien n'a été arrêté.",
       "heldTitleMany": "{{count}} terminaux n'ont pas été redémarrés",
@@ -36843,7 +36847,8 @@
       },
       "published": {
         "add": "{{name}} est publié. Ajoutez-le à une équipe ou écrivez-lui directement.",
-        "cantAdd": "Introuvable, ou impossible à ajouter ? Votre administrateur Teams doit rendre {{name}} disponible et, dans certaines entreprises, seul le propriétaire d’une équipe peut ajouter des applications."
+        "cantAdd": "Introuvable, ou impossible à ajouter ? Votre administrateur Teams doit rendre {{name}} disponible et, dans certaines entreprises, seul le propriétaire d’une équipe peut ajouter des applications.",
+        "wait": "{{name}} peut ne pas répondre tout de suite. Teams peut mettre jusqu’à une journée à rendre une nouvelle application utilisable par tout le monde."
       },
       "openInTeams": "Ouvrir dans Teams",
       "unknown": "Orca ne peut pas vérifier {{name}} dans Teams.",

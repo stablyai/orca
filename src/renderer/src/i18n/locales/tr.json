@@ -1039,6 +1039,9 @@
       "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor.",
       "folder": {
         "expired": "Devam etmek için profil klasörünü yeniden seçin."
+      },
+      "files": {
+        "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       }
     },
     "passkey": {
@@ -28513,6 +28516,7 @@
       "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
       "keepOld": "Koru",
+      "unavailable": "Yeniden başlatma burada kullanılamıyor. Yeni hesabı kullanmak için yeni bir terminal açıp Codex'i orada başlatın. Bu terminalde devam etmek için “{{keepOld}}” seçeneğini belirleyin.",
       "heldProgram": "{{workspace}} içindeki terminalinde {{program}} çalışıyor. Hiçbir şey durdurulmadı.",
       "heldShell": "{{workspace}} içindeki terminalinde başka bir program veya kabuk hâlâ çalışıyor. Hiçbir şey durdurulmadı.",
       "heldTitleMany": "{{count}} terminal yeniden başlatılmadı",
@@ -35946,7 +35950,8 @@
       },
       "published": {
         "add": "{{name}} yayımlandı. Bir ekibe ekleyin veya doğrudan ona yazın.",
-        "cantAdd": "Bulamıyor veya ekleyemiyor musunuz? Teams yöneticinizin {{name}} asistanını kişilerin kullanımına açması gerekir; bazı şirketlerde yalnızca ekip sahibi uygulama ekleyebilir."
+        "cantAdd": "Bulamıyor veya ekleyemiyor musunuz? Teams yöneticinizin {{name}} asistanını kişilerin kullanımına açması gerekir; bazı şirketlerde yalnızca ekip sahibi uygulama ekleyebilir.",
+        "wait": "{{name}} hemen yanıt vermeyebilir. Teams’in yeni bir uygulamayı herkes için çalışır hale getirmesi bir güne kadar sürebilir."
       },
       "openInTeams": "Teams’te aç",
       "unknown": "Orca, {{name}} asistanını Teams’te kontrol edemiyor.",

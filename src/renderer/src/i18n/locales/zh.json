@@ -27079,6 +27079,9 @@
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。",
       "folder": {
         "expired": "请重新选择配置文件夹以继续。"
+      },
+      "files": {
+        "expired": "请重新选择导出的文件以继续。"
       }
     },
     "passkey": {
@@ -28965,6 +28968,7 @@
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
+      "unavailable": "此处无法重启。要使用新账户，请打开新的终端并在其中启动 Codex。选择“{{keepOld}}”可在当前终端继续。",
       "heldProgram": "{{program}} 正在 {{workspace}} 的终端中运行。未停止任何内容。",
       "heldShell": "{{workspace}} 的终端中仍在运行其他程序或 Shell。未停止任何内容。",
       "heldTitleMany": "{{count}} 个终端未重启",
@@ -29500,7 +29504,12 @@
       "retry": "重试",
       "batchNoneDeleted_one": "无法删除 {{count}} 个分支",
       "moreCount_one": "+另外 {{count}} 个"
-    }
+    },
+    "branchRestored": "Git 已恢复“{{branch}}”的最新提交",
+    "branchReflogWarning": "此前的引用日志（reflog）记录可能已丢失。",
+    "branchMissing": "本地分支“{{branch}}”已不存在",
+    "branchRecoveryUnconfirmed": "无法确认“{{branch}}”是否已恢复",
+    "keepLastCommit": "如需保留其最后已知的提交，请在 {{head}} 处创建新分支。"
   },
   "workspace": {
     "sourceSearch": {
@@ -36094,7 +36103,8 @@
       },
       "published": {
         "add": "{{name}} 已发布。请将它添加到团队，或直接给它发消息。",
-        "cantAdd": "找不到或无法添加？你的 Teams 管理员需要向成员开放 {{name}}，而且在某些公司只有团队所有者可以添加应用。"
+        "cantAdd": "找不到或无法添加？你的 Teams 管理员需要向成员开放 {{name}}，而且在某些公司只有团队所有者可以添加应用。",
+        "wait": "{{name}} 可能不会马上回复。Teams 最多可能需要一天，才能让新应用对所有人可用。"
       },
       "openInTeams": "在 Teams 中打开",
       "unknown": "Orca 无法检查 Teams 中的 {{name}}。",

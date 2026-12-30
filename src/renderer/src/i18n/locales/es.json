@@ -27531,6 +27531,9 @@
       "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}.",
       "folder": {
         "expired": "Vuelve a elegir la carpeta del perfil para continuar."
+      },
+      "files": {
+        "expired": "Elige de nuevo el archivo exportado para continuar."
       }
     },
     "passkey": {
@@ -29052,6 +29055,7 @@
       "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con la cuenta seleccionada. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex.",
       "title": "Cuenta de Codex cambiada",
       "keepOld": "Mantener anterior",
+      "unavailable": "Reiniciar no está disponible aquí. Para usar la cuenta nueva, abre una terminal nueva e inicia Codex allí. Elige «{{keepOld}}» para continuar en esta.",
       "heldProgram": "{{program}} se está ejecutando en su terminal en {{workspace}}. No se detuvo nada.",
       "heldShell": "Todavía hay otro programa o shell ejecutándose en su terminal en {{workspace}}. No se detuvo nada.",
       "heldTitleMany": "No se reiniciaron {{count}} terminales",
@@ -36843,7 +36847,8 @@
       },
       "published": {
         "add": "{{name}} está publicado. Añádelo a un equipo o escríbele directamente.",
-        "cantAdd": "¿No lo encuentras o no puedes añadirlo? Tu administrador de Teams tiene que poner {{name}} a disposición de la gente, y en algunas empresas solo el propietario de un equipo puede añadir aplicaciones."
+        "cantAdd": "¿No lo encuentras o no puedes añadirlo? Tu administrador de Teams tiene que poner {{name}} a disposición de la gente, y en algunas empresas solo el propietario de un equipo puede añadir aplicaciones.",
+        "wait": "Puede que {{name}} no responda enseguida. Teams puede tardar hasta un día en hacer que una aplicación nueva funcione para todos."
       },
       "openInTeams": "Abrir en Teams",
       "unknown": "Orca no puede comprobar {{name}} en Teams.",
