@@ -4,7 +4,7 @@ const NAVIGATION_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Home', 'End'])
 // Why: cmdk highlights its first row whenever its value is empty; a value no row has keeps it clear.
 const NO_HIGHLIGHT = '\u0000none'
 
-export const movesHighlight = (event: KeyboardEvent): boolean =>
+export const movesHighlight = (event: Pick<KeyboardEvent, 'key' | 'ctrlKey'>): boolean =>
   NAVIGATION_KEYS.has(event.key) || (event.ctrlKey && 'jknp'.includes(event.key))
 
 /**
@@ -17,6 +17,7 @@ export function usePickerHighlight(
   query: string
 ) {
   const [moved, setMoved] = useState<string>()
+  const [before, setBefore] = useState<string>()
   const [heldQuery, setHeldQuery] = useState(query)
   const [heldFirst, setHeldFirst] = useState('')
   const [nudged, setNudged] = useState(false)
@@ -33,15 +34,23 @@ export function usePickerHighlight(
   const fallback = query ? heldFirst : start
   const lit = moved !== undefined && keys.includes(moved) ? moved : fallback
   const shown = lit && keys.includes(lit) ? lit : undefined
+  const move = (next: string | undefined): void => {
+    if (next !== shown) {
+      setBefore(shown)
+    }
+    setMoved(next)
+  }
   return {
     lit: shown,
-    move: setMoved,
+    /** The row lit before this one. */
+    before,
+    move,
     command: {
       // cmdk trims this but rereads it only when it changes, so a space puts its own pick back.
       value: `${shown ?? NO_HIGHLIGHT}${nudged ? ' ' : ''}`,
       onValueChange: (next: string) => {
         if (navigating.current) {
-          setMoved(next)
+          move(next)
         } else if (next !== shown) {
           setNudged((value) => !value)
         }

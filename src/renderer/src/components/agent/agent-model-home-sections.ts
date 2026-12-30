@@ -5,7 +5,6 @@ import {
   type AgentModelPickerSectionContent as Section
 } from './AgentModelPickerSection'
 import { pickerModelName, rowDetail } from './agent-launch-model-label'
-import { agentBotsIcon } from './AgentModelPickerBotsIcon'
 import { agentStartBlocked, agentUnavailableLabel } from './agent-model-start-detail'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
@@ -236,7 +235,7 @@ export function agentModelHomeSections({
         expanded.has(BOTS) && contacts.some((choice) => choice.searchOnly)
           ? () => onToggle(BOTS)
           : undefined,
-      jumps: [{ key: BOTS, label: botsTitle, icon: agentBotsIcon(contacts) }],
+      jumps: [{ key: BOTS, label: botsTitle, icon: contacts.slice(0, 2) }],
       rows: [
         ...contactsShown.map(choiceRow),
         ...(hidden

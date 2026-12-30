@@ -1,29 +1,29 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentPickerChoice } from './agent-picker-search-rows'
+import { movesHighlight } from './use-picker-highlight'
 
 /** A place in the list the rail scrolls to: a group, or an agent that is one row. */
 export type AgentModelJump = {
   key: string
   label: string
-  icon: TuiAgent | Exclude<ReactNode, string>
+  /** An agent's logo, or the faces of the first bots. */
+  icon: TuiAgent | readonly AgentPickerChoice[]
   isRow?: boolean
 }
 
 /** The rail, its gap to the list and the window edge's padding. */
-const RAIL_ROOM_PX = 50
+const RAIL_ROOM_PX = 54
 const OUT_PX = 20
 // Lower than OUT_PX, so a list resting near the line doesn't flicker the rail.
 const IN_PX = 4
 /** Long enough to cross back from the rail to the list. */
 const LEAVE_MS = 250
 
-const jumpTarget = (list: HTMLElement, key: string): HTMLElement | null =>
-  list.querySelector<HTMLElement>(`[data-jump="${CSS.escape(key)}"]`)
-
 /** Where the list scrolls to for this jump; a row stops under its group's heading, which sticks. */
 function jumpTop(list: HTMLElement, { key, isRow }: AgentModelJump): number {
-  const target = jumpTarget(list, key)
+  const target = list.querySelector<HTMLElement>(`[data-jump="${CSS.escape(key)}"]`)
   if (!target) {
     return 0
   }
@@ -36,22 +36,17 @@ function jumpTop(list: HTMLElement, { key, isRow }: AgentModelJump): number {
   )
 }
 
-function jumpInView(list: HTMLElement, jumps: readonly AgentModelJump[]): string | undefined {
+/** How far the list scrolls before each place counts as the one in view. */
+function jumpStarts(list: HTMLElement, jumps: readonly AgentModelJump[]): number[] {
   const end = list.scrollHeight - list.clientHeight
   const tops = jumps.map((jump) => jumpTop(list, jump))
   const reachable = tops.findLastIndex((top) => top <= end)
   const from = tops[reachable] ?? 0
   const beyond = jumps.length - 1 - reachable
   // The last places can't scroll to the top, so they share the scroll that is left.
-  const starts = tops.map((top, index) =>
+  return tops.map((top, index) =>
     index <= reachable ? top : from + ((end - from) * (index - reachable)) / beyond
   )
-  return jumps[
-    Math.max(
-      0,
-      starts.findLastIndex((start) => list.scrollTop >= start - 6)
-    )
-  ]?.key
 }
 
 /** Shows the rail once the list is scrolled, and marks the place in view. */
@@ -59,38 +54,50 @@ export function useAgentModelRail({
   list,
   root,
   jumps,
-  enabled
+  side
 }: {
   list: RefObject<HTMLDivElement | null>
   root: RefObject<HTMLDivElement | null>
   jumps: readonly AgentModelJump[]
-  enabled: boolean
+  side: 'left' | 'right'
 }) {
   const [out, setOut] = useState(false)
+  const [used, setUsed] = useState(false)
   const [active, setActive] = useState<string>()
-  const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
-  const [fits, setFits] = useState({ left: false, right: false })
-  const side: 'left' | 'right' = cardSide === 'left' ? 'right' : 'left'
+  const starts = useRef<readonly number[]>([])
+  const fits = useRef({ left: false, right: false })
   const held = useRef(false)
   const jumpedTo = useRef<string>(undefined)
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
 
+  // Runs on every scroll frame, so it only reads what `measure` kept.
   const sync = useLatestHandler(() => {
-    const scroller = list.current
-    const box = root.current?.getBoundingClientRect()
-    if (!scroller || !box) {
-      return
+    const scrollTop = list.current?.scrollTop ?? 0
+    const next = fits.current[side] && (held.current || scrollTop > (out ? IN_PX : OUT_PX))
+    const inView = starts.current.findLastIndex((start) => scrollTop >= start - 6)
+    setOut(next)
+    if (next) {
+      setUsed(true)
+      setActive(jumpedTo.current ?? jumps[Math.max(0, inView)]?.key)
     }
-    const left = box.left >= RAIL_ROOM_PX
-    const right = window.innerWidth - box.right >= RAIL_ROOM_PX
-    setFits((was) => (was.left === left && was.right === right ? was : { left, right }))
-    setOut(enabled && (held.current || scroller.scrollTop > (out ? IN_PX : OUT_PX)))
-    setActive(jumpedTo.current ?? jumpInView(scroller, jumps))
+  })
+  const measure = useLatestHandler(() => {
+    const box = root.current?.getBoundingClientRect()
+    if (list.current && box) {
+      starts.current = jumpStarts(list.current, jumps)
+      fits.current = {
+        left: box.left >= RAIL_ROOM_PX,
+        right: window.innerWidth - box.right >= RAIL_ROOM_PX
+      }
+      sync()
+    }
   })
 
+  useEffect(measure, [jumps, side, measure])
   useEffect(() => {
     const scroller = list.current
-    if (!scroller || !enabled) {
+    const picker = root.current
+    if (!scroller || !picker) {
       return
     }
     const release = (event: Event): void => {
@@ -99,41 +106,40 @@ export function useAgentModelRail({
         jumpedTo.current = undefined
       }
     }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (movesHighlight(event)) {
+        jumpedTo.current = undefined
+      }
+    }
     // Groups that load, open or fold move the places without a scroll.
-    const resized = new ResizeObserver(sync)
+    const resized = new ResizeObserver(measure)
     resized.observe(scroller)
     if (scroller.firstElementChild) {
       resized.observe(scroller.firstElementChild)
     }
     scroller.addEventListener('scroll', sync, { passive: true })
-    window.addEventListener('resize', sync)
+    window.addEventListener('resize', measure)
+    picker.addEventListener('keydown', onKeyDown, true)
     for (const type of ['wheel', 'touchmove', 'pointerdown'] as const) {
       scroller.addEventListener(type, release, { passive: true })
     }
     return () => {
       resized.disconnect()
       scroller.removeEventListener('scroll', sync)
-      window.removeEventListener('resize', sync)
+      window.removeEventListener('resize', measure)
+      picker.removeEventListener('keydown', onKeyDown, true)
       for (const type of ['wheel', 'touchmove', 'pointerdown'] as const) {
         scroller.removeEventListener(type, release)
       }
       clearTimeout(leaving.current)
-      held.current = false
-      jumpedTo.current = undefined
-      setOut(false)
     }
-  }, [enabled, list, sync])
+  }, [list, root, sync, measure])
 
   return {
-    out: enabled && out && fits[side],
+    out,
+    /** Whether it has come out yet; until then it costs an opening menu nothing. */
+    used,
     active,
-    side,
-    /** Where the setup card landed, which the rail stays clear of. */
-    setCardSide,
-    /** Call when keys move through the list, so the marked place follows it again. */
-    release: () => {
-      jumpedTo.current = undefined
-    },
     jump: (jump: AgentModelJump): void => {
       const scroller = list.current
       if (!scroller) {

@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 
 /** The first two bots' faces, as the rail's place for all of them. */
-export function agentBotsIcon([first, second]: readonly AgentPickerChoice[]): ReactNode {
+export function AgentModelPickerBotsIcon({
+  bots: [first, second]
+}: {
+  bots: readonly AgentPickerChoice[]
+}): React.JSX.Element {
   return second ? (
     <span className="relative size-5">
       <span className="absolute top-0 left-0 grid size-4 place-items-center">{first?.icon}</span>
@@ -11,6 +14,6 @@ export function agentBotsIcon([first, second]: readonly AgentPickerChoice[]): Re
       </span>
     </span>
   ) : (
-    first?.icon
+    <>{first?.icon}</>
   )
 }

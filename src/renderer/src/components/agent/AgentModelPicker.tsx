@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   AgentModelPickerSearchTrailing,
@@ -24,7 +25,7 @@ import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { tabThroughModelPicker, useDismissModelPickerOutside } from './agent-model-picker-focus'
 import { useAgentModelListScroll } from './use-agent-model-list-scroll'
-import { useAgentModelRail, type AgentModelJump } from './use-agent-model-rail'
+import type { AgentModelJump } from './use-agent-model-rail'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
 import { movesHighlight, usePickerHighlight } from './use-picker-highlight'
 import { useGroupedAgents } from './use-picker-grouped-agents'
@@ -220,17 +221,16 @@ export function AgentModelPicker({
     rows.find((row) => row.current)?.key,
     query.trim()
   )
-  const [heldKey, setHeldKey] = useState<string>()
+  const [cardSide, setCardSide] = useState<'left' | 'right'>('right')
   const picked = rows.find((row) => row.current)
   const lit = rows.find((row) => row.key === highlight.lit)
   // A row that only shows more rows sets nothing, so the card stays on the one before it.
   const litOrHeld =
-    lit?.toggles && !lit.setup ? (rows.find((row) => row.key === heldKey) ?? picked) : lit
+    lit?.toggles && !lit.setup
+      ? (rows.find((row) => row.key === highlight.before && !row.toggles) ?? picked)
+      : lit
   // Under the list, the setup is reached across other rows, so it stays the picked model's.
   const shown = beside ? litOrHeld : picked
-  if (shown && shown.key !== heldKey) {
-    setHeldKey(shown.key)
-  }
   const shownEntry = shown?.disabled ? undefined : shown?.setup?.entry
   const shownPatch =
     shown?.setup?.patch !== undefined && !shown.current && shown.key !== edited
@@ -289,18 +289,11 @@ export function AgentModelPicker({
     }
   }
   const jumps = searching ? [] : sections.flatMap((section) => section.jumps ?? [])
-  const rail = useAgentModelRail({
-    list,
-    root,
-    jumps,
-    enabled: beside && jumps.length > 1
-  })
-  const jump = (to: AgentModelJump): void => {
+  const jump = useLatestHandler((to: AgentModelJump) => {
     clearTimeout(leaving.current)
     scroll.browse()
     highlight.move(to.isRow ? to.key : undefined)
-    rail.jump(to)
-  }
+  })
   const fold = ({ key, onFold }: Section): void => {
     scroll.backToHeading(key)
     onFold?.()
@@ -411,7 +404,7 @@ export function AgentModelPicker({
       <Command
         surface="inline"
         shouldFilter={false}
-        className="h-auto min-h-0 flex-1"
+        className="agent-model-command h-auto min-h-0 flex-1"
         {...highlight.command}
         onPointerMoveCapture={(event) => {
           clearTimeout(leaving.current)
@@ -439,9 +432,6 @@ export function AgentModelPicker({
         onKeyDownCapture={(event) => {
           if (event.key.startsWith('Arrow') || event.key === 'End') {
             scroll.browse()
-          }
-          if (movesHighlight(event)) {
-            rail.release()
           }
           highlight.command.onKeyDownCapture(event)
           onEnter(event)
@@ -493,6 +483,7 @@ export function AgentModelPicker({
             </p>
           ) : null}
         </CommandList>
+        <div className="agent-model-list-fade pointer-events-none z-10 -mt-7 mr-2 h-7 shrink-0 bg-linear-to-t from-popover" />
       </Command>
       <AgentModelPickerSetupDock
         beside={beside}
@@ -504,7 +495,7 @@ export function AgentModelPicker({
         }
         label={shown?.label}
         hasQuery={Boolean(query)}
-        onSide={rail.setCardSide}
+        onSide={setCardSide}
         onClose={onClose}
       >
         {shown && setup ? (
@@ -515,9 +506,10 @@ export function AgentModelPicker({
       </AgentModelPickerSetupDock>
       {beside && jumps.length > 1 ? (
         <AgentModelPickerRail
-          rail={rail}
+          listRef={list}
           rootRef={root}
           jumps={jumps}
+          cardSide={cardSide}
           hasQuery={Boolean(query)}
           onJump={jump}
           onClose={onClose}

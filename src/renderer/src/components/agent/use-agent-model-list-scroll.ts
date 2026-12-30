@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
-/** Opens the list on the picked row, and lights whatever a scroll brings under a resting pointer. */
+/** Lighting a row redraws the list, so it waits for the scroll to pause. */
+const SETTLE_MS = 120
+
+/** Opens the list on the picked row, and lights the row a scroll leaves under a resting pointer. */
 export function useAgentModelListScroll(
   list: RefObject<HTMLDivElement | null>,
   searching: boolean,
@@ -38,7 +41,8 @@ export function useAgentModelListScroll(
     if (!scroller) {
       return
     }
-    const onScroll = (): void => {
+    let settling: ReturnType<typeof setTimeout> | undefined
+    const lightRow = (): void => {
       if (!pointer.current) {
         return
       }
@@ -49,12 +53,19 @@ export function useAgentModelListScroll(
         row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX, clientY }))
       }
     }
+    const onScroll = (): void => {
+      clearTimeout(settling)
+      if (pointer.current) {
+        settling = setTimeout(lightRow, SETTLE_MS)
+      }
+    }
     const onWheel = (): void => {
       browsed.current = true
     }
     scroller.addEventListener('scroll', onScroll, { passive: true })
     scroller.addEventListener('wheel', onWheel, { passive: true })
     return () => {
+      clearTimeout(settling)
       scroller.removeEventListener('scroll', onScroll)
       scroller.removeEventListener('wheel', onWheel)
     }
