@@ -44,7 +44,7 @@ function categorySummary(
     : t('browser.import.unavailable', 'There’s no data available to import for this profile.')
 }
 
-export function BrowserDataImportPicker({
+export function BrowserDataImportSourceSelect({
   sources,
   destination,
   initial,
