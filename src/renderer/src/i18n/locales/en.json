@@ -24710,7 +24710,9 @@
         "limited": "Goal limited",
         "checks_one": "{{count}} check",
         "checks_other": "{{count}} checks",
-        "last-check": "Last goal check"
+        "last-check": "Last goal check",
+        "plan-blocked": "Plan mode blocks automatic execution. Exit Plan mode to allow this goal to run on your next message.",
+        "exit-plan-mode": "Exit Plan mode"
       },
       "piGoal": {
         "label": "Goal",

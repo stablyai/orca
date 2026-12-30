@@ -9,6 +9,8 @@ import { NativeChatComposerTrayStack } from '../../composer/tray/NativeChatCompo
 import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { agentSessionThreadGoalStatusLabel } from '#shared/agent-session/view/agent-session-thread-goal-presentation'
+import { agentSessionGoalBlockedByPlanMode } from '#shared/agent-session/view/agent-session-goal-plan-block'
+import { runSessionOptionSurfaceCall } from '@/components/native-chat/session/options/controls/native-chat-session-option-surface-call'
 
 type QueuedMessagesProps = Parameters<typeof NativeChatQueuedMessageList>[0]
 
@@ -105,6 +107,11 @@ function NativeChatStructuredGoalStrip(props: {
       : null
   // A host held for its permission mode takes no turn, and resuming or clearing a goal starts one.
   const startsHeld = transport.sendBlockedReason !== undefined
+  const planBlocked = agentSessionGoalBlockedByPlanMode(
+    transport.optionSnapshot,
+    activeGoal?.status ?? 'complete',
+    props.turnId !== null
+  )
   return (
     <div data-composer-tray-item="">
       <CollapsePresence
@@ -127,6 +134,17 @@ function NativeChatStructuredGoalStrip(props: {
             agentResumes={threadGoal.agentResumes}
             sendUnavailable={transport.sendOut === true || props.sendsWait}
             startsHeld={startsHeld}
+            planBlocked={planBlocked}
+            onExitPlanMode={
+              planBlocked
+                ? () =>
+                    runSessionOptionSurfaceCall(
+                      'default',
+                      () => {},
+                      () => transport.optionsSurface.setOption('interactionMode', 'default')
+                    )
+                : undefined
+            }
             isVisible={props.isVisible}
             runningTurn={
               props.turnId === null ? null : { startedAt: props.workingStartedAt ?? null }

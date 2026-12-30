@@ -14,6 +14,7 @@ import {
 } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import { formatAgentSessionThreadGoalElapsed } from '../../../../../../shared/agent-session/view/agent-session-thread-goal-presentation'
+import { AGENT_SESSION_GOAL_PLAN_BLOCKED_COPY } from '#shared/agent-session/view/agent-session-goal-plan-block'
 import { nativeChatThreadGoalStatusLabel } from './native-chat-thread-goal-presentation'
 
 function GoalAction(props: {
@@ -55,6 +56,10 @@ export function NativeChatThreadGoalBanner(props: {
   agentResumes?: boolean
   /** The composer cannot admit another message or the session is working. */
   sendUnavailable: boolean
+  /** Codex keeps the goal active but will not continue it while Plan mode is selected. */
+  planBlocked?: boolean
+  /** Switch the session out of Plan mode so the goal can continue. */
+  onExitPlanMode?: () => void
   /** The host may take no turn now: Resume, and a clear that enters a turn, are held. */
   startsHeld?: boolean
   isVisible: boolean
@@ -136,6 +141,23 @@ export function NativeChatThreadGoalBanner(props: {
           </GoalAction>
         </div>
       </div>
+      {props.planBlocked ? (
+        <div className="flex items-start gap-2 px-3 pb-2 text-xs text-muted-foreground">
+          <p className="min-w-0 flex-1 py-0.5">
+            {t('components.native-chat.goal.plan-blocked', AGENT_SESSION_GOAL_PLAN_BLOCKED_COPY)}
+          </p>
+          {props.onExitPlanMode ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              onClick={props.onExitPlanMode}
+            >
+              {t('components.native-chat.goal.exit-plan-mode', 'Exit Plan mode')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {goal.lastCheck ? (
         <Collapse open={expanded}>
           <div className="max-h-40 overflow-y-auto px-3 pt-1 pb-2 whitespace-pre-wrap break-words text-sm text-foreground scrollbar-sleek">

@@ -2842,6 +2842,7 @@
         "writeFailed": "Orca couldn't hand this message to the agent, so it was not sent."
       },
       "goal": {
+        "plan-blocked": "Plan mode blocks automatic execution. Exit Plan mode to allow this goal to run on your next message.",
         "checks_one": "{{count}} check",
         "checks_other": "{{count}} checks"
       },
