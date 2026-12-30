@@ -1,6 +1,7 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
 import { automationWithLaunchSetup } from '#shared/automations/launch/automation-launch-setup'
+import type { AutomationLaunchSetup } from '#shared/automations/launch/automation-launch-types'
 import { AutomationCanonicalLaunchSetup } from '#shared/rpc-contract/automations/automation-params'
 import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 import { isRecord } from '#shared/validation/record'
@@ -78,11 +79,29 @@ function mergeSourceChange(now: unknown, before: unknown, copy: unknown): unknow
   )
 }
 
+function permissionFields({ agentArgs, launchPreferences }: AutomationLaunchSetup) {
+  return { agentArgs, permissionMode: launchPreferences?.permissionMode }
+}
+
 function withKeptLaunchSetup(base: Automation, source: Automation, copy: Automation): Automation {
   if (base.agentId !== copy.agentId || base.agentId !== source.agentId) {
     return base
   }
-  const [now, before, kept] = [base, source, copy].map(automationCanonicalLaunchSetup)
+  const [latest, before, kept] = [base, source, copy].map(automationCanonicalLaunchSetup)
+  // A flag in the arguments overrides the saved permission, so a copy that changed either keeps both.
+  const now = structuralValuesEqualIgnoringUndefined(
+    permissionFields(before),
+    permissionFields(kept)
+  )
+    ? latest
+    : {
+        ...latest,
+        agentArgs: before.agentArgs,
+        launchPreferences: {
+          ...latest.launchPreferences,
+          permissionMode: before.launchPreferences?.permissionMode
+        }
+      }
   const launchSetup = AutomationCanonicalLaunchSetup.parse(mergeSourceChange(now, before, kept))
   return automationWithLaunchSetup({ ...base, launchSetup })
 }
@@ -137,6 +156,7 @@ function rebaseAutomationEdit(
   const targetChosen = edited('projectId') || edited('workspaceMode') || edited('workspaceId')
   // Launch edits only fit the agent the form showed.
   const keepsAgent = copy.agentId === draftAtOpen.agentId || !LAUNCH_DRAFT_FIELDS.some(edited)
+  const copyAgentChosen = automation.agentId === source.agentId && copy.agentId !== source.agentId
   const base = withFieldsFrom(
     // Pausing the original to stop double runs must not pause the copy.
     { ...withKeptLaunchSetup(automation, source, copy), enabled: copy.enabled },
@@ -144,7 +164,8 @@ function rebaseAutomationEdit(
     (group) =>
       (group !== TARGET_FIELDS || sameProject || !targetChosen) &&
       (group !== LAUNCH_FIELDS || keepsAgent) &&
-      group.every((key) => structuralValuesEqualIgnoringUndefined(automation[key], source[key]))
+      ((group === LAUNCH_FIELDS && copyAgentChosen) ||
+        group.every((key) => structuralValuesEqualIgnoringUndefined(automation[key], source[key])))
   )
   const baseDraft = buildAutomationEditDraft(base)
   // Choosing a project also fills in a workspace, which a new-per-run form never shows.

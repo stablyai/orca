@@ -528,7 +528,7 @@ it('takes what changed on either host between two forms', async () => {
   const harness = await sessionHarness()
   harness.updateSource({
     name: 'Weekly report',
-    launchSetupPatch: { arguments: { kind: 'value', value: '--verbose' } }
+    launchSetupPatch: { choices: { model: 'opus' } }
   })
   harness.updateCopy({ missedRunGraceMinutes: 30 })
   harness.faults.rejectDelete = false
@@ -538,7 +538,7 @@ it('takes what changed on either host between two forms', async () => {
     {
       name: 'Weekly report',
       missedRunGraceMinutes: 30,
-      launchSetup: { agentArgs: '--verbose' }
+      launchSetup: { launchPreferences: { model: 'opus' } }
     }
   ])
 })
@@ -683,4 +683,55 @@ it('never applies a later form’s launch arguments to another agent', async () 
       launchSetup: { agentArgs: '--dangerously-skip-permissions' }
     }
   ])
+})
+
+const setArguments = (value: string): AutomationUpdateInput => ({
+  launchSetupPatch: { arguments: { kind: 'value', value } }
+})
+
+it.each([
+  '--dangerously-skip-permissions --verbose',
+  '--permission-mode bypassPermissions --verbose'
+])('keeps narrower permissions when the source’s arguments become %s', async (later) => {
+  const harness = moveHarness()
+  harness.updateSource(setArguments('--dangerously-skip-permissions'))
+  await harness.saveSession(editPromptAndPermissions)
+  harness.updateSource(setArguments(later))
+  harness.faults.rejectDelete = false
+  await harness.saveSession(unedited)
+  expectMovedWithEdits(harness)
+  expect(harness.destinationRows()[0]?.launchSetup?.agentArgs).toBeNull()
+})
+
+it('keeps another agent’s narrower permissions when the source’s arguments change', async () => {
+  const harness = moveHarness()
+  harness.updateSource(fullAccess)
+  await harness.saveSession((draft) => ({
+    ...draft,
+    agentId: 'codex',
+    prompt: 'Summarize merged pull requests.',
+    launchSetupPatch: {
+      copy: { surface: 'terminal', launchPreferences: { permissionMode: 'ask' } }
+    }
+  }))
+  harness.updateSource(setArguments('--verbose'))
+  harness.faults.rejectDelete = false
+  await harness.saveSession(unedited)
+  expectMovedWithEdits(harness)
+  expect(harness.destinationRows()[0]?.agentId).toBe('codex')
+})
+
+it('takes narrower permissions set on the source when the first try only changed the model', async () => {
+  const harness = moveHarness()
+  harness.updateSource(setArguments('--dangerously-skip-permissions'))
+  await harness.saveSession((draft) => ({
+    ...draft,
+    prompt: 'Summarize merged pull requests.',
+    launchSetupPatch: { choices: { model: 'opus' } }
+  }))
+  harness.updateSource({ launchSetupPatch: { choices: { permissionMode: 'ask' } } })
+  harness.faults.rejectDelete = false
+  await harness.saveSession(unedited)
+  expectMovedWithEdits(harness)
+  expect(harness.destinationRows()[0]?.launchSetup?.launchPreferences?.model).toBe('opus')
 })
