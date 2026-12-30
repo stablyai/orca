@@ -38,7 +38,7 @@ jobs:
           C=~/app/Orca.app/Contents; export APPBIN=$C/MacOS/Orca TEMPLATE=$C/Resources/orcad-template VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $C/Info.plist) LABHOME=$HOME/lab OUT=$HOME/out SIZE=$(jq -c .size lab/two/os-run.json) STRETCH=$(jq -r '.macStretch // 1' lab/two/os-run.json)
           cd lab/two; node two.mjs
       - if: always()
-        run: limactl shell --workdir / h sudo bash -c 'free -m; dmesg | tail -60; cd /home/tester/.orca-remote && tail -n 400 orcad-*/orcad.log; ls -la orcad-*' > ~/out/host-end.txt 2>&1 || true
+        run: limactl shell --workdir / h sudo bash -c 'free -m; dmesg | tail -60; cd /home/tester/.orca-remote && tail -n 400 orcad-*/orcad.log; ls -la orcad-*' > ~/out/host-end.txt 2>&1 || true; limactl shell --workdir / h sudo bash -s < lab/two/cores.sh > ~/out/cores.txt 2>&1 || true
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: two-mac, path: ~/out, retention-days: 14 }

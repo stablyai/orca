@@ -9,4 +9,6 @@ chmod 700 /home/tester; echo 'LANG=en_US.UTF-8' > /etc/environment
 su tester -c "sh $2"
 mkdir -p /home/tester/.ssh; cat "$1" > /home/tester/.ssh/authorized_keys; chown -R tester /home/tester/.ssh; chmod 700 /home/tester/.ssh; chmod 600 /home/tester/.ssh/authorized_keys
 ssh-keygen -A
+# A crash of any process of the host leaves its memory in /cores.
+[ -z "$3" ] || { mkdir -p /cores; chmod 1777 /cores; sysctl -qw kernel.core_pattern=/cores/%e.%p; ulimit -c unlimited; }
 [ -z "$3" ] || /usr/sbin/sshd -p "$3" -o MaxStartups=100 -o UsePAM=yes

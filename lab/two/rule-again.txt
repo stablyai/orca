@@ -42,3 +42,8 @@ From the start of the counted run nothing changes any more: no code in the two P
 TRIAL 2, not counted, older builds, one job with a phone: only to see that the phone's positions are recorded and that the changed quiet round works.
 TRIAL 2 (run 52640662948): every phone round has blocks with positions, 0 behind the first picture; the quiet round leaves the viewer that stays alone on both builds. main repeated a line at the joint in the steady round, with a block across the picture. The trial had one
   "stands still" round too many, which the judge doesn't know; it was left out for reading. The counted run has none. COUNTED RUN: builds 52640521559 (apps) and 52640521577 (servers).
+
+WINDOWS, short repeat (run 52644635995): MET. 4 of 4 forced rounds with a real loss, 2 natural, 0 wrong lines.
+macOS, COUNTED (run 52644822227), judged once: NOT MET. 8 of 10 forced rounds with a real loss (8 needed) and 0 wrong lines in the 14 rounds that could be read, the server was the same process. In the last natural round the terminal process on the Linux host crashed (SIGSEGV, it jumped to memory
+  that isn't there), so its terminal was gone and the round has no end. The two PRs change nothing in that process. Trial 2 on the same kind of machine had lost its server process without a record. Two of three such runs lost a Node process.
+DIAGNOSIS, not counted, no verdict for or against the PRs: the same machine and builds, 10 forced and 20 natural rounds; a crash now leaves its stack.
