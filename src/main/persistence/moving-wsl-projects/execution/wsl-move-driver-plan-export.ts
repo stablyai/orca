@@ -137,7 +137,7 @@ function assertFitsOncePaused({ manifest }: WslMoveManifestExport): void {
   assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest))
 }
 
-const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+export const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export async function exportPlannedWslMove(
   deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'crossProjectRows' | 'readCatalog'>,
@@ -216,6 +216,31 @@ export async function exportPlannedWslMove(
   }
 }
 
+export function wslMovePlanRefs(plan: WslMovePlan): WslMoveRowRef[] {
+  return [
+    ...plan.repoIds.map((id) => ({ kind: 'repo' as const, id })),
+    ...plan.folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
+  ]
+}
+
+/** `plan` for only these of its projects. */
+export function wslMovePlanOfProjects(
+  { plan, driveWorkspaces }: { plan: WslMovePlan; driveWorkspaces: WslMoveDriveWorkspaces },
+  refs: readonly WslMoveRowRef[]
+): WslMovePlan {
+  const ids = (kind: WslMoveRowRef['kind'], planned: readonly string[]): string[] => {
+    const wanted = new Set(refs.flatMap((ref) => (ref.kind === kind ? [ref.id] : [])))
+    return planned.filter((id) => wanted.has(id))
+  }
+  const repoIds = ids('repo', plan.repoIds)
+  return {
+    ...plan,
+    repoIds,
+    folderWorkspaceIds: ids('folder', plan.folderWorkspaceIds),
+    ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
+  }
+}
+
 function localProjects(
   deps: Pick<WslMoveDriverDeps, 'readCatalog'>
 ): (ref: WslMoveRowRef) => { name: string; path?: string } {
@@ -271,26 +296,9 @@ async function withoutBlockedProjects(
   left: WslMoveScope['refused']
 }> {
   const rows = deps.crossProjectRows()
-  const groups = wslMoveProjectsMovingTogether(
-    [
-      ...plan.repoIds.map((id) => ({ kind: 'repo' as const, id })),
-      ...plan.folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
-    ],
-    rows
-  )
-  const only = (refs: readonly { kind: 'repo' | 'folder'; id: string }[]): WslMovePlan => {
-    const ids = (kind: 'repo' | 'folder', planned: readonly string[]): string[] => {
-      const wanted = new Set(refs.flatMap((ref) => (ref.kind === kind ? [ref.id] : [])))
-      return planned.filter((id) => wanted.has(id))
-    }
-    const repoIds = ids('repo', plan.repoIds)
-    return {
-      ...plan,
-      repoIds,
-      folderWorkspaceIds: ids('folder', plan.folderWorkspaceIds),
-      ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
-    }
-  }
+  const groups = wslMoveProjectsMovingTogether(wslMovePlanRefs(plan), rows)
+  const only = (refs: readonly WslMoveRowRef[]): WslMovePlan =>
+    wslMovePlanOfProjects({ plan, driveWorkspaces }, refs)
   const { moving, exported, left } = await leaveOutBlockedWslMoveProjects(
     groups,
     whole,

@@ -2,7 +2,7 @@ import nacl from 'tweetnacl'
 import type { MobileE2EEPayloadKind, MobileE2EEV2Cipher } from './mobile-e2ee-v2-contract'
 import { equalBytes } from './e2ee-byte-arrays'
 
-export type MobileE2EEDirection = 'mobile-to-desktop' | 'desktop-to-mobile'
+type MobileE2EEDirection = 'mobile-to-desktop' | 'desktop-to-mobile'
 
 /** NaCl secretbox open: null for a box that fails authentication. */
 export type SecretboxOpen = (

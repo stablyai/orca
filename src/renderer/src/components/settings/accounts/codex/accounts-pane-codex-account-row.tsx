@@ -16,7 +16,7 @@ import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/ra
 import { accountResetAction } from '../account-reset-action'
 import { codexAccountRowCopy } from './codex-account-row-copy'
 import { codexAccountSignInState } from './codex-account-sign-in-state'
-import { CodexAccountRowActions } from './codex-account-row-actions'
+import { AccountRowActions } from '../account-row-actions'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
 export function renderCodexAccountRow(
@@ -173,7 +173,9 @@ export function renderCodexAccountRow(
         needsReauthentication &&
         t('auto.components.settings.AccountsPane.589eba1eee', 'Needs re-auth')
       }
-      detail={copy.subtitle}
+      facts={copy.facts}
+      email={copy.email}
+      detail={copy.status}
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
@@ -190,7 +192,6 @@ export function renderCodexAccountRow(
             provider="codex"
             reading={reading}
             isRefreshing={usageActions?.refreshingCodex === true}
-            paused={isPaused}
             onRefresh={usageActions?.refreshCodex}
             refreshDisabled={accountRuntimeUnavailable}
             reset={resetAction}
@@ -201,7 +202,7 @@ export function renderCodexAccountRow(
       onSelect={selectAccount}
       selectDisabled={isBusy}
       actions={
-        <CodexAccountRowActions
+        <AccountRowActions
           identity={copy.identity}
           signIn={{
             required: needsSignIn,

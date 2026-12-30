@@ -1,10 +1,10 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { structuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { ownerOfTabInSnapshot } from '../../../../../shared/window-ownership/window-ownership-snapshot-reader'
+} from '#shared/execution-host/execution-host'
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { ownerOfTabInSnapshot } from '#shared/window-ownership/window-ownership-snapshot-reader'
 import {
   MAIN_WINDOW_KEY,
   isNonFloatingWindowClaim,
@@ -15,13 +15,13 @@ import {
   type WindowWorkspaceRef,
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity,
   parseWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 export function ownerWindowKeyOfProject(
   hostId: ExecutionHostId,
