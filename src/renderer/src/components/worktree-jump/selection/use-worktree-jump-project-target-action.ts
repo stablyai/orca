@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 import { appStoreActions } from '@/store/actions'
-import { returnsToFieldOutsideBrowser } from '@/components/cmd-j/palette-focus-restore-target'
 import type { CmdJProjectSearchResult } from '@/components/cmd-j/palette-project-results'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 
@@ -39,14 +38,7 @@ export function useWorktreeJumpProjectTargetAction({
       revealSidebarRow(result.rowKey, { behavior: 'smooth', highlight: true })
       recordFeatureInteraction('cmd-j')
       dismissForSelection()
-      if (
-        previousActiveTabTypeRef.current === 'browser' &&
-        previousBrowserPageIdRef.current &&
-        !returnsToFieldOutsideBrowser(
-          previousBrowserFocusTargetRef.current,
-          previousFocusElementRef.current
-        )
-      ) {
+      if (previousActiveTabTypeRef.current === 'browser' && previousBrowserPageIdRef.current) {
         requestBrowserFocus({
           pageId: previousBrowserPageIdRef.current,
           target: previousBrowserFocusTargetRef.current
