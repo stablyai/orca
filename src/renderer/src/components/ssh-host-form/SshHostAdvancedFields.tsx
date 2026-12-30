@@ -214,7 +214,7 @@ export function SshHostAdvancedFields({
               <p className="text-muted-foreground">
                 {t(
                   'auto.components.settings.SshTargetForm.allowRemoteCliControlHelp',
-                  'Lets agents on this host use browser tabs in its workspaces. No access to files, clipboard, or cookies.'
+                  'Lets agents on this host use browser tabs in its workspaces. No access to files, clipboard, or the desktop cookie store; scripts run through `browser.eval` can read non-HttpOnly cookies from pages this host can drive.'
                 )}
               </p>
               {browserControlPausedBy ? (
