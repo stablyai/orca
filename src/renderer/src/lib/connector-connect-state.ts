@@ -148,6 +148,11 @@ export function startTeamsLinkMe(pressed: string, owner: string): Promise<void> 
   )
 }
 
+/** A cloud that holds the sign-in to one person names their workspace in Slack's address. An older one, or
+ *  an older computer's start, would link whoever signs in: its page is never opened. */
+const linksAnybody = (slackLink: SlackPersonLink | undefined, authorizeUrl: string): boolean =>
+  slackLink !== undefined && !URL.parse(authorizeUrl)?.searchParams.get('team')
+
 async function startTrip(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
@@ -216,9 +221,7 @@ async function startTrip(
     }
     return
   }
-  // A cloud that holds the sign-in to one person names their workspace in Slack's address. An older one, or
-  // an older computer's start, would link whoever signs in: its page is never opened.
-  if (options.slackLink && !URL.parse(started.value.authorizeUrl)?.searchParams.get('team')) {
+  if (linksAnybody(options.slackLink, started.value.authorizeUrl)) {
     loopback?.cancel()
     void calls.cancel(started.value.tripId)
     await settle(hostId, source, request, { ok: false, error: BOT_SLACK_SIGN_IN_OFF })
