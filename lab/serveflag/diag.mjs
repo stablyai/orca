@@ -56,8 +56,8 @@ async function output(x, mb) {
     () => {}
   )
   if (process.env.DIAG_PAUSE) {
-    // Holds this client still near the end of the text, as a busy machine would.
-    t.pauseAt = 9.5e6
+    // Holds this client still past the middle of the text, as a busy machine would.
+    t.pauseAt = 6e6
     t.pauseMs = +process.env.DIAG_PAUSE
   }
   t.run('out.js', mb, mark)

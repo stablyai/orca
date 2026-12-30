@@ -1,6 +1,6 @@
 {
   "arms": "off,same,on",
-  "note": "diagnosis: the client pauses near the end of the text; nothing counts",
-  "rows": [{ "name": "diag", "os": "ubuntu-24.04", "kind": "diag", "n": 1, "rounds": 6 }],
+  "note": "diagnosis: the client pauses at 6 of 10 MB; nothing counts",
+  "rows": [{ "name": "diag", "os": "ubuntu-24.04", "kind": "diag", "n": 1, "rounds": 4 }],
   "bun": false
 }
