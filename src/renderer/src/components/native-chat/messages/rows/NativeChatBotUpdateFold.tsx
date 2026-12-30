@@ -90,7 +90,10 @@ function UpdateMark({
     case 'agent':
     case 'item':
       return <ListTodo aria-hidden className="size-3.5 text-chat-foreground-faint" />
-    default:
+    case 'slack':
+    case 'telegram':
+    case 'lark':
+    case 'imessage':
       return <NativeChatAutomationMark mark={kind} />
   }
 }

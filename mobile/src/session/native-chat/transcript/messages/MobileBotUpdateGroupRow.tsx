@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { Bot, Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react-native'
-import type { SentPostMark } from '../../../../../../src/shared/automations/automation-chat-row'
+import type { SentPostMark } from '#shared/automations/automation-chat-row'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { agentMessagePrimarySender } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import {
