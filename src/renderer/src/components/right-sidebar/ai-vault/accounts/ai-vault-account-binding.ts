@@ -24,7 +24,7 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
     return { value: null }
   }
   const home = session.accountHome
-  const agent: string = agent
+  const agent: string = session.agent
   const defaultValue = () =>
     agent === 'claude' || agent === 'codex'
       ? cliLoginLabel(agent, translate)
