@@ -63,11 +63,9 @@ const needsClientHostedPlacementRefresh = (s: AppState, envId: string, wtId: str
       (s.browserPagesByWorkspace[t.id] ?? []).some((p) => {
         const h = s.remoteBrowserPageHandlesByPageId[p.id]
         const own = p.browserRuntimeEnvironmentId !== null && (!h || h.environmentId === envId)
-        const c =
-          t.clientHost ||
-          p.remoteBrowserPageClientHosted ||
-          (h && isClientHostedBrowserPageHandle(h))
-        return Boolean(own && c && (!h?.placement || h.restoredFromSession === true))
+        const c = t.clientHost || p.remoteBrowserPageClientHosted
+        const hosted = c || (h && isClientHostedBrowserPageHandle(h))
+        return Boolean(own && hosted && (!h?.placement || h.restoredFromSession === true))
       })
   )
 
@@ -156,8 +154,7 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
-  let replayed = new Map<string, number>()
-  let attempt = 0
+  let replayed = new Map<string, { dirty: boolean }>()
   const checkedRev = new Map<string, number>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
@@ -201,15 +198,17 @@ function openServerFrames(
       const translated = translator.translate(frame)
       if (translated.type === 'snapshot') {
         const liveKeys = new Set(translated.workspaces.map((ws) => ws.key))
-        replayed.forEach((_, k) => !liveKeys.has(k) && replayed.delete(k))
+        replayed.forEach((e, k) => (liveKeys.has(k) ? (e.dirty = true) : replayed.delete(k)))
         checkedRev.clear()
       } else if (translated.type === 'workspace' || translated.type === 'removed') {
-        void (translated.type === 'removed' && replayed.delete(translated.key))
-        checkedRev.delete(translated.key)
+        const { key, type } = translated
+        const e = type === 'removed' ? (replayed.delete(key), null) : replayed.get(key)
+        void (e && (e.dirty = true), checkedRev.delete(key))
       } else if (translated.type === 'records') {
         for (const c of translated.workspaces) {
-          void (c.change === 'removed' && replayed.delete(c.key))
-          void ((c.change !== 'records' || c.tabs || c.browserTabs) && checkedRev.delete(c.key))
+          const e = c.change === 'removed' ? (replayed.delete(c.key), null) : replayed.get(c.key)
+          const hit = c.change !== 'records' || c.tabs || c.browserTabs
+          void (hit && (e && (e.dirty = true), checkedRev.delete(c.key)))
         }
       }
       // A tab this desktop created that the server now lists is the server's from here on.
@@ -236,28 +235,24 @@ function openServerFrames(
       orphanPruner.prune(keys)
       translator.markHydrated(keys)
       awaited.noteDrawn(keys)
-      const state = store.getState()
-      const envRev = readBrowserPageHandlesEnvRevision(environmentId)
-      const opts = { background: true, errorMode: 'throw' as const }
+      const [state, envRev] = [store.getState(), readBrowserPageHandlesEnvRevision(environmentId)]
+      const [opts, snaps] = [
+        { background: true, errorMode: 'throw' as const },
+        latestSessionTabsSnapshotByWorktree
+      ]
       for (const key of keys) {
-        const fresh = latestSessionTabsSnapshotByWorktree.has(
-          sessionTabsFreshnessKey(environmentId, key)
-        )
-        if (replayed.has(key) || checkedRev.get(key) === envRev || !fresh) {
+        const fKey = sessionTabsFreshnessKey(environmentId, key)
+        if (replayed.has(key) || checkedRev.get(key) === envRev || !snaps.has(fKey)) {
           continue
         }
         if (needsClientHostedPlacementRefresh(state, environmentId, key)) {
-          const active = replayed
-          const token = ++attempt
-          active.set(key, token)
-          checkedRev.delete(key)
+          const [active, entry] = [replayed, { dirty: false }]
+          void (active.set(key, entry), checkedRev.delete(key))
           acceptReplayedWebSessionTabsSnapshot(environmentId, key)
           const pending = refreshWebRuntimeSessionTabsSnapshot(environmentId, key, opts)
           void Promise.resolve(pending).catch(() => {
-            if (replayed === active && active.get(key) === token) {
-              active.delete(key)
-              checkedRev.set(key, envRev)
-            }
+            const same = replayed === active && active.get(key) === entry
+            void (same && (active.delete(key), !entry.dirty && checkedRev.set(key, envRev)))
           })
         } else {
           checkedRev.set(key, envRev)

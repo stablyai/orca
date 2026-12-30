@@ -522,8 +522,7 @@ describe('paired server layout frames lifecycle', () => {
 
   it('replays session.tabs once, gates failed retries, and ignores stale rejections', async () => {
     const store = harness.mirroredStore()
-    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
-    harness.install(store)
+    void (harness.setServers(store, [{ ...CAPABLE, remoteClient: true }]), harness.install(store))
     const [st, sender] = [mocks.streams!.openTo(ENV), mainLayoutFrameSender()]
     const tab = { ...serverTerminalTab('b', LEAF_ID, 'p'), kind: 'browser' as const }
     const clientHost = { browserHostClientId: 'desktop-own', savedAt: NOW }
@@ -540,7 +539,8 @@ describe('paired server layout frames lifecycle', () => {
     const key = sessionTabsFreshnessKey(ENV, WT)
     const snap = { publicationEpoch: 'e', snapshotVersion: 4 }
     latestSessionTabsSnapshotByWorktree.set(key, snap)
-    await (redrawServerLayoutWorkspace(ENV, WT), settle())
+    const redraw = () => (redrawServerLayoutWorkspace(ENV, WT), settle())
+    await redraw()
     expect(replayableSessionTabsSnapshotByWorktree.get(key)).toEqual(snap)
     const draft = (d: string) => ({ ...layout, editorDrafts: { f: { dirtyDraftContent: d } } })
     await send(sender.records(WT, draft('a'), ++seq), sender.records(WT, draft('b'), ++seq))
@@ -548,23 +548,29 @@ describe('paired server layout frames lifecycle', () => {
     await send(s(layouts), s(layouts))
     const call = [ENV, WT, { background: true, errorMode: 'throw' }]
     expect(mocks.refresh.mock.calls).toEqual([call, call])
+    const pend = async (...fs: ReturnType<typeof senderSnapshot>[]) => {
+      const p = Promise.withResolvers<void>()
+      mocks.refresh.mockReturnValueOnce(p.promise)
+      await send(s({}), s(layouts), ...fs)
+      return p
+    }
     const check = async (want: number, next: () => ReturnType<typeof senderSnapshot>[]) => {
-      const stale = Promise.withResolvers<void>()
-      mocks.refresh.mockReturnValueOnce(stale.promise)
-      await send(s({}), s(layouts), ...next())
+      const p = await pend(...next())
       const after = mocks.refresh.mock.calls.length
-      await (stale.reject(new Error('stale')), settle()).then(() => send(s(layouts)))
+      await (p.reject(new Error('stale')), settle()).then(() => send(s(layouts)))
       expect([after, mocks.refresh.mock.calls.length]).toEqual([want, want])
     }
+    const wsFrame = () => ({ type: 'workspace' as const, key: WT, layout, seq: ++seq })
     await check(4, () => [s({}), s(layouts)])
-    await check(6, () => [
-      { type: 'removed', key: WT, seq: ++seq },
-      { type: 'workspace', key: WT, layout, seq: ++seq }
-    ])
-    const h: Record<string, { environmentId: string; remotePageId: string }> = {
-      e: { environmentId: 'e', remotePageId: 'e' }
+    await check(6, () => [{ type: 'removed', key: WT, seq: ++seq }, wsFrame()])
+    for (const inv of [wsFrame, () => s(layouts)]) {
+      const [n0, p] = [mocks.refresh.mock.calls.length, await pend(inv())]
+      await (p.reject(new Error('fail')), settle()).then(redraw).then(redraw)
+      expect(mocks.refresh.mock.calls.length).toBe(n0 + 2)
     }
-    const seqRev = (a: typeof h, b: typeof h) => (
+    type H = Record<string, { environmentId: string; remotePageId: string }>
+    const h: H = { e: { environmentId: 'e', remotePageId: 'e' } }
+    const seqRev = (a: H, b: H) => (
       commitBrowserPageHandleOwnership(a, annotateBrowserPageHandles(b, ['e']), true),
       readBrowserPageHandlesEnvRevision('e')
     )
