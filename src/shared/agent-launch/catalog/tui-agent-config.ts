@@ -307,7 +307,9 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     argvPromptSeparator: '--',
     // Grok’s shimmering logo never satisfies render quiet; its composer glyph arrives around 0.6s instead of the 8s timeout.
     draftPasteReadySignal: 'grok-composer-prompt',
-    ctrlEnterEncoding: 'csi-u'
+    ctrlEnterEncoding: 'csi-u',
+    // Why: Grok skips Kitty keyboard negotiation under xterm.js 6.0 and decodes CSI-u Ctrl+M to toggle multiline (#9736).
+    ctrlMEncoding: 'csi-u'
   },
   muse: {
     detectCmd: 'muse',

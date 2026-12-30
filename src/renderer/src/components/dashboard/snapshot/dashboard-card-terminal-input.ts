@@ -15,6 +15,7 @@ import { isLocalNativeWindowsConpty } from '@/lib/pane-manager/terminal-protocol
 import { resolveTerminalInputHostPlatform } from '@/components/terminal-pane/input/terminal-input-host-platform'
 import { resolveWindowsShiftEnterEncodingForPane } from '@/components/terminal-pane/input/keyboard/terminal-windows-shift-enter'
 import { hasCtrlEnterCsiUAuthorityForPane } from '@/components/terminal-pane/input/keyboard/terminal-ctrl-enter'
+import { hasCtrlMCsiUAuthorityForPaneKey } from '@/components/terminal-pane/input/keyboard/terminal-ctrl-m'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { resolveProtectedMultilinePasteOptionsForAgentEvidence } from '@/components/terminal-pane/input/paste/terminal-agent-paste-bracketing'
 
@@ -137,6 +138,7 @@ export function resolveDashboardCardTerminalInput(
       ? { windowsInputRecordPasteNewline: protectedPaste.windowsInputRecordNewline }
       : {}),
     ctrlEnterCsiU: hasCtrlEnterCsiUAuthorityForPane(state, args.paneKey),
+    ctrlMCsiU: hasCtrlMCsiUAuthorityForPaneKey(state, args.paneKey),
     kittyKeyboardAdvertised: !shouldDisableKittyKeyboardForTerminal({
       ...windowsPtyContext,
       // Use launch identity for Grok’s ConPTY kitty exception, matching its pane.
