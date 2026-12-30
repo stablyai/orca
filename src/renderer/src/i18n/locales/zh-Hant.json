@@ -1902,6 +1902,8 @@
         "unavailable": "無法使用瀏覽器識別設定。"
       },
       "sitePermissions": {
+        "unsaved": "此變更現已生效，但無法儲存。結束 Orca 後可能會遺失。",
+        "changeFailed": "無法變更此權限。請再試一次。",
         "allow": "允許",
         "block": "封鎖",
         "ask": "再次詢問",

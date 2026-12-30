@@ -595,6 +595,8 @@
         "unavailable": "La identidad del navegador no está disponible."
       },
       "sitePermissions": {
+        "unsaved": "Este cambio ya se aplica, pero no se pudo guardar. Puede perderse al salir de Orca.",
+        "changeFailed": "No se pudo cambiar este permiso. Inténtalo de nuevo.",
         "allow": "Permitir",
         "block": "Bloquear",
         "search": {
