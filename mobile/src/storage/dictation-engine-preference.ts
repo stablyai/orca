@@ -31,6 +31,15 @@ export async function loadDictationEnginePreference(): Promise<DictationEnginePr
 export async function saveDictationEnginePreference(
   preference: DictationEnginePreference
 ): Promise<void> {
+  const before = cached
   cached = preference
-  await AsyncStorage.setItem(DICTATION_ENGINE_PREFERENCE_KEY, preference)
+  try {
+    await AsyncStorage.setItem(DICTATION_ENGINE_PREFERENCE_KEY, preference)
+  } catch (error) {
+    // The next start would read the old one, so this one must not claim the new one either.
+    if (cached === preference) {
+      cached = before
+    }
+    throw error
+  }
 }

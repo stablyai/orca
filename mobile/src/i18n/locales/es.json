@@ -2480,7 +2480,8 @@
       "modelExtracting": "{{size}} · extrayendo…",
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} MB",
-      "recommended": "Recomendado"
+      "recommended": "Recomendado",
+      "needsKey": "Requiere una clave de OpenAI. Añádela en Orca en tu equipo."
     },
     "workspaceDetailPlaceholder": {
       "description": "Elige un espacio de trabajo de la barra lateral para abrir su terminal aquí.",
@@ -5574,7 +5575,7 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "No se pudo cargar la configuración de entrega. Vuelve a abrir esta pantalla para reintentarlo.",
       "saveFailed": "No se pudo guardar la configuración de entrega. Vuelve a intentarlo.",
-      "updateDesktopHint": "Empareja un host actualizado para recibir notificaciones en este teléfono.",
+      "updateDesktopHint": "Empareja un equipo con la última versión de Orca para recibir notificaciones en este teléfono.",
       "needsNewerOrca": "Las notificaciones en este teléfono requieren una versión más reciente."
     },
     "notificationDisplayTest": {
@@ -5626,16 +5627,13 @@
       "pseudoLanguage": "Seudoidioma (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Conéctate a un escritorio para gestionar los ajustes de voz.",
       "deleteFailed": "Error al eliminar",
       "autoMode": "Automático",
       "downloadFailed": "Falló la descarga",
       "holdMode": "Mantener",
       "loadFailed": "No se pudo cargar la configuración de voz",
-      "loadFailedMessage": "No se pudieron cargar los ajustes de voz.",
       "noneSelected": "Ninguno seleccionado",
       "selectModelFailed": "No se pudo seleccionar el modelo",
-      "loading": "Cargando ajustes de voz…",
       "toggleModeHint": "Toca para iniciar y vuelve a tocar para detener",
       "holdModeHint": "Habla mientras mantienes pulsado",
       "autoModeHint": "Toca para iniciar y detener; mantén pulsado el atajo en el ordenador",
@@ -5662,7 +5660,9 @@
       "download": "Descargar para este teléfono",
       "downloadSize": "Unos {{size}} MB",
       "phoneChecking": "Comprobando…",
-      "footer": "«Automático» usa este teléfono cuando es posible."
+      "footer": "«Automático» usa este teléfono cuando es posible.",
+      "saveFailed": "No se guardó tu elección. Vuelve a intentarlo.",
+      "downloadFailed": "El idioma no se descargó. Comprueba tu conexión y vuelve a intentarlo."
     },
     "bots": {
       "memoryAlreadySaved": "Ese dato ya está en la memoria.",
