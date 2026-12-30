@@ -87,7 +87,7 @@ async function writeSelectedPlugin(
       id: 'demo',
       name: 'Demo',
       version,
-      engines: { orca: '>=1.4.325' },
+      engines: { orca: '>=1.4.328' },
       files,
       contributes: { panels: [{ id: 'panel', title: 'Panel', entry: 'ui/panel.html' }] }
     })
@@ -107,7 +107,7 @@ describe('installPluginFromLocalPath', () => {
     const sourcePath = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')
     const install = () =>
-      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.325' })
+      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.328' })
     const manifestName = await writeSelectedPlugin(sourcePath, ['ui'])
     const manifestPath = join(sourcePath, manifestName)
     await writeFile(manifestPath, `\uFEFF${await readFile(manifestPath, 'utf8')}`)
@@ -148,7 +148,7 @@ describe('installPluginFromLocalPath', () => {
     const result = await installPluginFromLocalPath({
       pluginsDir,
       sourcePath,
-      hostVersion: '1.4.325'
+      hostVersion: '1.4.328'
     })
     if (!result.ok) {
       throw new Error(result.error)
@@ -177,7 +177,7 @@ describe('installPluginFromLocalPath', () => {
     const result = await installPluginFromLocalPath({
       pluginsDir,
       sourcePath,
-      hostVersion: '1.4.325'
+      hostVersion: '1.4.328'
     })
     expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/manifest changed/) })
     expect((await readPluginLockfile(pluginsDir)).plugins).toEqual({})
@@ -191,7 +191,7 @@ describe('installPluginFromLocalPath', () => {
     for (const entry of ['.git', '.git/config']) {
       await writeSelectedPlugin(path, ['ui', entry])
       await expect(
-        stagePluginLocalInstall({ pluginsDir, path, hostVersion: '1.4.325' })
+        stagePluginLocalInstall({ pluginsDir, path, hostVersion: '1.4.328' })
       ).rejects.toThrow(/\.git/)
     }
   })
@@ -199,7 +199,7 @@ describe('installPluginFromLocalPath', () => {
   it('verifies all installed files on rollback without requiring empty packaging directories', async () => {
     const sourcePath = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')
-    const hostVersion = '1.4.325'
+    const hostVersion = '1.4.328'
     const install = async (version: string) => {
       await writeSelectedPlugin(sourcePath, ['ui', 'empty'], version)
       const result = await installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion })

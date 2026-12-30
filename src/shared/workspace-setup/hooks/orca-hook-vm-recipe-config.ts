@@ -8,6 +8,8 @@ export function getVmRecipeTrustContent(yamlHooks: OrcaHooks | null): string {
         `# environmentRecipes.${recipe.id}`,
         `name: ${recipe.name}`,
         recipe.description ? `description: ${recipe.description}` : null,
+        recipe.checkoutMode ? `checkoutMode: ${recipe.checkoutMode}` : null,
+        recipe.passEnv ? `passEnv: ${recipe.passEnv.join(', ')}` : null,
         `create: ${recipe.create}`,
         recipe.suspend ? `suspend: ${recipe.suspend}` : null,
         recipe.resume ? `resume: ${recipe.resume}` : null,

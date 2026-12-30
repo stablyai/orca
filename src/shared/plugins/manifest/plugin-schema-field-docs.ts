@@ -27,8 +27,10 @@ export const PLUGIN_THEME_VIDEO_BACKGROUND_SINCE = '1.4.254'
 export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 /** First release that reads panel `whenHidden`, so an html panel can keep its page while hidden. */
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
+/** Chat apps are still switched off; set this to the release that turns them on. */
+export const PLUGIN_CHAT_APPS_SINCE = '1.4.328'
 /** First planned release that selects files for plugin installs. */
-export const PLUGIN_INSTALL_FILES_SINCE = '1.4.325'
+export const PLUGIN_INSTALL_FILES_SINCE = '1.4.328'
 
 type PluginFieldDoc = {
   description: string

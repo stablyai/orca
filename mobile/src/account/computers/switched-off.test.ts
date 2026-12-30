@@ -11,6 +11,26 @@ const count = vi.hoisted(() => ({
   redials: 0
 }))
 
+// The computers on the phone, how often they were read, and for which a page wants a connection.
+const phone = vi.hoisted(() => ({
+  stored: new Array<{ id: string; publicKeyB64: string; endpoint: string }>(),
+  lists: 0,
+  asked: new Array<string[]>()
+}))
+vi.mock('../../host-catalog/host-store', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  loadHostCatalog: async () => ((phone.lists += 1), phone.stored),
+  loadHosts: async () => ((phone.lists += 1), phone.stored)
+}))
+vi.mock('../../transport/connection/use-all-host-clients', async () => {
+  const { useMemo } = await import('react')
+  return {
+    useAllHostClients: (ids: string[]) =>
+      useMemo(() => (ids.length > 0 && phone.asked.push(ids), []), [ids])
+  }
+})
+vi.mock('../../i18n/use-mobile-translation', () => ({ useMobileTranslation: () => () => '' }))
+
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios', constants: {} },
   AppState: {
@@ -59,6 +79,7 @@ async function draw(component: ComponentType) {
 async function load(release: boolean) {
   vi.resetModules()
   Object.assign(count, { reads: 0, subscriptions: 0, requests: 0, homeward: 0, redials: 0 })
+  Object.assign(phone, { stored: [], lists: 0, asked: [] })
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('__DEV__', !release)
   // Even with addresses, a release has it off.
@@ -82,7 +103,7 @@ async function load(release: boolean) {
   const scanned = { id: 'scanned', publicKeyB64: 'key' }
   const { useHomeReconnect } = await import('../../home/use-home-computer-actions')
   await draw(() => {
-    expect(hooks.useIsAccountComputer(scanned)).toBe(false)
+    expect(hooks.useCanRemove(scanned)).toBe(true)
     void useHomeReconnect([scanned])?.('scanned')
     return null
   })
@@ -96,6 +117,26 @@ it('reads, asks and listens to nothing in a release, and has no page to open a c
   const { Host, withRenewal } = await load(true)
   expect(count).toEqual({ reads: 0, subscriptions: 0, requests: 0, homeward: 1, redials: 1 })
   expect(withRenewal(Host)).toBe(Host)
+})
+
+it('reads the computers of a page once in a release, and leaves none out', async () => {
+  await load(true)
+  const { useRemotePushCapableHosts } =
+    await import('../../notifications/push-registration/use-remote-push-capable-hosts')
+  const { useTroubleshootDiagnostics } =
+    await import('../../diagnostics/use-troubleshoot-diagnostics')
+  let shown: unknown
+  const Page = () => {
+    const { resolved } = useRemotePushCapableHosts()
+    shown = [resolved, useTroubleshootDiagnostics().hostEndpoints]
+    return null
+  }
+  phone.stored = [{ id: 'scanned', publicKeyB64: 'key', endpoint: 'ws://192.168.1.2:6768' }]
+  await draw(Page)
+  expect(shown).toEqual([false, ['ws://192.168.1.2:6768']])
+  expect(phone.asked).toEqual([['scanned']])
+  expect(phone.lists).toBe(2)
+  expect(count).toMatchObject({ reads: 0, subscriptions: 0, requests: 0 })
 })
 
 it('counts all of that where sign-in is on', async () => {

@@ -107,7 +107,7 @@ describe('plugin install trust', () => {
         publisher: 'stablyai',
         name: 'Plugin',
         version: '1.0.0',
-        engines: { orca: '>=1.4.325' },
+        engines: { orca: '>=1.4.328' },
         files: ['panel.html'],
         contributes: { panels: [{ id: 'panel', title: 'Panel', entry: 'panel.html' }] }
       })
@@ -124,7 +124,7 @@ describe('plugin install trust', () => {
       installBundledPlugin({
         pluginsDir,
         sourcePath,
-        hostVersion: '1.4.325',
+        hostVersion: '1.4.328',
         expectedPluginKey: 'stablyai.orca-skills',
         expectedContentHash: bundle.hash
       })

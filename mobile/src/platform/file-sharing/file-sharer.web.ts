@@ -64,6 +64,17 @@ export function useFileSharer(): FileSharer | null {
                   )
                 )
               }
+              if (
+                error instanceof NativeVerbError &&
+                error.reason === 'native_image_permission_denied'
+              ) {
+                throw new FileShareRefusedError(
+                  translate(
+                    'chat.nativeChatImageViewer.photosAccessDenied',
+                    'Allow Orca to add photos in Settings'
+                  )
+                )
+              }
               throw withRefusalCopy(
                 error,
                 translate(
