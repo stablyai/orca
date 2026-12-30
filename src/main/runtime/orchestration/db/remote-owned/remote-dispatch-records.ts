@@ -6,6 +6,8 @@ import {
 } from '../remote-row-column-lists'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
+import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
+import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
 import { writtenRow } from './written-row'
 import type { RemoteCreatorColumns } from './remote-placement-hold'
 
@@ -319,24 +321,38 @@ export type RemoteOwnedQuestionRow = {
   ended: 'answered' | 'unanswered' | 'dropped' | null
 }
 
-/** A question a remote worker asked here, which its server answers. */
+/** A question a remote worker asked here, which its server answers. `held`: 1 while its worker still
+ *  runs and who held it still coordinates the Run, as COORDINATOR_HOLDS reads a local worker's. */
 export function getRemoteOwnedQuestion(
   db: OrchestrationDb,
   messageId: string
-): RemoteOwnedQuestionRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow.
+): (RemoteOwnedQuestionRow & { held: 0 | 1 }) | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow, and EXISTS is 0 or 1.
   return db.db
     .prepare(
-      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS} FROM remote_owned_questions WHERE message_id = ?`
+      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS}, EXISTS (SELECT 1 FROM runs r
+         WHERE r.id = asked.run_id AND asked.held_by IN ${currentRunCoordinatorAddressesSql('r')}
+           AND NOT EXISTS (SELECT 1 FROM remote_dispatches rd
+             WHERE rd.dispatch_id = asked.dispatch_id AND ${REMOTE_DISPATCH_SETTLED_SQL})) AS held
+       FROM remote_owned_questions asked WHERE message_id = ?`
     )
-    .get(messageId) as RemoteOwnedQuestionRow | undefined
+    .get(messageId) as (RemoteOwnedQuestionRow & { held: 0 | 1 }) | undefined
 }
 
-/** Its answer reached the worker's computer: no notice is owed, even after one went. */
-export function recordRemoteAskAnswered(db: OrchestrationDb, messageId: string): void {
+const ANSWERED_SQL = `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL
+  WHERE message_id = ?1`
+const HELD_SQL = `UPDATE remote_owned_questions SET held_by = ?3
+  WHERE message_id = ?1 AND dispatch_id = ?2 AND EXISTS (SELECT 1 FROM runs r
+    WHERE r.id = run_id AND ?3 IN ${currentRunCoordinatorAddressesSql('r')})`
+
+/** Mail about it reached the worker's computer. Its answer: no notice is owed, even after one went.
+ *  Other mail (`sent`) holds it, when the Run's current coordinator sent it to the asker. */
+export function recordRemoteAskMail(
+  db: OrchestrationDb,
+  messageId: string,
+  sent?: { dispatchId: string | undefined; from: string | undefined }
+): void {
   db.db
-    .prepare(
-      `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL WHERE message_id = ?`
-    )
-    .run(messageId)
+    .prepare(sent ? HELD_SQL : ANSWERED_SQL)
+    .run(...(sent ? [messageId, sent.dispatchId ?? null, sent.from ?? null] : [messageId]))
 }

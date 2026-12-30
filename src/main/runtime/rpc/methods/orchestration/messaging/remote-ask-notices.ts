@@ -55,6 +55,9 @@ export function remoteAskNotices(runtime: RemoteOwnedRuntime, taker: string): Qu
       endRemoteAsk(db, messageId, 'dropped')
       return 'told'
     }
+    if (dropped === null && question.held === 1) {
+      return 'held'
+    }
     if (sending.has(messageId)) {
       return 'sending'
     }
