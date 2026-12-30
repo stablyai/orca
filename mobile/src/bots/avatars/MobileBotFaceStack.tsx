@@ -48,6 +48,7 @@ export function MobileBotFaceStack({
       style: {
         position: 'absolute',
         borderColor: surface,
+        backgroundColor: surface,
         left: face.x * scale - ring,
         top: face.y * scale - ring,
         borderWidth: ring,

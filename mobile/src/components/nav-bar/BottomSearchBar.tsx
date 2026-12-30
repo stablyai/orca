@@ -18,6 +18,7 @@ import { hexToRgb } from '../../../../src/shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { hostOs } from '../../platform/host-os'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
@@ -30,10 +31,12 @@ import { MobileSearchField } from '../controls/MobileSearchField'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
 import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 import { TabBarHeightContext } from './above-tab-bar'
+import { useSecondTabTap } from './second-tab-tap'
 
 /** The fade over the field: part of the covered height, but only the page shows in it. */
 export const BOTTOM_SEARCH_BAR_FADE = 36
 const BUTTON_SIZE = 44
+const BAR_INSET = spacing.md
 
 /** The bar's height at rest, for what floats over a page that draws one. */
 export const bottomSearchBarHeight = (bottomInset: number) =>
@@ -103,6 +106,8 @@ type BottomSearchBarProps = {
   hidden?: boolean
   /** Emphasize the field and buttons over a grouped background, as on Feed. */
   prominent?: boolean
+  /** The list above is a centred column on a wide screen, which the field keeps to. */
+  inColumn?: boolean
 }
 
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
@@ -127,8 +132,10 @@ export function BottomSearchBar({
   roomBelow,
   grouped = false,
   hidden = false,
-  prominent = false
+  prominent = false,
+  inColumn = false
 }: BottomSearchBarProps) {
+  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -179,6 +186,7 @@ export function BottomSearchBar({
     setFocused(false)
     Keyboard.dismiss()
   }
+  useSecondTabTap(searching && !hidden ? closeSearch : null)
   // iOS has no Back button, and its edge swipe leaves the screen, search or not.
   useBackClaim(
     searching && !hidden && hostOs() === 'android'
@@ -228,7 +236,12 @@ export function BottomSearchBar({
           <View style={[styles.scrimSolid, { backgroundColor: fadeColor }]} />
         </View>
       )}
-      <View style={styles.row}>
+      <View
+        style={[
+          styles.row,
+          inColumn && isWideLayout && [styles.column, { maxWidth: contentMaxWidth - 2 * BAR_INSET }]
+        ]}
+      >
         {leading ? (
           <LeadingSlot
             button={leading}
@@ -376,7 +389,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     right: 0,
     bottom: 0,
     paddingTop: BOTTOM_SEARCH_BAR_FADE,
-    paddingHorizontal: spacing.md
+    paddingHorizontal: BAR_INSET
   },
   // Overlap 1pt into the gradient's opaque edge to avoid fractional-DPI seams on native Android.
   scrimSolid: {
@@ -389,6 +402,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  column: { width: '100%', alignSelf: 'center' },
   // The slot carries its own gap, so the row's gap is cancelled once it folds to zero.
   leadingSlot: {
     marginRight: -spacing.sm

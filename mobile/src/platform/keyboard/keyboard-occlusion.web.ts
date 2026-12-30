@@ -30,7 +30,7 @@ function visualViewport(): VisualViewport | undefined {
   return window.visualViewport ?? undefined
 }
 
-// iOS apps report the keyboard as it starts to move; Android ones once it has stopped, unless they say how long it takes.
+// Where the app does not say, iOS always takes the same time, and Android lands at once.
 export function keyboardMotionMs(): number {
   return shellKeyboard === null
     ? 0

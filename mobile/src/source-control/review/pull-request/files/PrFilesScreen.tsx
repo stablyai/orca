@@ -17,7 +17,13 @@ import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
 const VIEWED_TICK = 16
 
 /** The pull request's files; each opens its diff, and Back leads to the pull request. */
-export function PrFilesScreen({ tab, onBack, bottomInset = 0, onOpenFile }: ScreenProps) {
+export function PrFilesScreen({
+  tab,
+  onBack,
+  bottomInset = 0,
+  onOpenFile,
+  onPressInFile
+}: ScreenProps) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const data = readyPrData(tab)
@@ -55,6 +61,7 @@ export function PrFilesScreen({ tab, onBack, bottomInset = 0, onOpenFile }: Scre
               added={file.additions}
               removed={file.deletions}
               disabled={!onOpenFile}
+              onPressIn={() => onPressInFile?.(file.path)}
               onPress={() => onOpenFile?.(file.path)}
               accessibilityLabel={
                 file.viewerViewedState === 'VIEWED'

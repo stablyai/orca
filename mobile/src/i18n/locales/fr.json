@@ -3423,6 +3423,12 @@
       "activity": "Activité",
       "sessions": "Discussions"
     },
+    "tabBar": {
+      "workspaces": "Espaces",
+      "activity": "Activité",
+      "automations": "Routines",
+      "artifacts": "Artefacts"
+    },
     "usage": {
       "active": "Actif",
       "connectDesktop": "Connectez {{desktop}} pour voir l'utilisation des comptes d'agent.",
@@ -4902,7 +4908,6 @@
     "quickCommandRow": {
       "copyCommand": "Copier {{label}}",
       "copyFailed": "Impossible de copier",
-      "deleteCommand": "Supprimer {{label}}",
       "editCommand": "Modifier {{label}}",
       "nothingToCopy": "Rien à copier",
       "runCommand": "Exécuter {{label}}"
@@ -4995,8 +5000,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Effacer le terminal",
       "rename": "Renommer",
-      "switchToDesktop": "Passer en mode ordinateur",
-      "switchToPhone": "Passer en mode téléphone"
+      "useDesktopWidth": "Utiliser la largeur bureau",
+      "fitToPhone": "Adapter au téléphone"
     },
     "terminalLiveInputStatus": {
       "listening": "Écoute en cours",
@@ -5372,9 +5377,8 @@
       "stopWorking": "{{title}} travaille encore. Fermer l’onglet l’arrêtera.",
       "stopConfirm": "Arrêter et fermer",
       "olderCount": "Plus anciens : {{count}}",
-      "closeFinished_many": "Fermer {{count}} onglets terminés",
-      "closeFinished_one": "Fermer {{count}} onglet terminé",
-      "closeFinished_other": "Fermer {{count}} onglets terminés",
+      "closeFinished": "Fermer les terminés",
+      "tabs": "Onglets",
       "closeFinishedTitle_many": "Fermer {{count}} onglets terminés ?",
       "closeFinishedTitle_one": "Fermer {{count}} onglet terminé ?",
       "closeFinishedTitle_other": "Fermer {{count}} onglets terminés ?"
@@ -10985,7 +10989,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Impossible de vérifier le partage d’artefacts. Réessayez pour vérifier cet ordinateur.",
     "openError": "Impossible d’ouvrir le lien",
     "back": "Retour aux artefacts",
     "phone": "Utiliser la mise en page pour téléphone",
