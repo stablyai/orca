@@ -4,6 +4,7 @@ import {
 } from '#shared/agent-session/view/unsent-terminal-input'
 import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import type { NativeChatLaunchDraft } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { useAppStore } from '@/store/index'
@@ -31,17 +32,25 @@ export async function readTerminalInputOnHost(
   }
 }
 
+export type HeldTerminalDraft =
+  | Pick<NativeChatLaunchDraft, 'text' | 'fromTerminal'>
+  | null
+  | undefined
+
 /** Saves words only the terminal's line holds in the pane's composer, before a send clears that
  *  line. Returns them, or null when they could not be saved. */
 export function saveTerminalLine(
   paneKey: string,
   words: string,
   /** What the composer already took from that line. */
-  heldText: string | undefined
+  heldDraft: HeldTerminalDraft
 ): string | null {
   const status = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
   const isKept =
-    (heldText !== undefined && isSameTerminalText(words, heldText)) ||
+    // Words picked up from the line read the same again unless a person changed them.
+    (heldDraft?.fromTerminal
+      ? words === heldDraft.text
+      : heldDraft && isSameTerminalText(words, heldDraft.text)) ||
     // An agent puts a message it was stopped on back on its line.
     (status?.interrupted === true && isSameTerminalText(words, status.prompt))
   const unshown = isKept ? '' : words

@@ -237,7 +237,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
     // A sent or cleared seed no longer describes the line.
-    const heldText = launchSeed?.launchDraftResolved ? undefined : launchSeed?.launchDraft?.text
+    const heldDraft = launchSeed?.launchDraftResolved ? undefined : launchSeed?.launchDraft
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
       terminalTabId,
@@ -245,7 +245,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onSwitchToTerminal,
       paneKey,
       structuredTransport,
-      heldText
+      heldDraft
     })
 
     // What every send does to the box once it takes the draft.
@@ -287,7 +287,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       paneKey,
       ptyId: targetPtyId,
       draft,
-      heldText,
+      heldDraft,
       readTerminalDraft: launchSeed?.readTerminalDraft,
       setNotice
     })

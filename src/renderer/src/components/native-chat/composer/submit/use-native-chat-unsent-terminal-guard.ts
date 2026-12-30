@@ -9,7 +9,8 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   readTerminalInputOnHost,
-  saveTerminalLine
+  saveTerminalLine,
+  type HeldTerminalDraft
 } from '../../session/terminal/send/unsent-terminal-line'
 
 type PtyRetry = { text: string; imagePaths?: string[] }
@@ -39,11 +40,11 @@ export function useNativeChatUnsentTerminalGuard(args: {
   ptyId: string | null
   /** The composer's message, which a yes was given for. */
   draft: string
-  heldText: string | undefined
+  heldDraft: HeldTerminalDraft
   readTerminalDraft?: ReadTerminalDraft
   setNotice: (notice: string | null) => void
 }): (retry?: PtyRetry) => boolean {
-  const { send, paneKey, ptyId, draft, heldText, readTerminalDraft, setNotice } = args
+  const { send, paneKey, ptyId, draft, heldDraft, readTerminalDraft, setNotice } = args
   const confirm = useContext(ConfirmationDialogContext)
   const t = useTranslate()
   const askedRef = useRef(false)
@@ -63,7 +64,7 @@ export function useNativeChatUnsentTerminalGuard(args: {
         onUnsettled()
         return null
       }
-      const unshown = saveTerminalLine(paneKey, settled.words, heldText)
+      const unshown = saveTerminalLine(paneKey, settled.words, heldDraft)
       if (unshown === null) {
         notSent()
       }

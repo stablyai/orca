@@ -26,7 +26,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderGuard(shown: () => string | null, heldText?: string) {
+function renderGuard(
+  shown: () => string | null,
+  heldDraft?: { text: string; fromTerminal?: boolean }
+) {
   const sent: string[] = []
   const notices: (string | null)[] = []
   const confirm = vi.fn(async () => true)
@@ -43,7 +46,7 @@ function renderGuard(shown: () => string | null, heldText?: string) {
         paneKey,
         ptyId: 'pty',
         draft: 'message',
-        heldText,
+        heldDraft,
         readTerminalDraft: shown,
         setNotice: (notice) => notices.push(notice)
       }),
@@ -86,11 +89,16 @@ it('sends nothing over an input line its host cannot show', async () => {
   expect(notices).toEqual(['Message not sent'])
 })
 
-it('saves a longer line whole when it only starts like the text the chat holds', async () => {
-  const { submit, sent } = renderGuard(() => 'report', 're')
+it.each([
+  ['report', { text: 're' }],
+  ['match a  b', { text: 'match a b', fromTerminal: true }],
+  ['if ready:\n    dock()', { text: 'if ready:\n  dock()', fromTerminal: true }],
+  ['one\ntwo', { text: 'one two', fromTerminal: true }]
+])('saves %j whole when the chat holds something else', async (line, heldDraft) => {
+  const { submit, sent } = renderGuard(() => line, heldDraft)
   await submit()
-  expect(sent).toEqual(['report'])
-  expect(readNativeChatDraftCache(paneKey)).toBe('report')
+  expect(sent).toEqual([line])
+  expect(readNativeChatDraftCache(paneKey)).toBe(line)
 })
 
 it.each([
