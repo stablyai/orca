@@ -19,7 +19,7 @@ export function useUsedPairingCodeReplacement({
   refresh: (fromExpiry: boolean) => Promise<void>
 }): boolean {
   const previous = useRef(devices)
-  const [usedId, setUsedId] = useState<string | null>(null)
+  const [scan, setScan] = useState<{ deviceId: string } | null>(null)
   useEffect(() => {
     const before = previous.current
     previous.current = devices
@@ -29,17 +29,16 @@ export function useUsedPairingCodeReplacement({
     // The paired phone can have a new ID and replace an existing row in the same poll.
     const known = new Set(before.map((device) => device.deviceId))
     if (devices.some((device) => !device.signedIn && !known.has(device.deviceId))) {
-      setUsedId(deviceId)
+      setScan({ deviceId })
     }
   }, [deviceId, devices])
 
-  const used = deviceId !== null && usedId === deviceId
+  const used = scan !== null && scan.deviceId === deviceId
   useMobilePairingDevicePolling({ enabled: deviceId !== null && !used, loadDevices })
   const due = deviceId === null || loading ? null : used ? 0 : expiresAt
   usePairingOfferExpiry(due, () => {
-    void refresh(!used).finally(() =>
-      setUsedId((current) => (current === deviceId ? null : current))
-    )
+    // A second phone can pair before the host returns the same offer.
+    void refresh(!used).finally(() => setScan((current) => (current === scan ? null : current)))
   })
   return used
 }
