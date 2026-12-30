@@ -49,7 +49,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   quit()
-  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -545,7 +545,7 @@ async function reply(
   const files = names.map((name) => ({ name, path: join(folder, name) }))
   files.forEach(({ name, path }) => writeFileSync(path, name === 'big' ? 'x'.repeat(101) : 'x'))
   const key = { source: 'plugin' as const, externalId: `${ID}:${place}` }
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   vi.resetModules()
   const { sendLocalFiles } = await import('../../local-connectors/outbound-files')
   return sendLocalFiles({
