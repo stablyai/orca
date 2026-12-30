@@ -1847,6 +1847,8 @@
       "needYou_other": "{{count}} need you"
     },
     "failures": {
+      "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",
+      "agentDisabledWithAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.",
       "attachmentExpired": "{{names}}: this attachment expired. Attach it again.",
       "attachmentTooLarge": "{{name}} is over {{maxMb}} MB.",
       "attachmentUnreadable": "{{name}} can't be read.",
@@ -2228,20 +2230,36 @@
       "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
       "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
       "cookiesUndecryptable_other": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "extensions": {
+        "available_one": "{{count}} available",
+        "available_other": "{{count}} available"
+      },
       "fileImported_one": "Imported {{count}} cookie from file.",
       "fileImported_other": "Imported {{count}} cookies from file.",
+      "folder": {
+        "extensionCount_one": "{{count}} extension",
+        "extensionCount_other": "{{count}} extensions",
+        "pages_one": "{{count, number}} recent page",
+        "pages_other": "{{count, number}} recent pages",
+        "profilesIn_one": "{{count}} profile in {{browser}}",
+        "profilesIn_other": "{{count}} profiles in {{browser}}"
+      },
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
       "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it.",
       "passwordsUndecryptableCsvHint_other": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
       "profilesCount_one": "{{count}} profile",
       "profilesCount_other": "{{count}} profiles",
       "result": {
+        "added_one": "{{count, number}} added",
+        "added_other": "{{count, number}} added",
         "cookiesCount_one": "{{count}} cookie imported",
         "cookiesCount_other": "{{count}} cookies imported",
         "historyCount_one": "{{count}} page imported",
         "historyCount_other": "{{count}} pages imported",
-        "passwordsCount_one": "{{count}} password added",
-        "passwordsCount_other": "{{count}} passwords added"
+        "pagesAdded_one": "{{count, number}} page added",
+        "pagesAdded_other": "{{count, number}} pages added",
+        "sitesAdded_one": "{{count, number}} site added",
+        "sitesAdded_other": "{{count, number}} sites added"
       },
       "sites": {
         "cookieCount_one": "{{count}} cookie",

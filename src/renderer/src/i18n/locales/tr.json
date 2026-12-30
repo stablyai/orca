@@ -935,9 +935,9 @@
       "fileImported_one": "Dosyadan {{count}} çerez içe aktarıldı.",
       "fileImported_other": "Dosyadan {{count}} çerez içe aktarıldı.",
       "category": {
-        "passwords": "Kayıtlı parolalar",
+        "passwords": "Parolalar",
         "cookies": "Çerezler",
-        "history": "Tarama geçmişi",
+        "history": "Geçmiş",
         "extensions": "Uzantılar"
       },
       "completeTitle": "İçe aktarma tamamlandı",
@@ -948,20 +948,31 @@
       "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
-      "chromiumOnly": "Yalnızca Chromium tabanlı tarayıcılar",
       "fromFile": "Çerez dosyası…",
       "cancel": "İptal",
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
       "result": {
-        "passwordsCount_one": "{{count}} parola eklendi",
-        "passwordsCount_other": "{{count}} parola eklendi",
         "cookiesCount_one": "{{count}} çerez içe aktarıldı",
         "cookiesCount_other": "{{count}} çerez içe aktarıldı",
         "historyCount_one": "{{count}} sayfa içe aktarıldı",
         "historyCount_other": "{{count}} sayfa içe aktarıldı",
         "extensionsCount": "{{count}} uzantı yüklendi",
-        "extensionsAlready": "{{count}} uzantı zaten yüklü"
+        "extensionsAlready": "{{count}} uzantı zaten yüklü",
+        "sitesAdded_one": "{{count, number}} site eklendi",
+        "sitesAdded_other": "{{count, number}} site eklendi",
+        "pagesAdded_one": "{{count, number}} sayfa eklendi",
+        "pagesAdded_other": "{{count, number}} sayfa eklendi",
+        "cookiesFailed": "Çerezler içe aktarılamadı",
+        "passwordsFailed": "Parolalar içe aktarılamadı",
+        "historyFailed": "Geçmiş içe aktarılamadı",
+        "extensionsFailed": "Uzantılar yüklenemedi",
+        "partial": "Bazı öğeler içe aktarılamadı",
+        "notImported": "İçe aktarılmadı",
+        "retryLabel": "Yeniden dene · {{category}}",
+        "again": "Yeniden dene",
+        "added_other": "{{count, number}} eklendi",
+        "added_one": "{{count, number}} eklendi"
       },
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
@@ -977,7 +988,6 @@
       "actionShort": "İçe aktar",
       "completeSubtitle": "{{browser}} için özet",
       "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
-      "localProfilesOnly": "Yalnızca yerel profiller",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
@@ -1025,7 +1035,12 @@
         "manifestV2Unsupported": "Manifest V2 uzantıları artık desteklenmiyor",
         "onlyChromeWebStore": "Yalnızca Chrome Web Store uzantıları içe aktarılabilir",
         "turnedOff": "Tarayıcı uzantıları Ayarlar bölümünde kapalı.",
-        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin."
+        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin.",
+        "fromStore": "Chrome Web Mağazası’ndan",
+        "approval": "Onayınızla Chrome Web Mağazası’ndan",
+        "list": "Yüklenecek uzantılar",
+        "available_other": "{{count}} kullanılabilir",
+        "available_one": "{{count}} kullanılabilir"
       },
       "historyNotFound": "{{browser}} içinde tarama geçmişi bulunamadı.",
       "historyPermissionDenied": "macOS, {{browser}} geçmişine erişimi reddetti. Sistem Ayarları bölümünden Orca’ya Tam Disk Erişimi verin.",
@@ -1040,14 +1055,61 @@
       "unavailable": "Bu profilden içe aktarılabilecek veri yok.",
       "folder": {
         "copyAddress": "{{address}} adresini kopyala",
+        "reading": "Profil kontrol ediliyor…",
+        "pages_one": "Son ziyaret edilen {{count, number}} sayfa",
+        "pages_other": "Son ziyaret edilen {{count, number}} sayfa",
+        "notFound": "Profil bulunamadı. Bir profil klasörünü veya üst klasörünü seçin.",
+        "tooMany": "Bu klasörde çok fazla öğe var. Tek bir profilin klasörünü seçin.",
+        "unreadable": "Orca bu profili okuyamadı. İzinleri kontrol edin veya başka bir klasör deneyin.",
+        "empty": "Bu profilde uyumlu geçmiş veya uzantı bulunamadı.",
+        "locked": "Geçmiş kullanımda. Diğer tarayıcıyı kapatıp tekrar deneyin.",
         "expired": "Devam etmek için profil klasörünü yeniden seçin.",
+        "extensionsOff": "Uzantıları içe aktarmak için tarayıcı ayarlarında uzantıları etkinleştirin.",
+        "historyLimit": "Bu profilin geçmişi 1 GB içe aktarma sınırını aşıyor.",
+        "extensionLimit": "Bu profilde tek seferde incelenemeyecek kadar çok uzantı var.",
+        "address": "Tarayıcınızda bu adresi açın ve gösterilen profil klasörünün yolunu kopyalayın.",
+        "invalidPath": "Tam yolu yapıştırın veya klasöre göz atın.",
+        "where": "Nerede bulunur?",
+        "firefox": "Firefox, Zen ve LibreWolf",
+        "most": "Çoğu tarayıcı",
+        "open": "Açılacak adres",
+        "andCopy": "Kopyalanacak alan",
         "profileFolder": "Profil klasörü",
-        "profilePath": "Profil yolu"
+        "profilePath": "Profil yolu",
+        "extensionCount_one": "{{count}} uzantı",
+        "extensionCount_other": "{{count}} uzantı",
+        "none": "Bu bilgisayarda tarayıcı bulunamadı. Orca’ya tarayıcınızın yerini gösterin.",
+        "guide": "Orca’ya tarayıcı verilerinin bulunduğu klasörü gösterin.",
+        "profileLabel": "Profil klasörü",
+        "paste": "Yolu yapıştırın",
+        "use": "Bu klasörü kullan",
+        "browse": "Göz at…",
+        "hint": "Birden fazla profil içeren bir klasör de seçebilirsiniz.",
+        "profilesIn_other": "{{browser}} içinde {{count}} profil",
+        "profilesIn_one": "{{browser}} içinde {{count}} profil"
       },
       "files": {
+        "failed": "Dosya içe aktarılamadı. Biçimi kontrol edip tekrar deneyin.",
+        "from": "{{file}} dosyasından",
+        "invalid": "{{file}} dosyasında parola veya çerez yok.",
+        "large": "Bu dışa aktarma dosyası çok büyük. Daha küçük bir dosya seçin.",
+        "unavailable": "Bu dosya bu bilgisayarda içe aktarılamıyor.",
+        "detail": "CSV olarak parolalar veya JSON olarak çerezler",
+        "passwords": "CSV olarak parolalar",
+        "cookies": "JSON olarak çerezler",
+        "label": "Dışa aktarılan dosya",
+        "deleteCsv": "{{file}} dosyasını şimdi silin. Dosyayı açan herkes parolalarınızı okuyabilir.",
+        "warnCsv": "{{file}} dosyasını açan herkes parolalarınızı okuyabilir. İçe aktardıktan sonra dosyayı silin.",
+        "deleteJson": "{{file}} dosyasını şimdi silin. Dosyayı açan herkes oturum açma bilgilerinizi okuyabilir.",
+        "warnJson": "{{file}} dosyasını açan herkes oturum açma bilgilerinizi okuyabilir. İçe aktardıktan sonra dosyayı silin.",
+        "have": "Dışa aktardığınız bir dosya var mı?",
         "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       },
+      "historyShared": "Orca’daki tüm tarayıcı profilleriniz tarafından paylaşılır",
+      "cookieDescription": "Site oturumları ve tercihleri",
       "another": "Başka bir tarayıcı",
+      "running": "{{browser}} tarayıcısından içe aktarılıyor",
+      "stopped": "İçe aktarma durduruldu",
       "kinds": {
         "passwords": "parolalar",
         "cookies": "çerezler",
@@ -1064,6 +1126,7 @@
       "whichProfile": "Hangi {{name}} profili?",
       "profileMatch": "adresini istediğiniz profilde açın. {{field}}, {{folders}} ile biter.",
       "back": "Geri",
+      "failed": "Bu veriler içe aktarılamadı. Yeniden deneyin.",
       "profilesCount_other": "{{count}} profil",
       "profilesCount_one": "{{count}} profil"
     },
@@ -1171,6 +1234,9 @@
         "insert": "Ekle",
         "codeBlock": "Kod bloğu",
         "math": "Matematik"
+      },
+      "tableCellCheckbox": {
+        "label": "Onay kutusunu değiştir"
       }
     },
     "markdownPreview": {
@@ -15503,6 +15569,7 @@
           "reconsent": "Onayınızdan bu yana değişti",
           "instructionalWarning": "Komutları sizin adınıza veya ajanlarınız adına işlem yapabilir",
           "mcpServersWarning": "Ajanlarınıza kendi MCP sunucularını verir; bu sunucular program başlatabilir ve ajanlar adına işlem yapabilir",
+          "chatAppWarning": "Sohbet uygulamanızda siz olarak okuyup yazabilir ve botlarınıza sizin adınıza talimat ve onay verebilir",
           "declarativeWarning": "Yalnızca içerik sağlar. Hiçbir kod çalıştırılmaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
@@ -16864,6 +16931,7 @@
           "panel": "Kenar çubuğu paneli",
           "recipe": "Makine tarifi",
           "mcpServer": "MCP sunucusu",
+          "chatApp": "Sohbet uygulaması",
           "logs": "Günlükler",
           "copyLogs": "Kopyala",
           "noAccessReach": "Kendi dosyaları dışında hiçbir şey"
@@ -29789,7 +29857,6 @@
       "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} indiriliyor…",
       "installing": "Orca {{version}} kuruluyor…",
       "restarting": "Orca otomatik olarak yeniden başlayacak."
     },
@@ -31244,15 +31311,8 @@
       "runsIn": "Çalıştığı yer",
       "runsInNew": "Her seferinde yeni bir sohbet",
       "resultsTo": "Sonuçları şuraya gönder",
-      "resultsToChannel": "Bir kanal",
-      "resultsToChannelNeedsSlack": "Bir kanal (önce Slack’i bağlayın)",
       "resultsToThread": "Olayın konuşma dizisi",
-      "resultsToThreadNeedsEvents": "Olayın gerçekleştiği yazışma (yalnızca olayla tetiklenen yeni sohbetlerde)",
-      "resultsToThreadUnsupported": "Olayın gerçekleştiği yazışma (Orca Cloud henüz desteklemiyor)",
       "resultsToNone": "Hiçbir yere",
-      "channelPlaceholder": "#kanal veya Slack bağlantısı",
-      "anyChannelPlaceholder": "Kanal veya grup adı",
-      "channelLabel": "Kanal",
       "prompt": "Ne yapmalı?",
       "when": "Ne zaman",
       "option": "Bot · {{name}}",
@@ -31264,9 +31324,6 @@
       "fieldPlaceholder": "Bot veya proje seçin",
       "search": "Botlarda ve projelerde ara…",
       "searchEmpty": "Aramanızla eşleşen bot veya proje yok.",
-      "resultsToLinear": "Bir Linear kaydı",
-      "resultsToLinearNeedsLinear": "Bir Linear sorunu (önce Linear’ı bağlayın)",
-      "linearIssuePlaceholder": "İş kaydı anahtarı (ör. ENG-123) veya Linear bağlantısı",
       "linearIssueLabel": "Linear kaydı",
       "linearIssueInvalid": "Sonuçların gönderileceği Linear sorununun anahtarını girin (ör. ENG-123).",
       "never": "Hiçbir zaman",
@@ -31280,6 +31337,29 @@
       "agentInChatHelp": "Sohbette başlatılan otomasyon, o sohbetin ajanıyla devam eder.",
       "agentSameAsBot": "{{name}} ile aynı",
       "sessionInChat": "Sohbete devam eder"
+    },
+    "results": {
+      "ownerDm": "Size özel mesaj",
+      "linearIssueAsk": "Linear kaydı…",
+      "useTyped": "“{{place}}” kullan",
+      "connectChatApp": "Sonuçları bir kanala göndermek için {{name}} botunu bir sohbet uygulamasına bağlayın.",
+      "loading": "Kanallar yükleniyor…",
+      "searching": "Aranıyor…",
+      "typeChannel": "Bir kanal yazın veya bağlantı yapıştırın.",
+      "more": "Kanalların tümü gösterilmiyor. Diğerleri için bir ad yazın veya bağlantı yapıştırın.",
+      "noMatch": "Aramanızla eşleşen kanal yok.",
+      "noChannels": "{{name}} henüz bir kanalda veya grupta değil. Sohbet uygulamasında birine ekleyin, ardından bu listeyi yeniden açın.",
+      "issueHelp": "ENG-123 gibi bir anahtar yazın veya bağlantı yapıştırın.",
+      "channels": "Kanallar",
+      "joins": "{{name}} gönderirken katılır",
+      "gone": "{{name}} artık bu kanala gönderemiyor. Başka bir kanal seçin.",
+      "noLinear": "{{name}} artık Linear’a bağlı değil.",
+      "threadNeeds": "Bu yalnızca bir olay başlattığında ve her seferinde yeni bir sohbette çalışır.",
+      "threadNeedsCloud": "Orca Cloud bunu henüz desteklemiyor.",
+      "issueSearch": "Kayıt anahtarı veya bağlantı",
+      "search": "Arayın veya bağlantı yapıştırın",
+      "failed": "{{app}} kanalları yüklenemedi",
+      "retry": "Yeniden dene"
     },
     "botEvents": {
       "label": "Olay",
@@ -34091,7 +34171,9 @@
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik.",
-      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin."
+      "itemsReadOnly": "Bu Orca, öğelerinizi en son değiştiren sürümden daha eski. Öğeleri düzenlemek için Orca'yı güncelleyin.",
+      "agentDisabledWithAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede kullanılabilir ajanlar: {{agents}}.",
+      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok."
     },
     "google": {
       "signInRun": {
@@ -37280,7 +37362,8 @@
     "workspacePortStopFailed": "Süreç durdurulamadı.",
     "workspacePortHostMismatch": "Bu bağlantı noktası, çalışma alanının çalıştığı ana makineden farklı bir ana makinede bulundu. Önce yeniden tarayın.",
     "workspacePortSshStopUnsupported": "SSH ana makinesindeki süreçleri durdurma henüz desteklenmiyor.",
-    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor."
+    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor.",
+    "gitLabJobTraceHeadOmitted": "[Önceki günlük çıktısı atlandı: bu iş günlüğü tamamen yüklenemeyecek kadar büyük.]"
   },
   "ports": {
     "relayedForwards": {
