@@ -118,6 +118,21 @@ export function rendererTreeFingerprint(root) {
     if (prefix !== '' || !treeOid) {
       return null
     }
+    // Assume-unchanged / skip-worktree flags hide working-tree edits from `git status`, and
+    // committed symlinks can target files outside `src/renderer`.
+    const indexed = execFileSync(
+      'git',
+      ['-c', 'submodule.recurse=false', 'ls-files', '-v', '-s', '-z', '--', 'src/renderer'],
+      { cwd: root, encoding: 'utf8', maxBuffer: GIT_MAX_BUFFER }
+    )
+    for (const entry of indexed.split('\0')) {
+      if (!entry) {
+        continue
+      }
+      if (!entry.startsWith('H 100')) {
+        return null
+      }
+    }
     const status = execFileSync(
       'git',
       [
@@ -305,7 +320,7 @@ export async function compiledTailwindProblems({
       cache.set(candKey, problems)
     }
   }
-  if (treeKey) {
+  if (treeKey && rendererTreeFingerprint(root) === rendererFp) {
     cache.set(treeKey, problems)
   }
   return problems

@@ -353,7 +353,7 @@ function rendererCssSpecifiers(root, rendererFp, cache) {
     extractCssSpecifiers(readFileSync(path.join(root, file), 'utf8'), specifiers)
   }
   const list = [...specifiers]
-  if (key) {
+  if (key && rendererTreeFingerprint(root) === rendererFp) {
     cache.set(key, list)
   }
   return list
