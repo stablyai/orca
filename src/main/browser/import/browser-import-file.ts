@@ -169,6 +169,10 @@ export async function importSelectedFile(
     : imported
   const cookies = cookieCategoryResult(receipt, result.browserLabel)
   if (cookies.status !== 'error') {
+    if (cookies.importedCookies === 0) {
+      grant.release()
+      return expired
+    }
     browserSessionRegistry.updateProfileSource(profileId, {
       browserFamily: 'manual',
       importedAt: Date.now()

@@ -64,12 +64,7 @@ function withCookieFileWarnings(
   ]
     .filter(Boolean)
     .join(' ')
-  if (!message) {
-    return result
-  }
-  return result.importedCookies > 0
-    ? { ...result, status: 'warning', warning: message }
-    : { ...result, status: 'error', error: message }
+  return message ? { ...result, status: 'warning', warning: message } : result
 }
 
 function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | undefined {
