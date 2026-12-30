@@ -34,7 +34,7 @@ export const emptyWorkerListPage = (limit: number) => ({
 
 /** Why: an empty list for a mistyped Run reads as "no workers". */
 export function assertListedRunExists(db: OrchestrationDb, runId: string | undefined): void {
-  if (runId && !db.runs.getRun(runId)) {
+  if (runId && !db.runs.getRunRaw(runId)) {
     throw new OrchestrationError('run_not_found', `Run ${runId} was not found.`)
   }
 }
