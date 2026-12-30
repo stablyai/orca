@@ -49,7 +49,7 @@ it('commits a split history page in order only if both halves still match discov
 })
 
 const FILE_IMAGE = { type: 'image', fileId: 'file-synthetic-example' }
-const UNAVAILABLE_IMAGE = { type: 'image-ref', alt: 'Image unavailable' }
+const UNAVAILABLE_IMAGE = { type: 'image-ref' }
 
 function imageTurn(content: Record<string, unknown>[]) {
   const items = [

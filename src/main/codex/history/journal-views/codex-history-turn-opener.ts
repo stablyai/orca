@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
-import { CODEX_UNAVAILABLE_IMAGE } from '../../structured/items/codex-image-item-translation'
 import { codexMessageBlocks } from '../../structured/items/codex-structured-item-translation'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
@@ -31,7 +29,9 @@ export function skipsUnavailableImagePrompt(
   if (
     saved ||
     item.type !== 'userMessage' ||
-    !codexMessageBlocks(item).every((block) => isDeepStrictEqual(block, CODEX_UNAVAILABLE_IMAGE))
+    !codexMessageBlocks(item).every(
+      (block) => block.type === 'image-ref' && block.url === undefined && block.path === undefined
+    )
   ) {
     return false
   }

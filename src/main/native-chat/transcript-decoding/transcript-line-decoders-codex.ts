@@ -14,7 +14,6 @@ import { readCodexErrorMessage } from '../../codex/app-server/codex-structured-t
 import { redactCodexCommand } from '../../codex/history/rollouts/codex-command-presentation'
 import { CODEX_EVENT_TURN_ABORTED, CODEX_EVENT_TURN_COMPLETE } from './transcript-turn-markers'
 import { codexCompletedItemMessage, codexGeneratedImage } from './codex-completed-item-message'
-import { CODEX_UNAVAILABLE_IMAGE } from '../../codex/structured/items/codex-image-item-translation'
 
 /** Paginated completed items own visible messages; response tools retain their legacy format. */
 export function isCodexVisibleHistoryRecord(
@@ -275,7 +274,7 @@ function codexTurnItemBlocks(content: unknown): NativeChatBlock[] {
     }
     if (item.type === 'image' || item.type === 'Image' || item.type === 'input_image') {
       const url = extractString(item.image_url) ?? extractString(item.url)
-      blocks.push(url ? { type: 'image-ref', url } : { ...CODEX_UNAVAILABLE_IMAGE })
+      blocks.push(url ? { type: 'image-ref', url } : { type: 'image-ref' })
       continue
     }
     if (item.type === 'local_image' || item.type === 'LocalImage') {

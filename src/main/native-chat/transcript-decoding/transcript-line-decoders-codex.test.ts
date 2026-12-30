@@ -146,7 +146,7 @@ it('keeps a completed prompt whose image has only a Codex file id', () => {
   expect(decodeCodexTranscriptLine(line, 'fallback')).toMatchObject({
     id: 'u1',
     role: 'user',
-    blocks: [{ type: 'image-ref', alt: 'Image unavailable' }]
+    blocks: [{ type: 'image-ref' }]
   })
 })
 

@@ -1,8 +1,5 @@
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import type {
-  NativeChatBlock,
-  NativeChatImageRefBlock
-} from '#shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import { buildImageDataUri } from '#shared/file-preview/image-data-uri'
 import {
   NATIVE_CHAT_GENERATED_IMAGE_PRESENTATION,
@@ -13,12 +10,6 @@ import type { CodexThreadItem } from './codex-thread-item-identity'
 
 // Leave room for operation text and the journal envelope beside inline image bytes.
 const MAX_IMAGE_REFERENCE_BYTES = 8 * 1024
-
-/** Shown for an image Orca has no URL for; without a source or text, it is never resent as typed words. */
-export const CODEX_UNAVAILABLE_IMAGE: Readonly<NativeChatImageRefBlock> = {
-  type: 'image-ref',
-  alt: 'Image unavailable'
-}
 
 export function imagePath(item: CodexThreadItem, key: string): string | null {
   const value = readString(item, key)

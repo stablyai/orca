@@ -17,7 +17,7 @@ import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/c
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
 import { codexDelegatedPromptBody } from './codex-delegated-prompt'
-import { CODEX_UNAVAILABLE_IMAGE, codexImageItemBody } from './codex-image-item-translation'
+import { codexImageItemBody } from './codex-image-item-translation'
 import { commandActionFacts } from './codex-command-action-class'
 import {
   codexCollabAgentToolCallBody,
@@ -53,10 +53,11 @@ export function codexMessageBlocks(item: CodexThreadItem): NativeChatBlock[] {
     }
     const record = part as Record<string, unknown>
     if (record.type === 'image') {
+      // Codex can name an image only by a file ID, which Orca cannot load; keep a bare marker.
       blocks.push(
         typeof record.url === 'string' && record.url.trim()
           ? { type: 'image-ref', url: record.url }
-          : { ...CODEX_UNAVAILABLE_IMAGE }
+          : { type: 'image-ref' }
       )
     } else if (record.type === 'localImage' && typeof record.path === 'string') {
       blocks.push({ type: 'image-ref', path: record.path })
