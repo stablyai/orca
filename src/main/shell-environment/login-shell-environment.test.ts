@@ -18,10 +18,10 @@ afterEach(() => {
 })
 
 it('keeps the revision across shell bookkeeping and failed refreshes, then notices a removed key', async () => {
+  const shell = { shellOverride: 'revision-shell', env: {} }
   const refresh = (env: NodeJS.ProcessEnv | null) =>
     captureLoginShellEnvironment({
-      shellOverride: 'revision-shell',
-      env: {},
+      ...shell,
       startedAfter: Infinity,
       spawner: async () => env
     })
@@ -33,6 +33,23 @@ it('keeps the revision across shell bookkeeping and failed refreshes, then notic
   expect(loginShellEnvironmentRevision()).toBe(revision)
   await refresh({ PATH: '/bin' })
   expect(loginShellEnvironmentRevision()).toBe(revision + 1)
+
+  const shellSession = (id: string) => ({
+    FNM_MULTISHELL_PATH: `/fnm/${id}`,
+    PATH: `/mise/bin:/fnm/${id}/bin:/bin`,
+    __MISE_ORIG_PATH: `/fnm/${id}/bin:/bin`,
+    SSH_AUTH_SOCK: `/agent/${id}`,
+    SSH_AGENT_PID: id
+  })
+  await refresh(shellSession('1'))
+  const before = loginShellEnvironmentRevision()
+  await refresh(shellSession('2'))
+  expect(loginShellEnvironmentRevision()).toBe(before)
+  expect((await captureLoginShellEnvironment({ ...shell, cachedOnly: true })).env).toEqual(
+    shellSession('2')
+  )
+  await refresh({ ...shellSession('3'), PATH: '/new:/mise/bin:/fnm/3/bin:/bin' })
+  expect(loginShellEnvironmentRevision()).toBe(before + 1)
 })
 
 it('drops only a missing drive-letter SSL_CERT_FILE from a Windows capture', async () => {

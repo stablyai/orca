@@ -2,6 +2,8 @@
 export const SHELL_BOOKKEEPING_VARIABLES: ReadonlySet<string> = new Set([
   '_',
   'SHLVL',
+  'SSH_AUTH_SOCK',
+  'SSH_AGENT_PID',
   'TERM_SESSION_ID',
   'SHELL_SESSION_ID',
   'ATUIN_HISTORY_ID',

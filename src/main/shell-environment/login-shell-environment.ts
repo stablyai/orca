@@ -68,9 +68,16 @@ export function loginShellEnvironmentRevision(): number {
   return cacheRevision
 }
 
+// fnm creates a folder per shell that can also appear in PATH copies saved by other tools.
+function comparableShellValue(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  const folder = env.FNM_MULTISHELL_PATH
+  return folder ? env[key]?.replaceAll(folder, '\0') : env[key]
+}
+
 function sameShellEnvironment(previous: NodeJS.ProcessEnv, next: NodeJS.ProcessEnv): boolean {
   const unchanged = (key: string) =>
-    previous[key] === next[key] || SHELL_BOOKKEEPING_VARIABLES.has(key)
+    SHELL_BOOKKEEPING_VARIABLES.has(key) ||
+    comparableShellValue(previous, key) === comparableShellValue(next, key)
   return Object.keys(previous).every(unchanged) && Object.keys(next).every(unchanged)
 }
 
