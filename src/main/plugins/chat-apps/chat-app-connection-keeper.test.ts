@@ -1,6 +1,7 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import {
   APP,
   chatAppTestWorld,
@@ -339,7 +340,7 @@ describe('ChatAppConnectionKeeper', () => {
       state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9
       return ((state ^ (state >>> 13)) >>> 0) % below
     }
-    const later = () => new Promise<void>((resolve) => setTimeout(resolve, random(4) * 200))
+    const later = () => delayUnlessAborted(random(4) * 200, new AbortController().signal)
     const input = (token: string) => ({ ...APP, botId: 'bot-1', login: { token } })
     let faults = true
     world.plugin = new FakePlugin()

@@ -27,7 +27,7 @@ import type { ExternalConversationLinkStore } from '../../external-conversations
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { InstalledChatAppHost } from './chat-app-host-install'
-import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
+import { APP, chatAppTestWorld, NOW } from './chat-app-accounts.test-fixture'
 
 const FOLDER = 'folder-scout'
 const ACCOUNT = 'acme.my-app/my-app/chat.example.com/scout'
@@ -103,7 +103,7 @@ function saveInChat(sessionId: string, messageId: string, body: AgentJournalMess
         providerHandle: null
       }
     },
-    Date.now()
+    NOW
   )
   chats.exec('COMMIT')
 }
@@ -118,8 +118,8 @@ function answerAll() {
     answerDeliveryId: deliveryId,
     prose: 'Done.'
   }))
-  fillJournalConnectorReplies(chats, fills, Date.now())
-  sentJournalConnectorReplies(chats, rows, Date.now())
+  fillJournalConnectorReplies(chats, fills, NOW)
+  sentJournalConnectorReplies(chats, rows, NOW)
   expect(readJournalConnectorReplies(chats)).toEqual([])
 }
 
@@ -457,7 +457,7 @@ const answerTo = (message: string, text: string): JournalConnectorReplyRow => {
     epoch: 'epoch',
     messageId: message,
     queued: false,
-    fill: { outcome: 'answered', answerDeliveryId: deliveryId, prose: text, filledAt: Date.now() }
+    fill: { outcome: 'answered', answerDeliveryId: deliveryId, prose: text, filledAt: NOW }
   }
 }
 
