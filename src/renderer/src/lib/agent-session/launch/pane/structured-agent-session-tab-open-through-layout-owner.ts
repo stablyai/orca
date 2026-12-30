@@ -10,7 +10,7 @@ import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/int
 import { hasPendingEntityTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { contentTabOpenPlacement } from '@/store/slices/tabs/content-tab-open-placement'
 
-export type AgentSessionTabOpen = {
+type AgentSessionTabOpen = {
   worktreeId: string
   executionHostId: ExecutionHostId
   sessionId: string
