@@ -295,36 +295,45 @@ export function CreateHostedReviewComposer({
         />
 
         <div className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>
-          <Button
-            type="button"
-            size="xs"
-            disabled={createDisabled}
-            onClick={() => onPrimaryAction(effectiveStacked)}
-            className={cn(
-              'h-8 px-3 text-xs',
-              showDropdown && 'rounded-r-none',
-              RIGHT_SIDEBAR_MORPHING_PRIMARY_BUTTON_CLASS
-            )}
-            title={createDisabledReason ?? primaryAction.title}
-          >
-            {showCreatingProgress ? (
-              <RefreshCw className="size-3.5 animate-spin" />
-            ) : (
-              <ReviewIcon className="size-3.5" />
-            )}
-            <span className={RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS}>
-              {getCreateButtonLabel(
-                {
-                  isCreating: showCreatingProgress,
-                  pushBeforeCreate,
-                  draft: effectiveDraft,
-                  stacked: effectiveStacked,
-                  shortLabel: copy.shortLabel
-                },
-                t
-              )}
-            </span>
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {/* A disabled button gets no pointer events, so the span carries the tooltip. */}
+              <span className={cn('flex min-w-0', createDisabled && 'cursor-not-allowed')}>
+                <Button
+                  type="button"
+                  size="xs"
+                  disabled={createDisabled}
+                  onClick={() => onPrimaryAction(effectiveStacked)}
+                  className={cn(
+                    'h-8 px-3 text-xs',
+                    showDropdown && 'rounded-r-none',
+                    RIGHT_SIDEBAR_MORPHING_PRIMARY_BUTTON_CLASS
+                  )}
+                >
+                  {showCreatingProgress ? (
+                    <RefreshCw className="size-3.5 animate-spin" />
+                  ) : (
+                    <ReviewIcon className="size-3.5" />
+                  )}
+                  <span className={RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS}>
+                    {getCreateButtonLabel(
+                      {
+                        isCreating: showCreatingProgress,
+                        pushBeforeCreate,
+                        draft: effectiveDraft,
+                        stacked: effectiveStacked,
+                        shortLabel: copy.shortLabel
+                      },
+                      t
+                    )}
+                  </span>
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {createDisabledReason ?? primaryAction.title}
+            </TooltipContent>
+          </Tooltip>
           {showDropdown ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
