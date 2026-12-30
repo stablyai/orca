@@ -8576,7 +8576,7 @@
         "done": "完了",
         "changeStatus": "状態を変更",
         "openChat": "{{chat}} を開く",
-        "cancelShort": "キャンセル"
+        "cancelItem": "項目をキャンセル"
       },
       "stale": {
         "confirm_other": "停滞中の項目 {{count}} 件をキャンセルしますか？",

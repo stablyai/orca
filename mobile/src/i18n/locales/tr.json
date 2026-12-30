@@ -9026,7 +9026,7 @@
         "done": "Tamam",
         "changeStatus": "Durumu değiştir",
         "openChat": "{{chat}} sohbetini aç",
-        "cancelShort": "İptal"
+        "cancelItem": "Öğeyi iptal et"
       },
       "stale": {
         "confirm_one": "Güncelliğini yitirmiş {{count}} öğe iptal edilsin mi?",

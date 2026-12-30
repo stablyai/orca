@@ -8587,7 +8587,7 @@
         "done": "Als erledigt markieren",
         "changeStatus": "Status ändern",
         "openChat": "{{chat}} öffnen",
-        "cancelShort": "Abbrechen"
+        "cancelItem": "Eintrag abbrechen"
       },
       "stale": {
         "confirm_one": "{{count}} veralteten Eintrag abbrechen?",

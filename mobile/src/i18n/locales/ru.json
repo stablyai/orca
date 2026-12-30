@@ -8768,7 +8768,7 @@
         "done": "Готово",
         "changeStatus": "Изменить статус",
         "openChat": "Открыть {{chat}}",
-        "cancelShort": "Отмена"
+        "cancelItem": "Отменить элемент"
       },
       "stale": {
         "confirm_one": "Отменить {{count}} устаревший элемент?",

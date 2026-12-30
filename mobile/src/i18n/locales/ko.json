@@ -9097,7 +9097,7 @@
         "done": "완료",
         "changeStatus": "상태 변경",
         "openChat": "{{chat}} 열기",
-        "cancelShort": "취소"
+        "cancelItem": "항목 취소"
       },
       "stale": {
         "confirm_one": "오래된 항목 {{count}}개를 취소할까요?",

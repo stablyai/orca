@@ -8783,7 +8783,7 @@
         "done": "Concluir",
         "changeStatus": "Alterar status",
         "openChat": "Abrir {{chat}}",
-        "cancelShort": "Cancelar"
+        "cancelItem": "Cancelar item"
       },
       "stale": {
         "confirm_many": "Cancelar {{count}} itens parados?",

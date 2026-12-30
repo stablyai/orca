@@ -8549,7 +8549,7 @@
         "done": "完成",
         "changeStatus": "更改狀態",
         "openChat": "開啟 {{chat}}",
-        "cancelShort": "取消"
+        "cancelItem": "取消項目"
       },
       "stale": {
         "confirm_other": "要取消 {{count}} 個已停滯的項目嗎？",

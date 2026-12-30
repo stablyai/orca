@@ -8783,7 +8783,7 @@
         "done": "Marcar como hecho",
         "changeStatus": "Cambiar estado",
         "openChat": "Abrir {{chat}}",
-        "cancelShort": "Cancelar"
+        "cancelItem": "Cancelar elemento"
       },
       "stale": {
         "confirm_many": "¿Cancelar {{count}} elementos inactivos?",

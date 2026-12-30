@@ -8455,7 +8455,7 @@
         "done": "完成",
         "changeStatus": "更改状态",
         "openChat": "打开 {{chat}}",
-        "cancelShort": "取消"
+        "cancelItem": "取消事项"
       },
       "stale": {
         "confirm_one": "要取消 {{count}} 个长期无活动的事项吗？",
