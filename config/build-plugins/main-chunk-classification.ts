@@ -76,6 +76,13 @@ export function classifyMainBuildModule(
   const isMainStatic = sets.rawMainStaticIds.has(id)
   const isDesktopStatic = isDesktopStartupStatic(id, sets)
   const normalizedId = normalizeModulePath(id)
+  // Only the packed hosts and launcher need the pipe transport.
+  if (
+    normalizedId.endsWith('/backend-ipc-port.ts') ||
+    normalizedId.endsWith('/runtime-ipc-pipes.ts')
+  ) {
+    return 'packed-worker-ipc'
+  }
   if (
     sets.workerCoreIds.has(id) ||
     normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
