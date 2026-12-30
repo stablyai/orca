@@ -197,7 +197,7 @@ export function createCodexAccountActionRunner(
     })
   }
 
-  const applyFailedCodexSelect = async (
+  const applyFailedCodexSwitch = async (
     action: ProviderAccountAction,
     before: CodexRateLimitAccountsState,
     failure: unknown,
@@ -230,9 +230,10 @@ export function createCodexAccountActionRunner(
       const next = takeCleanupWarning(await operation())
       await applyCodexResult(action, before, next, runtimes)
     } catch (failure) {
-      if (action.startsWith('select:')) {
+      // Select and remove both save the selection before fallible work, so a failure can still switch lanes.
+      if (action.startsWith('select:') || action.startsWith('remove:')) {
         // Not awaited here: an unreachable host must not hold back the toast.
-        failedSelect = applyFailedCodexSelect(action, before, failure, runtimes).catch(() => {})
+        failedSelect = applyFailedCodexSwitch(action, before, failure, runtimes).catch(() => {})
       }
       const error = failure instanceof PartialAccountUpdateError ? failure.cause : failure
       // Explicit cancellation and superseding logins are user actions, not failures.
