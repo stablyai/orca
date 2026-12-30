@@ -220,10 +220,11 @@ function makeManagedAccount(
   }
 }
 
-it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+function claudeMoveFixture() {
   const managed: ClaudeManagedAccount[] = [
     makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
-    makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b')
+    makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b'),
+    makeManagedAccount('acct-c', 'c@example.test', '/tmp/claude-acct-c')
   ]
   const accts = (id: string): ClaudeRateLimitAccountsState => ({
     accounts: managed.map((m) => ({
@@ -239,7 +240,7 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
     activeAccountIdsByRuntime: { host: id, wsl: {} }
   })
   const key = (n: string) => `tab-1:11111111-1111-4111-8111-1111111111${n}`
-  const run = (specs: [string, string, string, true?][]) => {
+  const run = (specs: [string, string, string, true?][], afterSecondSwitch?: 'claude' | 'nvim') => {
     const entries = specs.map(([ptyId, leaf, id, shared]) => ({
       ptyId,
       paneKey: key(leaf),
@@ -263,6 +264,8 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
     const ptys = new Map(entries.map((e) => [e.ptyId, e.pty]))
     const restarted: string[] = []
     let onRestart: (() => void) | undefined
+    let account = 'acct-b'
+    let foreground = 'claude'
     const moves = new ClaudeRunningPaneMoves(
       {
         ptys,
@@ -271,12 +274,29 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
         savedSessionOf: () => undefined,
         isAgentTeamsLead: () => false,
         foregroundName: async () => 'claude',
-        readForeground: async () => true
+        readForeground: async () => foreground === 'claude'
       },
       {
         refusalBeforeStop: () => null,
-        restart: async (ptyId) => {
+        restart: async (ptyId, _session, current) => {
+          if (current && !(await current())) {
+            return { ok: false, reason: 'busy' }
+          }
           restarted.push(ptyId)
+          if (afterSecondSwitch && restarted.length === 1) {
+            account = 'acct-c'
+            await moves.move({
+              ...change('restart'),
+              before: { state: accts('acct-b'), accountId: 'acct-b' },
+              after: { state: accts(account), accountId: account }
+            })
+            foreground = 'bash'
+            const entry = entries[0]
+            ptys.delete(ptyId)
+            entry.ptyId = `${ptyId}-next`
+            entry.pty = makePty(entry.ptyId)
+            ptys.set(entry.ptyId, entry.pty)
+          }
           onRestart?.()
           return { ok: true, ptyId: `${ptyId}-next` }
         },
@@ -285,7 +305,12 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
       },
       {
         getSettings: () => ({ ...getDefaultSettings('/tmp'), claudeManagedAccounts: managed }),
-        getAccounts: () => accts('acct-b'),
+        getAccounts: () => accts(account),
+        launchComposerReady: () =>
+          Promise.resolve().then(() => {
+            foreground = afterSecondSwitch ?? 'claude'
+            return foreground === 'claude'
+          }),
         tellWindowPaneHeld: () => {}
       }
     )
@@ -323,6 +348,28 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
     runningSessions
   })
 
+  return { run, change, key }
+}
+
+it('finishes a second Claude switch after the replacement shell starts the same conversation', async () => {
+  const { run, change } = claudeMoveFixture()
+  const { moves, restarted } = run([['pty-own', '02', 'own-job']], 'claude')
+  await moves.move(change('restart'))
+  await vi.waitFor(() => expect(moves.listPanes()).toHaveLength(1))
+  expect(restarted).toEqual(['pty-own', 'pty-own-next'])
+  expect(moves.restartedPanes.get('pty-own-next-next')).toMatchObject({
+    accountId: 'acct-c',
+    session: { id: 'own-job' }
+  })
+
+  const editor = run([['pty-own', '02', 'own-job']], 'nvim')
+  await editor.moves.move(change('restart'))
+  await vi.waitFor(() => expect(editor.moves.listPanes()).toHaveLength(1))
+  expect(editor.restarted).toEqual(['pty-own'])
+})
+
+it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+  const { run, change, key } = claudeMoveFixture()
   const alone = run([['pty-shared', '01', 'shared-job', true]])
   expect(await alone.moves.move(change('ask'))).toBeUndefined()
   expect(await alone.moves.move(change('restart'))).toBeUndefined()

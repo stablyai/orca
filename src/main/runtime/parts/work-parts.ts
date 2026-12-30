@@ -138,6 +138,7 @@ export function createWorkParts(
     screens,
     agents,
     input,
+    startupPrompts,
     chatHost,
     restarts,
     commands,

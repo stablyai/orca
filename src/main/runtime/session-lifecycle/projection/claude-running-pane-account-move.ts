@@ -30,6 +30,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 export type ClaudeRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
   getAccounts(): ClaudeRateLimitAccountsState
+  launchComposerReady(ptyId: string): Promise<boolean> | undefined
   tellWindowPaneHeld(ptyId: string, worktreeId: string): void
 }
 
@@ -320,6 +321,8 @@ export class ClaudeRunningPaneMoves {
       if (this.selectionEpoch !== epoch) {
         // Its launch-seeded row still names the old folder; only a hook will name the real one.
         this.restartedPanes.set(ptyId, { session, accountId: undefined })
+        // The replacement shell may still be starting Claude. Let its existing launch watch settle before checking again.
+        await this.host.launchComposerReady(ptyId)
         continue
       }
       const accounts = this.host.getAccounts()

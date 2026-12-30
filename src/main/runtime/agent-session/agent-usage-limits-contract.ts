@@ -19,6 +19,7 @@ import type { TerminalOutput } from '../terminal/output/terminal-output-contract
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
 import type { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-limit'
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
+import type { StartupPrompts } from '../workspaces/startup/startup-prompts-contract'
 import type { SavedSessions } from '../workspaces/session-hosts/saved-sessions-contract'
 import type { PaneAgents } from './status/pane-agents-contract'
 
@@ -47,6 +48,7 @@ export type AgentUsageLimitsDeps = {
   screens: HeadlessScreens
   agents: PaneAgents
   input: TerminalInput
+  startupPrompts: Pick<StartupPrompts, 'launchComposerReady'>
   chatHost: StructuredChatHost
   restarts: PaneRestarts
   commands: RuntimeCommands
