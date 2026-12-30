@@ -735,3 +735,22 @@ it.each([false, true])(
     expect(reply).toHaveBeenCalledTimes(1)
   }
 )
+
+it('finishes a clipboard write that began before the output an image replaces', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session } = createRemotePane(getMainBufferSnapshot)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  const processor = createPtyOutputProcessor({})
+  const [first, second] = ['one\x1b]52;c;', 'aGk=\x07two']
+  const end = first.length + second.length
+  const callbacks = { onData: session.dataCallback }
+  processor.processData(first, callbacks, {}, { seq: first.length, rawLength: first.length })
+  session.markHiddenOutputRestoreNeeded()
+  processor.processData(second, callbacks, {}, { seq: end, rawLength: second.length })
+  answer(0, { seq: end })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe(`${first}\x18\x1b^\x1b\\${CLIPBOARD}`)
+})
