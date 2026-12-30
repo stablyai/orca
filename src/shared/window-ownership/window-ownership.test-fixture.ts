@@ -22,13 +22,20 @@ import {
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
 } from './window-claims'
-import { desiredOwners, diffWorkspaceOwners, ownerOf } from './window-owner-resolution'
+import { diffWorkspaceOwners, ownerOf, resolveWorkspaceOwners } from './window-owner-resolution'
 
 export const EMPTY_VIEW = { activeWorkspace: null, activeRepoId: null } as const
 export const EMPTY_ROOTS = EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
 
 export const wsId = (key: string, hostId: ExecutionHostId = 'local'): WorkspaceIdentity =>
   workspaceIdentityOf(hostId, key)
+
+/** Owners by window key, as the lifecycle resolves them. */
+export const desiredOwners = (
+  claims: readonly WindowClaims[],
+  workspaces: Parameters<typeof resolveWorkspaceOwners>[1],
+  roots: WorkspaceMembershipRoots
+): Map<WorkspaceIdentity, string> => resolveWorkspaceOwners(claims, workspaces, roots, (key) => key)
 
 export function wt(
   id: string,

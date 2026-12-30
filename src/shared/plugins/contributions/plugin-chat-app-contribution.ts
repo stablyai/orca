@@ -56,6 +56,8 @@ const fieldSchema = lazyZodSchema(() =>
     .meta({ id: 'ChatAppField', description: 'One box a person fills in to connect a chat app.' })
 )
 
+export type PluginChatAppField = z.infer<typeof fieldSchema>
+
 export const pluginChatAppContributionSchema = lazyZodSchema(() =>
   z
     .strictObject({

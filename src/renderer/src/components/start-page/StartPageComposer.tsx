@@ -354,6 +354,7 @@ export function StartPageComposer({
       <div
         ref={box}
         data-start-page-box=""
+        data-native-chat-notes-root=""
         onKeyDownCapture={sources.onKeyDownCapture}
         className="@container rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs"
       >

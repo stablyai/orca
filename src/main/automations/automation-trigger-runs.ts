@@ -12,6 +12,7 @@ import {
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
@@ -90,6 +91,10 @@ export async function runScheduledOccurrence(
   // Fold recurring refusals before creating rows so they do not evict real run history.
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
+  // The move can have locked the project during that check.
+  if (isAutomationMovingToWsl(automation)) {
+    return
+  }
   // Once WSL owns the schedule, avoid churning skips on the retained local copy.
   if (refusal?.errorCode === 'wslMoveOwnedByHost') {
     await ctx.runs.advanceNextRun(automation.id, now)
@@ -135,7 +140,10 @@ export async function retryScheduledStart(
   }
   const target = ctx.resolveTarget(automation)
   // A refusal records nothing: the failed run already shows, and a later tick asks again.
-  if (await ctx.describeRefusal(target, automation, 'scheduled')) {
+  if (
+    (await ctx.describeRefusal(target, automation, 'scheduled')) ||
+    isAutomationMovingToWsl(automation)
+  ) {
     return
   }
   // Run now may have started during that check.
