@@ -26,7 +26,7 @@ export type WindowRelayLists = {
 }
 
 type NotifierMethod = keyof RuntimeNotifier
-type RelayArgs<M extends NotifierMethod> = Parameters<NonNullable<RuntimeNotifier[M]>>
+type RelayArgs<M extends NotifierMethod> = Parameters<RuntimeNotifier[M]>
 
 /** `host`: a host-wide event with no workspace, forwarded untouched. `notice`: a fact the window
  *  mirrors; dropped for a teammate's target, as no window shows it. `act`: the window changes its
@@ -48,7 +48,7 @@ const act = <M extends NotifierMethod>(
   async?: true
 ): WindowRelayRow<M> => ({ kind: 'act', targets, ...(async ? { async } : {}) })
 
-export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } = {
+export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]: WindowRelayRow<M> } = {
   automationsChanged: 'host',
   worktreesChanged: 'host',
   workspaceMetadataSet: 'host',
@@ -194,7 +194,7 @@ export function guardWindowRelays(raw: RuntimeNotifier, lists: WindowRelayLists)
       return row.async ? Promise.reject(new Error('runtime_unavailable')) : undefined
     }
   }
-  // A proxy, so a method `raw` lacks stays absent for the callers that test for it.
+  // A proxy, so a method without a row is refused rather than missed.
   return new Proxy(raw, {
     get(target, name, receiver) {
       const method: unknown = Reflect.get(target, name, receiver)

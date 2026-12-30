@@ -40,7 +40,6 @@ import {
 import { ProjectsCollapseAllButton } from '../../worktree-list/controls/ProjectsCollapseAllButton'
 import { getWorktreeCardSurfaceInset } from '../../worktree-list/rows/indentation'
 import { PendingWorktreeRow } from '../../worktree-list/rows/PendingWorktreeRow'
-import HiddenProjectsSection from '../../hidden-projects/HiddenProjectsSection'
 import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGroupDialogs'
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
@@ -52,6 +51,9 @@ import { ThreadListMotion } from './ThreadListMotion'
 import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
+import { isSameRepoRow } from '@/store/repos/repo-host-identity'
+import type { ThreadWslMark } from './ThreadWslMarks'
+import { useStoppedWslRepos } from './use-stopped-wsl-repos'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
@@ -256,9 +258,11 @@ function Threads({
     doneScroller,
     visible && (view.reviews || byReview) ? rows : null
   )
-  // Only offline marks ask which heading a row is under.
+  const stoppedRepos = useStoppedWslRepos(repos)
+  // Only WSL marks ask which heading a row is under.
+  const asksHeading = offlinePlaces !== null || stoppedRepos.length > 0
   const headingOf = useMemo(() => {
-    if (!offlinePlaces) {
+    if (!asksHeading) {
       return null
     }
     const byRow = new Map<string, ThreadListHeader>()
@@ -271,7 +275,7 @@ function Threads({
       }
     }
     return byRow
-  }, [offlinePlaces, listed])
+  }, [asksHeading, listed])
   /** Offline, with no project heading above that says so. */
   const marksOffline = (
     key: string,
@@ -285,6 +289,19 @@ function Threads({
       (place === 'heading' &&
         (apart || !byProject || isUnderAnotherCopy(headingOf?.get(key), worktree)))
     )
+  }
+  const wslMarkOf = (...row: Parameters<typeof marksOffline>): ThreadWslMark | null => {
+    if (marksOffline(...row)) {
+      return 'offline'
+    }
+    const [key, worktree, repo, apart] = row
+    const stopped = repo && stoppedRepos.find((stopped) => isSameRepoRow(stopped, repo))
+    // Offline outranks stopped: starting the distro would bring nothing back.
+    if (!stopped || offlinePlaces?.of(worktree, repo)) {
+      return null
+    }
+    const heading = headingOf?.get(key)?.repo
+    return apart || !byProject || (heading && !isSameRepoRow(heading, stopped)) ? 'stopped' : null
   }
   const headingOffline = ({ repo, projectGroup }: ThreadListHeader): boolean => {
     if (!offlinePlaces) {
@@ -318,7 +335,7 @@ function Threads({
             namesHomeHosts={namesHomeHosts}
             selected={marksCurrent && row.worktree === currentWorkspace}
             revealed={row.key === revealedKey}
-            offline={marksOffline(row.key, row.worktree, repoOf(row.worktree))}
+            wslMark={wslMarkOf(row.key, row.worktree, repoOf(row.worktree))}
             ungrouped={!byProject}
           />
         )
@@ -332,7 +349,7 @@ function Threads({
             actions={rowActions}
             selected={row.key === frontKey && marksCurrent}
             revealed={row.key === revealedKey}
-            offline={marksOffline(
+            wslMark={wslMarkOf(
               row.key,
               row.thread.worktree,
               row.thread.repo,
@@ -417,6 +434,8 @@ function Threads({
             active={list.active}
             snoozed={motionSnoozes}
             archived={list.archived}
+            groupBy={view.threadGroupBy}
+            frontKey={frontKey}
           >
             {renderRows(section.threads, scrollElement)}
           </ThreadListMotion>
@@ -458,6 +477,8 @@ function Threads({
             active={list.active}
             snoozed={motionSnoozes}
             archived={list.archived}
+            groupBy={view.threadGroupBy}
+            frontKey={frontKey}
           >
             {rows.length === 0 ? (
               <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
@@ -466,7 +487,6 @@ function Threads({
             ) : null}
             {renderRows(listed, scroller)}
           </ThreadListMotion>
-          <HiddenProjectsSection />
         </div>
         {sections.snoozed || sections.done ? (
           // Each open section gets its share of the height, and what one leaves goes to the other.

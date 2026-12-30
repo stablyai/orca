@@ -27,6 +27,8 @@ export type PendingPrompt =
       promptId: string
       tool: string
       summary?: string
+      /** What is to be allowed is missing, cut or redacted. For apps this host draws, like `own`. */
+      isPartial?: true
       options: PendingPromptOption[]
     }
   | {

@@ -23,6 +23,8 @@ export type StartPageTaskBoxProps = {
   contactName?: string
   /** Whose files and skills the task can name; a new workspace starts as a copy of the project's own. */
   worktreeId: string | undefined
+  skillHostId?: ExecutionHostId | null
+  skillRepoId?: string
   hostId?: ExecutionHostId | null
   /** No workspace says yet where files go, but it will be on this machine. */
   holdsFiles: boolean
@@ -53,6 +55,8 @@ export type StartPageContactsProps = {
   offered: boolean
   list: readonly StartPageContact[]
   pickedKey: string | null
+  /** The page opened on it and nothing is written yet, so project shortcuts still apply. */
+  remembered?: boolean
   onPick: (contact: StartPageContact | null) => void
 }
 
@@ -113,6 +117,9 @@ export type StartPageComposerProps = {
     box: RefObject<NativeChatComposerHandle | null>
     hasTask: boolean
     worktreeId: string | undefined
+    /** Whose skills it can name while there is no worktree; unknown for a new VM or a project group. */
+    skillHostId?: ExecutionHostId | null
+    skillRepoId?: string
     /** The machine that will read the task's files. */
     hostId: ExecutionHostId | null | undefined
     holdsFiles: boolean
@@ -152,5 +159,7 @@ export type StartPageComposerProps = {
     /** Why a thread without a project cannot start here, once it was chosen. */
     blockedReason?: string | null
     onSelect: () => void
+    /** The New Chat shortcut: an empty page goes back to the bot or group of the last chat. */
+    onNewChat: () => void
   } | null
 }

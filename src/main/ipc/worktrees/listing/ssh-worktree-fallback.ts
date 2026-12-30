@@ -3,6 +3,7 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
+  composeWorktreeId,
   getRepoIdFromWorktreeId,
   getWorktreePathBasenameFromId
 } from '../../../../shared/worktree/id'
@@ -221,7 +222,7 @@ export function buildDetectedCatalogWorktrees(
     resolveConfiguredWorktreeBasePaths(repo)
   )
   const detected = liveWorktrees.map((gitWorktree) => {
-    const worktreeId = `${repo.id}::${gitWorktree.path}`
+    const worktreeId = composeWorktreeId(repo.id, gitWorktree.path)
     const meta = readOwnedMeta(worktreeId)
     const worktree = mergeWorktree(repo.id, gitWorktree, meta, repo.displayName)
     const detected = toDetectedWorktree({

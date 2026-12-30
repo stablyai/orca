@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import type { LineageChildRef } from '#shared/sidebar-list/row-types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   getArchivedPanes,
   selectWorktreeActivityStatus,

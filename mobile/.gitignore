@@ -12,6 +12,7 @@ dist/
 /android/
 /ios/
 targets/watch/Info.plist
+/terminal-color-repro/
 *.jks
 *.p8
 *.p12

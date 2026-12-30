@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { translate } from '../../i18n/mobile-i18n'
+import { githubProjectIdentityKey } from '../../../../src/shared/github/projects/project-identity'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import { dropFailedGitHubRepoSlugEntries } from './github-project-repo-match'
 import { useMobileTasksProjectLoadingActions } from './use-mobile-tasks-project-loading-actions'
@@ -49,44 +49,72 @@ export function useProjectBoard(
     githubProjectSearch,
     githubProjectTable,
     setAppliedGithubProjectSearch,
-    setGithubProjectError,
     showGitHubProjectPicker
   } = state
   const { activeGitHubProject } = repositories
   const { activeGitHubProjectViewId } = rows
-  const { loadGitHubProjects, loadGitHubProjectTable, selectGitHubProject } = loading
+  const {
+    cancelGitHubProjectAdd,
+    clearActiveGitHubProject,
+    loadGitHubProjects,
+    loadGitHubProjectTable,
+    selectGitHubProject
+  } = loading
+  const pending = state.pendingGitHubProjectViewSelection
+  const lookupPaused = Boolean(
+    pending?.activeLookupKey &&
+    pending.activeLookupKey === rows.activeGitHubProjectKey &&
+    !activeGitHubProjectViewId &&
+    githubProjectIdentityKey(pending.project) !== pending.activeLookupKey
+  )
+  const loadActiveGitHubProject = useCallback(
+    (refresh = false) => {
+      if (lookupPaused) {
+        return
+      }
+      if (activeGitHubProject && !activeGitHubProjectViewId) {
+        void selectGitHubProject(activeGitHubProject, 'active')
+      } else {
+        void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch, refresh })
+      }
+    },
+    [
+      activeGitHubProject,
+      activeGitHubProjectViewId,
+      appliedGithubProjectSearch,
+      loadGitHubProjectTable,
+      lookupPaused,
+      selectGitHubProject
+    ]
+  )
+
   const refreshGitHubProject = useCallback(() => {
     setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
     refreshTasks()
-    void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
-  }, [appliedGithubProjectSearch, loadGitHubProjectTable, refreshTasks])
+    loadActiveGitHubProject(true)
+  }, [loadActiveGitHubProject, refreshTasks])
+
+  useEffect(() => {
+    if (taskUiReady && !activeGitHubProject) {
+      clearActiveGitHubProject()
+    }
+  }, [activeGitHubProject, clearActiveGitHubProject, taskUiReady])
 
   useEffect(() => {
     if (!taskUiReady || provider !== 'github' || githubMode !== 'project') {
       return
     }
-    if (activeGitHubProject && activeGitHubProjectViewId) {
-      void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
-    } else if (activeGitHubProject) {
-      void selectGitHubProject(activeGitHubProject, { reload: true })
+    if (activeGitHubProject) {
+      loadActiveGitHubProject()
     } else {
-      void loadGitHubProjects().catch((err) => {
-        setGithubProjectError(
-          err instanceof Error
-            ? err.message
-            : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-        )
-      })
+      void loadGitHubProjects()
     }
   }, [
     activeGitHubProject,
-    activeGitHubProjectViewId,
-    appliedGithubProjectSearch,
     githubMode,
-    loadGitHubProjectTable,
+    loadActiveGitHubProject,
     loadGitHubProjects,
     provider,
-    selectGitHubProject,
     taskUiReady
   ])
 
@@ -94,14 +122,9 @@ export function useProjectBoard(
     if (!taskUiReady || !showGitHubProjectPicker) {
       return
     }
-    void loadGitHubProjects().catch((err) => {
-      setGithubProjectError(
-        err instanceof Error
-          ? err.message
-          : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-      )
-    })
-  }, [loadGitHubProjects, showGitHubProjectPicker, taskUiReady])
+    void loadGitHubProjects()
+    return cancelGitHubProjectAdd
+  }, [cancelGitHubProjectAdd, loadGitHubProjects, showGitHubProjectPicker, taskUiReady])
 
   const applyGitHubProjectSearch = useCallback(() => {
     const viewFilter = githubProjectTable?.selectedView.filter ?? ''
@@ -122,6 +145,7 @@ export function useProjectBoard(
 
 /** Not for the sheets: what only loading, hydration and the owner itself write. */
 type NotForSheets =
+  | 'clearActiveGitHubProject'
   | 'closeBoardPickers'
   | 'githubProjectFieldVisibilityScope'
   | 'githubProjectHiddenFieldIdsByView'
@@ -129,7 +153,6 @@ type NotForSheets =
   | 'loadGitHubProjectTable'
   | 'loadGitHubProjectViews'
   | 'setGithubProjectHiddenFieldIdsByView'
-  | 'setGithubProjectLoading'
   | 'setGithubProjectPartialFailures'
   | 'setGithubProjectPasteBusy'
   | 'setGithubProjects'

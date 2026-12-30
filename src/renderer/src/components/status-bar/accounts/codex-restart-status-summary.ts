@@ -1,6 +1,11 @@
+import { comparableCodexLane } from '#shared/agent-accounts/codex/codex-selection-lane'
 import { awaitsCodexRestartAnswer } from '@/components/terminal-pane/account-restart/codex-restart-notice-state'
+import { canRestartCodexPane } from '@/components/terminal-pane/account-restart/codex-restart-availability'
 import { isLocalCodexSelectionLaneKey } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
-import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
+import {
+  isOwnWorkspaceKey,
+  ownWorkspaceValues
+} from '@/lib/workspace/ownership/own-workspace-entries'
 import type { CodexRestartNotice } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
 import {
@@ -9,12 +14,13 @@ import {
 } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 
-type TabLookup = Record<string, { id: string }[]>
+type TabLookup = Record<string, { id: string; ptyId?: string | null }[]>
 
 export type CodexRestartStatusSummaryInput = {
   tabsByWorktree: TabLookup
   ptyIdsByTabId: Record<string, string[]>
   codexRestartNoticeByPtyId: Record<string, CodexRestartNotice | undefined>
+  runtimeStatusByEnvironmentId: AppState['runtimeStatusByEnvironmentId']
 }
 
 export type CodexRestartStatusSummary = {
@@ -48,7 +54,7 @@ export function resolveCodexBulkRuntimeLaneKey(
   ptyId: string,
   noticeLaneKey?: string
 ): string | null {
-  const laneKey = noticeLaneKey?.trim()
+  const laneKey = comparableCodexLane(noticeLaneKey?.trim() ?? '')
   if (!laneKey) {
     return null
   }
@@ -74,23 +80,45 @@ export function codexDestinationAccountKey(
 function buildSharedCodexRestartIndex({
   tabsByWorktree,
   ptyIdsByTabId,
-  codexRestartNoticeByPtyId
+  codexRestartNoticeByPtyId,
+  runtimeStatusByEnvironmentId
 }: CodexRestartStatusSummaryInput): SharedCodexRestartIndex {
   // Exclude scheduled restarts and dismissed notices; dismissed records retain launch-account memory only.
-  const stalePtyIds = Object.entries(codexRestartNoticeByPtyId)
-    .filter(([, notice]) => awaitsCodexRestartAnswer(notice))
-    .map(([ptyId]) => ptyId)
-  if (stalePtyIds.length === 0) {
+  const stalePtyIdSet = new Set(
+    Object.entries(codexRestartNoticeByPtyId)
+      .filter(([, notice]) => awaitsCodexRestartAnswer(notice))
+      .map(([ptyId]) => ptyId)
+  )
+  if (stalePtyIdSet.size === 0) {
     return EMPTY_SHARED_CODEX_RESTART_INDEX
   }
 
-  const stalePtyIdSet = new Set(stalePtyIds)
+  // A sleeping terminal is in no tab's live list; its tab still names it.
+  const tabIdByPtyId = new Map<string, string>()
+  for (const tab of ownWorkspaceValues(tabsByWorktree).flat()) {
+    if (tab.ptyId && stalePtyIdSet.has(tab.ptyId) && !tabIdByPtyId.has(tab.ptyId)) {
+      tabIdByPtyId.set(tab.ptyId, tab.id)
+    }
+    for (const ptyId of ptyIdsByTabId[tab.id] ?? []) {
+      if (stalePtyIdSet.has(ptyId)) {
+        tabIdByPtyId.set(ptyId, tab.id)
+      }
+    }
+  }
+  const bulkGroupCountByPtyId = new Map<string, number>()
+  for (const ptyId of stalePtyIdSet) {
+    if (!canRestartCodexPane(ptyId, tabIdByPtyId.get(ptyId), runtimeStatusByEnvironmentId)) {
+      stalePtyIdSet.delete(ptyId)
+      bulkGroupCountByPtyId.set(ptyId, 0)
+    }
+  }
   const staleTabIds = new Set<string>()
   for (const [tabId, ptyIds] of Object.entries(ptyIdsByTabId)) {
     if (ptyIds.some((ptyId) => stalePtyIdSet.has(ptyId))) {
       staleTabIds.add(tabId)
     }
   }
+  const stalePtyIds = [...stalePtyIdSet]
 
   const staleWorktreeIds = new Set<string>()
   const groupKeyByPtyId = new Map<string, string>()
@@ -129,7 +157,6 @@ function buildSharedCodexRestartIndex({
     }
   }
 
-  const bulkGroupCountByPtyId = new Map<string, number>()
   for (const [ptyId, groupKey] of groupKeyByPtyId) {
     bulkGroupCountByPtyId.set(ptyId, groupCounts.get(groupKey) ?? 1)
   }
@@ -148,12 +175,16 @@ function buildSharedCodexRestartIndex({
 let cachedNotices: AppState['codexRestartNoticeByPtyId'] | undefined
 let cachedTabs: AppState['tabsByWorktree'] | undefined
 let cachedPtys: AppState['ptyIdsByTabId'] | undefined
+let cachedStatuses: AppState['runtimeStatusByEnvironmentId'] | undefined
 let cachedIndex: SharedCodexRestartIndex | undefined
 
-/** Single shared memoized snapshot over (codexRestartNoticeByPtyId, tabsByWorktree, ptyIdsByTabId). */
-export function getSharedCodexRestartIndex(
-  state: Pick<AppState, 'codexRestartNoticeByPtyId' | 'tabsByWorktree' | 'ptyIdsByTabId'>
-): SharedCodexRestartIndex {
+type CodexRestartIndexState = Pick<
+  AppState,
+  'codexRestartNoticeByPtyId' | 'tabsByWorktree' | 'ptyIdsByTabId' | 'runtimeStatusByEnvironmentId'
+>
+
+/** Single shared memoized snapshot over the notices, tabs, PTYs and host statuses. */
+export function getSharedCodexRestartIndex(state: CodexRestartIndexState): SharedCodexRestartIndex {
   const notices = state.codexRestartNoticeByPtyId
   if (cachedNotices === notices && cachedTabs === undefined && cachedIndex) {
     return cachedIndex
@@ -169,7 +200,8 @@ export function getSharedCodexRestartIndex(
     cachedIndex &&
     cachedNotices === notices &&
     cachedTabs === state.tabsByWorktree &&
-    cachedPtys === state.ptyIdsByTabId
+    cachedPtys === state.ptyIdsByTabId &&
+    cachedStatuses === state.runtimeStatusByEnvironmentId
   ) {
     return cachedIndex
   }
@@ -177,24 +209,26 @@ export function getSharedCodexRestartIndex(
   cachedIndex = buildSharedCodexRestartIndex({
     tabsByWorktree: state.tabsByWorktree,
     ptyIdsByTabId: state.ptyIdsByTabId,
-    codexRestartNoticeByPtyId: notices
+    codexRestartNoticeByPtyId: notices,
+    runtimeStatusByEnvironmentId: state.runtimeStatusByEnvironmentId
   })
+  cachedStatuses = state.runtimeStatusByEnvironmentId
   // Dismissed and scheduled notices no longer depend on tab or PTY membership.
-  const needsMembership = cachedIndex.summary.staleSessionCount > 0
+  const needsMembership = cachedIndex !== EMPTY_SHARED_CODEX_RESTART_INDEX
   cachedTabs = needsMembership ? state.tabsByWorktree : undefined
   cachedPtys = needsMembership ? state.ptyIdsByTabId : undefined
   return cachedIndex
 }
 
 export function selectCodexRestartStatusSummary(
-  state: Pick<AppState, 'codexRestartNoticeByPtyId' | 'tabsByWorktree' | 'ptyIdsByTabId'>
+  state: CodexRestartIndexState
 ): CodexRestartStatusSummary {
   return getSharedCodexRestartIndex(state).summary
 }
 
-/** Primitive count selector for mounted awaiting Codex restart chips (O(1) per chip against shared memo). */
+/** Primitive count selector for mounted awaiting Codex restart chips (O(1) per chip against shared memo); 0 when Restart cannot work here. */
 export function selectCodexBulkRestartPeerCount(
-  state: Pick<AppState, 'codexRestartNoticeByPtyId' | 'tabsByWorktree' | 'ptyIdsByTabId'>,
+  state: CodexRestartIndexState,
   ptyId: string
 ): number {
   return getSharedCodexRestartIndex(state).bulkGroupCountByPtyId.get(ptyId) ?? 1

@@ -1,7 +1,7 @@
 /** A piece of a Slack message as the chat shows it. `text` is the message's own words, markdown as
  *  typed (Slack's `&lt;` escapes included, which markdown shows as `<`); the rest come from one
  *  `<…>`, their text taken from labels and never trusted. */
-export type SlackMarkupSegment =
+type SlackMarkupSegment =
   | { kind: 'text'; text: string }
   | { kind: 'mention'; text: string }
   | { kind: 'plain'; text: string }

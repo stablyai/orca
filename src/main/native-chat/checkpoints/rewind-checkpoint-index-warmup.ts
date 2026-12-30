@@ -1,8 +1,8 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { warmGitCheckpointIndex } from './git-checkpoint-capture'
-import { CheckpointDiskSpaceError } from './git-checkpoint-disk-space'
-import { checkpointWslDistro } from './git-checkpoint-env'
+import { warmGitCheckpointIndex } from './git/git-checkpoint-capture'
+import { CheckpointDiskSpaceError } from './git/git-checkpoint-disk-space'
+import { checkpointWslDistro } from './git/git-checkpoint-env'
 import { combineCheckpointSignals, type CheckpointTimeoutTracker } from './rewind-checkpoint-budget'
 import { resolveWorkspaceScope, workspaceScopesOverlap } from './rewind-checkpoint-workspace-scope'
 

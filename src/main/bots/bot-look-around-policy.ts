@@ -2,7 +2,7 @@
 // commands are answered, never by asking the model. Anything not listed is refused.
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { CLI_GLOBAL_VALUE_FLAGS, cliPositionalWords } from '../../shared/cli/cli-argument-boundary'
-import { availableChatAppCommands } from '../../shared/connectors/chat-app-registry'
+import { CHAT_APPS } from '../../shared/connectors/chat-app-registry'
 import {
   chainParts,
   characterRefusal,
@@ -35,10 +35,10 @@ export const REPLY_ONLY_REFUSAL = 'A tidy-up only replies: everything it needs i
 /** Read-only commands, by program then subcommand words; the subcommand must come first. */
 const READ_COMMANDS: Record<string, readonly (readonly string[])[]> = {
   orca: [
-    ...availableChatAppCommands().flatMap((app) =>
+    ...Object.values(CHAT_APPS).flatMap(({ command, verbs }) =>
       (['find', 'read', 'check'] as const)
-        .filter((verb) => !app.verbs || app.verbs.includes(verb))
-        .map((verb) => [app.command!, verb])
+        .filter((verb) => !verbs || verbs.includes(verb))
+        .flatMap((verb) => (command === null ? [] : [[command, verb]]))
     ),
     ['bot', 'connectors'],
     ['bot', 'list'],

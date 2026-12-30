@@ -25,7 +25,7 @@ import {
   toWslHostStatus
 } from './wsl-host-connection-record'
 import { sameWslDistro, wslHostRunRefusal } from './wsl-host-add-admission'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { WslHostAdds } from './wsl-host-adds'
 import type { WslHostAddRequest } from './wsl-host-registration'
 import { connectWslHostForUser, mayRunAsPairedWslAccount } from './wsl-host-user-connect'
@@ -40,7 +40,7 @@ import {
   noteWslHostSetUp,
   noteWslHostSetupError
 } from './wsl-host-setup-failures'
-import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
+import type { WslOrcadConnectionStatus } from '../orcad/connection/wsl-orcad-connection-status'
 
 export class WslHostService {
   private connector: WslHostConnector | null = null
