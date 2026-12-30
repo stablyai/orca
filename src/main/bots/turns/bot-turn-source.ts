@@ -26,6 +26,7 @@ import {
 } from '#shared/native-chat/tools/native-chat-edit-patch-files'
 
 const WINDOWS_PATH = /^[a-zA-Z]:[\\/]|^\\\\/
+const SHELL_WORD_BOUNDARY = /[\s'"`<>()=;&|]/
 const DIRECT_PATH_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
 const HOME_NAME_PATTERN = { 'MEMORY.md': /memory\.md/i, 'SOUL.md': /soul\.md/i } as const
 
@@ -107,6 +108,29 @@ function mayTouchHomeFile(
   )
 }
 
+function matchesShellPath(text: string, end: number, base: string, target: string): boolean {
+  let start = end
+  while (start > 0 && !SHELL_WORD_BOUNDARY.test(text[start - 1])) {
+    start--
+  }
+  // A quoted redirect names one file. Other quotes may enclose a whole command.
+  const quote = text[end]
+  if (quote === '"' || quote === "'") {
+    const opening = text.lastIndexOf(quote, end - 1)
+    if (opening !== -1 && opening + 1 < start) {
+      const hit = matchesHomeTarget(base, text.slice(opening + 1, end), target)
+      let before = opening - 1
+      while (before >= 0 && /\s/.test(text[before])) {
+        before--
+      }
+      if (hit || text[before] === '>') {
+        return hit
+      }
+    }
+  }
+  return matchesHomeTarget(base, text.slice(start, end), target)
+}
+
 /** A possible home edit is enough to reset what a compacted transcript may still say. */
 export function turnMayTouchHomeFile(
   turn: readonly AgentJournalRenderItem[],
@@ -122,17 +146,19 @@ export function turnMayTouchHomeFile(
         const windows = WINDOWS_PATH.test(target)
         const text = windows ? command.replaceAll('\\', '/') : command
         const cwd = stringField(body.input, 'cwd') ?? stringField(body.input, 'workdir') ?? '.'
-        const paths = [windows ? target.replaceAll('\\', '/') : target]
-        if (matchesHomeTarget(homeTarget(folder, cwd), name, target)) {
-          paths.push(name, `./${name}`)
-        }
-        // A literal reference is enough for a reset, never for attributing a write.
-        const token = paths.map(escapeRegex).join('|')
+        const base = homeTarget(folder, cwd)
+        const absolute = escapeRegex(windows ? target.replaceAll('\\', '/') : target)
+        // Match full paths directly (including spaces in patch headers) and resolve other spellings.
         const reference = new RegExp(
-          `(?:^|[\\s'"\`<>()=])(?:${token})(?=$|[\\s'"\`<>();&|])`,
-          windows ? 'i' : ''
+          `(?:(?:^|[\\s'"\`<>()=])${absolute}|(${escapeRegex(name)}))(?=$|[\\s'"\`<>();&|])`,
+          windows ? 'gi' : 'g'
         )
-        return reference.test(text) && toolCallMayWriteFiles('shell', { command: text })
+        for (const match of text.matchAll(reference)) {
+          if (!match[1] || matchesShellPath(text, match.index + name.length, base, target)) {
+            return toolCallMayWriteFiles('shell', { command: text })
+          }
+        }
+        return false
       }
     }
     return mayTouchHomeFile(body, folder, name, target)

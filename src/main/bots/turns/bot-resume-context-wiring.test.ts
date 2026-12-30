@@ -409,7 +409,8 @@ it('restores only the retained prompt file a failed command changed and reverted
   const unchanged = await chat.sendAndComplete(textMsg('Preview a different soul'), {
     duringTurn: async (id) => {
       await chat.writeSoul(SOUL_V2)
-      const command = 'cp draft SOUL.md; cat SOUL.md; cp original SOUL.md; exit 1'
+      const path = `../${HOME_ID}/SOUL.md`
+      const command = `cp draft ${path}; cat ${path}; cp original ${path}; exit 1`
       rig!.providerEvents().appendItem(
         { provider: 'claude', sessionId: THREAD, uuid: id },
         claudeToolBody({
