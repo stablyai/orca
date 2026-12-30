@@ -1,0 +1,8 @@
+import { run } from '../../bad-history.mjs'
+globalThis.ON_MAIN = true
+globalThis.HEAVY = true
+globalThis.SLOW = 1500
+globalThis.TURNS = 1
+globalThis.BACK = 15000
+globalThis.PAUSE = 40
+await run('flood')
