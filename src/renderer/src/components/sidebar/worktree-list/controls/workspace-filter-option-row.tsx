@@ -15,7 +15,7 @@ import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceViewOptionKey } from '../../../../../../shared/workspace-view/workspace-view-options'
+import type { WorkspaceViewOptionKey } from '#shared/workspace-view/workspace-view-options'
 import { FilterToggleRow } from './FilterToggleRow'
 import { setShowSleepingWorkspacesKeepingActiveRow } from './sleeping-workspaces-visibility'
 

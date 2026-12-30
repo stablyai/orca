@@ -19,8 +19,8 @@ import {
   toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
-import { agentCliPolicy } from '../../../../../shared/updater/agent-cli-update-mode'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { agentCliPolicy } from '#shared/updater/agent-cli-update-mode'
 import type { AgentCliUpdateMode as Mode } from '#shared/updater/automatic-update-mode'
 import type { AppState } from '@/store/types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'

@@ -30,6 +30,7 @@ import {
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
+import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
 import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import {
@@ -68,7 +69,8 @@ export type MobileSessionHeaderMoreMenuController = Pick<
   | 'panelRoutes'
   | 'bot'
 > &
-  MobileTerminalChatContinuationScope
+  MobileTerminalChatContinuationScope &
+  SessionThreadScope
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
 export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Props) {
@@ -115,6 +117,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     controller.connection.client,
     menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null
   )
+  const thread = useSessionThreadActions(controller, activeSessionTab ?? null, menu.visible)
   // Prefetch on an active browser tab so the profile footer is ready before the menu opens.
   const wantsBrowserProfiles =
     (activeSessionTab?.type === 'browser' && Boolean(activeSessionTab.browserProfileId)) ||
@@ -311,18 +314,22 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       ? controller.bulkClose.bulkCloseActions(tab.id)
       : controller.bulkClose.closeWithBulkActions(tab)
   return (
-    <PullDownMenu
-      visible={menu.visible}
-      anchorRef={anchorRef}
-      align={align}
-      footer={browserProfileFooter}
-      // A builder, so a closed menu scans no tabs on the header's renders.
-      groups={() => [
-        [...tabRows(), ...workerActions],
-        workspace,
-        menuTab ? closeActions(menuTab) : []
-      ]}
-      onClose={() => setHeaderMoreActionsTarget(null)}
-    />
+    <>
+      <PullDownMenu
+        visible={menu.visible}
+        anchorRef={anchorRef}
+        align={align}
+        footer={browserProfileFooter}
+        // A builder, so a closed menu scans no tabs on the header's renders.
+        groups={() => [
+          thread.rows,
+          [...tabRows(), ...workerActions],
+          workspace,
+          menuTab ? closeActions(menuTab) : []
+        ]}
+        onClose={() => setHeaderMoreActionsTarget(null)}
+      />
+      {thread.sheets}
+    </>
   )
 }

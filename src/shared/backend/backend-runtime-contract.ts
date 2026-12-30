@@ -277,6 +277,14 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       grants: z.array(JiraImageGrantSnapshotSchema).max(2048)
     }),
     z.object({
+      op: z.literal('resolveProxy'),
+      url: z
+        .string()
+        .max(8192)
+        .url()
+        .regex(/^https?:\/\//i)
+    }),
+    z.object({
       op: z.literal('proxySettings'),
       httpProxyUrl: z.string().max(2048).nullable().optional(),
       httpProxyBypassRules: z.string().max(16_384).nullable().optional()

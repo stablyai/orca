@@ -45,7 +45,7 @@ export type PhoneBotItems = {
   closedEnded: boolean
 }
 
-export const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
+const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
   family: 'bots.items',
   persist: {
     version: 1,

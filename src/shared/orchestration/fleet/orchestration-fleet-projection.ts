@@ -11,7 +11,7 @@ import { projectOrchestrationFleetWorker } from './orchestration-fleet-worker-pr
 
 export const ORCHESTRATION_FLEET_PAGE_MAX = 100
 
-export type FleetTerminalState =
+type FleetTerminalState =
   | 'active'
   | 'reclaimable'
   | 'retained'

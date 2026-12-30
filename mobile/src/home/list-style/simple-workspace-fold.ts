@@ -8,7 +8,7 @@ import type {
 } from '../../worktree/workspace-list/workspace-list-types'
 
 /** Untouched this long, a workspace folds under its project's "N more". */
-export const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
+const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
 
 function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
   if (
@@ -32,7 +32,7 @@ function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
 }
 
 /** Not open on the desktop, nothing running, nothing unread, not pinned, and quiet for two days. Bots never fold. */
-export function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: number): boolean {
+function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: number): boolean {
   if (!isFoldableWorkspace(row, view)) {
     return false
   }
