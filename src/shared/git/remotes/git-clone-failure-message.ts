@@ -43,7 +43,7 @@ const SSH_TRANSPORT_DIAGNOSTIC =
   /\bssh|permission denied \(|connection (?:closed|reset|refused|timed out) by/i
 
 /** ssh's own reason it could not connect. */
-const SSH_CONNECT_FAILURE_LINE = /^ssh: .+/m
+const SSH_CONNECT_FAILURE_LINE = /^ssh: .+/gm
 /** All that is left to say once a jump host failed, e.g. `Connection closed by UNKNOWN port 65535`. */
 const SSH_CONNECTION_LOST_LINE = /^(?:[\w ]+: )?Connection /
 
@@ -116,7 +116,7 @@ function findSshFailureLine(scrubbedStderr: string): string | null {
   const cause = findRemoteReadFailureCause(before)
   // Only then: a ProxyCommand may fail on one host and get through on the next.
   return cause !== null && SSH_CONNECTION_LOST_LINE.test(cause)
-    ? (SSH_CONNECT_FAILURE_LINE.exec(before)?.[0] ?? cause)
+    ? (before.match(SSH_CONNECT_FAILURE_LINE)?.at(-1) ?? cause)
     : cause
 }
 
