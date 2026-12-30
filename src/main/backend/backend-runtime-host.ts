@@ -1,5 +1,8 @@
 import { startBackendSsh } from './backend-ssh-ipc-registration'
-import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
+import {
+  BACKEND_DOCUMENT_OPEN,
+  BACKEND_PROFILE_OWNER
+} from '#shared/backend/backend-service-constants'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -287,6 +290,10 @@ export async function startDesktopBackendRuntimeHost(args: {
             documentLifecycle.close(senderId, connectionId)
           }
         }
+        return null
+      }
+      if (method === BACKEND_PROFILE_OWNER) {
+        backendTelemetry?.onProfileOwnerChanged(params)
         return null
       }
       params = documentLifecycle.authorize(params)

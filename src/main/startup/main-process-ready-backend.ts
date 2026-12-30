@@ -1,3 +1,4 @@
+import { BACKEND_PROFILE_OWNER } from '#shared/backend/backend-service-constants'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -7,8 +8,7 @@ import {
 } from '#shared/backend/backend-control-lane'
 import {
   BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
-  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL
+  BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
@@ -273,13 +273,9 @@ export async function initializeBackendOwnedMainProcessReady(
   let notifiedLoadedIncarnation: string | null = null
   let notifyingLoadedIncarnation: string | null = null
   const profileOwnerSync = createBackendProfileTelemetryOwnerSync((owned) => {
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-        senderId: 0,
-        args: [owned]
-      })
-      .catch(() => {})
+    void backend.callRuntimeControl(BACKEND_PROFILE_OWNER, owned).catch((error) => {
+      console.warn('[telemetry] Profile ownership connection lost', error)
+    })
   })
   const deliverMainWindowLoadedIfReady = (): void => {
     const incarnation = currentBackendIncarnation

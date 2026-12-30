@@ -185,16 +185,26 @@ export function initTelemetry(
     onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
-  if (isDesktopProfileTelemetryOwner()) {
-    sidebarChoices = createSidebarChoiceReporter(
-      store,
-      track,
-      () => isDesktopProfileTelemetryOwner() && isTelemetryEnabled(),
-      onTelemetryAvailable
-    )
-  }
+  startOwnedSidebarChoices(false)
   openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
   telemetryAdmissionListeners.notify()
+}
+
+export function startOwnedSidebarChoices(resumeNow = true): void {
+  if (sidebarChoices || !storeRef || !commonProps || !isDesktopProfileTelemetryOwner()) {
+    return
+  }
+  sidebarChoices = createSidebarChoiceReporter(
+    storeRef,
+    track,
+    () => isDesktopProfileTelemetryOwner() && isTelemetryEnabled(),
+    (resume) => {
+      if (resumeNow) {
+        resume()
+      }
+      return onTelemetryAvailable(resume)
+    }
+  )
 }
 
 /** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */

@@ -3,7 +3,6 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL,
   BACKEND_TELEMETRY_MAIN_WINDOW_LOADED_NOTIFY_CHANNEL,
-  BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
   DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD
 } from '#shared/backend/backend-telemetry-ipc-channels'
 import {
@@ -434,15 +433,11 @@ describe('backend telemetry host', () => {
         backendRestarted: false,
         control: relay.control
       },
-      async (ipc, telemetry) => {
+      async (_, telemetry) => {
         expect(isDesktopProfileTelemetryOwner()).toBe(false)
         await telemetry.onAutomationTelemetryTick()
         expect(readFile).toHaveBeenCalledTimes(0)
-        ipc.notify({
-          channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: [true]
-        })
+        telemetry.onProfileOwnerChanged(true)
         expect(isDesktopProfileTelemetryOwner()).toBe(true)
         await vi.waitFor(() =>
           expect(readSettings().telemetry?.automationRunsOutcomesDay).toBeTypeOf('number')
@@ -457,12 +452,8 @@ describe('backend telemetry host', () => {
 
     await withHost(
       { store, backendRestarted: true, control: relay.control },
-      async (ipc, telemetry) => {
-        ipc.notify({
-          channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: [true]
-        })
+      async (_, telemetry) => {
+        telemetry.onProfileOwnerChanged(true)
         await telemetry.onAutomationTelemetryTick()
       }
     )
@@ -557,6 +548,35 @@ describe('backend telemetry host', () => {
     expect(relay.sent.filter((e) => e.event === 'browser_extension_used')).toHaveLength(1)
   })
 
+  it('resumes a due sidebar choice on grant and gates token reporting on live ownership', async () => {
+    const { store, readSettings } = makeStore({
+      sharingWasOff: false,
+      sidebarChoices: {
+        view: {
+          dueAt: 1,
+          context: {
+            picker: 'view',
+            interacted: true,
+            starting_view: 'threads',
+            initial_view: 'threads',
+            outcome: 'completed'
+          }
+        }
+      }
+    })
+    await withHost(
+      { store, backendRestarted: false, control: makeRelay().control },
+      async (_, host) => {
+        expect(await host.usageTelemetry.isEnabled()).toBe(false)
+        host.onProfileOwnerChanged(true)
+        expect(await host.usageTelemetry.isEnabled()).toBe(true)
+        expect(readSettings().telemetry?.sidebarChoices?.view).toBe('done')
+        host.onProfileOwnerChanged(false)
+        expect(await host.usageTelemetry.isEnabled()).toBe(false)
+      }
+    )
+  })
+
   it('orders profile ownership grant and revocation over one pipe across startup and live lock loss', async () => {
     const makeMainLock = () => {
       let owned = true
@@ -597,26 +617,16 @@ describe('backend telemetry host', () => {
       )
       await withHost(
         { store, backendRestarted: false, control: makeRelay().control },
-        async (ipc, telemetry) => {
+        async (_, telemetry) => {
           const sync = createBackendProfileTelemetryOwnerSync((owned) => {
             pendingPipe.push(
               ready.promise.then(() => {
                 order.push(owned ? 'granted' : 'revoked')
-                ipc.notify({
-                  channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-                  senderId: 0,
-                  args: [owned]
-                })
+                telemetry.onProfileOwnerChanged(owned)
               })
             )
           }, mainLock)
           try {
-            // Startup scheduler tick before ready does nothing; renderer sender cannot grant.
-            ipc.notify({
-              channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-              senderId: 1,
-              args: [true]
-            })
             await telemetry.onAutomationTelemetryTick()
             expect(order).toEqual([])
             if (loseBeforeReady) {
@@ -674,24 +684,14 @@ describe('backend telemetry host', () => {
       try {
         await withHost(
           { store, backendRestarted: false, control: relay.control },
-          async (ipc, telemetry) => {
+          async (_, telemetry) => {
             const sync = createBackendProfileTelemetryOwnerSync((owned) => {
               sentMessages.push(owned)
-              ipc.notify({
-                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-                senderId: 0,
-                args: [owned]
-              })
+              telemetry.onProfileOwnerChanged(owned)
             }, mainLock)
             try {
               sync.onConnectionChanged(true, 'inc-1')
               await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(1))
-              // Renderer sender cannot revoke ownership.
-              ipc.notify({
-                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-                senderId: 1,
-                args: [false]
-              })
               expect(isDesktopProfileTelemetryOwner()).toBe(true)
 
               mainLock.lose()
@@ -702,11 +702,7 @@ describe('backend telemetry host', () => {
               await Promise.resolve()
 
               // Duplicate grant after revoke cannot re-enable ownership.
-              ipc.notify({
-                channel: BACKEND_TELEMETRY_PROFILE_OWNER_NOTIFY_CHANNEL,
-                senderId: 0,
-                args: [true]
-              })
+              telemetry.onProfileOwnerChanged(true)
               expect(isDesktopProfileTelemetryOwner()).toBe(false)
               await telemetry.onAutomationTelemetryTick()
               expect(readFile).toHaveBeenCalledTimes(1)
