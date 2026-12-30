@@ -18,8 +18,12 @@ import {
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import type { JournalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
 import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
+import { answeredOnCard } from '../../../../../bots/requests/bot-request-view'
 import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
+import { mailIdsOf } from '../../../../../bots/turns/bot-turn-window'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -190,13 +194,6 @@ async function settleBotRequests(
       reportFallback: !refusedSend
     })
   const inheritsRuns = noticeIds.length > 0
-  if (why === 'ended') {
-    // Before the checks for running workers: no one waits for a reply to an item.
-    db.botRequestOutcomes.endReadItemHandoffs(sessionMailboxes(db, chatHandles(sessionId)), [
-      ...requestIds,
-      ...turnMailIds
-    ])
-  }
   const settle = async (
     ids: readonly string[],
     recovery?: WorkerRecovery
@@ -280,6 +277,7 @@ async function settleBotRequests(
     await settle(requestIds)
     return
   }
+  await endItemHandoffs(runtime, db, reads, turnId, requestIds)
   await finishBotHandoffs(
     db,
     bot.id,
@@ -294,6 +292,38 @@ async function settleBotRequests(
     },
     settle
   )
+}
+
+/** No one waits for a reply to an item added with `--for`: the item shows where its work stands, also
+ *  while a worker runs. Only for the mail this turn took itself, and never one passed on for a request
+ *  still open or owed a notice outside Orca. */
+async function endItemHandoffs(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  reads: Pick<JournalSqlReads, 'turnAttribution'>,
+  turnId: string,
+  requestIds: readonly string[]
+): Promise<void> {
+  const outcomeOf = (id: string) => db.botRequestOutcomes.getBotRequestOutcome(id)
+  const items = requestIds.filter((id) => {
+    const record = id.startsWith(BOT_ITEM_MAIL_ID_PREFIX) ? botRequestRecord(db, id) : null
+    return (
+      record?.purpose === 'handoff' &&
+      answeredOnCard(record) &&
+      (record.answersRequest === undefined || outcomeOf(record.answersRequest) !== null)
+    )
+  })
+  if (items.length === 0) {
+    return
+  }
+  const { messages } = await reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER)
+  const took = new Set(messages?.flatMap(({ body }) => mailIdsOf(body)))
+  for (const id of items) {
+    const message = took.has(id) && outcomeOf(id) === null ? db.inbox.getMessageById(id) : undefined
+    if (message) {
+      tellSender(runtime, db, message, 'unanswered', 'ended')
+    }
+  }
 }
 
 /** Orca sends the chat "continue" once the limit resets, which runs the failed turn's work again.

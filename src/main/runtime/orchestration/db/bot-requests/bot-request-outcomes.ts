@@ -2,7 +2,6 @@
 // with no answer, or dropped unread. The first outcome stands, but for an answer, which may follow
 // any; Orca tells the sender at most once, and passes on one answer.
 import type Database from '../../../../sqlite/sync-database'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
 import { ORCHESTRATION_UNBOUND_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -110,24 +109,6 @@ export class BotRequestOutcomeStore {
        WHERE message_id = ? AND ended_at IS NULL AND outcome IN ('answered', 'posted')`
       )
       .run(messageId)
-  }
-
-  /** Ends `bot item add --for` mail these mailboxes read up to the newest mail in `turnMail`: the item
-   *  shows where its work stands. One passed on for a request still open stays, as that one waits for it. */
-  endReadItemHandoffs(mailboxes: readonly string[], turnMail: readonly string[]): void {
-    const rows = this.db
-      .prepare(
-        `SELECT o.message_id AS id FROM open_bot_requests o
-       CROSS JOIN messages m ON m.id = o.message_id
-       CROSS JOIN bot_requests r ON r.message_id = o.message_id
-       WHERE o.message_id GLOB '${BOT_ITEM_MAIL_ID_PREFIX}*' AND m.read = 1
-         AND m.to_handle IN (SELECT value FROM json_each(?))
-         AND m.sequence <= (SELECT MAX(sequence) FROM messages WHERE id IN (SELECT value FROM json_each(?)))
-         AND NOT EXISTS (SELECT 1 FROM open_bot_requests p
-                          WHERE p.message_id = json_extract(r.record, '$.answersRequest'))`
-      )
-      .all(JSON.stringify(mailboxes), JSON.stringify(turnMail))
-    rows.forEach(({ id }) => this.recordBotRequestOutcome(String(id), 'unanswered'))
   }
 
   /** Requests to a bot that no one has read yet and that have no outcome, with their mail. */
