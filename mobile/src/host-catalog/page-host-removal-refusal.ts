@@ -2,7 +2,7 @@
 // Keep the error outside the .web sibling so shared screen catches can import it.
 
 /** The machine token. `message` is user-facing copy, so callers branch on this. */
-export const PAGE_HOST_REMOVAL_UNAVAILABLE_CODE = 'page_host_removal_unavailable'
+const PAGE_HOST_REMOVAL_UNAVAILABLE_CODE = 'page_host_removal_unavailable'
 
 const PAGE_HOST_REMOVAL_UNAVAILABLE_NAME = 'PageHostRemovalUnavailableError'
 
