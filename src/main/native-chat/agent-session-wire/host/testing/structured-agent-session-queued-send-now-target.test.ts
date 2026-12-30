@@ -1,4 +1,7 @@
+import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createClaudeCliFlagSupport } from '../../../../claude/cli-capabilities/claude-cli-flag-support'
+import { createNewerClaudeCheck } from '../../../../claude/cli-capabilities/claude-newer-cli'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -76,8 +79,11 @@ it('never steers a pick into the running turn; it switches once the turn ends', 
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })
 
-async function refusedCard(): Promise<{ current: QueuedMessageTestRig; id: string }> {
+async function refusedCard(
+  options?: Parameters<typeof createQueuedMessageTestRig>[0]
+): Promise<{ current: QueuedMessageTestRig; id: string }> {
   const current = await createQueuedMessageTestRig({
+    ...options,
     agent: 'claude',
     restartable: true,
     probeOwner: async () => ({ outcome: 'pid-absent' })
@@ -117,6 +123,44 @@ it('sends a card its model refused once after the update, however many devices p
   expect(await card(current, id)).toMatchObject({ state: 'dispatched' })
   expect(await current.sendNow(id)).toMatchObject({ ok: true })
   expect(current.dispatch.mock.calls).toHaveLength(3)
+})
+
+it('replaces the refusing Claude when a retry finds an update made outside Orca seconds later', async () => {
+  let installed = '2.1.278'
+  let now = 0
+  const newer = createNewerClaudeCheck({
+    resolveCommand: () => ({ command: '/nowhere/claude', prefixArgs: [] }),
+    cliFlags: createClaudeCliFlagSupport({
+      probe: async () => installed,
+      keyOf: async (command) => command,
+      budgetMs: 1_000,
+      now: () => now
+    })
+  })
+  const chat = () => rig!.host.collaboratorsForTests().sessions.get(SESSION)!
+  const newerCliInstalled = () => {
+    const generation = String(chat().child!.fence)
+    return newer.check({ sessionId: SESSION, generation, version: '2.1.278', cwd: tmpdir() })
+  }
+  const { current, id } = await refusedCard({
+    newerCliInstalled,
+    noteCliUpdated: newer.noteUpdated
+  })
+  const refusing = chat().child!.fence
+  expect(await newerCliInstalled()).toBe(false)
+
+  installed = '2.1.280'
+  now += 5_000
+  const target = await chat().journal.reads.claudeUpdate()
+  await current.host.restartResume.continueAfterClaudeUpdate(
+    SESSION,
+    Promise.resolve({ ok: true, version: installed }),
+    target!.submission.clientMessageId
+  )
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(3))
+  expect(chat().child!.fence).toBeGreaterThan(refusing)
+  expect(await card(current, id)).toMatchObject({ state: 'dispatched' })
+  newer.dispose()
 })
 
 it('keeps that message when Orca quits before the new Claude takes it', async () => {
