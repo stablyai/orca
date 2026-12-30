@@ -42,6 +42,38 @@ it.each([
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
+const freehandPython =
+  '/Users/me/.local/share/uv/tools/freehand-ai/bin/python /Users/me/.local/bin/freehand'
+it.each([
+  // Python console scripts have no .py suffix; args after it belong to Freehand, not Python.
+  [freehandPython, 'freehand'],
+  [`${freehandPython} -c`, 'freehand'],
+  [`${freehandPython} --resume abc`, 'freehand'],
+  [`${freehandPython} --mod models`, 'freehand'],
+  [`${freehandPython} --resume --model models`, 'freehand'],
+  [`${freehandPython} --model group/daily --effort low`, 'freehand'],
+  [`${freehandPython} --model -`, 'freehand'],
+  [`${freehandPython} "fix the failing test"`, 'freehand'],
+  ['python3 "/tmp/uv tools/bin/freehand" --continue', 'freehand'],
+  [`${freehandPython} -p fix`, null],
+  [`${freehandPython} -pfix`, null],
+  [`${freehandPython} --print=fix`, null],
+  [`${freehandPython} -p -`, null],
+  [`${freehandPython} --resume - -p fix`, null],
+  [`${freehandPython} models`, null],
+  [`${freehandPython} sessions --all`, null],
+  [`${freehandPython} hello acp`, null],
+  [`${freehandPython} -- models`, null],
+  [`${freehandPython} -h`, null],
+  [`${freehandPython} --help`, null],
+  [`${freehandPython} --version`, null],
+  ['freehand', 'freehand'],
+  ['freehand -p hi', null],
+  ['freehand status', null]
+])('recognizes only the interactive Freehand REPL in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
 const native = '/Users/me/.local/share/claude/versions/2.1.358'
 const front = { pid: 72, ppid: 68, pgid: 72, tpgid: 72, depth: 1, stat: 'S+', tty: 'ttys005' }
 it.each([

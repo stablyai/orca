@@ -49,6 +49,8 @@ const COPILOT_COMPOSER_READY = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`
 // Kimi Code's input row, a box side then `>`: its trust prompt, startup spinner and welcome card never draw it.
 // Evidence: kimi-code 2.11.0 source (custom-editor.ts, composer-view.ts); both of its renderers draw the row alike.
 const KIMI_COMPOSER_ROW = new RegExp(`│${SGR_RUN} ${SGR_RUN}>${SGR_RUN} `)
+// Freehand 0.2.2's composer input row starts a line with `› `; trust/resume pickers and transcript turns use `❯` or ` ›`.
+const FREEHAND_COMPOSER_ROW = new RegExp(`\\r*\\n${SGR_RUN}› `)
 const DECSET_ALT_SCREEN = '\x1b[?1049h'
 const DECRST_ALT_SCREEN = '\x1b[?1049l'
 
@@ -146,6 +148,15 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     marker: COPILOT_COMPOSER_READY,
     // Keep the quiet fallback for a build or platform whose composer row differs.
     quietAnchor: DECSET_BRACKETED_PASTE
+  },
+  // Its trust picker enables bracketed paste and goes quiet for seconds, so only the composer row proves readiness.
+  'freehand-composer-prompt': {
+    markerAnchors: [
+      { enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN },
+      { enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }
+    ],
+    marker: FREEHAND_COMPOSER_ROW,
+    quietAnchor: null
   },
   'render-quiet-after-bracketed-paste': {
     markerAnchors: null,
