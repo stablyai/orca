@@ -152,7 +152,13 @@ async function run(keeper: ExecutionHostId, host: FollowedHost): Promise<void> {
     if (host.again || host.reports.size > 0) {
       schedule(keeper, host, SETTLE_MS)
     }
-  } else if (host.retries < MAX_RETRIES) {
+    return
+  }
+  if (host.again) {
+    // Something new came up during the last try.
+    host.retries = 0
+  }
+  if (host.retries < MAX_RETRIES) {
     schedule(keeper, host, 1000 * 2 ** host.retries)
     host.retries += 1
   }
@@ -194,14 +200,14 @@ async function sync(keeper: ExecutionHostId, host: FollowedHost): Promise<boolea
     }
   }
   host.revision = result.revision
+  const behind = clockAhead(host, askedAt, result.now)
   if ('threads' in result) {
     const threads = new Map(result.threads.map((thread) => [threadKey(thread), thread]))
-    const behind = clockAhead(host, askedAt, result.now)
     publish(new Map(snapshot).set(keeper, { behind, askedAt, floor: result.floor, threads }))
   } else {
     const known = snapshot.get(keeper)
     if (known) {
-      publish(new Map(snapshot).set(keeper, { ...known, askedAt }))
+      publish(new Map(snapshot).set(keeper, { ...known, behind, askedAt }))
     }
   }
   return true
