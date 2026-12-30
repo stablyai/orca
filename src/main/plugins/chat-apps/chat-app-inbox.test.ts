@@ -125,7 +125,7 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
   const state = chatAppStatePath(world.folder)
   const saved = started.host.list().length > 0
   if (!connects) {
-    return { host, keeper: started.host, state }
+    return { host, seam, keeper: started.host, state }
   }
   if (!saved) {
     const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
@@ -138,7 +138,7 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
   }
   await world.passed(0)
   await expect.poll(() => world.plugin.tries.length).toBeGreaterThan(tries)
-  return { host, keeper: started.host, state }
+  return { host, seam, keeper: started.host, state }
 }
 
 let installed: InstalledChatAppHost
@@ -337,6 +337,26 @@ it.each([
     await dm({ id: 'waits', text: 'second' })
     expect(world.plugin.posts).toHaveLength(1)
   }
+})
+
+// Else both wait for each other, and the thread is silent until Orca quits.
+it('does not wait for a leave that stands behind the message', async () => {
+  const { seam } = await startOrca()
+  await write({ id: 'q1', thread: 't1' })
+  const { promise, resolve } = Promise.withResolvers<void>()
+  onSend = (save) => promise.then(save)
+  const before = write({ thread: 't1' })
+  await world.passed(100)
+  const waits = write({ thread: 't1', text: 'second' })
+  await world.passed(100)
+  const { reserveThreadMuteSave } =
+    await import('../../connector-cloud/connector-thread-mute-saves')
+  const key = { source: 'plugin', externalId: `${ACCOUNT}:room%3A1:thread/t1` } as const
+  const release = reserveThreadMuteSave(key)
+  const left = seam.queued(key, async () => undefined).finally(release)
+  resolve()
+  await Promise.all([before, waits, left])
+  expect(taken.at(-1)!.text).toContain('second')
 })
 
 it('keeps the words of others in memory only, until somebody who may ask asks', async () => {

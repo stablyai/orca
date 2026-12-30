@@ -38,7 +38,8 @@ export type InboundMessage = {
   readonly conversationId?: string
   /** The person our own assistant wrote it for: it asks as them, with no more rights than theirs. */
   readonly writtenFor?: string
-  /** It was looked at before, so a request from a bot is counted already. */
+  /** It was looked at before and its turn has come: a request from a bot is counted already, and a
+   *  leave may stand behind it, so it must not wait for one. */
   readonly again?: true
 }
 
@@ -115,6 +116,7 @@ export class LocalConnectorAdmission {
   ): Promise<AdmissionDecision> {
     const extId = msg.place.externalId ?? msg.place.threadId
     await (extId &&
+      !msg.again &&
       threadMuteSaving({ source: this.source, externalId: extId })?.catch(() => undefined))
     const decision = this.evaluate(bot, ownerId, msg, now)
     if (decision.kind === 'admit' && decision.reopenedLeftThread && extId) {
