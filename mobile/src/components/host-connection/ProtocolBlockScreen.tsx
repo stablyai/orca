@@ -219,6 +219,7 @@ function PhoneSideWall({
         <Text style={styles.body}>{body}</Text>
         {primaryAction ? (
           <Pressable
+            accessibilityRole="button"
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
             onPress={() => {
               // Use external-link seam: page’s RN openURL calls window.open, which both shells refuse despite resolving.
@@ -229,6 +230,7 @@ function PhoneSideWall({
           </Pressable>
         ) : null}
         <Pressable
+          accessibilityRole="button"
           style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
           onPress={() => {
             // Back to the Home under this screen, not a second one stacked on it (a page hands this to the shell).
